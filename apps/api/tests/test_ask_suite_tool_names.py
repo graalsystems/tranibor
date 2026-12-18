@@ -3,13 +3,48 @@
 offers (S63-50): a reader renamed or added in the services without the list of `check_suite` following
 would let a suite assert on a tool the model never sees."""
 
+from tranibor_api.services import conversation_documents
 from tranibor_api.services.conversation_knowledge import KNOWLEDGE_TOOLS
 from tranibor_api.services.conversation_platform_reads import PREFIX, READERS
+from tranibor_api.services.conversation_player import suite_tools
 from tranibor_api.services.web_fetch import TOOL_NAME as WEB_FETCH
 from tranibor_api.services.web_search import TOOL_NAME as WEB_SEARCH
+from tranibor_core.conversation_evals import ARTIFACT_TOOLS
 from tranibor_core.plugins.assistants import PLATFORM_TOOLS
 
 
 def test_the_suite_checker_knows_exactly_the_tools_the_chat_offers() -> None:
     offered = {f"{PREFIX}{reader}" for reader in READERS} | set(KNOWLEDGE_TOOLS) | {WEB_SEARCH, WEB_FETCH}
     assert set(PLATFORM_TOOLS) == offered
+
+
+def test_a_suite_names_the_document_tools_the_chat_offers_and_plays_them_with_their_definition() -> None:
+    """S97-02: a case asserting on artifacts names `write_artifact` and `edit_artifact` as the chat does, and
+    the players offer the model the chat's own definition of them, so that a case measures what Ask would
+    write (a generic tool would tell the model nothing about layouts, pages or the theme)."""
+    assert set(ARTIFACT_TOOLS) == set(conversation_documents.TOOL_NAMES)
+    suite = {"cases": [{"name": "c", "turns": ["a deck"], "assert": {"must_write": [{"layout": "slides"}]}}]}
+    offered = {tool.name: tool for tool in suite_tools(suite)}
+    assert offered == dict(conversation_documents.TOOLS)
+
+
+def test_a_played_suite_is_an_organisation_that_turned_records_on_so_c05_c06_and_c15_get_the_library() -> (
+    None
+):
+    """S97-09j: a case cannot state an organisation's settings (the suite's contract has no field for it), so
+    the players play every case as an organisation with `artifacts.records` on: `write_records` and the
+    `write_artifact` that teaches the manifest and the page library, the definitions the chat offers there.
+    The records cases of Ask's corpus (C05, C06, C15) are played so; a case of an organisation with records
+    off would need that field first."""
+    from pathlib import Path
+
+    import yaml
+
+    corpus = Path(__file__).parents[3] / "plugins/ask/evals/artifact-corpus.yaml"
+    suite = yaml.safe_load(corpus.read_text(encoding="utf-8"))
+    for prefix in ("c05-", "c06-", "c15-"):
+        (case,) = [case for case in suite["cases"] if case["name"].startswith(prefix)]
+        offered = {tool.name: tool for tool in suite_tools({"cases": [case]})}
+        assert offered["write_artifact"] is conversation_documents.WRITE_TOOL_WITH_RECORDS, prefix
+        assert offered["write_records"] is conversation_documents.RECORDS_TOOL, prefix
+        assert "/libs/records-" in offered["write_artifact"].description

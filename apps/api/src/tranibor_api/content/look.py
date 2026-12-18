@@ -1,11 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The organisation's colours, given to a page as it is served (S95-19, ADR 0301).
+"""The design system's look, given to a page as it is served (S95-19, S97-03; ADR 0301, ADR 0309 §4).
 
-A page reaches nothing, so it cannot ask for them: the platform writes them in its document, as CSS
-variables named after the roles of the console's theme (`--theme-primary`, `--theme-chart-1`…). A page that
-names none of them is shown as it was written, and one that defines a variable of the same name keeps its
-own: the style goes first. The bytes that are kept, their digest and what a download holds never change, so a
-page gives each variable a fallback, and an organisation that changes its colours changes them in its pages.
+A page reaches nothing, so it cannot ask for it, and its policy links no stylesheet: the platform writes it in
+its document, in one `<style>`:
+
+1. the design system's standalone stylesheet (`@graalsystems/outputs`, listed under `stylesheets` in
+   `libs/manifest.json`): the `--g-*` variables with their defaults, a small base, and the `.g-*` classes;
+2. `@font-face` rules for Geist and Geist Mono, the families the stylesheet names, served from `/libs/` (the
+   page's `font-src` names it);
+3. the organisation's theme as `--g-*` variables, every role the console's theme has, its radii, and
+   `--theme-*` (`--theme-primary`, `--theme-chart-1`…) as aliases of the roles they named before the design
+   system was written in: a page written once is opened for years, so a role is added here, never renamed.
+
+A page that defines a variable or a class of the same name keeps its own: the style goes first. The bytes that
+are kept, their digest and what a download holds never change, so a page gives each variable a fallback, and
+an organisation that changes its colours changes them in its pages.
 
 The style follows the doctype: before it, a browser would read the page in quirks mode.
 """
@@ -14,20 +23,32 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from functools import cache
 from typing import Any, Final, get_args
 
 from ..theme import Mode, effective_tokens
+from . import libraries
 
-#: What a page may name. A page written once is opened for years: a role is added here, never renamed.
+#: The roles `--theme-*` names and the tool tells the model of. Every role of the theme is written as `--g-*`.
 ROLES: Final = (
     *("background", "surface-1", "border", "foreground", "muted-foreground"),
     *("primary", "primary-foreground", "primary-subtle", "success", "warning", "danger"),
     *("chart-1", "chart-2", "chart-3", "chart-4", "chart-5"),
 )
 PREFIX: Final = "--theme-"
+#: The design system's prefix (ADR 0299).
+KIT_PREFIX: Final = "--g-"
 MODES: Final[tuple[Mode, ...]] = get_args(Mode)
+#: The families the stylesheet names (`--g-font-sans`, `--g-font-mono`), by the manifest's name of their file.
+FONTS: Final = (
+    ("Geist Variable", "@fontsource-variable/geist"),
+    ("Geist Mono Variable", "@fontsource-variable/geist-mono"),
+)
+#: The radii a theme may set, and their bounds (the design system's `toCss`).
+RADII: Final = (("control", 8), ("surface", 12), ("pill", 999))
 
 _COLOUR = re.compile(r"#[0-9a-f]{6}", re.IGNORECASE)
+_ROLE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 #: The doctype, with what a parser skips before it. Nothing here is tried twice (`*+`): a page is hostile.
 _DOCTYPE = re.compile(
     rb"(?:\xef\xbb\xbf)?(?:\s|<!--.*?-->|<\?[^>]*+>)*+<!doctype[^>]*+>", re.IGNORECASE | re.DOTALL
@@ -41,22 +62,58 @@ def mode_of(asked: str | None) -> Mode | None:
 
 def _variables(theme: Mapping[str, Any], mode: Mode) -> str:
     colours = effective_tokens(theme, mode)
-    said = ((role, colours.get(role, "")) for role in ROLES)
     # A value that is not a colour never reaches the document, whoever provided the theme.
+    said = {
+        role: value for role, value in colours.items() if _ROLE.fullmatch(role) and _COLOUR.fullmatch(value)
+    }
     return (
-        ":root{"
-        + "".join(f"{PREFIX}{role}:{value};" for role, value in said if _COLOUR.fullmatch(value))
+        f":root{{color-scheme:{mode};"
+        + "".join(f"{KIT_PREFIX}{role}:{value};" for role, value in said.items())
+        + "".join(f"{PREFIX}{role}:var({KIT_PREFIX}{role});" for role in ROLES if role in said)
         + "}"
     )
 
 
+def _radii(theme: Mapping[str, Any]) -> str:
+    given = theme.get("radius")
+    if not isinstance(given, Mapping):
+        return ""
+    said = "".join(
+        f"{KIT_PREFIX}radius-{name}:{value}px;"
+        for name, most in RADII
+        if type(value := given.get(name)) is int and 0 <= value <= most
+    )
+    return f":root{{{said}}}" if said else ""
+
+
+def _faces(served: Mapping[str, libraries.Library]) -> str:
+    files = {library.name: file for file, library in reversed(list(served.items()))}
+    return "".join(
+        f'@font-face{{font-family:"{family}";src:url("/libs/{files[name]}") format("woff2");'
+        "font-weight:100 900;font-style:normal;font-display:swap}"
+        for family, name in FONTS
+        if name in files
+    )
+
+
+@cache
+def kit_stylesheet() -> str:
+    """What every page starts with: the design system's stylesheet, then its fonts from `/libs/`. The shipped
+    files are read once, at the first page."""
+    sheet = next(iter(libraries.stylesheets().values()), None)
+    return (sheet.content.decode("utf-8") if sheet else "") + _faces(libraries.load())
+
+
 def style(theme: Mapping[str, Any], mode: Mode | None) -> bytes:
-    """The variables of `mode`; of both, chosen by the browser's preference, when the console said none."""
+    """The kit, then the theme's variables of `mode`; of both, chosen by the browser's preference, when the
+    console said none."""
     if mode is not None:
-        css = _variables(theme, mode)
+        colours = _variables(theme, mode)
     else:
-        css = f"{_variables(theme, 'light')}@media (prefers-color-scheme:dark){{{_variables(theme, 'dark')}}}"
-    return f"<style>{css}</style>".encode()
+        colours = (
+            f"{_variables(theme, 'light')}@media (prefers-color-scheme:dark){{{_variables(theme, 'dark')}}}"
+        )
+    return f"<style>{kit_stylesheet()}{_radii(theme)}{colours}</style>".encode()
 
 
 def dressed(document: bytes, style_: bytes) -> bytes:

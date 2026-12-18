@@ -127,7 +127,7 @@ test("an output is shared from its ticket, a later version is published, and the
   await dialog.getByRole("option", { name: "lea@acme.test" }).click();
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(dialog.getByTestId("share-grants")).toContainText("Lea Martin");
-  expect(asked).toEqual([{ what: "/work-items/w1/artifacts/spec/share", body: { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false } }]);
+  expect(asked).toEqual([{ what: "/work-items/w1/artifacts/spec/share", body: { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false, role: "viewer" } }]);
   await page.keyboard.press("Escape");
   await expect(share.getByTestId("output-shared-state")).toHaveText("You share it: its readers see version 2.");
 

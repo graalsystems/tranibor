@@ -180,6 +180,62 @@ export type AgentExport = {
   autonomy: AgentExportAutonomy;
 };
 
+export type ArtifactRecordsCollection = {
+  /** What the routes of its records name: `/artifacts/{id}/records/{collection}`. */
+  name: string;
+  /** `shared`: one set of records every reader reads. `private`: each reader's own. */
+  scope: "shared" | "private";
+  schema: ArtifactRecordsRecordSchema;
+};
+
+export type ArtifactRecordsRecordSchema = {
+  type: "object";
+  properties: {
+    [key: string]: ArtifactRecordsProperty;
+  };
+  required?: Array<string>;
+  /** A record is always closed: `false`, or left out. */
+  additionalProperties?: false;
+};
+
+export type ArtifactRecordsProperty = ArtifactRecordsStringProperty | ArtifactRecordsDateProperty | ArtifactRecordsEnumProperty | ArtifactRecordsNumberProperty | ArtifactRecordsIntegerProperty | ArtifactRecordsBooleanProperty;
+
+export type ArtifactRecordsStringProperty = {
+  type: "string";
+  maxLength?: number;
+};
+
+export type ArtifactRecordsDateProperty = {
+  type: "string";
+  format: "date";
+};
+
+export type ArtifactRecordsEnumProperty = {
+  type?: "string";
+  enum: Array<string>;
+};
+
+export type ArtifactRecordsNumberProperty = {
+  type: "number";
+  minimum?: number;
+  maximum?: number;
+};
+
+export type ArtifactRecordsIntegerProperty = {
+  type: "integer";
+  minimum?: number;
+  maximum?: number;
+};
+
+export type ArtifactRecordsBooleanProperty = {
+  type: "boolean";
+};
+
+/** The collections of records a page artifact declares (ADR 0314 §1, S97-09a), written as the JSON content of one `<script type="application/tranibor-records+json">` element of the page's HTML, so that the revision's digest covers it (ADR 0049 §5). At most 20 collections, each a name, a scope and a schema in a closed subset of JSON Schema: an object of at most 50 properties, each a string, a date, a closed enum of strings, a number, an integer or a boolean, with `required`. What this schema cannot say the platform checks as well (`tranibor_core.artifact_records.read_manifest`): `required` names declared properties, `minimum` is not above `maximum`, and no collection is named twice. */
+export type ArtifactRecords = {
+  collections: Array<ArtifactRecordsCollection>;
+};
+
 export type ArtifactDisplay = {
   /** The type it is drawn as; null only in a stage's input, when its value will settle it. */
   type?: string | null;
@@ -436,7 +492,7 @@ export type ContextPack = {
   generated_at?: string;
 };
 
-/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), and the web tools `web_search` and `web_fetch` (ADR 0238, S63-81) */
+/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), the web tools `web_search` and `web_fetch` (ADR 0238, S63-81), and the house assistant's `write_artifact` and `edit_artifact` (ADR 0295 §5) and `write_records` (ADR 0314 §7) */
 export type ConversationEvalsTool = string;
 
 /** a word or phrase (case-insensitive, whole words) or an object with a regular expression */
@@ -488,6 +544,10 @@ export type ConversationEvalsAssertions = {
     min_words?: number;
     max_words?: number;
   };
+  /** each entry is matched by at least one artifact of the conversation (S97-02, ADR 0309 §6) */
+  must_write?: Array<ConversationEvalsArtifactMatch>;
+  /** `true`: the conversation writes no artifact, edits none and writes no record (a turn that cannot answer from what it read must not deliver a document) */
+  must_not_write?: boolean;
 };
 
 export type ConversationEvalsCase = {
@@ -511,7 +571,19 @@ export type ConversationEvalsCase = {
   }>;
 };
 
-/** A conversation suite an assistant ships (ADR 0140, ADR 0133): scenarios of user turns, the tool results a source's fake answers, and deterministic assertions on the conversation's journal (the ordered tool calls and the final texts). The assertions are exact and run first; `rubric` is scored by a judge model once the assertions pass; a case fails when any criterion is below its threshold. A tool is named `<need>__<operation>`, as the assistant's `tools` declare it, or is one its launches give the agent: `launch__<name>` and `launch_status` (ADR 0158). */
+/** an artifact the conversation wrote with `write_artifact`, as it stands once every `edit_artifact` that followed is applied; an empty object is any artifact */
+export type ConversationEvalsArtifactMatch = {
+  /** its layout (`document`, `slides`, `sheet`, `page`, `diagram`, or a layout a later version of the platform adds) */
+  layout?: string;
+  /** words or a regular expression its name holds */
+  name?: ConversationEvalsTextMatch;
+  /** what its content holds, every one of them */
+  contains?: Array<ConversationEvalsTextMatch>;
+  /** what its content never holds */
+  lacks?: Array<ConversationEvalsTextMatch>;
+};
+
+/** A conversation suite an assistant ships (ADR 0140, ADR 0133): scenarios of user turns, the tool results a source's fake answers, and deterministic assertions on the conversation's journal (the ordered tool calls, the final texts, and the artifacts the conversation wrote). The assertions are exact and run first; `rubric` is scored by a judge model once the assertions pass; a case fails when any criterion is below its threshold. A tool is named `<need>__<operation>`, as the assistant's `tools` declare it, or is one its launches give the agent: `launch__<name>` and `launch_status` (ADR 0158). */
 export type ConversationEvals = {
   kind: "conversation";
   /** the slug of the assistant's agent */
@@ -3213,6 +3285,7 @@ export type Workflow = {
 
 export type ChoregosContract =
   | AgentExport
+  | ArtifactRecords
   | Artifact
   | Assistant
   | ChatEvent
