@@ -3763,7 +3763,7 @@ paths:
     get:
       tags: [admin]
       operationId: searchPlatformUsers
-      summary: Find accounts by address or name (ADR 0316)
+      summary: Find accounts by address or name (ADR 0322)
       description: Accounts whose address or name contains `q`, letter case aside, at most `limit`; retired (merged) accounts are left out. The platform administrator only.
       parameters:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 200 } }
@@ -3778,7 +3778,7 @@ paths:
     patch:
       tags: [admin]
       operationId: changePlatformUserEmail
-      summary: Change a person's e-mail address (ADR 0316)
+      summary: Change a person's e-mail address (ADR 0322)
       description: >-
         The address is trimmed and stored in lower case, and audited. Refused with 409 and `code: email_taken` while
         another account holds it, letter case aside (merge the two accounts instead); 422 with `code: email_invalid`
@@ -3799,7 +3799,7 @@ paths:
     post:
       tags: [admin]
       operationId: mergePlatformUser
-      summary: Merge two accounts of one person (ADR 0316)
+      summary: Merge two accounts of one person (ADR 0322)
       description: >-
         Moves what the source owns to the target (memberships with the highest role kept, groups, personal space,
         rules, notices, artifacts, runner, responsibilities), ends its credentials (tokens, sessions, passkeys,
