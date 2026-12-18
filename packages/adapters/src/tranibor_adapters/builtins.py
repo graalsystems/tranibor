@@ -546,7 +546,12 @@ def _plugin_tracker(cfg: dict[str, Any]) -> Any:
             f"the plugin tracker `{cfg.get('plugin')}/{cfg.get('server')}` is built by the platform "
             "from the organisation's connector of that server, which it could not read"
         )
-    client = PluginServerClient(str(cfg["url"]), token=str(cfg["token"]), transport=cfg.get("transport"))
+    client = PluginServerClient(
+        str(cfg["url"]),
+        token=str(cfg["token"]),
+        transport=cfg.get("transport"),
+        operation_timeouts=cfg.get("operation_timeouts"),
+    )
     return PluginTracker(client, str(cfg["plugin"]), str(cfg["server"]), audit=cfg.get("audit"))
 
 

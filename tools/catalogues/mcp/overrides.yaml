@@ -50,6 +50,24 @@ remotes:
   mercado-pago: { url: "https://mcp.mercadopago.com/mcp", protocol: streamable-http }
   klaviyo: { url: "https://mcp.klaviyo.com/mcp", protocol: streamable-http }
 
+# What a search provider does with the queries it receives (finding #787, ADR 0324), by entry. Only ever from
+# the provider's dated terms, named in `terms_ref`: these providers' terms were NOT reviewed, so every field is
+# unknown (null) and an organisation whose `web_search` ceiling bounds retention, reuse or region cannot install
+# them until a review fills a field. Do not write a value from memory.
+data_handling:
+  perplexity: {}
+  tavily: {}
+  brave-search: {}
+  kagi: {}
+  exa: {}
+
+# The host a stdio entry's provider API answers on, where this repository already names it (the web search
+# procedures: `connector.web_search.tavily`, `connector.web_search.brave`). Perplexity's and Kagi's are not
+# named anywhere in the repository yet: left empty rather than guessed.
+egress_hosts:
+  tavily: [api.tavily.com]
+  brave-search: [api.search.brave.com]
+
 # Licences GitHub reports as NOASSERTION (a repository mixing licences) or none, checked by hand
 # against the server's own folder. A stdio server we would host needs an OSI licence.
 licences:

@@ -90,6 +90,38 @@ describe("the conditions of a project's operations (ADR 0250)", () => {
     );
   });
 
+  it("a policy chosen in the select keeps the project's constraint and condition, which the PUT would clear (#2993)", async () => {
+    const constraint = { properties: { to: { const: "ACME" } } };
+    const condition = { properties: { amount: { minimum: 100 } } };
+    show([
+      row("pay", { org_policy: "allowed", project_policy: "allowed", project_arguments: constraint, project_approval_when: condition }),
+    ]);
+    const select = await screen.findByLabelText("This project's policy for pay");
+    fireEvent.change(select, { target: { value: "approval" } });
+    // Beside `approval` a condition would never decide anything: the API refuses one, the constraint stays.
+    await waitFor(() =>
+      expect(api.tightenProjectOperation).toHaveBeenCalledWith("billing", "ledger", "pay", "approval", {
+        arguments: constraint,
+        approval_when: null,
+      }),
+    );
+  });
+
+  it("back to allowed, the select sends the condition again with the constraint (#2993)", async () => {
+    const constraint = { properties: { to: { const: "ACME" } } };
+    const condition = { properties: { amount: { minimum: 100 } } };
+    show([
+      row("pay", { org_policy: "allowed", project_policy: null, project_arguments: constraint, project_approval_when: condition }),
+    ]);
+    fireEvent.change(await screen.findByLabelText("This project's policy for pay"), { target: { value: "allowed" } });
+    await waitFor(() =>
+      expect(api.tightenProjectOperation).toHaveBeenCalledWith("billing", "ledger", "pay", "allowed", {
+        arguments: constraint,
+        approval_when: condition,
+      }),
+    );
+  });
+
   it("clearing a rule that holds nothing else removes it; an operation that already asks a person takes none", async () => {
     show([
       row("pay", { project_approval_when: { properties: { amount: { minimum: 100 } } } }),

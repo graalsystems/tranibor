@@ -93,7 +93,7 @@ class InterpreterInput:
     #: The outputs of the last stage, which a transition's `when` reads (S48-01), across a
     #: `continue_as_new`.
     last_outputs: dict[str, Any] | None = None
-    #: The step whose answer `last_outputs` is (its key, ADR 0324), across a `continue_as_new`.
+    #: The step whose answer `last_outputs` is (its key, ADR 0330), across a `continue_as_new`.
     last_stage: str | None = None
     #: The pass of the work item this run plays: 0 for its first, n once its ticket came back n times
     #: (C1, `services/recurrence.py`). Said in the start payload and the Temporal history, so a pass
@@ -101,6 +101,9 @@ class InterpreterInput:
     recurrence: int = 0
     #: The actions a parked step waits for (S90-11), carried across a `continue_as_new`.
     awaited: dict[str, Any] | None = None
+    #: Whether a step's prompt holds the spec and the plan only when it declares them (#909), decided when
+    #: the work item's interpreter first started and carried across a `continue_as_new`; `None` at a start.
+    prompt_documents_declared: bool | None = None
 
 
 @dataclass

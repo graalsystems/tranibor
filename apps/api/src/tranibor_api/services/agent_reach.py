@@ -379,7 +379,12 @@ async def model_of(session: AsyncSession, spec: AgentSpec, project: Project) -> 
         return AgentAccessModel.model_validate(
             {"requested": requested, "origin": "refused", "reason": str(error)}
         )
-    reason = None if spec.model else "the workflow actor's `model`, else the platform's size profile"
+    # ADR 0127, amendment of 2026-12-17 (#3208): a version's `profile:by_size` yields to the actor's model.
+    reason = (
+        None
+        if spec.model and spec.model != BY_SIZE
+        else "the workflow actor's `model`, else the platform's size profile"
+    )
     return AgentAccessModel.model_validate(
         {"requested": requested, "resolved": resolved.litellm_model, "origin": origin, "reason": reason}
     )

@@ -1,4 +1,4 @@
-"""Where a transition's `when` reads its values (S101-06, ADR 0324): the last stage's answer first, the work
+"""Where a transition's `when` reads its values (S101-06, ADR 0330): the last stage's answer first, the work
 item's values for the names that answer does not hold, and nothing for a name found in neither."""
 
 from __future__ import annotations

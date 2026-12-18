@@ -60,10 +60,13 @@ import {
   authBrief,
   featuredOf,
   filterMcpEntries,
+  formedUrl,
   hostOf,
   inScope,
   OPERATOR_TOGGLE,
   routesOf,
+  settingsBody,
+  settingsOf,
   showsFeatured,
   signsInPerPerson,
   whyNot,
@@ -545,9 +548,17 @@ function InstallForm({
     routes.includes("direct") ? "direct" : "gateway",
   );
   const viaGateway = route === "gateway";
+  // A server the organisation runs itself: its address is formed from what is typed here (finding #953); through
+  // the gateway, the gateway holds it and nothing is asked.
+  const asked = viaGateway ? [] : settingsOf(entry);
+  const [settings, setSettings] = useState<Record<string, string>>({});
+  const settingsReady = asked.length === 0 || settingsBody(entry, settings) !== null;
+  const serverUrl = formedUrl(entry, settings);
   // An OAuth server installed directly: each person signs in, the organisation holds no credential (ADR 0261).
   const perPerson =
-    signsInPerPerson(entry) && !viaGateway && Boolean(entry.remote);
+    signsInPerPerson(entry) &&
+    !viaGateway &&
+    Boolean(entry.remote ?? entry.remote_template);
   const needsSecret = entry.auth !== "none" && !viaGateway && !perPerson;
   const [consent, setConsent] = useState<ConsentDraft>(EMPTY_CONSENT);
   const [name, setName] = useState(entry.id);
@@ -573,7 +584,7 @@ function InstallForm({
       reason: t("assistants.mcp.reason", { id: entry.id }),
     };
     try {
-      const url = entry.remote?.url ?? "";
+      const url = serverUrl;
       // The sign-in each person will use: a client typed by hand, or the platform registered at the server's
       // authorization server now (its host, and the server's, asked for like any egress).
       const userConsent = !perPerson
@@ -596,6 +607,9 @@ function InstallForm({
                 : needsSecret
                   ? secretBody(secret)
                   : { secret_refs: {} }),
+            ...(asked.length > 0
+              ? { settings: settingsBody(entry, settings) ?? {} }
+              : {}),
             availability,
             ...egressFlag(allow),
           }),
@@ -656,10 +670,10 @@ function InstallForm({
       <p className="text-ink-muted" data-verbatim>
         {entry.description}
       </p>
-      {entry.remote && !viaGateway && (
-        <p className="text-xs text-ink-muted">
+      {serverUrl && !viaGateway && (
+        <p className="text-xs text-ink-muted" data-testid="install-server-url">
           {rich(t("assistants.mcp.server"), {
-            url: <code>{entry.remote.url}</code>,
+            url: <code>{serverUrl}</code>,
           })}
         </p>
       )}
@@ -726,10 +740,47 @@ function InstallForm({
           </p>
         </div>
       )}
+      {asked.length > 0 && (
+        <fieldset className="space-y-2" data-testid="install-settings">
+          <legend className="text-xs text-ink-muted">
+            {t("assistants.mcp.settings")}
+          </legend>
+          {asked.map((setting) => (
+            <label key={setting.name} className="block space-y-1">
+              <span className="text-xs text-ink-muted" data-verbatim>
+                {setting.title}
+              </span>
+              <Input
+                className="w-full"
+                type={setting.kind === "url" ? "url" : "text"}
+                required
+                placeholder={
+                  setting.kind === "url" ? "https://" : setting.name
+                }
+                value={settings[setting.name] ?? ""}
+                onChange={(event) =>
+                  setSettings((current) => ({
+                    ...current,
+                    [setting.name]: event.target.value,
+                  }))
+                }
+              />
+              <span className="block text-xs text-ink-muted">
+                {setting.description ? (
+                  <span data-verbatim>{setting.description} </span>
+                ) : null}
+                {setting.kind === "url"
+                  ? t("assistants.mcp.settingUrlHint")
+                  : t("assistants.mcp.settingStringHint")}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       {perPerson ? (
         <OAuthConsentFields
           org={org}
-          url={entry.remote?.url ?? ""}
+          url={serverUrl}
           draft={consent}
           onChange={setConsent}
         />
@@ -773,6 +824,7 @@ function InstallForm({
             !name ||
             unreadable ||
             serverInvalid ||
+            !settingsReady ||
             (needsSecret && !secret.text) ||
             (perPerson && problemOfConsent(consent) !== null)
           }

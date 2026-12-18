@@ -27,8 +27,8 @@ from .test_event_rules import (  # noqa: F401
     _mention,
     _outcomes,
     _post,
-    _the_minute_does_not_turn_mid_test,
     _write,
+    intake_clock,
 )
 from .test_work_item_responsible_at_birth import _history, _holder, _user_id
 

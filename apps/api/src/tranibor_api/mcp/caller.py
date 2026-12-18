@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 
-from ..config import Settings
+from ..config import Settings, get_settings
 from ..db.models import ApiToken, MachineAccount, Organization, Project, User
 from ..db.session import ALL_ORGS, limit_to_organisations
 from ..deps import (
@@ -20,6 +20,7 @@ from ..deps import (
     presents_outpost_signature,
     record_usage,
 )
+from ..idp_recheck import IDP_SIGN_IN_REQUIRED, token_too_old
 from ..rbac import Principal
 from ..schemas.agents import grant_name
 from ..security import hash_api_token
@@ -158,6 +159,9 @@ async def caller_of_token(
     user = await session.get(User, token.user_id)
     if user is None:
         raise Refusal(401, "orphaned token", error="invalid_token")
+    stale = token_too_old(user, get_settings())
+    if stale is not None:  # its owner's word from the IdP is too old (ADR 0321)
+        raise Refusal(401, f"{IDP_SIGN_IN_REQUIRED}: {stale}", error="invalid_token")
     principal = await _principal_from_user(session, user)
     caller = Caller(principal=principal, token=token, scopes=token_scopes, key=f"jeton:{token.id}")
     if user.is_service:

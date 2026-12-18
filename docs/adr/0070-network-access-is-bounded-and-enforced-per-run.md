@@ -192,3 +192,15 @@ The instance adds its deny list (`global.egress.denyDomains`) and its ceiling pe
 Not changed: the contracts of both ADRs (no new field; the 422 is the existing validation problem),
 `/admin/egress` (the grants) and the Administration page's *Network access* card (the bounds), which
 remain two views of the same policy.
+
+## Amendment 2026-12-16 — the provider's own web tools are refused at the gateway (#786)
+
+The row "Model provider server-side tools" was advisory: the runner denied the CLI's `WebSearch`, and
+the gateway forwarded any server-side web tool a model call named. A run key minted while the effective
+`builtin_web_tools` is denied (organisation, project or agent) now carries `tranibor_web_tools: deny` in
+its metadata (`run_key.mint_run_key`, and the resumed run's key), and the gateway's guardrail
+(`tranibor_core.llm_guardrail`, the chart's `choregos_guardrail.py`) refuses a request of that key that
+names Anthropic's `web_search_*` or `web_fetch_*`, OpenAI's `web_search*` or `web_search_options`, or
+Gemini's search and URL tools. The row is a **wall** where the gateway is LiteLLM with that guardrail; on
+a gateway without it (`direct`, `openai-compatible`) it stays advisory. The key's metadata is the
+platform's: a request cannot lift the deny.

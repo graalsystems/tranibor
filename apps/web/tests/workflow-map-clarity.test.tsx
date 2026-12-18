@@ -34,6 +34,10 @@ describe("how long a step waits", () => {
       "The group is reminded after 24 h (no SLA set: 24 h). With no decision after 72 h (no limit set: 3 × the SLA), the item stays in “Spec to approve” for a person to pick up.",
     );
     expect(timingSentence({ actorType: "human", slaHours: 8, onTimeout: "Needs a human" })).toContain("goes to “Needs a human”");
+    // Silence is no refusal (#2513): the workflow's `on_timeout` wins over the transition's `on_reject`.
+    const both = timingSentence({ actorType: "human", onReject: "To triage", onTimeout: "Needs a human" });
+    expect(both).toContain("goes to “Needs a human”");
+    expect(both).not.toContain("as if rejected");
   });
 
   it("says how long the CI or a review is waited for, and nothing when nothing waits", () => {

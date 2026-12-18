@@ -103,7 +103,7 @@ async def run_local(
     last_outcome: str | None = None
     last_run: str | None = None  # `system` transitions evaluate their gates on this run
     last_outputs: dict[str, Any] | None = None  # what a transition's `when` reads (S48-01)
-    last_stage: str | None = None  # the step that answered them (ADR 0324)
+    last_stage: str | None = None  # the step that answered them (ADR 0330)
     accepted: dict[str, int] = {}  # the versions a step is accepted with, which it publishes (S95-12)
     ledger_run: str | None = None  # whose ledger records wait for the next transition (ADR 0121)
     approve = approve or (lambda _transition, _state: True)
@@ -331,7 +331,7 @@ async def _when_values(
     last_stage: str | None,
     last_outputs: dict[str, Any] | None,
 ) -> dict[str, Any] | None:
-    """What the `when` leaving `state` read, as the interpreter reads them (ADR 0324): the last stage's
+    """What the `when` leaving `state` read, as the interpreter reads them (ADR 0330): the last stage's
     answer, and the work item's values of the names it does not hold."""
     needed = engine.item_values_needed(state, last_stage, last_outputs)
     if not needed:

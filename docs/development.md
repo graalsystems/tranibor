@@ -1123,8 +1123,9 @@ Our runner has the Docker client and no daemon: the two tests of the suite that 
 ## A test that hangs
 
 `TRANIBOR_TEST_TIMEOUT_S=<seconds>` arms a limit per test (`tranibor_testkit.hang_watch`, registered by the
-root `conftest.py`): past it, the test's id and the stacks of every thread of its process are printed, and
-the process exits. Under pytest-xdist the run goes on, and the summary says which test the worker crashed
+root `conftest.py`): past it, the test's id and the stacks of every thread of its process are printed, then
+the unfinished tasks of every open event loop of the process, each with its name and the stack of its
+coroutine (an async test's threads show only its loop waiting in `select`, #3184), and the process exits. Under pytest-xdist the run goes on, and the summary says which test the worker crashed
 on. Unset, nothing is armed. The nightly's `core-without-plugins` job sets it to 600 (#2801):
 
 ```sh

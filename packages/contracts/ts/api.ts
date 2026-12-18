@@ -723,6 +723,8 @@ export type ConnectorOperation = {
   hinted_effects?: Array<OperationEffect>;
   /** a person set `access` and `effects`: a discovery never overwrites them (ADR 0253 §2) */
   access_set_by_person?: boolean;
+  /** the seconds one call of this operation may take before the platform cuts it, as its plugin server declares it (`timeout_s` of plugin-server.schema.json, #2501); null: the platform's 30 s. Read only: an organisation does not change it */
+  timeout_s?: number | null;
   /** the sha256 of the tool's whole definition in force: its input schema, description, title and four MCP hints (ADR 0254 §1). Null until the first discovery after an upgrade, which learns it without closing anything */
   definition_digest?: string | null;
   /** the definition in force: `inputSchema`, `description`, `title`, `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) */
@@ -775,6 +777,7 @@ export type OrgConnector = {
     [key: string]: string;
   };
   secrets?: Array<ConnectorSecretState>;
+  /** `unknown` (not checked yet), `ok`, `degraded`, `error`, and since #626 two states of a connector the platform cannot test from here, with `last_error` saying why: `needs_person` (its server answers a person only: it is tested at a person's sign-in) and `via_outpost` (reached through an outpost). A save checks the connector in the background once committed, so the response of a save still reads `unknown`. */
   status: string;
   last_check_at?: string | null;
   last_error?: string | null;
@@ -916,6 +919,36 @@ export type McpCatalogueRemote = {
   protocol: "streamable-http" | "sse";
 };
 
+/** The address of a server the organisation runs or rents itself (finding #953): `{name}` placeholders, each filled by one of the entry's `required_settings` at install. */
+export type McpCatalogueRemoteTemplate = {
+  /** https://… or {base_url}…, with `{name}` placeholders */
+  url: string;
+  protocol: "streamable-http" | "sse";
+  /** domains the formed address may never be on, nor under (a vendor's cloud the platform refuses) */
+  refused_domains?: Array<string>;
+};
+
+/** A value an install asks for (finding #953), put in the server's address at its `{name}` placeholder. */
+export type McpCatalogueSetting = {
+  name: string;
+  title: string;
+  description?: string | null;
+  /** url: a base address (https, a host, no credentials, query or fragment); string: one host label or path segment */
+  kind: "url" | "string";
+};
+
+/** What a search provider does with the queries an agent sends it, as a web search backend declares it (ADR 0083 §3). A null field is unknown and fails every bound of the ceiling that reads it. */
+export type McpCatalogueDataHandling = {
+  /** days a query is kept; 0: not kept; null: unknown */
+  query_retention_days?: number | null;
+  /** queries used to train, rank or re-index; null: unknown */
+  query_reuse?: boolean | null;
+  /** where queries are processed; null: unknown */
+  region?: string | null;
+  /** the provider's terms the declaration comes from (a dated address) */
+  terms_ref?: string | null;
+};
+
 export type McpCatalogueEntry = {
   id: string;
   title: string;
@@ -935,9 +968,15 @@ export type McpCatalogueEntry = {
   terms_url?: string | null;
   transport: "remote" | "stdio";
   remote?: McpCatalogueRemote | null;
+  /** a server whose address the organisation gives at install; `remote` is then null */
+  remote_template?: McpCatalogueRemoteTemplate | null;
+  /** what an install of this entry must give in `settings` */
+  required_settings?: Array<McpCatalogueSetting>;
   /** none, bearer, oauth or header:<Name> */
   auth: string;
   egress_hosts?: Array<string>;
+  /** set on a search provider: what it keeps of the queries sent to it (ADR 0324). null: the entry makes no declaration. An install is refused 422 `data_handling_exceeds_ceiling` when the organisation's `web_search` ceiling reads a value that is unknown or beyond its bound. */
+  data_handling?: McpCatalogueDataHandling | null;
   categories: Array<string>;
   stars?: number | null;
   stars_as_of?: string | null;
@@ -1496,6 +1535,10 @@ export type McpCatalogueInstall = {
   gateway_server?: string | null;
   /** installs an `oauth` entry for each person's own consent (ADR 0135 point 6): the entry is then no longer `needs_oauth`; direct route only, no organisation credential */
   user_consent?: McpCatalogueUserConsent | null;
+  /** the entry's `required_settings` by name (finding #953), direct route only; they form the server's address, whose host is then checked like any connector's. A missing one is a 422 `mcp_setting_required`, a malformed, unknown or refused one (a vendor's cloud) a 422 `mcp_setting_invalid`; both name it in `setting` */
+  settings?: {
+    [key: string]: string;
+  };
 };
 
 export type SkillCatalogueInstall = {
@@ -3499,6 +3542,8 @@ export type Agent = {
   expires_at?: string | null;
   revoked_at?: string | null;
   latest_version: number;
+  /** how the agent runs, read from its stable version (else its latest); null without a version (#1943) */
+  runtime_kind?: "acp" | "code" | "a2a" | "prompt" | "voice" | "hosted" | null;
   created_at?: string | null;
   versions?: Array<AgentVersion> | null;
   /** where the agent is in its life (S32-04); apart from the operational status */
@@ -4730,6 +4775,8 @@ export type KnowledgeBase = {
     last_ingest_at?: string | null;
     /** an `external` base: why the index does not answer (misconfigured connector, refusal, outage), told to the administrators who read the page; absent when it answers */
     error?: string | null;
+    /** a built-in base holds vectors another embedding model computed than the deployment's (#2854): its search ranks them by their words alone until a reindex (`POST .../reindex`) records the current model; absent for an `external` base */
+    to_reindex?: boolean;
   } | null;
   eval_set?: Array<KnowledgeEvalCase>;
   /** returned by the reading of one base */
@@ -4939,6 +4986,8 @@ export type KnowledgeSearchResult = {
   hits: Array<KnowledgeCitation>;
   /** slugs of the `external` bases whose index did not answer: their passages are missing from `hits`, which is not proof the knowledge is silent */
   unavailable?: Array<string>;
+  /** the hits were ranked by their words alone, without the semantic ranking `mode` names (#2854): the query could not be embedded, or a base holds vectors another embedding model computed and waits for a reindex (`index.to_reindex` of the base) */
+  lexical_only?: boolean;
 };
 
 export type WorkflowIssue = {
@@ -7919,7 +7968,8 @@ export type JourneyStep = {
 
 export type DecisionRequest = {
   request_id?: string | null;
-  kind: "approve" | "reject" | "answer" | "scope_change" | "complete";
+  /** `approve` or `complete`: the transition taken, one of the request's `payload.choices` (ADR 0320) when its state offers several; a `complete` is checked against that choice's form and attestation. Null or absent: the request's own transition, the first offered, as before. 422 for a transition the request does not offer. */
+  transition_id?: string | null;
   answer?: string | null;
   reason?: string | null;
   granted_paths?: Array<string>;
@@ -7936,6 +7986,7 @@ export type HumanRequest = {
   work_item_id?: string;
   transition_id?: string | null;
   kind: "approval" | "question" | "scope_change" | "task" | "capability";
+  /** What the request asks. A task: `summary`, `instructions`, `form`, `attest`; an approval: `summary`, `gives_up`. When the waiting state has several human transitions, `choices` lists every one the person may take (ADR 0320), in the workflow's order, the request's own first: `transition_id`, `to`, `kind` (`task` or `approval`) and that transition's own `title`, `instructions`, `form` and `attest` (a task) or `summary` and `gives_up` (an approval). The decision names the one taken. */
   payload?: {
     [key: string]: unknown;
   };
@@ -8556,6 +8607,7 @@ export type RunAgentList = {
 
 export type ActivityEntry = {
   kind: "run" | "session" | "turn";
+  /** a run's id; an agent session's id; for a turn, its conversation's id (one entry per conversation) */
   id: string;
   /** a run's status; `open` or `closed` for a session; `running`, `completed`, `cancelled` or `failed` for a turn */
   status: string;
@@ -8579,7 +8631,7 @@ export type ActivityEntry = {
   steps?: number;
   /** null when the gateway cannot say (ADR 0141 §2), never zero for unknown */
   spend?: SpendSoFar | null;
-  /** whether the reader may stop it */
+  /** Whether the reader may stop it, and then with which route, by `kind` (#1942): a `run` with `POST /runs/{id}/cancel` (`cancelRun`, `item:control` on its project); a `session` with `DELETE /orgs/{org}/agent-sessions/{id}` (`closeAgentSession`, its opener); a `turn` with `POST /me/conversations/{id}/cancel` (`cancelMyConversationTurn`), `id` being the conversation's: true only while the turn is `running` and only for the conversation's own person, never for an auditor of its assistant. */
   can_stop: boolean;
   /** why a run ended `failed`; null for any other status (S67-19) */
   failure?: ActivityFailure | null;
@@ -8943,6 +8995,43 @@ export type RelinkAccount = {
   last_login_at?: string | null;
   /** For an ambiguous account, the other accounts' addresses that are the same, letter case aside. */
   same_address_as?: Array<string>;
+};
+
+export type PlatformUser = {
+  id: string;
+  email: string;
+  display_name?: string;
+  /** Whether the account is bound to an identity provider's subject. */
+  bound?: boolean;
+  last_login_at?: string | null;
+};
+
+export type PlatformUserSearch = {
+  items: Array<PlatformUser>;
+  truncated?: boolean;
+};
+
+export type PlatformUserEmail = {
+  email: string;
+};
+
+/** What a merge did, or with `dry_run` would do, per table. */
+export type UserMergeReport = {
+  source: string;
+  target: string;
+  dry_run: boolean;
+  /** Rows re-pointed to the target. */
+  moved: {
+    [key: string]: number;
+  };
+  /** Credentials ended */
+  dropped: {
+    [key: string]: number;
+  };
+  /** Rows left on the retired source (a personal space */
+  kept: {
+    [key: string]: number;
+  };
 };
 
 /** What a re-link window for `issuer` does to each account. A dry run, nothing is changed. */
@@ -9732,6 +9821,7 @@ export interface Operations {
   cancelRun: { method: "POST"; path: "/runs/{id}/cancel"; body: StopRequest; response: Run };
   changeAgentLifecycle: { method: "POST"; path: "/orgs/{org}/agents/{slug}/lifecycle"; body: AgentLifecycleChange; response: AgentLifecycleResult };
   changeAgentScope: { method: "POST"; path: "/orgs/{org}/agents/{slug}/scope"; body: AgentScopeChange; response: Agent };
+  changePlatformUserEmail: { method: "PATCH"; path: "/platform/users/{user_id}"; body: PlatformUserEmail; response: PlatformUser };
   checkMyLentSubscription: { method: "POST"; path: "/me/lent-subscriptions/{provider}/check"; body: never; response: MyLentSubscription };
   checkOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/check"; body: EgressCheck; response: EgressCheckResult };
   checkPluginUpdates: { method: "POST"; path: "/orgs/{org}/plugins/check-updates"; body: never; response: PluginList };
@@ -10205,6 +10295,7 @@ export interface Operations {
   listWorkflowVersions: { method: "GET"; path: "/projects/{id}/workflows/{name}/versions"; body: never; response: WorkflowDefPage };
   listWorkflows: { method: "GET"; path: "/projects/{id}/workflows"; body: never; response: WorkflowSummaryPage };
   makeArtifactAgain: { method: "POST"; path: "/artifacts/{id}/again"; body: never; response: ArtifactMadeAgain };
+  mergePlatformUser: { method: "POST"; path: "/platform/users/{user_id}/merge-into/{target_id}"; body: never; response: UserMergeReport };
   mintMyEmbedToken: { method: "POST"; path: "/me/assistants/{org}/{slug}/embed-token"; body: never; response: EmbedToken };
   mintNoticeSigningKey: { method: "POST"; path: "/projects/{id}/notice-destinations/{destination}/signing-key"; body: never; response: NoticeSigningKey };
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
@@ -10356,6 +10447,7 @@ export interface Operations {
   searchKnowledgeBase: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchMemory: { method: "GET"; path: "/projects/{id}/memory/search"; body: never; response: Array<Memory> };
   searchOrganisation: { method: "GET"; path: "/orgs/{org}/search"; body: never; response: SearchResults };
+  searchPlatformUsers: { method: "GET"; path: "/platform/users"; body: never; response: PlatformUserSearch };
   searchRunKnowledge: { method: "POST"; path: "/internal/runs/{id}/knowledge/search"; body: KnowledgeSearchRequest; response: KnowledgeSearchResult };
   searchRunMemory: { method: "POST"; path: "/internal/runs/{id}/memory/search"; body: RunMemorySearch; response: Array<RunMemoryHit> };
   sendMyConversationMessage: { method: "POST"; path: "/me/conversations/{conversation_id}/messages"; body: ConversationMessageCreate; response: AgentResponse };

@@ -821,6 +821,8 @@ export type Finding = {
 /** A person's decision, routed to a WorkflowInterpreter (console, board, comment, Slack, CLI). */
 export type HumanDecision = {
   request_id?: string | null;
+  /** The transition the person takes among those the request offers (`payload.choices`, ADR 0320). Null: the request's own transition, the first offered. */
+  transition_id?: string | null;
   kind: "approval" | "question" | "scope_change" | "task" | "capability";
   approved?: boolean | null;
   answer?: string | null;
@@ -1410,6 +1412,8 @@ export type PluginServerOperation = {
   output_schema?: {
     [key: string]: unknown;
   };
+  /** the seconds the platform waits for one call of this operation before it cuts it (#2501): for a tool that is slow on purpose, such as a verification that measures again. Bounded to 300; left out, 30. Only this operation's calls wait longer: listing the tools and every other operation keep 30 */
+  timeout_s?: number;
   /** arguments the PLATFORM fills, never the agent: `action_key` (an idempotency key stable for one governed action and call), `work_item_key` (the work item the action belongs to) */
   platform_arguments?: Array<"action_key" | "work_item_key">;
 };
@@ -2657,6 +2661,12 @@ export type StageInput = {
       access?: "write" | "read";
       /** The directory the member is cloned into, relative to the workspace's root: its name, never `.` (the root is only what a scope of one is read as, and a scope of one carries no `repositories`). */
       path: string;
+      /** The member's own DoD commands, as its repository declares them in the project (`test_command`, `lint_command`, `typecheck_command`; ADR 0275 §3, #2915). The runner reads each of them first in the member's directory, then the stage's `commands`, then its language's convention. Absent, and not written, when the member declares none. */
+      commands?: {
+        test?: string | null;
+        lint?: string | null;
+        typecheck?: string | null;
+      };
     }>;
     commands?: {
       test?: string | null;
@@ -3119,7 +3129,7 @@ export type WorkflowTransition = {
   gates?: Array<WorkflowGateRef>;
   outputs?: Array<string>;
   inputs?: Array<string>;
-  /** Choose this transition only when the work item's outputs match (S48-01, ADR 0106; S101-06, ADR 0324): every key is an output name, every condition must hold. A name is read from the last stage's answer when its step declares or wrote it, otherwise from the latest single value (a text of at most 200 characters, a number, a boolean) a step of the work item produced in its current pass. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. */
+  /** Choose this transition only when the work item's outputs match (S48-01, ADR 0106; S101-06, ADR 0330): every key is an output name, every condition must hold. A name is read from the last stage's answer when its step declares or wrote it, otherwise from the latest single value (a text of at most 200 characters, a number, a boolean) a step of the work item produced in its current pass. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. */
   when?: {
     [key: string]: WorkflowOutputCondition;
   };
@@ -3279,7 +3289,7 @@ export type WorkflowSpawn = {
   min_succeeded?: number;
 };
 
-/** What one output of the work item must be for the transition to be chosen (S48-01, ADR 0106; read as ADR 0324 says): a value (equal), a list (one of), or comparisons. A number written as a string compares as a number; `true`/`false` written as strings compare as booleans. */
+/** What one output of the work item must be for the transition to be chosen (S48-01, ADR 0106; read as ADR 0330 says): a value (equal), a list (one of), or comparisons. A number written as a string compares as a number; `true`/`false` written as strings compare as booleans. */
 export type WorkflowOutputCondition = string | number | boolean | Array<string | number | boolean> | {
   equals?: string | number | boolean;
   in?: Array<string | number | boolean>;

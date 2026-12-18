@@ -9068,6 +9068,13 @@
     "type": "Json()"
    },
    {
+    "default": null,
+    "name": "embedding_model",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=200)"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,
@@ -18811,6 +18818,13 @@
    {
     "default": null,
     "name": "sessions_not_before",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
+    "name": "idp_checked_at",
     "nullable": true,
     "server_default": null,
     "type": "DateTime(timezone=True)"

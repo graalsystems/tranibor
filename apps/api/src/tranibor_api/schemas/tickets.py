@@ -505,6 +505,9 @@ class WorkItemJourney(Dto):
 
 class DecisionRequest(Dto):
     request_id: str | None = None
+    #: `approve`, `complete`: the transition taken among those the request offers (`payload.choices`, ADR
+    #: 0320); `None`: the request's own transition, the first offered.
+    transition_id: str | None = None
     kind: Literal["approve", "reject", "answer", "scope_change", "complete"]
     answer: str | None = None
     reason: str | None = None

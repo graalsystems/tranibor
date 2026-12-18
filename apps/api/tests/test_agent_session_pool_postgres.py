@@ -6,7 +6,7 @@ loop: each model call may take 300 s, and a handful of people talking to agents 
 replica's pool, every other request of the replica waiting `db_pool_timeout_s`, then failing. The
 first response of a session also held its budget's advisory lock that long, so a second session of
 the same project could not even open. Here the pool is two connections with no overflow and a
-two-second wait; three responses of three sessions are held at the model. Without the fix the third
+five-second wait; three responses of three sessions are held at the model. Without the fix the third
 never reaches the model and `/readyz` waits out the pool; with it, the three wait at the model
 holding nothing, `pg_stat_activity` shows no session of the application role idle in transaction,
 and each response is booked once the model answers, under RLS.
@@ -31,8 +31,8 @@ from .conftest import APP_ROLE, PG_URL, login, without_postgres
 pytestmark = [without_postgres, pytest.mark.asyncio]
 
 POOL_SIZE = 2
-# A starved pool still shows: /readyz then waits the whole timeout and fails. 2 s was too tight for a loaded
-# CI runner, which served /readyz in 2.05 to 2.17 s with the pool free (three runs, 2026-11-12).
+# A starved pool shows: /readyz then waits the whole timeout and answers 503. The test reads the pool's own
+# count of connections checked out, not how long /readyz took (#1752, #2905).
 POOL_TIMEOUT_S = 5
 HELD = 3
 ORG = "/api/v1/orgs/a"
@@ -117,7 +117,7 @@ async def test_responses_held_at_their_model_leave_the_pool_to_the_other_request
     pg_app: Any, held: HeldModel, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tranibor_api.db.models import AgentSessionEvent, AgentSessionRecord
-    from tranibor_api.db.session import session_scope
+    from tranibor_api.db.session import get_engine, session_scope
 
     await _small_pool(monkeypatch)
     loop = asyncio.get_running_loop()
@@ -142,12 +142,15 @@ async def test_responses_held_at_their_model_leave_the_pool_to_the_other_request
             ended = [response.result().text for response in responses if response.done()]
             assert held.arrived == HELD, f"{held.arrived} responses reached the model: {ended}"
 
-            # A fourth request, a read that needs a connection, is served at once.
-            started = loop.time()
+            # The responses held at the model hold no pooled connection: the pool is free for the others. Read
+            # on the pool itself, not on a clock a loaded runner stretches (#1752, #2905).
+            pool = get_engine().pool
+            while pool.checkedout():
+                assert loop.time() < deadline, f"{pool.status()} while every response waits at the model"
+                await asyncio.sleep(0.01)
+            # A fourth request, a read that needs a connection, gets one: a starved pool answers 503 instead.
             ready = await asyncio.wait_for(client.get("/readyz"), timeout=POOL_TIMEOUT_S * 5)
-            waited = loop.time() - started
             assert ready.status_code == 200, ready.text
-            assert waited < POOL_TIMEOUT_S, f"/readyz waited {waited:.2f} s for a connection"
             assert await _idle_in_transaction() == 0, "a response holds a connection idle in transaction"
         finally:
             held.release.set()

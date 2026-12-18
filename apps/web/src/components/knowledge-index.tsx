@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { KnowledgeLanguage } from "@/components/knowledge-language";
 import { KnowledgeSearch } from "@/components/knowledge-search";
-import { Card, ErrorNote, Textarea, buttonClasses } from "@/components/ui";
+import { Alert, Card, ErrorNote, Textarea, buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import {
@@ -81,6 +81,13 @@ export function KnowledgeIndex({
                 })
               : t("partsA.knowledgeIndex.notIndexed")}
           </p>
+          {index?.to_reindex && (
+            <Alert tone="warn">
+              <span data-testid="knowledge-to-reindex">
+                {t("partsA.knowledgeIndex.toReindex")}
+              </span>
+            </Alert>
+          )}
           <KnowledgeLanguage
             org={org}
             base={base}

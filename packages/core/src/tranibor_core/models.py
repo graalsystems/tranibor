@@ -35,12 +35,17 @@ PLATFORM_PROFILES: dict[str, ModelProfile] = {
 #: A run on a person's own subscription (ADR 0264 §3): each platform tier as its provider names it. The
 #: vendor's CLI calls the provider directly, with no gateway between, so a `platform/*` alias would mean
 #: nothing to it. `embed` and `local` have no subscription model: a run that asks for one is refused.
+#: The platform's aliases of one Claude family (`platform/claude-sonnet`, which a project's profile or a
+#: workflow step may name, #3208) are the provider's current model of that family, as its tiers are.
 SUBSCRIPTION_MODELS: dict[SubscriptionProvider, dict[str, str]] = {
     SubscriptionProvider.ANTHROPIC: {
         "strong": "claude-opus-5-5",
         "standard": "claude-sonnet-5-5",
         "cheap": "claude-haiku-5-5",
         "aux": "claude-haiku-5-5",
+        "claude-opus": "claude-opus-5-5",
+        "claude-sonnet": "claude-sonnet-5-5",
+        "claude-haiku": "claude-haiku-5-5",
     },
 }
 #: The LiteLLM route of a provider's own ids: `anthropic/claude-opus-5` names `claude-opus-5`.

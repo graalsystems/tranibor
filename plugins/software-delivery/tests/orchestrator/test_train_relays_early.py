@@ -215,15 +215,18 @@ async def test_an_auto_sync_train_relays(temporal_env: Any, worker_factory: Any)
         new_run = await _first_run_relays(train, timeout=30)
         first = temporal_env.client.get_workflow_handle("train-sync-dev", run_id=train.result_run_id)
         history = await first.fetch_history()
-        next_run = temporal_env.client.get_workflow_handle("train-sync-dev", run_id=new_run)
+        assert new_run
+        # The train's current run, not `new_run` pinned: under a threshold of 10 that run may relay in
+        # its turn, and a signal to it then fails "Completed workflow" (#3312).
+        current = temporal_env.client.get_workflow_handle("train-sync-dev")
         for _ in range(100):  # the next run rereads its configuration before saying `auto_sync`
-            state = await next_run.query("status_query")
+            state = await current.query("status_query")
             if state["status"] == "auto_sync":
                 break
             await asyncio.sleep(0.1)
         assert state["status"] == "auto_sync" and state["batch_size"] == 0, state
-        await next_run.signal("abort", {"by": "test"})
-        await next_run.result()
+        await current.signal("abort", {"by": "test"})
+        await current.result()
 
     assert _activities(history)[-1] == "confirm_auto_sync", "English name (S34-02)"
     assert TRAIN_CONTINUES_AS_NEW_EARLY in _markers(history)

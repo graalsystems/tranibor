@@ -1,4 +1,4 @@
-# 0324 — A transition's `when` reads the work item's values, and a pull request's approval says its risk
+# 0330 — A transition's `when` reads the work item's values, and a pull request's approval says its risk
 
 - **Status**: proposed, 2026-12-18 (stream S101, story S101-06: the lead time of a real work item measured on
   2026-12-17, [the plan](../plan/PLAN-2026-12-18-ticket-lead-time.md)); accepted when the owner merges it

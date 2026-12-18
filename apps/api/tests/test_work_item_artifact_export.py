@@ -33,7 +33,7 @@ MEDIA = {
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 }
 OPENED = {"docx": Document, "pptx": Presentation, "xlsx": load_workbook}
-SANDBOX = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'"
+SANDBOX = "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; frame-ancestors 'none'"
 OUTSIDER = "outsider@northwind.dev"
 
 

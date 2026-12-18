@@ -580,7 +580,7 @@ class Transition(Strict):
     #: Choose this transition only when the work item's outputs match (S48-01, ADR 0106): the first
     #: transition from a state whose `when` holds is taken, one without `when` is the default.
     #: `{"outcome": "pr", "confidence": {"gte": 0.8}}`, `{"done": False}`. A name is the last stage's
-    #: answer when its step declares or wrote it, else the work item's latest single value (ADR 0324).
+    #: answer when its step declares or wrote it, else the work item's latest single value (ADR 0330).
     when: dict[str, OutputCondition] | None = Field(default=None, min_length=1, max_length=10)
     #: The type of each declared output (ADR 0049): `deck: pptx` is a file the agent writes in
     #: `.tranibor/outputs/`; an output not listed is an inline value (markdown or JSON), as before.

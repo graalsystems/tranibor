@@ -52,7 +52,7 @@ transitions:
     from: researched
     to: drafted
     by: architect
-    inputs: [research_markdown, review_markdown, human_feedback]
+    inputs: [spec_markdown, research_markdown, review_markdown, human_feedback]
     outputs: [adr_path, adr_markdown]
     gates:
       - { name: scope_respected, params: { paths: ["docs/adr/**"] } }
@@ -66,6 +66,7 @@ transitions:
     from: drafted
     to: awaiting_decision
     by: critic
+    inputs: [spec_markdown]
     outputs: [review_markdown, verdict]
     gates:
       - { name: outputs_in, params: { values: { verdict: [approve] } } }
@@ -79,7 +80,7 @@ transitions:
     from: decided
     to: accepted
     by: architect
-    inputs: [adr_path]
+    inputs: [spec_markdown, adr_path]
     gates:
       - { name: scope_respected, params: { paths: ["docs/adr/**"] } }
       - { name: markdown_sections, params: { paths: ["docs/adr/**"], patterns: ['status: "?accepted'] } }

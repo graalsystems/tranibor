@@ -19,6 +19,9 @@ const nextConfig = {
   // block if it finds one (`tests/web/test_agents_md_is_ours.py`).
   agentRules: false,
   experimental: {
+    // Next 16.5 writes a second managed block into `AGENTS.md` ("Next.js upgrade reminders") under its own
+    // option, which `agentRules: false` does not cover (#3138). Off for the same reason, held by the same test.
+    agentUpgrade: false,
     optimizePackageImports: ["@tanstack/react-query"],
     // Turbopack merged every module under 200 kB into the chunk of each route that used it: the
     // glossary, the integrations page, the confirmation dialog or the schema form were shipped four

@@ -1125,6 +1125,31 @@
                 "description": "The directory the member is cloned into, relative to the workspace's root: its name, never `.` (the root is only what a scope of one is read as, and a scope of one carries no `repositories`).",
                 "type": "string",
                 "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+              },
+              "commands": {
+                "description": "The member's own DoD commands, as its repository declares them in the project (`test_command`, `lint_command`, `typecheck_command`; ADR 0275 §3, #2915). The runner reads each of them first in the member's directory, then the stage's `commands`, then its language's convention. Absent, and not written, when the member declares none.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "test": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "lint": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "typecheck": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
               }
             }
           }

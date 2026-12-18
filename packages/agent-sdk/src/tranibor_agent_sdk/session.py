@@ -17,8 +17,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
-from acp import start_tool_call, update_agent_message_text, update_tool_call
-from acp.schema import PermissionOption, ToolCallUpdate
+from acp.schema import (
+    AgentMessageChunk,
+    PermissionOption,
+    TextContentBlock,
+    ToolCallProgress,
+    ToolCallStart,
+    ToolCallUpdate,
+)
 
 from .errors import MaxTurnsExceeded, PermissionDenied
 
@@ -49,7 +55,10 @@ class RunSession:
 
     async def say(self, text: str) -> None:
         """A message the runner's journal keeps; it has no other effect."""
-        await self.conn.session_update(session_id=self.session_id, update=update_agent_message_text(text))
+        await self.conn.session_update(
+            session_id=self.session_id,
+            update=AgentMessageChunk(content=TextContentBlock(type="text", text=text)),
+        )
 
     async def guarded(
         self,
@@ -75,7 +84,9 @@ class RunSession:
         call_id = self.next_call_id()
         await self.conn.session_update(
             session_id=self.session_id,
-            update=start_tool_call(call_id, title, kind=kind, status="pending", raw_input=raw_input),
+            update=ToolCallStart(
+                tool_call_id=call_id, title=title, kind=kind, status="pending", raw_input=raw_input
+            ),
         )
         if ask:
             allowed, reason = await self._ask(call_id, title, kind, raw_input)
@@ -112,5 +123,5 @@ class RunSession:
     ) -> None:
         await self.conn.session_update(
             session_id=self.session_id,
-            update=update_tool_call(call_id, status=status, raw_output=raw_output, **kw),
+            update=ToolCallProgress(tool_call_id=call_id, status=status, raw_output=raw_output, **kw),
         )

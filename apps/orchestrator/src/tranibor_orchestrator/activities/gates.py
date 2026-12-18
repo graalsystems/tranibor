@@ -7,11 +7,11 @@ from dataclasses import replace
 from typing import Any
 
 from temporalio import activity
-from tranibor_api.db.models import CostLedger, Run, RunEvent
+from tranibor_api.db.models import CostLedger, OrgConnector, Run, RunEvent
 from tranibor_contracts import StageResult
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import GateContext, GateOutcome, evaluate
-from tranibor_core.gates import ProviderRequest, after_judgment, provide_facts
+from tranibor_core.gates import ProviderRequest, after_judgment, profile_tool_names, provide_facts
 from tranibor_core.run_journal import GATE_OUTCOME
 
 from .base import db, load_work_item, project_bundle
@@ -66,6 +66,7 @@ async def evaluate_gates(payload: dict[str, Any]) -> list[dict[str, Any]]:
         context = GateContext(
             result=result,
             tool_calls=calls,
+            profile_tools=await _profile_tools(session, bundle.project.org_id, gates),
             flags=list(payload.get("flags", [])),
             expected_outputs=list(payload.get("expected_outputs", [])),
             required_flag=payload.get("required_flag"),
@@ -93,6 +94,25 @@ async def evaluate_gates(payload: dict[str, Any]) -> list[dict[str, Any]]:
             }
             for o in outcomes
         ]
+
+
+async def _profile_tools(session: Any, org_id: str, gates: list[dict[str, Any]]) -> dict[str, frozenset[str]]:
+    """What each `profile:<plugin>/<name>@<version>/<tool>` entry of the `tool_called` gates is called in the
+    organisation (#2502): `<instance>__<tool>` for each of its connectors whose plugin server implements the
+    profile, as the broker resolves a profile entry (ADR 0224 §4). Read only when a gate names one."""
+    declarations = [dict(g.get("params") or {}) for g in gates if g.get("name") == "tool_called"]
+    if not profile_tool_names(declarations, {}):
+        return {}
+    from sqlalchemy import select
+
+    implementers: dict[str, list[str]] = {}
+    rows = await session.execute(
+        select(OrgConnector.name, OrgConnector.plugin_server).where(OrgConnector.org_id == org_id)
+    )
+    for name, server in rows.tuples():
+        for profile in (server or {}).get("implements") or []:
+            implementers.setdefault(str(profile), []).append(str(name))
+    return profile_tool_names(declarations, implementers)
 
 
 async def _parent_documents(session: Any, item: Any) -> dict[str, Any] | None:

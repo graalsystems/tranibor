@@ -43,6 +43,7 @@ async def write_project_manifests(params: dict[str, Any], bundle: Any, settings:
         org_allow_domains=org_hosts,
         platform_namespace=str(getattr(settings, "platform_namespace", "") or PLATFORM_NAMESPACE),
         dns=getattr(settings, "dns_policy", None) or UPSTREAM,
+        image_pull_secrets=str(getattr(settings, "runner_image_pull_secrets", "") or "").split(","),
     )
     writer = getattr(cd_of(bundle.adapters), "write_files", None)
     if writer is not None:

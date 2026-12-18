@@ -256,7 +256,7 @@ transitions leaving a state, the first whose `when` holds is taken, and one with
 A condition is a value (equal), a list (one of), or an object of `equals`, `in`, `not_in`, `gt`, `gte`,
 `lt`, `lte`. A missing output never matches.
 
-Where each name is read (ADR 0324):
+Where each name is read (ADR 0330):
 
 1. **The last step's answer** (the last agent, job or decision step), for a name that step declares in
    `outputs` or wrote. A step that declares an output and does not write it leaves it missing: an older

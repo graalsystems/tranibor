@@ -66,7 +66,7 @@ curl -s "$TRANIBOR_API_URL/api/v1/orgs/acme/agents" -H "Authorization: Bearer $T
 | In `spec` | What it says |
 | --- | --- |
 | `instructions` | what the agent is told; `{{ ticket.title }}` and the like are filled from the work item |
-| `model` | a profile of your instance (`profile:standard`, `profile:strong`, `profile:cheap`) or a model id |
+| `model` | a profile of your instance (`profile:standard`, `profile:strong`, `profile:cheap`) or a model id; it wins over the model a workflow step names, except `profile:by_size` (the size rule), which yields to it as an absent model does |
 | `runtime` | `{"kind": "prompt"}` here; absent for a coding agent, which names a `backend` instead |
 | `limits` | `max_turns` (model and tool calls) and `max_minutes` per run |
 | `budget` | what a run, a day and a month may spend, in USD |

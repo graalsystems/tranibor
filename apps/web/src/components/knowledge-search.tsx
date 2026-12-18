@@ -61,7 +61,8 @@ export function KnowledgeCitationView({
 /**
  * The result of a search over knowledge: its citations, and, when the index of an external base did not
  * answer, a notice that names those bases and says the result is incomplete (`unavailable`): their passages
- * are missing, which does not prove the knowledge is silent.
+ * are missing, which does not prove the knowledge is silent. A result ranked by words alone (`lexical_only`,
+ * #2854) says so.
  */
 export function KnowledgeResult({ result }: { result: KnowledgeSearchResult }) {
   const { t } = useMessages();
@@ -74,6 +75,13 @@ export function KnowledgeResult({ result }: { result: KnowledgeSearchResult }) {
             {t("partsA.knowledgeIndex.unavailable", {
               bases: missing.join(", "),
             })}
+          </span>
+        </Alert>
+      )}
+      {result.lexical_only && (
+        <Alert tone="warn">
+          <span data-testid="knowledge-lexical-only">
+            {t("partsA.knowledgeIndex.lexicalOnly")}
           </span>
         </Alert>
       )}

@@ -1,8 +1,8 @@
-"""A project declares the services its steps need, and the step's pod starts them (ADR 0312 §2, #3246).
+"""A project declares the services its steps need, and the step's pod starts them (ADR 0312 §2, issue #3246).
 
-A real work item's 66 PostgreSQL tests skipped in the sandbox, for want of a database its CI starts as
-a sidecar. A project now says `sandbox.services: ["postgres:16"]`; when the deployment offers PostgreSQL
-from its registry proxy, `start_run` asks the executor for the sidecar and tells the step where it is.
+A real work item's 66 PostgreSQL tests skipped in the sandbox, for want of a database its CI starts as a
+sidecar. A project now says `sandbox.services: ["postgres:16"]`; when the deployment offers PostgreSQL from
+its registry proxy, `start_run` asks the executor for the sidecar and tells the step where it is.
 """
 
 from __future__ import annotations

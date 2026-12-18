@@ -236,6 +236,16 @@ function Agents() {
       sortValue: (agent) => agent.kind,
     },
     {
+      key: "runtime",
+      header: t("agents.page.runtime"),
+      cell: (agent) => (
+        <span className="text-xs text-ink-muted" data-testid={`runtime-${agent.slug}`}>
+          {agent.runtime_kind ? t(`agents.page.runtimeKind.${agent.runtime_kind}`) : "—"}
+        </span>
+      ),
+      sortValue: (agent) => agent.runtime_kind,
+    },
+    {
       key: "owner",
       header: t("agents.social.owner"),
       cell: (agent) => (

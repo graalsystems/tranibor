@@ -251,6 +251,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             session,
             bundle,
             remote_runtime,
+            agent_net=agent.spec.network if agent is not None else None,
             deny=run_network(bundle, None, settings).deny,
             org_hosts=org_hosts,
         )

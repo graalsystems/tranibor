@@ -174,6 +174,26 @@ def test_a_catalogue_that_breaks_the_schema_is_refused(tmp_path: Path) -> None:
         feed.take(bundle, signature, tmp_path, public_key=public)
 
 
+def test_a_feed_entry_whose_settings_do_not_fill_its_template_is_refused(tmp_path: Path) -> None:
+    """The schema cannot say that each setting fills one placeholder (finding #953): the model does, and a
+    feed that breaks it is refused before it is served, as the schema's own errors are."""
+    template = {
+        "transport": "remote",
+        "remote": None,
+        "remote_template": {"url": "{base_url}/mcp", "protocol": "streamable-http"},
+        "required_settings": [{"name": "base_url", "title": "Your instance", "kind": "url"}],
+    }
+    raw = _raw()
+    raw["entries"][0].update(copy.deepcopy(template))
+    bundle, signature, public = _signed(raw)
+    taken = feed.take(bundle, signature, tmp_path, public_key=public)
+    assert taken.entries[0].install in ("installable", "needs_oauth")
+    raw["entries"][0]["remote_template"]["url"] = "{base_url}/{tenant}/mcp"
+    bundle, signature, public = _signed(raw)
+    with pytest.raises(feed.FeedError, match="placeholders"):
+        feed.take(bundle, signature, tmp_path / "again", public_key=public)
+
+
 def test_an_entry_field_this_release_does_not_know_is_dropped_not_fatal(tmp_path: Path) -> None:
     raw = _raw()
     raw["entries"][0]["icon"] = "context7.svg"

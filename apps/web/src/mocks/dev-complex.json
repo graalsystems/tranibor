@@ -1553,6 +1553,28 @@
     "in_change_request": false
    },
    {
+    "name": "spec_markdown",
+    "type": null,
+    "produced_by": [
+     "t-specify"
+    ],
+    "read_by": [
+     "t-plan",
+     "t-implement",
+     "t-test",
+     "t-document",
+     "t-review",
+     "t-security-review",
+     "t-address-review",
+     "t-release-notes",
+     "t-fix-ci",
+     "t-verify-prod"
+    ],
+    "origin": "step",
+    "context": false,
+    "in_change_request": true
+   },
+   {
     "name": "allowed_paths",
     "type": null,
     "produced_by": [
@@ -1564,25 +1586,24 @@
     "in_change_request": false
    },
    {
-    "name": "spec_markdown",
-    "type": null,
-    "produced_by": [
-     "t-specify"
-    ],
-    "read_by": [],
-    "origin": "step",
-    "context": true,
-    "in_change_request": true
-   },
-   {
     "name": "plan_markdown",
     "type": null,
     "produced_by": [
      "t-plan"
     ],
-    "read_by": [],
+    "read_by": [
+     "t-implement",
+     "t-test",
+     "t-document",
+     "t-review",
+     "t-security-review",
+     "t-address-review",
+     "t-release-notes",
+     "t-fix-ci",
+     "t-verify-prod"
+    ],
     "origin": "step",
-    "context": true,
+    "context": false,
     "in_change_request": true
    },
    {
@@ -1808,7 +1829,9 @@
    "sla_hours": null,
    "command": null,
    "image": null,
-   "inputs": [],
+   "inputs": [
+    "spec_markdown"
+   ],
    "output_types": {},
    "writes_workspace": false
   },
@@ -1858,6 +1881,8 @@
    "command": null,
    "image": null,
    "inputs": [
+    "spec_markdown",
+    "plan_markdown",
     "test_report",
     "human_feedback"
    ],
@@ -1899,7 +1924,10 @@
    "sla_hours": null,
    "command": null,
    "image": null,
-   "inputs": [],
+   "inputs": [
+    "spec_markdown",
+    "plan_markdown"
+   ],
    "output_types": {},
    "writes_workspace": false
   },
@@ -1951,6 +1979,8 @@
    "command": null,
    "image": null,
    "inputs": [
+    "spec_markdown",
+    "plan_markdown",
     "human_feedback"
    ],
    "output_types": {},
@@ -1992,7 +2022,10 @@
    "sla_hours": null,
    "command": null,
    "image": null,
-   "inputs": [],
+   "inputs": [
+    "spec_markdown",
+    "plan_markdown"
+   ],
    "output_types": {},
    "writes_workspace": false
   },
@@ -2032,7 +2065,10 @@
    "sla_hours": null,
    "command": null,
    "image": null,
-   "inputs": [],
+   "inputs": [
+    "spec_markdown",
+    "plan_markdown"
+   ],
    "output_types": {},
    "writes_workspace": false
   },
@@ -2078,6 +2114,8 @@
    "command": null,
    "image": null,
    "inputs": [
+    "spec_markdown",
+    "plan_markdown",
     "review_markdown",
     "security_review_markdown",
     "human_feedback"
@@ -2114,6 +2152,8 @@
    "command": null,
    "image": null,
    "inputs": [
+    "spec_markdown",
+    "plan_markdown",
     "docs_report"
    ],
    "output_types": {},
@@ -2279,7 +2319,10 @@
    "sla_hours": null,
    "command": null,
    "image": null,
-   "inputs": [],
+   "inputs": [
+    "spec_markdown",
+    "plan_markdown"
+   ],
    "output_types": {},
    "writes_workspace": true
   },
@@ -2397,7 +2440,10 @@
    "sla_hours": null,
    "command": null,
    "image": null,
-   "inputs": [],
+   "inputs": [
+    "spec_markdown",
+    "plan_markdown"
+   ],
    "output_types": {},
    "writes_workspace": false
   },

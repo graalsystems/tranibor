@@ -115,8 +115,11 @@ def _golden() -> str:
 # ───────────────────────── a scope of several repositories ─────────────────────────
 
 
-def _member(name: str, url: str, base: str, branch: str, access: str = "write") -> dict[str, Any]:
-    """A member as `delivery.repositories` writes it, in its fields' order."""
+def _member(
+    name: str, url: str, base: str, branch: str, access: str = "write", test: str | None = None
+) -> dict[str, Any]:
+    """A member as `delivery.repositories` writes it, in its fields' order; `commands` only when its
+    repository declares one (#2915)."""
     return {
         "url": url,
         "base_branch": base,
@@ -125,12 +128,13 @@ def _member(name: str, url: str, base: str, branch: str, access: str = "write") 
         "name": name,
         "access": access,
         "path": name,
+        **({"commands": {"test": test, "lint": None, "typecheck": None}} if test else {}),
     }
 
 
 THREE = [
-    _member("billing-api", PRIMARY_URL, "main", LEAD_BRANCH),
-    _member("diamctl", str(DIAMCTL["url"]), "trunk", "fix/123"),
+    _member("billing-api", PRIMARY_URL, "main", LEAD_BRANCH, test="make test"),
+    _member("diamctl", str(DIAMCTL["url"]), "trunk", "fix/123", test=str(DIAMCTL["test_command"])),
     _member("ledger", LEDGER["url"], "develop", "ledger/123", access="read"),
 ]
 
@@ -148,11 +152,15 @@ async def test_a_scope_of_several_clones_every_member_on_its_own_branch(setup: F
     await _allow_only_pypi(setup)
     stage_input = await _stage_input(setup)
     delivery = stage_input["delivery"]
-    assert delivery["repositories"] == THREE, "name, URL, base, its own branch, its folder and its access"
-    assert delivery["repo"] == {k: v for k, v in THREE[0].items() if k not in ("name", "access", "path")}, (
+    assert delivery["repositories"] == THREE, (
+        "name, URL, base, its own branch, its folder, its access and its own commands (#2915)"
+    )
+    member_only = ("name", "access", "path", "commands")
+    assert delivery["repo"] == {k: v for k, v in THREE[0].items() if k not in member_only}, (
         "`repo` is the lead member, the primary"
     )
     assert delivery["commands"]["test"] == "make test", "the lead's commands"
+    assert "commands" not in delivery["repositories"][2], "a member that declares none carries none"
     reachable = stage_input["permissions"]["allow_domains"]
     assert {"github.com", "git.acme.example", "git.finance.example"} <= set(reachable), (
         "every member's host is on the run's network (ADR 0275 §8)"

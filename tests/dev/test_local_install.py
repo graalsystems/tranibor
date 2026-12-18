@@ -217,7 +217,7 @@ def test_the_procurement_job_image_is_named_and_follows_the_runners_version() ->
     import json
 
     env = _env(_services()["worker"])
-    images = json.loads(env["TRANIBOR_JOB_IMAGES"].replace("${TRANIBOR_RUNNER_VERSION:-0.29.3}", "X"))
+    images = json.loads(re.sub(r"\$\{TRANIBOR_RUNNER_VERSION:-[^}]+\}", "X", env["TRANIBOR_JOB_IMAGES"]))
     assert list(images) == ["procurement"]
     assert images["procurement"] == f"{PUBLISHING.image('tranibor-procurement')}:X"
     assert "${TRANIBOR_RUNNER_VERSION:-" in env["TRANIBOR_JOB_IMAGES"], (
@@ -293,3 +293,17 @@ def test_the_default_runner_image_carries_the_launcher() -> None:
     )
     assert len(defaults) == 1, f"one default runner version everywhere, found {sorted(defaults)}"
     assert _version(defaults.pop()) >= _version(FIRST_ISOLATING_RUNNER)
+
+
+def test_the_default_runner_is_the_repositorys_release() -> None:
+    """#2086: the release tags the runner and the job images with its own version, so the default a local
+    install pulls is the repository's version, written by `tools/bump_version.py` with the rest (its
+    `--check` refuses a stale one). It stood at 0.17.12, then at 0.29.3, behind the API it ran beside."""
+    import tomllib
+
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    compose = COMPOSE.read_text(encoding="utf-8")
+    defaults = set(re.findall(r"TRANIBOR_RUNNER_VERSION:-([^}]+)\}", compose))
+    defaults |= set(re.findall(r"^TRANIBOR_RUNNER_VERSION=(.*)$", (ROOT / ".env.example").read_text(), re.M))
+    assert defaults == {version}, f"the default runner is {sorted(defaults)}, the repository {version}"
+    assert compose.count("${TRANIBOR_RUNNER_VERSION:-") == 2, "the runner and the procurement job image"

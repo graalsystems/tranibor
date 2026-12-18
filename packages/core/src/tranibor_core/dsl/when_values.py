@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Where a transition's `when` reads its values (S101-06, ADR 0324).
+"""Where a transition's `when` reads its values (S101-06, ADR 0330).
 
 ADR 0106 had `when` read the outputs of the work item's last stage only. A workflow could not route its
 pull request on the triage's `risk` once the review had run after it. A `when` now reads, for each name:

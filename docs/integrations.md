@@ -239,7 +239,7 @@ which carry `canal: mcp`; the `mcp.call` row counts it in the day's writes. A re
 | Tool | What it calls | Needs |
 | :-- | :-- | :-- |
 | `describe_project` | the project's repositories, tracker, workflows, routing and your rights | `mcp:read` |
-| `create_project` | `createProject`: `name`, `slug` (else made from the name), `repositories` and `primary`, `template`, `default_workflow`, `organisation` (else the only one you may create in) | `mcp:write`, `project:create` |
+| `create_project` | `createProject`: `name`, `slug` (else made from the name), `sources` (the repository URLs) and `primary`, `template`, `default_workflow`, `organisation` (else the only one you may create in) | `mcp:write`, `project:create` |
 | `validate_workflow` | `validateProjectWorkflow`; writes nothing | `mcp:read` |
 | `save_workflow` | `validateProjectWorkflow`, then `putNamedWorkflow` when it is valid | `mcp:write`, `workflow:write` |
 | `set_workflow_routing` | `putWorkflowRouting` | `mcp:write`, `workflow:write` |

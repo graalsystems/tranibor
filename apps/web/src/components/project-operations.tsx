@@ -145,6 +145,7 @@ function Row({
                     operation.connector,
                     operation.operation,
                     event.target.value,
+                    keptRule(operation, event.target.value),
                   )
                 : api.relaxProjectOperation(
                     slug,
@@ -191,6 +192,22 @@ function Row({
       </td>
     </tr>
   );
+}
+
+/**
+ * What a new policy keeps of the project's rule. The PUT replaces the rule whole, so a policy chosen alone
+ * cleared its argument constraint (ADR 0128) and its approval condition (ADR 0250) (#2993). The constraint
+ * stays; the condition stays only beside `allowed`, as `approval` or `forbidden` already ask a person or
+ * refuse every call and the API refuses a condition that would never decide anything (ADR 0250 §6).
+ */
+function keptRule(
+  operation: Pick<ProjectOperation, "project_arguments" | "project_approval_when">,
+  policy: string,
+): { arguments: Record<string, unknown> | null; approval_when: Record<string, unknown> | null } {
+  return {
+    arguments: operation.project_arguments ?? null,
+    approval_when: policy === "allowed" ? (operation.project_approval_when ?? null) : null,
+  };
 }
 
 /**

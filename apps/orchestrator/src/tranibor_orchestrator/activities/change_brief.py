@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What a maintainer reads before approving a pull request (S101-06, ADR 0324 §5).
+"""What a maintainer reads before approving a pull request (S101-06, ADR 0330 §5).
 
 On 2026-12-17 the longest wait of a production work item was its maintainer's pull request approval, 60
 minutes of 157. Its card said "Approve the move to Pull request approved?" and nothing of what the agents

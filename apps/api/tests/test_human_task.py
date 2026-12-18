@@ -180,3 +180,99 @@ async def test_the_values_of_a_task_remain_fields_validated_by_the_workflow(
         json={"kind": "complete", "values": {"badge_uid": "zz-not-hex"}, "attested": True},
     )
     assert refusal.status_code == 422 and refusal.json()["errors"][0]["loc"] == ["fields", "badge_uid"]
+
+
+#: A waiting state with two human transitions (#2110, ADR 0320): the request offers both, each with its form.
+TWO_WAYS = BADGE.replace(
+    "      attest: I handed the badge over in person to its holder\n",
+    "      attest: I handed the badge over in person to its holder\n"
+    "  - id: t-no-badge\n"
+    "    from: badge\n"
+    "    to: fait\n"
+    "    by: reception\n"
+    "    task:\n"
+    "      title: No badge today\n"
+    "      form:\n"
+    "        type: object\n"
+    "        required: [no_badge_reason]\n"
+    "        properties:\n"
+    "          no_badge_reason: {type: string, minLength: 1}\n",
+).replace(
+    "      badge_uid: {type: string}\n",
+    "      badge_uid: {type: string}\n      no_badge_reason: {type: string}\n",
+)
+NO_BADGE_FORM = {
+    "type": "object",
+    "required": ["no_badge_reason"],
+    "properties": {"no_badge_reason": {"type": "string", "minLength": 1}},
+}
+
+
+async def _offering_both(client: AsyncClient, pid: str) -> dict[str, Any]:
+    from sqlalchemy import select
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
+
+    ticket = await _waiting_work_item(client, pid, yaml=TWO_WAYS)
+    async with session_scope() as session:
+        row = (
+            await session.execute(select(HumanRequest).where(HumanRequest.work_item_id == ticket["id"]))
+        ).scalar_one()
+        own = {"transition_id": "t-badge", "to": "fait", "kind": "task", **dict(row.payload)}
+        other = {"transition_id": "t-no-badge", "to": "fait", "kind": "task", "title": "No badge today",
+                 "form": NO_BADGE_FORM, "attest": None}  # fmt: skip
+        row.payload = {**dict(row.payload), "choices": [own, other]}
+    return ticket
+
+
+async def test_a_task_is_done_by_the_transition_the_person_chooses(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    from tranibor_api.temporal import FakeTemporal, get_temporal
+
+    ticket = await _offering_both(client, project["id"])
+    decisions = f"/api/v1/work-items/{ticket['id']}/decisions"
+    first_form = await client.post(
+        decisions, json={"kind": "complete", "values": {"no_badge_reason": "Sick"}, "attested": True}
+    )
+    assert first_form.status_code == 422 and "not in the task's form" in first_form.text, (
+        "a decision that names no transition takes the first, and its form"
+    )
+    unknown = await client.post(
+        decisions,
+        json={"kind": "complete", "transition_id": "t-elsewhere", "values": {"no_badge_reason": "Sick"}},
+    )
+    assert unknown.status_code == 422 and "does not offer `t-elsewhere`" in unknown.text
+
+    done = await client.post(
+        decisions,
+        json={"kind": "complete", "transition_id": "t-no-badge", "values": {"no_badge_reason": "Sick"}},
+    )
+    assert done.status_code == 202, done.text
+    decision = done.json()["decision"]
+    assert (decision["transition_id"], decision["values"], decision["attestation"]) == (
+        "t-no-badge",
+        {"no_badge_reason": "Sick"},
+        None,
+    ), "the chosen transition's form is checked, and it asks for no attestation"
+    fake = get_temporal()
+    assert isinstance(fake, FakeTemporal)
+    (sent,) = [p for _, name, p in fake.signals if name == "human_decision"]
+    assert sent["transition_id"] == "t-no-badge", "the interpreter is told which transition was taken"
+
+
+async def test_naming_the_request_s_own_transition_changes_nothing(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    ticket = await _waiting_work_item(client, project["id"])
+    done = await client.post(
+        f"/api/v1/work-items/{ticket['id']}/decisions",
+        json={
+            "kind": "complete",
+            "transition_id": "t-badge",
+            "values": {"badge_uid": "04A1B2C3"},
+            "attested": True,
+        },
+    )
+    assert done.status_code == 202, done.text
+    assert done.json()["decision"]["transition_id"] is None

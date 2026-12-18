@@ -23,6 +23,7 @@ from tranibor_adapters.fakes.mcp import FakeMcpServer
 from tranibor_adapters.fakes.mcp_gateway import FakeMcpGateway, GatewayUpstream
 from tranibor_adapters.plugin_servers import PluginServerRuntime
 from tranibor_api.secret_store import FakeSecretStore, set_secret_store
+from tranibor_api.services.org_connector_health import drain
 
 from .test_broker import ORG, TOOLS, _prepare
 from .test_plugin_servers import HELLO, INSTALL, SECOND
@@ -247,6 +248,8 @@ async def test_discovery_goes_through_the_gateway_and_tools_are_born_closed(
         json={"name": "supplier", "type": "mcp-gateway", "config": {"server": "supplier"}},
     )
     assert declared.status_code == 201, declared.text
+    await drain()  # the save's health check (#626) calls as the system; the claims below are the person's
+    fake.calls.clear()
     found = await client.post(f"{ORG}/connectors/supplier/discover")
     assert found.status_code == 200, found.text
     assert len(found.json()["added"]) == 3

@@ -68,19 +68,26 @@ beforeEach(() => {
   }));
 });
 
+/*
+ * The waits below look for text, and query by role only once what they wait for is there (#884). A
+ * `findByRole` with a name re-computes the role and the accessible name of every element of the form on each
+ * DOM change and every 50 ms; on a loaded machine one pass took long enough to starve the answers the field
+ * waits for, and the wait gave up at its one second before the list came.
+ */
 describe("a repository field with format github-repo (S40-04c)", () => {
   it("is rendered by the schema form as a picker, and picking sets owner/repo", async () => {
     renderField();
-    fireEvent.click(await screen.findByRole("button", { name: /acme\/checkout-web/ }));
+    await screen.findByText("acme/checkout-web");
+    fireEvent.click(screen.getByRole("button", { name: /acme\/checkout-web/ }));
     expect(screen.getByTestId("value").textContent).toBe('{"repo":"acme/checkout-web"}');
     expect(document.body.textContent).not.toMatch(/installation id/i);
   });
 
   it("filters the list by what is typed", async () => {
     renderField();
-    await screen.findByRole("button", { name: /acme\/billing-api/ });
+    await screen.findByText("acme/billing-api");
     fireEvent.change(screen.getByPlaceholderText("Search repositories"), { target: { value: "checkout" } });
-    await waitFor(() => expect(screen.queryByRole("button", { name: /acme\/billing-api/ })).toBeNull());
+    await waitFor(() => expect(screen.queryByText("acme/billing-api")).toBeNull());
     expect(api.githubRepositories).toHaveBeenLastCalledWith("acme", "checkout");
   });
 
@@ -102,7 +109,7 @@ describe("a repository field with format github-repo (S40-04c)", () => {
 
   it("lets a person type the repository, and warns when its owner has no installation", async () => {
     renderField();
-    await screen.findByRole("button", { name: /acme\/billing-api/ });
+    await screen.findByText("acme/billing-api");
     fireEvent.click(screen.getByRole("button", { name: "Type it instead" }));
     const input = screen.getByPlaceholderText("owner/repo");
     fireEvent.change(input, { target: { value: "acme/other" } });

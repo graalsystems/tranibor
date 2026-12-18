@@ -1,4 +1,4 @@
-"""The request of a pull request approval says what the steps answered (S101-06, ADR 0324 §5): the risk
+"""The request of a pull request approval says what the steps answered (S101-06, ADR 0330 §5): the risk
 and the size, each step's verdict, and the `## Suggestions` of each review, read from the work item's
 artifacts."""
 

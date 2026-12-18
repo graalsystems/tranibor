@@ -441,24 +441,30 @@ async def disconnect(session: AsyncSession, principal: Principal, org: str, conn
     row = await _account(session, organisation.id, principal.user_id, connector_name)
     if row is None:
         raise not_found("Connected account", connector_name)
-    name = refresh_secret_name(principal.user_id, connector_name)
+    await forget_account(session, organisation.id, principal.user_id, row)
+
+
+async def forget_account(session: AsyncSession, org_id: str, user_id: str, row: ConnectedAccount) -> None:
+    """End one person's connection: the sealed secret and the row go at once, and the token is revoked at its
+    source when the source offers it. What `disconnect` does for its caller, and what merging two accounts
+    does for the one it retires (ADR 0325): a credential is never moved to another person."""
+    connector_name = row.connector
+    name = refresh_secret_name(user_id, connector_name)
     store = get_secret_store()
     refresh: str | None
     try:
-        refresh = (await store.get_many(session, organisation.id, [name])).get(name)
+        refresh = (await store.get_many(session, org_id, [name])).get(name)
     except (SecretNotFound, SecretStoreUnavailable):
         refresh = None
     connector = await session.scalar(
-        select(OrgConnector).where(
-            OrgConnector.org_id == organisation.id, OrgConnector.name == connector_name
-        )
+        select(OrgConnector).where(OrgConnector.org_id == org_id, OrgConnector.name == connector_name)
     )
     # Local deletion first and unconditional: the source being down never keeps a token alive here.
-    await store.delete(session, organisation.id, name)
+    await store.delete(session, org_id, name)
     await session.delete(row)
     await session.flush()
     if connector is not None:
-        await revoke_at_source(session, organisation.id, connector, row, refresh)
+        await revoke_at_source(session, org_id, connector, row, refresh)
 
 
 async def revoke_at_source(

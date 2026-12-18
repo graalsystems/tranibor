@@ -38,10 +38,11 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from jsonschema import Draft202012Validator
+from pydantic import ValidationError
 
 from tranibor_core.catalogues import CALVER, CatalogueError
 
-from . import SCHEMA_PATH, McpCatalogue, bundled, catalogue_of
+from . import SCHEMA_PATH, McpCatalogue, McpEntry, bundled, catalogue_of
 
 HERE = Path(__file__).parent
 #: The project's public key, base64 of the 32 raw bytes. Its private half is a repository secret.
@@ -206,6 +207,12 @@ def validate(found: Any) -> dict[str, Any]:
     ids = [e["id"] for e in raw["entries"]]
     if len(ids) != len(set(ids)):
         raise FeedError(f"{CATALOGUE_MEMBER}: duplicate ids")
+    for entry in raw["entries"]:  # what the schema cannot say: a template's settings fill it (#953)
+        try:
+            McpEntry.model_validate(entry)
+        except ValidationError as invalid:
+            reason = invalid.errors()[0]["msg"]
+            raise FeedError(f"{CATALOGUE_MEMBER}: entry {entry['id']}: {reason}") from invalid
     return raw
 
 

@@ -429,6 +429,12 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
                     "object": object_key,
                     "delegation_id": delegation_id,
                     "deliver": list(declared.get("deliver") or ["inbox"]),
+                    # Which outputs are delivered (#1739); absent: every one.
+                    **(
+                        {"deliver_outputs": list(declared["deliver_outputs"])}
+                        if declared.get("deliver_outputs")
+                        else {}
+                    ),
                     **({"conversation_id": conversation_id} if conversation_id else {}),
                 },
                 **(documents or {}),

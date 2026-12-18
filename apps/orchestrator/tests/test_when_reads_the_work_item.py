@@ -1,8 +1,8 @@
-"""A transition's `when` reads the work item's values, not only its last stage's answer (S101-06, ADR 0324).
+"""A transition's `when` reads the work item's values, not only its last stage's answer (S101-06, ADR 0330).
 
 The triage answers `risk` and `size`; the review runs after it and answers its verdict. At the pull request,
 a low-risk small change is approved by the platform, and anything else waits for a maintainer. Before ADR
-0324, `when` read the review's answer alone: `risk` was missing there, and every change waited. Real
+0330, `when` read the review's answer alone: `risk` was missing there, and every change waited. Real
 interpreter, fakes, Temporal's test server; the histories replay and are archived.
 """
 
@@ -167,7 +167,7 @@ async def test_anything_else_waits_for_a_maintainer(
 
 
 async def test_a_step_that_declares_an_output_and_stays_silent_takes_the_default(setup: Fixture) -> None:
-    """The precedence (ADR 0324 §2): a name the last stage's step declares is its answer alone. An earlier
+    """The precedence (ADR 0330 §2): a name the last stage's step declares is its answer alone. An earlier
     value of the same name never stands in for a silent agent's (ADR 0106 §3)."""
     from tranibor_core import WorkflowEngine
     from tranibor_core.dsl import parse_workflow

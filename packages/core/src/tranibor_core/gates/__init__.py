@@ -48,6 +48,11 @@ class GateContext:
     #: The catalogue tools this run CALLED (catalogue names), read from the cost
     #: ledger, never from what the agent says. `tool_called` uses it.
     tool_calls: list[str] = field(default_factory=list)
+    #: For each `tool_called` entry that names a profile's tool (`profile:<plugin>/<name>@<version>/<tool>`,
+    #: ADR 0224 §4): the names that tool has in this run's organisation, `<instance>__<tool>` for each
+    #: instance whose plugin server implements the profile. Resolved by whoever builds the context; an entry
+    #: with no key resolved to nothing, and no call satisfies it.
+    profile_tools: dict[str, frozenset[str]] = field(default_factory=dict)
     #: The state of the governed action the transition proposed (S20-05), read from the database, never
     #: deduced: `action_succeeded` only passes on `succeeded`.
     action_status: str | None = None
@@ -624,6 +629,57 @@ def _action_succeeded(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     return GateOutcome("action_succeeded", False, detail=f"action {status}")
 
 
+#: A `tool_called` entry naming a profile's tool rather than an exact name (#2502): an instance's tools are
+#: named `<instance>__<tool>` (ADR 0224 §4), which a workflow cannot know when it is written.
+PROFILE_TOOL_PREFIX = "profile:"
+_PROFILE_TOOL = re.compile(
+    r"^profile:([a-z0-9][a-z0-9-]{0,62}/[a-z][a-z0-9-]{0,31}@[1-9][0-9]{0,8})/([a-z][a-z0-9_]{0,63})$"
+)
+
+
+def profile_tool(entry: str) -> tuple[str, str] | None:
+    """`(profile, tool)` of a `profile:<plugin>/<name>@<version>/<tool>` entry of `tool_called`, `None` for an
+    exact tool name. A malformed `profile:` entry is `None` too: the validator refuses it
+    (`profile_tool_problems`)."""
+    found = _PROFILE_TOOL.match(entry)
+    return (found.group(1), found.group(2)) if found else None
+
+
+def profile_tool_problems(params: Mapping[str, Any]) -> list[str]:
+    """Why the `profile:` entries of a `tool_called` declaration are not profile tools, one per entry."""
+    return [
+        f"`{entry}` is not a profile's tool: write `profile:<plugin>/<name>@<version>/<tool>`"
+        for entry in (str(t) for t in params.get("tools") or [])
+        if entry.startswith(PROFILE_TOOL_PREFIX) and profile_tool(entry) is None
+    ]
+
+
+def profile_tools_of(params: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """The `(profile, tool)` pairs a `tool_called` declaration names."""
+    return [found for entry in params.get("tools") or [] if (found := profile_tool(str(entry))) is not None]
+
+
+#: What joins an instance's name to its tool's in the name the broker offers and the ledger books
+#: (`services.broker.SEPARATOR`, which is this).
+INSTANCE_TOOL_SEPARATOR = "__"
+
+
+def profile_tool_names(
+    declarations: Sequence[Mapping[str, Any]], implementers: Mapping[str, Sequence[str]]
+) -> dict[str, frozenset[str]]:
+    """`GateContext.profile_tools` for the `tool_called` params `declarations`: each profile entry, as
+    written, to `<instance>__<tool>` for every instance `implementers` names for its profile (the
+    organisation's connectors whose `plugin_server.implements` lists it), and to nothing when none does."""
+    return {
+        str(entry): frozenset(
+            f"{instance}{INSTANCE_TOOL_SEPARATOR}{found[1]}" for instance in implementers.get(found[0], ())
+        )
+        for params in declarations
+        for entry in params.get("tools") or []
+        if (found := profile_tool(str(entry))) is not None
+    }
+
+
 @gate("tool_called")
 def _tool_called(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     """The tools the transition requires were called, in the ledger, not in the narrative.
@@ -633,6 +689,10 @@ def _tool_called(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     ledger had no call: ten catalogue listings, zero calls. A tool announced
     in a prompt is not a tool used. This guarantee reads the calls the
     platform counted itself (ADR 0014): the agent is not believed, it is measured.
+
+    An entry `profile:<plugin>/<name>@<version>/<tool>` (#2502) is satisfied by a call of that tool on any
+    instance whose plugin server implements the profile (`ctx.profile_tools`); a tool of the same name on a
+    server that does not implement it is not that tool.
     """
     required_tools = [str(t) for t in (params.get("tools") or [])]
     if not required_tools:
@@ -642,7 +702,11 @@ def _tool_called(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
             detail="no tool required: the guarantee needs `tools: [...]` to have something to check",
         )
     called = set(ctx.tool_calls)
-    lacking_tools = [t for t in required_tools if t not in called]
+    lacking_tools = [
+        t
+        for t in required_tools
+        if not (called & ctx.profile_tools.get(t, frozenset()) if profile_tool(t) else t in called)
+    ]
     return GateOutcome(
         "tool_called",
         not lacking_tools,
@@ -1061,7 +1125,9 @@ def unchanged_run(result: StageResult | None) -> bool:
 __all__ = [
     "ALREADY_FIXED_GATE",
     "ALREADY_FIXED_UNPROVEN",
+    "INSTANCE_TOOL_SEPARATOR",
     "OVER_WORK_ITEM",
+    "PROFILE_TOOL_PREFIX",
     "GateContext",
     "GateOutcome",
     "JudgedRequest",
@@ -1079,6 +1145,10 @@ __all__ = [
     "judged_on_a_run",
     "known_gates",
     "matches_any",
+    "profile_tool",
+    "profile_tool_names",
+    "profile_tool_problems",
+    "profile_tools_of",
     "reads_the_workspace",
     "scan_secrets",
     "unchanged_run",

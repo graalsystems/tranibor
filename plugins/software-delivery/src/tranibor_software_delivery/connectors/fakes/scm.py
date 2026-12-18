@@ -32,7 +32,9 @@ class FakeScm:
     `push`) gives it a new one, a commit keeps the diff it was pushed with, and a merge names the
     commit it merges (ADR 0171)."""
 
-    capabilities: frozenset[str] = frozenset({"merge_at_commit", "read_code", "search_code"})
+    capabilities: frozenset[str] = frozenset(
+        {"merge_at_commit", "read_code", "search_code", "revoke_run_token"}
+    )
 
     def __init__(self) -> None:
         self.branches: dict[str, dict[str, str]] = {}
@@ -50,6 +52,9 @@ class FakeScm:
         #: request reads merged only once `merge` lands it. By default a merge asked is merged at once.
         self.queues_merges = False
         self.tokens_minted: list[tuple[str, int]] = []
+        #: run id → the token minted for it and not revoked yet; the runs whose tokens were revoked, in order.
+        self.run_tokens: dict[str, str] = {}
+        self.tokens_revoked: list[str] = []
         self._next_number = 1
         self._diffs: dict[tuple[str, str, str], DiffSummary] = {}
         self.check_runs: list[dict[str, Any]] = []
@@ -161,9 +166,19 @@ class FakeScm:
 
     # ───────────────────────── ScmAdapter ─────────────────────────
 
-    async def mint_token(self, repo: str, ttl_s: int, scopes: list[str]) -> str:
+    async def mint_token(self, repo: str, ttl_s: int, scopes: list[str], *, run_id: str | None = None) -> str:
         self.tokens_minted.append((repo, ttl_s))
-        return f"fake-token-{repo.replace('/', '-')}-{ttl_s}"
+        token = f"fake-token-{repo.replace('/', '-')}-{ttl_s}"
+        if run_id:
+            self.run_tokens[run_id] = token
+        return token
+
+    async def revoke_run_token(self, repo: str, run_id: str) -> int:
+        """Revokes the run's token; how many it revoked (0 the second time)."""
+        if self.run_tokens.pop(run_id, None) is None:
+            return 0
+        self.tokens_revoked.append(run_id)
+        return 1
 
     async def ensure_branch(self, repo: str, name: str, base: str) -> None:
         self.branches.setdefault(repo, {})[name] = base

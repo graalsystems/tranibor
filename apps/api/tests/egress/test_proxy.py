@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import socket
 
 import pytest
 from tranibor_api.egress.config import EgressSettings
@@ -191,14 +192,16 @@ async def test_a_run_cannot_hold_more_tunnels_than_the_cap() -> None:
 async def test_an_allowed_host_that_cannot_be_reached_is_a_502_unreachable() -> None:
     async with rig() as r:
         r.source.put(TOKEN, run_id="run-1", allow=["allowed.test", "gone.invalid"])
-        dead = await asyncio.start_server(lambda *_: None, LOOPBACK, 0)
-        port = dead.sockets[0].getsockname()[1]
-        dead.close()
-        await dead.wait_closed()
-        r.proxy.settings.ports.append(port)
-        _, writer, status, blob = await connect_request(r.port, f"allowed.test:{port}", auth=_auth())
-        assert status.startswith("HTTP/1.1 502") and b"could not be reached" in blob
-        await _closed(writer)
+        # A port bound and held, never listened on: the kernel refuses a connection to it, and no other
+        # process can take it meanwhile. A listener closed before the connect left the port free for anyone,
+        # and WSL2 even accepted a connection to it (#1670).
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as unreachable:
+            unreachable.bind((LOOPBACK, 0))
+            port = unreachable.getsockname()[1]
+            r.proxy.settings.ports.append(port)
+            _, writer, status, blob = await connect_request(r.port, f"allowed.test:{port}", auth=_auth())
+            assert status.startswith("HTTP/1.1 502") and b"could not be reached" in blob
+            await _closed(writer)
         _, writer, status, _ = await connect_request(r.port, f"gone.invalid:{r.upstream.port}", auth=_auth())
         assert status.startswith("HTTP/1.1 502"), "an unresolvable name"
         await _closed(writer)
