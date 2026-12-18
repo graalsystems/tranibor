@@ -39,8 +39,9 @@ cluster that has the operator (it uses a namespace of its own and deletes it).
 
 - A claim that never binds: the pool is empty and the template cannot cold-start; check the operator.
 - A refusal about a RuntimeClass or an image: the pool was made with another one; recreate it.
-- A run that waits: `max_active` is reached; it is admitted in arrival order, and its status says how many
-  slots are taken. A sandbox suspended while a person answers its agent's question takes no slot, but keeps
+- A run that waits: `max_active` is reached (`maxActiveJobs` for a `job` step); it is admitted by class
+  (a work item further along first, a finding an agent opened last), then in arrival order, and its status
+  says how many slots are taken. A sandbox suspended while a person answers its agent's question takes no slot, but keeps
   its workspace volume: a claim that never binds on a namespace with a PVC quota may be out of volumes.
 
 ## Fields

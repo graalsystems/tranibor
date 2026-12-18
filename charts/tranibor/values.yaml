@@ -959,10 +959,16 @@ orchestrator:
     # Empty: follows the executor, the release namespace for `agent_sandbox` (its template
     # lives there), `proj-{slug}-runners` for the others. A value here always wins.
     namespacePattern: ""
-    # Simultaneous runs per namespace. Beyond that, the Job waits WITHOUT a pod (`spec.suspend`),
-    # in order of arrival: a spike of tickets no longer turns into a spike of
-    # pods all pulling the same image. 0 = no ceiling.
+    # Simultaneous agent runs per namespace. Beyond that, a run waits WITHOUT a pod (`spec.suspend`, or
+    # its Secret alone under `agent_sandbox`), admitted by class then arrival (ADR 0332): a work item
+    # further along first, a finding an agent opened last. A spike of tickets no longer turns into a
+    # spike of pods all pulling the same image. 0 = no ceiling.
     maxActive: 0
+    # Simultaneous `job` steps (ADR 0056: a command, no model) per namespace, apart from `maxActive`
+    # (ADR 0332): a job never waits behind the agents and never takes one of their slots. 0 = no
+    # ceiling, the default: a job is short and holds no model session; bound it when jobs are heavy
+    # (a make's pod asks for more CPU and memory than a step's default).
+    maxActiveJobs: 0
     # Leave empty: `global.runner.executor` decides. A different value is refused at render.
     executor: ""
     # Skip the render-time check that the agent-sandbox operator is installed, for an offline

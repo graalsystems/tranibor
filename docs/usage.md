@@ -4986,8 +4986,8 @@ Every stop asks **why** (1 to 500 characters), and the reason is audited with wh
 ([ADR 0142](adr/0142-a-stop-interrupts-what-is-in-flight.md)):
 
 - **Stop a run** (*Stop* on its entry, or `POST /runs/{id}/cancel` with `{"reason": "..."}`;
-  `item:control` on the project). The run is cancelled where it stands, within one poll of the
-  orchestrator (`heartbeat_seconds`): its executor is stopped, its logs archived, its key closed and
+  `item:control` on the project). The run is cancelled where it stands, within about a second
+  (`run_result_poll_seconds`, ADR 0328): its executor is stopped, its logs archived, its key closed and
   its spend booked once. The stage is not retried and does not count as an attempt; the work item waits
   for a person with "run stopped by <who>: <reason>", who reruns the stage (`rerun_stage`), stops the
   work item or moves it on. A run that has just ended keeps how it ended: the stop answers `409`.

@@ -14,7 +14,7 @@ import { takeHandOver } from "@/lib/ask-handoff";
 import { LOCALE_KEY } from "@/lib/i18n";
 import { en } from "@/lib/i18n/en";
 
-// The model of a discussion (S63-92, ADR 0264): a chip in both composers, the start screen's and the thread's.
+// The model of a discussion (S63-92, ADR 0327): a chip in both composers, the start screen's and the thread's.
 
 const nav = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: nav.push }), usePathname: () => "/ask", useParams: () => ({}) }));

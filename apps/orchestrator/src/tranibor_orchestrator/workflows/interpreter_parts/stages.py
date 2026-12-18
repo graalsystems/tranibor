@@ -5,6 +5,7 @@ Methods moved as they were from `workflows/interpreter.py`; the handlers stay on
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 from typing import Any
 
@@ -18,6 +19,7 @@ with workflow.unsafe.imports_passed_through():
     from tranibor_contracts.enums import RunCredential
     from tranibor_core import WorkflowEngine
     from tranibor_core.decision_ledger import declares_a_confidence
+    from tranibor_core.dsl.measured import carries_measured_outputs, stage_outputs
     from tranibor_core.exit_codes import PLATFORM_ERROR
     from tranibor_core.gates import unchanged_run
     from tranibor_core.lent_choice import ORGANISATION
@@ -39,7 +41,9 @@ from ..interpreter import (
     BUDGET_RESERVATION,
     DECISION_LEDGER,
     DECLARED_OUTPUTS_REQUIRED,
+    DIFF_BESIDE_THE_SPEND,
     IDENTICAL_FAILURE_ESCALATES,
+    MEASURED_OUTPUTS_FOR_WHEN,
     PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK,
     PLATFORM_RETRIES,
     PREFERRED_FALLS_BACK_TO_THE_PLATFORM,
@@ -168,6 +172,16 @@ class StagesMixin(InterpreterBase):
         # A recorded activity result: read whatever extensions are installed (ADR 0098 §4), so a history
         # holding a plugin's finding type replays without the plugin.
         result = StageResult.model_validate(awaited["result"], context=STORED_DOCUMENT)
+        # The run's diff is collected beside its spend and outcome (S101-03, ADR 0328): two queues, two
+        # workers, and nothing one writes is read by the other. A run a person stopped, or one the platform
+        # failed before its agent started, has no diff to collect. The condition first, `patched` next.
+        beside = (
+            asyncio.ensure_future(self._collect_the_diff(params, run_id))
+            if not stopped_by_a_person(result)
+            and result.reason != PLATFORM_ERROR
+            and workflow.patched(DIFF_BESIDE_THE_SPEND)
+            else None
+        )
         spend = await self._close_the_run(params, run_id, awaited["result"])
         # A person stopped the run, the platform failed it before its agent started, or no machine of its work
         # owner's runner claimed it: no diff, no gates, no attempt of the stage (`_not_an_attempt`).
@@ -175,24 +189,16 @@ class StagesMixin(InterpreterBase):
             ended := await self._not_an_attempt(params, engine, transition, result, run_id, spend)
         ) is not GOES_ON:
             return ended
-        # The run's diff is what the front end SHOWS, not what the ticket depends on. A failure
-        # here (SCM unreachable, project without a repository on a late image) must not kill a
-        # stage that has just succeeded: it happened to RH-1 on 2026-09-24.
-        try:
-            await execute_on_its_queue(
-                RUN_ARTIFACTS,
-                {"project_id": params.project_id, "work_item_id": params.work_item_id, "run_id": run_id},
-                start_to_close_timeout=timedelta(minutes=2),
-                retry_policy=NO_RETRY,
-            )
-        except ActivityError as exc:
-            workflow.logger.warning("run diff not collected: %s", message_of(exc))
+        if beside is not None:
+            await beside
+        else:
+            await self._collect_the_diff(params, run_id)
         self.current_run = None
         self.last_run = run_id  # `system` transitions evaluate their gates on this run
         # What the stage answered: the next selection reads it (S48-01). Taken from the result the
         # activity returned, so a replay reads the same values.
         chose_this_step = self.last_outputs
-        self.last_outputs = result.outputs.model_dump(mode="json", exclude_none=True) or None
+        self.last_outputs = self._outputs_of(result)
 
         outcomes = await self._gates(params, transition, run_id)
 
@@ -239,6 +245,20 @@ class StagesMixin(InterpreterBase):
                 await self._suspend(params, run_id, key)
         return decision
 
+    async def _collect_the_diff(self, params: InterpreterInput, run_id: str) -> None:
+        """The run's diff, filed in its result (`collect_run_artifacts`). It is what the front end SHOWS, not
+        what the ticket depends on: a failure here (SCM unreachable, a project without a repository on a late
+        image) must not kill a stage that has just succeeded, as it did to RH-1 on 2026-09-24."""
+        try:
+            await execute_on_its_queue(
+                RUN_ARTIFACTS,
+                {"project_id": params.project_id, "work_item_id": params.work_item_id, "run_id": run_id},
+                start_to_close_timeout=timedelta(minutes=2),
+                retry_policy=NO_RETRY,
+            )
+        except ActivityError as exc:
+            workflow.logger.warning("run diff not collected: %s", message_of(exc))
+
     async def _not_an_attempt(
         self,
         params: InterpreterInput,
@@ -283,6 +303,15 @@ class StagesMixin(InterpreterBase):
         return engine.after_platform_error(
             transition, f"platform error, retried ({retried}): {result.summary[:200]}"
         )
+
+    @staticmethod
+    def _outputs_of(result: StageResult) -> dict[str, Any] | None:
+        """What the next selection reads of a stage: its outputs, and the ones the runner measured on its
+        own commits (ADR 0329 §1), never an agent's value under a measured name. The condition first,
+        `patched` next: a result that names no measured output is read as before."""
+        if carries_measured_outputs(result) and workflow.patched(MEASURED_OUTPUTS_FOR_WHEN):
+            return stage_outputs(result)
+        return result.outputs.model_dump(mode="json", exclude_none=True) or None
 
     async def _close_the_run(self, params: InterpreterInput, run_id: str, result: dict[str, Any]) -> Any:
         """The run is over: its spend booked (the ticket's spend read back from the ledger) and its

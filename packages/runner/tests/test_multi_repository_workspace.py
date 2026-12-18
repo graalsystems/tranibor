@@ -536,6 +536,10 @@ SINGLE_REPOSITORY_GIT = [
     "diff --numstat <sha> HEAD",
     "diff --name-only <sha> HEAD",
     "status --porcelain --untracked-files=all",
+    # The kinds of file the run changed, from where it started, and the head it judged (ADR 0329).
+    "diff --name-only <sha> HEAD",
+    "status --porcelain --untracked-files=all",
+    "rev-parse --verify HEAD^{commit}",
     "push --no-verify --set-upstream origin <branch>",
 ]
 
@@ -572,14 +576,14 @@ async def test_a_scope_of_one_keeps_the_root_layout_byte_for_byte(
     branch = stage_input.delivery.repo.work_branch
     seen = [_normalised(command, tmp_path, runner_settings, branch) for command in ran]
     assert [command for command in seen if command != SWEEP] == SINGLE_REPOSITORY_GIT
-    assert seen.count(SWEEP) == 27, "every command but `config --unset core.worktree` is swept for drivers"
+    assert seen.count(SWEEP) == 30, "every command but `config --unset core.worktree` is swept for drivers"
     assert client.git_token_calls == 1 and client.git_grants_calls == 0
     assert [set(push) for push in _pushes(client)] == [{"ok", "output"}]
     root = Path(runner_settings.workspace)
     assert (root / ".git").is_dir() and (root / "src" / "orders.py").is_file()
     posted = json.loads(client.results[0].model_dump_json(by_alias=True))
     assert set(posted["artifacts"]["delivery"]) == {"branch", "commits"}
-    assert set(posted["artifacts"]["reports"]) == {"start_commit"}
+    assert set(posted["artifacts"]["reports"]) == {"start_commit", "end_commit"}
     assert "## Repositories" not in (root / ".tranibor" / "task.md").read_text(encoding="utf-8")
 
 

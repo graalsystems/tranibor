@@ -19,6 +19,7 @@ from uuid import uuid4
 from tranibor_contracts import StageResult, StageStatus, Workflow
 from tranibor_core import GateOutcome, WorkflowEngine
 from tranibor_core.decision_ledger import declares_a_confidence
+from tranibor_core.dsl.measured import stage_outputs
 from tranibor_core.step_effects import EFFECT_ACTIVITY
 
 from .activities import decision as decision_activities
@@ -314,7 +315,7 @@ async def _run_stage(
         decision,
         float(spend.get("cost_usd", 0.0)),
         run_id,
-        result.outputs.model_dump(mode="json", exclude_none=True) or None,
+        stage_outputs(result),  # with what the runner measured on its commits (ADR 0329 §1)
         dict(recorded.get("outputs") or {}),
     )
 

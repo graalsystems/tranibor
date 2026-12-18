@@ -97,6 +97,12 @@ that abandons it, is closed when the stage replays.
   the abandon step itself, or **Stop** the work item.
 - Once a work item has ended, its requests left open are closed: nothing waits on it any more.
 
+When a review asked for changes more times than its workflow allows (`on_changes_requested`), the request
+says so: "`t-review` asked for changes 2 times. Send the work item back to *Review changes* with what to
+fix, or approve the move to *Abandoned*." **Send back** with what to fix sends the work item to the step
+that addresses the review, which reads your words; the review then gets one more attempt, and escalates
+again if it asks for changes once more. **Approve** abandons it.
+
 ## Accept or refuse a change of scope
 
 An agent that needs to touch a path outside its allowed scope asks for it. A small request (a few

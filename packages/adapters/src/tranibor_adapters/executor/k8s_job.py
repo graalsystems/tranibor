@@ -9,7 +9,12 @@ tickets that start together make ten pods pulling the same image at the same tim
 namespace quota that refuses the eleventh with nothing to explain it. The answer here is
 Kubernetes' own: `spec.suspend`. A Job created **suspended** has no pod; it waits its turn,
 visible, ordered, consuming nothing. Admission happens as the state polls come in (the
-orchestrator already polls every run), and in arrival order.
+orchestrator already polls every run), in the order of ADR 0332: the class the orchestrator gave the run
+first (a work item further along, then the others, then the findings agents opened), arrival order within
+a class. A Job admitted is never suspended again: nothing is preempted.
+
+A `job` step (ADR 0056) counts against `max_active_jobs`, not `max_active` (ADR 0332): it waits behind
+other jobs only, and an agent never waits behind it. 0 is no ceiling for that slot.
 
 This is not a scheduler: the ceiling is SOFT. Two runs can be admitted in the same window and
 exceed it by one. That is the price to pay for adding no component, and it is out of all
@@ -25,6 +30,7 @@ from typing import Any
 
 from tranibor_contracts import ExecutorKind, wire
 from tranibor_core import sandbox_services
+from tranibor_core.admission_order import Slot
 from tranibor_core.agent_isolation import SEPARATE_AGENT
 from tranibor_core.domain import AgentContainer, ExecRef, ExecStatus, StageJobSpec
 from tranibor_core.egress_gate import EgressGate
@@ -34,6 +40,7 @@ from tranibor_core.hosted import SHARED_WORKSPACE_AGENT, SHARED_WORKSPACE_RUNNER
 from ..errors import UnsupportedClusterError
 from . import egress_gate, separate_agent
 from .isolation import refuse_unless_separate
+from .queue_order import admission_order, next_in_line, queue_labels, ranked_before, slot_label
 from .tekton import (
     CORE_API,
     GATEWAY_KEY_FIELD,
@@ -91,6 +98,7 @@ class KubernetesJobExecutor:
         egress_gate: EgressGate | None = None,
         runner_requests: dict[str, str] | None = None,
         runner_limits: dict[str, str] | None = None,
+        max_active_jobs: int = 0,
     ) -> None:
         self.client = client or KubernetesClient()
         #: `tranibor-runner` where the namespace has it, else the former one (ADR 0226, R9b).
@@ -107,6 +115,8 @@ class KubernetesJobExecutor:
         # The number of runs that may run AT THE SAME TIME in a namespace. 0 = no ceiling, the
         # former behaviour: a deployment that says nothing does not change regime overnight.
         self.max_active = max(0, int(max_active))
+        # The `job` steps' own cap (ADR 0332): they never take an agent's slot. 0 = no ceiling.
+        self.max_active_jobs = max(0, int(max_active_jobs))
         #: The pull secrets of the runner's pod (S51-09), by name: a job step's named image, or a
         #: hosted agent's, may sit in a private registry project the runner image is not in.
         self.image_pull_secrets = [name for name in (image_pull_secrets or []) if name]
@@ -163,11 +173,14 @@ class KubernetesJobExecutor:
         account = await self.service_accounts.name(self.client, spec.namespace)
         await self._ensure_secret(spec, name)
         job = self._job(spec, name, account)
-        if self.max_active:
-            active, _ = await self._queue_state(spec.namespace)
-            if active >= self.max_active:
+        cap = self._cap(spec.slot)
+        if cap:
+            active, waiting = await self._queue_state(spec.namespace, spec.slot)
+            # The runs already waiting that rank before this one (ADR 0332): of a better class, or of
+            # its class and older. A free place goes to them first.
+            if active + ranked_before(waiting, spec) >= cap:
                 # Suspended: no pod, no image pulled, no place taken in the quota. Its turn will
-                # come at a state poll, in arrival order.
+                # come at a state poll, in admission order.
                 job["spec"]["suspend"] = True
         try:
             created = await self.client.request(
@@ -213,8 +226,12 @@ class KubernetesJobExecutor:
             if await self.client.request("GET", f"{BATCH_API}/namespaces/{namespace}/jobs/{name}") is None:
                 await self.client.request("DELETE", f"{CORE_API}/namespaces/{namespace}/secrets/{name}")
 
-    async def _queue_state(self, namespace: str) -> tuple[int, list[dict[str, Any]]]:
-        """How many runs are running, and which Jobs are waiting, the oldest first."""
+    def _cap(self, slot: Slot) -> int:
+        """The cap of a slot (ADR 0332): the agents' `max_active`, the jobs' `max_active_jobs`."""
+        return self.max_active_jobs if slot == Slot.JOB else self.max_active
+
+    async def _queue_state(self, namespace: str, slot: Slot) -> tuple[int, list[dict[str, Any]]]:
+        """How many runs of a slot are running, and which Jobs of it are waiting, in admission order."""
         selector = "choregos/run-id"
         payload = await self.client.request(
             "GET", f"{BATCH_API}/namespaces/{namespace}/jobs", params={"labelSelector": selector}
@@ -222,6 +239,8 @@ class KubernetesJobExecutor:
         active = 0
         suspended: list[dict[str, Any]] = []
         for item in (payload or {}).get("items", []):
+            if slot_label(item) != slot:
+                continue
             job_status = item.get("status", {}) or {}
             if job_status.get("succeeded") or job_status.get("failed"):
                 continue
@@ -229,23 +248,25 @@ class KubernetesJobExecutor:
                 suspended.append(item)
             else:
                 active += 1
-        suspended.sort(key=lambda j: str(j.get("metadata", {}).get("creationTimestamp", "")))
-        return active, suspended
+        return active, admission_order(suspended)
 
     async def _admit(self, ref: ExecRef, job: dict[str, Any]) -> bool:
-        """Wakes this Job if a place has freed up AND it is next on the list.
+        """Wakes this Job if a place of its slot has freed up AND it is next on the list; at once when its
+        slot has no ceiling (ADR 0332).
 
-        Arrival order matters: without it, the last ticket laid down would go ahead of the others
-        at every poll, and an unlucky run would wait indefinitely.
+        Order matters: without it, the last ticket laid down would go ahead of the others at every poll,
+        and an unlucky run would wait indefinitely. The order is the class first, then arrival.
         """
         namespace = ref.namespace or ""
-        active, suspended = await self._queue_state(namespace)
-        places = self.max_active - active
-        if places <= 0:
-            return False
-        next_up = {j.get("metadata", {}).get("name") for j in suspended[:places]}
-        if ref.name not in next_up:
-            return False
+        slot = slot_label(job)
+        cap = self._cap(slot)
+        if cap:
+            active, suspended = await self._queue_state(namespace, slot)
+            places = cap - active
+            if places <= 0:
+                return False
+            if ref.name not in next_in_line(suspended, places):
+                return False
         try:
             await self.client.request(
                 "PATCH",
@@ -377,13 +398,17 @@ class KubernetesJobExecutor:
             "metadata": {
                 "name": name,
                 "namespace": spec.namespace,
-                "labels": wire.labels_with_former(
-                    {
-                        wire.label("run-id", domain=False): spec.run_id,
-                        wire.label("project", domain=False): spec.project_slug,
-                        **spec.labels,
-                    }
-                ),
+                "labels": {
+                    **wire.labels_with_former(
+                        {
+                            wire.label("run-id", domain=False): spec.run_id,
+                            wire.label("project", domain=False): spec.project_slug,
+                            **spec.labels,
+                        }
+                    ),
+                    # What the queue is ordered and counted by (ADR 0332).
+                    **queue_labels(spec),
+                },
             },
             "spec": {
                 "backoffLimit": 0,  # the retry is decided by the orchestrator, not by Kubernetes
@@ -499,8 +524,10 @@ class KubernetesJobExecutor:
             # This is where the queue advances: the orchestrator already polls every run's state,
             # so each pass of the loop is a chance to admit the next one. No extra component, no
             # timer to tune.
-            admitted = await self._admit(ref, payload) if self.max_active else False
-            waiting_text = "" if admitted else f"waiting for a slot (cap {self.max_active} per namespace)"
+            cap = self._cap(slot_label(payload))
+            admitted = await self._admit(ref, payload) if (self.max_active or self.max_active_jobs) else False
+            kind = " of a job" if slot_label(payload) == Slot.JOB else ""
+            waiting_text = "" if admitted else f"waiting for a slot{kind} (cap {cap} per namespace)"
         message = (
             waiting_text or "; ".join(c.get("message", "") for c in status.get("conditions", []) or [])[:500]
         )

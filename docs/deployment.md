@@ -858,9 +858,12 @@ tranibor-orchestrator:
     # Empty follows the executor: the release namespace for agent_sandbox,
     # `proj-{slug}-runners` for the others.
     namespacePattern: "proj-{slug}-runners"
-    # Concurrent runs per namespace. Beyond it, the Job is created SUSPENDED: no pod,
-    # no image pull, no quota taken, and it is admitted in arrival order. 0 = no cap.
+    # Concurrent agent runs per namespace. Beyond it, the Job is created SUSPENDED: no pod,
+    # no image pull, no quota taken, and it is admitted by class, then in arrival order
+    # (ADR 0332). 0 = no cap.
     maxActive: 0
+    # Concurrent `job` steps per namespace, apart from `maxActive` (ADR 0332). 0 = no cap.
+    maxActiveJobs: 0
     limits: { cpu: "2", memory: 4Gi }
     envFromSecrets: [agent-credentials]   # mounted by reference into each agent pod
 ```
@@ -869,6 +872,25 @@ tranibor-orchestrator:
 **soft** cap: two runs can admit themselves in the same window and exceed it by one. See
 [ADR 0013](adr/0013-agent-task-density.md) for the density reasoning (its "no warm pool" is
 superseded by [ADR 0072](adr/0072-agent-sandbox-is-the-runtime-of-a-real-deployment.md)).
+
+**The order of the queue** ([ADR 0332](adr/0332-the-run-of-a-work-item-further-along-is-admitted-first-and-a-job-step-takes-no-agent-slot.md)).
+The orchestrator gives each run a class when it starts it, and the executor admits the first class
+first, first come first served within a class: `further-along` (a person approved something of the work
+item, an `approval` or a `task` in its current pass, or a run of it already succeeded), then `other` (a work
+item's first step), then `finding` (a work item an agent opened as a finding that no person approved
+anything of yet). A run admitted keeps its slot: nothing is preempted, and a resumed sandbox still comes
+back at once. The class is a label on the run's objects (`tranibor/admission` on the run's Secret and its
+claim, or on its Job), so `kubectl get secrets -l tranibor/admission=finding` lists the findings waiting.
+
+**The jobs' own cap.** A `job` step ([ADR 0056](adr/0056-a-deterministic-step.md): a command, no model)
+counts against `runner.maxActiveJobs` (`TRANIBOR_RUNNER_MAX_ACTIVE_JOBS` on every worker), never against
+`maxActive`: it never waits behind the agents and never takes one of their slots (label `tranibor/slot:
+job`). The default, `0`, is no ceiling: a job is short and holds no model session. Bound it when jobs are
+heavy (a make's pod asks for more than a step's default), and size the namespace's quota for
+`maxActive + maxActiveJobs` pods of `runner.limits`. The `single-node` and `all-in-one` profiles keep their
+four runner pods: `maxActive: 3` and `maxActiveJobs: 1` (before ADR 0332 they ran `maxActive: 4`, jobs included).
+Both caps are the deployment's: a `runtime` connector's `max_active` overrides the agents' cap for its
+project, nothing overrides the jobs'.
 
 **What a project may pick.** The API knows the executor (`TRANIBOR_EXECUTOR_KIND`) and the
 allowed list (`TRANIBOR_EXECUTORS_ALLOWED`, from `global.runner.allowedExecutors`). `GET
@@ -1106,7 +1128,8 @@ the claim (or cold-starts one from the template when the pool is empty); once it
 executor reads the public key the pod printed at boot (through the API server, `pods/log`), seals
 the token and the run's environment to it, and pushes only that ciphertext; the pod opens it,
 drops its key, and serves that one run for its whole life. Beyond `maxActive`, a run waits as its Secret alone, with no claim and no pod, and
-is admitted in arrival order. A policy that asks for a RuntimeClass the pool was not made with
+is admitted by class, then in arrival order (ADR 0332, above); a `job` step in the pool's image waits for
+`maxActiveJobs` instead. A policy that asks for a RuntimeClass the pool was not made with
 is refused, never run without it. The same goes for the image: a pool's pods are made from one
 image (`TRANIBOR_RUNNER_IMAGE`, or `pool_image` in the connector), so a step that names its own
 image (a `job` with `image:`) is refused with a `ConfigurationError` instead of running in the
@@ -4864,6 +4887,7 @@ What the chart does for a multi-node installation, and the knobs behind it:
 | A serious environment must not run on bench dependencies | the chart **refuses to render** in `staging` and `prod` when any `embedded` dependency, `devSecrets`, `devLogin`, `demoFakes`, the fakes (`global.fakes`) or fakes handed to every run (`tranibor-orchestrator.runner.env.TRANIBOR_FAKES`) is on, and names the value; the API, the outposts' door, the workers and the runner refuse to start on `TRANIBOR_FAKES` there too (S80-03) | `templates/guard.yaml`, `tranibor_core/production.py` |
 | A worker must not stay attached to a dead node | tolerations of 20 s instead of Kubernetes' 300 s | `tranibor-orchestrator.unreachableTolerationSeconds` |
 | A worker pod's load is bounded, and the bound is yours to set | the Temporal worker's slots, as `TRANIBOR_WORKER_MAX_CONCURRENT_ACTIVITIES` / `_WORKFLOW_TASKS` / `_LOCAL_ACTIVITIES` and `TRANIBOR_WORKER_MAX_CACHED_WORKFLOWS`. Defaults 20 / 100 / 100 / 1000, the values the worker always had. An executor activity holds a run's stage for its whole length, so `activities` × executor replicas bounds the simultaneous runs (20 × 2 = 40 by default). A pod's activities share its database pool (`global.database.pool`, 10 + 5): when they outnumber it, they wait up to `TRANIBOR_WORKER_DB_POOL_TIMEOUT_S` (120 s, bounded by each activity's own deadline) for a connection, where they used to fail after the API's 10 s (#2331), and the pod's start logs `worker.activities_outnumber_connections` with both numbers | `tranibor-orchestrator.concurrency.{activities,workflowTasks,localActivities,cachedWorkflows}`, overridden per queue by `queues[].concurrency` |
+| A run's outcome must reach its work item within seconds, not at the executor's next poll | `await_run` asks the executor how the run stands every `heartbeat_seconds` (60 s), and between two of those asks it reads the run's row every `TRANIBOR_RUN_RESULT_POLL_SECONDS` (1 s by default; `0` turns the read off): the runner posts its result before its pod ends, so the outcome is applied within about a second of the post. The run's diff is collected beside its spend and outcome, not after them. What remains is the settling activities themselves, most of them on the `tracker` queue's worker: measured on 2026-12-17, that worker (500m, one replica, beside the trackers' reconciliation loops) was CPU-throttled in 80 to 92 % of its scheduling periods, and its activities spent most of their time before their first call to the forge. Give it the CPU of the other queues when the settling lags ([ADR 0328](adr/0328-a-run-s-end-is-read-from-its-result-not-from-the-executor-s-poll.md)) | `TRANIBOR_RUN_RESULT_POLL_SECONDS` in the workers' environment (no chart value: the default serves); `tranibor-orchestrator.queues[name=tracker].resources` |
 | An agent must not reach the Internet except where the policy says | in **per-project runner namespaces** the provisioning deploys a **Squid proxy per project** with the policy's `allow_domains` (project-level, host-level, no per-agent wall), and every agent pod gets `HTTPS_PROXY` pointing to it. No allowed domain, no proxy, no door. In the **release namespace** (the `agent_sandbox` executor) the chart's **`choregos-egress`** proxy is per run: it knows which run is calling, applies the agent ∩ project ∩ organisation network, and reports every decision ([ADR 0070](adr/0070-network-access-is-bounded-and-enforced-per-run.md)) | `policy.sandbox.network.allow_domains`, `tranibor-orchestrator.runner.egressProxy` (empty on a bench), `runner.egressImage` to pin by digest; `global.egress.*` for `choregos-egress` |
 | Temporal must be restorable | it holds the position of every ticket in flight; `docs/runbooks/temporal-backup.md` says what to copy and how to reconcile afterwards | — |
 
