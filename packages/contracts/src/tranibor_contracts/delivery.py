@@ -121,13 +121,6 @@ def _unique(values: list[str]) -> list[str]:
     return sorted({value for value in values if values.count(value) > 1})
 
 
-def _is_none(value: Any) -> bool:
-    """A field added later is not written while it holds its default (`exclude_if`), so a document that
-    does not use it is written byte for byte as before it and a reader built before the field still reads
-    it. A field-level rule, not a wrap serializer: the served OpenAPI keeps each section's typed shape."""
-    return value is None
-
-
 #: A work item's size, as a policy's tables by size name it (`budgets.ticket_usd`, `max_diff_*`).
 SizeName = Literal["S", "M", "L", "XL"]
 

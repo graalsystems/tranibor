@@ -1892,7 +1892,7 @@ export type Policy = {
       max_diff_files?: number | PolicyBoundBySize;
       /** The most lines (added and removed) a work item's diff may change: one number for every size, or one per size (`{S: 800, L: 4000}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 3000). */
       max_diff_lines?: number | PolicyBoundBySize;
-      /** Glob patterns of the files the diff's size does not count, in files or in lines (generated files). Absent: the platform's lock files (`**/*.lock`, `**/uv.lock`, `**/package-lock.json`, `**/pnpm-lock.yaml`, `**/yarn.lock`, `**/poetry.lock`, `**/Cargo.lock`, `**/go.sum`); `[]` counts every file. */
+      /** Glob patterns of the files the diff's size does not count, in files or in lines (generated files). Absent: the platform's lock files (`**\/*.lock`, `**\/uv.lock`, `**\/package-lock.json`, `**\/pnpm-lock.yaml`, `**\/yarn.lock`, `**\/poetry.lock`, `**\/Cargo.lock`, `**\/go.sum`); `[]` counts every file. */
       diff_exclude?: Array<string>;
     };
     approvals?: {

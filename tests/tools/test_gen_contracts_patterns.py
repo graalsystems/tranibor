@@ -32,3 +32,11 @@ def test_patterned_keys_alone_make_the_index() -> None:
 def test_an_object_without_patterns_is_unchanged() -> None:
     schema = {"type": "object", "additionalProperties": {"type": "string"}}
     assert "[key: string]: string;" in Emitter(schema).type_of(schema, 0)
+
+
+def test_a_description_that_holds_a_comment_end_does_not_close_its_comment() -> None:
+    """`**/*.lock` in a description closed the `/** */` comment early and broke the generated TypeScript."""
+    from tools.gen_contracts import comment
+
+    assert comment("lock files (`**/*.lock`)") == "lock files (`**\\/*.lock`)"
+    assert "*/" not in comment("a */ b */")
