@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tranibor.dev/schemas/artifact-records.schema.json",
+  "title": "ArtifactRecordsManifest",
+  "description": "The collections of records a page artifact declares (ADR 0314 §1, S97-09a), written as the JSON content of one `<script type=\"application/tranibor-records+json\">` element of the page's HTML, so that the revision's digest covers it (ADR 0049 §5). At most 20 collections, each a name, a scope and a schema in a closed subset of JSON Schema: an object of at most 50 properties, each a string, a date, a closed enum of strings, a number, an integer or a boolean, with `required`. What this schema cannot say the platform checks as well (`tranibor_core.artifact_records.read_manifest`): `required` names declared properties, `minimum` is not above `maximum`, and no collection is named twice.",
+  "type": "object",
+  "required": ["collections"],
+  "additionalProperties": false,
+  "properties": {
+    "collections": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": { "$ref": "#/$defs/collection" }
+    }
+  },
+  "$defs": {
+    "collection": {
+      "type": "object",
+      "required": ["name", "scope", "schema"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]{0,63}$",
+          "description": "What the routes of its records name: `/artifacts/{id}/records/{collection}`."
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["shared", "private"],
+          "description": "`shared`: one set of records every reader reads. `private`: each reader's own."
+        },
+        "schema": { "$ref": "#/$defs/recordSchema" }
+      }
+    },
+    "recordSchema": {
+      "type": "object",
+      "required": ["type", "properties"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "object" },
+        "properties": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 50,
+          "propertyNames": { "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+          "additionalProperties": { "$ref": "#/$defs/property" }
+        },
+        "required": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string" }
+        },
+        "additionalProperties": {
+          "const": false,
+          "description": "A record is always closed: `false`, or left out."
+        }
+      }
+    },
+    "property": {
+      "oneOf": [
+        { "$ref": "#/$defs/stringProperty" },
+        { "$ref": "#/$defs/dateProperty" },
+        { "$ref": "#/$defs/enumProperty" },
+        { "$ref": "#/$defs/numberProperty" },
+        { "$ref": "#/$defs/integerProperty" },
+        { "$ref": "#/$defs/booleanProperty" }
+      ]
+    },
+    "stringProperty": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "string" },
+        "maxLength": { "type": "integer", "minimum": 1, "maximum": 16384 }
+      }
+    },
+    "dateProperty": {
+      "type": "object",
+      "required": ["type", "format"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "string" },
+        "format": { "const": "date" }
+      }
+    },
+    "enumProperty": {
+      "type": "object",
+      "required": ["enum"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "string" },
+        "enum": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    "numberProperty": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "number" },
+        "minimum": { "type": "number" },
+        "maximum": { "type": "number" }
+      }
+    },
+    "integerProperty": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "integer" },
+        "minimum": { "type": "integer" },
+        "maximum": { "type": "integer" }
+      }
+    },
+    "booleanProperty": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "boolean" }
+      }
+    }
+  }
+}

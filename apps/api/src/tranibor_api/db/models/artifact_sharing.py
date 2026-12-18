@@ -8,8 +8,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from ..base import Base, Json, PkMixin, TimestampMixin
 
-#: The only role of ADR 0295: a reader reads the published version, and decides nothing.
+#: A reader reads the published version, and decides nothing (ADR 0295 §7); of an artifact's records (ADR 0314
+#: §3), it reads the shared ones and reads and writes its own private ones.
 VIEWER = "viewer"
+#: A reader who also writes the shared records of an artifact with data (S97-09c, ADR 0314 §3, which amends
+#: ADR 0295 §7). It decides nothing more: keeping, sharing, publishing and erasing stay the owner's.
+EDITOR = "editor"
+#: The roles a grant holds.
+ROLES = (VIEWER, EDITOR)
 #: Who a grant may name. `user`: a member's id. `group`: a group's name, as a person carries it for the
 #: organisation (ADR 0160). `project`: a project's slug. `org`: the organisation itself, by its id.
 SUBJECT_TYPES = ("user", "group", "project", "org")

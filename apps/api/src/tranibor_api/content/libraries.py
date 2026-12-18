@@ -37,6 +37,9 @@ KIT = "kit"
 #: The manifest's name of the report's renderer: the platform's own script, which draws a report's page from
 #: its resolved data (S97-06, ADR 0309 §3). A page a model wrote is not told of it.
 REPORT = "report"
+#: The manifest's name of the records library: how a page reaches its records through the console (S97-09d,
+#: ADR 0314 §4). Versioned as the kit is.
+RECORDS = "records"
 MANIFEST = "manifest.json"
 MEDIA_TYPE = "text/javascript; charset=utf-8"
 FONT_MEDIA_TYPE = "font/woff2"

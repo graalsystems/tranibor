@@ -1308,6 +1308,7 @@ async def test_each_gesture_and_a_first_read_leave_one_audit_row_without_content
         "grant": grant,
         "subject_type": "user",
         "subject": reader_id,
+        "role": "viewer",  # S97-09c: the role the grant gives
         "version": 1,
         "published": True,
         "restricted": False,

@@ -25,6 +25,12 @@ const FIELDS = {
   group: { label: "partsA.knowledgeAccess.group", empty: "partsA.knowledgeAccess.chooseGroup" },
   project: { label: "partsA.knowledgeAccess.project", empty: "partsA.knowledgeAccess.chooseProject" },
 } as const satisfies Record<Exclude<Kind, "org">, { label: MessageKey; empty: MessageKey }>;
+/**
+ * What a grant lets its subject do (ADR 0295 §7, amended by ADR 0314 §3): a viewer reads, and writes only its own
+ * private records of an artifact with data; an editor also writes the shared ones. Neither keeps, shares or erases.
+ */
+const ROLES = ["viewer", "editor"] as const satisfies readonly ArtifactGrant["role"][];
+type Role = (typeof ROLES)[number];
 /** The refusals the server names (`code`), each said in the person's language: what may be shared, then who may be named. */
 const REFUSALS = ["unknown_subject", "subject_is_owner", "sharing_off", "restricted_not_shared", "already_published", "too_many_grants", "nothing_to_share", "not_shared", "source_not_readable", "organisation_role_required", "too_large", "too_many"] as const;
 
@@ -80,6 +86,7 @@ export function ShareDialog({
   const titleId = useId();
   const [kind, setKind] = useState<Kind>("user");
   const [subject, setSubject] = useState("");
+  const [role, setRole] = useState<Role>("viewer");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The second step: the gesture the server wants confirmed, and the restricted sources it named.
@@ -198,6 +205,15 @@ export function ShareDialog({
     // Always named: the first share publishes the version in view, a later one adds a reader of the published
     // one, and a confirmation is of one version, never of "whichever is published by then".
     body.version = read;
+    // Always said: sharing with someone who already reads it, under the other role, changes their role.
+    body.role = role;
+    void run({ what: "share", body }, false);
+  }
+
+  /** Makes a subject who reads it an editor, or a viewer again: the same share, under the other role. */
+  function changeRole(grant: ArtifactGrant, next: Role) {
+    const body: ArtifactGrantCreate = { subject_type: grant.subject_type, version: read, role: next };
+    if (grant.subject_type !== "org") body.subject = grant.subject;
     void run({ what: "share", body }, false);
   }
 
@@ -288,6 +304,28 @@ export function ShareDialog({
                         </span>{" "}
                         <span className="text-xs text-ink-muted">{t(`shell.artifacts.share.subject.${grant.subject_type}`)}</span>
                       </span>
+                      {ticket ? (
+                        <span className="text-xs text-ink-muted" data-testid="share-role">
+                          {t(`shell.artifacts.share.role.${grant.role ?? "viewer"}`)}
+                        </span>
+                      ) : (
+                        <Select
+                          aria-label={t("shell.artifacts.share.role.of", { name: grant.display })}
+                          value={grant.role ?? "viewer"}
+                          disabled={busy || forbidden !== null}
+                          onChange={(event) => {
+                            const next = ROLES.find((each) => each === event.target.value);
+                            if (next && next !== grant.role) changeRole(grant, next);
+                          }}
+                          className="w-28"
+                        >
+                          {ROLES.map((each) => (
+                            <option key={each} value={each}>
+                              {t(`shell.artifacts.share.role.${each}`)}
+                            </option>
+                          ))}
+                        </Select>
+                      )}
                       <button
                         type="button"
                         className={buttonClasses("danger", "sm")}
@@ -354,10 +392,28 @@ export function ShareDialog({
                 </Select>
                 {/* Where nothing may be shared nobody is looked for: no field, and nothing asked of the server. */}
                 {forbidden === null && <SubjectField kind={kind} org={org} value={subject} onChange={setSubject} />}
+                <Select
+                  aria-label={t("shell.artifacts.share.role.label")}
+                  value={role}
+                  disabled={forbidden !== null}
+                  onChange={(event) => setRole(ROLES.find((each) => each === event.target.value) ?? "viewer")}
+                  className="w-28"
+                >
+                  {ROLES.map((each) => (
+                    <option key={each} value={each}>
+                      {t(`shell.artifacts.share.role.${each}`)}
+                    </option>
+                  ))}
+                </Select>
                 <Button size="sm" tone="primary" type="submit" disabled={busy || (!ticket && !revision.data) || forbidden !== null || (kind !== "org" && !subject.trim())}>
                   {t("shell.artifacts.share.action")}
                 </Button>
               </form>
+            )}
+            {role === "editor" && forbidden === null && !asked && (
+              <p role="note" data-testid="share-editor" className="text-xs text-ink-muted">
+                {t("shell.artifacts.share.role.editorNote")}
+              </p>
             )}
             {forbidden && (
               <p role="note" data-testid="share-forbidden" className="text-xs text-ink-muted">

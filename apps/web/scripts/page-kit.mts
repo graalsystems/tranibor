@@ -14,6 +14,9 @@
  * - `report-<REPORT_VERSION>.js`: the report's renderer (S97-06, ADR 0309 §3), the platform's own code of
  *   `page-report/`, bundled by esbuild and NOT minified, so that the file a reviewer reads is the file a browser runs.
  *   A report's page loads it and no other script; like the kit, a version once served is never rewritten.
+ * - `records-<RECORDS_VERSION>.js` (S97-09d, ADR 0314 §4): the platform's own script, `scripts/page-libs/records.js`,
+ *   which a page loads to reach its records through the console (`Records.list`, `get`, `put`, `delete`, `can`).
+ *   Versioned as the kit is: other bytes need a higher RECORDS_VERSION, and a file once served stays.
  *
  * Nothing is copied by hand: bump the packages, run `pnpm page:kit`, commit. The drift test
  * (`tests/page-kit-drift.test.ts`) fails when the committed files differ from what this makes.
@@ -30,8 +33,11 @@ export const KIT = "kit";
 /** The report renderer's own version, and its name in the manifest (`libraries.REPORT`). */
 export const REPORT_VERSION = "1.0.0";
 export const REPORT = "report";
-/** The scripts whose versions stay listed when a new one is added: a page or a revision may still name them. */
-const VERSIONED: ReadonlySet<string> = new Set([KIT, REPORT]);
+/** The records library's own version (S97-09d): what a page names (`/libs/records-<version>.js`). */
+export const RECORDS_VERSION = "1.0.0";
+export const RECORDS = "records";
+/** The scripts named by version: a former one stays listed when a new one is added (a page or a revision may name it). */
+const VERSIONED: ReadonlySet<string> = new Set([KIT, REPORT, RECORDS]);
 const WEB = resolve(import.meta.dirname, "..");
 export const LIBS = resolve(WEB, "../api/src/tranibor_api/content/libs");
 export const MANIFEST = join(LIBS, "manifest.json");
@@ -144,6 +150,33 @@ async function reportRenderer(): Promise<{ script: Buffer; licence: Buffer }> {
   return { script, licence: readFileSync(resolve(WEB, "../../LICENSE")) };
 }
 
+/** The records library: the platform's own source, bundled as the kit is, its version written in. */
+async function records(): Promise<{ script: Buffer; licence: Buffer }> {
+  const source = join(WEB, "scripts/page-libs/records.js");
+  const made = await build({
+    entryPoints: [source],
+    absWorkingDir: WEB,
+    bundle: true,
+    minify: true,
+    format: "iife",
+    target: "es2020",
+    platform: "browser",
+    charset: "utf8",
+    legalComments: "none",
+    define: { __RECORDS_VERSION__: JSON.stringify(RECORDS_VERSION) },
+    write: false,
+    logLevel: "silent",
+  });
+  const banner = `/*! Tranibor page records ${RECORDS_VERSION} (S97-09d, ADR 0314). Licence: ${licenceFile(`${RECORDS}-${RECORDS_VERSION}.js`)} */\n`;
+  const script = Buffer.concat([Buffer.from(banner), Buffer.from(made.outputFiles[0]!.contents)]);
+  const licence = [
+    `The Tranibor page records library ${RECORDS_VERSION} is the platform's own code, built from apps/web/scripts/page-libs/records.js.`,
+    "Copyright GRAAL.SYSTEMS SAS. Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0",
+    "",
+  ].join("\n");
+  return { script, licence: Buffer.from(licence) };
+}
+
 /** Geist and Geist Mono: the variable latin files, as `@graalsystems/fonts` ships them. */
 const FONTS = [
   { name: "@fontsource-variable/geist", source: "geist-latin-wght-normal.woff2", stem: "geist-latin-wght" },
@@ -166,6 +199,12 @@ export async function plannedKit(): Promise<Planned> {
   files.set(rendererFile, renderer.script);
   files.set(licenceFile(rendererFile), renderer.licence);
   libraries.push({ name: REPORT, version: REPORT_VERSION, file: rendererFile, sha256: sha256(renderer.script), licence: "Apache-2.0" });
+
+  const own = await records();
+  const recordsFile = `${RECORDS}-${RECORDS_VERSION}.js`;
+  files.set(recordsFile, own.script);
+  files.set(licenceFile(recordsFile), own.licence);
+  libraries.push({ name: RECORDS, version: RECORDS_VERSION, file: recordsFile, sha256: sha256(own.script), licence: "Apache-2.0" });
 
   const fonts = packageDir("@graalsystems/fonts");
   for (const font of FONTS) {
@@ -207,17 +246,14 @@ export function merged(current: Manifest, planned: Planned): { manifest: Manifes
       }
       kept.push(entry);
     }
-    const others: Entry[] = [];
-    for (const entry of made) {
-      if (!VERSIONED.has(entry.name)) {
-        others.push(entry);
-        continue;
-      }
-      const first = kept.findIndex((listed) => listed.name === entry.name);
-      if (first === -1) kept.push(entry);
-      else kept.splice(first, 0, entry);
+    // A versioned library goes before its former versions, or at the end when it is new.
+    for (const name of VERSIONED) {
+      const versions = made.filter((entry) => entry.name === name);
+      const first = kept.findIndex((entry) => entry.name === name);
+      if (first === -1) kept.push(...versions);
+      else kept.splice(first, 0, ...versions);
     }
-    return [...kept, ...others];
+    return [...kept, ...made.filter((entry) => !VERSIONED.has(entry.name))];
   };
   return {
     manifest: { libraries: replaced(current.libraries, planned.libraries), stylesheets: replaced(current.stylesheets ?? [], planned.stylesheets) },
@@ -230,7 +266,11 @@ export const readManifest = (): Manifest => JSON.parse(readFileSync(MANIFEST, "u
 
 if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   const planned = await plannedKit();
-  for (const [file, constant] of [[`${KIT}-${KIT_VERSION}.js`, "KIT_VERSION"], [`${REPORT}-${REPORT_VERSION}.js`, "REPORT_VERSION"]] as const) {
+  for (const [file, constant] of [
+    [`${KIT}-${KIT_VERSION}.js`, "KIT_VERSION"],
+    [`${REPORT}-${REPORT_VERSION}.js`, "REPORT_VERSION"],
+    [`${RECORDS}-${RECORDS_VERSION}.js`, "RECORDS_VERSION"],
+  ] as const) {
     const committed = join(LIBS, file);
     if (existsSync(committed) && !readFileSync(committed).equals(planned.files.get(file)!)) {
       console.error(`${file} is already served with other bytes: raise ${constant} in scripts/page-kit.mts`);
