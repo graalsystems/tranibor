@@ -68,6 +68,7 @@ from .connectors import (
     OrgEgressRule,
     ProjectOperationPolicy,
 )
+from .core_objects import is_core_object
 from .costs import BudgetAlert, CostLedger
 from .erased_projects import ErasedProject
 from .gateway import BackendRegistryRow, GatewayKeyRow, ModelCatalogueRow
@@ -211,24 +212,6 @@ ALL_TABLES = [
     OutpostEnrolment,
     OutpostCall,
 ]
-
-
-def is_core_object(obj: Any, name: str | None, type_: str, reflected: bool, compare_to: Any) -> bool:
-    """Alembic's `include_object` filter: the core migrations describe only THEIR tables.
-
-    An extension registers its models in the same `Base`, which is what puts them in `create_all()`,
-    and creates its tables through its own migration branch (`tranibor.migrations`). Without this
-    filter, an autogeneration run with an extension installed would put its tables in a core
-    migration, and the models/migrations comparison of the core would see them as missing. A table
-    belongs to the core if its class is defined in `tranibor_api`; an extension's tables do not.
-    """
-    if type_ != "table":
-        return True
-    return name in {
-        mapper.class_.__tablename__
-        for mapper in Base.registry.mappers
-        if mapper.class_.__module__.startswith("tranibor_api.")
-    }
 
 
 __all__ = [
