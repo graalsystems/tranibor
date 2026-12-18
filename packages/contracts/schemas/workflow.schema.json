@@ -513,7 +513,7 @@
         },
         "when": {
           "type": "object",
-          "description": "Choose this transition only when the outputs of the work item's last stage match (S48-01, ADR 0106): every key is an output name, every condition must hold. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches.",
+          "description": "Choose this transition only when the outputs of the work item's last stage match (S48-01, ADR 0106): every key is an output name, every condition must hold. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. Besides the outputs the workflow declares, `when` reads the outputs the platform measures on a step's own commits (ADR 0329): `changed_code`, `changed_tests` and `changed_docs`, booleans no agent can write.",
           "minProperties": 1,
           "maxProperties": 10,
           "propertyNames": {

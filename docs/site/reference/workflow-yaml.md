@@ -256,6 +256,42 @@ leaving a state, the first whose `when` holds is taken, and one without `when` i
 condition is a value (equal), a list (one of), or an object of `equals`, `in`, `not_in`, `gt`, `gte`,
 `lt`, `lte`. A missing output never matches.
 
+#### Measured outputs
+
+Besides the outputs a workflow declares, `when` reads three outputs the platform measures on an agent's or
+a job's step (ADR 0329): `changed_code`, `changed_tests` and `changed_docs`, each `true` when the step's own
+commits changed at least one file of that kind. The runner measures them from git, from the commit the run
+started at, never from the base branch: the earlier steps' work does not count. They are not declared, and
+no step may declare them (`outputs.measured`); a value an agent writes under those names is dropped. A step
+without a repository, or run by a runner built before ADR 0329, measures nothing, and a `when` on them takes the
+default transition.
+
+A changed file's kind, by these rules in order:
+
+| Kind | Rule |
+|:--|:--|
+| `docs` | prose wherever it sits: `.md`, `.mdx`, `.markdown`, `.rst`, `.adoc`, `.asciidoc`; or a conventional name, bare or in `.txt`: `README`, `CHANGELOG`, `CHANGES`, `LICENSE`, `LICENCE`, `NOTICE`, `AUTHORS`, `CONTRIBUTING`, `COPYING`, `SECURITY` |
+| `tests` | under a folder named `test`, `tests`, `__tests__`, `spec`, `specs`, `e2e`, `testdata` or `test_data`; or named as a test: `test_*.py`, `*_test.py`, `*_test.go`, `*_test.rb`, `*.test.ts`, `*.spec.js` (and `.jsx`, `.tsx`, `.mjs`, `.cjs`), `*_spec.rb`, `*Test.java`, `*Tests.kt`, `conftest.py` |
+| `docs` | under a folder named `docs`, `doc` or `documentation` |
+| `code` | everything else: sources, configuration, lock files, pipelines, images. What the rules do not recognise is code, so a workflow that re-tests on code re-tests on it |
+
+The mapping is the platform's; a project cannot change it yet.
+
+#### A step that runs again
+
+A step that ran before on the work item (the same transition, or the same actor on another one) is given
+its last run that ended `done`: its outputs (each text cut at 20 000 characters) and the head of the work
+branch it left, the commit it judged. Both are written at the end of its `.tranibor/task.md`, with the
+command that shows what changed since (`git diff <commit>..HEAD`). In the stage input they are
+`previous_run` and `delivery.previous_run_head`.
+
+#### A review that ran out of attempts
+
+A work item escalated by a transition that declares `on_changes_requested` waits in `escalate_to` with the
+request of the step that leaves it (usually the abandon). That request says how many times the review asked
+for changes, and when its step declares no `on_reject`, **Send back** sends the work item to
+`on_changes_requested.to` with the person's words as `human_feedback`; the review gets one more attempt.
+
 ### `publish`
 
 An output of a ticket is read by whoever reads its project. `publish` shares it further, by itself, with

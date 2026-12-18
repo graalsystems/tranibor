@@ -291,3 +291,64 @@ async def test_an_admitted_run_without_a_pod_says_why_once_and_is_not_called_run
         assert started and started[-1].ts >= said[0].ts, "started again once a pod runs"
         run = await session.get(Run, run_id)
         assert run is not None and run.status != "queued"
+
+
+class _FailingRenewal(_QueueingExecutor):
+    """Queues while the wait polls once (`start_run` polls too), then admits; its Secret cannot be
+    rewritten."""
+
+    capabilities = frozenset({"queue", "renew"})
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.polls = 0
+
+    async def status(self, ref: ExecRef) -> ExecStatus:
+        self.polls += 1
+        self.admitted = self.polls > 2
+        return await super().status(ref)
+
+    async def renew(self, ref: ExecRef, run_token: str, *, gateway_key: str | None = None) -> None:
+        raise RuntimeError("the apiserver refused the Secret")
+
+
+async def test_a_queued_run_whose_secret_cannot_be_rewritten_keeps_its_old_key_alive(setup: Fixture) -> None:
+    """The new key could not reach the Secret: the old key, the one the run will start with, is not
+    revoked, and stays the run's; only the new key, which nothing holds, is."""
+    from datetime import timedelta
+
+    from sqlalchemy import select
+    from tranibor_api.db.models import GatewayKeyRow, Run
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+    from tranibor_orchestrator.activities import stage as activities
+
+    executor = _FailingRenewal()
+    setup.adapters.executor = executor
+    plan = await _run_prepare(setup)
+    run_id = str(plan["run_id"])
+    await activities.start_run(
+        {
+            "project_id": setup.project_id,
+            "work_item_id": setup.work_item_id,
+            "run_id": run_id,
+            "stage_input": plan["stage_input"],
+        }
+    )
+    async with session_scope() as session:
+        run = await session.get(Run, run_id)
+        assert run is not None and run.gateway_key_id
+        old = str(run.gateway_key_id)
+        row = (await session.execute(select(GatewayKeyRow).where(GatewayKeyRow.key_id == old))).scalar_one()
+        row.expires_at = utcnow() + timedelta(minutes=5)
+
+    await activities.await_run(
+        {"project_id": setup.project_id, "run_id": run_id, "timeout_minutes": 0, "poll_seconds": 0.01}
+    )
+
+    # The zero budget then ends the run, which revokes its own key: what matters is the order, and whose.
+    revoked = setup.adapters.gateway.revoked
+    assert revoked and revoked[0] != old, "the first key revoked is the new one, which nothing holds"
+    async with session_scope() as session:
+        run = await session.get(Run, run_id)
+        assert run is not None and run.gateway_key_id == old, "the run stays on the key its Secret holds"

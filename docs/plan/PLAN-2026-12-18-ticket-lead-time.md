@@ -66,7 +66,7 @@ remedy changes a guarantee.
 The platform measures which kinds of files a step changed (code, tests, docs) and a workflow's `when`
 can read it, so a fix that touches no code goes straight back to its reviewer; a reviewer run again is
 given the commit it last reviewed and its own remarks; a work item escalated after too many rounds can
-be sent back to fixing, not only abandoned (issue #3306). ADR 0322.
+be sent back to fixing, not only abandoned (issue #3306). ADR 0329 (0322, 0325 and 0326 went to other work).
 
 ### S101-05 · contract(schemas), feat(orchestrator): two steps from one state run at the same time
 

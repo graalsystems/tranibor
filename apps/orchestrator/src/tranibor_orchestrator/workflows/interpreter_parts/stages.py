@@ -19,6 +19,7 @@ with workflow.unsafe.imports_passed_through():
     from tranibor_contracts.enums import RunCredential
     from tranibor_core import WorkflowEngine
     from tranibor_core.decision_ledger import declares_a_confidence
+    from tranibor_core.dsl.measured import carries_measured_outputs, stage_outputs
     from tranibor_core.exit_codes import PLATFORM_ERROR
     from tranibor_core.gates import unchanged_run
     from tranibor_core.lent_choice import ORGANISATION
@@ -42,6 +43,7 @@ from ..interpreter import (
     DECLARED_OUTPUTS_REQUIRED,
     DIFF_BESIDE_THE_SPEND,
     IDENTICAL_FAILURE_ESCALATES,
+    MEASURED_OUTPUTS_FOR_WHEN,
     PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK,
     PLATFORM_RETRIES,
     PREFERRED_FALLS_BACK_TO_THE_PLATFORM,
@@ -196,7 +198,7 @@ class StagesMixin(InterpreterBase):
         # What the stage answered: the next selection reads it (S48-01). Taken from the result the
         # activity returned, so a replay reads the same values.
         chose_this_step = self.last_outputs
-        self.last_outputs = result.outputs.model_dump(mode="json", exclude_none=True) or None
+        self.last_outputs = self._outputs_of(result)
 
         outcomes = await self._gates(params, transition, run_id)
 
@@ -301,6 +303,15 @@ class StagesMixin(InterpreterBase):
         return engine.after_platform_error(
             transition, f"platform error, retried ({retried}): {result.summary[:200]}"
         )
+
+    @staticmethod
+    def _outputs_of(result: StageResult) -> dict[str, Any] | None:
+        """What the next selection reads of a stage: its outputs, and the ones the runner measured on its
+        own commits (ADR 0329 §1), never an agent's value under a measured name. The condition first,
+        `patched` next: a result that names no measured output is read as before."""
+        if carries_measured_outputs(result) and workflow.patched(MEASURED_OUTPUTS_FOR_WHEN):
+            return stage_outputs(result)
+        return result.outputs.model_dump(mode="json", exclude_none=True) or None
 
     async def _close_the_run(self, params: InterpreterInput, run_id: str, result: dict[str, Any]) -> Any:
         """The run is over: its spend booked (the ticket's spend read back from the ledger) and its

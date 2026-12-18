@@ -22,7 +22,7 @@ to revoke or close.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, NamedTuple
 
 import structlog
 from sqlalchemy import func, select
@@ -190,7 +190,14 @@ async def mint_run_key(session: Any, bundle: Any, run: Run, stage_input: StageIn
     return str(key.key)
 
 
-async def renew_queued_run_key(session: Any, bundle: Any, run: Run) -> str | None:
+class QueuedRunKey(NamedTuple):
+    """A queued run's new key, minted but not yet the run's: `row` still holds the old one."""
+
+    key: Any
+    row: GatewayKeyRow
+
+
+async def renew_queued_run_key(session: Any, bundle: Any, run: Run) -> QueuedRunKey | None:
     """A fresh key for a run still in the queue, or `None` while the one in its Secret outlives the step.
 
     The key is minted at `start_run` for the step's budget plus 30 minutes (`key_ttl_seconds`), and its
@@ -198,10 +205,11 @@ async def renew_queued_run_key(session: Any, bundle: Any, run: Run) -> str | Non
     started its first model call with a dead key: the gateway answered 401 `expired_key`, and the agent
     "produced neither text nor a tool call" (production, 2026-12-18: a report queued 90 minutes behind
     sandboxes waiting for answers). `await_run` asks here at every poll of a queued run; once the key
-    would die before the step could end, it is minted again by `mint_run_key`, which revokes the old one
-    and moves the run's row to the new one, and the executor writes it into the Secret next to the token.
-    A run with no key of its own (a job, a remote agent, a person's runner, a lent subscription) has
-    nothing to renew."""
+    would die before the step could end, a new one is minted. It is NOT the run's yet: the executor writes
+    it into the Secret first, and only then does `adopt_queued_run_key` move the row and revoke the old
+    key. Revoking first left a Secret the executor failed to rewrite with a revoked key, the very 401 this
+    prevents. A run with no key of its own (a job, a remote agent, a person's runner, a lent subscription)
+    has nothing to renew."""
     key_id = run.gateway_key_id
     if not key_id or key_id.startswith(RESERVED_PREFIX) or not run.stage_input:
         return None
@@ -211,7 +219,34 @@ async def renew_queued_run_key(session: Any, bundle: Any, run: Run) -> str | Non
     stage_input = StageInput.model_validate(run.stage_input)
     if key_outlives_the_step(row.expires_at, stage_input.budget.max_minutes, utcnow()):
         return None
-    return await mint_run_key(session, bundle, run, stage_input)
+    key = await mint_key(
+        bundle,
+        {
+            "project": bundle.slug,
+            "work_item": stage_input.work_item.key,
+            "run_id": run.id,
+            "transition": stage_input.transition.id,
+            "role": stage_input.transition.role,
+            "attempt": stage_input.attempt,
+            "backend": stage_input.agent.backend,
+        },
+        budget_usd=float(row.budget_usd),
+        ttl_s=key_ttl_seconds(stage_input.budget.max_minutes),
+        models=[stage_input.model.litellm_model],
+    )
+    return QueuedRunKey(key, row)
+
+
+async def adopt_queued_run_key(bundle: Any, run: Run, queued: QueuedRunKey) -> None:
+    """The new key is in the run's Secret: the row follows it (one reservation, never two), and the old
+    key is revoked."""
+    old = queued.row.key_id
+    queued.row.key_id = queued.key.key_id
+    queued.row.expires_at = queued.key.expires_at
+    queued.row.revoked = False
+    run.gateway_key_id = queued.key.key_id
+    if old != queued.key.key_id:
+        await revoke(bundle, old)
 
 
 def record_step_key(session: Any, bundle: Any, run: Run, key: Any) -> None:

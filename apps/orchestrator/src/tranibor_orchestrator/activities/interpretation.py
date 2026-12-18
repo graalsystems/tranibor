@@ -19,6 +19,7 @@ from tranibor_api.services.budgets import ticket_budget, ticket_spent
 from tranibor_contracts import EventType, wire
 from tranibor_core import utcnow
 from tranibor_core.domain import TRIAL_STATE
+from tranibor_core.dsl.measured import stored_outputs
 
 from ..wire_names import read_key, require_key
 from .base import db, load_work_item, project_bundle
@@ -88,7 +89,9 @@ async def last_outputs(session: Any, work_item_id: str, since: Any = None) -> di
     outputs = row.get("outputs") if isinstance(row, dict) else None
     if not isinstance(outputs, dict):
         return None
-    return {k: v for k, v in outputs.items() if v is not None} or None
+    # The outputs the runner measured on the run's commits too, never an agent's value under their names
+    # (ADR 0329 §1): what the interpreter read when it took the result.
+    return stored_outputs(row)
 
 
 async def consistent_progress(session: Any, work_item_id: str) -> tuple[str, dict[str, int]]:

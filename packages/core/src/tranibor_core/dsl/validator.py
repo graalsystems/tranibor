@@ -60,6 +60,7 @@ from ..gates import (
 from .dates import field_of
 from .groups import placeholder_error
 from .legacy import legacy_outputs
+from .measured import MEASURED_OUTPUTS
 from .publications import check_publications
 from .yamlsource import json_pointer, locate
 
@@ -399,15 +400,30 @@ def _check_conditions(wf: Workflow, report: ValidationReport, source: Any) -> No
     - A state whose exits carry `when` keeps one exit without it, the default: when no condition
       holds (the agent answered something else, or nothing), the work item moves on instead of
       waiting forever.
+    - The outputs the platform measures (`changed_code`, `changed_tests`, `changed_docs`; ADR 0329) are
+      read by `when` without being declared, and no step may declare one: an agent cannot write them
+      (`outputs.measured`).
     """
     declared = {name for t in wf.transitions for name in t.outputs}
     # A decision step writes its questions' answers and probabilities (ADR 0121): declared by its actor.
-    declared |= {
+    decided = {
         name
         for t in wf.transitions
         if isinstance(actor := wf.actor_of(t), DecisionActor)
         for name in actor.outputs
     }
+    for index, t in enumerate(wf.transitions):
+        actor = wf.actor_of(t)
+        written = [*t.outputs, *(actor.outputs if isinstance(actor, DecisionActor) else ())]
+        for name in sorted(set(written) & set(MEASURED_OUTPUTS)):
+            report.error(
+                "outputs.measured",
+                f"`{name}` is measured by the platform on the step's own commits (ADR 0329): no step writes "
+                "it; read it in `when` without declaring it",
+                ["transitions", index, "outputs"],
+                source,
+            )
+    declared |= decided | set(MEASURED_OUTPUTS)
     for index, t in enumerate(wf.transitions):
         for name in t.when or {}:
             if name not in declared:
