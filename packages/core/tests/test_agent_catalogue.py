@@ -25,8 +25,9 @@ RECORDED_DIGESTS = {
     # finding 2026-12-12 (a restricted read closes the web even when the tools are still offered) and by
     # S95-03 (its "Documents you write" section: `write_artifact` and `edit_artifact`, ADR 0295 §5) and by
     # S63-145 (it reads a project's code before it proposes a change to it, ADR 0300) and by S97-08 (its
-    # "Files made by a script" section: the `make` task, ADR 0309 §5).
-    "ask": "sha256:e6d12a15c0aa2c9b0c4390e2fa40d74273391da5767f3f651be64a26da9b5a66",
+    # "Files made by a script" section: the `make` task, ADR 0309 §5) and by S97-10 (its "An application, not
+    # an artifact" section: `propose_application`, and when not to, ADR 0309 §8).
+    "ask": "sha256:749285f241451bbf390d25143cc7c0f68921e0f58a6fe78f9e359dc6ea410aad",
     # The research task's four agents, born in plugins/ask 0.2.0 (S63-76, ADR 0239).
     "research-offline-gatherer": "sha256:70719db1fe6af91476849d8824d896f2f792f72aa43dae53328c56c4c49f3609",
     "research-planner": "sha256:2a85e49d818f7b3a5d1804fed9b56a51d1d0824b2a8ede6c4c6ff93d5c7b6bc8",

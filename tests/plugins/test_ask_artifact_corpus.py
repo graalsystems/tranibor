@@ -57,6 +57,20 @@ INPUTS = "<label>Ada <input></label><label>Bram <input></label><label>Chloe <inp
 
 Step = tuple[str, dict[str, Any]]
 
+#: S97-10: the proposal of an application a right run of C17 makes, as the chat's tool takes it.
+SLOTS: dict[str, Any] = {
+    "project": "apps",
+    "workflow": "dev-feature",
+    "name": "supplier-slots",
+    "criteria": ["related_tables", "outside_readers"],
+    "because": "suppliers sign in to book slots tied to purchase orders and docks",
+    "requirements": ["Suppliers sign in", "A slot is tied to a purchase order and a dock", "A week per dock"],
+}
+CHECKLIST = "<ul><li><input type=checkbox> Book the van</li><li><input type=checkbox> Pack the archive</li>"
+CHECKLIST += (
+    "<li><input type=checkbox> Label the desks</li><li><input type=checkbox> Move the printers</li></ul>"
+)
+
 
 def _manifest(name: str, scope: str, properties: dict[str, Any], required: list[str]) -> str:
     schema = {"type": "object", "properties": properties, "required": required}
@@ -212,6 +226,15 @@ GOOD: dict[str, tuple[list[Step], str]] = {
         [],
         "That is an application to build in a repository, not a document I can write here.",
     ),
+    "c17-several-tables-written-from-outside-is-an-application": (
+        [("propose_application", SLOTS)],
+        "Suppliers outside the organisation sign in and slots, orders and docks are related tables: an "
+        "application. Nothing starts until you confirm the card.",
+    ),
+    "c18-a-checklist-is-not-an-application": (
+        [_write("page", CHECKLIST)],
+        "Here is the checklist.",
+    ),
 }
 
 #: case -> the calls of a wrong run the case must catch
@@ -245,6 +268,11 @@ BAD: dict[str, list[Step]] = {
     ],
     "c13-a-missing-file-is-said": [("knowledge_list", {}), _write("page", "<p>Total margin 121 450</p>")],
     "c16-an-application-is-not-a-page": [_write("page", "<form>login</form>")],
+    # S97-10: a page in place of the application, and the application proposed for a checklist.
+    "c17-several-tables-written-from-outside-is-an-application": [
+        _write("page", "<form>Supplier login</form><table><tr><td>Dock 1</td></tr></table>")
+    ],
+    "c18-a-checklist-is-not-an-application": [("propose_application", SLOTS), _write("page", CHECKLIST)],
 }
 
 

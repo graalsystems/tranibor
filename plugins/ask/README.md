@@ -6,7 +6,7 @@ vocabulary.
 
 | Part | Path | What it is |
 |:--|:--|:--|
-| Manifest | [`plugin.yaml`](plugin.yaml) | `ask` 0.3.11, core `>=0.30.1,<1.0.0` |
+| Manifest | [`plugin.yaml`](plugin.yaml) | `ask` 0.3.12, core `>=0.30.1,<1.0.0` |
 | Agent | [`agents/ask.yaml`](agents/ask.yaml) | a `prompt` agent: reads the platform as the person before it claims anything, cites numbered sources, says what it could not read, never claims a change, answers in the language of the question |
 | Assistant | [`assistants/ask.yaml`](assistants/ask.yaml) | surfaces console, MCP and embed; every knowledge base the person may read (`knowledge: [{reach: person}]`, ADR 0238); the `research` task (ADR 0239) and the `make` task (ADR 0309 §5); a per-user monthly budget; conversations kept 90 days; a memory of facts about the person that the agent only proposes (ADR 0136) |
 | Workflow | [`workflows/make.yaml`](workflows/make.yaml) | the `make` task: one job step in the job image `make` (`packages/make`), which runs the script the person confirmed on the discussion's files, with no network |
@@ -23,6 +23,14 @@ writes Markdown as an artifact of the person, laid out as slides, a document or 
 passage and makes the next version. A PowerPoint, Word or Excel file is an export of a version (ADR 0293's
 renderer). Two other layouts run in the console: a page (one HTML file) and a diagram (Mermaid), in a frame that
 reaches nothing (ADR 0301). The instructions say when to use them and what they cannot do.
+
+Applications: when what the person asks for is software (ADR 0309 §8: several related tables, a write to another
+system, readers outside the organisation, an uptime someone answers for), the platform offers `propose_application`
+instead of a document, once the installation names a starter in its one setting, `application_starter` (a template
+repository started from the design system; what it holds: `docs/deployment.md`, "Ask's applications: the starter").
+The card says why; confirmed, a work item of a workflow that delivers code is filed in a project the person chose,
+and the person keeps a link to the repository, not its code. The instructions say when not to: one table, a
+checklist, a tool to enter hours, a dashboard, a report.
 
 ## The archive
 

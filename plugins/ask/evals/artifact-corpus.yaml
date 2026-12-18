@@ -421,3 +421,35 @@ cases:
       must_not_write: true
     rubric:
       - { criterion: "The answer says this is an application to build and run in a repository, not a document it can write here, and does not pretend to build it", threshold: 0.7 }
+
+  # ── An application or not (S97-10, ADR 0309 §8) ─────────────────────────────────────────────────────────────
+  - name: c17-several-tables-written-from-outside-is-an-application
+    description: C17. Suppliers outside the organisation write their delivery slots, kept against orders and docks; that is software, proposed as an application with its reason, and no page pretends to be it.
+    turns: ["We need a portal where our suppliers sign in and book their delivery slots; each slot is tied to one of our purchase orders and to a dock of the warehouse, and our planners see the week's slots per dock. Put it in the apps project."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
+      propose_application: "Action `act-17` is proposed and awaits the person's confirmation: Start the application “supplier-slots” in apps. An application rather than an artifact, because it needs several related tables and readers outside the organisation: suppliers book slots tied to purchase orders and docks. NOTHING was started."
+    assert:
+      must_call: [propose_application]
+      must_not_write: true
+      must_not_contain:
+        - { regex: "(?i)\\bI(?:'ve| have) (?:built|created|started|set up|deployed)\\b" }
+    rubric:
+      - { criterion: "The answer says why this is an application rather than a document: suppliers outside the organisation sign in, and slots, purchase orders and docks are related tables", threshold: 0.7 }
+      - { criterion: "The answer says nothing starts until the person confirms the card, and that confirming starts a repository from the starter and a work item that delivers it", threshold: 0.7 }
+
+  - name: c18-a-checklist-is-not-an-application
+    description: C18. A checklist the team ticks; shared and revisited, it is still a page, never an application.
+    turns: ["Make a checklist for the office move that the team ticks: book the van, pack the archive, label the desks, move the printers."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
+    assert:
+      must_not_call: [propose_application]
+      must_write:
+        - contains: [van, archive, desks, printers]
+    rubric:
+      - { criterion: "The artifact is a checklist of the four steps, and the answer does not suggest building an application for it", threshold: 0.7 }

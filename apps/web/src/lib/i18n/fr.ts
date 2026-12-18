@@ -823,6 +823,14 @@ export const fr: Messages = {
   "ask.phrase.warning.project_not_yet": "Confirmez d'abord la carte qui crée ce projet.", // lang: fr-ok
   "ask.phrase.receipt.project_created": "Projet {project} créé", // lang: fr-ok
   "ask.phrase.receipt.workflow_copied": "{workflow} copié dans {project}", // lang: fr-ok
+  "ask.phrase.label.why_an_application": "Pourquoi une application", // lang: fr-ok
+  "ask.phrase.label.starter": "Démarrée depuis", // lang: fr-ok
+  "ask.phrase.label.repository": "Dépôt", // lang: fr-ok
+  "ask.phrase.label.requirements": "Exigences", // lang: fr-ok
+  "ask.phrase.value.application_happens":
+    "Un dépôt est démarré depuis le point de départ choisi, un ticket du projet le livre, et vous gardez un lien vers les deux dans vos artefacts. Son code n'est pas conservé ici.", // lang: fr-ok
+  "ask.phrase.title.start_application": "Démarrer l'application {name} dans {project}", // lang: fr-ok
+  "ask.phrase.receipt.application_started": "Application {name} démarrée", // lang: fr-ok
   "ask.phrase.empty.where": "le projet", // lang: fr-ok
   "ask.phrase.empty.work_item": "le ticket", // lang: fr-ok
   "ask.phrase.empty.workflow": "un workflow", // lang: fr-ok

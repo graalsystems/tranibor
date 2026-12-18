@@ -9,6 +9,7 @@ behaves; the platform readers are scripted (`tool_results`), not the ones the ch
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -308,3 +309,32 @@ def test_the_instructions_say_a_source_write_is_a_card_the_person_confirms() -> 
         assert phrase in flat, phrase
     suite = (PLUGIN / "evals" / "ask.yaml").read_text(encoding="utf-8")
     assert "calling one proposes it" in suite and "once per ticket" in suite
+
+
+def test_the_instructions_say_when_an_application_is_proposed_and_when_it_is_not() -> None:
+    """S97-10 (ADR 0309 §8): an application for the four criteria, never for what an artifact holds."""
+    text = " ".join(load_directory(PLUGIN).agents["ask"]["agent"]["spec"]["instructions"].split())
+    for said in (
+        "## An application, not an artifact",
+        "several related tables",
+        "a write to another system",
+        "readers outside the organisation",
+        "an uptime someone answers for",
+        "propose it with `propose_application`",
+        "Do NOT propose an application for one table, a checklist, a board of steps to tick, a tool to enter "
+        "hours, a dashboard, a report or a deck",
+        "do not write a page in its place",
+    ):
+        assert said in text, said
+
+
+def test_the_starter_is_the_one_setting_of_the_assistant_and_names_a_repository() -> None:
+    from tranibor_core.applications import CONFIG_KEY, checked_starter
+
+    schema = load_directory(PLUGIN).assistants["ask"]["config_schema"]
+    assert list(schema["properties"]) == [CONFIG_KEY] and not schema.get("required"), "optional"
+    pattern = re.compile(schema["properties"][CONFIG_KEY]["pattern"])
+    for url in ("https://github.com/acme/app-starter", "https://forge.test:8443/acme/starter.git"):
+        assert pattern.fullmatch(url) and checked_starter(url), url
+    for url in ("http://github.com/acme/app-starter", "https://github.com/acme"):
+        assert not pattern.fullmatch(url) and not checked_starter(url), url

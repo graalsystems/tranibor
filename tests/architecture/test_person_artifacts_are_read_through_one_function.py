@@ -268,6 +268,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         ),
         # S97-11: a recipe run again, by its owner or on their schedule, from the head the owner's door hands
         "services/make_again.py": frozenset({"made_revision", "owned_head"}),
+        # S97-10: the link to an application a person keeps, written once its proposal is confirmed
+        "services/conversation_applications.py": frozenset({"write_revision"}),
         "services/conversations.py": frozenset({"erase_of_conversation"}),
         # S95-16: the search's own door, and no other read of a head
         "services/global_search.py": frozenset({"search_heads"}),

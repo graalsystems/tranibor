@@ -1703,6 +1703,43 @@ the console as `localhost` as well. At `http://127.0.0.1:3000` it still answers,
 installation ([personal](personal.md)) is reached as `127.0.0.1`, so it has no second name to give: it
 declares none and runs no page.
 
+## Ask's applications: the starter
+
+When what a person asks Ask for is software rather than an artifact (several related tables, a write to another
+system, readers outside the organisation, an uptime someone answers for:
+[ADR 0309](adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
+§8, S97-10), Ask proposes an application: a repository started from the organisation's **starter**, delivered by a
+workflow that delivers code, and a link the person keeps. Tranibor hosts none of it. The starter is the one setting
+of Ask's installation, `application_starter`, the HTTPS address of a template repository on your forge:
+
+```bash
+curl -X PATCH "$TRANIBOR/orgs/$ORG/assistants/ask" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"config": {"application_starter": "https://github.com/example/app-starter"}}'
+```
+
+Without it Ask proposes no application: it says in words that one is warranted, and offers what it can write. The
+proposal is also offered only where the organisation lets a person start work (`start_workflows: person`) and the
+person may file work items (the developer role, or above) in a project with an active workflow that delivers code
+(an agent of it `needs: [scm]`) and asks for no field at its start.
+
+Tranibor does not provide a starter. What a starter must hold, so that the workflow's agents can deliver from it:
+
+- the design system's packages (`@graalsystems/react`, `@graalsystems/tailwind` and a theme), so that an
+  application looks like the artifacts the platform renders;
+- an `AGENTS.md` that names the commands to build, test, lint and type-check, which the delivery's agents run;
+- a CI that runs those commands on a pull request;
+- a description of its deployment for the platform that runs your applications (a chart, or that platform's own
+  file), with its health checks;
+- the sign-in of your organisation's identity provider, and database migrations run at start, when it has data;
+- no secret: an application reads its secrets from the platform that runs it.
+
+**What happens on confirmation.** Starting the repository is the platform's one write to a forge here, through a
+repository starter. Only the fake exists (`TRANIBOR_FAKES=1`): with real adapters, no repository is created, and
+the work item and the person's link say that the repository is to be started from the starter by a person. The
+repository is not added to the project's repositories either: add it (ADR 0124) before the delivery's agents work
+in it.
+
 ## Outposts (ADRs 0147-0149)
 
 An outpost is a place an organisation's administrator enrols, which only dials out to the platform
