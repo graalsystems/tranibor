@@ -593,8 +593,10 @@ identity of its own, so *Discover* lists it as the administrator who clicks, and
 less than others (ADR 0285). That discovery adds new tools (born closed) and closes the drifted ones, but keeps
 every operation it does not list, with its policy and the projects' tightenings; their names are in the audit
 line `org.connector.discover` (`not_listed_for_the_person`), not in `removed`. A connector with an identity of
-its own still loses what its server stopped listing. No route deletes one operation: on a person-only
-connector, set a vanished one `forbidden`.
+its own still loses what its server stopped listing. When the server lists the same tools for everyone,
+`POST …/connectors/{name}/discover?remove_unlisted=true` removes what it stopped listing from a person-only
+connector too (ADR 0288 §4), audited `removed_on_request`; it is refused on a connector that declares
+`lists_per_person`.
 
 `auth_scheme` is `bearer` (the default, unchanged), `basic` or `oauth_client_credentials` (next
 section); `basic` needs `username`. The server allows about 1 000 calls per hour on Standard and
