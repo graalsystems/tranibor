@@ -1,0 +1,322 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tranibor.dev/schemas/report.schema.json",
+  "title": "Report",
+  "description": "An artifact of type report (ADR 0309 §2): data the platform draws, never a page the model writes. One JSON document: a layout, a title, the parameters a person stated, named datasets with typed columns and units, and blocks of a closed catalogue that name a dataset and its columns. A figure a block shows is computed from a dataset by the platform (an aggregate: sum, mean, count, min, max, first, last, optionally grouped by a column, or a measure over such aggregates); no block holds a number. A derived value is written as an expression of a tiny grammar, never as code: a computed column is an expression over the columns of one row (a converted amount, a margin, a scenario's rate), and a measure is an expression over aggregates of its dataset (a rate is `sum(margin) / sum(revenue)`, a difference is `sum(margin_b) - sum(margin)`). A constant an expression needs (an exchange rate, an uplift) is a parameter, stated once with its label and unit. The grammar: numbers, 'text' or \"text\" literals, names, + - * /, comparisons (== != < <= > >=), `in (literal, ...)`, and, or, not, parentheses, and the functions if(condition, then, else), abs(x), round(x, digits); a measure also has the aggregates sum(column), mean(column), min(column), max(column), first(column), last(column) and count(), takes a column only inside an aggregate, and types no number. The structure is checked here; that every dataset, column, measure and parameter a block or an expression names exists, that types and units agree, and that a measure types no number, is checked by `tranibor_core.report.check_report`, which refuses with a sentence that says which.",
+  "type": "object",
+  "required": ["version", "layout", "title", "datasets", "blocks"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1, "description": "The version of the report type and of its block catalogue; a new block or field is a new version." },
+    "layout": { "type": "string", "enum": ["document", "slides"], "description": "How it is drawn: one page, or slides, each starting at a heading of level 1." },
+    "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "parameters": {
+      "type": "array",
+      "maxItems": 32,
+      "description": "The constants the person stated (an exchange rate, a scenario's uplift), each shown with its label wherever it is used.",
+      "items": { "$ref": "#/$defs/parameter" }
+    },
+    "datasets": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/dataset" } },
+    "blocks": { "type": "array", "minItems": 1, "maxItems": 200, "items": { "$ref": "#/$defs/block" } }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,63}$",
+      "description": "A name an expression or a block can say without quoting: lower case, digits and underscores."
+    },
+    "unit": { "type": "string", "minLength": 1, "maxLength": 24, "description": "What a number counts: a currency (`EUR`), `days`, `kEUR`, `EUR/GBP`. One column holds one unit." },
+    "format": {
+      "type": "string",
+      "enum": ["number", "integer", "percent"],
+      "description": "How a figure is written: `percent` shows a ratio (0.306) as 30.6 %."
+    },
+    "expression": { "type": "string", "minLength": 1, "maxLength": 500, "description": "An expression of the report's grammar (see the report's description)." },
+    "parameter": {
+      "type": "object",
+      "required": ["name", "value", "label"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "value": { "type": "number" },
+        "unit": { "$ref": "#/$defs/unit" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 200, "description": "How the person stated it, e.g. `1 GBP = 1.17 EUR`." }
+      }
+    },
+    "column": {
+      "type": "object",
+      "required": ["name", "type"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "type": {
+          "type": "string",
+          "enum": ["text", "number", "integer", "date", "boolean"],
+          "description": "What its cells hold; a date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. A cell may also be null."
+        },
+        "unit": { "$ref": "#/$defs/unit" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120, "description": "What a reader reads; the name otherwise." }
+      }
+    },
+    "computed": {
+      "type": "object",
+      "required": ["name", "expression"],
+      "additionalProperties": false,
+      "description": "A column computed for every row from the columns before it (computed ones included, in order) and the parameters.",
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "type": { "type": "string", "enum": ["text", "number", "integer", "boolean"], "default": "number" },
+        "unit": { "$ref": "#/$defs/unit" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "expression": { "$ref": "#/$defs/expression" }
+      }
+    },
+    "measure": {
+      "type": "object",
+      "required": ["name", "expression"],
+      "additionalProperties": false,
+      "description": "A named figure of a dataset: an expression over its aggregates and the parameters, computed over all its rows or over each group of a block.",
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "unit": { "$ref": "#/$defs/unit" },
+        "format": { "$ref": "#/$defs/format" },
+        "expression": { "$ref": "#/$defs/expression" }
+      }
+    },
+    "file": {
+      "type": "object",
+      "required": ["path"],
+      "additionalProperties": false,
+      "description": "Rows in a CSV file of the same run, read by the platform with the declared columns.",
+      "properties": {
+        "path": { "type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$", "description": "Relative, and no part starts with a dot." }
+      }
+    },
+    "dataset": {
+      "type": "object",
+      "required": ["name", "columns"],
+      "additionalProperties": false,
+      "description": "A named table. Its rows are inline, in a file of the same run, or the rows of other datasets one after the other (`union`, the columns they share with the same type and unit).",
+      "dependentSchemas": {
+        "rows": { "not": { "anyOf": [{ "required": ["file"] }, { "required": ["union"] }] } },
+        "file": { "not": { "required": ["union"] } }
+      },
+      "if": { "not": { "anyOf": [{ "required": ["rows"] }, { "required": ["file"] }] } },
+      "then": { "required": ["union"] },
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "columns": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/column" } },
+        "rows": {
+          "type": "array",
+          "maxItems": 5000,
+          "description": "One array per row, its cells in the order of `columns`.",
+          "items": { "type": "array", "maxItems": 64, "items": { "type": ["string", "number", "boolean", "null"] } }
+        },
+        "file": { "$ref": "#/$defs/file" },
+        "union": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "$ref": "#/$defs/name" } },
+        "computed": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/computed" } },
+        "measures": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/measure" } }
+      }
+    },
+    "value": {
+      "description": "What a block shows, computed by the platform from the block's dataset: an aggregate of a column, a measure, or a stated parameter. Never a number.",
+      "oneOf": [{ "$ref": "#/$defs/aggregateValue" }, { "$ref": "#/$defs/measureValue" }, { "$ref": "#/$defs/parameterValue" }]
+    },
+    "aggregateValue": {
+      "type": "object",
+      "required": ["aggregate"],
+      "additionalProperties": false,
+      "properties": {
+        "aggregate": { "type": "string", "enum": ["sum", "mean", "count", "min", "max", "first", "last"], "description": "`count` counts rows and names no column; `first` and `last` follow the rows' order." },
+        "column": { "$ref": "#/$defs/name" }
+      },
+      "if": { "properties": { "aggregate": { "const": "count" } } },
+      "then": { "not": { "required": ["column"] } },
+      "else": { "required": ["column"] }
+    },
+    "measureValue": {
+      "type": "object",
+      "required": ["measure"],
+      "additionalProperties": false,
+      "properties": { "measure": { "$ref": "#/$defs/name" } }
+    },
+    "parameterValue": {
+      "type": "object",
+      "required": ["parameter"],
+      "additionalProperties": false,
+      "properties": { "parameter": { "$ref": "#/$defs/name" } }
+    },
+    "figure": {
+      "type": "object",
+      "required": ["label", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "value": { "$ref": "#/$defs/value" },
+        "unit": { "$ref": "#/$defs/unit" },
+        "format": { "$ref": "#/$defs/format" },
+        "decimals": { "type": "integer", "minimum": 0, "maximum": 6 }
+      }
+    },
+    "order": {
+      "type": "string",
+      "enum": ["rows", "label", "value_asc", "value_desc"],
+      "default": "rows",
+      "description": "The order of the groups: as they first appear in the rows, by label, or by the first value."
+    },
+    "block": {
+      "description": "A block of the catalogue, version 1.",
+      "oneOf": [
+        { "$ref": "#/$defs/headingBlock" },
+        { "$ref": "#/$defs/textBlock" },
+        { "$ref": "#/$defs/figuresBlock" },
+        { "$ref": "#/$defs/chartBlock" },
+        { "$ref": "#/$defs/tableBlock" },
+        { "$ref": "#/$defs/calloutBlock" },
+        { "$ref": "#/$defs/timelineBlock" },
+        { "$ref": "#/$defs/columnsBlock" },
+        { "$ref": "#/$defs/dividerBlock" }
+      ]
+    },
+    "innerBlock": {
+      "description": "A block inside a column: any block but `columns`.",
+      "oneOf": [
+        { "$ref": "#/$defs/headingBlock" },
+        { "$ref": "#/$defs/textBlock" },
+        { "$ref": "#/$defs/figuresBlock" },
+        { "$ref": "#/$defs/chartBlock" },
+        { "$ref": "#/$defs/tableBlock" },
+        { "$ref": "#/$defs/calloutBlock" },
+        { "$ref": "#/$defs/timelineBlock" },
+        { "$ref": "#/$defs/dividerBlock" }
+      ]
+    },
+    "headingBlock": {
+      "type": "object",
+      "required": ["type", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "heading" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "level": { "type": "integer", "enum": [1, 2, 3], "default": 2, "description": "1 starts a slide in the `slides` layout." }
+      }
+    },
+    "textBlock": {
+      "type": "object",
+      "required": ["type", "markdown"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "text" },
+        "markdown": { "type": "string", "minLength": 1, "maxLength": 20000, "description": "Written as text: no HTML, no image." }
+      }
+    },
+    "figuresBlock": {
+      "type": "object",
+      "required": ["type", "dataset", "items"],
+      "additionalProperties": false,
+      "description": "A row of figures (`.g-stat`), each computed over all the rows of the dataset.",
+      "properties": {
+        "type": { "const": "figures" },
+        "dataset": { "$ref": "#/$defs/name" },
+        "items": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/figure" } }
+      }
+    },
+    "chartBlock": {
+      "type": "object",
+      "required": ["type", "kind", "dataset", "x"],
+      "additionalProperties": false,
+      "description": "A chart. Bar, line, area, stacked and doughnut show each series computed per group of `x`; a doughnut has one series. A scatter shows one point per row, at the numbers of `x` and `y`. Every chart can be shown as its table.",
+      "properties": {
+        "type": { "const": "chart" },
+        "kind": { "type": "string", "enum": ["bar", "line", "area", "stacked", "doughnut", "scatter"] },
+        "dataset": { "$ref": "#/$defs/name" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "x": { "$ref": "#/$defs/name" },
+        "y": { "$ref": "#/$defs/name" },
+        "series": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "$ref": "#/$defs/figure" } },
+        "order": { "$ref": "#/$defs/order" },
+        "show_table": { "type": "boolean", "default": false }
+      },
+      "if": { "properties": { "kind": { "const": "scatter" } } },
+      "then": { "required": ["y"], "not": { "required": ["series"] } },
+      "else": { "required": ["series"], "not": { "required": ["y"] } }
+    },
+    "tableBlock": {
+      "type": "object",
+      "required": ["type", "dataset"],
+      "additionalProperties": false,
+      "description": "A table the reader sorts, filters and pages (`.g-table`): the dataset's rows in the named `columns`, or one row per group of `group_by` with its `values` (and a total row computed over all rows).",
+      "if": { "required": ["columns"] },
+      "then": { "not": { "anyOf": [{ "required": ["group_by"] }, { "required": ["values"] }] } },
+      "else": { "required": ["group_by", "values"] },
+      "properties": {
+        "type": { "const": "table" },
+        "dataset": { "$ref": "#/$defs/name" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "columns": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/name" } },
+        "sort": {
+          "type": "object",
+          "required": ["column"],
+          "additionalProperties": false,
+          "description": "The first order of the rows; the reader may change it.",
+          "properties": {
+            "column": { "$ref": "#/$defs/name" },
+            "direction": { "type": "string", "enum": ["asc", "desc"], "default": "asc" }
+          }
+        },
+        "group_by": { "$ref": "#/$defs/name" },
+        "values": { "type": "array", "minItems": 1, "maxItems": 16, "items": { "$ref": "#/$defs/figure" } },
+        "order": { "$ref": "#/$defs/order" },
+        "totals": { "type": "boolean", "default": false },
+        "page_size": { "type": "integer", "minimum": 5, "maximum": 200, "default": 25 }
+      }
+    },
+    "calloutBlock": {
+      "type": "object",
+      "required": ["type", "markdown"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "callout" },
+        "tone": { "type": "string", "enum": ["info", "success", "warning", "danger"], "default": "info" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "markdown": { "type": "string", "minLength": 1, "maxLength": 4000 }
+      }
+    },
+    "timelineBlock": {
+      "type": "object",
+      "required": ["type", "dataset", "date", "title"],
+      "additionalProperties": false,
+      "description": "One entry per row (`.g-timeline`), in date order.",
+      "properties": {
+        "type": { "const": "timeline" },
+        "dataset": { "$ref": "#/$defs/name" },
+        "date": { "$ref": "#/$defs/name" },
+        "title": { "$ref": "#/$defs/name" },
+        "text": { "$ref": "#/$defs/name" }
+      }
+    },
+    "columnsBlock": {
+      "type": "object",
+      "required": ["type", "columns"],
+      "additionalProperties": false,
+      "description": "Two to four columns side by side, each a list of blocks.",
+      "properties": {
+        "type": { "const": "columns" },
+        "columns": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": { "type": "array", "minItems": 1, "maxItems": 20, "items": { "$ref": "#/$defs/innerBlock" } }
+        }
+      }
+    },
+    "dividerBlock": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": { "type": { "const": "divider" } }
+    }
+  }
+}
