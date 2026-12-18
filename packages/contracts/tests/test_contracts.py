@@ -94,6 +94,7 @@ def test_all_declared_schemas_exist() -> None:
         ("conversation-evals.example.json", "conversation-evals.schema.json"),
         ("chat-event.example.json", "chat-event.schema.json"),
         ("web-push-payload.example.json", "web-push-payload.schema.json"),
+        ("artifact-records.example.json", "artifact-records.schema.json"),
         ("notice-webhook.example.json", "notice-webhook.schema.json"),
         ("agent-export.example.json", "agent-export.schema.json"),
         ("render-check.example.json", "render-check.schema.json"),
@@ -1102,6 +1103,8 @@ def test_the_primary_is_named_after_its_url_and_a_branch_takes_its_repository_s_
         ("write_artifact", True),
         ("edit_artifact", True),
         ("delete_artifact", False),
+        ("write_records", True),
+        ("read_records", False),
     ],
 )
 def test_a_suite_names_a_need_operation_or_a_launch_tool(tool: str, valid: bool) -> None:

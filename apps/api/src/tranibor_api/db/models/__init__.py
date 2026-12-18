@@ -1,13 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """The data model (docs/plan/01 §1.3), split by domain (S47-31).
 
-Every table that holds project data has `project_id` and is covered by PostgreSQL RLS
-(`SET app.current_org`), set up by the initial migration.
+A table holding project data has `project_id`, under PostgreSQL RLS (`SET app.current_org`) from the outset.
 
-Every submodule is imported here: relationships refer to classes by name, and an extension that
-registers its models in the same `Base` needs the whole core registered first. Every name that
-`tranibor_api.db.models` exposed before the split, including the SQLAlchemy names the single file
-imported, is re-exported, so no importer changes.
+Every submodule is imported here: relationships refer to classes by name, and an extension registering its
+models in the same `Base` needs the whole core first. Every name the single file exposed before the split,
+SQLAlchemy's included, is re-exported, so no importer changes.
 """
 
 from __future__ import annotations
@@ -46,7 +44,8 @@ from .agents import (
     HostedBuildRecord,
     ProjectAgent,
 )
-from .artifact_sharing import ArtifactGrant, ArtifactRead, OutputPublication
+from .artifact_records import ArtifactDataRecord, ArtifactPageOpening
+from .artifact_sharing import ArtifactGrant, ArtifactRead, ArtifactSchedule, OutputPublication
 from .assistant_launches import AssistantLaunchBinding
 from .assistant_reads import AssistantRead
 from .assistants import (
@@ -256,10 +255,13 @@ __all__ = [
     "AgentWatch",
     "Any",
     "ApiToken",
+    "ArtifactDataRecord",
     "ArtifactGrant",
     "ArtifactHead",
+    "ArtifactPageOpening",
     "ArtifactRead",
     "ArtifactRecord",
+    "ArtifactSchedule",
     "AssistantInstallation",
     "AssistantKnowledgeBinding",
     "AssistantLaunchBinding",

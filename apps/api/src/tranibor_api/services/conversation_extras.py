@@ -41,7 +41,7 @@ class ConversationExtras:
     #: discussion has read nothing restricted.
     web: dict[str, LoopTool] = field(default_factory=dict)
     #: `write_artifact` and `edit_artifact` (S95-03, ADR 0295 §5): the house assistant writes an artifact of
-    #: the person, and changes it.
+    #: the person, and changes it; `write_records` (S97-09f, ADR 0314 §7) where `artifacts.records` is on.
     artifacts: dict[str, LoopTool] = field(default_factory=dict)
 
     @property

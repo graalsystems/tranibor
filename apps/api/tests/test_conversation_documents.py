@@ -686,14 +686,171 @@ async def test_a_diagram_is_bounded_and_the_same_text_in_another_layout_is_anoth
     assert [(v["version"], v["type"]) for v in versions] == [(2, "mermaid"), (1, "markdown")]
 
 
+# ───────────────────────── a page declares its records (S97-09a) ─────────────────────────
+
+
+def _with_records(manifest: dict[str, Any], marker: str = "ZEBRAQUOKKA") -> str:
+    """A page that declares its records (ADR 0314 §1): one inert script element of the manifest's type."""
+    return (
+        "<!doctype html><title>Steps</title>"
+        f'<script type="application/tranibor-records+json">{json.dumps(manifest)}</script>'
+        f"<p>{marker}</p>"
+    )
+
+
+STEPS = {
+    "collections": [
+        {
+            "name": "steps",
+            "scope": "shared",
+            "schema": {
+                "type": "object",
+                "properties": {"label": {"type": "string", "maxLength": 200}, "due": {"type": "string"}},
+                "required": ["label"],
+            },
+        }
+    ]
+}
+
+
+async def test_a_page_whose_records_manifest_is_refused_is_not_written_and_the_model_is_told_where(
+    client: AsyncClient, org: str, plugins: Path, upstream: Upstream
+) -> None:
+    """A manifest outside the closed subset never becomes a version: `write_artifact` and `edit_artifact`
+    answer the sentence that says what is wrong and where, and a manifest that changes makes the next version,
+    its digest over the manifest (ADR 0049 §5)."""
+    wrong = json.loads(json.dumps(STEPS))
+    wrong["collections"][0]["schema"]["properties"]["due"] = {"type": "string", "format": "date-time"}
+    await _house(client)
+    conversation, _ = await _ask_turn(
+        client,
+        upstream,
+        ("write_artifact", {"name": "Steps", "layout": "page", "content": _with_records(wrong)}),
+        ("write_artifact", {"name": "Steps", "layout": "page", "content": _with_records(STEPS)}),
+        # an edit that breaks the manifest: the collection loses its scope
+        ("edit_artifact", {"name": "Steps", "old": '"scope": "shared", ', "new": ""}),
+        # an edit of the manifest that it accepts: a second collection's name
+        ("edit_artifact", {"name": "Steps", "old": '"name": "steps"', "new": '"name": "tasks"'}),
+    )
+    refused, wrote, broken, edited = _told(upstream)
+    assert _refused(refused, "not created:"), refused
+    assert (
+        'the page\'s records are refused: the records manifest, collection "steps", property `due`: the only '
+        '`format` is "date"'
+    ) in refused
+    assert wrote.startswith("Wrote `Steps`, version 1."), wrote
+    assert _refused(broken, "not edited:"), broken
+    assert 'collection "steps": `scope` is "shared"' in broken and "Nothing changed." in broken
+    assert edited.startswith("Edited `Steps`, now version 2."), edited
+    (artifact,) = (await _answer(client, conversation))["artifacts"]
+    assert await _versions(client, artifact["id"]) == [2, 1]
+    first = (await client.get(f"{API}/artifacts/{artifact['id']}/versions/1")).json()
+    second = (await client.get(f"{API}/artifacts/{artifact['id']}/versions/2")).json()
+    assert first["digest"] != second["digest"], "the digest covers the manifest"
+    assert '"name": "tasks"' in await _text(client, artifact["id"], 2)
+
+
+async def test_write_revision_refuses_a_page_whose_manifest_it_cannot_read(
+    client: AsyncClient, org: str, store: FakeObjectStore
+) -> None:
+    """The door every person's revision goes through (a discussion's write and a ticket's copy alike): code
+    `records`, nothing written. A page with no manifest, and any other type, are not read for one."""
+    from sqlalchemy import func, select
+    from tranibor_api.db.models import ArtifactHead, Organization, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import person_artifacts
+
+    async with session_scope(orgs="*") as session:
+        organisation = Organization(slug="records-org", name="Records")
+        person = User(oidc_sub="dev|keeper@records.test", email="keeper@records.test")
+        session.add_all([organisation, person])
+        await session.flush()
+        written = {
+            "org_id": organisation.id,
+            "owner_user_id": person.id,
+            "origin": "conv-records",
+            "type_": "html",
+        }
+        two = _with_records(STEPS) + _with_records(STEPS)
+        with pytest.raises(person_artifacts.ArtifactRefusedError) as refused:
+            await person_artifacts.write_revision(session, store, name="twice", data=two.encode(), **written)
+        assert refused.value.code == "records"
+        assert "the page holds 2 `<script" in str(refused.value)
+        heads = await session.execute(
+            select(func.count()).select_from(ArtifactHead).where(ArtifactHead.owner_user_id == person.id)
+        )
+        assert heads.scalar_one() == 0 and store.objects == {}
+        _, page = await person_artifacts.write_revision(
+            session, store, name="steps", data=_with_records(STEPS).encode(), **written
+        )
+        assert page.version == 1
+        _, plain = await person_artifacts.write_revision(
+            session, store, name="plain", data=HTML.encode(), **written
+        )
+        assert plain.version == 1
+        # A markdown text that quotes the element is a text, not a page: nothing is read from it.
+        quoted = "```html\n" + _with_records({"collections": []}) + "\n```"
+        markdown = {**written, "type_": "markdown"}
+        _, note = await person_artifacts.write_revision(
+            session, store, name="note", content=quoted, **markdown
+        )
+        assert note.version == 1
+
+
 def test_the_tool_names_the_libraries_a_page_may_load_and_no_other() -> None:
     from tranibor_api.content import libraries
-    from tranibor_api.services.conversation_documents import WRITE_TOOL
+    from tranibor_api.services.conversation_documents import WRITE_TOOL, WRITE_TOOL_WITH_RECORDS
 
-    named = set(re.findall(r"/libs/[a-z0-9._-]+?\.js", WRITE_TOOL.description))
     scripts = [library for library in libraries.load().values() if library.is_script]
-    assert named == {f"/libs/{library.file}" for library in scripts}
-    assert "woff2" not in WRITE_TOOL.description, "a font is the stylesheet's, not the model's"
+    firsts = {library.name: library for library in reversed(scripts)}
+    for tool, records in ((WRITE_TOOL, False), (WRITE_TOOL_WITH_RECORDS, True)):
+        named = set(re.findall(r"/libs/[a-z0-9._-]+?\.js", tool.description))
+        # Where records are off, a page that loads the records library reaches nothing: it is not told of.
+        told = [library for library in firsts.values() if records or library.name != libraries.RECORDS]
+        assert named == {f"/libs/{library.file}" for library in told}, records
+        assert not any(library.file in tool.description for library in scripts if library not in told)
+        assert "woff2" not in tool.description, "a font is the stylesheet's, not the model's"
+
+
+def test_where_records_are_on_write_artifact_teaches_the_manifest_and_the_library_and_otherwise_nothing() -> (
+    None
+):
+    """S97-09j (ADR 0314 §1, §4 and §6): the page library, its calls, and the manifest with its closed subset,
+    in `write_artifact`'s description where the organisation turned records on; not a word of records where
+    it did not, so that a page written there never declares any."""
+    from tranibor_api.content import libraries
+    from tranibor_api.services import conversation_documents
+    from tranibor_core.artifact_records import MANIFEST_TYPE, read_manifest
+
+    told = conversation_documents.WRITE_TOOL_WITH_RECORDS.description
+    (first, *_) = [file for file, library in libraries.load().items() if library.name == libraries.RECORDS]
+    assert f"load /libs/{first}:" in told
+    for call in (
+        "await Records.ready",
+        "Records.available()",
+        "can('write',c)",
+        "list(c)",
+        "get(c,id)",
+        "put(c,id,data,version)",
+        "delete(c,id,version)",
+    ):
+        assert call in told, call
+    example = re.search(rf'<script type="{re.escape(MANIFEST_TYPE)}">(.+?)</script>', told)
+    assert example is not None, "the manifest's element, as a page writes it"
+    assert read_manifest(json.loads(example.group(1))).collections[0].name == "steps", "a manifest it reads"
+    for word in ("shared", "private", "50 properties", '"format":"date"', "required", "maxLength", "minimum"):
+        assert word in told, word
+    assert "with the artifact" in told
+
+    off = conversation_documents.WRITE_TOOL.description
+    assert "record" not in off.lower() and MANIFEST_TYPE not in off, "nothing of records where they are off"
+    assert conversation_documents.TOOLS[conversation_documents.WRITE_ARTIFACT] is (
+        conversation_documents.WRITE_TOOL_WITH_RECORDS
+    )
+    assert conversation_documents.TOOLS_WITHOUT_RECORDS == {
+        "write_artifact": conversation_documents.WRITE_TOOL,
+        "edit_artifact": conversation_documents.EDIT_TOOL,
+    }
 
 
 def test_the_tool_names_the_current_kit_and_the_classes_of_the_stylesheet() -> None:
@@ -721,18 +878,34 @@ def test_the_tool_names_every_colour_a_page_receives_and_no_other() -> None:
 
 
 def test_the_two_definitions_stay_short() -> None:
-    """Both definitions join the prefix of every Ask turn (ADR 0295 §5): their size is measured the way
+    """The definitions join the prefix of every Ask turn (ADR 0295 §5): their size is measured the way
     `tranibor_ask_tool_definition_tokens` measures a connector's (`characters / 4` of the definition as the
     model reads it), and held under a ceiling. Raising it is a decision: say the new figure in the PR (380
     until S95-15 added the page and the diagram, 470 until S95-19 named the organisation's colours, 560 until
-    S97-03 named the page kit and the design system's classes: 555 measured before it, 607 after)."""
-    from tranibor_api.services.conversation_documents import TOOLS
+    two stories raised it apart: S97-03 named the page kit and the design system's classes, 555 measured
+    before it and 607 after, ceiling 610; S97-09f added `write_records`, 262 of them, which taught the records
+    manifest, ceiling 820 without the kit; 870 when S97-09j joined the two, 869 measured; 960 when S97-09j
+    moved the manifest into `write_artifact` and named the page library and its calls there, 958 measured).
 
-    characters = sum(
-        len(json.dumps({"name": tool.name, "description": tool.description, "parameters": tool.parameters}))
-        for tool in TOOLS.values()
-    )
-    assert characters // 4 <= 610, characters // 4
+    Measured where the organisation turned records on, the largest offer (`TOOLS`). Where they are off
+    (`TOOLS_WITHOUT_RECORDS`, every organisation's default) the offer is S97-03's and stays under its 610."""
+    from tranibor_api.services.conversation_documents import TOOLS, TOOLS_WITHOUT_RECORDS
+
+    def size(offer: dict[str, Any]) -> int:
+        return (
+            sum(
+                len(
+                    json.dumps(
+                        {"name": tool.name, "description": tool.description, "parameters": tool.parameters}
+                    )
+                )
+                for tool in offer.values()
+            )
+            // 4
+        )
+
+    assert size(TOOLS) <= 960, size(TOOLS)
+    assert size(TOOLS_WITHOUT_RECORDS) <= 610, size(TOOLS_WITHOUT_RECORDS)
 
 
 async def test_the_tools_write_a_shared_artifact_and_publish_nothing(

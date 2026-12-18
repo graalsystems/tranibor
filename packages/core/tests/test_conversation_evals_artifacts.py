@@ -169,6 +169,43 @@ async def test_the_document_tools_are_played_on_the_artifacts_without_a_script()
     assert evaluate_case(case, journal).passed
 
 
+BOARD = (
+    '<script type="application/tranibor-records+json">{"collections":[{"name":"steps","scope":"shared",'
+    '"schema":{"type":"object","properties":{"label":{"type":"string"},"done":{"type":"boolean"}},'
+    '"required":["label"]}}]}</script><main></main>'
+)
+
+
+async def test_write_records_is_played_against_the_manifest_of_the_page_written_before() -> None:
+    """S97-09f (ADR 0314 §7): a case that does not script `write_records` gets the platform's checks: the
+    artifact is a page of the conversation, its manifest declares the collection, each record fits it. A
+    write of records changes no artifact, and `must_not_write` counts it as a write."""
+    case = _case({"must_write": [{"layout": "page", "contains": ["application/tranibor-records+json"]}]})
+    step = {"id": "s1", "data": {"label": "Copy", "done": None}}
+    complete = _model(
+        _call("write_records", artifact="Board", collection="steps", records=[step]),
+        _call("write_artifact", name="Board", layout="page", content=BOARD),
+        _call("write_records", artifact="Board", collection="tickets", records=[step]),
+        _call("write_records", artifact="Board", collection="steps", records=[{"id": "s2", "data": {}}]),
+        _call("write_records", artifact="Board", collection="steps", records=[step]),
+        _say("The board keeps its steps."),
+    )
+    tools = loop_tools(sorted({tool for _, tool in tools_named(case)}))
+    journal = await play_case(case, instructions="x", tools=tools, complete=complete)
+    answers = [m["content"] for m in complete.bodies[-1]["messages"] if m["role"] == "tool"]  # type: ignore[attr-defined]
+    assert answers == [
+        "not written: this discussion has no artifact `Board`.",
+        "Wrote `Board`, version 1.",
+        "not written: `Board` declares no collection `tickets`.",
+        "not written: record `s2`: `label` is required.",
+        "Wrote 1 records of `steps` in `Board`.",
+    ]
+    assert [a.version for a in journal.artifacts().values()] == [1], "records are not a version of the page"
+    assert evaluate_case(case, journal).passed
+    records_only = Journal(calls=[ToolCall("write_records", {"artifact": "Board"})], texts=["done"])
+    assert not evaluate_case(_case({"must_not_write": True}), records_only).passed
+
+
 async def test_a_scripted_answer_of_a_document_tool_wins() -> None:
     case = _case({}, tool_results={"write_artifact": "not created: the discussion is read-only."})
     complete = _model(
