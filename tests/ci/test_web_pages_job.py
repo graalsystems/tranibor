@@ -34,6 +34,7 @@ def test_the_job_plays_the_hostile_page_in_the_three_engines() -> None:
     assert all(f'name: "{engine}"' in config for engine in ENGINES)
     assert "tools/e2e_pages_api.py" in config
     assert (WEB / "e2e-pages" / "hostile-page.spec.ts").is_file()
+    assert (WEB / "e2e-pages" / "kit-page.spec.ts").is_file(), "the page kit in the three engines (S97-03)"
 
 
 def test_the_gate_waits_for_the_job_and_the_filter_covers_the_walls() -> None:

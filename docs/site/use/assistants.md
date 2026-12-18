@@ -88,9 +88,10 @@ and a **diagram** ("draw the approval process"). They are artifacts like the oth
    Word or Excel file.
 
 Pages and diagrams use your organisation's colours, in the light or dark mode of your console, and follow them when
-they change. Ask for other colours if you want some ("in green and grey"). A page written before your organisation's
-colours were available keeps its own: ask Ask to use them. The file you download does not hold them: it opens in
-neutral colours.
+they change. They are written in the console's font and with its look: cards, figures, tables, badges and buttons
+as the console draws them, and a page can be built with React. Ask for other colours if you want some ("in green
+and grey"). A page written before your organisation's colours were available keeps its own: ask Ask to use them.
+The file you download does not hold them: it opens in neutral colours and a system font.
 
 A page runs apart from the console. It cannot read your session, open a window, post a form or read
 another site, so it shows the figures it was written with: it does not refresh them. Its content was generated. Check it

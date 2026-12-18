@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "layout": "document",
+  "title": "Monthly margin over twelve months",
+  "datasets": [
+    {
+      "name": "months",
+      "label": "monthly-margin.csv",
+      "columns": [
+        { "name": "month", "type": "date", "label": "Month" },
+        { "name": "margin", "type": "number", "unit": "kEUR", "label": "Margin" }
+      ],
+      "rows": [
+        ["2026-01", 182],
+        ["2026-02", 176],
+        ["2026-03", 190],
+        ["2026-04", 171],
+        ["2026-05", 168],
+        ["2026-06", 159],
+        ["2026-07", 149],
+        ["2026-08", 163],
+        ["2026-09", 155],
+        ["2026-10", 148],
+        ["2026-11", 142],
+        ["2026-12", 137]
+      ],
+      "measures": [
+        { "name": "change", "label": "Change over the year", "unit": "kEUR", "expression": "last(margin) - first(margin)" },
+        { "name": "change_rate", "label": "Change, in percent", "format": "percent", "expression": "(last(margin) - first(margin)) / first(margin)" }
+      ]
+    }
+  ],
+  "blocks": [
+    { "type": "heading", "level": 1, "text": "Monthly margin" },
+    {
+      "type": "figures",
+      "dataset": "months",
+      "items": [
+        { "label": "Last month", "value": { "aggregate": "last", "column": "margin" } },
+        { "label": "Change over the year", "value": { "measure": "change" } },
+        { "label": "Change, in percent", "value": { "measure": "change_rate" }, "decimals": 1 }
+      ]
+    },
+    {
+      "type": "chart",
+      "kind": "line",
+      "dataset": "months",
+      "title": "Margin by month",
+      "x": "month",
+      "series": [{ "label": "Margin", "value": { "aggregate": "sum", "column": "margin" } }],
+      "show_table": true
+    }
+  ]
+}

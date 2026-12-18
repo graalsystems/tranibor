@@ -203,3 +203,39 @@ is in [the corpus plan](../plan/PLAN-2026-12-17-artifact-corpus.md)):
   receive.
 - **A screenshot or a PDF as the export of a page.** Point 6 opens a page in a sandbox to check it, and keeps its
   images as evidence; a page's export stays its HTML (ADR 0301 §12).
+
+## Notes
+
+### 2026-12-17, S97-05: how a report says a derived value without typing it
+
+Point 2 says a figure is an aggregate the renderer computes. The corpus (C01, C02, C11, C12 of
+[the corpus plan](../plan/PLAN-2026-12-17-artifact-corpus.md)) needs more than an aggregate of a column a file holds:
+a margin rate (a ratio of two sums, not a mean of rates), amounts converted at a rate the person gave, a scenario's
+margin and its difference with another, the change between the first and the last month. The contract
+(`packages/contracts/schemas/report.schema.json`, version 1 of the catalogue) settles it this way:
+
+- **A computed column** is an expression over the columns of one row, the computed columns before it and the
+  parameters: `(day_rate - daily_cost) * days_billed`, `day_rate_gbp * days_billed * gbp_eur`,
+  `if(grade in ('Junior', 'Confirmed'), day_rate * (1 + uplift_b), day_rate)`. It must name a column: a value that is
+  the same for every row is a parameter.
+- **A measure** is a named expression over aggregates of its dataset and the parameters: `sum(margin) / sum(revenue)`,
+  `last(margin) - first(margin)`. It names a column only inside an aggregate, and **types no number**: a constant it
+  needs is a parameter. A block shows an aggregate, a measure or a parameter, computed over all the rows or each group;
+  it holds no number of its own.
+- **A parameter** is a constant the person stated (`1 GBP = 1.17 EUR`, `+5 % for Junior and Confirmed`), named once
+  with its label and unit, so the rate used is said wherever it is shown.
+- **A union** is a dataset made of the rows of others, in the columns they share with the same type and **the same
+  unit**: two files in two currencies are converted in their own datasets, then united, and a union that would put
+  pounds and euros in one column is refused. An expression that adds or subtracts two different units is refused
+  too.
+- The aggregates are point 2's (sum, mean, count, minimum, maximum) and **first and last**, in the rows' order, which
+  a trend's change needs.
+- The grammar is tiny and parsed by hand (`tranibor_core/report/expression.py`): numbers, texts, names, `+ - * /`,
+  comparisons, `in (…)`, `and`, `or`, `not`, parentheses, and the functions `if`, `abs` and `round`. Nothing is
+  evaluated as code: no attribute, no import, no call but these, and a nesting depth of 32 at most.
+
+What a report names is checked when it is read (`tranibor_core.report.check_report`): a dataset, a column, a measure
+or a parameter that does not exist, mismatched types or units, and cells that do not hold what their column declares
+are refused with a sentence that says which and where (point 6, "by construction"). Every figure is computed by one
+pure function, `tranibor_core.report.resolve_report`, which the page (S97-06) and the exports (S97-07) both draw from,
+so a figure is the same in every format. Numbers are decimals read from the JSON's text, never floats.
