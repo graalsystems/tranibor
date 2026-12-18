@@ -234,7 +234,7 @@ class OrchestratorSettings(BaseSettings):
     artifact_diff_max_bytes: int = 1024 * 1024
     heartbeat_seconds: int = 60
     #: How often `await_run` looks for a run's posted result between two polls of its executor (S101-03,
-    #: ADR 0326): the outcome reaches the work item within this, not within `heartbeat_seconds`. One
+    #: ADR 0328): the outcome reaches the work item within this, not within `heartbeat_seconds`. One
     #: indexed read of the run's row; `0` turns the read off and the end is seen at the executor's poll.
     #: `TRANIBOR_RUN_RESULT_POLL_SECONDS`.
     run_result_poll_seconds: float = Field(default=1.0, ge=0)

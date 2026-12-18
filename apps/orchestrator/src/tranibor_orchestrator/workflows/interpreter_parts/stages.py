@@ -170,7 +170,7 @@ class StagesMixin(InterpreterBase):
         # A recorded activity result: read whatever extensions are installed (ADR 0098 §4), so a history
         # holding a plugin's finding type replays without the plugin.
         result = StageResult.model_validate(awaited["result"], context=STORED_DOCUMENT)
-        # The run's diff is collected beside its spend and outcome (S101-03, ADR 0326): two queues, two
+        # The run's diff is collected beside its spend and outcome (S101-03, ADR 0328): two queues, two
         # workers, and nothing one writes is read by the other. A run a person stopped, or one the platform
         # failed before its agent started, has no diff to collect. The condition first, `patched` next.
         beside = (

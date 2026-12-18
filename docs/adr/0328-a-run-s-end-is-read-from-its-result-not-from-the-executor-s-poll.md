@@ -1,4 +1,4 @@
-# 0326 — A run's end is read from its result, not from the executor's poll
+# 0328 — A run's end is read from its result, not from the executor's poll
 
 - **Status**: proposed, 2026-12-18 (S101-03)
 - **Concerns**: `await_run` (`activities/execution.py`, `_until_a_result`), the orchestrator setting
