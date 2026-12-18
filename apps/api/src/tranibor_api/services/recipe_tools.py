@@ -18,10 +18,10 @@ the run reaches:
 - **Journaled with the origin `recipe`** and the recipe's script digest, which the API computes from the
   work item's own `script` field, never from what the call sends (`RecipeRun.digest`).
 - **At most `MAX_TOOL_CALLS` calls** per run (ADR 0334 §8), whatever the policy's own cap says.
-- **As the person who started it** (`acting_of`): a run started by its owner's gesture (`person:`) calls in
-  the identity Ask calls that connector in (the person's exchanged token or connected account). Any other
-  start (a schedule's `subscriber:`) has no person behind its calls: the read fails `identity_unavailable`,
-  never under the connector's own identity (ADR 0135 §3). S102-03 decides what a scheduled run may reach.
+- **As the person who started it**, by the one rule of a recipe's reads (`task_reads.acting_for_read`,
+  S102-03): a run started by its owner's gesture (`person:`) calls in the identity Ask calls that connector
+  in; a run its schedule started (`subscriber:`) reaches only what needs no person, else the read fails
+  `identity_unavailable` and the schedule stops, never under the connector's own identity (ADR 0135 §3).
 """
 
 from __future__ import annotations
@@ -37,7 +37,6 @@ from tranibor_core.make import MAX_TOOL_CALLS, recipe_tools, tool_names
 from ..db.models import Membership, Project, Run, User, WorkItem
 from ..errors import ApiError
 from .broker import BrokerTool, is_job_step
-from .identity_exchange import USER_CONSENT, USER_EXCHANGE, Acting
 from .network import made_by_a_script
 
 #: The origin a recipe's calls are journaled with (the ledger's `origin`, the `tool.called` event's).
@@ -46,8 +45,6 @@ ORIGIN = "recipe"
 REFUSED = "recipe_tools_refused"
 NOT_OFFERED = "recipe_tool_not_offered"
 INVALID = "recipe_tools_invalid"
-#: Who calls a connector in the exchanged token's `act`.
-ACTOR = "recipe"
 #: The initiators a recipe's person is read from: the owner's gesture, or their schedule (S97-11).
 _PERSON_KINDS = frozenset({"person", "subscriber"})
 
@@ -58,7 +55,6 @@ __all__ = [
     "ORIGIN",
     "REFUSED",
     "RecipeRun",
-    "acting_of",
     "call_cap",
     "check_at_start",
     "reach_of_run",
@@ -178,25 +174,3 @@ async def reach_of_run(session: AsyncSession, run: Run, project: Project) -> dic
     person = await _person(session, item.initiated_by, project.org_id)
     found = await _reads(session, project, person.id if person is not None else None)
     return {name: found[name] for name in recipe.names if name in found and not found[name].is_write}
-
-
-async def acting_of(session: AsyncSession, run: Run, project: Project, tool: BrokerTool) -> Acting | None:
-    """Who a recipe run's read is made for: the person who started it by their own gesture, in the identity
-    Ask calls this connector in. `None` when nobody can be: a scheduled run, a member who left, a connector
-    that does not call as the person; the read then fails `identity_unavailable` and nothing leaves."""
-    from .ask_sources import reach_identity
-
-    item = await session.get(WorkItem, run.work_item_id) if run.work_item_id else None
-    if item is None or (item.initiated_by or "").partition(":")[0] != "person":
-        return None
-    person = await _person(session, item.initiated_by, project.org_id)
-    mode = reach_identity(tool.connector)
-    if person is None or mode not in (USER_EXCHANGE, USER_CONSENT):
-        return None
-    return Acting(
-        USER_CONSENT if mode == USER_CONSENT else USER_EXCHANGE,
-        user_id=person.id,
-        subject=person.oidc_sub or person.id,
-        org_id=project.org_id,
-        actor=ACTOR,
-    )

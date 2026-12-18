@@ -260,6 +260,65 @@ async def test_a_run_nobody_started_by_hand_reads_nothing_and_never_as_the_conne
     assert _calls(source) == [], "nothing left, under no identity"
 
 
+async def test_a_scheduled_job_step_follows_the_one_rule_of_a_recipe_s_reads_and_stops_its_schedule(
+    client: AsyncClient,
+    org: str,
+    plugins: Path,
+    upstream: Upstream,
+    source: Any,
+    idp: FakeIdentityProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The job step's bridge and any other step of a recipe's work item are judged by one rule (S102-03's
+    # `task_reads.acting_for_read`): a scheduled run that would read as its owner without a delegation is
+    # refused AND stops the schedule whose latest run it is, saying which operation and why.
+    from sqlalchemy import select
+    from tranibor_api.db.models import ArtifactHead, ArtifactSchedule, Project, User, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.make_again import schedule_of
+
+    from .kits.user_exchange import EMAIL
+
+    conversation = await _ready(client, monkeypatch)
+    run_id, auth = await _recipe_run(client, conversation, initiated_by=f"subscriber:{EMAIL}")
+    async with session_scope(orgs="*") as session:
+        (row,) = await _makes()
+        item = await session.get(WorkItem, row.id)
+        assert item is not None
+        owner = (await session.execute(select(User).where(User.email == EMAIL))).scalar_one()
+        space = await session.get(Project, item.project_id)
+        assert space is not None
+        head = ArtifactHead(org_id=space.org_id, owner_user_id=owner.id, name="totals.html", origin="gone")
+        session.add(head)
+        await session.flush()
+        documents = dict(item.documents or {})
+        documents["make"] = {
+            **(documents.get("make") or {}),
+            "again": {"artifact": head.id, "output": "totals.html", "by": "on_schedule", "window": "w1"},
+        }
+        item.documents = documents
+        session.add(
+            ArtifactSchedule(
+                org_id=head.org_id,
+                artifact_id=head.id,
+                owner_user_id=owner.id,
+                cron="0 7 * * *",
+                last_work_item_id=item.id,
+            )
+        )
+        artifact = head.id
+    source.received.clear()
+
+    called = await client.post(f"{INTERNAL}/{run_id}/tools/{READ}", json={"numero": "42"}, headers=auth)
+
+    assert called.json()["status_code"] == 422 and called.json()["result"]["type"] == "identity_unavailable"
+    assert _calls(source) == []
+    async with session_scope(orgs="*") as session:
+        stopped = await schedule_of(session, artifact)
+        assert stopped is not None and stopped.enabled is False, "the schedule goes on running a refused run"
+        assert READ in str(stopped.stopped), stopped.stopped
+
+
 async def test_the_recipe_delivered_keeps_its_tools_and_a_run_again_names_them(
     client: AsyncClient,
     org: str,

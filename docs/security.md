@@ -1202,13 +1202,15 @@ side against a fake provider, not a real provider's offline-session behaviour.
 ### A recipe's calls (ADR 0334 §3-4, S102-03)
 
 A run of a recipe (a work item of the `make` task, S97-08 and S97-11) calls a connector with the identity of
-whoever stands behind it, judged at each call by `task_reads.acting_for_read`
-(`apps/api/tests/test_recipe_identity.py`):
+whoever stands behind it, judged at each call by `task_reads.acting_for_read`, the one rule of a recipe's
+reads whatever door the call came through: the tool bridge of its job step (S102-02) or any other step of its
+work item (`apps/api/tests/test_recipe_identity.py`, `apps/api/tests/test_recipe_tools.py`):
 
-- **Started by its owner's gesture** (`person:<email>` of a member): a connector bound to a need reads as its
-  binding says; a connector reached by no need is called in its own identity when it declares one, carrying the
-  owner's member secrets (ADR 0278), and as the owner, in the person's mode Ask would use (`user_consent`, else
-  `user_exchange`), when it declares none. Never under an identity the connector does not declare.
+- **The mode does not depend on who started it**: a connector bound to a need reads as its binding says; a
+  connector reached by no need is called in the person's mode Ask calls it in (`user_consent`, else
+  `user_exchange`), and in its own identity, carrying the owner's member secrets (ADR 0278), only when it
+  declares no person's mode. Never under an identity the connector does not declare.
+- **Started by its owner's gesture** (`person:<email>` of a member): it calls in that mode, as the owner.
 - **Started by its schedule** (`subscriber:<email>`, or any start that names no member): it reaches only what
   needs no person, which is a call in the connector's own identity to a server that asks no member secret, or a
   call a valid standing delegation of the owner covers (ADR 0137, `guard_read`). Any other call, whether a

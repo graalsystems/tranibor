@@ -15,13 +15,14 @@ A connector the installation binds to no need (an agent reaching it by its own g
 identity and is not judged here: only the needs of the installation are the delegation's.
 
 A recipe's run (the `make` task's work item, ADR 0334 §3) reads as its owner when their gesture started it
-(`person:`): a connector it reaches by no need is called in its own identity when it declares one, with the
-owner's member secrets (ADR 0278), and as the owner, in the person's mode Ask would use, when it does not.
-A run nobody started by hand (`subscriber:`, a schedule) reaches only what needs no person: a call in the
-connector's own identity to a server that asks no member secret, or a call a valid delegation covers. Any
-other call is refused `identity_unavailable` before anything leaves, never made under the connector's own
-identity, and the schedule that started the run stops, saying which operation and why
-(`make_again.stop_for`).
+(`person:`): a connector it reaches by no need is called as the owner in the person's mode Ask calls it in,
+and in its own identity, with the owner's member secrets (ADR 0278), only when it declares no person's mode.
+This is the one rule of a recipe's reads, whatever door the call came through (its job step's tool bridge,
+S102-02, or any other step of its work item). A run nobody started by hand (`subscriber:`, a schedule)
+reaches only what needs no person: a call in the connector's own identity to a server that asks no member
+secret, or a call a valid delegation covers. Any other call is refused `identity_unavailable` before anything
+leaves, never made under the connector's own identity, and the schedule that started the run stops, saying
+which operation and why (`make_again.stop_for`).
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ from . import assistant_delegations, member_secrets
 from .assistant_delegations import DelegationRefused
 from .assistant_memory import subjects_in
 from .broker import BrokerTool
-from .identity_exchange import SERVICE, UNAVAILABLE, USER_CONSENT, USER_EXCHANGE, Acting, supports_identity
+from .identity_exchange import UNAVAILABLE, USER_CONSENT, USER_EXCHANGE, Acting
 
 
 class NobodyBehind(DelegationRefused):
@@ -150,17 +151,19 @@ async def _recipe_person(
     session: AsyncSession, found: TaskRun, binding: AssistantToolBinding | None, tool: BrokerTool
 ) -> Acting | None:
     """Who a recipe's call is made as when no delegation holds: a need's binding says it; a connector the
-    recipe reaches by no need is called in its own identity when it declares one (the owner's member secrets
-    still travel with a call they started), and as the owner, in the person's mode Ask would use, when it
-    declares none (ADR 0277): never under an identity the connector does not declare."""
+    recipe reaches by no need is called as the owner in the person's mode Ask calls it in (ADR 0277, ADR 0282:
+    a recipe's script calls what its owner calls in Ask, as Ask calls it), and in its own identity only when
+    it declares no person's mode (the owner's member secrets still travel with a call they started): never
+    under an identity the connector does not declare. Whoever started the run, the mode is the same; who may
+    use it is `_refuse_unattended`'s."""
     if binding is not None:
         return await _the_person(session, found, binding)
-    if supports_identity(tool.connector, SERVICE):
-        return None
     from .ask_sources import reach_identity
 
     mode = reach_identity(tool.connector)
-    return await _owner_as(session, found, mode) if mode is not None else None
+    if mode is not None:
+        return await _owner_as(session, found, mode)
+    return None
 
 
 def _why_a_person(tool: BrokerTool, acting: Acting | None, *, delegated: bool) -> str | None:
@@ -196,19 +199,27 @@ async def _refuse_unattended(
 
 
 async def acting_for_read(
-    session: AsyncSession, run: Run, tool: BrokerTool
+    session: AsyncSession, run: Run, tool: BrokerTool, *, recipe: bool = False
 ) -> tuple[Acting | None, TaskRun | None, str]:
     """`(who the read is, the task run, the need)` of a run's read. Under a delegation the read is judged and
-    made as the person; `DelegationRefused` says which rule refused it. Not a task: `(None, None, "")`."""
+    made as the person; `DelegationRefused` says which rule refused it. Not a task: `(None, None, "")`, unless
+    the caller knows the run a recipe's (`recipe`, its job step): a recipe whose task cannot be found has
+    nobody behind it, and reads nothing rather than as the connector."""
     found = await task_run_of(session, run)
     if found is None:
+        if recipe:
+            raise NobodyBehind(
+                f"`{tool.name}` is called as the person who runs the recipe, and this run's task is not "
+                "found: it was not called under the connector's own account either"
+            )
         return None, None, ""
     binding = await _binding(session, found.installation.id, tool.connector.id)
     need = binding.need if binding is not None else tool.connector.name
     # A recipe's run nobody started by hand (ADR 0334 §3) is judged at each call, delegated or not.
-    unattended = is_recipe(found) and not await started_by_hand(session, found, run)
+    recipe = recipe or is_recipe(found)
+    unattended = recipe and not await started_by_hand(session, found, run)
     if found.delegation is None:  # on demand: the session's identity (ADR 0137 point 2)
-        if not is_recipe(found):
+        if not recipe:
             return await _the_person(session, found, binding), found, need
         acting = await _recipe_person(session, found, binding, tool)
         if unattended:
