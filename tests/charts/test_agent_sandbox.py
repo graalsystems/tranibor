@@ -520,14 +520,14 @@ def test_the_sandboxes_can_be_kept_on_the_agents_nodes() -> None:
     pod = _pod()
     assert "nodeSelector" not in pod and "tolerations" not in pod
     pod = _pod(
-        "tranibor-orchestrator.runner.sandbox.nodeSelector.diametral\\.com/pool=agents",
-        "tranibor-orchestrator.runner.sandbox.tolerations[0].key=diametral.com/agents",
+        "tranibor-orchestrator.runner.sandbox.nodeSelector.example\\.com/pool=agents",
+        "tranibor-orchestrator.runner.sandbox.tolerations[0].key=example.com/agents",
         "tranibor-orchestrator.runner.sandbox.tolerations[0].operator=Exists",
         "tranibor-orchestrator.runner.sandbox.tolerations[0].effect=NoSchedule",
     )
-    assert pod["nodeSelector"] == {"diametral.com/pool": "agents"}
+    assert pod["nodeSelector"] == {"example.com/pool": "agents"}
     assert pod["tolerations"] == [
-        {"key": "diametral.com/agents", "operator": "Exists", "effect": "NoSchedule"}
+        {"key": "example.com/agents", "operator": "Exists", "effect": "NoSchedule"}
     ]
 
 
