@@ -2077,6 +2077,105 @@ export type Project = {
   } | null;
 };
 
+export type RecipeParametersStringProperty = {
+  type: "string";
+  maxLength?: number;
+  title?: string;
+  description?: string;
+};
+
+export type RecipeParametersDateProperty = {
+  type: "string";
+  format: "date";
+  title?: string;
+  description?: string;
+};
+
+export type RecipeParametersEnumProperty = {
+  type?: "string";
+  enum: Array<string>;
+  title?: string;
+  description?: string;
+};
+
+export type RecipeParametersNumberProperty = {
+  type: "number";
+  minimum?: number;
+  maximum?: number;
+  title?: string;
+  description?: string;
+};
+
+export type RecipeParametersIntegerProperty = {
+  type: "integer";
+  minimum?: number;
+  maximum?: number;
+  title?: string;
+  description?: string;
+};
+
+export type RecipeParametersBooleanProperty = {
+  type: "boolean";
+  title?: string;
+  description?: string;
+};
+
+export type RecipeParametersScalar = RecipeParametersStringProperty | RecipeParametersDateProperty | RecipeParametersEnumProperty | RecipeParametersNumberProperty | RecipeParametersIntegerProperty | RecipeParametersBooleanProperty;
+
+/** The read whose answer offers a column's values (ADR 0334 §5): an operation of a connector open to the recipe's owner, called as them; a write is refused. */
+export type RecipeParametersOptionsFrom = {
+  connector: string;
+  operation: string;
+};
+
+export type RecipeParametersStringColumn = {
+  type: "string";
+  maxLength?: number;
+  title?: string;
+  description?: string;
+  options_from?: RecipeParametersOptionsFrom;
+};
+
+export type RecipeParametersColumn = RecipeParametersStringColumn | RecipeParametersDateProperty | RecipeParametersEnumProperty | RecipeParametersNumberProperty | RecipeParametersIntegerProperty | RecipeParametersBooleanProperty;
+
+/** A list of strings: at most 200 values. */
+export type RecipeParametersListParameter = {
+  type: "array";
+  items: RecipeParametersStringProperty | RecipeParametersDateProperty | RecipeParametersEnumProperty;
+  maxItems?: number;
+  title?: string;
+  description?: string;
+};
+
+/** A table: rows of at most 8 scalar columns, at most 200 rows; a string column may name `options_from`. */
+export type RecipeParametersTableParameter = {
+  type: "array";
+  maxItems?: number;
+  title?: string;
+  description?: string;
+  items: {
+    type: "object";
+    properties: {
+      [key: string]: RecipeParametersColumn;
+    };
+    required?: Array<string>;
+    additionalProperties?: false;
+  };
+};
+
+export type RecipeParametersParameter = RecipeParametersScalar | RecipeParametersListParameter | RecipeParametersTableParameter;
+
+/** The parameters a recipe declares (ADR 0334 §5, S102-05): the form its owner fills, whose values the script reads in `params.json`, kept beside the recipe and outside the script and its digest. The closed subset of a records manifest's schema (ADR 0314 §1: a string, a date, a closed enum of strings, a number, an integer or a boolean), each with a `title` and a `description`, plus a list of strings and a table (rows of at most 8 scalar columns, at most 200 rows). At most 20 parameters. What this schema cannot say the platform checks as well (`tranibor_core.recipe_parameters.read_parameters`): `required` names declared properties, `minimum` is not above `maximum`, `options_from` is a string column's. */
+export type RecipeParameters = {
+  type: "object";
+  properties: {
+    [key: string]: RecipeParametersParameter;
+  };
+  required?: Array<string>;
+  /** The values are always closed: `false`, or left out. */
+  additionalProperties?: false;
+};
+
 /** The agent's first message on the control channel, answering the relay's challenge (ADR 0244 §3): its id, and a compact JWS by the installation's Ed25519 key binding the relay's control URL, the id, the protocol, the nonce of this connection's challenge and an `iat` within 60 seconds of the relay's clock (`x-hello-signature` of `relay.yaml`). One control session per id: a hello that verifies replaces the live one, a hello that does not is refused and the live one kept. */
 export type RelayHello = {
   type: "hello";
@@ -3452,6 +3551,7 @@ export type ChoregosContract =
   | Plugin
   | Policy
   | Project
+  | RecipeParameters
   | RelayHello
   | RelayMetadataLine
   | RelayOpenStream

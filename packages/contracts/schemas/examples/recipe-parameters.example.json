@@ -1,0 +1,57 @@
+{
+  "type": "object",
+  "properties": {
+    "since": {
+      "type": "string",
+      "format": "date",
+      "title": "From"
+    },
+    "cards": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "maxLength": 32
+      },
+      "maxItems": 4,
+      "title": "Cards"
+    },
+    "dry_run": {
+      "type": "boolean"
+    },
+    "mapping": {
+      "type": "array",
+      "maxItems": 200,
+      "title": "Category to kind",
+      "items": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Category"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "options_from": {
+              "connector": "target",
+              "operation": "list_kinds"
+            }
+          },
+          "rate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "category",
+          "kind"
+        ]
+      }
+    }
+  },
+  "required": [
+    "since"
+  ]
+}

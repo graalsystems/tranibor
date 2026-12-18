@@ -71,7 +71,7 @@ class Job:
     budget_usd: float | None
 
 
-async def start(
+async def start(  # noqa: PLR0913 - the gesture's fields, a make's form keyword-only
     session: AsyncSession,
     principal: Principal,
     record: AgentSessionRecord,
@@ -80,13 +80,17 @@ async def start(
     check_plan: bool = False,
     task: str = TASK,
     script: str | None = None,
+    parameters: dict[str, Any] | None = None,
+    params: dict[str, Any] | None = None,
 ) -> tuple[WorkItem, str]:
     """Starts the research run of this discussion, as its person, or its make (`make_jobs.start`, S97-08).
     Returns the work item and the personal space's slug."""
     from ..decision_session import require_person_session
 
     if task == make_jobs.TASK:
-        return await make_jobs.start(session, principal, record, question, script)
+        return await make_jobs.start(
+            session, principal, record, question, script, parameters=parameters, params=params
+        )
 
     require_person_session(principal, "starting a research run")
     if bound_project_id(record) is not None or not writes_allowed(record):

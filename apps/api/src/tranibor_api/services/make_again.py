@@ -3,9 +3,11 @@
 0309 §5): the next version, checked as any other.
 
 **What runs.** The recipe of the artifact's newest revision a make wrote (`tranibor_core.make.Recipe`): the
-same request and the same script, byte for byte, in the release's CURRENT `make` image (the one
-`TRANIBOR_JOB_IMAGES` maps, which is the only image whose pod the platform closes:
-`tranibor_core.make.closed_job`). The image the recipe names is recorded, never pulled again.
+same request and the same script, byte for byte, with its owner's current values of its parameters (S102-05,
+ADR 0334 §5: `artifact_heads.recipe_params`, set by `services.recipe_params`, else the values it ran with),
+in the release's CURRENT `make` image (the one `TRANIBOR_JOB_IMAGES` maps, which is the only image whose pod
+the platform closes: `tranibor_core.make.closed_job`). The image the recipe names is recorded, never pulled
+again.
 
 **On which files.** The same input documents as they are NOW: for each file the recipe read, the newest ready
 document of the artifact's discussion that bears its name, so that giving a file again under its name is its
@@ -113,6 +115,8 @@ class Prepared:
     organisation: Organization
     row: AssistantInstallation
     user: User
+    #: The values of the recipe's parameters the run takes: its owner's current ones (S102-05, ADR 0334 §5).
+    params: dict[str, object] | None = None
 
 
 async def prepared(session: AsyncSession, principal: Principal, artifact_id: str) -> Prepared:
@@ -152,7 +156,8 @@ async def prepared(session: AsyncSession, principal: Principal, artifact_id: str
     user = await session.get(User, head.owner_user_id)
     if row is None or organisation is None or user is None:
         raise _refused(ASSISTANT_GONE, "the assistant that made this artifact is no longer installed")
-    return Prepared(head.id, head.name, recipe, record, files, organisation, row, user)
+    params = make_jobs.current_params(head, recipe) if recipe.parameters is not None else None
+    return Prepared(head.id, head.name, recipe, record, files, organisation, row, user, params)
 
 
 async def _declared(session: AsyncSession, principal: Principal, ready: Prepared) -> dict[str, object]:
@@ -191,6 +196,10 @@ async def _start(
     }
     if ready.files:
         fields["files"] = [one.id for one in ready.files]
+    if ready.recipe.parameters is not None:
+        # The same form, with its owner's values as they are now (ADR 0334 §5): the script is unchanged.
+        fields["parameters"] = ready.recipe.parameters
+        fields["params"] = ready.params or {}
     inputs = [
         {"file_id": one.id, "name": slug(one.filename), "filename": one.filename} for one in ready.files
     ]

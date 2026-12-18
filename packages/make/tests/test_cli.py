@@ -122,3 +122,112 @@ def test_the_program_and_the_platform_agree_on_what_a_make_delivers() -> None:
     )
     assert cli.MADE == shared.MADE and cli.ERROR_CHARS == shared.ERROR_CHARS
     assert cli.DEFAULT_TIMEOUT_S < shared.MAX_MINUTES * 60, "the script stops before its step does"
+
+
+# -- a recipe's parameters (ADR 0334 §5, S102-05) -----------------------------------------------------------
+
+PARAMETERS = {
+    "type": "object",
+    "properties": {
+        "since": {"type": "string", "format": "date"},
+        "mapping": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"category": {"type": "string"}, "kind": {"type": "string"}},
+                "required": ["category", "kind"],
+            },
+        },
+    },
+    "required": ["since"],
+}
+VALUES = {"since": "2026-12-01", "mapping": [{"category": "fuel", "kind": "travel"}]}
+READS_PARAMS = """
+import json
+values = json.load(open("params.json", encoding="utf-8"))
+rows = "".join(f"<li>{r['category']}: {r['kind']}</li>" for r in values["mapping"])
+page = f"<!doctype html><title>Week</title><p>{values['since']}</p>{rows}"
+open("out/week.html", "w", encoding="utf-8").write(page)
+"""
+
+
+def _with_params(tmp_path: Path, params: object, parameters: object = PARAMETERS) -> Path:
+    workspace = _workspace(tmp_path, READS_PARAMS, inputs={})
+    fields = tmp_path / ".tranibor" / "fields.json"
+    document = json.loads(fields.read_text())
+    fields.write_text(json.dumps({**document, "parameters": parameters, "params": params}))
+    return workspace
+
+
+def test_the_values_are_written_to_params_json_beside_the_script(tmp_path: Path) -> None:
+    workspace = _with_params(tmp_path, VALUES)
+    assert cli.main(["--workspace", str(workspace), "--python", sys.executable]) == 0
+    made = _made(workspace)
+    assert made["status"] == "made", made["error"]
+    written = workspace / ".tranibor" / "make" / cli.PARAMS_FILE
+    assert json.loads(written.read_text()) == VALUES
+    page = (workspace / ".tranibor" / "outputs" / "week.html").read_text()
+    assert "2026-12-01" in page and "fuel: travel" in page
+    assert made["script_digest"] == cli.digest(READS_PARAMS.encode()), "the values are not the script"
+
+
+@pytest.mark.parametrize(
+    ("params", "said"),
+    [
+        ({"mapping": []}, "`since` is required"),
+        ({**VALUES, "mapping": [{"category": "fuel", "kind": "travel"}] * 201}, "201 rows, and at most 200"),
+        ({**VALUES, "mapping": [{"category": "fuel"}]}, "row 1: `kind` is required"),
+        ({**VALUES, "since": "someday"}, "`since` is a date"),
+        ({**VALUES, "other": 1}, "`other` is not declared"),
+    ],
+)
+def test_values_that_do_not_fit_are_refused_and_the_script_never_runs(
+    tmp_path: Path, params: object, said: str
+) -> None:
+    workspace = _with_params(tmp_path, params)
+    assert cli.main(["--workspace", str(workspace), "--python", sys.executable]) == 0
+    made = _made(workspace)
+    assert made["status"] == "failed" and made["exit_code"] is None
+    assert "parameters are refused" in str(made["error"]) and said in str(made["error"])
+    assert not (workspace / ".tranibor" / "make" / cli.PARAMS_FILE).exists()
+
+
+def test_a_table_of_more_than_eight_columns_is_refused(tmp_path: Path) -> None:
+    wide = {
+        "type": "object",
+        "properties": {
+            "mapping": {
+                "type": "array",
+                "items": {"type": "object", "properties": {f"c{i}": {"type": "string"} for i in range(9)}},
+            }
+        },
+    }
+    workspace = _with_params(tmp_path, {"mapping": []}, wide)
+    cli.main(["--workspace", str(workspace), "--python", sys.executable])
+    assert "at most 8 columns" in str(_made(workspace)["error"])
+
+
+def test_values_without_parameters_are_refused_and_none_writes_no_file(tmp_path: Path) -> None:
+    workspace = _with_params(tmp_path, VALUES, None)
+    cli.main(["--workspace", str(workspace), "--python", sys.executable])
+    assert "declares no parameters" in str(_made(workspace)["error"])
+    plain = _workspace(tmp_path / "plain", DECK)
+    cli.main(["--workspace", str(plain), "--python", sys.executable])
+    assert not (plain / ".tranibor" / "make" / cli.PARAMS_FILE).exists()
+
+
+def test_the_job_and_the_platform_agree_on_the_parameters_bounds() -> None:
+    from tranibor_core import recipe_parameters as declared
+
+    assert cli.PARAMS_FILE == declared.PARAMS_FILE == shared.PARAMS_FILE
+    assert (cli.MAX_PARAMETERS, cli.MAX_COLUMNS, cli.MAX_ROWS, cli.MAX_LIST_ITEMS) == (
+        declared.MAX_PARAMETERS,
+        declared.MAX_COLUMNS,
+        declared.MAX_ROWS,
+        declared.MAX_LIST_ITEMS,
+    )
+    read = declared.read_parameters(PARAMETERS)
+    for values in (VALUES, {"mapping": []}, {**VALUES, "since": "someday"}, {**VALUES, "x": 1}):
+        assert (cli.params_problem(PARAMETERS, values) is None) == (
+            declared.params_problem(read, values) is None
+        )

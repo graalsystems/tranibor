@@ -35,6 +35,11 @@ metadata:
       script: { type: string, minLength: 1, maxLength: 60000, description: "The Python script that makes it: reads inputs/, writes out/." }
       files: { type: array, maxItems: 20, items: { type: string, maxLength: 500 }, description: References of the discussion's files it reads. }
       restricted: { type: boolean, default: false, description: True when a file or the discussion is restricted. }
+      # A recipe's form (ADR 0334 §5, S102-05): what its parameters are, in the closed subset of
+      # `tranibor_core.recipe_parameters`, and their values, which the job writes to `params.json` beside the
+      # script. Neither is part of the script or of its digest; the platform checks both before the run starts.
+      parameters: { type: object, description: "The parameters the script reads: a form, a table included (ADR 0334 §5)." }
+      params: { type: object, description: "The values of the parameters, written to params.json for the script." }
     required: [question, script]
     additionalProperties: false
   attachments:

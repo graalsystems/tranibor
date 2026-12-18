@@ -6589,6 +6589,65 @@ paths:
         "204": { description: Removed }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /artifacts/{id}/recipe/params:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [agents]
+      operationId: getArtifactRecipeParams
+      description: >-
+        The form of the artifact's recipe (S102-05, ADR 0334 §5): the parameters its script reads in `params.json`
+        (`null` for a recipe without a form), the values its next run takes (its owner's, else the ones the recipe
+        ran with) and the digest of the script they leave untouched. Its owner only (404 for anyone else); 409
+        `no_recipe` when no make wrote it.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactRecipeParams" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_recipe`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    put:
+      tags: [agents]
+      operationId: setArtifactRecipeParams
+      description: >-
+        The owner sets the values of the recipe's parameters (S102-05, ADR 0334 §5): checked against its form (422
+        `params_refused`, with a sentence that names the parameter, the row and the column), kept beside the recipe.
+        Neither the script nor its digest changes, no revision changes, and no model is called; the next run, by
+        hand (`makeArtifactAgain`) or on the schedule, takes them. The owner's own gesture, from their session (403
+        `decision_requires_session`); 404 for anyone else; 409 `no_recipe` or `no_parameters`. One audit row
+        (`artifact.recipe_params`, naming the parameters that changed, never a value).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactRecipeParamsSet" } } }
+      responses:
+        "200": { description: The form and its values, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactRecipeParams" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `decision_requires_session`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_recipe` or `no_parameters`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { description: "`code` is `params_refused`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /artifacts/{id}/recipe/options:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: parameter, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 64 }, description: "The table parameter." }
+      - { name: column, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 64 }, description: "Its column whose `options_from` names a read." }
+    get:
+      tags: [agents]
+      operationId: listArtifactRecipeOptions
+      description: >-
+        The values offered to a column of the recipe's table (S102-05, ADR 0334 §5): the read the column's
+        `options_from` names, called with no argument as the owner, as Ask calls a person's operation (ADR 0282), and
+        booked as a turn's call. The recipe names the read, never the caller. A write is refused (422
+        `options_from_write`) and never called; a column that names none, 422 `no_options_from`; an operation Ask
+        does not offer the owner, or a discussion erased, 409 `options_unavailable`; a read that failed, 502
+        `options_failed`. At most 500 values. The owner's own gesture, from their session (403
+        `decision_requires_session`); 404 for anyone else.
+      responses:
+        "200": { description: The values, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactRecipeOptions" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `decision_requires_session`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_recipe` or `options_unavailable`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { description: "`code` is `no_options_from` or `options_from_write`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "502": { description: "`code` is `options_failed`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /artifacts/{id}/versions/{version}:
     parameters:
       - { $ref: "#/components/parameters/Id" }
@@ -16230,6 +16289,12 @@ components:
         question: { type: string, minLength: 1, maxLength: 2000 }
         check_plan: { type: boolean, default: false }
         script: { type: string, maxLength: 60000 }
+        parameters:
+          description: "A make's form (S102-05, ADR 0334 §5): the parameters its script reads in `params.json`. 422 `params_refused` when it is outside the closed subset or the values do not fit it."
+          oneOf:
+            - $ref: "./schemas/recipe-parameters.schema.json"
+            - type: "null"
+        params: { type: [object, "null"], additionalProperties: true, description: "The values of the make's parameters, one per parameter." }
     ConversationJobCounts:
       type: object
       required: [steps, sources_read, searches]
@@ -19380,6 +19445,43 @@ components:
         work_item_id: { type: string }
         key: { type: string, description: "The work item's key." }
         budget_usd: { type: [number, "null"], description: "The run's cost cap: the task's." }
+    ArtifactRecipeParams:
+      type: object
+      description: "The form of an artifact's recipe (S102-05, ADR 0334 §5): its parameters, the values its next run takes, and the digest of the script they leave untouched."
+      required: [artifact_id, params, script_digest, version]
+      properties:
+        artifact_id: { type: string }
+        parameters:
+          description: "What the recipe declares, in the closed subset of `recipe-parameters.schema.json`; null for a recipe without a form."
+          oneOf:
+            - $ref: "./schemas/recipe-parameters.schema.json"
+            - type: "null"
+        params: { type: object, additionalProperties: true, description: "The values its next run takes, one per parameter; written to `params.json` for the script." }
+        script_digest: { type: string, description: "The digest of the script: changing a value never changes it." }
+        version: { type: integer, description: "The version whose recipe it is." }
+    ArtifactRecipeParamsSet:
+      type: object
+      description: "The values the owner sets for the next run of an artifact's recipe (S102-05)."
+      required: [params]
+      properties:
+        params: { type: object, additionalProperties: true }
+    ArtifactRecipeOption:
+      type: object
+      required: [value, label]
+      properties:
+        value: { type: string }
+        label: { type: string }
+    ArtifactRecipeOptions:
+      type: object
+      description: "The values offered to one column of a recipe's table (S102-05): what a read of the operation its `options_from` names gave, called as the owner."
+      required: [parameter, column, connector, operation, options, truncated]
+      properties:
+        parameter: { type: string }
+        column: { type: string }
+        connector: { type: string }
+        operation: { type: string }
+        options: { type: array, items: { $ref: "#/components/schemas/ArtifactRecipeOption" } }
+        truncated: { type: boolean, description: "More than 500 values: the first 500 are offered." }
     ArtifactScheduleSet:
       type: object
       description: "When an artifact a make wrote is made again (S97-11): a five-field cron read in `timezone`, at most once an hour; `0 7 * * *` every day at seven, `0 7 * * 1` every Monday."

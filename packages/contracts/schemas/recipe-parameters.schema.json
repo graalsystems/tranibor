@@ -1,0 +1,416 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tranibor.dev/schemas/recipe-parameters.schema.json",
+  "title": "RecipeParameters",
+  "description": "The parameters a recipe declares (ADR 0334 \u00a75, S102-05): the form its owner fills, whose values the script reads in `params.json`, kept beside the recipe and outside the script and its digest. The closed subset of a records manifest's schema (ADR 0314 \u00a71: a string, a date, a closed enum of strings, a number, an integer or a boolean), each with a `title` and a `description`, plus a list of strings and a table (rows of at most 8 scalar columns, at most 200 rows). At most 20 parameters. What this schema cannot say the platform checks as well (`tranibor_core.recipe_parameters.read_parameters`): `required` names declared properties, `minimum` is not above `maximum`, `options_from` is a string column's.",
+  "type": "object",
+  "required": [
+    "type",
+    "properties"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "const": "object"
+    },
+    "properties": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 20,
+      "propertyNames": {
+        "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/parameter"
+      }
+    },
+    "required": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "additionalProperties": {
+      "const": false,
+      "description": "The values are always closed: `false`, or left out."
+    }
+  },
+  "$defs": {
+    "stringProperty": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "string"
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "dateProperty": {
+      "type": "object",
+      "required": [
+        "type",
+        "format"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "string"
+        },
+        "format": {
+          "const": "date"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "enumProperty": {
+      "type": "object",
+      "required": [
+        "enum"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "string"
+        },
+        "enum": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "numberProperty": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "number"
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "maximum": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "integerProperty": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "integer"
+        },
+        "minimum": {
+          "type": "integer"
+        },
+        "maximum": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "booleanProperty": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "boolean"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "scalar": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/stringProperty"
+        },
+        {
+          "$ref": "#/$defs/dateProperty"
+        },
+        {
+          "$ref": "#/$defs/enumProperty"
+        },
+        {
+          "$ref": "#/$defs/numberProperty"
+        },
+        {
+          "$ref": "#/$defs/integerProperty"
+        },
+        {
+          "$ref": "#/$defs/booleanProperty"
+        }
+      ]
+    },
+    "optionsFrom": {
+      "type": "object",
+      "required": [
+        "connector",
+        "operation"
+      ],
+      "additionalProperties": false,
+      "description": "The read whose answer offers a column's values (ADR 0334 \u00a75): an operation of a connector open to the recipe's owner, called as them; a write is refused.",
+      "properties": {
+        "connector": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+        },
+        "operation": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"
+        }
+      }
+    },
+    "stringColumn": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "string"
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16384
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "options_from": {
+          "$ref": "#/$defs/optionsFrom"
+        }
+      }
+    },
+    "column": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/stringColumn"
+        },
+        {
+          "$ref": "#/$defs/dateProperty"
+        },
+        {
+          "$ref": "#/$defs/enumProperty"
+        },
+        {
+          "$ref": "#/$defs/numberProperty"
+        },
+        {
+          "$ref": "#/$defs/integerProperty"
+        },
+        {
+          "$ref": "#/$defs/booleanProperty"
+        }
+      ]
+    },
+    "listParameter": {
+      "type": "object",
+      "required": [
+        "type",
+        "items"
+      ],
+      "additionalProperties": false,
+      "description": "A list of strings: at most 200 values.",
+      "properties": {
+        "type": {
+          "const": "array"
+        },
+        "items": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/stringProperty"
+            },
+            {
+              "$ref": "#/$defs/dateProperty"
+            },
+            {
+              "$ref": "#/$defs/enumProperty"
+            }
+          ]
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      }
+    },
+    "tableParameter": {
+      "type": "object",
+      "required": [
+        "type",
+        "items"
+      ],
+      "additionalProperties": false,
+      "description": "A table: rows of at most 8 scalar columns, at most 200 rows; a string column may name `options_from`.",
+      "properties": {
+        "type": {
+          "const": "array"
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "items": {
+          "type": "object",
+          "required": [
+            "type",
+            "properties"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "object"
+            },
+            "properties": {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 8,
+              "propertyNames": {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/column"
+              }
+            },
+            "required": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": {
+              "const": false
+            }
+          }
+        }
+      }
+    },
+    "parameter": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/scalar"
+        },
+        {
+          "$ref": "#/$defs/listParameter"
+        },
+        {
+          "$ref": "#/$defs/tableParameter"
+        }
+      ]
+    }
+  }
+}

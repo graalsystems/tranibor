@@ -429,6 +429,33 @@ async def reached_write(
     return tool, mode
 
 
+async def reached_operation(
+    session: AsyncSession, record: AgentSessionRecord, project: Project, connector: str, operation: str
+) -> tuple[BrokerTool, str] | None:
+    """One operation of a connector opened to Ask, read or write, as `reach` would offer it to this
+    discussion's person (the same filters: opened, called as the person, their groups, ADR 0282), and the
+    identity it is called under; `None` when it is not offered to them. What a recipe's form reads a column's
+    values from (S102-05, ADR 0334 §5): its caller refuses a write."""
+    if not await is_house(session, record):
+        return None
+    connectors = [c for c in await _opened(session, project.org_id) if c.name == connector]
+    if not connectors:
+        return None
+    found = await tools_of_selection(
+        session,
+        {connector: [operation]},
+        project,
+        bound=frozenset({connector}),
+        person=await groups_of_user(session, project.org_id, record.user_id),  # ADR 0279, as `reach`
+        service_decides=True,  # ADR 0282, as `reach`
+    )
+    tool = found.get(f"{connector}{SEPARATOR}{operation}")
+    mode = reach_identity(connectors[0])
+    if tool is None or mode is None:
+        return None
+    return tool, mode
+
+
 def _description(connector: OrgConnector) -> str | None:
     if connector.description:
         return connector.description

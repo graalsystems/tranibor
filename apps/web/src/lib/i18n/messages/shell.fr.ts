@@ -876,6 +876,22 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.col.published": "Publié le", // lang: fr-ok
   "shell.artifacts.sharedNone": "Rien n’est partagé avec vous pour l’instant", // lang: fr-ok
   "shell.artifacts.sharedNoneHint": "Un artefact qu’un collègue partage avec vous, avec l’un de vos groupes, avec l’un de vos projets ou avec toute l’organisation apparaît ici.", // lang: fr-ok
+  "shell.artifacts.params.title": "Paramètres", // lang: fr-ok
+  "shell.artifacts.params.lead": "Les valeurs que le script lit à chaque exécution. Les changer ne change ni le script ni son empreinte, et n'appelle aucun modèle : la prochaine exécution les prend.", // lang: fr-ok
+  "shell.artifacts.params.save": "Enregistrer les valeurs", // lang: fr-ok
+  "shell.artifacts.params.saving": "Enregistrement…", // lang: fr-ok
+  "shell.artifacts.params.saved": "Enregistré : la prochaine exécution prend ces valeurs. Le script n'a pas changé.", // lang: fr-ok
+  "shell.artifacts.params.required": "Obligatoire", // lang: fr-ok
+  "shell.artifacts.params.none": "Aucune valeur", // lang: fr-ok
+  "shell.artifacts.params.listHint": "Une valeur par ligne, {n} au plus.", // lang: fr-ok
+  "shell.artifacts.params.addRow": "Ajouter une ligne", // lang: fr-ok
+  "shell.artifacts.params.removeRow": "Retirer la ligne {n}", // lang: fr-ok
+  "shell.artifacts.params.rows": "{n} lignes sur {max}", // lang: fr-ok
+  "shell.artifacts.params.noRows": "Aucune ligne pour l'instant.", // lang: fr-ok
+  "shell.artifacts.params.options": "Choisir une valeur", // lang: fr-ok
+  "shell.artifacts.params.optionsUnavailable": "Ses valeurs n'ont pas pu être lues : {reason}. Saisissez la valeur.", // lang: fr-ok
+  "shell.artifacts.params.optionsLoading": "Lecture de ses valeurs…", // lang: fr-ok
+  "shell.artifacts.params.yes": "Oui", // lang: fr-ok
   "shell.artifacts.page.read": "cet artefact", // lang: fr-ok
   "shell.artifacts.page.missing": "Cet artefact n’existe pas ou n’est pas partagé avec vous.", // lang: fr-ok
   "shell.artifacts.page.back": "Retour aux artefacts", // lang: fr-ok

@@ -279,6 +279,17 @@ async def _book(
     )
 
 
+async def read_as_person(
+    session: AsyncSession, record: AgentSessionRecord, project: Project, tool: BrokerTool, mode: str
+) -> tuple[int, Any]:
+    """One read of a connector opened to Ask, as the discussion's person under `mode` (ADR 0282), booked as a
+    turn's call is: what a recipe's form offers a column from (S102-05, ADR 0334 §5)."""
+    acting = await _acting(session, record, tool.connector.name, mode)
+    code, body = await call(session, tool, {}, project=project, acting=acting)
+    await _book(session, record, project, tool, code, body, acting)
+    return code, body
+
+
 async def _diff(
     session: AsyncSession, record: AgentSessionRecord, entry: Proposable, arguments: dict[str, Any]
 ) -> dict[str, Any] | None:

@@ -6444,6 +6444,12 @@ export type ConversationJobCreate = {
   question: string;
   check_plan?: boolean;
   script?: string;
+  /** A make's form (S102-05, ADR 0334 §5): the parameters its script reads in `params.json`. 422 `params_refused` when it is outside the closed subset or the values do not fit it. */
+  parameters?: S.RecipeParameters | null;
+  /** The values of the make's parameters, one per parameter. */
+  params?: {
+    [key: string]: unknown;
+  } | null;
 };
 
 export type ConversationJobCounts = {
@@ -9464,6 +9470,44 @@ export type ArtifactMadeAgain = {
   budget_usd?: number | null;
 };
 
+/** The form of an artifact's recipe (S102-05, ADR 0334 §5): its parameters, the values its next run takes, and the digest of the script they leave untouched. */
+export type ArtifactRecipeParams = {
+  artifact_id: string;
+  /** What the recipe declares, in the closed subset of `recipe-parameters.schema.json`; null for a recipe without a form. */
+  parameters?: S.RecipeParameters | null;
+  /** The values its next run takes, one per parameter; written to `params.json` for the script. */
+  params: {
+    [key: string]: unknown;
+  };
+  /** The digest of the script: changing a value never changes it. */
+  script_digest: string;
+  /** The version whose recipe it is. */
+  version: number;
+};
+
+/** The values the owner sets for the next run of an artifact's recipe (S102-05). */
+export type ArtifactRecipeParamsSet = {
+  params: {
+    [key: string]: unknown;
+  };
+};
+
+export type ArtifactRecipeOption = {
+  value: string;
+  label: string;
+};
+
+/** The values offered to one column of a recipe's table (S102-05): what a read of the operation its `options_from` names gave, called as the owner. */
+export type ArtifactRecipeOptions = {
+  parameter: string;
+  column: string;
+  connector: string;
+  operation: string;
+  options: Array<ArtifactRecipeOption>;
+  /** More than 500 values: the first 500 are offered. */
+  truncated: boolean;
+};
+
 /** When an artifact a make wrote is made again (S97-11): a five-field cron read in `timezone`, at most once an hour; `0 7 * * *` every day at seven, `0 7 * * 1` every Monday. */
 export type ArtifactScheduleSet = {
   cron: string;
@@ -10009,6 +10053,7 @@ export interface Operations {
   getAgentTrialConversation: { method: "GET"; path: "/orgs/{org}/agent-trials/{conversation}"; body: never; response: AgentTrialConversation };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
   getArtifact: { method: "GET"; path: "/artifacts/{id}"; body: never; response: ArtifactHeadDetail | SharedArtifactDetail };
+  getArtifactRecipeParams: { method: "GET"; path: "/artifacts/{id}/recipe/params"; body: never; response: ArtifactRecipeParams };
   getArtifactRecord: { method: "GET"; path: "/artifacts/{id}/records/{collection}/{record}"; body: never; response: ArtifactDataRecord };
   getArtifactSchedule: { method: "GET"; path: "/artifacts/{id}/schedule"; body: never; response: ArtifactSchedule };
   getArtifactVersion: { method: "GET"; path: "/artifacts/{id}/versions/{version}"; body: never; response: Artifact };
@@ -10214,6 +10259,7 @@ export interface Operations {
   listAgentSessionTools: { method: "GET"; path: "/internal/agent-sessions/{id}/tools"; body: never; response: AgentSessionTools };
   listAgents: { method: "GET"; path: "/orgs/{org}/agents"; body: never; response: AgentPage };
   listArtifactGrants: { method: "GET"; path: "/artifacts/{id}/grants"; body: never; response: ArtifactGrants };
+  listArtifactRecipeOptions: { method: "GET"; path: "/artifacts/{id}/recipe/options"; body: never; response: ArtifactRecipeOptions };
   listArtifactRecords: { method: "GET"; path: "/artifacts/{id}/records/{collection}"; body: never; response: ArtifactDataRecords };
   listArtifactsSharedWithMe: { method: "GET"; path: "/me/artifacts/shared"; body: never; response: SharedArtifactPage };
   listAskConnectors: { method: "GET"; path: "/orgs/{org}/ask/connectors"; body: never; response: AskConnectorList };
@@ -10482,6 +10528,7 @@ export interface Operations {
   [key: string]: unknown;
 }>; response: WebhookAck };
   setAgentReleasePolicy: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/release-policy"; body: AgentReleasePolicy; response: Agent };
+  setArtifactRecipeParams: { method: "PUT"; path: "/artifacts/{id}/recipe/params"; body: ArtifactRecipeParamsSet; response: ArtifactRecipeParams };
   setArtifactSchedule: { method: "PUT"; path: "/artifacts/{id}/schedule"; body: ArtifactScheduleSet; response: ArtifactSchedule };
   setAssistantDefaults: { method: "PUT"; path: "/orgs/{org}/assistant-defaults"; body: AssistantDefaults; response: AssistantDefaults };
   setAssistantNeedOperations: { method: "PUT"; path: "/orgs/{org}/assistants/{slug}/bindings/{need}/operations"; body: AssistantNeedOperations; response: Assistant };

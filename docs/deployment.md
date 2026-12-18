@@ -989,7 +989,13 @@ FROM the render check's image (`--build-arg RENDER_CHECK_IMAGE=<its digest>`), w
 python-pptx, python-docx and XlsxWriter. A release publishes it as `ghcr.io/graalsystems/tranibor-make:<version>`,
 built FROM that release's `tranibor-render-check`: map `make` to its digest. Without that key a make the person confirms fails on the unknown image name, and everything
 else keeps working. Its pod gets 2 CPU and 3 GiB and an empty network, whatever the project or the
-organisation opened for its runners.
+organisation opened for its runners. A make whose script declares parameters (ADR 0334 §5, S102-05: a form in
+the closed subset of `tranibor_core.recipe_parameters`, a table of at most 8 columns and 200 rows included)
+carries them and their values in its fields; `tranibor-make` checks the values against them, writes them to
+`params.json` beside the script (`.tranibor/make/params.json`), and refuses to run the script on values that do
+not fit, saying which. The values are kept beside the recipe, outside the script and its digest: the artifact's
+owner changes them in the console (`PUT /artifacts/{id}/recipe/params`) with no model, and the next run, by hand
+or on the schedule, takes them. Nothing for the operator to set.
 
 Each image is built **from** the runner image: the runner is the entrypoint, the agent is a
 subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` executor claims from one

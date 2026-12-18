@@ -30,6 +30,9 @@ import type {
   ArtifactHeadPage,
   ArtifactMadeAgain,
   ArtifactPublish,
+  ArtifactRecipeOptions,
+  ArtifactRecipeParams,
+  ArtifactRecipeParamsSet,
   ArtifactSchedule,
   ArtifactScheduleSet,
   ConnectedAccountConnect,
@@ -486,6 +489,17 @@ export const assistantsApi = {
     request<ArtifactSchedule>(`/artifacts/${enc(id)}/schedule`, { method: "PUT", body: JSON.stringify(body) }),
   /** Removes the schedule: the artifact is no longer made again on its own. */
   deleteArtifactSchedule: (id: string) => request<void>(`/artifacts/${enc(id)}/schedule`, { method: "DELETE" }),
+  /**
+   * The form of the artifact's recipe (S102-05, ADR 0334 §5): its parameters (null without a form) and the values
+   * its next run takes. The owner only (404 otherwise); 409 `no_recipe` when no make wrote it.
+   */
+  artifactRecipeParams: (id: string) => request<ArtifactRecipeParams>(`/artifacts/${enc(id)}/recipe/params`),
+  /** Sets the values of the recipe's parameters: neither the script nor its digest changes. The owner's session only. */
+  setArtifactRecipeParams: (id: string, body: ArtifactRecipeParamsSet) =>
+    request<ArtifactRecipeParams>(`/artifacts/${enc(id)}/recipe/params`, { method: "PUT", body: JSON.stringify(body) }),
+  /** The values offered to a table column whose `options_from` names a read, called as the owner. */
+  artifactRecipeOptions: (id: string, parameter: string, column: string) =>
+    request<ArtifactRecipeOptions>(`/artifacts/${enc(id)}/recipe/options?parameter=${enc(parameter)}&column=${enc(column)}`),
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
   /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */

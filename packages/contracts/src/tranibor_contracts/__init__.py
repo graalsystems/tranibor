@@ -359,6 +359,7 @@ SCHEMA_FILES = (
     "agent-export.schema.json",
     "report.schema.json",
     "artifact-records.schema.json",
+    "recipe-parameters.schema.json",
 )
 
 

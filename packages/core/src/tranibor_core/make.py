@@ -22,9 +22,11 @@ recipe again on the same inputs makes the next version (S97-11, the API's `servi
 from __future__ import annotations
 
 import re
-from typing import Final, Literal
+from typing import Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from .recipe_parameters import PARAMS_FILE, ParametersError, checked
 
 #: The house assistant's task, and the name of its job image in `TRANIBOR_JOB_IMAGES`.
 TASK: Final = "make"
@@ -107,6 +109,20 @@ class Recipe(BaseModel):
     run_id: str = Field(min_length=1, max_length=128)
     #: The file of `out/` this revision is.
     output: str = Field(min_length=1, max_length=128)
+    #: The form of the script's parameters (ADR 0334 §5, S102-05): a JSON Schema in the closed subset
+    #: `tranibor_core.recipe_parameters` reads, a table included; `None` for a recipe without a form.
+    parameters: dict[str, Any] | None = None
+    #: The values it ran with, which the script read in `params.json`: beside the script, outside it and its
+    #: digest. The values its next run takes are its owner's current ones (`artifact_heads.recipe_params`).
+    params: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _values_fit_the_form(self) -> Recipe:
+        try:
+            checked(self.parameters, self.params)
+        except ParametersError as refused:
+            raise ValueError(str(refused)) from refused
+        return self
 
 
 __all__ = [
@@ -121,6 +137,7 @@ __all__ = [
     "MAX_MINUTES",
     "MAX_PAGE_BYTES",
     "MEMORY",
+    "PARAMS_FILE",
     "QUESTION_CHARS",
     "SCRIPT_CHARS",
     "TASK",

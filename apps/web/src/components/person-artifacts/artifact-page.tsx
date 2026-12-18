@@ -12,6 +12,7 @@ import { buttonClasses, Empty, ErrorNote, ReadState } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { assistantsApi, isShared, type ArtifactHeadDetail } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
+import { RecipeParams } from "./recipe-params";
 import { SharedArtifactView } from "./shared-artifact";
 
 /**
@@ -65,14 +66,19 @@ export function ArtifactPage({ id }: { id: string }) {
   );
 }
 
-/** Its owner's view: the viewer of the Ask panel, on the latest version until they choose another. */
+/** Its owner's view: the viewer of the Ask panel, on the latest version until they choose another, and the form of
+ * its recipe's parameters when it has one. */
 function OwnedArtifact({ head }: { head: ArtifactHeadDetail }) {
   const { t } = useMessages();
   const [chosen, setChosen] = useState<number | null>(null);
   if (head.version == null) return <Empty>{t("shell.artifacts.page.empty")}</Empty>;
   return (
-    <div className="rounded-md border border-line bg-surface" data-testid="owned-artifact">
-      <ArtifactViewer artifact={head} version={chosen ?? head.version} latest={head.version} onSelect={(next) => setChosen(next.version)} />
+    <div className="space-y-6">
+      <div className="rounded-md border border-line bg-surface" data-testid="owned-artifact">
+        <ArtifactViewer artifact={head} version={chosen ?? head.version} latest={head.version} onSelect={(next) => setChosen(next.version)} />
+      </div>
+      {/* The form of its recipe, when a make wrote it with parameters (S102-05, ADR 0334 §5); nothing otherwise. */}
+      <RecipeParams artifact={head.id} />
     </div>
   );
 }

@@ -328,7 +328,7 @@ def _kind(where: str, value: Mapping[str, Any]) -> Kind:
     raise ManifestError(where, f"`type` is `{json.dumps(declared)}`, and a property is {_OFFERED}")
 
 
-def _field(where: str, name: str, value: Any, *, required: bool) -> Field:
+def _field(where: str, name: str, value: Any, *, required: bool, subset: str = "a records manifest") -> Field:
     at = f"{where}, property `{name}`"
     if not PROPERTY_NAME.fullmatch(name):
         raise ManifestError(
@@ -341,7 +341,7 @@ def _field(where: str, name: str, value: Any, *, required: bool) -> Field:
     kind = _kind(at, value)
     extra = sorted(str(key) for key in value if key not in _KEYWORDS[kind])
     if extra:
-        raise ManifestError(at, f"`{extra[0]}` is not a keyword of a {kind} property in a records manifest")
+        raise ManifestError(at, f"`{extra[0]}` is not a keyword of a {kind} property in {subset}")
     if kind == "enum":
         return Field(name, kind, required, choices=_choices(at, value["enum"]))
     if kind == "string":
@@ -438,6 +438,19 @@ def _value_problem(field: Field, value: Any) -> str | None:
     if field.maximum is not None and value > field.maximum:
         return f"is at most {field.maximum}"
     return None
+
+
+def read_field(where: str, name: str, value: Any, *, required: bool, subset: str) -> Field:
+    """One property of the closed subset (ADR 0314 §1), read as a record's is: what the recipe's
+    parameters (ADR 0334 §5, `tranibor_core.recipe_parameters`) declare with the same words. `subset` names,
+    in a refusal, what declared it."""
+    return _field(where, name, value, required=required, subset=subset)
+
+
+def value_problem(field: Field, value: Any) -> str | None:
+    """Why `value` is not a value of `field`, as the end of a sentence that starts with its name; `None` when
+    it is. Never repeats the value."""
+    return _value_problem(field, value)
 
 
 def _a_date(value: str) -> bool:

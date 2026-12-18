@@ -6,7 +6,9 @@
 and where one that runs is opened (S95-15, ADR 0301): `POST /artifacts/{id}/versions/{version}/page`;
 and how one a make wrote is made again from its recipe (S97-11, ADR 0309 §5): `POST /artifacts/{id}/again`,
 by its owner's hand, and `GET|PUT|DELETE /artifacts/{id}/schedule`, on its owner's schedule
-(`services.make_again`).
+(`services.make_again`); and the form of its recipe (S102-05, ADR 0334 §5): `GET|PUT
+/artifacts/{id}/recipe/params`, and `GET /artifacts/{id}/recipe/options` for a table column's values
+(`services.recipe_params`).
 
 A ticket's output is shared here too (S95-11, ADR 0295 §14): `POST /work-items/{id}/artifacts/{ref}/share`
 copies it to an artifact the caller owns, and everything after it goes through the routes above
@@ -49,6 +51,10 @@ from ..schemas.person_artifacts import (
     ArtifactMadeAgain,
     ArtifactOwner,
     ArtifactPublish,
+    ArtifactRecipeOption,
+    ArtifactRecipeOptions,
+    ArtifactRecipeParams,
+    ArtifactRecipeParamsSet,
     ArtifactSchedule,
     ArtifactScheduleSet,
     ArtifactTicketSource,
@@ -68,6 +74,7 @@ from ..services import (
     artifact_records,
     make_again,
     person_artifacts,
+    recipe_params,
     shared_outputs,
 )
 from ..services.artifacts import content_headers, content_or_conflict, to_contract
@@ -412,6 +419,65 @@ async def delete_artifact_schedule(id: str, session: Db, principal: Me) -> Respo
     """The owner removes the schedule: the artifact is no longer made again by itself."""
     await make_again.delete_schedule(session, principal, id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _form_dto(form: recipe_params.Form) -> ArtifactRecipeParams:
+    return ArtifactRecipeParams(
+        artifact_id=form.artifact_id,
+        parameters=form.parameters,
+        params=form.params,
+        script_digest=form.script_digest,
+        version=form.version,
+    )
+
+
+@router.get(
+    "/artifacts/{id}/recipe/params",
+    response_model=ArtifactRecipeParams,
+    operation_id="getArtifactRecipeParams",
+)
+async def get_artifact_recipe_params(id: str, session: Db, principal: Me) -> ArtifactRecipeParams:
+    """The form of the artifact's recipe and the values its next run takes (S102-05, ADR 0334 §5), for its
+    owner only (404 for anyone else); 409 `no_recipe` when no make wrote it."""
+    return _form_dto(await recipe_params.read(session, principal, id))
+
+
+@router.put(
+    "/artifacts/{id}/recipe/params",
+    response_model=ArtifactRecipeParams,
+    operation_id="setArtifactRecipeParams",
+)
+async def set_artifact_recipe_params(
+    id: str, body: ArtifactRecipeParamsSet, session: Db, principal: Me
+) -> ArtifactRecipeParams:
+    """The owner sets the values of the recipe's parameters: checked against its form (422 `params_refused`),
+    kept beside it; neither the script nor its digest changes, and no model is called. Their session only."""
+    return _form_dto(await recipe_params.put(session, principal, id, body.params))
+
+
+@router.get(
+    "/artifacts/{id}/recipe/options",
+    response_model=ArtifactRecipeOptions,
+    operation_id="listArtifactRecipeOptions",
+)
+async def list_artifact_recipe_options(
+    id: str,
+    session: Db,
+    principal: Me,
+    parameter: Annotated[str, Query(min_length=1, max_length=64)],
+    column: Annotated[str, Query(min_length=1, max_length=64)],
+) -> ArtifactRecipeOptions:
+    """The values offered to a table column whose `options_from` names a read: that read, called as the owner
+    (ADR 0282); a write is refused (422 `options_from_write`) and never called. Their session only."""
+    found = await recipe_params.options(session, principal, id, parameter, column)
+    return ArtifactRecipeOptions(
+        parameter=found.parameter,
+        column=found.column,
+        connector=found.connector,
+        operation=found.operation,
+        options=[ArtifactRecipeOption(value=o.value, label=o.label) for o in found.options],
+        truncated=found.truncated,
+    )
 
 
 @router.get("/artifacts/{id}/versions/{version}", response_model=Artifact, operation_id="getArtifactVersion")

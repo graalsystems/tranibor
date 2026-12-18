@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import unicodedata
 from datetime import datetime
-from typing import Literal, Self
+from typing import Any, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 from tranibor_contracts import Artifact
@@ -281,6 +281,41 @@ class ArtifactMadeAgain(Dto):
     work_item_id: str
     key: str
     budget_usd: float | None = None
+
+
+class ArtifactRecipeParams(Dto):
+    """The form of an artifact's recipe (S102-05, ADR 0334 §5): what its parameters are, in the closed
+    subset of `tranibor_core.recipe_parameters` (`null` for a recipe without a form), the values the next run
+    takes, and the digest of the script they leave untouched."""
+
+    artifact_id: str
+    parameters: dict[str, Any] | None = None
+    params: dict[str, Any] = Field(default_factory=dict)
+    script_digest: str
+    version: int
+
+
+class ArtifactRecipeParamsSet(Dto):
+    """The values the owner sets for the next run of an artifact's recipe: one per parameter."""
+
+    params: dict[str, Any]
+
+
+class ArtifactRecipeOption(Dto):
+    value: str
+    label: str
+
+
+class ArtifactRecipeOptions(Dto):
+    """The values offered to one column of a recipe's table (S102-05): what a read of the operation its
+    `options_from` names gave, called as the owner; at most 500, `truncated` when more were left out."""
+
+    parameter: str
+    column: str
+    connector: str
+    operation: str
+    options: list[ArtifactRecipeOption]
+    truncated: bool = False
 
 
 class ArtifactScheduleSet(Dto):

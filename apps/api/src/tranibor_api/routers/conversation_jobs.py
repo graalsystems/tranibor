@@ -61,6 +61,8 @@ async def start_conversation_job(
         check_plan=body.check_plan,
         task=body.task,
         script=body.script,
+        parameters=body.parameters,
+        params=body.params,
     )
     found = [j for j in await jobs.jobs_of(session, principal, record) if j.id == item.id]
     return _dto(found[0])

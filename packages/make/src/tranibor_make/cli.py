@@ -4,12 +4,15 @@
 It reads what the runner laid in the job's workspace:
 
 - `.tranibor/fields.json`: the work item's fields, `question` (the person's request) and `script` (the
-  Python the assistant wrote and the person confirmed);
+  Python the assistant wrote and the person confirmed), and for a recipe with a form (ADR 0334 §5)
+  `parameters` (what it declares) and `params` (its owner's values);
 - `.tranibor/inputs/`: the files handed to the work item, the discussion's files, under their names.
 
-It runs the script in a directory of its own, `.tranibor/make/`, where `inputs/` holds a copy of every input
-and `out/` is empty, with `python -I` (no user site, no `PYTHON*` variable), an environment that names no
-token and no address of the platform, and a time limit. The pod reaches no host (its network is empty), so
+It runs the script in a directory of its own, `.tranibor/make/`, where `inputs/` holds a copy of every input,
+`params.json` the values of its parameters when it declares any (checked against them first: values that do
+not fit are a make that failed and says which, the script never run), and `out/` is empty, with `python -I`
+(no user site, no `PYTHON*` variable), an environment that names no token and no address of the platform, and
+a time limit. The pod reaches no host (its network is empty), so
 neither can the script. Then it keeps what the script wrote in `out/` (a page, Office files, a table or a
 PDF, at most `MAX_MADE`, each within its size), copies it to `.tranibor/outputs/` for the runner to store,
 and writes `.tranibor/job.json`:
@@ -27,11 +30,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import shutil
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Any, Final
 
@@ -56,6 +61,13 @@ MAX_PAGE_BYTES: Final = 2 * 1024 * 1024
 ERROR_CHARS: Final = 2_000
 #: The job step's own limit is ten minutes (`max_minutes`): the script stops before it.
 DEFAULT_TIMEOUT_S: Final = 540
+#: Where the script reads its parameters' values, and their bounds (`tranibor_core.recipe_parameters`).
+PARAMS_FILE: Final = "params.json"
+MAX_PARAMETERS: Final = 20
+MAX_COLUMNS: Final = 8
+MAX_ROWS: Final = 200
+MAX_LIST_ITEMS: Final = 200
+_DATE: Final = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 #: An artifact's name (`tranibor_contracts.ARTIFACT_NAME_PATTERN`), and the names the platform keeps.
 _NAME: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 RESERVED: Final = frozenset({"diff", "attachments", MADE})
@@ -76,7 +88,7 @@ def _regular(folder: Path) -> list[Path]:
     return sorted((p for p in folder.iterdir() if p.is_file() and not p.is_symlink()), key=lambda p: p.name)
 
 
-def _fields(run: Path) -> tuple[str, str]:
+def _fields(run: Path) -> tuple[str, str, dict[str, Any]]:
     path = run / "fields.json"
     if not path.is_file():
         raise InputError(f"`{RUN_DIR}/fields.json` is missing: the runner writes the work item's fields")
@@ -89,7 +101,103 @@ def _fields(run: Path) -> tuple[str, str]:
     script, question = fields.get("script"), fields.get("question")
     if not isinstance(script, str) or not script.strip():
         raise InputError("the make has no `script` to run")
-    return (question if isinstance(question, str) else ""), script
+    return (question if isinstance(question, str) else ""), script, fields
+
+
+def _scalar_problem(spec: dict[str, Any], value: Any) -> str | None:
+    """Why `value` is not a value of the scalar `spec` declares; the platform said the same before the run
+    (`tranibor_core.artifact_records.value_problem`): this is the job's own check of what it was handed."""
+    if "enum" in spec:
+        return None if isinstance(value, str) and value in spec["enum"] else "is one of its choices"
+    kind = spec.get("type")
+    if kind == "string":
+        if not isinstance(value, str):
+            return "is a text"
+        if spec.get("format") == "date":
+            return None if _a_date(value) else "is a date, written YYYY-MM-DD"
+        most = spec.get("maxLength")
+        return f"is at most {most} characters" if isinstance(most, int) and len(value) > most else None
+    if kind == "boolean":
+        return None if isinstance(value, bool) else "is true or false"
+    if kind in ("number", "integer"):
+        if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+            return "is a number"
+        if kind == "integer" and not (isinstance(value, int) or value.is_integer()):
+            return "is a whole number"
+        low, high = spec.get("minimum"), spec.get("maximum")
+        if low is not None and value < low:
+            return f"is at least {low}"
+        if high is not None and value > high:
+            return f"is at most {high}"
+        return None
+    return "is not of a type a recipe's parameter has"
+
+
+def _a_date(value: str) -> bool:
+    if not _DATE.fullmatch(value):
+        return False
+    try:
+        date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
+def _object_problem(properties: dict[str, Any], required: list[Any], value: Any, what: str) -> str | None:
+    if not isinstance(value, dict):
+        return f"{what} is a JSON object"
+    for key in value:
+        if key not in properties:
+            return f"`{key}` is not declared"
+    for name, spec in properties.items():
+        if name not in value:
+            if name in required:
+                return f"`{name}` is required"
+            continue
+        said = (
+            _value_problem(spec, value[name]) if isinstance(spec, dict) else "is not declared as a value is"
+        )
+        if said:
+            return f"`{name}`{said if said.startswith(',') else ' ' + said}"
+    return None
+
+
+def _value_problem(spec: dict[str, Any], value: Any) -> str | None:
+    if spec.get("type") != "array":
+        return _scalar_problem(spec, value)
+    found = spec.get("items")
+    items: dict[str, Any] = found if isinstance(found, dict) else {}
+    table = items.get("type") == "object"
+    ceiling = MAX_ROWS if table else MAX_LIST_ITEMS
+    most = spec.get("maxItems", ceiling)
+    most = min(most, ceiling) if isinstance(most, int) else ceiling
+    if not isinstance(value, list):
+        return "is a table: a list of rows" if table else "is a list"
+    if len(value) > most:
+        return f"holds {len(value)} {'rows' if table else 'values'}, and at most {most}"
+    columns = items.get("properties") if table else None
+    if table and (not isinstance(columns, dict) or len(columns) > MAX_COLUMNS):
+        return f"is a table of at most {MAX_COLUMNS} columns"
+    for position, each in enumerate(value, start=1):
+        if isinstance(columns, dict):
+            said = _object_problem(columns, list(items.get("required") or []), each, "a row")
+            if said:
+                return f", row {position}: {said}"
+        elif (said := _scalar_problem(items, each)) is not None:
+            return f", value {position}, {said}"
+    return None
+
+
+def params_problem(parameters: Any, values: Any) -> str | None:
+    """Why the work item's `params` are not values of its `parameters`, or `None` when they are: the job's own
+    check, which says what `tranibor_core.recipe_parameters.params_problem` said when the run was started."""
+    if parameters is None:
+        return "values are given, and the recipe declares no parameters" if values else None
+    properties = parameters.get("properties") if isinstance(parameters, dict) else None
+    if not isinstance(properties, dict) or not 1 <= len(properties) <= MAX_PARAMETERS:
+        return f"the recipe declares from 1 to {MAX_PARAMETERS} parameters in an object's `properties`"
+    required = list(parameters.get("required") or [])
+    return _object_problem(properties, required, {} if values is None else values, "the values")
 
 
 def _environment(work: Path) -> dict[str, str]:
@@ -135,21 +243,8 @@ def _tail(text: str) -> str:
     return text.strip()[-ERROR_CHARS:]
 
 
-def make(workspace: Path, *, python: str, timeout_s: int) -> dict[str, Any]:
-    """Runs the script of the workspace's fields on its inputs; returns the job's document, written too."""
-    run = workspace / RUN_DIR
-    question, script = _fields(run)
-    work = run / WORK
-    if work.exists():
-        shutil.rmtree(work)
-    for folder in ("inputs", "out", "tmp"):
-        (work / folder).mkdir(parents=True)
-    inputs: list[dict[str, Any]] = []
-    for path in _regular(run / "inputs"):
-        data = path.read_bytes()
-        (work / "inputs" / path.name).write_bytes(data)
-        inputs.append({"name": path.name, "digest": digest(data), "size": len(data)})
-    (work / SCRIPT).write_text(script, encoding="utf-8")
+def _run(work: Path, *, python: str, timeout_s: int) -> tuple[int, str | None]:
+    """Runs the script in `work`: its exit code, and the tail of its output when it failed."""
     error: str | None = None
     try:
         done = subprocess.run(  # noqa: S603 - argv, never a shell line; the script is the person's confirmed one
@@ -167,6 +262,35 @@ def make(workspace: Path, *, python: str, timeout_s: int) -> dict[str, Any]:
     except subprocess.TimeoutExpired:
         exit_code = 124
         error = f"the script ran for more than {timeout_s} seconds and was stopped"
+    return exit_code, error
+
+
+def make(workspace: Path, *, python: str, timeout_s: int) -> dict[str, Any]:
+    """Runs the script of the workspace's fields on its inputs; returns the job's document, written too."""
+    run = workspace / RUN_DIR
+    question, script, fields = _fields(run)
+    parameters, values = fields.get("parameters"), fields.get("params")
+    work = run / WORK
+    if work.exists():
+        shutil.rmtree(work)
+    for folder in ("inputs", "out", "tmp"):
+        (work / folder).mkdir(parents=True)
+    inputs: list[dict[str, Any]] = []
+    for path in _regular(run / "inputs"):
+        data = path.read_bytes()
+        (work / "inputs" / path.name).write_bytes(data)
+        inputs.append({"name": path.name, "digest": digest(data), "size": len(data)})
+    (work / SCRIPT).write_text(script, encoding="utf-8")
+    refused_params = params_problem(parameters, values)
+    if refused_params is not None:
+        # Values that do not fit what the recipe declares: the script is not run on them.
+        exit_code: int | None = None
+        error: str | None = f"the recipe's parameters are refused: {refused_params}"
+    else:
+        if parameters is not None:
+            written = json.dumps(values or {}, ensure_ascii=False, indent=2) + "\n"
+            (work / PARAMS_FILE).write_text(written, encoding="utf-8")
+        exit_code, error = _run(work, python=python, timeout_s=timeout_s)
     refused: list[str] = []
     kept = _kept(work / "out", refused)
     files: list[dict[str, Any]] = []

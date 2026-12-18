@@ -493,6 +493,10 @@ class ConversationJobCreate(Dto):
     check_plan: bool = False
     #: The script a make runs on the discussion's files (required for a make, ignored otherwise).
     script: str | None = Field(default=None, max_length=60000)
+    #: A make's form (ADR 0334 §5, S102-05): the parameters its script reads in `params.json`, in the closed
+    #: subset of `tranibor_core.recipe_parameters`, and their values (422 `params_refused` otherwise).
+    parameters: dict[str, Any] | None = None
+    params: dict[str, Any] | None = None
 
 
 class ConversationJobCounts(Dto):
