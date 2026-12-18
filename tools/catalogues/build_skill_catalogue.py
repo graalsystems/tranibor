@@ -458,13 +458,20 @@ PAGE_LIBRARY_NOTES = {
         "served itself.",
     ),
 }
+#: The page libraries that are the platform's own code, under the repository's licence: no third party's
+#: notice (the records library, S97-09d, ADR 0314 §4, built from `apps/web/scripts/page-libs/records.js`).
+OWN_PAGE_LIBRARIES = frozenset({"records"})
 
 
 def page_libraries_notice() -> list[str]:
     """The scripts, fonts and stylesheet a page shown by the console receives, from their manifest (S95-15,
     ADR 0301 point 7; S97-03, ADR 0309 §4)."""
     manifest = json.loads((PAGE_LIBRARIES / "manifest.json").read_text("utf-8"))
-    listed = [*manifest["libraries"], *manifest.get("stylesheets", [])]
+    listed = [
+        library
+        for library in [*manifest["libraries"], *manifest.get("stylesheets", [])]
+        if library["name"] not in OWN_PAGE_LIBRARIES
+    ]
     lines = [
         "## Libraries of the pages an assistant writes",
         "",

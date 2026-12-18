@@ -611,7 +611,7 @@ def test_the_scripts_run_under_a_policy_without_eval() -> None:
     shipped = {
         library.name: library.content.decode() for library in libraries.load().values() if library.is_script
     }
-    assert set(shipped) == {"chart.js", "@mermaid-js/tiny", libraries.KIT}
+    assert set(shipped) == {"chart.js", "@mermaid-js/tiny", libraries.KIT, libraries.RECORDS}
     for name, text in shipped.items():
         called = text.replace('||Function("return this")()', "")
         assert not re.search(r"\beval\(|\bFunction\(", called), name
@@ -634,6 +634,22 @@ def test_a_kit_once_served_is_served_with_the_same_bytes() -> None:
         assert hashlib.sha256(shipped[file].content).hexdigest() == digest
     kits = [file for file, library in shipped.items() if library.name == libraries.KIT]
     assert set(kits) == set(SERVED_KITS), "a new kit is added to SERVED_KITS"
+
+
+#: The records library a page names (S97-09d, ADR 0314 §4): versioned as the kit is, never rewritten once
+#: served.
+SERVED_RECORDS = {"records-1.0.0.js": "ea460a31ff8f774bbdaca1bb6b4d721e27e58337fa523212733d07bd6f8e4acf"}
+
+
+def test_a_records_library_once_served_is_served_with_the_same_bytes() -> None:
+    shipped = libraries.load()
+    for file, digest in SERVED_RECORDS.items():
+        assert file in shipped, f"{file} was served: pages name it"
+        assert (shipped[file].name, shipped[file].sha256) == (libraries.RECORDS, digest)
+        assert hashlib.sha256(shipped[file].content).hexdigest() == digest
+        assert shipped[file].is_script and shipped[file].licence == "Apache-2.0"
+    served = [file for file, library in shipped.items() if library.name == libraries.RECORDS]
+    assert set(served) == set(SERVED_RECORDS), "a new records library is added to SERVED_RECORDS"
 
 
 async def test_a_font_of_the_kit_is_served_as_a_font_to_an_opaque_origin(app: Any, declared: None) -> None:

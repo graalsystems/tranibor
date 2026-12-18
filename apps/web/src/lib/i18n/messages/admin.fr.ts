@@ -288,6 +288,16 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.artifactsPages.noHost": "Ce déploiement ne déclare pas d’hôte pour les pages (`TRANIBOR_CONTENT_ORIGIN`) : rien ne s’exécute, quel que soit ce choix.", // lang: fr-ok
   "admin.artifactsPages.save": "Enregistrer", // lang: fr-ok
   "admin.artifactsPages.saved": "Enregistré", // lang: fr-ok
+  "admin.artifactsRecords.title": "Enregistrements des pages", // lang: fr-ok
+  "admin.artifactsRecords.intro": "Une page peut garder ce que ses lecteurs y écrivent (une liste, des votes, des notes), dans les collections qu’elle déclare. La console porte chaque lecture et chaque écriture pour le lecteur, avec ses droits.", // lang: fr-ok
+  "admin.artifactsRecords.label": "Les pages atteignent leurs enregistrements", // lang: fr-ok
+  "admin.artifactsRecords.option.off": "Non", // lang: fr-ok
+  "admin.artifactsRecords.option.on": "Oui", // lang: fr-ok
+  "admin.artifactsRecords.meaning.off": "Les pages s’exécutent comme aujourd’hui et ne gardent rien : chacune dit que les enregistrements ne sont pas disponibles ici.", // lang: fr-ok
+  "admin.artifactsRecords.meaning.on": "Une page qui déclare des enregistrements les atteint, pour son propriétaire dès qu’il l’ouvre, et pour ses lecteurs une fois que le propriétaire a ouvert cette version.", // lang: fr-ok
+  "admin.artifactsRecords.risk": "Ce que cela laisse ouvert : une page qui s’exécute peut envoyer ce qu’elle détient par un canal de données WebRTC, qu’aucun navigateur ne bloque encore. Une page avec des enregistrements détient ce que ses lecteurs ont écrit. Activez ceci seulement si ce qu’ils écrivent dans les pages peut sortir.", // lang: fr-ok
+  "admin.artifactsRecords.save": "Enregistrer", // lang: fr-ok
+  "admin.artifactsRecords.saved": "Enregistré", // lang: fr-ok
   "admin.toolScripts.option.default": "Valeur par défaut du déploiement", // lang: fr-ok
   "admin.toolScripts.option.enabled": "Activés", // lang: fr-ok
   "admin.toolScripts.option.disabled": "Désactivés", // lang: fr-ok
