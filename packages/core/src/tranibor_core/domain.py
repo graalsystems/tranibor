@@ -469,6 +469,9 @@ class ExecStatus(Model):
     #: `Error`, `ErrImagePull`, `ImagePullBackOff`, `DeadlineExceeded`… `None` when unknown.
     reason: str | None = None
     result_url: str | None = None
+    #: When the executor gave the run a slot (ADR 0326): its claim or Job was created, or its suspended Job
+    #: woken. `None` when the executor does not say it; one without a queue never does (admitted at once).
+    admitted_at: datetime | None = None
     started_at: datetime | None = None
     ended_at: datetime | None = None
 

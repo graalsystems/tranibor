@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from temporalio import activity
 from temporalio.exceptions import ActivityError, ApplicationError
 from tranibor_api.db.models import Event, Run, WorkflowDef, WorkItem
@@ -118,8 +118,26 @@ async def consistent_progress(session: Any, work_item_id: str) -> tuple[str, dic
 #: How many times the state and the attempts are read before giving up on a quiet moment.
 _CONSISTENT_READS = 5
 
+
 #: A run in one of these states is over: awaiting it again only reads its old result back.
 FINISHED_RUNS = frozenset({"succeeded", "failed", "cancelled", "timed_out"})
+
+
+async def settle_finished_runs(session: Any, work_item_id: str, *, but: str | None = None) -> None:
+    """Marks the work item's runs that are over and not settled yet as settled now (ADR 0326,
+    `settled_at`): their outcome was applied — the state it moved the work item to, the next run that
+    took their place, or the interpreter's failure recorded.
+
+    `but` leaves out the run being prepared (a replayed preparation finds it again). Idempotent: a settled run
+    keeps its instant."""
+    query = update(Run).where(
+        Run.work_item_id == work_item_id,
+        Run.status.in_(FINISHED_RUNS),
+        Run.settled_at.is_(None),
+    )
+    if but is not None:
+        query = query.where(Run.id != but)
+    await session.execute(query.values(settled_at=utcnow()).execution_options(synchronize_session=False))
 
 
 async def attempts_spent(session: Any, work_item_id: str) -> dict[str, int]:
@@ -202,6 +220,10 @@ async def record_workflow_failure(payload: dict[str, Any]) -> dict[str, Any]:
     await abandon_queued_runs(payload["project_id"], open_runs)
     for run_id in open_runs:
         await close_run_spend(payload["project_id"], run_id)
+    # The failure is recorded: it is what became of the work item's runs that are over (ADR 0326,
+    # `settled_at`).
+    async with db() as session:
+        await settle_finished_runs(session, payload["work_item_id"])
     return failure
 
 

@@ -1795,7 +1795,12 @@ proposal is also offered only where the organisation lets a person start work (`
 person may file work items (the developer role, or above) in a project with an active workflow that delivers code
 (an agent of it `needs: [scm]`) and asks for no field at its start.
 
-Tranibor does not provide a starter. What a starter must hold, so that the workflow's agents can deliver from it:
+An example starter, public and Apache-2.0, is
+[`graalsystems/tranibor-app-starter`](https://github.com/graalsystems/tranibor-app-starter): a page in the design
+system, an API with sign-in through any OpenID Connect issuer, SQLite with migrations run at start, a Helm chart
+with its probes and a CI. Use it as it is, or copy it into your organisation and adapt it; mark your copy as a
+template repository (Settings, General, "Template repository"), which starting from it requires. What a starter
+must hold, so that the workflow's agents can deliver from it:
 
 - the design system's packages (`@graalsystems/react`, `@graalsystems/tailwind` and a theme), so that an
   application looks like the artifacts the platform renders;
@@ -1807,10 +1812,33 @@ Tranibor does not provide a starter. What a starter must hold, so that the workf
 - no secret: an application reads its secrets from the platform that runs it.
 
 **What happens on confirmation.** Starting the repository is the platform's one write to a forge here, through a
-repository starter. Only the fake exists (`TRANIBOR_FAKES=1`): with real adapters, no repository is created, and
-the work item and the person's link say that the repository is to be started from the starter by a person. The
-repository is not added to the project's repositories either: add it (ADR 0124) before the delivery's agents work
-in it.
+repository starter. On GitHub, the platform generates the repository from the template
+(`POST /repos/{owner}/{starter}/generate`): under the starter's owner, with the name the proposal gave, **private**,
+and with the starter's default branch only. Confirming the same proposal again, or a repository of that name already
+generated from the same starter, answers that repository rather than a second one; a repository of that name that
+was not started from the starter is refused.
+
+**Which credential creates it.** The platform's GitHub App, through the installation your organisation claimed on
+the starter's owner: the same installation whose tokens the delivery's runs clone and push with. Its token is
+narrowed to `administration: write`, `contents: read` and `metadata: read`, issued for that one start and revoked
+right after; it is never logged, and a person's lent subscription is never used. For it to work:
+
+- the App holds the repository permissions **Administration: write** (creating a repository) and **Contents:
+  read** (reading the template). Administration is not among the permissions the App asks for by default: add it
+  to the App (its settings, Permissions), then accept the new permission on the installation of the starter's
+  owner;
+- the installation sees the starter repository;
+- the project's source control is the GitHub App (its `scm` connector is GitHub's, on github.com), so that its
+  delivery reaches the new repository.
+
+When one of these does not hold, the confirmation answers 502 with a sentence and a code, and nothing is
+created: `starter_forge_not_connected` (the project's source control is not the App),
+`starter_owner_unclaimed` (no installation claimed on the starter's owner), `starter_not_permitted` (the
+installation lacks Administration or may not create there), `starter_unreadable` (the starter is not a template
+the App reads), `repository_name_taken`. A starter on another forge, or a deployment without a GitHub App, starts
+nothing: the work item and the person's link say that the repository is to be started from the starter by a
+person. In both cases the repository is not added to the project's repositories: a project administrator adds it
+(ADR 0124) before the delivery's agents work in it.
 
 ## Outposts (ADRs 0147-0149)
 

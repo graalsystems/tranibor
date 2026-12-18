@@ -82,8 +82,21 @@ describe("nextStep", () => {
 
   it("says a paused ticket is paused, and a closed one done or closed", () => {
     expect(nextStep(item({ paused: true })).action).toEqual({ kind: "resume" });
-    expect(nextStep(item({ closed_at: "y", state_display: "Applied" })).title).toBe("Done");
+    expect(nextStep(item({ closed_at: "y", state_display: "Applied", state_outcome: "success" })).title).toBe("Done");
     expect(nextStep(item({ closed_at: "y", state_outcome: "declined" })).title).toBe("Closed");
+  });
+
+  it("says a ticket a person stopped on the way is stopped, and offers to start it again", () => {
+    // LEARNING-72 (2026-12-18): stopped while its specification waited for approval, it showed a
+    // green "Done" with no gesture, and its approval was gone.
+    const stopped = item({ closed_at: "y", state: "awaiting_spec_approval", state_display: "Spec to approve" });
+    expect(nextStep(stopped, journey({ closed: true }))).toEqual({
+      tone: "neutral",
+      title: "Stopped",
+      detail: "It was stopped in Spec to approve, before the end of its workflow. Starting it again goes on from there.",
+      action: { kind: "restart" },
+    });
+    expect(nextStep(item({ closed_at: "y", state_outcome: "cancelled" })).action).toBeUndefined();
   });
 
   it("says a ticket is paused before what it asks, and why it stopped before that it is paused", () => {
