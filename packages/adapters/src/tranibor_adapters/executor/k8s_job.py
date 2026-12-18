@@ -25,7 +25,8 @@ from __future__ import annotations
 
 import base64
 import contextlib
-from collections.abc import AsyncIterator
+from collections import Counter
+from collections.abc import AsyncIterator, Mapping
 from typing import Any
 
 from tranibor_contracts import ExecutorKind, wire
@@ -40,7 +41,7 @@ from tranibor_core.hosted import SHARED_WORKSPACE_AGENT, SHARED_WORKSPACE_RUNNER
 from ..errors import UnsupportedClusterError
 from . import egress_gate, separate_agent
 from .isolation import refuse_unless_separate
-from .queue_order import admission_order, next_in_line, queue_labels, ranked_before, slot_label
+from .queue_order import admission_order, held_by_project, next_in_line, queue_labels, slot_label
 from .tekton import (
     CORE_API,
     GATEWAY_KEY_FIELD,
@@ -99,6 +100,7 @@ class KubernetesJobExecutor:
         runner_requests: dict[str, str] | None = None,
         runner_limits: dict[str, str] | None = None,
         max_active_jobs: int = 0,
+        max_active_per_project: int = 0,
     ) -> None:
         self.client = client or KubernetesClient()
         #: `tranibor-runner` where the namespace has it, else the former one (ADR 0226, R9b).
@@ -117,6 +119,8 @@ class KubernetesJobExecutor:
         self.max_active = max(0, int(max_active))
         # The `job` steps' own cap (ADR 0332): they never take an agent's slot. 0 = no ceiling.
         self.max_active_jobs = max(0, int(max_active_jobs))
+        # How many agent slots one project holds at once in a namespace (ADR 0333). 0 = no share.
+        self.max_active_per_project = max(0, int(max_active_per_project))
         #: The pull secrets of the runner's pod (S51-09), by name: a job step's named image, or a
         #: hosted agent's, may sit in a private registry project the runner image is not in.
         self.image_pull_secrets = [name for name in (image_pull_secrets or []) if name]
@@ -173,12 +177,12 @@ class KubernetesJobExecutor:
         account = await self.service_accounts.name(self.client, spec.namespace)
         await self._ensure_secret(spec, name)
         job = self._job(spec, name, account)
-        cap = self._cap(spec.slot)
-        if cap:
-            active, waiting = await self._queue_state(spec.namespace, spec.slot)
-            # The runs already waiting that rank before this one (ADR 0332): of a better class, or of
-            # its class and older. A free place goes to them first.
-            if active + ranked_before(waiting, spec) >= cap:
+        if self._bounded(spec.slot):
+            active, waiting, held = await self._queue_state(spec.namespace, spec.slot)
+            # The runs already waiting that rank before this one (ADR 0332) take a free place first, and a
+            # project that holds its share is passed over (ADR 0333): this run as the newest of the queue.
+            newest = {"metadata": {**job["metadata"], "creationTimestamp": "\uffff"}}
+            if name not in self._next(spec.slot, active, [*waiting, newest], held):
                 # Suspended: no pod, no image pulled, no place taken in the quota. Its turn will
                 # come at a state poll, in admission order.
                 job["spec"]["suspend"] = True
@@ -230,13 +234,30 @@ class KubernetesJobExecutor:
         """The cap of a slot (ADR 0332): the agents' `max_active`, the jobs' `max_active_jobs`."""
         return self.max_active_jobs if slot == Slot.JOB else self.max_active
 
-    async def _queue_state(self, namespace: str, slot: Slot) -> tuple[int, list[dict[str, Any]]]:
-        """How many runs of a slot are running, and which Jobs of it are waiting, in admission order."""
+    def _bounded(self, slot: Slot) -> bool:
+        """Whether a run of this slot may have to wait: its slot has a cap, or it is an agent's and a
+        project's share is bounded (ADR 0333)."""
+        return bool(self._cap(slot) or (slot == Slot.AGENT and self.max_active_per_project))
+
+    def _next(
+        self, slot: Slot, active: int, waiting: list[dict[str, Any]], held: Mapping[str, int]
+    ) -> set[str]:
+        """The waiting Jobs the free places of a slot go to (ADR 0332, 0333)."""
+        cap = self._cap(slot)
+        free = cap - active if cap else len(waiting)
+        share = self.max_active_per_project if slot == Slot.AGENT else 0
+        return next_in_line(waiting, free, held=held, per_project=share)
+
+    async def _queue_state(
+        self, namespace: str, slot: Slot
+    ) -> tuple[int, list[dict[str, Any]], Counter[str]]:
+        """How many runs of a slot are running, which Jobs of it are waiting, in admission order, and how
+        many of the running each project holds."""
         selector = "choregos/run-id"
         payload = await self.client.request(
             "GET", f"{BATCH_API}/namespaces/{namespace}/jobs", params={"labelSelector": selector}
         )
-        active = 0
+        running: list[dict[str, Any]] = []
         suspended: list[dict[str, Any]] = []
         for item in (payload or {}).get("items", []):
             if slot_label(item) != slot:
@@ -247,8 +268,8 @@ class KubernetesJobExecutor:
             if (item.get("spec", {}) or {}).get("suspend"):
                 suspended.append(item)
             else:
-                active += 1
-        return active, admission_order(suspended)
+                running.append(item)
+        return len(running), admission_order(suspended), held_by_project(running)
 
     async def _admit(self, ref: ExecRef, job: dict[str, Any]) -> bool:
         """Wakes this Job if a place of its slot has freed up AND it is next on the list; at once when its
@@ -259,13 +280,9 @@ class KubernetesJobExecutor:
         """
         namespace = ref.namespace or ""
         slot = slot_label(job)
-        cap = self._cap(slot)
-        if cap:
-            active, suspended = await self._queue_state(namespace, slot)
-            places = cap - active
-            if places <= 0:
-                return False
-            if ref.name not in next_in_line(suspended, places):
+        if self._bounded(slot):
+            active, suspended, held = await self._queue_state(namespace, slot)
+            if ref.name not in self._next(slot, active, suspended, held):
                 return False
         try:
             await self.client.request(
@@ -524,10 +541,14 @@ class KubernetesJobExecutor:
             # This is where the queue advances: the orchestrator already polls every run's state,
             # so each pass of the loop is a chance to admit the next one. No extra component, no
             # timer to tune.
-            cap = self._cap(slot_label(payload))
-            admitted = await self._admit(ref, payload) if (self.max_active or self.max_active_jobs) else False
-            kind = " of a job" if slot_label(payload) == Slot.JOB else ""
-            waiting_text = "" if admitted else f"waiting for a slot{kind} (cap {cap} per namespace)"
+            slot = slot_label(payload)
+            cap = self._cap(slot)
+            admitted = await self._admit(ref, payload) if self._bounded(slot) else False
+            kind = " of a job" if slot == Slot.JOB else ""
+            limits = [f"cap {cap} per namespace"] if cap else []
+            if slot == Slot.AGENT and self.max_active_per_project:
+                limits.append(f"{self.max_active_per_project} per project")
+            waiting_text = "" if admitted else f"waiting for a slot{kind} ({', '.join(limits)})"
         message = (
             waiting_text or "; ".join(c.get("message", "") for c in status.get("conditions", []) or [])[:500]
         )

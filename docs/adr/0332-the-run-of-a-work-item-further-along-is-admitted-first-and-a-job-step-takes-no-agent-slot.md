@@ -62,7 +62,7 @@ and usually lasts seconds.
    upgrade) is an agent's run of class `other`: it is never ranked before a run that has a class.
 
    The order is computed in ONE place, `tranibor_adapters.executor.queue_order`: `admission_key` (class rank,
-   queued time), `admission_order`, `next_in_line` and `ranked_before`, which both executors call. A later
+   queued time), `admission_order`, `next_in_line` and `ranked_before` (folded into `next_in_line` by ADR 0333), which both executors call. A later
    rule that bounds what may be admitted (a cap per project or organisation, a quota refusal shown on the
    run) filters the waiting runs before `next_in_line`, under a key of its own; it does not change the
    priority's key or its labels.

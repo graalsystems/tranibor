@@ -864,6 +864,8 @@ tranibor-orchestrator:
     maxActive: 0
     # Concurrent `job` steps per namespace, apart from `maxActive` (ADR 0332). 0 = no cap.
     maxActiveJobs: 0
+    # Agent slots ONE project holds at once in a shared namespace (ADR 0333). 0 = no share.
+    maxActivePerProject: 0
     limits: { cpu: "2", memory: 4Gi }
     envFromSecrets: [agent-credentials]   # mounted by reference into each agent pod
 ```
@@ -891,6 +893,17 @@ heavy (a make's pod asks for more than a step's default), and size the namespace
 four runner pods: `maxActive: 3` and `maxActiveJobs: 1` (before ADR 0332 they ran `maxActive: 4`, jobs included).
 Both caps are the deployment's: a `runtime` connector's `max_active` overrides the agents' cap for its
 project, nothing overrides the jobs'.
+
+**One project's share** ([ADR 0333](adr/0333-one-project-holds-at-most-its-share-of-a-shared-namespace-s-agent-slots.md)).
+Under `agent_sandbox` every project runs in the release's namespace, so `maxActive` is shared by all of
+them, and one project's burst can take every slot. `runner.maxActivePerProject`
+(`TRANIBOR_RUNNER_MAX_ACTIVE_PER_PROJECT`) bounds the agent slots one project holds: a waiting run whose
+project holds its share is passed over, and the slot goes to the next run in the order above, which the
+share does not change. Its status says so (`its project holds 8 of its 8`). A fraction of `maxActive` (8
+of 20) keeps a burst from starving the others; a project alone still gets no more than its share, even with
+slots free. The project is a label, `tranibor/project`, on the run's Secret, claim or Job; a Secret written
+before ADR 0333 names none and is never held back. `0`, the default, is no share. Under `k8s_job` it matters
+only with a `namespacePattern` the projects share.
 
 **What a project may pick.** The API knows the executor (`TRANIBOR_EXECUTOR_KIND`) and the
 allowed list (`TRANIBOR_EXECUTORS_ALLOWED`, from `global.runner.allowedExecutors`). `GET
