@@ -903,6 +903,11 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.share.kindOrg": "l’organisation", // lang: fr-ok
   "shell.artifacts.share.everyMember": "Tous les membres de l’organisation.", // lang: fr-ok
   "shell.artifacts.share.action": "Partager", // lang: fr-ok
+  "shell.artifacts.share.role.label": "Rôle", // lang: fr-ok
+  "shell.artifacts.share.role.of": "Rôle de {name}", // lang: fr-ok
+  "shell.artifacts.share.role.viewer": "lecteur", // lang: fr-ok
+  "shell.artifacts.share.role.editor": "éditeur", // lang: fr-ok
+  "shell.artifacts.share.role.editorNote": "Un éditeur modifie aussi les données que la page garde pour tous. Vous seul la gardez, la partagez ou la supprimez.", // lang: fr-ok
   "shell.artifacts.share.subject.user": "personne", // lang: fr-ok
   "shell.artifacts.share.subject.group": "groupe", // lang: fr-ok
   "shell.artifacts.share.subject.project": "projet", // lang: fr-ok

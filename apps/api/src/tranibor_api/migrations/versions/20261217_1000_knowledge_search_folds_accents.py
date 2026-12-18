@@ -11,7 +11,7 @@ The downgrade computes `search_tsv` over the text as written again, and refills 
 text as written only; no column is dropped and no row is lost.
 
 Revision ID: 5e1a9c3f7b20
-Revises: f1aec240a62d
+Revises: 5d2a8f7c3b19
 Create Date: 2026-12-16 18:00:00+00:00
 """
 
@@ -22,7 +22,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "5e1a9c3f7b20"
-down_revision: str | None = "f1aec240a62d"
+down_revision: str | None = "5d2a8f7c3b19"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

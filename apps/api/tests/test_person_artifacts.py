@@ -326,7 +326,18 @@ async def test_every_route_asks_the_one_function(
     ticket = await a_ticket(project)
     await output(ticket)
     share = {"subject_type": "org"}
-    bodies = {"/grants": share, "/publish": {"version": 1}, "/share": share}
+    bodies = {
+        "/grants": share,
+        "/publish": {"version": 1},
+        "/share": share,
+        "/schedule": {"cron": "0 7 * * *"},
+    }
+    # S97-11: what the owner of an artifact no make wrote is answered, past the door: no recipe, no schedule.
+    past_the_door = {
+        ("/again", "POST"): (409, "no_recipe"),
+        ("/schedule", "PUT"): (409, "no_recipe"),
+        ("/schedule", "GET"): (404, None),
+    }
 
     async def grant_of(artifact: str) -> str:
         """A grant of the caller's artifact, made when it has none: what a route about one grant names,
@@ -349,7 +360,8 @@ async def test_every_route_asks_the_one_function(
         )
 
     def body_of(path: str, method: str) -> dict[str, Any] | None:
-        return next((body for end, body in bodies.items() if method == "POST" and path.endswith(end)), None)
+        writes = method in ("POST", "PUT")
+        return next((body for end, body in bodies.items() if writes and path.endswith(end)), None)
 
     routes = _routes_of_a_persons_artifact(app)
     assert len(routes) >= 13, routes
@@ -363,7 +375,14 @@ async def test_every_route_asks_the_one_function(
         url = url_of(path, await grant_of(head))
         assert "{" not in url, f"a path parameter this test does not know: {path}"
         allowed = await client.request(method, url, json=body_of(path, method))
-        assert allowed.status_code in (200, 201, 204) or method == "DELETE", (method, path, allowed.text)
+        answered = next(
+            (a for (end, verb), a in past_the_door.items() if path.endswith(end) and verb == method), None
+        )
+        if answered is not None:
+            assert allowed.status_code == answered[0], (method, path, allowed.text)
+            assert answered[1] is None or allowed.json()["code"] == answered[1], (method, path, allowed.text)
+        else:
+            assert allowed.status_code in (200, 201, 204) or method == "DELETE", (method, path, allowed.text)
         if path in listings:
             assert len(allowed.json()["items"]) == listings[path], (path, allowed.text)
         if method == "DELETE":  # erased by the control request: written again for the next route

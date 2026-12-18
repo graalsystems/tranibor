@@ -266,6 +266,8 @@ export const fr: Messages = {
   "ask.step.write_artifact.done": "{what} : rédigé", // lang: fr-ok
   "ask.step.edit_artifact.doing": "Modification de {what}", // lang: fr-ok
   "ask.step.edit_artifact.done": "{what} : modifié", // lang: fr-ok
+  "ask.step.write_records.doing": "Travail sur les enregistrements de {what}", // lang: fr-ok
+  "ask.step.write_records.done": "{what} : enregistrements traités", // lang: fr-ok
   "ask.step.run_task.doing": "Démarrage de la tâche", // lang: fr-ok
   "ask.step.run_task.done": "Tâche lancée", // lang: fr-ok
   "ask.step.launch_status.doing": "Vérification de ce qui a été lancé", // lang: fr-ok
@@ -388,6 +390,23 @@ export const fr: Messages = {
   "ask.artifactVersionLatest": "Version {n} (la dernière)", // lang: fr-ok
   "ask.artifactRestricted": "Restreint", // lang: fr-ok
   "ask.artifactRestrictedWhy": "Cette version a été écrite après la lecture de contenu restreint par la discussion.", // lang: fr-ok
+  "ask.renderCheck.passed": "Ouvert avant la livraison", // lang: fr-ok
+  "ask.renderCheck.passedWhy": "La plateforme a ouvert cette version dans un bac à sable avant de la livrer et n'y a rien vu d'anormal.", // lang: fr-ok
+  "ask.renderCheck.running": "Ouverture en cours…", // lang: fr-ok
+  "ask.renderCheck.notChecked": "Non ouvert avant la livraison", // lang: fr-ok
+  "ask.renderCheck.findings": "Ce que l'ouverture a montré", // lang: fr-ok
+  "ask.renderCheck.failed": "Livré avec ce que l'ouverture avant la livraison a montré ({n}) :", // lang: fr-ok
+  "ask.renderCheck.kind.script_error": "Erreur de script", // lang: fr-ok
+  "ask.renderCheck.kind.policy_refusal": "Refusé par la politique de la page", // lang: fr-ok
+  "ask.renderCheck.kind.overflow": "Plus large que la fenêtre", // lang: fr-ok
+  "ask.renderCheck.kind.empty_chart": "Graphique vide", // lang: fr-ok
+  "ask.renderCheck.kind.low_contrast": "Contraste insuffisant", // lang: fr-ok
+  "ask.renderCheck.kind.overlap": "Formes qui se chevauchent", // lang: fr-ok
+  "ask.renderCheck.kind.render_failed": "Non dessiné", // lang: fr-ok
+  "ask.renderCheck.light": "mode clair", // lang: fr-ok
+  "ask.renderCheck.dark": "mode sombre", // lang: fr-ok
+  "ask.renderCheck.width": "{width} px de large", // lang: fr-ok
+  "ask.renderCheck.slide": "diapositive {n}", // lang: fr-ok
   "ask.artifactTabs": "Ce qui est affiché", // lang: fr-ok
   "ask.artifactTab.preview": "Aperçu", // lang: fr-ok
   "ask.artifactTab.source": "Source", // lang: fr-ok
@@ -438,6 +457,9 @@ export const fr: Messages = {
   "pages.refused.altered": "Son contenu stocké n’est pas celui qui a été écrit : elle ne s’exécute pas.", // lang: fr-ok
   "pages.refused.closed": "La page ne s’est pas ouverte, ou a été fermée : son adresse dure cinq minutes et prend fin avec votre accès. Voici sa source.", // lang: fr-ok
   "pages.refused.failed": "Elle n’a pas pu être ouverte : {reason}. Voici sa source.", // lang: fr-ok
+  "pages.records.closed.flood": "La page a envoyé trop de messages à la fois : la console a fermé son canal vers les enregistrements. Relancez-la pour le rouvrir.", // lang: fr-ok
+  "pages.records.closed.refused": "La page envoyait sans cesse des messages que la console refuse : elle a fermé son canal vers les enregistrements. Relancez-la pour le rouvrir.", // lang: fr-ok
+  "pages.records.ownerNotOpened": "Le propriétaire n’a pas encore ouvert cette version : ses enregistrements s’ouvriront quand il l’aura fait.", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":
@@ -799,6 +821,14 @@ export const fr: Messages = {
   "ask.phrase.warning.project_not_yet": "Confirmez d'abord la carte qui crée ce projet.", // lang: fr-ok
   "ask.phrase.receipt.project_created": "Projet {project} créé", // lang: fr-ok
   "ask.phrase.receipt.workflow_copied": "{workflow} copié dans {project}", // lang: fr-ok
+  "ask.phrase.label.why_an_application": "Pourquoi une application", // lang: fr-ok
+  "ask.phrase.label.starter": "Démarrée depuis", // lang: fr-ok
+  "ask.phrase.label.repository": "Dépôt", // lang: fr-ok
+  "ask.phrase.label.requirements": "Exigences", // lang: fr-ok
+  "ask.phrase.value.application_happens":
+    "Un dépôt est démarré depuis le point de départ choisi, un ticket du projet le livre, et vous gardez un lien vers les deux dans vos artefacts. Son code n'est pas conservé ici.", // lang: fr-ok
+  "ask.phrase.title.start_application": "Démarrer l'application {name} dans {project}", // lang: fr-ok
+  "ask.phrase.receipt.application_started": "Application {name} démarrée", // lang: fr-ok
   "ask.phrase.empty.where": "le projet", // lang: fr-ok
   "ask.phrase.empty.work_item": "le ticket", // lang: fr-ok
   "ask.phrase.empty.workflow": "un workflow", // lang: fr-ok

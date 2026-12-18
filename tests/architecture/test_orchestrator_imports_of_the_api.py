@@ -18,7 +18,9 @@ ORCHESTRATOR_SRC = ROOT / "apps" / "orchestrator" / "src"
 # S89-83, S89-68: +1 (placement reads the accepted holder; the notices activity queues for the person).
 # S89-92: +1 (placement reads which providers a run's work owner lent a subscription of, ADR 0297; the
 # start of the run opens it through an import that was already there).
-CEILING = 152
+# S97-04: +2 (the render check's activity mints its pod's run token and reads and settles the check on the
+# revision, as the account check's activity does).
+CEILING = 154
 
 HTTP_LAYER = (
     "tranibor_api.routers",

@@ -329,6 +329,7 @@ does (`apps/api/tests/test_person_artifacts_sharing_postgres.py`, in plain SQL):
 | A revision of a head (`artifacts`) | A reader's session selects the row whose `version` is the head's `published_version`, and no other; written by the head's owner only | — |
 | A grant (`artifact_grants`) | Selected by the head's owner and by a session whose stated subjects name it: a reader never selects the grants that name someone else. Written by the owner, on a head they own: nobody grants themselves a head | Who may be named (a member, a group of the organisation, a project the owner reads, never a personal space, at most 100) |
 | A first-read mark (`artifact_reads`) | Its reader's own row, written only for a version the session reads as the published one | — |
+| A schedule (`artifact_schedules`, S97-11) | Selected and written by the artifact's owner and the platform scope only (a restrictive policy as `task_subscriptions`'s; no PostgreSQL test reads it yet) | Each window runs as the owner with their rights at that moment, and stops when they left the organisation or the assistant's audience, or no longer read an input; what it makes is the owner's alone until they publish it (ADR 0295 §9) |
 | Who the caller is | — | The session's organisations, its user and, for a reader, the subjects it holds (`app.current_subjects`) are stated by the API, as `app.current_user` is: the database trusts them. A grant's subject is qualified by its organisation's id, so a subject held in one organisation opens nothing in another |
 | The organisation's setting (`artifacts.sharing`) | — | Read on every share, every publish and every read. No choice made reads as `all`; a stored value that is not one of the three, and an organisation that cannot be read, read as `off` |
 | A person, a member now | — | A machine account and a person who left hold no subject; an artifact whose owner left has no reader |
@@ -525,9 +526,15 @@ each replica of the API. Every refusal of the second row is the same 404: an add
 A page already open keeps running until the person closes it: ending a session, removing a grant or turning the
 setting off closes the address, not the document a browser already holds.
 
-The only scripts a page may load are the two the platform ships (`content/libs/`): Chart.js and Mermaid, in the
-versions of `manifest.json`, whose digests are checked at start-up. An old version stays served after an upgrade,
-since the pages written with it name it.
+The only scripts a page may load are those the platform ships (`content/libs/`): Chart.js, Mermaid and the page kit
+(React and `htm` in one script, `kit-<version>.js`; ADR 0309 §4), in the versions of `manifest.json`, whose digests
+are checked at start-up. An old version stays served after an upgrade, since the pages written with it name it. The
+only fonts it may load are Geist and Geist Mono from the same place (`font-src data: <content origin>/libs/`): a
+font holds no script and reaches nothing. The design system's stylesheet and the organisation's theme, as `--g-*`
+variables (`--theme-*` stays as their alias), are written by the content host after the page's doctype in what it
+serves, never in what is kept: a version's bytes and digest do not change, and a page still links no stylesheet
+(`style-src 'unsafe-inline'`). The kit, the fonts and the stylesheet are made from the console's own dependencies by
+`pnpm page:kit` (`apps/web/scripts/page-kit.mts`); a test fails when the committed files differ from what it makes.
 
 ## Agents written in code
 

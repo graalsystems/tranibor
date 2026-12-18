@@ -34,9 +34,10 @@ unpublication, a sign-out, a restriction or the setting turned off closes the ad
 has already loaded stays in that browser. Nothing says which of them closed it: `None`, and the content host
 gives its one refusal.
 
-**What is served** (S95-19). The revision's own bytes, with the organisation's colours written after the
-doctype as CSS variables (`content/look.py`). They are read when the page is, so a change of colours reaches
-the pages already written; an organisation whose colours cannot be read has its pages in the platform's.
+**What is served** (S95-19, S97-03). The revision's own bytes, with the design system's kit written after the
+doctype (`content/look.py`): its stylesheet, its fonts from `/libs/`, and the organisation's colours as CSS
+variables. They are read when the page is, so a change of colours reaches the pages already written; an
+organisation whose colours cannot be read has its pages in the platform's.
 """
 
 from __future__ import annotations
@@ -298,6 +299,13 @@ async def _theme_of(org_id: str) -> dict[str, Any]:
         return DEFAULT_THEME
 
 
+async def served(data: bytes, org_id: str, mode: Mode | None) -> bytes:
+    """A page's document as the content host serves it in `mode`: the organisation's colours after its
+    doctype. The render check opens exactly this (S97-04), so that what it judges is what a reader is
+    shown."""
+    return look.dressed(data, look.style(await _theme_of(org_id), mode))
+
+
 async def resolve(token: str) -> ContentPage | None:
     """The content host's resolver (`content.host.PageResolver`): what the address opens now, or `None`.
 
@@ -324,6 +332,6 @@ async def resolve(token: str) -> ContentPage | None:
         data = diagram_document(data.decode("utf-8", "replace"), library_of(libraries.load()))
 
     async def document(mode: Mode | None) -> bytes:
-        return look.dressed(data, look.style(await _theme_of(org_id), mode))
+        return await served(data, org_id, mode)
 
     return ContentPage(console_origin=console, document=document)

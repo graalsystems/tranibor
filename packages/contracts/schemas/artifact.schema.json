@@ -54,6 +54,10 @@
       "type": "boolean",
       "default": false,
       "description": "Whether the discussion had made a restricted read (ADR 0114) when a person's revision was written. Always false for a work item's revision: its restriction is its work item's mark."
+    },
+    "checks": {
+      "description": "What the revision showed when the platform opened it before delivering it (ADR 0309 §6, S97-04); null for a revision nothing checks: a work item's, a diagram, one written before S97-04.",
+      "oneOf": [{ "type": "null" }, { "$ref": "render-check.schema.json" }]
     }
   },
   "$defs": {

@@ -28,7 +28,9 @@ outputs only, to the inbox as to every channel: an output its workflow routes on
   system message); the person reads an assistant line with the link. Only the artifact
   named `report` (or `report.md`) is announced; the ledger entry of that revision, committed with the
   message, makes a replay post nothing. A conversation that is gone or is not the owner's is
-  `not_configured`, like a channel nobody set up.
+  `not_configured`, like a channel nobody set up. A make (S97-08, ADR 0309 §5) announces its `made` output
+  instead, through `make_jobs.deliver`: its files become the person's artifacts, each checked (S97-04) before
+  the discussion is told; while it waits for those checks the entry is `waiting`, and no attempt is spent.
 """
 
 from __future__ import annotations
@@ -48,6 +50,7 @@ from tranibor_adapters.http.signature import signature
 from tranibor_contracts.wire import both_headers, header
 from tranibor_core import utcnow
 from tranibor_core.domain import Message
+from tranibor_core.make import MADE
 
 from ..audit import record as audit
 from ..config import get_settings
@@ -55,6 +58,7 @@ from ..db.models import ArtifactRecord, AssistantInstallation, Organization, Pro
 from ..errors import conflict, unprocessable
 from ..rbac import Principal
 from ..schemas.tasks import InboxItem, TeamsDelivery, WebhookSecret
+from . import make_jobs
 from .conversation_phrases import task_ended_text
 from .conversation_report import UNTRUSTED_CLOSE, UNTRUSTED_OPEN
 from .conversation_turns import QUOTED_PREFIX
@@ -405,6 +409,13 @@ async def _tell_the_conversation(
     ]
 
 
+def _announced(task: dict[str, Any], artifact: ArtifactRecord) -> bool:
+    """The artifact the `conversation` channel announces: research's report, or what a make made (S97-08)."""
+    if task.get("task") == make_jobs.TASK:
+        return artifact.name == MADE
+    return artifact.name in REPORT_NAMES
+
+
 def _defanged(line: str) -> str:
     """A line of untrusted text that cannot imitate the fence markers."""
     return line.replace("<<<", "<<").replace(">>>", ">>")
@@ -421,6 +432,9 @@ async def _send(
     task: dict[str, Any],
 ) -> None:
     if channel == "conversation":
+        if task.get("task") == make_jobs.TASK:
+            await make_jobs.deliver(session, row, user, item, artifact)
+            return
         await _tell_the_conversation(session, row, user, item, artifact, task)
         return
     if channel == "webhook":
@@ -542,7 +556,7 @@ async def deliver_pending(session: AsyncSession) -> int:
             for c in wanted
             if mine.get(c, {}).get("state") != "sent"
             and mine.get(c, {}).get("attempts", 0) < MAX_ATTEMPTS
-            and (c != "conversation" or artifact.name in REPORT_NAMES)
+            and (c != "conversation" or _announced(task, artifact))
         ]
         if not todo:
             continue
@@ -558,6 +572,9 @@ async def deliver_pending(session: AsyncSession) -> int:
                 await _send(session, channel, row, organisation, user, item, artifact, task)
                 mine[channel] = {"state": "sent", "attempts": state["attempts"] + 1}
                 sent += 1
+            except make_jobs.NotYetError:
+                # A make waits for its render checks (S97-08): the next pass goes on, no attempt is spent.
+                mine[channel] = {**state, "state": "waiting"}
             except LookupError:
                 mine[channel] = {"state": "not_configured", "attempts": MAX_ATTEMPTS}
             except Exception as failure:  # a delivery that fails is retried, never lost silently

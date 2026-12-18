@@ -47,12 +47,14 @@ VERSIONS_DISAGREE = "versions_disagree"
 
 @dataclass(frozen=True, slots=True)
 class Share:
-    """What one gesture shares: the subject, the version of the work item's output, the confirmation."""
+    """What one gesture shares: the subject, the version of the work item's output, the confirmation, and the
+    grant's role (S97-09c; `None` for a viewer, or the role a grant that exists holds)."""
 
     subject_type: str
     subject: str | None = None
     version: int | None = None
     confirm_restricted: bool = False
+    role: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -228,6 +230,7 @@ async def share_output(
                 version=version,
                 confirm_restricted=share.confirm_restricted,
                 by=by,
+                role=share.role,
             )
     except Exception:
         if fresh is not None:

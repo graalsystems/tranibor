@@ -58,6 +58,8 @@ NAMES_THE_MODEL: dict[str, frozenset[str]] = {
     # S95-06: sharing takes the head a door of `person_artifacts` returned; it selects none (see GESTURES)
     "services/artifact_grants.py": frozenset({MODEL, "ArtifactGrant"}),
     "services/person_artifacts.py": MODELS,
+    # S97-09b: an artifact's records point at their head (a foreign key); the model names no head model
+    "db/models/artifact_records.py": frozenset({MODEL}),
 }
 #: Where `head_id` may be named: `None` for a whole module, else the functions that may.
 NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
@@ -65,7 +67,7 @@ NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
     "db/models/artifact_sharing.py": None,
     "services/person_artifacts.py": None,
     # the rule itself: a grant and a published revision count only for the head they belong to
-    "services/artifact_access.py": frozenset({"readable"}),
+    "services/artifact_access.py": frozenset({"readable", "edits"}),
     # the grants of the head it was handed, read and written by a share; and what a group, a membership or a
     # person's data that ends takes with it, found from the grants
     "services/artifact_grants.py": frozenset(
@@ -73,6 +75,28 @@ NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
     ),
     # recording a revision numbers it after the head's latest: a write, called by `person_artifacts` only
     "services/artifacts.py": frozenset({"_latest_held", "_record", "record_for_head"}),
+    # S97-09b: an artifact's records, which belong to a head
+    "db/models/artifact_records.py": None,
+    # S97-09b: the records of the head a door of `person_artifacts` returned (`readable_head`), never of a
+    # head looked up here; S97-09e: the owner's opening of a revision of the head the door handed over
+    "services/artifact_records.py": frozenset(
+        {
+            "_admitted",
+            "_asked",
+            "_counted",
+            "_hold_collection",
+            "_note_the_owners_opening",
+            "_visible",
+            "delete_record",
+            # S97-09g: the console's export, through the same door as a listing
+            "every_record",
+            # S97-09g: the erasure by user, on the heads `person_artifacts.erase_of_person` selects
+            "forget_reader",
+            "get_record",
+            "list_records",
+            "put_record",
+        }
+    ),
 }
 #: Functions that select revisions without naming a work item, and why none of them serves a content.
 ANY_REVISION: dict[str, frozenset[str]] = {
@@ -145,6 +169,12 @@ INTERNAL: dict[str, dict[str, str]] = {
         "owner_left": "writes a date by ids at the platform scope, when a membership ends",
         "hand_over_artifacts": "re-points a person's heads, grants and marks to the account that replaces "
         "theirs (ADR 0316), at the platform scope; counts",
+        # S97-04: the render check opens the revision the platform just wrote, in a pod that speaks as that id
+        "checked_revision": "the revision the platform's write or a render check's run token names; no "
+        "person reads through it",
+        "revision_before": "the revision before the one it is handed, of the same head: what its check said",
+        # S97-11: the recipe a make kept, of the head the owner's door returned, to run it again
+        "made_revision": "the newest revision a make wrote of the head a door returned to its owner",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",
@@ -219,6 +249,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/assistant_erasure.py": frozenset(
             {"BY_SUBJECT", "count_of_subject", "erase_of_person", "erase_of_subject"}
         ),
+        # S97-09b: an artifact's records sit behind the reader's door; the owner's manifest is the latest one
+        "services/artifact_records.py": frozenset({"Opened", "latest_of", "readable_head"}),
         "services/assistant_retention.py": frozenset(
             {"BytesNotErasedError", "purge_kept", "purge_left_copies", "purge_orphans"}
         ),
@@ -230,6 +262,17 @@ USES: dict[str, dict[str, frozenset[str]]] = {
             {"ArtifactRefusedError", "LAYOUTS", "heads_of_conversation", "latest_of", "write_revision"}
         ),
         "services/conversation_steps.py": frozenset({"LAYOUTS", "heads_of_conversation"}),
+        # S97-04: the revision a render check opens, by the id the write or the check's pod names
+        "services/render_checks.py": frozenset({"Checked", "checked_revision", "revision_before"}),
+        # S97-08: what a make made, written as the person's revisions, read again by the ids it wrote, and the
+        # revision before one, whose check counts the make proposed again
+        "services/make_jobs.py": frozenset(
+            {"ArtifactRefusedError", "Checked", "checked_revision", "revision_before", "write_revision"}
+        ),
+        # S97-11: a recipe run again, by its owner or on their schedule, from the head the owner's door hands
+        "services/make_again.py": frozenset({"made_revision", "owned_head"}),
+        # S97-10: the link to an application a person keeps, written once its proposal is confirmed
+        "services/conversation_applications.py": frozenset({"write_revision"}),
         "services/conversations.py": frozenset({"erase_of_conversation"}),
         # S95-16: the search's own door, and no other read of a head
         "services/global_search.py": frozenset({"search_heads"}),

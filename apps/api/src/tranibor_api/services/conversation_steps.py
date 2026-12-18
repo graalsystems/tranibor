@@ -116,6 +116,7 @@ _KNOWN: dict[str, tuple[StepKind, str, str]] = {
     "draft_decision": ("propose", "Preparing your answer", "Prepared your answer"),
     "write_artifact": ("file", "Writing {what}", "Wrote {what}"),
     "edit_artifact": ("file", "Editing {what}", "Edited {what}"),
+    "write_records": ("file", "Working on the records of {what}", "Worked on the records of {what}"),
     "run_task": ("research", "Starting the task", "Started the task"),
     "launch_status": ("read", "Checking what was started", "Checked what was started"),
 }
@@ -233,8 +234,8 @@ def _what(
     if name == "read_artifact":
         found = str(arguments.get("name") or arguments.get("artifact") or "")
         return _What(found) if found else _generic("file")
-    if name in ("write_artifact", "edit_artifact"):
-        found = str(arguments.get("name") or "").strip()[:120]
+    if name in ("write_artifact", "edit_artifact", "write_records"):
+        found = str(arguments.get("name") or arguments.get("artifact") or "").strip()[:120]
         return _What(found) if found else _generic("file")
     return _What(title) if title else _generic("something")
 
@@ -525,8 +526,10 @@ class TurnObserver:
         await self._flush()
         # "Wrote the deck" over a version that does not exist would be a lie (ADR 0293). The refusal follows
         # the line a failed call opens with; a success never quotes the artifact's text.
-        refused = (name == "write_artifact" and "not created:" in result) or (
-            name == "edit_artifact" and "not edited:" in result
+        refused = (
+            (name == "write_artifact" and "not created:" in result)
+            or (name == "edit_artifact" and "not edited:" in result)
+            or (name == "write_records" and "not written:" in result)
         )
         step = _step(step_id, started, "failed") if refused else _step(step_id, done, "done")
         await self._journal_step(step)

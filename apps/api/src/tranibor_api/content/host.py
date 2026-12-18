@@ -7,7 +7,7 @@ its log of paths (a page's address is in its path). It meets this module, which 
 
 - `/s/{token}`: the shell, a static document of the platform whose one frame holds the page;
 - `/p/{token}`: the page, in the colours of its organisation (`look.py`);
-- `/libs/{file}`: a library of the closed list (`libraries.py`).
+- `/libs/{file}`: a script or a font of the closed list (`libraries.py`).
 
 Anything else is a 404. It answers GET and HEAD, reads no cookie, sets none and never redirects: nothing
 below is handed the request's headers but its `Sec-Fetch-Dest`. Conversely nothing here is a route of the
@@ -155,7 +155,7 @@ class ContentHost:
         library = self.library.get(asked.group(1)) if asked else None
         if library is None:
             return "/*", _response(404, b"Not Found", _TEXT, outside, head)
-        served = _response(200, library.content, libraries.MEDIA_TYPE, policy.library_headers(), head)
+        served = _response(200, library.content, library.media_type, policy.library_headers(), head)
         return "/libs/{file}", served if readable else not_allowed
 
     async def _frame(
