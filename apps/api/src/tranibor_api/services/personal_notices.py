@@ -69,13 +69,17 @@ HUMAN_STEP_REMINDER: Final = "human_step_reminder"
 #: An artifact shared with the person (S95-06, ADR 0295 §11): its reference is the artifact's id, so the
 #: same artifact shared with them again tells them once.
 ARTIFACT_SHARED: Final = "artifact_shared"
+#: A start asked while a work item was blocked will not happen by itself: one of its blockers ended without
+#: being done (S96-03, ADR 0308 §2). Its reference is the waiting work item's id and the blocker's.
+DEPENDENCY_ABANDONED: Final = "dependency_abandoned"
 SEVERAL: Final = "several"
-KINDS: Final = (HUMAN_STEP, HUMAN_STEP_REMINDER, ARTIFACT_SHARED)
+KINDS: Final = (HUMAN_STEP, HUMAN_STEP_REMINDER, ARTIFACT_SHARED, DEPENDENCY_ABANDONED)
 
 TITLES: Final = {
     HUMAN_STEP: "A step is waiting for you",
     HUMAN_STEP_REMINDER: "A step is still waiting for you",
     ARTIFACT_SHARED: "An artifact was shared with you",
+    DEPENDENCY_ABANDONED: "A work item will not start by itself",
     SEVERAL: "Several things are waiting for you",
 }
 #: The line of an `artifact_shared` notice: the same for every artifact, since nothing of it is said.

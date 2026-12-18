@@ -163,7 +163,7 @@ calls to an in-cluster Firecrawl. A deployment that wants their traffic through 
 `python -m tranibor_api.relay` (the API image, its own Deployment, one per organisation), and points them at it:
 
 - environment: `TRANIBOR_RELAY_ORG` (the organisation's slug), `TRANIBOR_RELAY_API_URL` (e.g.
-  `http://tranibor-api:8000/api/v1`: the Service, not a public hostname of the API, where the route the
+  `http://tranibor-api:8001/api/v1`, the run's API port, which the chart sets for you: the Service, not a public hostname of the API, where the route the
   relay reads may be refused, see [the run's API and the run door](deployment.md#the-runs-api-and-the-run-door)),
   `TRANIBOR_RELAY_API_TOKEN` (printed by
   `python -m tranibor_api.relay mint --org <slug> --days N`, run where `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` is set;
@@ -774,8 +774,8 @@ list from `lg` up): **Readiness** (on top), **General**, **Connections**, **Agen
   platform operator, or "done outside Tranibor") instead of the link. The overview's *Getting started* card
   is the same list and disappears when nothing is to do.
 - **General**: name, template (read-only, with "a newer version exists" when the manifest has one),
-  environments, labels, the repository (URL, default branch, language, branch prefix, clone depth, its name in
-  the project), the other repositories (see [A project with several repositories](#a-project-with-several-repositories)),
+  environments, labels, the repository (URL, default branch, language, branch prefix, clone depth, the Git LFS
+  files to fetch, its name in the project), the other repositories (see [A project with several repositories](#a-project-with-several-repositories)),
   the measured checks (test, lint, typecheck commands) and definition-of-done facts (a fact name and the command
   that proves it). One Save for the section.
 - **Notifications**: the notify connector's state (it is configured in Connections), the Slack channel and
@@ -847,6 +847,28 @@ one URL under two names. The console edits them in *General*, *Other repositorie
 not sent to a target the repository lacks (S59-04). The runner image carries `uv` and a Python 3.13 it
 manages beside its own 3.12, so a project that develops with uv is checked as its CI checks it
 (`uv run pytest -q test/unit`, `uv run ruff check .`); no interpreter is downloaded during a run.
+
+**Git LFS files** stay pointers by default (#3254). A repository that keeps large files in Git LFS gets, in a
+run's workspace, the small text file git checks out in place of each one; the runner never runs git's
+filters, so it downloads none. The agent's task lists them under *Git LFS files*, saying their content is not
+there, and the journal says how many (`git.lfs`). A project that needs some of them names them with path
+patterns in `lfs_fetch` (`*` for every one), on `repo` or on a repository of `repositories`:
+
+```yaml
+delivery:
+  repo:
+    url: https://github.com/acme/vision.git
+    lfs_fetch: ["models/*.onnx", "fixtures/**"]
+```
+
+The runner then runs `git lfs fetch` with the run's git token, sent to the repository's own host only (an
+object's download link may lead to a storage host, which never gets it) and to the repository's own LFS
+address, whatever an `.lfsconfig` of the tree says. It puts each object in place of its pointer only when its
+SHA-256 is the pointer's, and never commits it: the file is marked `skip-worktree`, so the pointer is what
+the run's commit keeps, and the task lists the file as fetched, its changes not committed. The runner image
+carries `git-lfs` with its filter unregistered. An image without it, a server without the object, or a
+download refused keeps the pointers: the run goes on, and the task and the journal (`unavailable`) say why.
+The console edits the primary repository's patterns in *General* (*Git LFS files to fetch*).
 
 **A ticket's repositories: `fields.repository`.** The field holds a repository's name, or a list of names
 (ADR 0275); absent, the ticket works on every repository of the project (`delivery.work_item_scope: all`,
@@ -1296,7 +1318,8 @@ The map also says what the shape alone did not:
   administrator (`GET /projects/{id}/groups/{group}/members`, needs `member:read`);
 - the transition editor names what each actor is ("owner — person · product-owners", "dev —
   built-in agent · implement"), says each guarantee in words with its threshold — the platform's
-  defaults when the workflow sets none, e.g. `diff_size_max`: at most 60 files and 100000 lines —
+  defaults when the workflow sets none, e.g. `diff_size_max`: at most the policy's files and lines
+  for the work item's size —
   (the process view's `gates[].detail` and `gates[].asynchronous`), and says in one sentence how
   long the step waits: a person's group is reminded at the SLA (24 h when none is set) and, with no
   decision by `timeout_hours` (else three times the SLA), the item goes to the workflow's
@@ -3297,7 +3320,7 @@ sandbox:
   llm_security_analyzer: true   # the gateway masks secrets in what goes to the model (ADR 0084)
   suspend_max_hours: 24         # agent_sandbox only: how long a sandbox waits for an answer; 0 = never
 delivery:                       # the software-delivery plugin's section (ADR 0181 C2)
-  scope: { max_diff_files: 60, max_diff_lines: 3000 }   # the bounds of `diff_size_max`
+  scope: { max_diff_files: 60, max_diff_lines: 3000 }   # the bounds of `diff_size_max`; a number, or one per size ({ S: 800, L: 4000 })
 ```
 
 The bounds on a diff, the approval of a merge (`delivery.approvals.merge`, not enforced and refused, like
@@ -4508,6 +4531,29 @@ BILLING-API-2 → BILLING-API-1)`. A work item waits for at most 50 others.
 A work item's answer lists what it waits for in `blocked_by`, in the project's order (by the key's number):
 each blocker's `id`, `tracker_key`, `title` and `closed` (it ended, however it ended). `blocked` is true while
 one of them is still open. A redacted list entry keeps both.
+
+**A blocked work item does not start** (ADR 0308 §2). While one of the work items it waits for is open:
+
+- `mark_agent_ready` and `resume` (`POST /work-items/{id}/actions`) answer `409` naming them (`blocked_by` in the
+  problem, with `start_when_unblocked: true`), and the start or the resume is **remembered**;
+- `start: true` at birth (the default) files it **held** (`201`, no interpreter) with the start remembered.
+
+`force: true` on the action or at birth goes past the blockers now, audited as `workitem.force`. A remembered
+start shows as `start_when_unblocked: true` on the work item, is audited as `workitem.start_when_unblocked`, and
+is written on its timeline. When the last of its blockers closes **as done** (a terminal state whose outcome is
+`success`), the platform starts it (or resumes it, if it was paused), as the person who asked: audited under
+them (`workitem.mark_agent_ready` or `workitem.resume`, `by_platform`), and its timeline says "started: KEY is
+done". It happens only if that person may still control the work item. A blocker that ends otherwise (declined,
+cancelled, abandoned) starts nothing: the remembered start is dropped, the timeline says why, and the work
+item's responsible person (the person who asked, when nobody holds it) receives a personal notice
+`dependency_abandoned`, "A work item will not start by itself". A `PATCH` that leaves no open blocker drops a
+remembered start too: start it by hand. The event behind these lines is `tranibor.workitem.start_when_unblocked`.
+
+A paused work item's answer carries `pause` (ADR 0308 §3): `reason`, `by` (the e-mail of the person who paused
+it), `by_name` and `at`, read from the latest `workitem.pause` of the audit log; it is left out while the work
+item is not paused, in a redacted entry, and when the audit log no longer holds the pause. The board shows it on
+the card, beside the blockers still open and a **Start** button on a work item ready to start; a column reads
+in the project's order, by the key's number.
 
 ### Work items opened by another system (HTTP triggers)
 

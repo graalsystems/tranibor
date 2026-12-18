@@ -13,6 +13,10 @@ from __future__ import annotations
 
 from enum import IntEnum
 
+#: The reason of the result the orchestrator records for a run that ended `PLATFORM_UNAVAILABLE` (#3233): a
+#: platform error before the agent started, which gives its step's attempt back.
+PLATFORM_ERROR = "platform_error"
+
 
 class Exit(IntEnum):
     OK = 0
@@ -22,6 +26,10 @@ class Exit(IntEnum):
     INPUT_INVALID = 11
     CLONE_FAILED = 20
     AGENT_UNREACHABLE = 30
+    #: The platform's internal API answered 5xx, or could not be reached, through every try of a start-up
+    #: call (the egress token, the step's input) (#3233): the agent never started, and the orchestrator does
+    #: not count the run as one of its step's attempts (`PLATFORM_ERROR`).
+    PLATFORM_UNAVAILABLE = 35
     INVALID_RESULT = 40
     #: A skill of the agent is missing, or does not have the digest the run expects (ADR 0033).
     SKILLS_INVALID = 50
@@ -73,6 +81,7 @@ class Exit(IntEnum):
             ),
             Exit.CLONE_FAILED: "could not clone the repository",
             Exit.AGENT_UNREACHABLE: "agent backend unreachable",
+            Exit.PLATFORM_UNAVAILABLE: "the platform's internal API did not answer before the agent started",
             Exit.INVALID_RESULT: "invalid result after repair attempts",
             Exit.SKILLS_INVALID: "skill missing, or its digest does not match",
             Exit.INPUTS_INVALID: "an input artifact does not match its digest",

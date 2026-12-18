@@ -377,7 +377,7 @@ only ([Deployment](deployment.md#outposts-adrs-0147-0149)).
 - **Where the runner calls back.** An offer's `api_url` is the run's API at a run door
   (`TRANIBOR_RUN_DOOR_HOSTS`, [ADR 0144](adr/0144-the-run-s-api-answers-only-where-runs-are.md)), over TLS,
   or the runner's own loopback, or, in a personal installation, the edge on its `runs` network; `offer_run`
-  refuses anything else (`no_run_door`), the cluster's own address (`http://tranibor-api:8000`) first among
+  refuses anything else (`no_run_door`), the cluster's own address (`http://tranibor-api:8001`) first among
   them, which a laptop's network may resolve to anyone. The workers judge it on their own settings: the
   personal bundle gives them the API's list; the chart gives it to the workers only where
   `global.outposts.personalRunners` is enabled with a run door hostname (S89-86, [deployment](deployment.md#personal-runners-on-a-hosted-deployment)),

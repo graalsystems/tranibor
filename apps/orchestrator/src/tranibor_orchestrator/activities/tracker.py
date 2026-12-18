@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 from sqlalchemy import or_, select, update
@@ -23,16 +24,24 @@ from tranibor_api.services import (
     record_terminal_outcome,
     reopen_work_item,
     restart_payload,
+    work_item_dependencies,
 )
 from tranibor_api.services.initiator import initiator
 from tranibor_contracts import ActionStatus, EventType, HumanActor, HumanRequestKind, StageResult, wire
 from tranibor_contracts.open_lists import STORED
 from tranibor_contracts.workflow import is_production_state, transition_effect
-from tranibor_core import Message, TrackerStateMapping, elapsed_seconds, notice_events, utcnow
+from tranibor_core import (
+    Message,
+    TrackerStateMapping,
+    elapsed_seconds,
+    matches_any,
+    notice_events,
+    utcnow,
+)
 from tranibor_core.domain import TRACKER_FIELD, TRIAL_STATE
 from tranibor_core.gates import ALREADY_FIXED_GATE
 from tranibor_core.restricted import WITHHELD, is_marked
-from tranibor_core.temporal_connection import organisation_scope
+from tranibor_core.temporal_connection import ORG_MEMO, organisation_scope
 
 from ..config import get_settings
 from ..markdown import STATUS_MARKER, StageLine, StatusComment, render_human_request
@@ -335,23 +344,60 @@ async def update_status_comment(payload: dict[str, Any]) -> dict[str, str]:
         return {"markdown": markdown}
 
 
+def outside_the_scope(paths: list[str], allowed_paths: list[str]) -> list[str]:
+    """The asked paths the work item's scope does not cover. A work item without allowed paths has no
+    declared scope to read: every path is still asked, as before."""
+    if not allowed_paths:
+        return list(paths)
+    return [path for path in paths if not matches_any(path, allowed_paths)]
+
+
+def _merge_paths(row: HumanRequest, paths: list[str]) -> None:
+    """The paths the stage's result asks for that the open request does not hold yet join it."""
+    held = list((row.payload or {}).get("paths") or [])
+    if missing := [path for path in paths if path not in held]:
+        row.payload = {**(row.payload or {}), "paths": [*held, *missing]}
+
+
 @activity.defn(name="create_human_request")
 async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
-    """Create the human request, post it on the work item and notify; idempotent by transition."""
+    """Create the human request, post it on the work item and notify; idempotent by transition.
+
+    A `scope_change` asks only for the paths still outside the work item's scope: a path the API granted
+    during the run (`scope.auto_grant_max_files`, or a person's approval) is in it already, and a person
+    was asked to approve what was granted (#3262). Nothing left to ask: no request, `within_scope`."""
     async with db() as session:
         bundle = await project_bundle(session, payload["project_id"])
         item = await load_work_item(session, payload["work_item_id"])
+        if payload["kind"] == HumanRequestKind.SCOPE_CHANGE.value:
+            asked = dict(payload.get("payload") or {})
+            missing = outside_the_scope(list(asked.get("paths") or []), list(item.allowed_paths or []))
+            if not missing:
+                return {"request_id": None, "within_scope": True}
+            payload = {**payload, "payload": {**asked, "paths": missing}}
+        # The oldest open request of this step and kind, never a failure when there are several (#3262):
+        # the API filed one per `request_scope_change` until it merged them, and a work item with two such
+        # rows failed this activity at every retry. The oldest, because it stays the same while rows are
+        # added (a retried activity answers the same id, ADR 0008) and it is the one a person was told of.
         existing = (
-            await session.execute(
-                select(HumanRequest).where(
-                    HumanRequest.work_item_id == item.id,
-                    HumanRequest.transition_id == payload.get("transition_id"),
-                    HumanRequest.kind == payload["kind"],
-                    HumanRequest.decided_at.is_(None),
+            (
+                await session.execute(
+                    select(HumanRequest)
+                    .where(
+                        HumanRequest.work_item_id == item.id,
+                        HumanRequest.transition_id == payload.get("transition_id"),
+                        HumanRequest.kind == payload["kind"],
+                        HumanRequest.decided_at.is_(None),
+                    )
+                    .order_by(HumanRequest.requested_at.asc(), HumanRequest.id.asc())
                 )
             )
-        ).scalar_one_or_none()
+            .scalars()
+            .first()
+        )
         if existing is not None:
+            if payload["kind"] == HumanRequestKind.SCOPE_CHANGE.value:
+                _merge_paths(existing, list(payload["payload"]["paths"]))
             return {"request_id": existing.id, "reused": True}
 
         sla_hours = int(payload.get("sla_hours") or 24)
@@ -528,7 +574,8 @@ async def close_out(payload: dict[str, Any]) -> dict[str, Any]:
         item = await load_work_item(session, payload["work_item_id"])
         if item.closed_at is None:
             item.closed_at = utcnow()
-        await record_terminal_outcome(session, item.id, await _terminal_outcome(session, item))
+        outcome = await _terminal_outcome(session, item)
+        await record_terminal_outcome(session, item.id, outcome)
         await _close_open_requests(session, item)
         # A child work item (S38-12) tells its parent once it is closed, after the commit below.
         settled = parent_of(item)
@@ -579,7 +626,48 @@ async def close_out(payload: dict[str, Any]) -> dict[str, Any]:
         state = item.state
     if settled is not None:
         await notify_parent(settled)
-    return {"closed": True, "state": state, "tracker_closed": tracker_closed}
+    # What waited for it with a start asked starts, once committed (ADR 0308 §2).
+    released = await release_waiting(payload["work_item_id"], outcome)
+    return {"closed": True, "state": state, "tracker_closed": tracker_closed, **released}
+
+
+async def release_waiting(work_item_id: str, outcome: str) -> dict[str, Any]:
+    """The work items that waited for this closed one with a start asked are started or resumed, as the
+    person who asked, once their last blocker is done; one that ended otherwise drops their start and tells
+    their responsible person (ADR 0308 §2, `release_dependents`).
+
+    In a transaction of its own, after the close committed: the Temporal side is sent BEFORE it commits, so a
+    failure leaves the starts remembered and nothing is half made; a start is idempotent (a deterministic id,
+    a duplicate refused), a resume of a running interpreter changes nothing. Never fails the close: a failure
+    is logged, and the start stays asked."""
+    try:
+        async with db() as session:
+            item = await load_work_item(session, work_item_id)
+            released = await work_item_dependencies.release_dependents(session, item, outcome)
+            if not released:
+                return {}
+            from temporalio.exceptions import WorkflowAlreadyStartedError
+
+            client = activity.client()
+            for start in released.starts:
+                with contextlib.suppress(WorkflowAlreadyStartedError), organisation_scope(start["org_id"]):
+                    await client.start_workflow(
+                        "WorkflowInterpreter",
+                        start["input"],
+                        id=start["id"],
+                        task_queue=activity.info().task_queue,
+                        memo={ORG_MEMO: start["org_id"]},
+                    )
+            for resume in released.resumes:
+                with organisation_scope(resume["org_id"]):
+                    await client.get_workflow_handle(resume["id"]).signal("control", resume["control"])
+            return {
+                "started": [start["id"] for start in released.starts],
+                "resumed": [resume["id"] for resume in released.resumes],
+            }
+    except Exception as error:  # deliberately broad: nothing that waits may keep a work item from closing
+        logger.warning("waiting work items not released", work_item=work_item_id, error=str(error))
+        return {"release_failed": str(error)[:300]}
 
 
 async def _close_open_requests(session: Any, item: WorkItem) -> None:

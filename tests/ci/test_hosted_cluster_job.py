@@ -61,7 +61,7 @@ def test_the_gate_waits_for_the_job_and_the_filter_covers_what_it_proves() -> No
         "examples/hosted/reference/**",
     ):
         assert path in filters, path
-    assert "github.ref == 'refs/heads/main'" in _job()["if"]
+    assert "needs.changes.outputs.full == 'true'" in _job()["if"]
 
 
 def test_the_job_runs_tektons_agent_stage_with_its_egress_gate() -> None:

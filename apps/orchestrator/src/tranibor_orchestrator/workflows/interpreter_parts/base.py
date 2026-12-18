@@ -51,6 +51,7 @@ class InterpreterBase:
     resume_point: tuple[str, str, str] | None
     attempt_resets: Counter[str]
     to_the_platform: set[str]
+    platform_retries: Counter[str]
     rerun_requested: bool
     ceilings: dict[str, Any]
     suspension: dict[str, Any] | None

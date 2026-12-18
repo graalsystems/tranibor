@@ -56,7 +56,10 @@ def test_a_guarantee_says_its_thresholds_and_how_long_it_waits() -> None:
     step waits for the CI, were not said anywhere."""
     assert (
         gate_detail("diff_size_max", {})
-        == "at most 60 files and 100000 lines changed (the platform's defaults)"
+        == "at most the policy's files and lines changed, for the work item's size (60 and 3000 by default)"
+    )
+    assert gate_detail("diff_size_max", {"lines": {"S": 800, "L": 4000}}) == (
+        "at most the policy's files and S 800, L 4000 lines changed"
     )
     assert (
         gate_detail("diff_size_max", {"files": 10, "lines": 400}) == "at most 10 files and 400 lines changed"

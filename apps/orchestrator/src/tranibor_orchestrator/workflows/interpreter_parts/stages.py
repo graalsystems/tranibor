@@ -18,6 +18,7 @@ with workflow.unsafe.imports_passed_through():
     from tranibor_contracts.enums import RunCredential
     from tranibor_core import WorkflowEngine
     from tranibor_core.decision_ledger import declares_a_confidence
+    from tranibor_core.exit_codes import PLATFORM_ERROR
     from tranibor_core.gates import unchanged_run
     from tranibor_core.lent_choice import ORGANISATION
     from tranibor_core.placement import PLATFORM
@@ -39,6 +40,8 @@ from ..interpreter import (
     DECISION_LEDGER,
     DECLARED_OUTPUTS_REQUIRED,
     IDENTICAL_FAILURE_ESCALATES,
+    PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK,
+    PLATFORM_RETRIES,
     PREFERRED_FALLS_BACK_TO_THE_PLATFORM,
     RUN_STOPPED_GOES_TO_A_PERSON,
     STORED_DOCUMENT,
@@ -51,6 +54,9 @@ from ..interpreter import (
 )
 from .base import InterpreterBase
 from .helpers import DEFAULT_RETRY, NO_RETRY, POLL_RETRY, InterpreterInput
+
+#: What `_not_an_attempt` answers for a run its stage decides on.
+GOES_ON = object()
 
 
 class StagesMixin(InterpreterBase):
@@ -163,10 +169,12 @@ class StagesMixin(InterpreterBase):
         # holding a plugin's finding type replays without the plugin.
         result = StageResult.model_validate(awaited["result"], context=STORED_DOCUMENT)
         spend = await self._close_the_run(params, run_id, awaited["result"])
-        not_a_stage = await self._closed_without_a_stage(params, engine, transition, result, run_id, spend)
-        if not_a_stage is not None:
-            self.current_run = None
-            return not_a_stage[0]
+        # A person stopped the run, the platform failed it before its agent started, or no machine of its work
+        # owner's runner claimed it: no diff, no gates, no attempt of the stage (`_not_an_attempt`).
+        if (
+            ended := await self._not_an_attempt(params, engine, transition, result, run_id, spend)
+        ) is not GOES_ON:
+            return ended
         # The run's diff is what the front end SHOWS, not what the ticket depends on. A failure
         # here (SCM unreachable, project without a repository on a late image) must not kill a
         # stage that has just succeeded: it happened to RH-1 on 2026-09-24.
@@ -230,6 +238,51 @@ class StagesMixin(InterpreterBase):
             ):
                 await self._suspend(params, run_id, key)
         return decision
+
+    async def _not_an_attempt(
+        self,
+        params: InterpreterInput,
+        engine: WorkflowEngine,
+        transition: Any,
+        result: StageResult,
+        run_id: str,
+        spend: dict[str, Any],
+    ) -> Any:
+        """What follows a run that is no attempt of its stage; `GOES_ON` for any other, the stage decides.
+
+        A person stopped the run (ADR 0142 §2): its spend is booked and its outcome recorded, and nothing else
+        of a finished stage applies (no diff, no gates, no retry). The platform failed it before its agent
+        started (#3233): the stage runs again, at most `PLATFORM_RETRIES` times. A `preferred` run no machine
+        of its work owner's runner claimed, its offer withdrawn unclaimed (#2664): it never ran, and the stage
+        runs again on the platform. The condition first, `patched` next: a history without such a result or
+        answer never asks."""
+        if stopped_by_a_person(result) and workflow.patched(RUN_STOPPED_GOES_TO_A_PERSON):
+            self.current_run = None
+            return await self._run_stopped(params, engine, transition, result, run_id)
+        if (
+            result.reason == PLATFORM_ERROR
+            and self.platform_retries[transition.key] < PLATFORM_RETRIES
+            and workflow.patched(PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK)
+        ):
+            self.current_run = None
+            return self._platform_error(engine, transition, result)
+        if spend.get("falls_back") == PLATFORM and workflow.patched(PREFERRED_FALLS_BACK_TO_THE_PLATFORM):
+            self.current_run = None
+            return self._falls_back(engine, transition, result)
+        return GOES_ON
+
+    def _platform_error(self, engine: WorkflowEngine, transition: Any, result: StageResult) -> Any:
+        """A run the platform failed before its agent started (#3233): the agent did nothing, so the attempt
+        is given back and the stage runs again from where it started. No failure to compare the next one
+        with, and the outputs that chose this step stay as they were (it never reached them)."""
+        key = transition.key
+        self.platform_retries[key] += 1
+        self.attempt_resets[key] = min(self.attempt_resets[key] + 1, self.attempts[key])
+        self.failure_signatures.pop(key, None)
+        retried = f"{self.platform_retries[key]}/{PLATFORM_RETRIES}"
+        return engine.after_platform_error(
+            transition, f"platform error, retried ({retried}): {result.summary[:200]}"
+        )
 
     async def _close_the_run(self, params: InterpreterInput, run_id: str, result: dict[str, Any]) -> Any:
         """The run is over: its spend booked (the ticket's spend read back from the ledger) and its
@@ -336,27 +389,6 @@ class StagesMixin(InterpreterBase):
         return engine.after_subscription_handed_over(
             transition, f"{result.reason}: the stage runs again on the organisation's gateway"
         )
-
-    async def _closed_without_a_stage(
-        self,
-        params: InterpreterInput,
-        engine: WorkflowEngine,
-        transition: Any,
-        result: StageResult,
-        run_id: str,
-        spend: dict[str, Any],
-    ) -> tuple[Any] | None:
-        """The next step of a run that ended as no stage does, or None: nothing else of a finished stage
-        (no diff, no gates, no retry) applies to either. Each condition first, `patched` next: a history
-        without such a result or answer never asks."""
-        # A person stopped the run (ADR 0142 §2): its spend is booked and its outcome recorded.
-        if stopped_by_a_person(result) and workflow.patched(RUN_STOPPED_GOES_TO_A_PERSON):
-            return (await self._run_stopped(params, engine, transition, result, run_id),)
-        # A `preferred` run no machine of its work owner's runner claimed, its offer withdrawn unclaimed
-        # (#2664): it never ran, and the stage runs again on the platform.
-        if spend.get("falls_back") == PLATFORM and workflow.patched(PREFERRED_FALLS_BACK_TO_THE_PLATFORM):
-            return (self._falls_back(engine, transition, result),)
-        return None
 
     def _falls_back(self, engine: WorkflowEngine, transition: Any, result: StageResult) -> Any:
         """The stage runs again at once, on the platform (#2664, ADR 0262 §9): its last run was offered to its

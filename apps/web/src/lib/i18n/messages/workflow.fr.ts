@@ -95,7 +95,13 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.board.restrictedTitle": "Lisible par les lecteurs de {bases}", // lang: fr-ok
   "workflow.board.restricted": "Restreint", // lang: fr-ok
   "workflow.board.attempt": "{role} · tentative {attempt}", // lang: fr-ok
-  "workflow.board.dead": "Arrêté · {activity}", // lang: fr-ok
+  "workflow.board.blockedBy": "Bloqué par {keys}", // lang: fr-ok
+  "workflow.board.startsWhenUnblocked": "Il démarre quand ils seront clos.", // lang: fr-ok
+  "workflow.board.resumesWhenUnblocked": "Il reprend quand ils seront clos.", // lang: fr-ok
+  "workflow.board.readyToStart": "Prêt à démarrer", // lang: fr-ok
+  "workflow.board.pausedBy": "Mis en pause par {name} {when}", // lang: fr-ok
+  "workflow.board.pausedAt": "Mis en pause {when}", // lang: fr-ok
+  "workflow.board.refused": "La plateforme a refusé.", // lang: fr-ok
   "workflow.board.doTask": "Faire la tâche", // lang: fr-ok
   "workflow.live.started": "démarré{stage}", // lang: fr-ok
   "workflow.live.finished": "terminé{stage}", // lang: fr-ok

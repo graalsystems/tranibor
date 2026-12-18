@@ -48,10 +48,14 @@ KUBECTL = (
       *) echo '{"attempts": 30, "late_policy": false, "reference_opens": 0, "verdict": "closed"}' ;;
     esac ;;
   *"get pod probe-"*)
-    case "$args" in *postgresql* | *temporal*) echo Failed ;; *) echo Succeeded ;; esac ;;
+    case "$args" in
+      *postgresql* | *temporal* | *objectstore* | *tranibor-api-8000*) echo Failed ;;
+      *) echo Succeeded ;;
+    esac ;;
   *"logs probe-"*)
     case "$args" in
-      *postgresql* | *temporal*) echo '{"attempts": 30, "late_policy": false, "verdict": "closed"}' ;;
+      *postgresql* | *temporal* | *objectstore* | *tranibor-api-8000*)
+        echo '{"attempts": 30, "late_policy": false, "verdict": "closed"}' ;;
       *) echo '{"attempts": 1, "late_policy": false, "verdict": "open"}' ;;
     esac ;;
   *"get pod -l job-name="*"status.phase"*) echo Succeeded ;;
@@ -139,6 +143,9 @@ def test_every_step_runs_and_the_release_is_removed_after_a_proof_that_held(tmp_
         assert step in steps, step
     # The object store: walled off from an agent pod, and used by the API with its own settings.
     assert any(" run probe-tranibor-objectstore-9000 " in c for c in calls)
+    # The API's public port is walled off from an agent pod; runs call their API on its own port (ADR 0319).
+    assert any(" run probe-tranibor-api-8000 " in c for c in calls)
+    assert any(" run probe-tranibor-api-8001 " in c for c in calls)
     assert "agent pod -> tranibor-objectstore:9000: closed (expected closed)" in steps
     # Each probe waits for its own policy on a known-closed reference before it judges (#2432).
     assert any(

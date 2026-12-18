@@ -125,7 +125,12 @@ export function useTurn(
         }));
       },
       onError: (_message, code) => setView((v) => ({ ...v, error: t(askErrorKey(code)) })),
-      onStep: (step) => setView((v) => ({ ...v, steps: withStep(v.steps, step) })),
+      // What streamed before a tool was called is the model's working, not its answer: the stored conversation
+      // leaves it out too (found in production, 2026-12-17: "The routes themselves must be in app.py.").
+      onStep: (step) => {
+        acc.text = "";
+        setView((v) => ({ ...v, text: "", steps: withStep(v.steps, step) }));
+      },
       onSource: (source) => setView((v) => ({ ...v, sources: withSource(v.sources, source) })),
       onProposal: () => void client.invalidateQueries({ queryKey: ["conversation-actions", id] }),
     }),

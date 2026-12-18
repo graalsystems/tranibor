@@ -2468,6 +2468,9 @@ start-up's pass):
 - **unless the source lists the plugin in `approval.single`** (ADR 0231 option A, signed OCI releases
   only): the reconcile installs it and the audit records `plugin.approval.waived`, see
   [plugins](plugins.md#one-administrator-for-the-plugins-the-operator-lists-adr-0231-option-a);
+- **or the deployment turned the second approval off** (`global.plugins.secondApproval: false`, see
+  [plugins](plugins.md#turning-the-second-approval-off-adr-0322)): default plugins keep their own rules, this switch
+  governs an administrator's install and upgrade;
 - **or the entry says `preapproved: true`**: listing it so is your approval, given through the
   review of this deployment's values. The plugin is installed and the audit trail records
   `plugin.default.preapproved` with the gate's reasons and `approved_by: deployment configuration`. The
@@ -3532,6 +3535,35 @@ change.
 written by `tools/bump_version.py` with every other version (it stood at `0.29.3`). The first run after the upgrade
 pulls that runner image and the `procurement` job image of the same release. A `TRANIBOR_RUNNER_VERSION` pinned in
 your `.env` still wins: remove it to follow the release.
+## Upgrading past 0.32.10: the run's API has a port of its own
+
+([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md), #1061.) No database migration runs. The API now
+listens on a second port, `global.internalApiPort` (default `8001`), which serves `/api/v1/internal/*` (the run's API)
+and nothing else. The public port (8000) refuses that prefix with the 404 of an unknown route, and the runners'
+NetworkPolicy opens the second port and not the first. The reason: under the default `trustedProxyCidrs` a runner pod
+was a trusted proxy, and could spend a provider's webhook budget (see [Rate limits](#rate-limits-on-sign-in-and-webhooks)).
+
+**What the chart does for you**
+
+- `global.internalApiUrl`, when empty, becomes `http://tranibor-api:8001`: the workers, the API, the egress proxy,
+  LiteLLM's callback and the outbound relay call it. The run door's route (`tranibor-api.runDoor.hostnames`) goes to
+  the internal port. The Service `tranibor-api` (and the former name of it, which stays) carries both ports.
+- A NetworkPolicy `tranibor-api-ingress` admits the entrance (`gateway`) and the monitoring to the public port, the
+  platform's own pods to both, and runner pods to the internal port alone. `tranibor-allow-ingress` no longer selects
+  the API's pods.
+
+**What you may have to do**
+
+| If | Then |
+| :-- | :-- |
+| you wrote `global.internalApiUrl` with the Service's port (`http://tranibor-api.<ns>.svc:8000`) | change it to `:8001`, or empty it. An address that names the public port is refused there: a run's first call ends it |
+| runs in flight when you upgrade (a suspended sandbox can wait days) | they were told `:8000`. Set `--set tranibor-api.internalListener.alsoOnPublicPort=true` for the upgrade: the public port serves the run's API again (the API logs `internal_api.on_public_port`) and the runners' policy stays open to it. **Turn it off once those runs have ended**: while it is on, a runner can again reach the public port |
+| runners run in namespaces of their own (`k8s_job`, `tekton`) | list them in `networkPolicies.runnerNamespaces`: each is admitted to the internal port, and nothing else of the API |
+| your own NetworkPolicies, mesh policies or Cilium rules select the API's port | the API has a second container port, `internal`; admit the runners to it and not to `http` |
+| you want the single listener of before | `--set global.internalApiPort=0`: nothing is rendered for the second port and every address stays as it was |
+
+The compose installs (`docker compose up`, the personal bundle) keep one listener: their runs call the public port,
+and there is no network policy to tell their addresses apart. Do not set `TRANIBOR_INTERNAL_PORT` there.
 
 ## Upgrading past 0.32.10: the release train is gone
 
@@ -3892,7 +3924,7 @@ platform. Objects named after the release (`<release>-litellm`, `<release>-tempo
 the drawn Secrets `<release>-gateway`, `<release>-memory`…) do not change.
 
 **The in-cluster addresses follow.** The API's Service is `tranibor-api`, so the default
-`global.internalApiUrl` is `http://tranibor-api:8000`; the builder is dialled at `tcp://tranibor-buildkitd:1234`;
+`global.internalApiUrl` is `http://tranibor-api:8001`, the run's API on its own port ([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md)); the builder is dialled at `tcp://tranibor-buildkitd:1234`;
 the routes send the console to `tranibor-web` and the door to `tranibor-outposts-door`. **The former
 `choregos-api` Service is kept for the window**, on the same pods (and not scraped twice): a run that
 started before the upgrade was given `http://choregos-api:8000` and calls back there until it ends, a
@@ -4847,20 +4879,24 @@ The chart trusts the private ranges because every in-cluster hop (the gateway, t
 server) has a private address. The cost is that any other client inside a trusted range that can reach
 the API can write `X-Forwarded-For` entries the API will believe:
 
-- **Runner pods, on any cluster with a private pod network, cloud or on-prem.** They run agent code,
-  their pod address is inside the default ranges, and `tranibor-runner-egress` lets them call the API
-  directly. Agent code can send webhook requests that carry a provider's address (GitHub's, say) and
-  spend that provider's budget on every replica the Service reaches. The provider's real deliveries then get `429` until the minute
-  passes, and GitHub does not redeliver on its own. An invalid signature does not help: the limiter
-  counts before the route checks it.
-- **On-prem clients** with private addresses, in the same way.
+- **Runner pods, before the upgrade past 0.32.10, or with `global.internalApiPort: 0` or `internalListener.alsoOnPublicPort: true`.**
+  They run agent code, their pod address is inside the default ranges, and `tranibor-runner-egress` let them call the
+  API's one port directly. Agent code could send webhook requests that carry a provider's address (GitHub's, say) and
+  spend that provider's budget on every replica the Service reaches. The provider's real deliveries then got `429`
+  until the minute passed, and GitHub does not redeliver on its own. An invalid signature did not help: the limiter
+  counts before the route checks it. Now the runners reach the API's internal port only, and that port refuses every
+  other path before the limiter counts it. This holds where the cluster enforces NetworkPolicies; where it does not,
+  the public port is reachable from a runner and this case is open as before.
+- **On-prem clients** with private addresses that reach the public port directly, in the same way.
 
 **Narrow the list** to the networks of the ingress controller (or gateway) pods and the console pods
 where the pod network allows it, i.e. where those pods draw from an IP pool that runners do not use (a
 dedicated node pool's pod range, a CNI IP pool per namespace). With every hop's address known, list
 only those (`--set-json 'tranibor-api.trustedProxyCidrs=["10.42.0.0/16"]'`). On a flat pod network,
-where every pod shares one pod CIDR, the default leaves the runner case open. #1061 tracks trusting
-proxies by identity rather than by range.
+where every pod shares one pod CIDR, narrowing is rarely possible, and does not need to be for the runners: since
+the run's API has a port of its own ([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md)) runner pods are
+admitted to that port alone, which serves `/api/v1/internal` and nothing that is rate-limited, so they never reach the
+public port whose `X-Forwarded-For` the limiter believes (#1061).
 
 **Widen the list** when a load balancer, CDN or WAF in front of the API has public proxy addresses: add
 every address it connects from or writes into `X-Forwarded-For` to `tranibor-api.trustedProxyCidrs`
@@ -4890,7 +4926,7 @@ you changed it. The API therefore guards these routes by the name a request arri
 | `TRANIBOR_PUBLIC_HOSTS` | `tranibor-api.ingress.hostnames` when the chart renders the route, plus `tranibor-api.publicHostnames` and `global.customHosts.hosts` | code: `[]`; chart: the route's hostnames | public hostnames beyond the hosts of `global.publicUrl`, `global.apiUrl` and `tranibor-api.corsOrigins`, which always count. Put in `publicHostnames` a name the chart cannot know: a route made outside it, a second name on a load balancer. `*.` may lead |
 | `TRANIBOR_RUN_DOOR_HOSTS` | `tranibor-api.runDoor.hostnames` | `[]` | run doors: hostnames the run's API answers under although they are public. The chart renders their route, `tranibor-run-door` |
 | — | `tranibor-api.runDoor.annotations` | `{}` | the door Ingress's own annotations (`ingress.kind: ingress`) |
-| `TRANIBOR_INTERNAL_API_URL` | `global.internalApiUrl` | `http://tranibor-api:8000` | where runs call back: the workers hand it to each run, the per-run egress proxy uses it, and the API reads it so that the guard never refuses that address |
+| `TRANIBOR_INTERNAL_API_URL` | `global.internalApiUrl` | `http://tranibor-api:8001` (`:8000` with `global.internalApiPort: 0`) | where runs call back: the workers hand it to each run, the per-run egress proxy uses it, and the API reads it so that the guard never refuses that address |
 | `TRANIBOR_RUNNER_API_URL` | `global.outposts.personalRunners` (`https://` and its first run door) | empty: `TRANIBOR_INTERNAL_API_URL` | where a run or a conversation turn placed on a person's own runner calls back: a run door, written in that offer only ([Personal runners on a hosted deployment](#personal-runners-on-a-hosted-deployment)) |
 
 A request *arrives under* the name in its `Host` header and under every name in `X-Forwarded-Host`

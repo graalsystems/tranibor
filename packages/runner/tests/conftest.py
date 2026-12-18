@@ -10,7 +10,7 @@ import socket
 import subprocess
 import sys
 import tempfile
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
 from pathlib import Path
 from socket import SO_REUSEADDR, SOL_SOCKET
 from typing import Any
@@ -138,6 +138,7 @@ class FakeInternalClient:
         self.questions: list[dict[str, Any]] = []
         self.scope_requests: list[dict[str, Any]] = []
         self.scope_decision = {"decision": "granted", "allowed_paths": []}
+        self.scope_listeners = []
         self.ticket = {"key": stage_input.work_item.key, "title": stage_input.work_item.title, "body": ""}
         self.ci_logs = ""
         #: The skills that the internal API would deliver (ADR 0033).
@@ -214,7 +215,16 @@ class FakeInternalClient:
 
     async def request_scope_change(self, paths: list[str], justification: str) -> dict[str, Any]:
         self.scope_requests.append({"paths": paths, "justification": justification})
+        if self.scope_decision.get("decision") == "granted":
+            for listener in self.scope_listeners:
+                listener([*self.scope_decision.get("allowed_paths", []), *paths])
         return self.scope_decision
+
+    #: Who the runner asked to be told of a scope granted during the run (#3262).
+    scope_listeners: list[Callable[[list[str]], None]]
+
+    def on_scope_granted(self, listener: Callable[[list[str]], None]) -> None:
+        self.scope_listeners.append(listener)
 
     async def ask_human(self, text: str, options: list[str] | None = None, **_: Any) -> dict[str, Any]:
         self.questions.append({"text": text, "options": options or []})
