@@ -10,6 +10,7 @@ the tree.
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -269,17 +270,9 @@ async def test_a_root_writable_by_others_or_a_link_is_refused(tmp_path: Path, pl
     assert not (real / "repo").exists(), "nothing is written there"
 
 
-async def test_a_new_volume_s_lost_found_is_no_replay_the_files_are_checked_out(
-    stage_input: StageInput, runner_settings: Any
-) -> None:
-    """A new ext4 volume (a Ceph RBD workspace) holds `lost+found` at its root. Read as a replay's
-    leftover, the index was pointed at the commit and nothing was checked out: every tracked file
-    showed deleted, and the agent worked in a tree with no code (2026-12-18)."""
-    workspace_path = Path(runner_settings.workspace)
-    (workspace_path / "lost+found").mkdir(parents=True)
-    workspace = Workspace(workspace_path)
-    await workspace.prepare(stage_input, token=GIT_TOKEN)
-    tracked = subprocess.run(
+def _tracked_changes(workspace_path: Path) -> str:
+    """What the runner's git sees changed among the tracked files."""
+    return subprocess.run(
         [
             "git",
             "--git-dir",
@@ -294,6 +287,70 @@ async def test_a_new_volume_s_lost_found_is_no_replay_the_files_are_checked_out(
         text=True,
         check=True,
         env={"GIT_CONFIG_GLOBAL": "/dev/null", "PATH": "/usr/bin:/bin"},
-    )
-    assert tracked.stdout.strip() == "", "no tracked file may show deleted or changed"
-    assert any(p.is_file() for p in workspace_path.iterdir() if p.name not in (".git", "lost+found"))
+    ).stdout.rstrip()
+
+
+@pytest.mark.parametrize(
+    "entry", ["lost+found", ".snapshot", ".zfs", "System Volume Information", ".Trash-1000"]
+)
+async def test_what_a_volume_holds_at_its_root_is_no_replay_the_files_are_checked_out(
+    stage_input: StageInput, runner_settings: Any, entry: str
+) -> None:
+    """A new volume holds what its storage puts at its root: `lost+found` on ext4 (a Ceph RBD workspace),
+    `.snapshot` on an NFS filer, `.zfs`... Read as a replay's leftover, the index was pointed at the
+    commit and nothing was checked out: every tracked file showed deleted, and the agent worked in a tree
+    with no code (2026-12-18, #3330). The runner knows no storage: only its own trace makes a replay."""
+    workspace_path = Path(runner_settings.workspace)
+    (workspace_path / entry).mkdir(parents=True)
+    await Workspace(workspace_path).prepare(stage_input, token=GIT_TOKEN)
+    assert _tracked_changes(workspace_path) == "", "no tracked file may show deleted or changed"
+    assert (workspace_path / "Makefile").is_file()
+    assert (workspace_path / "src" / "orders.py").is_file()
+    assert (workspace_path / entry).is_dir(), "the volume's own entry is left alone"
+
+
+async def test_a_replay_keeps_the_agent_s_files_as_changes(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    """The volume outlived its pod: the agent's repository and its changes are in the tree. They stay, and
+    show as changes; nothing is checked out over them."""
+    workspace_path = Path(runner_settings.workspace)
+    await Workspace(workspace_path).prepare(stage_input, token=GIT_TOKEN)
+    (workspace_path / "src" / "billing.py").write_text("RATE = 0.25\n", encoding="utf-8")
+    (workspace_path / "Makefile").unlink()
+    await Workspace(workspace_path).prepare(stage_input, token=GIT_TOKEN)
+    assert (workspace_path / "src" / "billing.py").read_text(encoding="utf-8") == "RATE = 0.25\n"
+    changes = _tracked_changes(workspace_path)
+    assert " M src/billing.py" in changes
+    assert " D Makefile" in changes
+
+
+async def test_files_checked_out_before_the_agent_s_repository_was_seeded_are_kept(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    """A pod that died after checking out, before seeding the agent's repository: no `.git` in the tree,
+    but the repository's files are. A checkout would refuse to overwrite them; they are kept, as a replay
+    keeps its files."""
+    workspace_path = Path(runner_settings.workspace)
+    await Workspace(workspace_path).prepare(stage_input, token=GIT_TOKEN)
+    shutil.rmtree(workspace_path / ".git")
+    (workspace_path / "src" / "billing.py").write_text("RATE = 0.3\n", encoding="utf-8")
+    shutil.rmtree(git_dir_for(workspace_path))
+    await Workspace(workspace_path).prepare(stage_input, token=GIT_TOKEN)
+    assert (workspace_path / "src" / "billing.py").read_text(encoding="utf-8") == "RATE = 0.3\n"
+    assert " M src/billing.py" in _tracked_changes(workspace_path)
+
+
+async def test_a_planted_git_link_is_no_replay(
+    stage_input: StageInput, runner_settings: Any, tmp_path: Path
+) -> None:
+    """Only a directory marks a replay: a `.git` link (what an agent could plant) beside a volume's entry
+    leaves the tree checked out."""
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    workspace_path = Path(runner_settings.workspace)
+    (workspace_path / "lost+found").mkdir(parents=True)
+    (workspace_path / ".git").symlink_to(outside)
+    await Workspace(workspace_path).prepare(stage_input, token=GIT_TOKEN)
+    assert _tracked_changes(workspace_path) == ""
+    assert (workspace_path / "Makefile").is_file()

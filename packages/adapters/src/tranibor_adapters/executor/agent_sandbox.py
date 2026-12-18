@@ -79,6 +79,7 @@ from tranibor_core.domain import (
     RUN_GATEWAY_KEY_ENV,
     RUN_PROVIDER_ENV,
     RUN_REMOTE_TOKEN_ENV,
+    WAITING_CAPACITY,
     ExecRef,
     ExecStatus,
     StageJobSpec,
@@ -431,9 +432,7 @@ class AgentSandboxExecutor:
         if reason == "SandboxExpired":
             return ExecStatus(state="failed", message="the sandbox expired (stage budget reached)")
         if ready.get("status") != "True":
-            return ExecStatus(
-                state="running" if assigned_at else "pending", started_at=_parse_time(assigned_at)
-            )
+            return await self._not_ready(namespace, claim, sandbox, ready, assigned_at)
         if not assigned_at:
             assigned_at = await self._assign(ref, claim, sandbox)
             if not assigned_at:
@@ -517,6 +516,48 @@ class AgentSandboxExecutor:
             headers={"Content-Type": "application/merge-patch+json"},
         )
         return stamp
+
+    async def _not_ready(
+        self,
+        namespace: str,
+        claim: dict[str, Any],
+        sandbox: dict[str, Any],
+        ready: dict[str, Any],
+        assigned_at: str | None,
+    ) -> ExecStatus:
+        """A sandbox not Ready: still starting, or, unassigned, waiting for capacity it says it lacks."""
+        if not assigned_at:
+            why = await self._why_not_starting(namespace, claim, sandbox, ready)
+            if why:
+                return ExecStatus(state="pending", message=why, reason=WAITING_CAPACITY)
+        return ExecStatus(state="running" if assigned_at else "pending", started_at=_parse_time(assigned_at))
+
+    async def _why_not_starting(
+        self, namespace: str, claim: dict[str, Any], sandbox: dict[str, Any], ready: dict[str, Any]
+    ) -> str:
+        """Why an admitted run's sandbox has no pod that starts, once it has waited `CAPACITY_GRACE`: a pod
+        or volume the namespace's quota refused (the controller writes the refusal into the sandbox's
+        `Ready` condition), or a pod no node takes (its `PodScheduled` condition, an unbound volume
+        included). Empty while it is early, or when nothing says why. Reads only what the run's status
+        already reads: the sandbox, and its pod. Never raises: a refused read says nothing."""
+        created = _parse_time((claim.get("metadata") or {}).get("creationTimestamp"))
+        if created is None or utcnow() - created < CAPACITY_GRACE:
+            return ""
+        refused = _quota_refusal(str(ready.get("message") or ""))
+        if refused:
+            return refused
+        name = _annotations(sandbox).get(POD_NAME_ANNOTATION) or (sandbox.get("metadata") or {}).get("name")
+        try:
+            pod = await self.client.request("GET", f"{CORE_API}/namespaces/{namespace}/pods/{name}")
+        except UpstreamError:
+            return ""
+        scheduled = _condition(pod, "PodScheduled")
+        if scheduled.get("status") != "False":
+            return ""
+        said = str(scheduled.get("message") or scheduled.get("reason") or "")
+        if "unbound" in said and "PersistentVolumeClaim" in said:
+            return f"{CAPACITY_PREFIX}the workspace volume is not bound yet"
+        return f"{CAPACITY_PREFIX}no node fits the sandbox ({_first_clause(said)})"[:300]
 
     async def _shared_env(self, namespace: str) -> dict[str, str]:
         env: dict[str, str] = {}
@@ -754,6 +795,48 @@ def _assignment(secret: Any) -> dict[str, Any]:
     raw = ((secret or {}).get("data") or {}).get("assignment", "")
     data: dict[str, Any] = json.loads(base64.b64decode(raw).decode()) if raw else {}
     return data
+
+
+#: How long an admitted sandbox may take to start before its status says why it does not: a cold start
+#: pulls an image and binds a volume in well under a minute, and the reads below are spared until then.
+CAPACITY_GRACE = timedelta(seconds=60)
+CAPACITY_PREFIX = "waiting for capacity: "
+
+
+def _quota_refusal(message: str) -> str:
+    """The quota refusal in a sandbox's `Ready` message, said briefly: "exceeded quota limits.cpu (requested
+    3, used 94, limited 96)". The apiserver lists only the resources that went over."""
+    if "exceeded quota" not in message:
+        return ""
+    parts: dict[str, dict[str, str]] = {}
+    for field in ("requested", "used", "limited"):
+        marker = f"{field}: "
+        start = message.find(marker)
+        if start < 0:
+            continue
+        rest = message[start + len(marker) :]
+        stop = min(
+            (rest.find(f", {other}: ") for other in ("used", "limited") if f", {other}: " in rest), default=-1
+        )
+        values = rest[:stop] if stop >= 0 else rest
+        parts[field] = dict(
+            item.split("=", 1) for item in values.strip().rstrip(".").split(",") if "=" in item
+        )
+    resources = list(parts.get("requested", {}))
+    if not resources:
+        return f"{CAPACITY_PREFIX}the namespace's quota refused the sandbox"
+    said = ", ".join(
+        f"{name} (requested {parts.get('requested', {}).get(name, '?')}, used "
+        f"{parts.get('used', {}).get(name, '?')}, limited {parts.get('limited', {}).get(name, '?')})"
+        for name in resources
+    )
+    return f"{CAPACITY_PREFIX}exceeded quota {said}"[:300]
+
+
+def _first_clause(message: str) -> str:
+    """ "0/3 nodes are available: 3 Insufficient cpu. preemption: ..." → "3 Insufficient cpu"."""
+    head = message.split(" preemption:", 1)[0].strip().rstrip(".")
+    return head.split(": ", 1)[1] if ": " in head else head
 
 
 def _condition(obj: Any, kind: str) -> dict[str, Any]:
