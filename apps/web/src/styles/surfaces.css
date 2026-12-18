@@ -1,0 +1,99 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * INTERIM copy of the design system's opt-in surfaces, `@graalsystems/tailwind/surfaces.css`, merged in
+ * graalsystems/design-system for `@graalsystems/tailwind` 0.2.0 and not published yet: its rules verbatim.
+ * When 0.2.0 is published and bumped here, delete this file and replace its import in `app/globals.css`
+ * with `@import "@graalsystems/tailwind/surfaces.css";`. Nothing else changes.
+ *
+ * The console wears them on its standalone sign-in pages only (`components/sign-in-frame.tsx`): the wash and
+ * the grain on the page, the offset shadow on the card; not inside the console (product owner, 2026-12-17).
+ *
+ *   .aurora        a colour wash over the background: magenta, cyan and the tint
+ *   .aurora-soft   modifier of .aurora, 40% of its strength (class="aurora aurora-soft")
+ *   .grain         a fractal noise layer laid over the element (an ::after behind its content)
+ *   .card-offset   a card's hard, offset drop shadow in the tint
+ *
+ * Variables, all optional (CSS fallbacks, not declarations on :root): `--g-surface-tint` (the colour of the
+ * washes and of the shadow; default `--g-night-tint`, then the accent `--g-primary`), `--aurora-scale`
+ * (multiplies every stop; `.aurora-soft` sets 0.4; light mode already uses 40% of the dark strength),
+ * `--card-offset-distance` (default 6px). The shadow is `--card-offset-shadow`, declared on `.card-offset`
+ * itself (registered, it does not inherit). `.raised` (`styles/theme.css`) is unlayered and beats this
+ * layered rule: it composes that property with its own shadow, as the design system documents.
+ *
+ * Everything is derived from `--g-*` roles by `color-mix()`: no colour value here
+ * (`tests/surfaces-css.test.tsx`). `.grain` draws a `data:` SVG: the CSP allows `img-src data:` (`proxy.ts`).
+ */
+
+@property --card-offset-shadow {
+  syntax: "*";
+  inherits: false;
+}
+
+@layer components {
+  /* Aurora: magenta, cyan and the tint washed over the background. In light, 40% of the strength. */
+  .aurora {
+    --aurora-strength: 1;
+    background-color: var(--g-background);
+    background-image:
+      radial-gradient(
+        55% 65% at 92% 4%,
+        color-mix(
+          in oklch,
+          var(--g-ansi-magenta) calc(40% * var(--aurora-strength) * var(--aurora-scale, 1)),
+          transparent
+        ),
+        transparent 72%
+      ),
+      radial-gradient(
+        50% 60% at 4% 96%,
+        color-mix(
+          in oklch,
+          var(--g-ansi-cyan) calc(30% * var(--aurora-strength) * var(--aurora-scale, 1)),
+          transparent
+        ),
+        transparent 72%
+      ),
+      radial-gradient(
+        75% 80% at 55% 22%,
+        color-mix(
+          in oklch,
+          var(--g-surface-tint, var(--g-night-tint, var(--g-primary)))
+            calc(34% * var(--aurora-strength) * var(--aurora-scale, 1)),
+          transparent
+        ),
+        transparent 78%
+      );
+  }
+
+  [data-mode="light"] .aurora {
+    --aurora-strength: 0.4;
+  }
+
+  .aurora-soft {
+    --aurora-scale: 0.4;
+  }
+
+  /* Grain: fractal noise as an inline SVG (no colour: the matrix keeps the luminance only). */
+  .grain {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .grain::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
+    mix-blend-mode: overlay;
+    opacity: 0.18;
+  }
+
+  /* A card laid on the aurora: a hard, offset drop shadow in the tint. */
+  .card-offset {
+    --card-offset-shadow: var(--card-offset-distance, 6px) var(--card-offset-distance, 6px) 0 0
+      color-mix(in oklch, var(--g-surface-tint, var(--g-night-tint, var(--g-primary))) 45%, transparent);
+    box-shadow: var(--card-offset-shadow);
+  }
+}

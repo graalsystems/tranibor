@@ -314,20 +314,21 @@ def test_make_lint_runs_the_ratchet() -> None:
 
 def _english_job() -> dict[str, Any]:
     workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
-    job: dict[str, Any] = workflow["jobs"]["english"]
+    job: dict[str, Any] = workflow["jobs"]["hygiene"]
     return job
 
 
 def test_ci_runs_the_guard_on_every_pull_request_with_history() -> None:
     workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
-    job = workflow["jobs"]["english"]
+    job = workflow["jobs"]["hygiene"]
     assert "needs" not in job, "behind the path filter, a docs-only pull request would skip it"
     checkout = next(step for step in job["steps"] if step.get("uses", "").startswith("actions/checkout"))
     assert checkout["with"]["fetch-depth"] == 0
-    (run,) = [step["run"] for step in job["steps"] if "--range" in step.get("run", "")]
-    assert "tools/check_english.py" in run
-    assert "pull_request.base.sha" in run
-    assert "english" in workflow["jobs"]["ci-ok"]["needs"]
+    (step,) = [step for step in job["steps"] if "--range" in step.get("run", "")]
+    assert "tools/check_english.py" in step["run"]
+    assert "pull_request.base.sha" in step["run"]
+    assert "!cancelled()" in step["if"], "a red secret scan or DCO step must not hide this verdict"
+    assert "hygiene" in workflow["jobs"]["ci-ok"]["needs"]
 
 
 def test_ci_runs_the_ratchet() -> None:

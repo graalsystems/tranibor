@@ -59,7 +59,7 @@ DEFAULT_FORMAT: Final = {
 }
 #: Part of the cache's key: raised when `documents/` lays the same Markdown out differently, so that a
 #: replica never serves what its previous code rendered.
-RENDERER_VERSION: Final = 1
+RENDERER_VERSION: Final = 2
 #: What the cache holds at most, and for how long one export is served from it.
 CACHE_MAX_BYTES: Final = 64 * 1024 * 1024
 CACHE_TTL_S: Final = 600.0

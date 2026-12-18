@@ -228,6 +228,26 @@ async def _token(client: httpx.AsyncClient, challenge: str) -> str:
     return token
 
 
+def mirrored(image: str, mirrors: dict[str, str]) -> str:
+    """The reference a pod pulls for the declared `image` (a plugin server's, S80-20; a hosted agent's):
+    the longest prefix of `mirrors` it sits under (matched by path segment, as `under_prefix` does)
+    replaced by its mirror, the rest of the reference (repository, digest) unchanged; without a
+    matching prefix, `image` itself.
+
+    Only the pull goes through the mirror. The checks (allowlist, digest, signature) are made on the
+    declared reference, and the digest pins the content the mirror serves to the one that was signed:
+    a mirror that served anything else would fail the pull, not run another image. A reference that
+    does not name its registry (`python@sha256:…`) is never mirrored."""
+    name = parse_ref(image).name
+    bare = {k.strip().rstrip("/"): v.strip().rstrip("/") for k, v in mirrors.items()}
+    for prefix in sorted(bare, key=len, reverse=True):
+        if prefix and (name == prefix or name.startswith(prefix + "/")) and image.startswith(name):
+            pulled = bare[prefix] + name[len(prefix) :] + image[len(name) :]
+            parse_ref(pulled)  # a mirror that does not make a reference is refused, not written
+            return pulled
+    return image
+
+
 def check_mirrors(mirrors: dict[str, str]) -> None:
     """`RegistryError` when a mirror is not a registry or repository prefix on both sides (no tag, no
     digest): `mirrored` could not keep the digest it must keep."""

@@ -41,9 +41,11 @@ from .notices import NOTHING as _NOTHING
 from .notices import NoticeSpec
 from .notify.slack import direct_messages as _slack_sender
 from .notify.slack import instance_of_config as _slack_instance
+from .notify.teams_bot import CHANNEL_TARGET as _TEAMS_CHANNEL
 from .notify.teams_bot import EGRESS as _TEAMS_BOT_EGRESS
 from .notify.teams_bot import KIND as _TEAMS_BOT_KIND
 from .notify.teams_bot import TYPE as _TEAMS_BOT_TYPE
+from .notify.teams_bot import channel_address as _teams_channel_address
 from .notify.teams_bot import check_config as _check_teams_bot
 from .notify.teams_bot import instance_of_config as _teams_instance
 from .notify.teams_package import teams_package as _teams_package
@@ -982,10 +984,11 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         )
         for source, display in (("slack", "Slack events (a member's mentions and messages reach them)"),)
     },
-    # The organisation's own Teams bot, which tells one member at a time (ADR 0246 §4). It sends only: no
-    # delivery from Teams is received through it, and an agent calls nothing.
+    # The organisation's own Teams bot, which tells one member at a time (ADR 0246 §4) and posts to a channel
+    # of a team it is installed in (ADR 0310). It sends only: no delivery from Teams is received through it,
+    # and an agent calls nothing.
     (_TEAMS_BOT_KIND, _TEAMS_BOT_TYPE): ConnectorTypeSpec(
-        "Microsoft Teams bot (tells a member in person)",
+        "Microsoft Teams bot (tells a member in person, or posts to a channel)",
         (_TEAMS_BOT_KIND,),
         _object_schema(
             {
@@ -1008,6 +1011,8 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
             "account:entra",
             instance=_teams_instance,
             needs="client_secret",
+            place=_TEAMS_CHANNEL,
+            address=_teams_channel_address,
             package_name="tranibor-teams.zip",
             package=_teams_package,
         ),

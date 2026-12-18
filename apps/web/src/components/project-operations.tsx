@@ -216,9 +216,13 @@ function Conditions({
   ].filter((entry): entry is [string, Record<string, unknown>] => Boolean(entry[1]));
   const writable = operation.effective_policy === "allowed";
   if (levels.length === 0 && !writable) return null;
+  // A project's `allowed` holds nothing by itself: a project only tightens (ADR 0034), and setting a condition
+  // writes the rule with that policy. Cleared, such a rule would stay behind as an `allowed` line with a Reset.
+  const holdsNothingElse =
+    (!operation.project_policy || operation.project_policy === "allowed") && !operation.project_arguments;
   const save = (condition: Record<string, unknown> | null) =>
     act(() =>
-      condition === null && !operation.project_policy && !operation.project_arguments
+      condition === null && holdsNothingElse
         ? api.relaxProjectOperation(slug, operation.connector, operation.operation)
         : api.tightenProjectOperation(
             slug,

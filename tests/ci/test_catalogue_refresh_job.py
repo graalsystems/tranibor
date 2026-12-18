@@ -3,7 +3,7 @@
 `.github/workflows/catalogue-refresh.yml` (ADR 0065, amended 2026-12-02) records the sources again,
 regenerates the catalogue from the reviewed seed and opens or updates one pull request. What these
 checks hold: it runs on a schedule and on demand only, its token can write contents and pull
-requests and nothing else, its commit is signed off (the `dco` job refuses one that is not), it
+requests and nothing else, its commit is signed off (the `hygiene` job refuses one that is not), it
 never pushes to `main` and never merges, and it writes only the catalogue's own files.
 """
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The Teams bot tells one person, named by their Entra object id (ADR 0246 §4)."""
+"""The Teams bot tells one person, named by their Entra object id (ADR 0246 §4), or a channel (ADR 0310)."""
 
 from __future__ import annotations
 
@@ -9,12 +9,15 @@ from urllib.parse import parse_qs
 import httpx
 import pytest
 import tranibor_adapters
+from jsonschema import Draft202012Validator
 from tranibor_adapters import build, spec_of
 from tranibor_adapters.errors import AdapterError, ConfigurationError, UpstreamError
 from tranibor_adapters.fakes.teams import FakeTeamsBot
+from tranibor_adapters.notices import send_notice
 from tranibor_adapters.notify.teams_bot import (
     TeamsBotNotifier,
     TeamsBotNotInstalledError,
+    channel_of_link,
     check_config,
     instance_of_config,
 )
@@ -133,3 +136,116 @@ async def test_the_fakes_run_the_real_bot_over_the_fake_framework(monkeypatch: p
     assert [to for to, _ in tranibor_adapters.FAKE_TEAMS_BOT.sent] == [LEA]
     with pytest.raises(AdapterError):
         build("chat", "teams", {"app_id": APP, "tenant_id": TENANT})
+
+
+# ───────────────────────────── a channel (ADR 0310) ─────────────────────────────
+
+CHANNEL = "19:a1b2c3d4e5f60718293a4b5c6d7e8f90@thread.tacv2"
+LINK = (
+    "https://teams.microsoft.com/l/channel/19%3aa1b2c3d4e5f60718293a4b5c6d7e8f90%40thread.tacv2/General"
+    f"?groupId=0f0f0f0f-1111-2222-3333-444444444444&tenantId={TENANT.lower()}"
+)
+
+
+async def test_a_channel_gets_one_new_post_with_the_card_in_a_single_call() -> None:
+    fake = FakeTeamsBot(client_secret=SECRET)
+    with use_policy(_open()):
+        await _bot(fake).send(CHANNEL, NOTICE)
+    ((to, activity),) = fake.sent
+    assert to == CHANNEL and activity["summary"] == "A step is waiting for you"
+    _, opened = fake.requests
+    body = json.loads(opened.content)
+    assert body["isGroup"] is True and "members" not in body
+    assert body["channelData"] == {"channel": {"id": CHANNEL}, "tenant": {"id": TENANT.lower()}}
+    assert body["bot"] == {"id": f"28:{APP}"}
+
+
+async def test_a_channel_of_a_team_without_the_bot_is_told_apart_from_an_outage() -> None:
+    fake = FakeTeamsBot()
+    fake.not_installed.add(CHANNEL)
+    with use_policy(_open()), pytest.raises(TeamsBotNotInstalledError, match="channel's team"):
+        await _bot(fake).send(CHANNEL, NOTICE)
+    assert fake.sent == []
+
+
+async def test_a_404_for_a_person_stays_an_outage() -> None:
+    def gone(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "login.microsoftonline.com":
+            return httpx.Response(200, json={"access_token": "t"})
+        return httpx.Response(404, json={"error": {"code": "NotFound"}})
+
+    bot = TeamsBotNotifier(
+        app_id=APP, tenant_id=TENANT, client_secret=SECRET, transport=httpx.MockTransport(gone)
+    )
+    with use_policy(_open()), pytest.raises(UpstreamError) as failed:
+        await bot.send(LEA, NOTICE)
+    assert not isinstance(failed.value, TeamsBotNotInstalledError)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        CHANNEL,
+        LINK,
+        f"  {LINK}  ",
+        LINK.replace("teams.microsoft.com", "teams.cloud.microsoft"),
+        LINK.replace("%3a", "%3A").replace("%40", "@"),
+        "19:abc-DEF_1.2@thread.skype",
+    ],
+)
+def test_a_channel_is_named_by_its_link_or_its_id(text: str) -> None:
+    expected = "19:abc-DEF_1.2@thread.skype" if "skype" in text else CHANNEL
+    assert channel_of_link(text) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "#general",
+        LEA,
+        LINK.replace("https://", "http://"),
+        LINK.replace("teams.microsoft.com", "teams.microsoft.com.evil.example"),
+        LINK.replace("/l/channel/", "/l/chat/"),
+        "https://teams.microsoft.com/l/channel/",
+        "https://teams.microsoft.com/l/channel/19%3ano-thread/General",
+        "19:abc@thread.tacv2/../x",
+    ],
+)
+def test_what_names_no_channel_is_none(text: str) -> None:
+    assert channel_of_link(text) is None
+
+
+def test_the_schema_of_a_destination_takes_exactly_what_names_a_channel() -> None:
+    spec = spec_of("chat", "teams")
+    assert spec is not None and spec.notifies is not None
+    place, address = spec.notifies.place, spec.notifies.address
+    assert place is not None and address is not None
+    validator = Draft202012Validator(dict(place))
+    for good in (CHANNEL, LINK, LINK.replace("teams.microsoft.com", "teams.cloud.microsoft")):
+        assert validator.is_valid({"channel": good}) and address({"channel": good}) == CHANNEL
+    for bad in (
+        "#general",
+        LEA,
+        LINK.replace("https://", "http://"),
+        "https://teams.microsoft.com/l/chat/x/y",
+    ):
+        assert not validator.is_valid({"channel": bad}), bad
+    assert not validator.is_valid({"channel": CHANNEL, "extra": 1})
+
+
+async def test_a_saved_channel_is_reached_through_send_notice() -> None:
+    fake = FakeTeamsBot(client_secret=SECRET)
+    config = {"app_id": APP, "tenant_id": TENANT, "client_secret": SECRET}
+    spec = spec_of("chat", "teams")
+    assert spec is not None and spec.notifies is not None and spec.notifies.address is not None
+    address = spec.notifies.address({"channel": LINK})
+    original = TeamsBotNotifier.__init__
+
+    def with_fake(self: TeamsBotNotifier, **kwargs: object) -> None:
+        original(self, **{**kwargs, "transport": fake.transport()})  # type: ignore[arg-type]
+
+    with use_policy(_open()), pytest.MonkeyPatch.context() as patch:
+        patch.setattr(TeamsBotNotifier, "__init__", with_fake)
+        await send_notice("chat", "teams", config, address, NOTICE)
+    assert [to for to, _ in fake.sent] == [CHANNEL]
