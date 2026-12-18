@@ -364,7 +364,7 @@ export const assistantsApi = {
     request<Conversation>(`/me/conversations/${enc(id)}`, { method: "PATCH", body: JSON.stringify(change) }),
   conversation: (id: string) => request<Conversation>(`/me/conversations/${enc(id)}`),
   /**
-   * The models a discussion may be given (S63-92, ADR 0264): what the organisation allows, with a label, a line
+   * The models a discussion may be given (S63-92, ADR 0327): what the organisation allows, with a label, a line
    * and what each can do; with `conversation`, its rules apply and `default` names its assistant version's.
    */
   conversationModels: (where: { conversation?: string | null; org?: string | null }) => {

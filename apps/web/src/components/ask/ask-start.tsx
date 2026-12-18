@@ -81,7 +81,7 @@ export interface AskStartProps {
  * hands the message over in memory and goes to `/ask/<id>`, where it is sent and its answer streams. A file that
  * fails keeps the person here, the discussion already opened is the one the next attempt uses. The reasoning
  * effort chosen here is set on the discussion (`PATCH`, ADR 0255) before the message is handed over, so the first
- * answer already runs at it; the default (the agent's) sends nothing. The model chosen here (S63-92, ADR 0264) is
+ * answer already runs at it; the default (the agent's) sends nothing. The model chosen here (S63-92, ADR 0327) is
  * sent with the opening (`POST`), so a model the discussion may not be given is refused before any discussion
  * exists, keeps the person here and says so; one changed after the opening (a retry after a failed file) goes with
  * the effort, in the `PATCH`.
