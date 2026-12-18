@@ -24,6 +24,7 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_adapters.plugin_servers import operation_timeouts
 from tranibor_core.plugins import PLUGIN_TRACKER, template_trackers
 
 from ..audit import record
@@ -124,6 +125,8 @@ async def pin_plugin_tracker(
         "token": endpoint[1],
         "transport": plugin_servers.transport(),
         "audit": _auditor(session, org_id, found.id),
+        # What each operation declares it may take (#2501).
+        "operation_timeouts": operation_timeouts((found.plugin_server or {}).get("operations") or {}),
     }
 
 

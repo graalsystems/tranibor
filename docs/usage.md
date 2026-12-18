@@ -289,7 +289,10 @@ only takes short-lived OAuth tokens is declared with `auth_scheme: oauth_client_
 renews it ([the details](integrations.md#an-mcp-server-that-only-accepts-short-lived-oauth-tokens)). It declares no operation — they are
 **discovered**: `POST /orgs/{org}/connectors/{name}/discover` (or *discover* in the console) runs
 `initialize` and `tools/list` over Streamable HTTP — JSON or SSE answers, the session the server
-gives, every page of the list — and returns the diff. **A new tool is born closed**
+gives, every page of the list — and returns the diff. A save (declaring it, editing it, setting or clearing a secret) runs the same discovery in
+the background once it has committed, so its status reads `ok`, or `error` with the reason, shortly after: a connector
+whose server answers a person only reads `needs_person` and one reached through an outpost reads `via_outpost`, as
+the platform cannot test them from here. **A new tool is born closed**
 (`forbidden`): a server does not add a capability behind the administrator's back. Closed is closed to agents,
 workflows and assistants: a connector opened to Ask offers its tools there whatever their policy, with each member's own
 rights ([ADR 0282](adr/0282-ask-offers-every-operation-of-an-opened-connector-the-service-decides.md)), and its page says
@@ -417,6 +420,14 @@ installable until a connector can carry a per-user authorisation) and `needs_hos
 that runs as a local process: running a third party's code is the operator's decision, so it is
 listed with what to run and nothing more).
 
+A search provider's entry (`perplexity`, `tavily`, `brave-search`, `kagi`, `exa`) carries `data_handling`: what the
+provider keeps of the queries (`query_retention_days`, `query_reuse`, `region`, `terms_ref`; `null` is unknown). Their
+terms were not reviewed, so each field is unknown. When the organisation's policy ceiling has a `web_search` section,
+an install is refused 422 `data_handling_exceeds_ceiling` (with the `reasons`) if the entry's declaration fails the
+section's `max_query_retention_days`, `allow_query_reuse` (false unless set) or `regions`: an unknown value fails every
+bound that reads it, as it does for the built-in `web_search` ([ADR 0324](adr/0324-a-search-provider-in-the-mcp-catalogue-declares-what-it-keeps-and-the-ceiling-bounds-its-install.md)).
+Without a `web_search` section nothing is bound.
+
 **Installing an entry** is `POST /orgs/{org}/mcp-catalogue/{entry_id}/install` (the organisation's
 administrator only; *Connectors → MCP servers* in the console: search, category, *official only*, *installable only*; an install opens a panel for the name and the secret reference, then discovers the tools and lands on the connector). It declares an
 ordinary `mcp` connector through the same door as `POST /orgs/{org}/connectors`: `{"name": "notion",
@@ -430,6 +441,23 @@ born closed as for any MCP connector. An entry that is `needs_oauth` or `needs_h
 (`egress`, see [deployment](deployment.md#the-mcp-server-catalogue-egress-and-your-own-entries)). A
 server that wants its key in another header than `Authorization` (`X-API-Key`) takes `auth_header` in
 the connector's configuration.
+
+**An entry may ask for the address of your own server** (finding #953): a server each organisation runs or
+rents itself has no fixed `remote` but a `remote_template` (`{base_url}/mcp`) and `required_settings`, each
+a `url` (the base address: https, a host, no credentials, query or fragment) or a `string` (one host label
+or path segment), with its title and description. The console's install panel asks each one and shows the
+address they form; the API takes them as `settings` (`{"settings": {"base_url": "https://crawl.acme.example"}}`),
+forms the address, keeps the values in the connector's `catalogue_settings` and checks the formed host
+like any connector's: the platform's network policy, then the organisation's egress allowlist
+(`409 egress_required`, or opened with `allow_egress`). A missing setting is a `422` whose `code` is
+`mcp_setting_required`; a malformed or unknown one, or an address on one of the entry's `refused_domains`
+(a vendor's cloud the platform refuses), is a `422` `mcp_setting_invalid`; both name it in `setting`.
+Through the MCP gateway the address is the gateway's, and settings are refused. A setting only ever goes
+into the address: the platform runs no catalogue server's process, so it has no environment variable or
+command-line argument to give one ([ADR 0065](adr/0065-catalogues-of-mcp-servers-and-skills.md), amendment
+of 2026-12-17). Firecrawl's MCP server stays out of the catalogue: it is a process the platform does not
+run, and it reaches Firecrawl's cloud unless that process is configured otherwise, which the platform
+cannot see ([ADR 0086](adr/0086-firecrawl-is-self-hosted-only.md)).
 
 The file is **generated, not typed**: `make catalogues` replays recorded answers of the official
 MCP Registry and of GitHub over the reviewed seed in `tools/catalogues/mcp/seed.yaml`, drops
@@ -915,9 +943,10 @@ way to split work that is independent.
 §3-4, S58-09, S58-11). A stage input whose `delivery.repositories` lists
 several repositories is cloned member by member into `<workspace>/<path>/`, each its own git repository
 (the workspace's root is none), and the agent works at the root; `task.md` lists the directories. The
-project's checks run in each `write` member's directory (the stage's commands: the stage input carries no
-commands per member yet), a check passing only when it passes in every one; the project's `dod.facts` run
-at the root. Allowed and forbidden paths, the scope check and the diff are written from the root
+project's checks run in each `write` member's directory, a check passing only when it passes in every one;
+in each member, a command its own repository declares (`test_command`, `lint_command`, `typecheck_command`,
+carried as the member's `commands`, #2915) comes first, then the lead's (the stage's `commands`), then the
+language's convention found in its directory; the project's `dod.facts` run at the root. Allowed and forbidden paths, the scope check and the diff are written from the root
 (`api/src/x.py`). A `read` member's directory is a forbidden path: the agent's guard refuses a write there,
 the scope check reverts one that got through, and one left at publication fails the step (`reason: scope`);
 it is never committed nor pushed. Each `write` member with commits is committed and pushed on its own work
@@ -1334,9 +1363,10 @@ The map also says what the shape alone did not:
   for the work item's size —
   (the process view's `gates[].detail` and `gates[].asynchronous`), and says in one sentence how
   long the step waits: a person's group is reminded at the SLA (24 h when none is set) and, with no
-  decision by `timeout_hours` (else three times the SLA), the item goes to `on_reject` as if
-  rejected, else to the workflow's `on_timeout`, else stays where it was; a guarantee that waits for
-  the CI or a review waits up to `timeout_hours` (24 h by default);
+  decision by `timeout_hours` (else three times the SLA), the item goes to the workflow's
+  `on_timeout`, else to `on_reject` as if rejected, else stays where it was (silence is not a
+  refusal: an `on_reject` used to take it, and the agent ran again with nothing new, #2513); a
+  guarantee that waits for the CI or a review waits up to `timeout_hours` (24 h by default);
 - the "Default" chip is neutral: the project's default workflow is the one a work item runs unless
   it names another or a routing rule sends it elsewhere.
 
@@ -1797,6 +1827,20 @@ step *must* use a tool, say so with a gate, which reads what the platform counte
 gates:
   - { name: tool_called, params: { tools: [verifier_adresse] } }
 ```
+
+An agent that reaches its tools through a **profile** (ADR 0224 §4) calls them under their instance's name,
+`<instance>__<tool>`, which the workflow cannot know. Name the profile's tool instead (#2502):
+
+```yaml
+gates:
+  - { name: tool_called, params: { tools: ["profile:vulnerability/advisories@1/score_risk"] } }
+```
+
+It is satisfied by a call of `score_risk` on any connector of the organisation whose plugin server implements
+`vulnerability/advisories@1` (`plugin_server.implements`, as the broker resolves the profile); a tool of the
+same name on a server that does not implement the profile is not that tool. Saving the workflow refuses
+(422, `gate.profile_tool`) a malformed entry, a profile no plugin installed in the organisation declares,
+and a tool the profile does not have. An exact name keeps its meaning beside it.
 
 Agents also get `validate_result`, which checks their `.tranibor/result.json` against the
 contract *before* they finish — the same validator the runner applies afterwards.
@@ -2834,10 +2878,10 @@ Every refusal names the limit, the setting that moves it and, beyond it, the ext
 `english`, `german`, `spanish`, `italian`, `dutch`, `portuguese`; built-in bases only): a word is also
 found by its stem and still verbatim; changing it refills the stems of the documents already indexed, in the
 background, without cutting or embedding them again. On PostgreSQL the stems come from PostgreSQL's own
-text-search configuration of the language, kept in a second column, `search_tsv_lang`, and the text is
-matched with its accents as written (an accent-less spelling does not find an accented word there, and a
-`simple` base does not find one by either spelling); on SQLite, the stems come from a light per-language rule
-that also folds accents.
+text-search configuration of the language, kept in a second column, `search_tsv_lang`; on SQLite, from a
+light per-language rule. On both, a search ignores accents and reads punctuation as a space: an accented word
+is found by either spelling, and `4412` finds `ZX-4412` (#3084; on PostgreSQL the stored text is folded the
+way the query is, and `search_tsv_lang` holds the text both as written and folded).
 
 An upload (Word, PowerPoint, Excel, PDF, HTML, markdown, text, and structured text: YAML (`.yaml`,
 `.yml`), JSON, TOML; 20 MiB by default,
@@ -2940,7 +2984,12 @@ heading path the hit printed), under the same reach; a text past 20 000 characte
 outline, so the agent reads on section by section. The ranking fuses PostgreSQL full-text and pgvector by reciprocal rank
 (`mode: hybrid`); without pgvector, or without a gateway key, it is full-text only and says so
 (`mode: full-text`). `POST …/search` gives the same answer in the console; `POST …/reindex`
-rebuilds the chunks. Each base keeps an **eval set** (`PUT …/eval`: questions, the documents,
+rebuilds the chunks. Each chunk records the model that computed its vector (#2854): after a change of
+embedding model, a search compares the query only with the vectors of the model that embedded it, ranks the
+other chunks by their words, and tells the agent or Ask that the semantic ranking was unavailable, until
+`POST …/reindex` embeds the base again with the new model. Meanwhile the base's page says **To reindex**
+(`index.to_reindex` of the base), and a search from the console says it was ranked by words alone
+(`lexical_only` of the search answer). Each base keeps an **eval set** (`PUT …/eval`: questions, the documents,
 by file name or title, expected to answer them, and optionally the `section` expected to answer, by
 its headings: `Encryption > In transit`); `POST …/eval/run` measures **recall@5**, the share of
 questions whose first hit is right (`hit_at_1`) and the share whose expected section is found
@@ -4230,6 +4279,14 @@ as it was shown, and the timeline tells it: that is the proof. A task that canno
 back with its reason (`reject`). The validator wants a `human` actor, an object form, and every
 form property declared in `metadata.inputs`.
 
+**Several ways out of one wait.** A wait state may declare several human transitions — award, or
+close without an award (ADR 0320). The request offers every one its actor carries whose `when` holds,
+in the order the workflow declares them, each with its own form and attestation (`payload.choices`): the item page
+lets the person pick one, and the decision names it (`"transition_id": "t-no-award-buyer"`). A
+decision that names none takes the first, as before; a send-back (`reject`) follows the first's
+`on_reject`. A work item that was already waiting when the platform was upgraded to 0.32.10 keeps
+its single request.
+
 **A tool under approval becomes an action.** A run sees an `approval` operation like any tool,
 its description saying it needs a human approval. Calling it reaches **nothing**: it proposes a
 governed action in the agent's name (`agent:<slug>`, origin `tool`), returns its id and the
@@ -4995,7 +5052,7 @@ installation's id) narrows it to that assistant's conversation turns and tasks, 
 names each installation by its slug, `—` for what no assistant spent. The report's `total` carries
 `tokens_in`, `tokens_out`, `tokens_cached` (cache reads) and `tokens_cache_write` next to the money; the CSV
 export carries the write count as its eighth column, then `imported_usd` (what an imported demonstration
-history put in the line, already inside `cout_usd`; ADR 0216), then the declared currency's column when
+history put in the line, already inside `cost_usd`; ADR 0216), then the declared currency's column when
 there is one.
 
 ```bash

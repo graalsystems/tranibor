@@ -159,4 +159,21 @@ describe("WatchedAgentsCard", () => {
     expect(item).toHaveTextContent("(ledger/pay: review it in its connector)");
     expect(item).not.toHaveTextContent("tool_drifted");
   });
+  it("says why an agent was suspended, refused at eval, or handed over (ADR 0252 §1, #2994)", async () => {
+    vi.mocked(api.agentNotifications).mockResolvedValue({
+      unread: 3,
+      items: [
+        { id: "n4", kind: "suspended", agent: "developer", detail: "budget", created_at: new Date().toISOString(), read_at: null },
+        { id: "n5", kind: "eval_refused", agent: "developer", detail: "regression", created_at: new Date().toISOString(), read_at: null },
+        { id: "n6", kind: "now_responsible", agent: "developer", detail: "handover", created_at: new Date().toISOString(), read_at: null },
+        { id: "n7", kind: "forked", agent: "developer", fork: "my-dev", detail: "ignored", created_at: new Date().toISOString(), read_at: null },
+      ],
+    });
+    render(wrap(<WatchedAgentsCard org="acme" />));
+    expect(await screen.findByTestId("agent-news-n4")).toHaveTextContent("(budget)");
+    expect(screen.getByTestId("agent-news-n5")).toHaveTextContent("(regression)");
+    expect(screen.getByTestId("agent-news-n6")).toHaveTextContent("(handover)");
+    // Only those three kinds carry a reason: another kind's detail stays out.
+    expect(screen.getByTestId("agent-news-n7")).not.toHaveTextContent("ignored");
+  });
 });

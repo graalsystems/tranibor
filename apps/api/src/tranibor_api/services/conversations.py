@@ -675,26 +675,6 @@ def _estimated(spend: Any | None, answer: AgentResponse | None) -> Spend:
     )
 
 
-async def _estimated_cost(gateway: Any, model: str, spend: Spend) -> float:
-    """The loop's tokens at the gateway's listed prices (a cache read at a tenth, a write at 1.25x); 0 when
-    the gateway does not list the model."""
-    try:
-        listed = next(
-            (m for m in await gateway.list_models() if model in {m.model_name, m.litellm_model}), None
-        )
-    except Exception:
-        return 0.0
-    if listed is None:
-        return 0.0
-    price_in = listed.input_cost_per_1k or 0.0
-    fresh = max(spend.tokens_in - spend.tokens_cached - spend.tokens_cache_write, 0)
-    return round(
-        (fresh + spend.tokens_cached * 0.1 + spend.tokens_cache_write * 1.25) / 1000 * price_in
-        + spend.tokens_out / 1000 * (listed.output_cost_per_1k or 0.0),
-        6,
-    )
-
-
 async def _already_booked(session: AsyncSession, record: AgentSessionRecord, number: int) -> bool:
     rows = (
         await session.execute(
@@ -721,7 +701,7 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
     """One turn's ledger line, once: the gateway's spend when it shows the turn, else the loop's count
     marked `estimated`; then the key is revoked, and `turn.ended` and `turn.usage` are journaled."""
     from .costs import record_cost
-    from .model_catalogue import priced_spend, provider_model_of
+    from .model_catalogue import listed_cost, priced_spend, provider_model_of
 
     if key_id in _BOOKED_KEYS or await _already_booked(session, record, number):
         return  # a retry, or a second settlement: the turn is booked
@@ -732,9 +712,7 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
         if estimated:
             spend = _estimated(gateway_spend, answer)
             if not spend.cost_usd:
-                spend = spend.model_copy(
-                    update={"cost_usd": await _estimated_cost(gateway, record.model, spend)}
-                )
+                spend = spend.model_copy(update={"cost_usd": await listed_cost(gateway, record.model, spend)})
             log.warning(
                 "conversation.spend_estimated",
                 session_id=record.id,

@@ -16,8 +16,10 @@ const DESCRIPTION = "Writes the release notes of a project from its merged pull 
 
 async function toTheForm(page: Page) {
   await page.goto("/agents/new");
-  await page.getByLabel("Name").fill("Release notes writer");
-  await page.getByLabel("What should it do?").fill(DESCRIPTION);
+  // By role: a role query skips hidden elements. On a loaded runner the page held for a moment a second,
+  // hidden copy of this form (#3123), which `getByLabel` counted and refused in strict mode.
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Release notes writer");
+  await page.getByRole("textbox", { name: "What should it do?" }).fill(DESCRIPTION);
   await page.getByRole("button", { name: "Start from a blank form" }).click();
   const builder = page.getByTestId("agent-builder");
   await expect(builder).toBeVisible();
@@ -97,8 +99,8 @@ test("at 390 px the page does not scroll sideways and the panel falls under the 
 test("'Draft it for me' pre-fills the form, then 'Create and activate' sends the drafted agent", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/agents/new");
-  await page.getByLabel("Name").fill("Release notes writer");
-  await page.getByLabel("What should it do?").fill(DESCRIPTION);
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Release notes writer");
+  await page.getByRole("textbox", { name: "What should it do?" }).fill(DESCRIPTION);
   await page.getByRole("button", { name: "Draft it for me" }).click();
   const builder = page.getByTestId("agent-builder");
   await expect(builder).toBeVisible();

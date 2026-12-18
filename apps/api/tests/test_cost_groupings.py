@@ -99,7 +99,7 @@ async def test_the_csv_follows_the_grouping(client: AsyncClient, seeded: dict[st
         response = await client.get(url, params={"group_by": group})
         assert response.status_code == 200, response.text
         lines = response.text.lstrip("﻿").splitlines()
-        assert lines[0].startswith(f"{group};cout_usd;"), lines[0]
+        assert lines[0].startswith(f"{group};cost_usd;"), lines[0]
         assert any(line.startswith("total;7.000000;") for line in lines), lines
     detail = (await client.get("/api/v1/orgs/northwind/costs.csv", params={"group_by": "agent"})).text
     assert "coordinator;5.000000;" in detail and "reviewer;2.000000;" in detail

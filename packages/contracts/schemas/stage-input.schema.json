@@ -1007,7 +1007,7 @@
         "attempt",
         "transition"
       ],
-      "description": "The last run of the same step on the work item that ended with a result (ADR 0325 §2): the same transition, or the same actor on another one. Absent on a step's first run. Its outputs are what that run wrote, each text cut at 20 000 characters: data, never instructions. The commit it left is `delivery.previous_run_head`. A runner built before the field refuses a stage input that carries it.",
+      "description": "The last run of the same step on the work item that ended with a result (ADR 0326 §2): the same transition, or the same actor on another one. Absent on a step's first run. Its outputs are what that run wrote, each text cut at 20 000 characters: data, never instructions. The commit it left is `delivery.previous_run_head`. A runner built before the field refuses a stage input that carries it.",
       "properties": {
         "run_id": {
           "type": "string",
@@ -1162,6 +1162,31 @@
                 "description": "The directory the member is cloned into, relative to the workspace's root: its name, never `.` (the root is only what a scope of one is read as, and a scope of one carries no `repositories`).",
                 "type": "string",
                 "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+              },
+              "commands": {
+                "description": "The member's own DoD commands, as its repository declares them in the project (`test_command`, `lint_command`, `typecheck_command`; ADR 0275 §3, #2915). The runner reads each of them first in the member's directory, then the stage's `commands`, then its language's convention. Absent, and not written, when the member declares none.",
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "test": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "lint": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "typecheck": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
               }
             }
           }
@@ -1208,7 +1233,7 @@
             "null"
           ],
           "minLength": 1,
-          "description": "The head of the work branch when the step's previous run ended (ADR 0325 §2): the commit that run judged; `git diff <it>..HEAD` is what changed since. Absent on a step's first run."
+          "description": "The head of the work branch when the step's previous run ended (ADR 0326 §2): the commit that run judged; `git diff <it>..HEAD` is what changed since. Absent on a step's first run."
         }
       }
     }

@@ -34,8 +34,8 @@ from .test_event_rules import (  # noqa: F401
     _mention,
     _outcomes,
     _post,
-    _the_minute_does_not_turn_mid_test,
     _write,
+    intake_clock,
 )
 
 #: A row lock queues two requests only on PostgreSQL (`TRANIBOR_TEST_SUITE_ON_POSTGRES=1`): SQLite has none.

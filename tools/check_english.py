@@ -108,8 +108,6 @@ EXCLUDED = (
     "apps/api/src/tranibor_api/content/libs/",
     # The 1.x joiners-leavers template, French on purpose: what S39-11c's script migrates (S39-11).
     "apps/api/tests/fixtures/joiners-leavers-v1/",
-    # The injection guard's patterns also recognise an injection written in French.
-    "packages/core/src/tranibor_core/injection.py",
 )
 EXCLUDED_NAMES = {"pnpm-lock.yaml"}
 #: Paths whose French name is a record, not a choice: the path pass skips them, each with its reason.
@@ -289,20 +287,28 @@ def shipped_prose(text: str) -> str:
     return re.sub(r"\{\{.*?\}\}|\{%.*?%\}", "", text, flags=re.S)
 
 
-#: Code that says French on purpose, and why: the injection guard's patterns also recognise an
-#: injection written in French. A line here is a decision, not an oversight.
-SPOKEN_FRENCH_ON_PURPOSE = frozenset({"packages/core/src/tranibor_core/injection.py"})
+def _is_re_compile(node: ast.Call) -> bool:
+    """`re.compile(...)`: its pattern matches text, it never reaches anyone."""
+    func = node.func
+    return (
+        isinstance(func, ast.Attribute)
+        and func.attr == "compile"
+        and isinstance(func.value, ast.Name)
+        and func.value.id == "re"
+    )
 
 
 def spoken_strings(source: str) -> Iterator[tuple[int, str]]:
     """(line, text) for the strings of a Python module that can reach someone: not docstrings, not
-    comments written as strings, not regular-expression patterns; an f-string is read without its
-    holes."""
+    comments written as strings, not regular-expression patterns (a `re.compile` pattern, or a string
+    with a `\\b`); an f-string is read without its holes."""
     tree = ast.parse(source)
     silent: set[int] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant):
             silent.add(id(node.value))
+        if isinstance(node, ast.Call) and _is_re_compile(node) and node.args:
+            silent.update(id(part) for part in ast.walk(node.args[0]))
         if isinstance(node, ast.JoinedStr):
             silent.update(id(part) for part in node.values)
             yield (
@@ -325,11 +331,11 @@ def spoken_strings(source: str) -> Iterator[tuple[int, str]]:
 
 def french_spoken_strings(root: str) -> list[str]:
     """`path:line: text` for every spoken string of the Python modules under `root` (relative to the
-    repository) that `looks_like_shipped_french`, tests and `SPOKEN_FRENCH_ON_PURPOSE` aside."""
+    repository) that `looks_like_shipped_french`, tests aside."""
     faults = []
     for file in sorted((ROOT / root).rglob("*.py")):
         relative = file.relative_to(ROOT).as_posix()
-        if relative in SPOKEN_FRENCH_ON_PURPOSE or "/tests/" in relative:
+        if "/tests/" in relative:
             continue
         faults += [
             f"{relative}:{line}: {text[:90]!r}"

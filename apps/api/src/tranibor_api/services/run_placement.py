@@ -122,9 +122,8 @@ async def journal(session: AsyncSession, run_id: str, placement: Placement) -> N
     )
 
 
-async def placed_mode(session: Any, run_id: str) -> str | None:
-    """The mode a run was placed in on its work owner's runner (`docker` or `native`), read from its
-    `placement.decided` line: the journal is where placement recorded it. None for a run with no such line."""
+async def _placement_line(session: Any, run_id: str) -> dict[str, Any]:
+    """The run's `placement.decided` payload, empty for a run with no such line."""
     payload = (
         (
             await session.execute(
@@ -134,8 +133,21 @@ async def placed_mode(session: Any, run_id: str) -> str | None:
         .scalars()
         .first()
     )
-    mode = (payload or {}).get("mode")
+    return dict(payload or {})
+
+
+async def placed_mode(session: Any, run_id: str) -> str | None:
+    """The mode a run was placed in on its work owner's runner (`docker` or `native`), read from its
+    `placement.decided` line: the journal is where placement recorded it. None for a run with no such line."""
+    mode = (await _placement_line(session, run_id)).get("mode")
     return str(mode) if mode else None
+
+
+async def placed_under(session: Any, run_id: str) -> str | None:
+    """The effective `sandbox.personal_runner.placement` the run was placed under (`never`, `preferred`,
+    `required`), read from its `placement.decided` line; None for a run with no such line."""
+    placement = (await _placement_line(session, run_id)).get("placement")
+    return str(placement) if placement else None
 
 
 __all__ = [
@@ -144,6 +156,7 @@ __all__ = [
     "journal",
     "name_of",
     "placed_mode",
+    "placed_under",
     "record",
     "runner_of",
     "work_owner_of",

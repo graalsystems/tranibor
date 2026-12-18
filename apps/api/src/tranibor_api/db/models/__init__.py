@@ -1,11 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The data model (docs/plan/01 §1.3), split by domain (S47-31).
-
-A table holding project data has `project_id`, under PostgreSQL RLS (`SET app.current_org`) from the outset.
-
-Every submodule is imported here: relationships refer to classes by name, and an extension registering its
-models in the same `Base` needs the whole core first. Every name the single file exposed before the split,
-SQLAlchemy's included, is re-exported, so no importer changes.
+"""The data model (docs/plan/01 §1.3), split by domain (S47-31). A table holding project data has
+`project_id`, under PostgreSQL RLS (`SET app.current_org`) from the outset. Every submodule is imported
+here: relationships refer to classes by name, and an extension registering its models in the same `Base`
+needs the whole core first. Every name the single file exposed before the split, SQLAlchemy's included, is
+re-exported, so no importer changes.
 """
 
 from __future__ import annotations

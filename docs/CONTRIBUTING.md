@@ -25,9 +25,11 @@ state of the project and the work plan that follows from it are in
 Everything is in **English** ([ADR 0046](adr/0046-english-everywhere.md)): the reference
 documentation (`docs/`, ADRs, runbooks), `docs/plan/`, the code, its identifiers, comments and
 tests, commit messages and pull request descriptions; the French archives were deleted in 0.21 (ADR 0098).
-Older code is still French and is renamed package by package. `make lint` and CI refuse French in
-the lines a change adds (`tools/check_english.py`); a line that must stay French — a Temporal
-patch id, an alias kept for running workflows — carries `lang: fr-ok` in a comment.
+`make lint` and CI refuse French in the lines a change adds (`tools/check_english.py`), and the
+full-repo ratchet (`make english-ratchet`, `tools/check_english.py --all`) refuses any French left in
+the whole tree: every baseline in `tools/english_baseline/` is at zero, so a file's French count cannot
+rise ([The English ratchet](development.md#the-english-ratchet)). A line that must stay French — a
+Temporal patch id, a test fixture whose accents are the point — carries `lang: fr-ok` in a comment.
 
 ## The contract before the code
 

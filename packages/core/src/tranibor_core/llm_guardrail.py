@@ -57,6 +57,29 @@ GUARD_REDACT = "redact"
 #: `choregos_llm_guard` at mint time from the policy's `content.pii` (ADR 0257 section 7, S91-26).
 PII_METADATA_KEY = "choregos_llm_pii"
 
+#: A run key whose policy denies the built-in web tools (`network.builtin_web_tools: deny`, the effective
+#: value of the organisation, the project and the agent) carries `tranibor_web_tools: deny`, written at mint
+#: time like the guard's own entry: the gateway then refuses a request that asks the provider for its own web
+#: search or fetch, which runs at the provider with no allowlist, no redaction and no ledger row (#786).
+WEB_TOOLS_METADATA_KEY = "tranibor_web_tools"
+WEB_TOOLS_DENY = "deny"
+
+#: The provider-side web tools a request can name (ADR 0083): Anthropic's `web_search_*` and `web_fetch_*`
+#: server tools, OpenAI's `web_search*` tools, Gemini's search and URL tools (camelCase or snake_case).
+SERVER_WEB_TOOL_TYPES = ("web_search", "web_fetch")
+SERVER_WEB_TOOL_KEYS = frozenset(
+    {
+        "googleSearch",
+        "google_search",
+        "googleSearchRetrieval",
+        "google_search_retrieval",
+        "enterpriseWebSearch",
+        "enterprise_web_search",
+        "urlContext",
+        "url_context",
+    }
+)
+
 #: What a masked value becomes (the same marker as `tranibor_core.redaction`).
 REDACTED = "[REDACTED]"
 
@@ -229,6 +252,34 @@ def pii_setting(key_metadata: Any) -> tuple[str, tuple[str, ...]] | None:
     mode, _, listed = raw.partition(":")
     types = tuple(t for t in listed.split(",") if t in DETECTABLE)
     return (mode, types) if mode in ("mask", "block") and types else None
+
+
+def web_tools_metadata(allowed: bool) -> dict[str, str]:
+    """The run key's metadata entry for its built-in web tools: none when they are allowed."""
+    return {} if allowed else {WEB_TOOLS_METADATA_KEY: WEB_TOOLS_DENY}
+
+
+def web_tools_denied(key_metadata: Any) -> bool:
+    return isinstance(key_metadata, dict) and key_metadata.get(WEB_TOOLS_METADATA_KEY) == WEB_TOOLS_DENY
+
+
+def server_web_tool(data: Any) -> str | None:
+    """The first provider-side web tool `data` (a request's body) asks for, or `None`."""
+    if not isinstance(data, dict):
+        return None
+    if data.get("web_search_options") is not None:
+        return "web_search_options"
+    tools = data.get("tools")
+    for tool in tools if isinstance(tools, list) else ():
+        if not isinstance(tool, dict):
+            continue
+        kind = tool.get("type")
+        if isinstance(kind, str) and kind.startswith(SERVER_WEB_TOOL_TYPES):
+            return kind
+        named = next((key for key in tool if key in SERVER_WEB_TOOL_KEYS), None)
+        if named is not None:
+            return str(named)
+    return None
 
 
 def mask(text: str) -> tuple[str, int]:
@@ -686,6 +737,12 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
         self, user_api_key_dict: Any, cache: Any, data: dict[str, Any], call_type: Any
     ) -> Any:
         metadata = getattr(user_api_key_dict, "metadata", None)
+        if web_tools_denied(metadata) and (asked := server_web_tool(data)) is not None:
+            raise ValueError(
+                f"request stopped: it asks the provider for its own web tool (`{asked}`), which this run's "
+                "policy denies (network.builtin_web_tools: deny); the platform's web_search and web_fetch "
+                "tools are the governed way to the web"
+            )
         pii = pii_setting(metadata)
         if pii is not None and pii[0] == "block":
             probe = copy.deepcopy(data)
@@ -750,6 +807,10 @@ __all__ = [
     "KNOWN_SHAPES",
     "PII_METADATA_KEY",
     "REDACTED",
+    "SERVER_WEB_TOOL_KEYS",
+    "SERVER_WEB_TOOL_TYPES",
+    "WEB_TOOLS_DENY",
+    "WEB_TOOLS_METADATA_KEY",
     "ChoregosGuardrail",
     "StreamGuard",
     "detect_pii",
@@ -759,4 +820,7 @@ __all__ = [
     "mask",
     "mask_pii",
     "pii_setting",
+    "server_web_tool",
+    "web_tools_denied",
+    "web_tools_metadata",
 ]

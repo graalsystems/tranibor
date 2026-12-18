@@ -53,6 +53,7 @@ from ..gates import (
     is_run_scoped,
     judged_on_a_run,
     known_gates,
+    profile_tool_problems,
     reads_the_workspace,
     unavailable,
 )
@@ -143,6 +144,7 @@ def validate_workflow(wf: Workflow, source: Any = None, *, stored: bool = False)
     _check_prod_states(wf, report, source)
     _check_retries(wf, report, source)
     _check_gates_have_something_to_check(wf, report, source)
+    _check_profile_tools(wf, report, source)
     _check_output_schemas(wf, report, source)
     _check_output_sections(wf, report, source)
     _check_numbers_identifiers(wf, report, source)
@@ -398,7 +400,7 @@ def _check_conditions(wf: Workflow, report: ValidationReport, source: Any) -> No
     - A state whose exits carry `when` keeps one exit without it, the default: when no condition
       holds (the agent answered something else, or nothing), the work item moves on instead of
       waiting forever.
-    - The outputs the platform measures (`changed_code`, `changed_tests`, `changed_docs`; ADR 0325) are
+    - The outputs the platform measures (`changed_code`, `changed_tests`, `changed_docs`; ADR 0326) are
       read by `when` without being declared, and no step may declare one: an agent cannot write them
       (`outputs.measured`).
     """
@@ -416,7 +418,7 @@ def _check_conditions(wf: Workflow, report: ValidationReport, source: Any) -> No
         for name in sorted(set(written) & set(MEASURED_OUTPUTS)):
             report.error(
                 "outputs.measured",
-                f"`{name}` is measured by the platform on the step's own commits (ADR 0325): no step writes "
+                f"`{name}` is measured by the platform on the step's own commits (ADR 0326): no step writes "
                 "it; read it in `when` without declaring it",
                 ["transitions", index, "outputs"],
                 source,
@@ -1187,6 +1189,23 @@ def _check_gates_have_something_to_check(wf: Workflow, report: ValidationReport,
                 ["transitions", index, "gates", g_index],
                 source,
             )
+
+
+def _check_profile_tools(wf: Workflow, report: ValidationReport, source: Any) -> None:
+    """A `tool_called` entry that starts with `profile:` names a profile's tool, written
+    `profile:<plugin>/<name>@<version>/<tool>` (#2502): a malformed one would match no call, forever. Whether
+    the profile exists and names the tool is the deployment's to check, against its installed plugins."""
+    for index, t in enumerate(wf.transitions):
+        for g_index, g in enumerate(t.gates):
+            if g.name != "tool_called":
+                continue
+            for message in profile_tool_problems(g.params):
+                report.error(
+                    "gate.profile_tool",
+                    message,
+                    ["transitions", index, "gates", g_index, "params", "tools"],
+                    source,
+                )
 
 
 def _check_output_schemas(wf: Workflow, report: ValidationReport, source: Any) -> None:

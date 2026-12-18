@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   changes:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LIGHT_RUNNER != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')) && vars.LIGHT_RUNNER || 'ubuntu-latest' }}
     # `dorny/paths-filter` asks the API for the list of the PR's files. The `GITHUB_TOKEN`
     # of a Dependabot PR is read-only and carries only what the workflow declares:
     # without `pull-requests: read`, the action exits on "Resource not accessible by integration"
@@ -75,6 +75,9 @@ jobs:
       # fork's pull request and a dependency bump always run at GitHub. Our runner carries PostgreSQL itself.
       python-runner: ${{ steps.python-runner.outputs.label }}
       python-workers: ${{ steps.python-runner.outputs.workers }}
+      # The short jobs that need neither Docker nor root run on our light runners (`LIGHT_RUNNER`), on the same
+      # terms: never a fork's pull request nor a dependency bump.
+      light-runner: ${{ steps.python-runner.outputs.light }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -436,10 +439,12 @@ jobs:
       - id: python-runner
         env:
           OURS: ${{ vars.PYTHON_RUNNER }}
+          LIGHT: ${{ vars.LIGHT_RUNNER }}
           TRUSTED: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') }}
         run: |
           if [ "$TRUSTED" = true ] && [ -n "$OURS" ]; then label="$OURS" workers=10; else label=ubuntu-latest workers=4; fi
-          echo "label=$label" >> "$GITHUB_OUTPUT"; echo "workers=$workers" >> "$GITHUB_OUTPUT"
+          if [ "$TRUSTED" = true ] && [ -n "$LIGHT" ]; then light="$LIGHT"; else light=ubuntu-latest; fi
+          echo "label=$label" >> "$GITHUB_OUTPUT"; echo "workers=$workers" >> "$GITHUB_OUTPUT"; echo "light=$light" >> "$GITHUB_OUTPUT"
 
   python:
     needs: changes
@@ -564,7 +569,7 @@ jobs:
     # `tests/core_alone/need_the_plugins.txt` lists (a ceiling: a file leaves it and none is added).
     needs: changes
     if: needs.changes.outputs.python == 'true' || needs.changes.outputs.contracts == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ needs.changes.outputs.light-runner }}
     timeout-minutes: 20
     env:
       TRANIBOR_TEST_CORE_ALONE: "1"
@@ -582,7 +587,7 @@ jobs:
   contracts:
     needs: changes
     if: needs.changes.outputs.contracts == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ needs.changes.outputs.light-runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -639,7 +644,7 @@ jobs:
     # kept as a build artefact. Node 24 as the console's job; the bundle targets the editor's own runtime.
     needs: changes
     if: needs.changes.outputs.vscode == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ needs.changes.outputs.light-runner }}
     timeout-minutes: 15
     defaults:
       run: { working-directory: apps/vscode }
@@ -683,7 +688,7 @@ jobs:
   charts:
     needs: changes
     if: needs.changes.outputs.charts == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ needs.changes.outputs.light-runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
@@ -2038,7 +2043,7 @@ jobs:
     # GitHub invents tomorrow will close the gate too: we enumerate what passes, not what breaks.
     needs: [changes, python, python-postgres, core-without-plugins, contracts, web, vscode, android, desktop, desktop-e2e-linux, desktop-e2e-windows, charts, conformance-backends, images, local-install, relay-e2e, outpost-docker, scenario-one, personal-install, hosted-build, hosted-cosign, hosted-admission, hosted-gvisor, hosted-cluster, cluster-proof, hosted-foundry, hosted-images, hosted-docker, llm-guard, decisions-live, skill-scanner, web-live, web-pages, cli-binary, hygiene]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.LIGHT_RUNNER != '' && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]')) && vars.LIGHT_RUNNER || 'ubuntu-latest' }}
     steps:
       - name: check that every required job succeeded or was skipped
         run: |

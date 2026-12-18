@@ -175,7 +175,7 @@ MAX_SCOPE_REMINDERS = 1
 
 #: The key, in `artifacts.reports`, of the commit where the run starts (S22-11).
 REPORT_START_COMMIT = "start_commit"
-#: The key, in `artifacts.reports`, of the head of the work branch once the run committed (ADR 0325 §2): the
+#: The key, in `artifacts.reports`, of the head of the work branch once the run committed (ADR 0326 §2): the
 #: commit the run judged, which the step's next run diffs from.
 REPORT_END_COMMIT = "end_commit"
 
@@ -480,6 +480,10 @@ class Runner:
             # 1. input
             try:
                 stage_input = await client.fetch_input()
+            except ValidationError as exc:
+                # The input is there and this runner cannot read it: an image built FROM an older runner
+                # than the API (#1431). Said as such, not as a missing input.
+                return RunOutcome(Exit.INPUT_INVALID, detail=f"{Exit.INPUT_INVALID.explanation}: {exc}")
             except Exception as exc:
                 if platform_unavailable(exc):
                     return _platform_unavailable("the step's input", exc)
@@ -1867,7 +1871,7 @@ class Runner:
             # The Git LFS files whose content is not here (#3254): read as the file, a pointer misleads.
             if notice := lfs.task_markdown(workspace.lfs):
                 safe_files.write_text(workspace.path, task, notice, append=True)
-            # A step that runs again starts from what its previous run said and judged (ADR 0325 §2).
+            # A step that runs again starts from what its previous run said and judged (ADR 0326 §2).
             safe_files.write_text(workspace.path, task, previous_run_markdown(stage_input), append=True)
         except safe_files.LinkRefusedError as exc:
             return await self._refuse_tree_write(journal, "context", exc)
@@ -2449,7 +2453,7 @@ def _files(stage_input: StageInput) -> list[str]:
 
 
 async def _measure_changed_kinds(workspace: Workspace, since: Any, result: StageResult) -> None:
-    """Which kinds of file THIS run's commits changed — code, tests, docs — as measured facts (ADR 0325 §1):
+    """Which kinds of file THIS run's commits changed — code, tests, docs — as measured facts (ADR 0326 §1):
     `changed_code`, `changed_tests`, `changed_docs`, from git, from the commit where the run started (not
     the base, which would count the earlier steps' work). They overwrite whatever the agent wrote under
     those names, and a transition's `when` reads them, so a fix that touched no code can skip the tests."""

@@ -3,9 +3,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from tranibor_procurement.numbers import detect, normalise, settle, settle_table
 
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
 #: A decimal-comma context, so that the amount under test is read the way a French offer writes it.
 CONTEXT = "Total 1 000,50 EUR, tax 200,00 EUR. "
 
@@ -100,9 +103,31 @@ def test_normalise_only_rewrites_a_decimal_comma_notation() -> None:
 
 def test_a_delimited_file_is_read_cell_by_cell() -> None:
     csv_text = 'item;qty;total\nbracket;400;"5 000,50"\nbolt;10;"12,25"\n'
-    assert settle_table(csv_text) == ("item;qty;total\nbracket;400;5000.50\nbolt;10;12.25\n", "decimal_comma")
+    assert settle_table(csv_text) == (
+        "| item | qty | total |\n| --- | --- | --- |\n| bracket | 400 | 5000.50 |\n| bolt | 10 | 12.25 |\n",
+        "decimal_comma",
+    )
     commas = "item,qty,total\nbracket,400,5000.00\nbolt,10,12.50\n"
-    assert settle_table(commas) == (commas, "decimal_point")
+    assert settle_table(commas) == (
+        "| item | qty | total |\n| --- | --- | --- |\n| bracket | 400 | 5000.00 |\n| bolt | 10 | 12.50 |\n",
+        "decimal_point",
+    )
+
+
+def test_each_cell_of_a_comma_file_is_measured_alone() -> None:
+    """`Steel frame,100,400.00` left as written was one number, 100400, to `numbers_measured` (#2111): a
+    reader that copied the quantity and the unit price was refused. Each is now measured."""
+    from tranibor_core.gates import _cited
+
+    text, _ = settle_table("item,quantity,unit_price,total\nSteel frame,100,400.00,40000.00\n")
+    assert sorted(value for _, value in _cited(text, False)) == [100.0, 400.0, 40000.0]
+    fixture, _ = settle_table((FIXTURES / "alderbrook-lines.csv").read_text(encoding="utf-8"))
+    measured = {value for _, value in _cited(fixture, False)}
+    assert {400.0, 12.5, 5000.0, 250.0, 22.0, 5500.0} <= measured
+
+
+def test_a_cell_keeps_to_its_column() -> None:
+    assert settle_table('a,b\nx|y,"two\nlines"\n')[0] == "| a | b |\n| --- | --- |\n| x\\|y | two lines |\n"
 
 
 def test_a_clause_number_at_the_start_of_a_line_is_not_evidence() -> None:

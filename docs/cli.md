@@ -263,6 +263,43 @@ Options:
   --help  Show this message and exit.
 ```
 
+## `tranibor admin templates`
+
+The platform's project templates: read and write their manifests
+
+### `tranibor admin templates get`
+
+```text
+Usage: tranibor admin templates get [OPTIONS] {name}
+
+  A template's manifest, as YAML: its latest version, the one a project
+  created from it gets.
+
+Arguments:
+  name <str>  The template's name  [required]
+
+Options:
+  -o, --output <path>  Write the manifest to this file; stdout otherwise
+  --help               Show this message and exit.
+```
+
+### `tranibor admin templates put`
+
+```text
+Usage: tranibor admin templates put [OPTIONS]
+
+  Create or update a template from its manifest: the name and version are the
+  manifest's own (`metadata.name`, `metadata.version`). Platform
+  administrators only.
+
+Options:
+  -f, --file <path>    The manifest, YAML or JSON  [required]
+  --publish / --draft  Offer it in the project wizard, or not; the same
+                       version keeps its state otherwise
+  --repo-url <str>     Where the template's sources live
+  --help               Show this message and exit.
+```
+
 ## `tranibor admin temporal-keys`
 
 An organisation's Temporal data keys: list, rotate, shred (ADR 0225)

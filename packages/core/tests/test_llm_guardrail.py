@@ -647,3 +647,45 @@ def test_a_key_set_to_block_stops_a_request_holding_personal_data() -> None:
         )
     clean = {"messages": [{"role": "user", "content": "hello"}]}
     assert asyncio.run(guard.async_pre_call_hook(key, None, clean, "c")) == clean
+
+
+# ───────────────────────────── the provider's own web tools (#786) ─────────────────────────────
+
+_SERVER_WEB_TOOLS = {
+    "anthropic-search": {"tools": [{"type": "web_search_20250305", "name": "web_search", "max_uses": 3}]},
+    "anthropic-fetch": {"tools": [{"type": "web_fetch_20250910", "name": "web_fetch"}]},
+    "openai-responses": {"tools": [{"type": "web_search_preview"}]},
+    "openai-chat": {"web_search_options": {"search_context_size": "low"}},
+    "gemini-search": {"tools": [{"googleSearch": {}}]},
+    "gemini-enterprise": {"tools": [{"enterpriseWebSearch": {}}]},
+    "gemini-url": {"tools": [{"url_context": {}}]},
+}
+
+
+@pytest.mark.parametrize("asked", _SERVER_WEB_TOOLS.values(), ids=_SERVER_WEB_TOOLS.keys())
+async def test_a_key_whose_policy_denies_the_web_tools_cannot_ask_the_provider_for_them(
+    asked: dict[str, Any],
+) -> None:
+    """ADR 0083 rated the provider-side search advisory: the runner turns the CLI's tool off, the gateway
+    forwarded whatever the request named. A key minted under `builtin_web_tools: deny` is now refused."""
+    data = {"model": "platform/standard", "messages": [{"role": "user", "content": "news?"}], **asked}
+    denied = llm_guardrail.web_tools_metadata(False)
+    assert denied == {llm_guardrail.WEB_TOOLS_METADATA_KEY: llm_guardrail.WEB_TOOLS_DENY}
+    with pytest.raises(ValueError, match=r"builtin_web_tools: deny"):
+        await _hook(json.loads(json.dumps(data)), denied)
+    with pytest.raises(ValueError, match=r"builtin_web_tools: deny"):
+        await _hook(json.loads(json.dumps(data)), {**denied, GUARD_METADATA_KEY: GUARD_REDACT})
+    assert await _hook(json.loads(json.dumps(data)), llm_guardrail.web_tools_metadata(True)) == data
+    assert await _hook(json.loads(json.dumps(data)), None) == data
+
+
+async def test_a_denied_key_keeps_its_own_tools_and_the_request_cannot_lift_the_deny() -> None:
+    own = {"type": "function", "function": {"name": "web_search", "parameters": {"type": "object"}}}
+    data = {"model": "m", "messages": [], "tools": [own, {"name": "read_file", "input_schema": {}}]}
+    denied = llm_guardrail.web_tools_metadata(False)
+    assert await _hook(json.loads(json.dumps(data)), denied) == data, (
+        "a function the agent defines is its own"
+    )
+    lifted = {**data, "metadata": {llm_guardrail.WEB_TOOLS_METADATA_KEY: "allow"}, "web_search_options": {}}
+    with pytest.raises(ValueError, match="web_search_options"):
+        await _hook(lifted, denied)

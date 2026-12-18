@@ -16,6 +16,7 @@ from typing import Any
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from tranibor_core.production import is_personal
 
 from .config import DEFAULT_SESSION_SECRET, MIN_SESSION_SECRET_BYTES, Settings, get_settings
 
@@ -258,12 +259,6 @@ def hash_api_token(raw: str) -> str:
 #: What a value signed with the session secret is for. The tag covers it, so a value signed for one
 #: purpose (an OIDC state) never reads as another (a session cookie).
 SESSION_PURPOSE = "session"
-#: Length of the tag the previous release put on a session cookie: 128 bits, hex, with no purpose.
-LEGACY_TAG_LENGTH = 32
-#: Cookies signed before this release carry a 128-bit tag without a purpose. They are accepted for
-#: `session` only, for one release, so that the upgrade does not sign everyone out. Removal is
-#: tracked in issue #1040 of the source repository.
-ACCEPT_LEGACY_SESSION_TAGS = True
 
 
 def check_session_secret(settings: Settings) -> None:
@@ -272,21 +267,24 @@ def check_session_secret(settings: Settings) -> None:
     Called by the API at start only. The orchestrator, the migrations Job and the trace-drift job
     build `Settings` without the secret and never sign sessions, so this is not a `Settings`
     validator: it would crash every one of them.
+
+    The bound applies to a deployed instance and to a personal installation (ADR 0242), which is a
+    production served over http on its loopback door: `deployed` is false there, because it also decides
+    the cookies' `Secure` flag, which that door must not set (#2580).
     """
+    bounded = settings.deployed or is_personal(settings.env)
     secret = settings.session_secret
     if not secret.strip():
         raise RuntimeError("TRANIBOR_SESSION_SECRET is empty: an empty HMAC key lets anyone forge a session")
-    if settings.deployed and (
-        secret == DEFAULT_SESSION_SECRET or len(secret.encode()) < MIN_SESSION_SECRET_BYTES
-    ):
+    if bounded and (secret == DEFAULT_SESSION_SECRET or len(secret.encode()) < MIN_SESSION_SECRET_BYTES):
         raise RuntimeError(
             "TRANIBOR_SESSION_SECRET is the published default or shorter than "
-            f"{MIN_SESSION_SECRET_BYTES} bytes on a deployed instance (staging/prod, or served over "
-            "https): anyone can forge a session. Set a random value, for example "
+            f"{MIN_SESSION_SECRET_BYTES} bytes on a deployed instance (staging/prod, personal, or served "
+            "over https): anyone can forge a session. Set a random value, for example "
             "`openssl rand -base64 48`"
         )
     previous = settings.session_secret_previous
-    if settings.deployed and previous and len(previous.encode()) < MIN_SESSION_SECRET_BYTES:
+    if bounded and previous and len(previous.encode()) < MIN_SESSION_SECRET_BYTES:
         raise RuntimeError(
             f"TRANIBOR_SESSION_SECRET_PREVIOUS is shorter than {MIN_SESSION_SECRET_BYTES} bytes on a "
             "deployed instance: a verification key that short still lets anyone forge a session while "
@@ -298,11 +296,6 @@ def _tag(key: str, purpose: str, body: str) -> str:
     """The full HMAC-SHA256 tag (64 hex characters) of `body`, bound to `purpose`."""
     message = f"choregos:{purpose}" + chr(0) + body
     return hmac.new(key.encode(), message.encode(), hashlib.sha256).hexdigest()
-
-
-def _legacy_tag(key: str, body: str) -> str:
-    """The tag the previous release wrote: 128 bits, no purpose."""
-    return hmac.new(key.encode(), body.encode(), hashlib.sha256).hexdigest()[:LEGACY_TAG_LENGTH]
 
 
 def _same(left: str, right: str) -> bool:
@@ -330,11 +323,9 @@ def read_session(
     # Never an empty key: an empty HMAC key is one anyone can sign with.
     if settings.session_secret_previous:
         keys.append(settings.session_secret_previous)
-    legacy = purpose == SESSION_PURPOSE and ACCEPT_LEGACY_SESSION_TAGS and len(signature) == LEGACY_TAG_LENGTH
-    if not any(
-        _same(signature, _tag(key, purpose, body)) or (legacy and _same(signature, _legacy_tag(key, body)))
-        for key in keys
-    ):
+    # Only the full, purpose-bound tag: the 128-bit tag without a purpose written before 0.21 (S47-01) was
+    # read for one release, and its last cookie expired long ago (#1040).
+    if not any(_same(signature, _tag(key, purpose, body)) for key in keys):
         return None
     padded = body + "=" * (-len(body) % 4)
     try:

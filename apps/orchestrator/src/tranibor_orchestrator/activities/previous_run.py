@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A step's previous run on its work item, for the stage input of its next one (ADR 0325 §2).
+"""A step's previous run on its work item, for the stage input of its next one (ADR 0326 §2).
 
 A review that asked for changes, run again after them, started from zero: it did not know what it had
 asked nor what changed since. `prepare_stage` now hands a step the last run of the same step that ended
@@ -21,7 +21,7 @@ from tranibor_contracts.delivery import StageDelivery
 from tranibor_contracts.stage import PREVIOUS_OUTPUT_MAX_CHARS
 
 #: The reports of a run's result that name the commit it judged, most precise first: the head once it
-#: committed (ADR 0325), else the commit it started from (S22-11), for a runner older than ADR 0325.
+#: committed (ADR 0326), else the commit it started from (S22-11), for a runner older than ADR 0326.
 HEAD_REPORTS = ("end_commit", "start_commit")
 #: How many finished runs of the step are read to find the last one that ended with a result.
 LOOKED_AT = 10

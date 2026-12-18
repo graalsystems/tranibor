@@ -310,6 +310,9 @@ class KnowledgeSearchResult(Dto):
     hits: list[KnowledgeCitation] = Field(default_factory=list)
     #: the `external` bases whose index did not answer: their passages are missing, which proves nothing
     unavailable: list[str] = Field(default_factory=list)
+    #: the hits were ranked by their words alone (#2854): the query could not be embedded, or a base holds
+    #: vectors of another embedding model and waits for a reindex
+    lexical_only: bool = False
 
 
 SourceKind = Literal["sharepoint", "confluence", "web", "git", "mcp"]

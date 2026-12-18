@@ -28,6 +28,25 @@ class McpCatalogueRemoteDto(Dto):
     protocol: Literal["streamable-http", "sse"]
 
 
+class McpCatalogueRemoteTemplateDto(Dto):
+    """The address of a server the organisation runs or rents: `{name}` placeholders its settings fill."""
+
+    url: str
+    protocol: Literal["streamable-http", "sse"]
+    #: Domains the address may never be on, nor under (a vendor's cloud the platform refuses).
+    refused_domains: list[str] = Field(default_factory=list)
+
+
+class McpCatalogueSettingDto(Dto):
+    """A value the install asks for (finding #953), put in the address at its `{name}` placeholder."""
+
+    name: str
+    title: str
+    description: str | None = None
+    #: `url`: a base address, https; `string`: one host label or path segment.
+    kind: Literal["url", "string"]
+
+
 Availability = Literal["all_projects", "selected_projects"]
 
 
@@ -50,6 +69,15 @@ class ConnectorEnablement(Dto):
     enabled_projects: list[str] = Field(default_factory=list)
 
 
+class McpCatalogueDataHandlingDto(Dto):
+    """What the provider does with the queries sent to the server (ADR 0324); `None` is unknown."""
+
+    query_retention_days: int | None = None
+    query_reuse: bool | None = None
+    region: str | None = None
+    terms_ref: str | None = None
+
+
 class McpCatalogueEntryDto(Dto):
     id: str
     title: str
@@ -65,8 +93,14 @@ class McpCatalogueEntryDto(Dto):
     terms_url: str | None = None
     transport: Literal["remote", "stdio"]
     remote: McpCatalogueRemoteDto | None = None
+    #: A server whose address each organisation gives at install (`remote` is then null), and what it asks.
+    remote_template: McpCatalogueRemoteTemplateDto | None = None
+    required_settings: list[McpCatalogueSettingDto] = Field(default_factory=list)
     auth: str
     egress_hosts: list[str] = Field(default_factory=list)
+    #: Set on a search provider: what it keeps of the queries. An unknown value fails the organisation's
+    #: `web_search` ceiling at install (ADR 0324).
+    data_handling: McpCatalogueDataHandlingDto | None = None
     categories: list[str]
     stars: int | None = None
     stars_as_of: date | None = None
@@ -211,6 +245,8 @@ class McpCatalogueInstall(Dto):
     gateway_server: str | None = Field(default=None, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
     #: An `oauth` entry installed for each person's own consent (`user_consent`); needs the direct route.
     user_consent: McpCatalogueUserConsent | None = None
+    #: The entry's `required_settings`, by name (finding #953); the direct route only.
+    settings: dict[str, str] = Field(default_factory=dict, max_length=8)
 
 
 class SkillCatalogueInstall(Dto):

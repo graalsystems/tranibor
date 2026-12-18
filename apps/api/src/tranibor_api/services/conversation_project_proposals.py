@@ -480,7 +480,8 @@ async def _confirm_project(
         )
     except ValidationError as invalid:  # a proposal stored by this module is valid: a defence, not a path
         raise conflict(
-            f"the repositories are refused: {invalid.errors()[0]['msg']}: nothing was created"
+            f"the repositories are refused: {invalid.errors()[0]['msg']}: nothing was created",
+            extra={"code": "repositories_refused"},
         ) from invalid
     dto = await create_project_as(
         session,

@@ -3334,7 +3334,7 @@ paths:
         - { name: work_item, in: query, schema: { type: string, minLength: 1, maxLength: 128 }, description: "only the lines of this work item (its id)" }
         - { name: assistant, in: query, schema: { type: string, minLength: 1, maxLength: 64 }, description: "only the lines of this assistant installation (its id; ADR 0141 §1): its conversations' turns and its tasks" }
       responses:
-        "200": { description: "Cost report as CSV. Columns, by position: the grouping key, cout_usd, cout_eur, tokens_in, tokens_out, tokens_caches (the cache reads), runs, then tokens_cache_write (S4-13, appended last so a consumer that reads by position keeps working). The total line leaves the runs cell empty.", content: { text/csv: { schema: { type: string } } } }
+        "200": { description: "Cost report as CSV. Columns, by position: the grouping key, cost_usd, cost_eur, tokens_in, tokens_out, tokens_cached (the cache reads), runs, then tokens_cache_write (S4-13, appended last so a consumer that reads by position keeps working), imported_usd (ADR 0216), then cost_<currency> when the organisation declared a display currency (ADR 0214). The total line leaves the runs cell empty; a daily_budget_usd line follows it when a budget is set. The file is named costs-<project or organisation>-<grouping>-<yyyymmdd>.csv. Up to 0.32.9 the header named cost_usd, cost_eur, tokens_cached and daily_budget_usd in French (#1601).", content: { text/csv: { schema: { type: string } } } }
   /projects/{id}/metrics/cross-backend:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -3427,7 +3427,7 @@ paths:
         - { name: work_item, in: query, schema: { type: string, minLength: 1, maxLength: 128 }, description: "only the lines of this work item (its id)" }
         - { name: assistant, in: query, schema: { type: string, minLength: 1, maxLength: 64 }, description: "only the lines of this assistant installation (its id; ADR 0141 §1): its conversations' turns and its tasks" }
       responses:
-        "200": { description: "Cost report as CSV. Columns, by position: the grouping key, cout_usd, cout_eur, tokens_in, tokens_out, tokens_caches (the cache reads), runs, then tokens_cache_write (S4-13, appended last so a consumer that reads by position keeps working). The total line leaves the runs cell empty.", content: { text/csv: { schema: { type: string } } } }
+        "200": { description: "Cost report as CSV. Columns, by position: the grouping key, cost_usd, cost_eur, tokens_in, tokens_out, tokens_cached (the cache reads), runs, then tokens_cache_write (S4-13, appended last so a consumer that reads by position keeps working), imported_usd (ADR 0216), then cost_<currency> when the organisation declared a display currency (ADR 0214). The total line leaves the runs cell empty; a daily_budget_usd line follows it when a budget is set. The file is named costs-<project or organisation>-<grouping>-<yyyymmdd>.csv. Up to 0.32.9 the header named cost_usd, cost_eur, tokens_cached and daily_budget_usd in French (#1601).", content: { text/csv: { schema: { type: string } } } }
   /orgs/{org}/egress:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -3797,6 +3797,62 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/RelinkPlan" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /platform/users:
+    get:
+      tags: [admin]
+      operationId: searchPlatformUsers
+      summary: Find accounts by address or name (ADR 0325)
+      description: Accounts whose address or name contains `q`, letter case aside, at most `limit`; retired (merged) accounts are left out. The platform administrator only.
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 200 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformUserSearch" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /platform/users/{user_id}:
+    parameters:
+      - { name: user_id, in: path, required: true, schema: { type: string } }
+    patch:
+      tags: [admin]
+      operationId: changePlatformUserEmail
+      summary: Change a person's e-mail address (ADR 0325)
+      description: >-
+        The address is trimmed and stored in lower case, and audited. Refused with 409 and `code: email_taken` while
+        another account holds it, letter case aside (merge the two accounts instead); 422 with `code: email_invalid`
+        or `machine_account`. The platform administrator only.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PlatformUserEmail" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformUser" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code`: `email_taken` (another account holds the address) or `already_merged`" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /platform/users/{user_id}/merge-into/{target_id}:
+    parameters:
+      - { name: user_id, in: path, required: true, schema: { type: string }, description: "The account that is retired." }
+      - { name: target_id, in: path, required: true, schema: { type: string }, description: "The account that receives what the first one owns." }
+    post:
+      tags: [admin]
+      operationId: mergePlatformUser
+      summary: Merge two accounts of one person (ADR 0325)
+      description: >-
+        Moves what the source owns to the target (memberships with the highest role kept, groups, personal space,
+        rules, notices, artifacts, runner, responsibilities), ends its credentials (tokens, sessions, passkeys,
+        connected accounts, lent subscriptions, delegations) instead of moving them, then retires the source: no
+        subject, an address in the reserved `merged.invalid` domain. With `dry_run=true`, reports and changes
+        nothing. Audited. Refused with 422 and `code: merge_into_self` or `machine_account`, 409 and
+        `code: already_merged`. The platform administrator only.
+      parameters:
+        - { name: dry_run, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/UserMergeReport" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code`: `already_merged`" }
+        "422": { description: "`code`: `merge_into_self` or `machine_account`" }
   /platform/gateway/keys:
     get:
       tags: [admin]
@@ -10645,6 +10701,7 @@ components:
         hinted_access: { type: [string, "null"], enum: [read, write, null], description: "what the server's `readOnlyHint` said at the last discovery: a suggestion that decides nothing once a person opened the operation, and what a drift is judged against (ADR 0253 §3-4)" }
         hinted_effects: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/OperationEffect" }, default: [], description: "the effects the server's `destructiveHint` and `openWorldHint` suggest (ADR 0253 §3)" }
         access_set_by_person: { type: boolean, default: false, description: "a person set `access` and `effects`: a discovery never overwrites them (ADR 0253 §2)" }
+        timeout_s: { type: [integer, "null"], minimum: 1, maximum: 300, description: "the seconds one call of this operation may take before the platform cuts it, as its plugin server declares it (`timeout_s` of plugin-server.schema.json, #2501); null: the platform's 30 s. Read only: an organisation does not change it" }
         definition_digest: { type: [string, "null"], description: "the sha256 of the tool's whole definition in force: its input schema, description, title and four MCP hints (ADR 0254 §1). Null until the first discovery after an upgrade, which learns it without closing anything" }
         definition: { type: [object, "null"], additionalProperties: true, description: "the definition in force: `inputSchema`, `description`, `title`, `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`)" }
         pending_definition: { oneOf: [{ $ref: "#/components/schemas/HeldDefinition" }, { type: "null" }], description: "what the server changed the tool to, held while the operation is closed: the description the model reads stays the one in force until a person accepts it (ADR 0254 §3)" }
@@ -10683,7 +10740,7 @@ components:
         config: { type: object, additionalProperties: true, description: "the type's configuration, as `GET /connectors/types` gives its schema; for the type `mcp-outpost` it is `McpOutpostConnectorConfig`: an outpost and an endpoint alias, no URL and no secret (ADR 0149)" }
         secret_refs: { type: object, additionalProperties: { type: string } }
         secrets: { type: array, items: { $ref: "#/components/schemas/ConnectorSecretState" } }
-        status: { type: string }
+        status: { type: string, description: "`unknown` (not checked yet), `ok`, `degraded`, `error`, and since #626 two states of a connector the platform cannot test from here, with `last_error` saying why: `needs_person` (its server answers a person only: it is tested at a person's sign-in) and `via_outpost` (reached through an outpost). A save checks the connector in the background once committed, so the response of a save still reads `unknown`." }
         last_check_at: { type: [string, "null"], format: date-time }
         last_error: { type: [string, "null"] }
         created_by: { type: [string, "null"] }
@@ -10806,6 +10863,31 @@ components:
       properties:
         url: { type: string }
         protocol: { type: string, enum: [streamable-http, sse] }
+    McpCatalogueRemoteTemplate:
+      type: object
+      description: "The address of a server the organisation runs or rents itself (finding #953): `{name}` placeholders, each filled by one of the entry's `required_settings` at install."
+      required: [url, protocol]
+      properties:
+        url: { type: string, description: "https://… or {base_url}…, with `{name}` placeholders" }
+        protocol: { type: string, enum: [streamable-http, sse] }
+        refused_domains: { type: array, items: { type: string }, description: "domains the formed address may never be on, nor under (a vendor's cloud the platform refuses)" }
+    McpCatalogueSetting:
+      type: object
+      description: "A value an install asks for (finding #953), put in the server's address at its `{name}` placeholder."
+      required: [name, title, kind]
+      properties:
+        name: { type: string, pattern: "^[a-z][a-z0-9_]{0,39}$" }
+        title: { type: string }
+        description: { type: [string, "null"] }
+        kind: { type: string, enum: [url, string], description: "url: a base address (https, a host, no credentials, query or fragment); string: one host label or path segment" }
+    McpCatalogueDataHandling:
+      type: object
+      description: What a search provider does with the queries an agent sends it, as a web search backend declares it (ADR 0083 §3). A null field is unknown and fails every bound of the ceiling that reads it.
+      properties:
+        query_retention_days: { type: [integer, "null"], minimum: 0, description: "days a query is kept; 0: not kept; null: unknown" }
+        query_reuse: { type: [boolean, "null"], description: "queries used to train, rank or re-index; null: unknown" }
+        region: { type: [string, "null"], description: "where queries are processed; null: unknown" }
+        terms_ref: { type: [string, "null"], description: "the provider's terms the declaration comes from (a dated address)" }
     McpCatalogueEntry:
       type: object
       required: [id, title, description, publisher, official, reference, transport, auth, install, categories, state, egress, can]
@@ -10824,8 +10906,11 @@ components:
         terms_url: { type: [string, "null"] }
         transport: { type: string, enum: [remote, stdio] }
         remote: { oneOf: [{ $ref: "#/components/schemas/McpCatalogueRemote" }, { type: "null" }] }
+        remote_template: { oneOf: [{ $ref: "#/components/schemas/McpCatalogueRemoteTemplate" }, { type: "null" }], description: "a server whose address the organisation gives at install; `remote` is then null" }
+        required_settings: { type: array, items: { $ref: "#/components/schemas/McpCatalogueSetting" }, description: "what an install of this entry must give in `settings`" }
         auth: { type: string, description: "none, bearer, oauth or header:<Name>" }
         egress_hosts: { type: array, items: { type: string } }
+        data_handling: { oneOf: [{ $ref: "#/components/schemas/McpCatalogueDataHandling" }, { type: "null" }], description: "set on a search provider: what it keeps of the queries sent to it (ADR 0324). null: the entry makes no declaration. An install is refused 422 `data_handling_exceeds_ceiling` when the organisation's `web_search` ceiling reads a value that is unknown or beyond its bound." }
         categories: { type: array, items: { type: string } }
         stars: { type: [integer, "null"] }
         stars_as_of: { type: [string, "null"], format: date }
@@ -11339,6 +11424,7 @@ components:
         route: { type: [string, "null"], enum: [direct, gateway, null], description: "absent: gateway when the organisation's gateway is required, or when the entry cannot be installed directly and a gateway is available; else direct (ADR 0105)" }
         gateway_server: { type: [string, "null"], pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$", description: "the server's name at the gateway; defaults to the entry id" }
         user_consent: { anyOf: [{ $ref: "#/components/schemas/McpCatalogueUserConsent" }, { type: "null" }], description: "installs an `oauth` entry for each person's own consent (ADR 0135 point 6): the entry is then no longer `needs_oauth`; direct route only, no organisation credential" }
+        settings: { type: object, maxProperties: 8, additionalProperties: { type: string }, description: "the entry's `required_settings` by name (finding #953), direct route only; they form the server's address, whose host is then checked like any connector's. A missing one is a 422 `mcp_setting_required`, a malformed, unknown or refused one (a vendor's cloud) a 422 `mcp_setting_invalid`; both name it in `setting`" }
     SkillCatalogueInstall:
       type: object
       properties:
@@ -13244,6 +13330,7 @@ components:
         expires_at: { type: [string, "null"], format: date-time }
         revoked_at: { type: [string, "null"], format: date-time }
         latest_version: { type: integer }
+        runtime_kind: { type: [string, "null"], enum: [acp, code, a2a, prompt, voice, hosted, null], description: "how the agent runs, read from its stable version (else its latest); null without a version (#1943)" }
         created_at: { type: [string, "null"], format: date-time }
         versions: { type: [array, "null"], items: { $ref: "#/components/schemas/AgentVersion" } }
         lifecycle: { type: string, enum: [draft, active, deprecated, retired], default: active, description: "where the agent is in its life (S32-04); apart from the operational status" }
@@ -14395,6 +14482,7 @@ components:
             restricted_documents: { type: [integer, "null"], description: "an `external` base: how many of its documents carry a permission list, as the index counts them; absent when the index does not answer" }
             last_ingest_at: { type: [string, "null"], format: date-time, description: "an `external` base: when the index last ingested a document, as it says; absent when the index does not answer" }
             error: { type: [string, "null"], description: "an `external` base: why the index does not answer (misconfigured connector, refusal, outage), told to the administrators who read the page; absent when it answers" }
+            to_reindex: { type: boolean, description: "a built-in base holds vectors another embedding model computed than the deployment's (#2854): its search ranks them by their words alone until a reindex (`POST .../reindex`) records the current model; absent for an `external` base" }
         eval_set: { type: array, items: { $ref: "#/components/schemas/KnowledgeEvalCase" } }
         sources: { type: [array, "null"], items: { $ref: "#/components/schemas/KnowledgeSource" }, description: returned by the reading of one base }
         sources_count: { type: integer, description: "how many sources the base is synced from; a listing carries it too" }
@@ -14579,6 +14667,7 @@ components:
         mode: { type: string, enum: [hybrid, full-text, in-process, external] }
         hits: { type: array, items: { $ref: "#/components/schemas/KnowledgeCitation" } }
         unavailable: { type: array, items: { type: string }, description: "slugs of the `external` bases whose index did not answer: their passages are missing from `hits`, which is not proof the knowledge is silent" }
+        lexical_only: { type: boolean, default: false, description: "the hits were ranked by their words alone, without the semantic ranking `mode` names (#2854): the query could not be embedded, or a base holds vectors another embedding model computed and waits for a reindex (`index.to_reindex` of the base)" }
     WorkflowIssue:
       type: object
       required: [code, message]
@@ -17742,7 +17831,13 @@ components:
       required: [kind]
       properties:
         request_id: { type: [string, "null"] }
-        kind: { type: string, enum: [approve, reject, answer, scope_change, complete] }
+        transition_id:
+          type: [string, "null"]
+          description: >-
+            `approve` or `complete`: the transition taken, one of the request's `payload.choices` (ADR 0320) when
+            its state offers several; a `complete` is checked against that choice's form and attestation. Null
+            or absent: the request's own transition, the first offered, as before. 422 for a transition the
+            request does not offer.
         answer: { type: [string, "null"] }
         reason: { type: [string, "null"] }
         granted_paths: { type: array, items: { type: string } }
@@ -17756,7 +17851,15 @@ components:
         work_item_id: { type: string }
         transition_id: { type: [string, "null"] }
         kind: { type: string, enum: [approval, question, scope_change, task, capability] }
-        payload: { type: object, additionalProperties: true }
+        payload:
+          type: object
+          additionalProperties: true
+          description: >-
+            What the request asks. A task: `summary`, `instructions`, `form`, `attest`; an approval: `summary`,
+            `gives_up`. When the waiting state has several human transitions, `choices` lists every one the
+            person may take (ADR 0320), in the workflow's order, the request's own first: `transition_id`, `to`,
+            `kind` (`task` or `approval`) and that transition's own `title`, `instructions`, `form` and
+            `attest` (a task) or `summary` and `gives_up` (an approval). The decision names the one taken.
         requested_at: { type: string, format: date-time }
         due_at: { type: [string, "null"], format: date-time }
         decided_by: { type: [string, "null"] }
@@ -18437,7 +18540,7 @@ components:
       required: [kind, id, status, started_at, can_stop]
       properties:
         kind: { type: string, enum: [run, session, turn] }
-        id: { type: string }
+        id: { type: string, description: "a run's id; an agent session's id; for a turn, its conversation's id (one entry per conversation)" }
         status: { type: string, description: "a run's status; `open` or `closed` for a session; `running`, `completed`, `cancelled` or `failed` for a turn" }
         project_slug: { type: [string, "null"] }
         work_item_id: { type: [string, "null"] }
@@ -18456,7 +18559,15 @@ components:
         spend:
           oneOf: [{ $ref: "#/components/schemas/SpendSoFar" }, { type: "null" }]
           description: "null when the gateway cannot say (ADR 0141 §2), never zero for unknown"
-        can_stop: { type: boolean, description: "whether the reader may stop it" }
+        can_stop:
+          type: boolean
+          description: >-
+            Whether the reader may stop it, and then with which route, by `kind` (#1942): a `run` with
+            `POST /runs/{id}/cancel` (`cancelRun`, `item:control` on its project); a `session` with
+            `DELETE /orgs/{org}/agent-sessions/{id}` (`closeAgentSession`, its opener); a `turn` with
+            `POST /me/conversations/{id}/cancel` (`cancelMyConversationTurn`), `id` being the conversation's:
+            true only while the turn is `running` and only for the conversation's own person, never for an
+            auditor of its assistant.
         failure:
           oneOf: [{ $ref: "#/components/schemas/ActivityFailure" }, { type: "null" }]
           description: "why a run ended `failed`; null for any other status (S67-19)"
@@ -18824,6 +18935,37 @@ components:
         issuer: { type: [string, "null"], description: "The issuer of the account's subject; null when it was bound before issuers were recorded." }
         last_login_at: { type: [string, "null"], format: date-time }
         same_address_as: { type: array, items: { type: string }, description: "For an ambiguous account, the other accounts' addresses that are the same, letter case aside." }
+    PlatformUser:
+      type: object
+      required: [id, email]
+      properties:
+        id: { type: string }
+        email: { type: string }
+        display_name: { type: string }
+        bound: { type: boolean, description: Whether the account is bound to an identity provider's subject. }
+        last_login_at: { type: [string, "null"], format: date-time }
+    PlatformUserSearch:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/PlatformUser" } }
+        truncated: { type: boolean }
+    PlatformUserEmail:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, minLength: 3, maxLength: 320 }
+    UserMergeReport:
+      type: object
+      description: What a merge did, or with `dry_run` would do, per table.
+      required: [source, target, dry_run, moved, dropped, kept]
+      properties:
+        source: { type: string }
+        target: { type: string }
+        dry_run: { type: boolean }
+        moved: { type: object, additionalProperties: { type: integer }, description: Rows re-pointed to the target. }
+        dropped: { type: object, additionalProperties: { type: integer }, description: Credentials ended, or rows the target already held. }
+        kept: { type: object, additionalProperties: { type: integer }, description: Rows left on the retired source (a personal space, runner or memory the target already has). }
     RelinkPlan:
       type: object
       description: What a re-link window for `issuer` does to each account. A dry run, nothing is changed.

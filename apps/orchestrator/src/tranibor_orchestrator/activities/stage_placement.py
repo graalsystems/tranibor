@@ -61,6 +61,7 @@ async def place_stage(
             deny=deny,
             step=step,
             asking=asking,
+            unclaimed=plan.runner_unclaimed,
         )
 
     backend = str(plan.backend or bundle.config.agent.default_backend)

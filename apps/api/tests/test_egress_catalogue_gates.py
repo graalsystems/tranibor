@@ -11,6 +11,7 @@ from tranibor_adapters.fakes.a2a import FakeA2aAgent
 
 from .conftest_remote import remote_agent, set_sealing_key
 from .egress_support import ORG, add_member, as_person, rules_in_db
+from .kits.mcp_self_hosted import self_hosted  # noqa: F401  (an entry whose address is a setting)
 from .test_remote_agents import _body
 from .test_skill_catalogue import fetcher  # noqa: F401  (the recorded repositories)
 
@@ -44,6 +45,25 @@ async def test_an_mcp_catalogue_install_asks_for_the_servers_host_then_records_t
     assert done.status_code == 201, done.text
     (rule,) = await rules_in_db("allowed")
     assert rule.host == "api.githubcopilot.com" and rule.origin.startswith("mcp-catalogue:github@")
+
+
+async def test_a_self_hosted_entry_asks_for_the_host_its_setting_names(
+    client: AsyncClient,
+    admin: str,
+    enforce: None,
+    self_hosted: Any,  # noqa: F811
+) -> None:
+    """The host of an address formed from a setting (finding #953) is the organisation's egress decision,
+    like any connector's: asked for, then opened with `allow_egress` under the entry's origin."""
+    url = f"{ORG}/mcp-catalogue/our-crawler/install"
+    body: dict[str, Any] = {"settings": {"base_url": "https://crawl.acme.example"}}
+    asked = await client.post(url, json=body)
+    assert asked.status_code == 409 and asked.json()["code"] == "egress_required", asked.text
+    assert asked.json()["verdicts"][0]["host"] == "crawl.acme.example"
+    done = await client.post(url, json={**body, "allow_egress": True})
+    assert done.status_code == 201, done.text
+    (rule,) = await rules_in_db("allowed")
+    assert rule.host == "crawl.acme.example" and rule.origin.startswith("mcp-catalogue:our-crawler@")
 
 
 async def test_a_git_skill_catalogue_entry_opens_its_repository_hosts(

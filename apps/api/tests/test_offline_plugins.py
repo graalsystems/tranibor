@@ -270,12 +270,16 @@ async def test_an_installed_version_replaces_the_offline_one_in_the_catalogue(
 
 
 async def test_without_the_authoring_plugin_the_drafter_says_what_to_install(
-    client: AsyncClient, admin: str, tmp_path: Path, deployment: Any
+    client: AsyncClient, admin: str, tmp_path: Path, deployment: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tranibor_api.db.models import Organization
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.agent_drafts import DraftingError, instructions_for_drafter
+    from tranibor_core import agent_catalogue
 
+    # Neither the deployment's directory nor the image holds it: a deployment's directory adds to the
+    # plugins the core ships, it cannot take one away (#1464).
+    monkeypatch.setattr(agent_catalogue, "builtin_directory", lambda: None)
     (tmp_path / "empty").mkdir()
     deployment([], tmp_path / "empty")
     async with session_scope() as session:

@@ -225,6 +225,27 @@ async def preview_curation(session: AsyncSession, organisation: Organization) ->
     return refused
 
 
+async def listed_cost(gateway: Any, model: str, spend: Spend) -> float:
+    """Tokens counted outside the gateway's spend logs (a turn's loop, a run's runner) at the gateway's
+    listed prices: a cache read at a tenth, a write at 1.25x (ADR 0289); 0 when the gateway does not list
+    the model."""
+    try:
+        listed = next(
+            (m for m in await gateway.list_models() if model in {m.model_name, m.litellm_model}), None
+        )
+    except Exception:
+        return 0.0
+    if listed is None:
+        return 0.0
+    price_in = listed.input_cost_per_1k or 0.0
+    fresh = max(spend.tokens_in - spend.tokens_cached - spend.tokens_cache_write, 0)
+    return round(
+        (fresh + spend.tokens_cached * 0.1 + spend.tokens_cache_write * 1.25) / 1000 * price_in
+        + spend.tokens_out / 1000 * (listed.output_cost_per_1k or 0.0),
+        6,
+    )
+
+
 async def priced_spend(
     session: AsyncSession, org_id: str, models: Iterable[str], spend: Spend, *, measured: bool
 ) -> tuple[Spend, dict[str, Any]]:

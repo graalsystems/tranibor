@@ -53,6 +53,7 @@ transitions:
     from: implemented
     to: tested
     by: tester
+    inputs: [plan_markdown]
     outputs: [test_plan, mutation_report, test_report]
     gates: [evidence_present]
     on_fail: { to: planned, max_attempts: 2, escalate_to: needs_human }
@@ -60,6 +61,7 @@ transitions:
     from: tested
     to: reviewed
     by: reviewer
+    inputs: [plan_markdown]
     outputs: [review_markdown, verdict]
     gates: [{ name: outputs_in, params: { values: { verdict: [approve] } } }]
     on_changes_requested: { to: addressing_review, max_attempts: 2, escalate_to: needs_human }
@@ -68,7 +70,7 @@ transitions:
     to: implemented
     by: responder
     repairs: changes_requested
-    inputs: [review_markdown, human_feedback]
+    inputs: [plan_markdown, review_markdown, human_feedback]
     outputs: [review_markdown]
     gates: [scope_respected, no_secrets]
     on_fail: { to: addressing_review, max_attempts: 1, escalate_to: needs_human }
@@ -99,6 +101,7 @@ transitions:
     from: fixing_ci
     to: awaiting_pr_approval
     by: ci_fixer
+    inputs: [plan_markdown]
     repairs: ci_failed
     gates: [scope_respected, no_secrets]
     on_fail: { to: fixing_ci, max_attempts: 1, escalate_to: needs_human }

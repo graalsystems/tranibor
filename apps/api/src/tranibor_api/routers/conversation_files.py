@@ -103,7 +103,7 @@ async def get_conversation_image(conversation_id: str, file_id: str, session: Db
         headers={
             "Cache-Control": "private, max-age=3600",
             "X-Content-Type-Options": "nosniff",
-            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Content-Security-Policy": "default-src 'none'; sandbox; frame-ancestors 'none'",
             "Content-Disposition": "inline",
         },
     )

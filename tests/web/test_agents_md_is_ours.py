@@ -24,10 +24,23 @@ def test_next_config_turns_the_agent_rules_write_off() -> None:
     )
 
 
+def test_next_config_turns_the_agent_upgrade_write_off() -> None:
+    """Next 16.5 adds a second block (`<!-- BEGIN:nextjs-agent-upgrade -->`) under
+    `experimental.agentUpgrade`, on by default (`"security"`), which `agentRules` does not cover (#3138)."""
+    config = (WEB / "next.config.mjs").read_text(encoding="utf-8")
+    experimental = re.search(r"^\s*experimental:\s*\{(.*?)^\s*\},", config, re.MULTILINE | re.DOTALL)
+    assert experimental, "next.config.mjs has no `experimental` section"
+    assert re.search(r"^\s*agentUpgrade:\s*false,", experimental.group(1), re.MULTILINE), (
+        "next.config.mjs must set `experimental.agentUpgrade: false`, or `next dev` appends its "
+        "upgrade reminders to AGENTS.md"
+    )
+
+
 def test_agents_md_holds_no_managed_block_and_says_something() -> None:
     text = (WEB / "AGENTS.md").read_text(encoding="utf-8")
     assert "nextjs-agent-rules" not in text, "a Next-managed block would be removed or rewritten"
     assert "nextjs-agent-feedback" not in text
+    assert "nextjs-agent-upgrade" not in text
     assert len(text.strip()) > 200
 
 

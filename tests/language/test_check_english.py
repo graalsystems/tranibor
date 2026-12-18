@@ -188,7 +188,7 @@ def test_makefile_reads_comments_only() -> None:
         ("docs/fr/guide.md", True),
         ("docs/cli.md", False),
         ("apps/web/pnpm-lock.yaml", False),
-        ("packages/core/src/tranibor_core/injection.py", False),
+        ("packages/core/src/tranibor_core/injection.py", True),  # #2276: read line by line
         ("apps/web/public/logo.png", False),
         ("demo/seed.py", True),
         ("charts/tranibor/values.yaml", True),
@@ -366,6 +366,17 @@ def test_spoken_strings_skip_docstrings_patterns_and_holes() -> None:
         '    return f"hello {name} and goodbye", "plain text"\n'
     )
     assert sorted(text for _, text in ce.spoken_strings(source)) == ["hello  and goodbye", "plain text"]
+
+
+def test_a_re_compile_pattern_is_not_spoken_even_without_a_word_boundary() -> None:
+    """#2276: the injection guard's French patterns are matched, never said; its module is no longer
+    exempted as a whole, so the pass tells a pattern from a message by the `re.compile` around it."""
+    source = (
+        "import re\n"
+        'TAGS = re.compile(r"</?\\s*(syst[eè]me|instructions)\\s*>", re.I)\n'  # lang: fr-ok
+        'LABEL = "système"\n'  # lang: fr-ok
+    )
+    assert [text for _, text in ce.spoken_strings(source)] == ["système"]  # lang: fr-ok
 
 
 def test_a_french_spoken_string_is_found_in_a_package(

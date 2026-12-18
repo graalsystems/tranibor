@@ -1,4 +1,4 @@
-# 0325 — A review round re-checks what changed
+# 0326 — A review round re-checks what changed
 
 - **Status**: proposed, 2026-12-18 (a real project's review rounds, measured on 2026-12-17; issue #3306)
 - **Concerns**: the measured outputs `changed_code`, `changed_tests`, `changed_docs`
@@ -92,6 +92,7 @@ implementer is deliberate. What the reviewer needs is its own earlier judgement,
   runner is upgraded. A person's own runner (ADR 0262) must be upgraded with the platform.
 - Not decided here: a project mapping of the kinds; a measure for a step whose commits a runner did not make
   (a hosted container's are the runner's, ADR 0080, and are measured); the previous run of a job step (a job
-  is prepared by `prepare_job`, which does not read it); a send back after an `on_fail` escalation; an
+  is prepared by `prepare_job`, which does not read it); a send back after an `on_fail` escalation; a send back from a state that offers several human transitions
+  (ADR 0320: the person chooses among them, and the request keeps its wording); an
   interpreter restarted from the database before it read its parking (S22-41) keeps the former behaviour
   until a rerun or an answer makes it read where it parked.

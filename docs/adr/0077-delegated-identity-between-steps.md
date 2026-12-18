@@ -113,3 +113,16 @@ The kinds of §2 gain `subscriber:<email>`: work a person's task subscription (A
 ## Amendment, 2026-11-29: the exchange's subject is the run's on-behalf subject (ADR 0248)
 
 In §3 the subject of the token exchange is the run's `on_behalf_of`, recorded at stage start and written `responsible:<user_id>`, `initiator:<user_id>` or `delegation:<id>` (ADR 0248 §1). For a `subscriber:<email>` initiator it is that person under a valid ADR 0137 delegation, or nobody, whoever holds the work item; the subject token is then the delegation's sealed offline token (ADR 0137 §3, `identity_exchange.subject_token(secret_name=…)`), never a sign-in of theirs, and the delegation's read-only bound holds. For any other run it is the work item's responsible person who accepted it under ADR 0247 §2 (a fan-out child's own holder), else the person who signed in and started it, as §3 said, each drawn from that person's own sealed sign-in. Everything else in §3 holds: the exchange happens at call time, for one call, and its token is never stored, logged or returned to the run; a subject that is not a person, or a refused exchange, is a tool error, never a fallback to the service credential. §2 is unchanged: `initiated_by` is still written once, at birth.
+
+## Amendment, 2026-12-17: the prompt follows §4 too (#909)
+
+§4 closed `GET /internal/runs/{id}/ticket` (S40-22b, #890); the prompt the orchestrator renders still embedded
+`spec_markdown` and `plan_markdown` in every step's, declared or not. It now holds each only when the step's
+transition names it in `inputs`, as the ticket route serves it, behind the interpreter's `workflow.patched` id
+`prompt-documents-declared`, asked once when a work item's interpreter starts and carried across a
+`continue_as_new`: a work item whose interpreter started before it keeps both in every step's prompt to its end. The
+shipped templates declare them on every agent step that runs once they exist. The catalogue's context block
+(`agent_catalogue/_context.md`) leaves them out of its `Input:` sections, since it shows them under their own
+headings, which moves every internal agent's digest once (an installed agent is offered the update). A copy of a
+core template a project stored, and a workflow an organisation wrote, declare them themselves
+(`docs/deployment.md`, "Upgrading past 0.32.9: a step's prompt holds the spec and the plan it declares").

@@ -152,9 +152,11 @@ written by a person's rejection; `field`: a property of the work item's fields
 `missing`; `missing`: read, but nothing produces it. A transition that lists `attachments` in `inputs`
 gets every handed file mounted, the latest revision of each name; no transition may output it, a
 workflow with neither `metadata.attachments` nor an `a2a:` block cannot read it, and `artifacts:`
-cannot describe it. It also marks the documents the
-platform hands every agent stage (`spec_markdown`, `plan_markdown`, `allowed_paths`) and those the
-pull request body carries. Only declared outputs and inputs count.
+cannot describe it. It also marks the document the
+platform hands every agent stage (`allowed_paths`) and those the pull request body carries. Only
+declared outputs and inputs count: `spec_markdown` and `plan_markdown` reach a step's prompt, and
+`get_ticket`, only when its transition declares them in `inputs` (#909, ADR 0077 §4); a work item
+whose interpreter started before 0.32.10 keeps them in every step's prompt to its end.
 
 ## Actor
 
@@ -515,7 +517,9 @@ reaches the step. What its trains did before stays readable on the ticket's jour
 
 ## Which model a stage uses
 
-A stage asks for `profile:<tier>`, `profile:by_size` or a model name. The resolver looks in this order:
+A stage asks for `profile:<tier>`, `profile:by_size` or a model name: its registry agent's version's
+model when it names one, else the workflow step's; a version's `profile:by_size` names none and yields to
+the step's ([ADR 0127](adr/0127-an-agent-is-a-closed-set.md), amended 2026-12-17). The resolver looks in this order:
 the **project's** profiles, the **organisation's tier** (`/admin/models`), the **platform** aliases
 (`platform/<tier>`); then it checks the result against the gateway's list, the backend, the eval
 matrix and, last, the **organisation's model catalogue** for the stage's role (a disabled model, or a

@@ -104,6 +104,7 @@ from ..services.mcp_gateway import (
 )
 from ..services.mcp_gateway_identity import CallIdentity, identity_of_person
 from ..services.org_connector_access import require_connector_admin, require_connector_manager
+from ..services.org_connector_health import check_after_commit
 from ..services.organisations import organisation_by_slug
 from ..services.outpost_route import declared_outpost
 from ..services.platform_network import (
@@ -150,7 +151,7 @@ async def _dto(
     )
     dto = OrgConnectorDto.model_validate(instance)
     dto.operation_count = len(operations)
-    dto.operations = [] if summary else [operation_dto(o) for o in operations]
+    dto.operations = [] if summary else [operation_dto(o, instance) for o in operations]
     if plugins is None:
         plugins = await connector_view.plugin_descriptions(session, [instance])
     dto.description, dto.description_source = connector_view.description_of(instance, plugins)
@@ -389,6 +390,7 @@ async def declare_org_connector(
         "connector.secret.set",
         {f: m.version for f, m in metas.items()},
     )
+    check_after_commit(session, instance)
     return await _dto(session, instance, principal)
 
 
@@ -536,6 +538,7 @@ async def update_org_connector(
     )
     # A plugin's server reads its configuration from its Secret: the change rolls its pods.
     await plugin_servers.reconcile(session, instance)
+    check_after_commit(session, instance)
     return await _dto(session, instance, principal)
 
 
@@ -673,6 +676,7 @@ async def set_org_connector_secret(
         session, principal, organisation, instance, "connector.secret.set", {field: metas[field].version}
     )
     await plugin_servers.reconcile(session, instance)
+    check_after_commit(session, instance)
     return await _dto(session, instance, principal)
 
 
@@ -702,6 +706,7 @@ async def clear_org_connector_secret(
     await session.flush()
     await _audit_secrets(session, principal, organisation, instance, "connector.secret.clear", {field: None})
     await plugin_servers.reconcile(session, instance)
+    check_after_commit(session, instance)
     return await _dto(session, instance, principal)
 
 
@@ -809,7 +814,7 @@ async def update_operation(
         operation=operation,
         **body.model_dump(exclude_unset=True),
     )
-    return operation_dto(op_row)
+    return operation_dto(op_row, instance)
 
 
 def _bind_arguments(
@@ -1310,12 +1315,16 @@ async def disable_org_connector(ctx: ProjectCtx, connector: Name, session: Db) -
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-def operation_dto(operation: ConnectorOperation) -> OperationDto:
+def operation_dto(operation: ConnectorOperation, instance: OrgConnector | None = None) -> OperationDto:
     """An operation as the organisation reads it, with the definition its server changed to and how it differs
-    from the one in force (ADR 0254 §3)."""
+    from the one in force (ADR 0254 §3). `instance`, its connector: a plugin server's operation says the
+    `timeout_s` it declares (#2501)."""
     from tranibor_core.argument_grants import properties_named
 
     dto = OperationDto.model_validate(operation)
+    if instance is not None and instance.plugin_server is not None:
+        declared = (instance.plugin_server.get("operations") or {}).get(operation.name) or {}
+        dto.timeout_s = declared.get("timeout_s") if isinstance(declared.get("timeout_s"), int) else None
     held = operation.pending_definition
     if held is None:
         dto.pending_definition = None

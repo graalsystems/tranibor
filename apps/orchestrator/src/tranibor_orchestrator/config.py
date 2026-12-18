@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from tranibor_core.dns_policy import UPSTREAM, DnsPolicy
-from tranibor_core.images import check_image_map
+from tranibor_core.images import check_image_map, parse_version
 from tranibor_core.production import FAKES_VARIABLE, refuse_fakes_in_production
 from tranibor_core.publishing import PUBLISHING
 
@@ -65,6 +65,10 @@ class OrchestratorSettings(BaseSettings):
     #: The images an agent written in code may name (ADR 0063), as JSON in `TRANIBOR_AGENT_IMAGES`:
     #: same rules as `job_images`, and the same variable the API validates a version against.
     agent_images: dict[str, str] = {}
+    #: The oldest runner a job image may carry (`TRANIBOR_JOB_IMAGE_MIN_RUNNER_VERSION`, e.g. `0.23.0`),
+    #: read from the image's tag; empty (the default) checks nothing. A step on an older image stops
+    #: with `job_image_too_old` rather than crash on an input its runner cannot read (#1431).
+    job_image_min_runner_version: str = ""
     #: Where a hosted agent's pod pulls its image from (ADR 0080), as JSON in `TRANIBOR_HOSTED_IMAGE_MIRRORS`:
     #: registry or repository prefix -> its mirror, the plugin servers' rule (S80-20). The publication's
     #: checks (allowlist, digest, signature) stay on the declared reference; only the pull is mirrored,
@@ -92,6 +96,10 @@ class OrchestratorSettings(BaseSettings):
     #: `networkPolicies.dns`, as JSON in `TRANIBOR_DNS_POLICY`, the same value the API reads. Unset:
     #: `kube-system`, UDP 53.
     dns_policy: DnsPolicy = UPSTREAM
+    #: The deployment's pull secrets, comma-separated (`TRANIBOR_RUNNER_IMAGE_PULL_SECRETS`, the chart's
+    #: `global.imagePullSecrets`): the `k8s_job` executor names them in each runner pod, and provisioning on
+    #: each project's runners service accounts (`gitops.py`, #1173).
+    runner_image_pull_secrets: str = ""
     # The proxy an agent pod goes out through (`HTTP_PROXY`/`HTTPS_PROXY`), with `{namespace}` for
     # the runners' one: provisioning deploys a Squid there whose allowlist is the project policy's.
     # Empty: no proxy, as on the local bench, whose namespace has neither NetworkPolicy nor proxy.
@@ -156,6 +164,9 @@ class OrchestratorSettings(BaseSettings):
     def _images_named_by_the_operator(self) -> OrchestratorSettings:
         check_image_map("TRANIBOR_JOB_IMAGES", self.job_images, require_digest=self.require_image_digest)
         check_image_map("TRANIBOR_AGENT_IMAGES", self.agent_images, require_digest=self.require_image_digest)
+        floor = self.job_image_min_runner_version.strip()
+        if floor and parse_version(floor) is None:
+            raise ValueError("TRANIBOR_JOB_IMAGE_MIN_RUNNER_VERSION is not a version (`0.23.0`)")
         return self
 
     @model_validator(mode="after")
@@ -212,6 +223,12 @@ class OrchestratorSettings(BaseSettings):
     log_level: str = "INFO"
     log_json: bool = True
     fx_usd_eur: float = 0.92
+    #: How long `collect_spend` waits for the gateway to have written a run's calls, when its runner counted
+    #: tokens (LiteLLM writes its spend logs in batches, a little after the call), in seconds; 0 reads once
+    #: (#3069, ADR 0289 applied to runs). Past it, the runner's own count is booked, marked `estimated`.
+    run_spend_readback_timeout_s: float = 30.0
+    #: The pause between two reads of the run key's spend while `collect_spend` waits, in seconds.
+    run_spend_readback_step_s: float = 1.5
     history_size_threshold: int = 20_000
     #: A branch's diff is kept inline, so it is bounded far lower than a file (ADR 0129 §8).
     artifact_diff_max_bytes: int = 1024 * 1024

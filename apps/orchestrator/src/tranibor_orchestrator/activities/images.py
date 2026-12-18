@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from temporalio.exceptions import ApplicationError
 from tranibor_core.images import named_image as lookup
+from tranibor_core.images import runner_floor_refusal
 
 _SOURCES = {
     "job": ("job_images", "TRANIBOR_JOB_IMAGES"),
@@ -19,7 +20,8 @@ def named_image(settings: Any, kind: Literal["job", "agent"], name: str | None) 
 
     An unknown name stops the step without a retry: the mapping will not change between attempts,
     and running the step in another image than the one written would be a silent substitution.
-    The error type is `<kind>_image_unknown`.
+    The error type is `<kind>_image_unknown`. A job image whose tag declares a runner older than
+    `job_image_min_runner_version` stops the same way, as `job_image_too_old`, with the reason.
     """
     if name is None:
         return None
@@ -33,4 +35,9 @@ def named_image(settings: Any, kind: Literal["job", "agent"], name: str | None) 
             type=f"{kind}_image_unknown",
             non_retryable=True,
         )
+    if kind == "job":
+        floor = str(getattr(settings, "job_image_min_runner_version", "") or "")
+        if reason := runner_floor_refusal(name, reference, floor):
+            # Stops before a pod exists: an old runner would crash on its input with a message that hides why.
+            raise ApplicationError(reason, type="job_image_too_old", non_retryable=True)
     return reference

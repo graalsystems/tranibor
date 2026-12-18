@@ -455,6 +455,82 @@ async def test_the_knowledge_migrations_go_down_and_up_again_over_data(
         await _clean()
 
 
+#: The revision that folds the stored text of the knowledge search (#3084), and the one before it.
+FOLDING, BEFORE_FOLDING = "5e1a9c3f7b20", "9a4c2e7b1d58"
+#: Which spellings of a French chunk's words its two text-search vectors match, in that order.
+SPELLINGS = tuple(
+    f"SELECT count(*) FROM knowledge_chunks WHERE id = 'k1' AND {column} @@ to_tsquery({config}, '{word}')"
+    for column, config, word in (
+        ("search_tsv", "'simple'", "éléments"),  # lang: fr-ok
+        ("search_tsv", "'simple'", "elements"),
+        ("search_tsv", "'simple'", "4412"),
+        ("search_tsv_lang", "'french'", "élément"),  # lang: fr-ok
+        ("search_tsv_lang", "'french'", "element"),
+    )
+)
+
+
+async def test_the_folding_migration_rebuilds_both_vectors_and_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#3084: the generated `search_tsv` is computed again over the folded text, and the `search_tsv_lang`
+    of a base of a language is refilled with the text as written and folded, as the migration job's role
+    under forced RLS; the downgrade gives back the vectors over the text as written."""
+    config = await _migrate_as_the_job(monkeypatch)
+    try:
+        await asyncio.to_thread(command.upgrade, config, BEFORE_FOLDING)
+        await _seed()
+        await _administer(
+            PG_URL,
+            "UPDATE knowledge_bases SET language = 'french' WHERE id = 'kb1'",
+            "UPDATE knowledge_chunks SET text = 'les éléments ZX-4412' WHERE id = 'k1'",  # lang: fr-ok
+            "UPDATE knowledge_chunks SET search_tsv_lang = to_tsvector('french', text) WHERE id = 'k1'",
+        )
+        assert await _fetch(*SPELLINGS) == [[(n,)] for n in (1, 0, 0, 1, 0)], "before: as written only"
+        await asyncio.to_thread(command.upgrade, config, FOLDING)
+        assert await _fetch(*SPELLINGS) == [[(n,)] for n in (0, 1, 1, 1, 1)], (
+            "`search_tsv` holds the folded words (the search folds its query too) and the number alone, "
+            "`search_tsv_lang` both spellings"
+        )
+        assert not await _postgres_only_missing(), "`search_tsv` and its GIN index are back"
+        await asyncio.to_thread(command.downgrade, config, BEFORE_FOLDING)
+        assert await _fetch(*SPELLINGS) == [[(n,)] for n in (1, 0, 0, 1, 0)], "the downgrade gives them back"
+        assert not await _postgres_only_missing()
+    finally:
+        await _clean()
+
+
+#: The revision that records a chunk's embedding model (#2854).
+EMBEDDING_MODEL = "7b4d2e9a1c63"
+
+
+async def test_the_chunks_that_hold_a_vector_are_marked_with_the_current_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """#2854: a chunk that holds a vector is marked with the model the deployment embeds with now, as the
+    migration job's role under forced RLS; a chunk without one is not; the downgrade drops the column."""
+    from tranibor_api.config import get_settings
+    from tranibor_api.knowledge.embeddings import embedding_model, get_embedder
+
+    config = await _migrate_as_the_job(monkeypatch)
+    try:
+        await asyncio.to_thread(command.upgrade, config, FOLDING)
+        await _seed()
+        await _administer(
+            PG_URL,
+            "UPDATE knowledge_chunks SET embedding = '[0.25, 0.5, 1.0]' WHERE id = 'k1'",
+            "INSERT INTO knowledge_chunks (id, org_id, knowledge_base_id, document_id, ordinal, "
+            "heading_path, body, text) VALUES ('k2', 'o1', 'kb1', 'd1', 1, '[]', 'no vector', 'no vector')",
+        )
+        await asyncio.to_thread(command.upgrade, config, EMBEDDING_MODEL)
+        embedder = get_embedder(get_settings())
+        model = embedder.model if embedder is not None else embedding_model(get_settings())
+        [marked] = await _fetch("SELECT id, embedding_model FROM knowledge_chunks ORDER BY id")
+        assert marked == [("k1", model), ("k2", None)]
+        await asyncio.to_thread(command.downgrade, config, FOLDING)
+        assert "embedding_model" not in await _columns("knowledge_chunks")
+    finally:
+        await _clean()
+
+
 # ───────────────────────────── as the migration job (S40-22e) ─────────────────────────────
 #
 # The chart's Job migrates as the API's own role (`tests/charts/test_migration_hook.py`), under

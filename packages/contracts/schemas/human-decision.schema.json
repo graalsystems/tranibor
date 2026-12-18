@@ -8,6 +8,7 @@
   "additionalProperties": false,
   "properties": {
     "request_id": { "type": ["string", "null"] },
+    "transition_id": { "type": ["string", "null"], "description": "The transition the person takes among those the request offers (`payload.choices`, ADR 0320). Null: the request's own transition, the first offered." },
     "kind": { "type": "string", "enum": ["approval", "question", "scope_change", "task", "capability"] },
     "approved": { "type": ["boolean", "null"] },
     "answer": { "type": ["string", "null"] },

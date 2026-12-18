@@ -546,6 +546,7 @@ export const en = {
   "decision.cannotReason": "Why it cannot be done",
   "decision.cannotDo": "Cannot do it",
   "decision.toFill": "To fill: {fields}",
+  "decision.choose": "What do you decide?",
   "decision.draftTaken":
     "Filled from the draft ({kind}). Check it, then decide: nothing is sent until you press a button.",
   "ask.decision.toReview": "To review",

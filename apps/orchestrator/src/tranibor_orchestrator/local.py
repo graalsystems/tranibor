@@ -315,7 +315,7 @@ async def _run_stage(
         decision,
         float(spend.get("cost_usd", 0.0)),
         run_id,
-        stage_outputs(result),  # with what the runner measured on its commits (ADR 0325 §1)
+        stage_outputs(result),  # with what the runner measured on its commits (ADR 0326 §1)
         dict(recorded.get("outputs") or {}),
     )
 

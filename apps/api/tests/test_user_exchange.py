@@ -16,6 +16,7 @@ import pytest
 from httpx import AsyncClient
 from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
 from tranibor_adapters.token_exchange import claims_of
+from tranibor_api.services.org_connector_health import drain
 
 from .kits.user_exchange import (  # noqa: F401
     AUDIENCE,
@@ -478,6 +479,7 @@ async def test_a_person_only_connector_without_a_token_of_the_administrator_is_r
     idp: FakeIdentityProvider,
 ) -> None:
     await _declare_person_only(client)  # no refresh token was sealed
+    await drain()  # the save's health check (#626) says it answers a person only, and calls nobody
 
     discovered = await client.post(f"{ORG}/connectors/fournisseur/discover")
 
@@ -485,7 +487,8 @@ async def test_a_person_only_connector_without_a_token_of_the_administrator_is_r
     assert "sign in again" in discovered.json()["detail"]
     assert source.received == [], "nothing reached the server, under any identity"
     connector = (await client.get(f"{ORG}/connectors/fournisseur")).json()
-    assert connector["status"] != "error" and connector["last_error"] is None
+    assert connector["status"] == "needs_person", connector
+    assert connector["last_error"] == "answers a person only: tested at a person's sign-in", connector
 
 
 async def test_a_member_of_an_organisation_with_its_own_provider_is_refused_plainly_not_sent_to_sign_in(

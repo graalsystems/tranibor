@@ -6,7 +6,7 @@
 > **Amended by [ADR 0261](0261-an-mcp-server-s-sign-in-is-discovered-and-the-platform-registers-itself.md)**: an
 > `oauth` entry installs directly for each person's own sign-in, discovered and registered by the platform (§5).
 
-- **Status**: accepted, 2026-10-15; amended by [ADR 0074](0074-catalogue-rights.md) (rights, per-project enablement); amended by [ADR 0105](0105-choregos-consumes-an-mcp-gateway-it-never-is-one.md) (gateways are consumed, never catalogued); §1 amended by [ADR 0263](0263-the-mcp-catalogue-may-follow-a-signed-feed-between-releases.md) (a deployment may opt in to the project's signed feed of the reviewed MCP catalogue between releases); amended 2026-12-02 (a scheduled refresh, three discovery sources); amended 2026-12-02 (the vendors' logos)
+- **Status**: accepted, 2026-10-15; amended by [ADR 0074](0074-catalogue-rights.md) (rights, per-project enablement); amended by [ADR 0105](0105-choregos-consumes-an-mcp-gateway-it-never-is-one.md) (gateways are consumed, never catalogued); §1 amended by [ADR 0263](0263-the-mcp-catalogue-may-follow-a-signed-feed-between-releases.md) (a deployment may opt in to the project's signed feed of the reviewed MCP catalogue between releases); amended 2026-12-02 (a scheduled refresh, three discovery sources); amended 2026-12-02 (the vendors' logos); amended 2026-12-17 (an entry may ask for the address of the organisation's own server, finding #953)
 - **Concerns**: `packages/core` (`choregos_core.catalogues`, `mcp_catalogue/`, `skill_catalogue/`),
   `tools/catalogues/`, the routes `GET /orgs/{org}/mcp-catalogue` and
   `GET /orgs/{org}/skill-catalogue` with their `install` verbs, the console (`components/catalogue/`);
@@ -146,3 +146,37 @@ A grid of two hundred text cards is read, not scanned. Decision:
 4. **A logo is the vendor's trademark**, shown only to name its server (nominative use), never
    relicensed by the project; a vendor that asks for its removal gets its lock line deleted.
 
+
+## Amendment (2026-12-17): an entry may ask for the address of the organisation's own server
+
+Finding #953: the `firecrawl` entry reached Firecrawl's cloud unless `FIRECRAWL_API_URL` pointed it at a
+self-hosted instance, while Firecrawl is self-hosted only ([ADR 0086](0086-firecrawl-is-self-hosted-only.md));
+an entry had no way to require a setting, so #981 removed it. Decision:
+
+1. **`required_settings` and `remote_template`.** An entry whose hosted server each organisation runs or
+   rents itself declares the values its install asks for (`name`, `title`, `description`, `kind`) and a
+   `remote_template` whose `{name}` placeholders they fill, with `protocol` and optional `refused_domains`
+   (a vendor's cloud the platform refuses). A `url` setting is the base address (https, a host, no
+   credentials, query or fragment) and comes first, alone; a `string` setting is one host label or path
+   segment. The model checks that the settings and the placeholders are the same, once each, in the
+   shipped file, an operator's own file and a feed alike (the schema cannot say it).
+2. **The setting travels in the address, nowhere else.** `POST …/mcp-catalogue/{id}/install` takes
+   `settings`; the API forms the address, keeps the values beside it in the connector's configuration
+   (`catalogue_settings`), and declares the connector through the one door, so the formed host is checked
+   like any connector's: the platform's network policy, then the organisation's egress allowlist
+   (`409 egress_required`, or opened with `allow_egress`). A missing setting is a `422`
+   `mcp_setting_required`, a malformed, unknown or refused one a `422` `mcp_setting_invalid`, each naming
+   it in `setting`. Through the gateway the address is the gateway's and settings are refused.
+3. **No environment variable, no command-line argument.** Those reach a process, and the platform runs no
+   catalogue server's process (point 9): a field that declared them would be stored and never delivered.
+   They come with hosting, if it ever comes.
+4. **`remote` is null on such an entry.** A release older than the field drops it from a newer feed
+   ([ADR 0263](0263-the-mcp-catalogue-may-follow-a-signed-feed-between-releases.md)) and then sees a
+   remote with no address: `needs_hosting`, never an install with no address.
+5. **Firecrawl stays out.** Firecrawl's MCP server (`firecrawl-mcp`) is a separate process, not the
+   self-hosted API the `web_search` connector calls: the organisation would run it beside its instance,
+   and it reaches Firecrawl's cloud whenever its own `FIRECRAWL_API_URL` is unset. A setting can make the platform call that process's
+   address and refuse `firecrawl.dev`, but not see where the process then sends the query: the platform's
+   egress governs its own calls, not a server it does not run. ADR 0086 holds only where the platform calls
+   Firecrawl itself (the `web_search` connector). An organisation that runs the server anyway declares it
+   by address like any MCP server, where that choice is visibly its own.

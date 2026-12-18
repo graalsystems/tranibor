@@ -662,6 +662,7 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.mcp.detail.licence": "Licence", // lang: fr-ok
   "assistants.mcp.detail.host": "Hôte de sortie", // lang: fr-ok
   "assistants.mcp.detail.transport": "Transport", // lang: fr-ok
+  "assistants.mcp.detail.settings": "Demandé à l'installation", // lang: fr-ok
   "assistants.mcp.detail.auth": "Authentification", // lang: fr-ok
   "assistants.mcp.detail.projects": "Activé dans", // lang: fr-ok
   "assistants.mcp.detail.notInstalled": "Non installé dans cette organisation.", // lang: fr-ok
@@ -746,6 +747,11 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.mcp.gatewayHint":
     "Lettres, chiffres, points, tirets et tirets bas. La passerelle détient l'identifiant : aucun n'est demandé ici.", // lang: fr-ok
   "assistants.mcp.noCredential": "Ce serveur ne demande aucun identifiant.", // lang: fr-ok
+  "assistants.mcp.settings": "Ce dont ce serveur a besoin", // lang: fr-ok
+  "assistants.mcp.settingUrlHint":
+    "Une adresse https, la base du serveur de votre propre instance.", // lang: fr-ok
+  "assistants.mcp.settingStringHint":
+    "Un seul nom : lettres, chiffres, points, tirets et tirets bas.", // lang: fr-ok
   "assistants.mcp.availableTo": "Disponible pour", // lang: fr-ok
   "assistants.mcp.selected": "Projets sélectionnés (à activer par projet)", // lang: fr-ok
   "assistants.mcp.every": "Tous les projets", // lang: fr-ok

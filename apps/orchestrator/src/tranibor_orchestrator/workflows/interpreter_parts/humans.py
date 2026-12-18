@@ -20,7 +20,9 @@ with workflow.unsafe.imports_passed_through():
 
 from ..interpreter import (
     DECISION_NAMES_ITS_REQUEST,
+    HUMAN_CHOICES,
     HUMAN_TASKS,
+    HUMAN_TIMEOUT_IS_NO_REFUSAL,
     HUMAN_WAIT_YIELDS_TO_MIGRATION,
     MIGRATION_WAITS_FOR_THE_RESUME,
     SEND_BACK_AFTER_CHANGES_REQUESTED,
@@ -64,11 +66,28 @@ class HumansMixin(InterpreterBase):
                 return decision
         return None
 
+    def _what_is_asked(
+        self, engine: WorkflowEngine, transition: Any
+    ) -> tuple[str, dict[str, Any], bool, list[Any], Any]:
+        """The request a human step opens: its kind, its payload, whether it is a task, the transitions it
+        offers (more than one only when the state has several human transitions and the marker holds), and
+        the review a send-back returns to (#3306; `None` when sending back keeps its meaning)."""
+        is_task = transition.task is not None and workflow.patched(HUMAN_TASKS)
+        # Every human transition out of the state is offered (#2110, ADR 0320): the request carries the
+        # choices, and the decision names the one taken.
+        choices = engine.human_choices(self.state, transition, self.last_outputs)
+        kind, payload, review = self._request_of(engine, transition, is_task, alone=len(choices) <= 1)
+        # The condition first, `patched` next: a state with one human transition asks nothing, and its history
+        # is the one it was.
+        if len(choices) > 1 and workflow.patched(HUMAN_CHOICES):
+            return kind, {**payload, "choices": [_choice(engine, c) for c in choices]}, is_task, choices, None
+        return kind, payload, is_task, [transition], review
+
     async def _wait_human(self, params: InterpreterInput, engine: WorkflowEngine, transition: Any) -> Any:
+        self.human_choice = None
         actor = engine.human_of(transition)
         sla_hours = (actor.sla_hours if actor else None) or 24
-        is_task = transition.task is not None and workflow.patched(HUMAN_TASKS)
-        kind, payload, review = self._request_of(engine, transition, is_task)
+        kind, payload, is_task, choices, review = self._what_is_asked(engine, transition)
         request = await self._create_request(
             params,
             transition,
@@ -120,50 +139,75 @@ class HumansMixin(InterpreterBase):
                 return answered
             decision = self._take_decision()
             if decision is not None:
-                if self._answer_resumes(decision):
-                    if self.suspension is not None:
-                        self.suspension["answered"] = True
-                    return await self._resume(
-                        "answered", decision.get("request_id"), decision, self.pending_request, engine=engine
-                    )
-                await execute_on_its_queue(
-                    tracker_activities.close_human_request,
-                    {
-                        "request_id": decision.get("request_id") or self.pending_request,
-                        "decided_by": decision.get("decided_by", "a person"),
-                        "decision": decision,
-                    },
-                    start_to_close_timeout=timedelta(seconds=30),
-                    retry_policy=DEFAULT_RETRY,
+                return await self._decided(
+                    engine, transition, decision, choices, is_task=is_task, review=review
                 )
-                self.pending_request = None
-                approved = bool(decision.get("approved"))
-                # What the API read when it recorded the decision: the versions the person approved (S95-12).
-                self.accepted_versions = dict(decision.get("outputs") or {})
-                if is_task and approved and decision.get("values"):
-                    # The task's values are fields: the API has already written them, an action
-                    # date that depends on them is recomputed here.
-                    self.fields = {**self.fields, **dict(decision["values"])}
-                    self.fields_version += 1
-                if review is not None and not approved:
-                    return self._sent_back_to_fixing(engine, review, decision)
-                return engine.after_human(transition, approved, decision.get("reason") or "")
             waited += step
             if not got and not reminder_sent and waited >= timedelta(hours=sla_hours):
                 reminder_sent = True
                 await self._remind(params, actor, transition)
-        escalate = engine.timeout_state() or transition.from_
-        return (
-            engine.after_human(transition, approved=False, reason="no human decision in time")
-            if transition.on_reject
-            else _decision(escalate, "no human decision in time")
+        return self._timed_out(engine, transition)
+
+    def _timed_out(self, engine: WorkflowEngine, transition: Any) -> Any:
+        """Nobody decided in time: the state's `on_timeout` when it has one, else the transition's refusal
+        when it has one, else the state again."""
+        on_timeout = engine.timeout_state()
+        # The condition first, `patched` next: only a history where the two differ gains the marker.
+        if transition.on_reject and not (on_timeout and workflow.patched(HUMAN_TIMEOUT_IS_NO_REFUSAL)):
+            return engine.after_human(transition, approved=False, reason="no human decision in time")
+        return _decision(on_timeout or transition.from_, "no human decision in time")
+
+    async def _decided(
+        self,
+        engine: WorkflowEngine,
+        transition: Any,
+        decision: dict[str, Any],
+        choices: list[Any],
+        *,
+        is_task: bool,
+        review: Any = None,
+    ) -> Any:
+        """A person decided: an answer that resumes a suspended step resumes it, any other decision closes
+        the request and takes the transition it names."""
+        offered = len(choices) > 1
+        if self._answer_resumes(decision):
+            if self.suspension is not None:
+                self.suspension["answered"] = True
+            return await self._resume(
+                "answered", decision.get("request_id"), decision, self.pending_request, engine=engine
+            )
+        await execute_on_its_queue(
+            tracker_activities.close_human_request,
+            {
+                "request_id": decision.get("request_id") or self.pending_request,
+                "decided_by": decision.get("decided_by", "a person"),
+                "decision": decision,
+            },
+            start_to_close_timeout=timedelta(seconds=30),
+            retry_policy=DEFAULT_RETRY,
         )
+        self.pending_request = None
+        approved = bool(decision.get("approved"))
+        # What the API read when it recorded the decision: the versions the person approved (S95-12).
+        self.accepted_versions = dict(decision.get("outputs") or {})
+        taken = _taken(choices, transition, decision) if offered else transition
+        if (taken.task is not None if offered else is_task) and approved and decision.get("values"):
+            # The task's values are fields: the API has already written them, an action
+            # date that depends on them is recomputed here.
+            self.fields = {**self.fields, **dict(decision["values"])}
+            self.fields_version += 1
+        if review is not None and not approved:
+            return self._sent_back_to_fixing(engine, review, decision)
+        if offered:
+            self.human_choice = taken
+        return engine.after_human(taken, approved, decision.get("reason") or "")
 
     def _request_of(
-        self, engine: WorkflowEngine, transition: Any, is_task: bool
+        self, engine: WorkflowEngine, transition: Any, is_task: bool, *, alone: bool
     ) -> tuple[str, dict[str, Any], Any]:
         """The kind and payload of the request `transition` opens, and the review a send-back returns to
-        (`None` when sending back keeps its meaning)."""
+        (`None` when sending back keeps its meaning, and when the request offers more than one transition:
+        the person then chooses among them, ADR 0320)."""
         if is_task:
             task = {
                 "summary": transition.task.title or task_summary(engine.wf, transition),
@@ -174,7 +218,7 @@ class HumansMixin(InterpreterBase):
             return "task", task, None
         # Parked after a review that asked for changes too often (#3306): the request says why, and sending
         # it back sends the work item back to fixing.
-        review = self._send_back_review(engine, transition)
+        review = self._send_back_review(engine, transition) if alone else None
         if review is None:
             return "approval", approval_payload(engine.wf, transition), None
         attempts = self._counted_attempts(review.key)
@@ -190,7 +234,7 @@ class HumansMixin(InterpreterBase):
 
     def _review_sent_back_from(self, engine: WorkflowEngine, transition: Any) -> Any:
         """The step that parked the work item, when a person sending back `transition`'s request should send
-        the work item back to fixing (#3306, ADR 0325 §3): the work item is parked by an escalation of a step
+        the work item back to fixing (#3306, ADR 0326 §3): the work item is parked by an escalation of a step
         that declares `on_changes_requested` (its reviews ran out), and `transition` declares no `on_reject`
         of its own. `None` otherwise: sending back keeps its meaning."""
         if transition.on_reject or self.resume_point is None or not self._is_parked():
@@ -289,3 +333,25 @@ class HumansMixin(InterpreterBase):
             kind="scope_change",
             payload={"paths": list(request.paths), "justification": request.justification},
         )
+
+
+def _choice(engine: WorkflowEngine, transition: Any) -> dict[str, Any]:
+    """One transition a person may take, as the request offers it (#2110): its own form for a task."""
+    choice: dict[str, Any] = {"transition_id": transition.key, "to": transition.to}
+    if transition.task is None:
+        return {**choice, "kind": "approval", **approval_payload(engine.wf, transition)}
+    return {
+        **choice,
+        "kind": "task",
+        "title": transition.task.title or task_summary(engine.wf, transition),
+        "instructions": transition.task.instructions,
+        "form": transition.task.form,
+        "attest": transition.task.attest,
+    }
+
+
+def _taken(choices: list[Any], first: Any, decision: dict[str, Any]) -> Any:
+    """The transition a decision takes: the one it names among the offered, else the first (an older
+    sender, a door that names none)."""
+    named = decision.get("transition_id")
+    return next((choice for choice in choices if choice.key == named), first)

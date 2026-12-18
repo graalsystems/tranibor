@@ -49,6 +49,34 @@ OLD_DECLARATIONS: dict[str, dict[str, dict[str, list[str]]]] = {
 }
 
 
+#: The inputs a core template declared AFTER S31-02, on transitions that fix did not touch: the spec and the
+#: plan reach a prompt only when the step declares them (#909). A copy stored before S31-02 predates them, so
+#: the old template it is compared to, and the copy it is upgraded to, leave them out: the copy is upgraded
+#: to the S31-02 declarations only, as the migration always did, and its YAML still says what its JSON says.
+LATER_INPUTS: dict[str, dict[str, tuple[str, ...]]] = {
+    "default-simple": {"t-refine-again": ("spec_markdown",)},
+    "advanced": {
+        "t-refine-again": ("spec_markdown",),
+        "t-verify": ("plan_markdown",),
+        "t-agent-review": ("plan_markdown",),
+        "t-address-review": ("plan_markdown",),
+        "t-release-notes": ("spec_markdown", "plan_markdown"),
+        "t-fix-ci": ("plan_markdown",),
+        "t-verify-prod": ("spec_markdown", "plan_markdown"),
+    },
+}
+
+
+def _without_later_inputs(name: str, document: dict[str, Any]) -> dict[str, Any]:
+    """A core template's JSON without the inputs it declared after S31-02 (`LATER_INPUTS`)."""
+    later = LATER_INPUTS.get(name, {})
+    for transition in document.get("transitions", []):
+        dropped = later.get(transition.get("id", ""), ())
+        if dropped and "inputs" in transition:
+            transition["inputs"] = [i for i in transition["inputs"] if i not in dropped]
+    return document
+
+
 def legacy_outputs(transition_id: str | None, outputs: list[str]) -> list[str]:
     """The declared outputs of a transition that an old core template declared and nothing
     produces: the engine does not require them (S31-02), as it never did."""
@@ -67,7 +95,9 @@ def old_template(name: str) -> dict[str, Any]:
     """The JSON of a core template as it was before the fix: today's, with the old declarations."""
     from . import load_template
 
-    document = load_template(name).model_dump(mode="json", by_alias=True, exclude_none=True)
+    document = _without_later_inputs(
+        name, load_template(name).model_dump(mode="json", by_alias=True, exclude_none=True)
+    )
     old = copy.deepcopy(document)
     for transition in old.get("transitions", []):
         for field, values in OLD_DECLARATIONS[name].get(transition.get("id", ""), {}).items():
@@ -115,7 +145,9 @@ def upgrade_core_copy(json_doc: dict[str, Any], yaml_text: str) -> tuple[str, di
     for name in OLD_DECLARATIONS:
         if stored != _canonical(old_template(name)):
             continue
-        new = load_template(name).model_dump(mode="json", by_alias=True, exclude_none=True)
+        new = _without_later_inputs(
+            name, load_template(name).model_dump(mode="json", by_alias=True, exclude_none=True)
+        )
         new["metadata"] = json_doc.get("metadata", new.get("metadata"))
         rewritten = _rewrite_yaml(yaml_text, name, new)
         if rewritten is None:

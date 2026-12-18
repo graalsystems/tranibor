@@ -26,13 +26,14 @@ RECORDED_DIGESTS = {
     # S95-03 (its "Documents you write" section: `write_artifact` and `edit_artifact`, ADR 0295 §5) and by
     # S63-145 (it reads a project's code before it proposes a change to it, ADR 0300) and by S97-08 (its
     # "Files made by a script" section: the `make` task, ADR 0309 §5) and by S97-10 (its "An application, not
-    # an artifact" section: `propose_application`, and when not to, ADR 0309 §8).
-    "ask": "sha256:749285f241451bbf390d25143cc7c0f68921e0f58a6fe78f9e359dc6ea410aad",
+    # an artifact" section: `propose_application`, and when not to, ADR 0309 §8) and by #909 (the core's
+    # `_context.md` shows the spec and the plan under their own headings).
+    "ask": "sha256:340366a123c01d3e400b5078438553511250bdb6f5fb05fee93f3de28c33a6d8",
     # The research task's four agents, born in plugins/ask 0.2.0 (S63-76, ADR 0239).
-    "research-offline-gatherer": "sha256:70719db1fe6af91476849d8824d896f2f792f72aa43dae53328c56c4c49f3609",
-    "research-planner": "sha256:2a85e49d818f7b3a5d1804fed9b56a51d1d0824b2a8ede6c4c6ff93d5c7b6bc8",
-    "research-web-gatherer": "sha256:14ce8823e74e2edee521d2094aa0f042cfc5240b5fff63bfe472676b17033f20",
-    "research-writer": "sha256:d5b607efb83f4bd3101c84164526f333dd9cd2cfc868cf39868a0fff42c94159",
+    "research-offline-gatherer": "sha256:37a187d7e54a6df93f6ef9cc2293619bb2a219fa3683c67009d4d7671940e748",
+    "research-planner": "sha256:831404bfc741928e9bcd701b6cc54106481a1a10b6a22f4ce15214cbd2677a84",
+    "research-web-gatherer": "sha256:7d2704788376fed9b14ea583561cc055c7984027cfbeb7edaf72a6515aaf4a6d",
+    "research-writer": "sha256:58343e821ac675bfdbe3aa5677ec1a5159c19a1216e0689ed64a2aa8ce56f5de",
     # Every document moved once, on purpose: the plugins' versions that declare the five components
     # (S60-04, ADR 0127) — software-delivery 1.1.1, netops 1.2.0, authoring 1.1.0, requests 1.1.0. Sixteen
     # delivery agents moved once more in software-delivery 1.2.0 (the skills and knowledge their
@@ -40,42 +41,44 @@ RECORDED_DIGESTS = {
     # The agents of procurement 0.3.0 and procurement-operations 0.3.4 (S85, ADR 0202) were born there.
     # requests 1.1.4 (S89-31, the floor PP-01 asks) moved its two agents twice: `.tranibor/knowledge/` beside
     # the former name's knowledge folder (1.1.3), then the new name only (1.1.4).
-    "agent-drafter": "sha256:28d4c5df5d91ed095358fe7990760eaa4b30f47ca3ed04c0d384ef39ed129734",
-    "architect": "sha256:88ecc0245b687fa1eeb2da7c39dd6e9d6818ada400a1370f275e6eb9030865dc",
-    "assistant": "sha256:39790dea5ea9745edb76b62134b90b7785048399209bc6e59ec795653a7757df",
-    "brief-writer": "sha256:0917ad8570968562264e31ba5ccbcfff78d2468bf17bd3c0085e6382e38e5e40",
+    # Every internal agent moved once more with the core's `_context.md` (#909): its `inputs` loop leaves out
+    # the spec and the plan, shown under their own headings, so a step that declares them reads them once.
+    "agent-drafter": "sha256:304793e375d083570c741c06ef078ea99c1fd47f66a3193b2638e89f47ca5c1f",
+    "architect": "sha256:8bd600b371786476eded5927bfe7a57d6865afaf7b1122eb8227efcbd050bef4",
+    "assistant": "sha256:b096cdff1907ca2f452e4a82f74918d721f21906088d338b066661a6eec76085",
+    "brief-writer": "sha256:449733b5043b0f19ba36fff68200e05ec88158cb2fd1fa3df24144c0554644bc",
     "chatgpt": "sha256:c8381ed40acbc2888c3c4bf12ebcd9e6a49bf3edab1f7d7c070c685b7ba90af3",
-    "ci-fixer": "sha256:e03314debde495f2dcb1e36bbcdf6facbf084ff8b35ac89dc139e3506e2a23a3",
+    "ci-fixer": "sha256:084343b7f1c9ada1dd515ed10045e51d9e352b31717951dbd8b05a68bc7288ab",
     "claude-ai": "sha256:56cbd162bc57f803e6e162baf922669d6a50a3d205a521a88b69efc2b3113496",
     "claude-code": "sha256:9b26f873b0cea50cd208f055512bea877f3743addce82438d7c0d590321f836f",
     "claude-desktop": "sha256:39de108874699603fad6781e387cff032c6502304e3df228f11baaca217bdd89",
-    "compliance": "sha256:04140763523b84016ab91560a5f1562f7d9d95460e1eb46bd363bca2b1c6a2ea",
+    "compliance": "sha256:ceb6365a4b0b071b4ce23185a12d45940a38c79f651a38c70dc18f00dc14b221",
     "copilot-vscode": "sha256:5d43fcb4c391dba5250bc056ddb8df3ab03ad735ffb6c610ffac1bf64422172a",
     "cursor": "sha256:105c9636b27da7f6df85564bfe58719db587d4f0ac20281939b10e1c914eef94",
-    "developer": "sha256:669917186a5ec5d48e86a86678a843a07eae1c3d99f9511bc603eeabc9e95779",
-    "devops": "sha256:fb5deca5b39c41871a0c41ebce494a966091e6a1502014be6eb1f56c01d514d3",
-    "docs-writer": "sha256:ba8d70145092a4b6a0a109311033c67e166488402f579e0e7c2cfe3ace9bfccf",
-    "knowledge-distiller": "sha256:01059be74d34854fc824794dea067b72716c8af4c0aa67477ec956a2a7ce538d",
-    "netops": "sha256:7f6a8262fee61e909fc5cbeb78d2aa90eff5441868db3a2c150902c846af8718",
-    "offer-reader": "sha256:c84057009db0984cbc593ab375f6da586501745c0b67ca9e96b2157578723579",
-    "planner": "sha256:5178fd0e2273c5539d86f40394ee6ba6c0edeed2b9cdfd85ddb129e3dfddfb1b",
-    "prod-verifier": "sha256:5bcd2c16c62f251fe4159e0d7738f861e53f1477acf9d6ce8fadf680b4d05b65",
-    "purchasing-desk": "sha256:3a28d8b76718967c17a6483461c050771fde4d5e1c8b08c010c35313537f7d19",
-    "qa": "sha256:52a584fb1d04f938696194887f4e9424b103471303b595497432a77c7bed5b98",
-    "release-notes-writer": "sha256:4bd0fafa0ac5ce85df8dc9143a4fbc6b08a0378052b35bc20a2a73df4f340fce",
-    "renewal-analyst": "sha256:59c5d32fec49f9baa1e795dd485d0394b063139f411cb8c732246595baff81d5",
-    "request-qualifier": "sha256:cdd88241d9a376e89cb1d00e3e2f4edae922bb601006d4c9f50ec2a621585cbd",
-    "researcher": "sha256:1821c99802c97dd6ca6ae1c01aed8ff07bbea402fdd2dc16ecf18794fd87db76",
-    "review-responder": "sha256:16676d671c8d7c5549d0e8100866e5d0a6f9ba8b97acca3317b2f7ec623e2a6e",
-    "reviewer": "sha256:7d75c7b36b847f4d8d072073cb60a21d171aa7ffaa22aaf393042d08d91c4655",
-    "secops": "sha256:3fddcf91e661b32595719bbc20a67141de31bf6ca291388bc0fd89f1bdc6446b",
-    "security-reviewer": "sha256:4475c3e6e275efe340102e3f815b368e41cbe02e31e0e3f7c31b9f7823bcb929",
-    "sourcing-analyst": "sha256:0be9ab3733366e174bef753c197e951118c746cd09966d1a48e2de5bbfe66d8f",
-    "spec-writer": "sha256:d5216835100324d818e5f43f4d72dd134199c7a47359eac54b7b6e621e1aba94",
-    "supplier-file-checker": "sha256:98c6ed547624bbf6e257e0d8de5012eacbd37f8293bce98a44622bc281edfd67",
-    "tester": "sha256:9b81d8a155878bd795835c2f54bcb311609f29cf71ef4a8710f49f404afae15d",
-    "triager": "sha256:21b84b4838e89c322a618baff828434f5fb62f57b379fadcf394e4d76da99572",
-    "ux-designer": "sha256:ed90d08347d27b93a76bb3e48598638b8854b5b9aa68cc5e7ebef7a150aa32c3",
+    "developer": "sha256:812b9c320c6e9213776e1130234a141d760410b1b3c9ca6960c54a21cfb37fff",
+    "devops": "sha256:7af5fbd16ab1c67054bee0db6a5fcb502c9f17aa0be146d3a7b4d5b9431fb1c0",
+    "docs-writer": "sha256:250b711bbfd22172045ae8387f2e7e4452384d5a6e423b29f3bc6aabfbb7f959",
+    "knowledge-distiller": "sha256:9cf079ef1513712940983b71f2c4e08f5cfa5adbd7ee006d65a91101c13c3a96",
+    "netops": "sha256:dcef5b8cfcfc7afd17e886f9f21e8510d1a6ad5448d6212b59cd6cc1c3adaccf",
+    "offer-reader": "sha256:f27f73b76e1d978aa64a1abaa9e9de9859652625fb11624b3baaf117636ed9a0",
+    "planner": "sha256:0a8958a95260669e7e3c8c00d915e3797a8b1285c1e4e7688f5b6be722667281",
+    "prod-verifier": "sha256:25be415d804607127084237c22b2de77cb7001ae6a357fd728f5b2cd6b68d99e",
+    "purchasing-desk": "sha256:57e3c941464f017309afae2f4708dc208aac294d685164a3f707b7d0a34f48ee",
+    "qa": "sha256:2e69418280b617414b912bc8c7f8c7be0432f23c916ff74a6671651d32be77f7",
+    "release-notes-writer": "sha256:547a17878fd490d25406338f4414a139c07afab925e3800fe0475ae2b5b4dacb",
+    "renewal-analyst": "sha256:dbb7c93c29f710a522698a815768378f03a8dfbcf7a5f0c34f2dc970f9f9c1b4",
+    "request-qualifier": "sha256:de21496bf60d28bf7687f229da7bf9953d5eb77f2f963303c744d2c11754a492",
+    "researcher": "sha256:8353423b97eef8cf76c3ffd46efb89f4c9f418e5cd107725858591f548f0c411",
+    "review-responder": "sha256:6ed6cc02d3d41ed8317298c6f286fb79f163b83670842690bcd754372ca6bb4b",
+    "reviewer": "sha256:3f5fbf9debdd66285c2ca2368e1b85eb7404d30bae5abc82c10a75a61b286490",
+    "secops": "sha256:f6f960dcdc286bde6115f40a4d9977976c3ce7525859733d58aef97a1d864f95",
+    "security-reviewer": "sha256:3571691a30cf96d5a32b30f1333424932716cfa5e0baaa3e9265e278075704cb",
+    "sourcing-analyst": "sha256:321497cd59b4d5eb5324d926bfac7b52d3a6bae1b5ef76fa25fec32b1b3f2a59",
+    "spec-writer": "sha256:e051047bafe072eb88483758bc94a08ea40a265182e58266216349dd29ea6c55",
+    "supplier-file-checker": "sha256:f1496afc16eb806edef5db9406175ffa84cdc41bedd40ae50d07a4de552d4376",
+    "tester": "sha256:632e6f771f361c1352f5ac38c696becb0477cb6f5221d9098c9def94078496a4",
+    "triager": "sha256:1e89de91c801a1ab275bc7a399efd73d3a21c4771e90c2eb1250c72efb545903",
+    "ux-designer": "sha256:a9a6e02525fee4f24ba77f4d5a059e20ccaa6f01251197714ad6bb0644ac7808",
 }
 
 

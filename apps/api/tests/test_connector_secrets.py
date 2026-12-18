@@ -204,8 +204,11 @@ async def test_a_reference_whose_stored_value_is_gone_fails_loudly(
     from sqlalchemy import delete
     from tranibor_api.db.models import OrgSecret
     from tranibor_api.db.session import session_scope
+    from tranibor_api.services.org_connector_health import drain
 
     await client.post(ORG, json=_declare(secret_values={"token": VALUE_1}))
+    await drain()  # the check that follows the save reached the vendor with its key, as it should
+    vendor.received.clear()
     async with session_scope() as session:  # behind the API's back
         await session.execute(delete(OrgSecret))
     seen = (await client.get(f"{ORG}/vendor")).json()

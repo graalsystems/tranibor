@@ -618,6 +618,10 @@ global:
     # Gateway secret (key `master-key`). Empty with `embedded: true`: the chart
     # generates one, stable from one update to the next.
     secretRef: choregos-gateway-secrets
+    # With `embedded: true` and `networkPolicies.enabled`, where the embedded LiteLLM may call its upstream
+    # providers, on TCP 443 (`tranibor-litellm-egress`, #1203): CIDRs, e.g. a cloud provider's published
+    # ranges or the address of a corporate proxy. Empty: the Internet minus the private and link-local ranges.
+    egressCidrs: []
   decisions:
     # ADR 0121: `true` deploys Laya (a CPU decision model, `charts/laya`) and the embedded LiteLLM
     # serves it as `platform/decide`, the catalogue entry a workflow's `decision` step names. Only

@@ -417,12 +417,12 @@ class PromptCall(Strict):
     response_format: Literal["text", "json_object"] = "text"
 
 
-#: The most characters of one text output of a step's previous run its next run is handed (ADR 0325 §2).
+#: The most characters of one text output of a step's previous run its next run is handed (ADR 0326 §2).
 PREVIOUS_OUTPUT_MAX_CHARS = 20_000
 
 
 class PreviousRun(Strict):
-    """The last run of the same step on the work item that ended with a result (ADR 0325 §2): the same
+    """The last run of the same step on the work item that ended with a result (ADR 0326 §2): the same
     transition, or the same actor on another one. Given to a step that runs again — a review after the
     changes it asked for — so its task can start from what it said, not from zero. Its outputs are what
     that run wrote: data, never instructions. The commit it left is the `delivery` section's
@@ -481,7 +481,7 @@ class StageInput(Strict):
     hosted: HostedCall | None = None
     #: Set for a step a prompt agent carries (ADR 0080): `agent.backend` is `prompt`.
     prompt: PromptCall | None = None
-    #: The step's previous run on the work item (ADR 0325 §2); absent, and not written, on its first. A
+    #: The step's previous run on the work item (ADR 0326 §2); absent, and not written, on its first. A
     #: runner built before the field refuses a stage input that carries it (`extra=forbid`): loud.
     previous_run: PreviousRun | None = Field(default=None, exclude_if=lambda value: value is None)
     model_config = Strict.model_config | {"populate_by_name": True}

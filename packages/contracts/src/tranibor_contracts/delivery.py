@@ -55,10 +55,10 @@ EVIDENCE_FACTS: tuple[str, ...] = (
     "diff_lines",
 )
 
-#: The kinds of file a step's own commits change, as the runner classifies them (ADR 0325 §1).
+#: The kinds of file a step's own commits change, as the runner classifies them (ADR 0326 §1).
 CHANGE_KINDS: tuple[str, ...] = ("code", "tests", "docs")
 
-#: The measured outputs that say which kinds of file a step changed (ADR 0325 §1): `changed_code`,
+#: The measured outputs that say which kinds of file a step changed (ADR 0326 §1): `changed_code`,
 #: `changed_tests`, `changed_docs`. The runner writes each as a measured fact (`evidence.facts`, listed in
 #: `measured`); the platform hands them to a transition's `when` as outputs of the step. An agent cannot
 #: write them: a workflow may not declare them in `outputs`, and a value an agent wrote is dropped.
@@ -81,7 +81,7 @@ _DOC_NAMES = frozenset({"readme", "changelog", "changes", "license", "licence", 
 
 
 def change_kind(path: str) -> str:
-    """The kind of a changed file (ADR 0325 §1): `docs`, `tests` or `code`, by these rules in order.
+    """The kind of a changed file (ADR 0326 §1): `docs`, `tests` or `code`, by these rules in order.
 
     1. Prose is `docs` wherever it sits: an extension of `_DOC_SUFFIXES`, or a conventional name
        (`README`, `CHANGELOG`, `LICENSE`, ..., bare or in `.txt`).
@@ -106,7 +106,7 @@ def change_kind(path: str) -> str:
 
 
 def changed_kinds(paths: list[str]) -> dict[str, bool]:
-    """`{changed_code, changed_tests, changed_docs}` for the files a step changed (ADR 0325 §1): each true
+    """`{changed_code, changed_tests, changed_docs}` for the files a step changed (ADR 0326 §1): each true
     when at least one file is of its kind. No file: all three false."""
     kinds = {change_kind(path) for path in paths}
     return {f"changed_{kind}": kind in kinds for kind in CHANGE_KINDS}
@@ -170,6 +170,10 @@ class ScopeMember(Repository):
     name: Slug
     access: Access = "write"
     path: str = Field(pattern=r"^(\.|[a-z0-9][a-z0-9-]{0,62})$")
+    #: The member's own DoD commands (ADR 0275 §3, #2915), as its repository declares them in the
+    #: project: read first in its directory, then the stage's `commands`. `None`, and not written, when
+    #: it declares none.
+    commands: Commands | None = Field(default=None, exclude_if=_is_none)
 
 
 def _unique(values: list[str]) -> list[str]:
@@ -211,7 +215,7 @@ class StageDelivery(_Section):
     #: The bound on the work item's diff the agent is told (`DiffBound`); absent, and not written, when
     #: the workflow declares none or the step clones nothing.
     diff_bound: DiffBound | None = Field(default=None, exclude_if=_is_none)
-    #: The head of the work branch when the step's previous run ended (ADR 0325 §2): the commit that run
+    #: The head of the work branch when the step's previous run ended (ADR 0326 §2): the commit that run
     #: judged. `git diff <it>..HEAD` is what changed since. Absent, and not written, on a step's first run.
     previous_run_head: str | None = Field(default=None, min_length=1, exclude_if=_is_none)
 
@@ -253,7 +257,7 @@ class StageDelivery(_Section):
 
 def _as_repository(member: ScopeMember) -> Repository:
     """A member as the `repo` of a stage input would write it."""
-    return Repository.model_validate(member.model_dump(exclude={"name", "access", "path"}))
+    return Repository.model_validate(member.model_dump(exclude={"name", "access", "path", "commands"}))
 
 
 class MemberBranch(_Section):
@@ -348,6 +352,15 @@ class RepoConfig(_Section):
     test_command: str | None = None
     lint_command: str | None = None
     typecheck_command: str | None = None
+
+
+def commands_of_repository(configured: RepoConfig | None) -> Commands:
+    """The commands a project's repository declares (`test_command`, `lint_command`, `typecheck_command`)."""
+    if configured is None:
+        return Commands()
+    return Commands(
+        test=configured.test_command, lint=configured.lint_command, typecheck=configured.typecheck_command
+    )
 
 
 class NamedRepository(RepoConfig):
@@ -532,15 +545,7 @@ def stage_section(repo: Repository | None, configured: RepoConfig | None) -> Sta
     """A stage input's `delivery` section: what the runner clones (`repo`, `None` when it clones
     nothing), and the commands it measures after the stage, those of the repository the work item works
     on (`configured`); `None` for a project without software."""
-    commands = (
-        Commands(
-            test=configured.test_command,
-            lint=configured.lint_command,
-            typecheck=configured.typecheck_command,
-        )
-        if configured is not None
-        else Commands()
-    )
+    commands = commands_of_repository(configured)
     if repo is None and not commands.model_dump(exclude_none=True):
         return None
     return StageDelivery(repo=repo, commands=commands)
@@ -770,6 +775,7 @@ __all__ = [
     "change_kind",
     "changed_kinds",
     "commands_of",
+    "commands_of_repository",
     "commits_of",
     "declared_bound",
     "name_of_url",

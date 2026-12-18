@@ -365,7 +365,7 @@ async def project_costs_csv(  # noqa: PLR0913 - the report's period and filters,
         work_item=work_item,
         assistant=assistant,
     )
-    return _csv_response(report, f"couts-{ctx.slug}-{group_by}-{utcnow():%Y%m%d}.csv")
+    return _csv_response(report, f"costs-{ctx.slug}-{group_by}-{utcnow():%Y%m%d}.csv")
 
 
 @router.get(
@@ -401,7 +401,7 @@ async def org_costs_csv(  # noqa: PLR0913 - the report's period and filters, as 
         work_item=work_item,
         assistant=assistant,
     )
-    return _csv_response(report, f"couts-{org}-{group_by}-{utcnow():%Y%m%d}.csv")
+    return _csv_response(report, f"costs-{org}-{group_by}-{utcnow():%Y%m%d}.csv")
 
 
 def _csv_response(report: CostReport, filename: str) -> Response:
@@ -411,14 +411,14 @@ def _csv_response(report: CostReport, filename: str) -> Response:
     writer.writerow(
         [
             group_by,
-            "cout_usd",
-            "cout_eur",
+            "cost_usd",
+            "cost_eur",
             "tokens_in",
             "tokens_out",
-            "tokens_caches",
+            "tokens_cached",
             "runs",
             "tokens_cache_write",
-            # What a demonstration history import put in the line (ADR 0216): in `cout_usd`, never measured.
+            # What a demonstration history import put in the line (ADR 0216): in `cost_usd`, never measured.
             # After the columns that were there, before the optional converted one, which stays last.
             "imported_usd",
             *([f"cost_{report.currency.lower()}"] if report.fx.declared else []),
@@ -466,7 +466,7 @@ def _csv_response(report: CostReport, filename: str) -> Response:
             ]
         )
     if total.budget_usd is not None:
-        writer.writerow(["budget_quotidien_usd", f"{total.budget_usd:.2f}"])
+        writer.writerow(["daily_budget_usd", f"{total.budget_usd:.2f}"])
     return Response(
         # French-speaking Excel reads the semicolon; the BOM keeps it from breaking the accents.
         content="﻿" + buffer.getvalue(),

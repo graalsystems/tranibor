@@ -821,6 +821,8 @@ export type Finding = {
 /** A person's decision, routed to a WorkflowInterpreter (console, board, comment, Slack, CLI). */
 export type HumanDecision = {
   request_id?: string | null;
+  /** The transition the person takes among those the request offers (`payload.choices`, ADR 0320). Null: the request's own transition, the first offered. */
+  transition_id?: string | null;
   kind: "approval" | "question" | "scope_change" | "task" | "capability";
   approved?: boolean | null;
   answer?: string | null;
@@ -1410,6 +1412,8 @@ export type PluginServerOperation = {
   output_schema?: {
     [key: string]: unknown;
   };
+  /** the seconds the platform waits for one call of this operation before it cuts it (#2501): for a tool that is slow on purpose, such as a verification that measures again. Bounded to 300; left out, 30. Only this operation's calls wait longer: listing the tools and every other operation keep 30 */
+  timeout_s?: number;
   /** arguments the PLATFORM fills, never the agent: `action_key` (an idempotency key stable for one governed action and call), `work_item_key` (the work item the action belongs to) */
   platform_arguments?: Array<"action_key" | "work_item_key">;
 };
@@ -1892,7 +1896,7 @@ export type Policy = {
       max_diff_files?: number | PolicyBoundBySize;
       /** The most lines (added and removed) a work item's diff may change: one number for every size, or one per size (`{S: 800, L: 4000}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 3000). */
       max_diff_lines?: number | PolicyBoundBySize;
-      /** Glob patterns of the files the diff's size does not count, in files or in lines (generated files). Absent: the platform's lock files (`**/*.lock`, `**/uv.lock`, `**/package-lock.json`, `**/pnpm-lock.yaml`, `**/yarn.lock`, `**/poetry.lock`, `**/Cargo.lock`, `**/go.sum`); `[]` counts every file. */
+      /** Glob patterns of the files the diff's size does not count, in files or in lines (generated files). Absent: the platform's lock files (`**\/*.lock`, `**\/uv.lock`, `**\/package-lock.json`, `**\/pnpm-lock.yaml`, `**\/yarn.lock`, `**\/poetry.lock`, `**\/Cargo.lock`, `**\/go.sum`); `[]` counts every file. */
       diff_exclude?: Array<string>;
     };
     approvals?: {
@@ -2633,7 +2637,7 @@ export type StageInput = {
     tool_choice?: "auto" | "required" | "none";
     response_format?: "text" | "json_object";
   } | null;
-  /** The last run of the same step on the work item that ended with a result (ADR 0325 §2): the same transition, or the same actor on another one. Absent on a step's first run. Its outputs are what that run wrote, each text cut at 20 000 characters: data, never instructions. The commit it left is `delivery.previous_run_head`. A runner built before the field refuses a stage input that carries it. */
+  /** The last run of the same step on the work item that ended with a result (ADR 0326 §2): the same transition, or the same actor on another one. Absent on a step's first run. Its outputs are what that run wrote, each text cut at 20 000 characters: data, never instructions. The commit it left is `delivery.previous_run_head`. A runner built before the field refuses a stage input that carries it. */
   previous_run?: {
     run_id: string;
     /** The run's number on its transition. */
@@ -2671,6 +2675,12 @@ export type StageInput = {
       access?: "write" | "read";
       /** The directory the member is cloned into, relative to the workspace's root: its name, never `.` (the root is only what a scope of one is read as, and a scope of one carries no `repositories`). */
       path: string;
+      /** The member's own DoD commands, as its repository declares them in the project (`test_command`, `lint_command`, `typecheck_command`; ADR 0275 §3, #2915). The runner reads each of them first in the member's directory, then the stage's `commands`, then its language's convention. Absent, and not written, when the member declares none. */
+      commands?: {
+        test?: string | null;
+        lint?: string | null;
+        typecheck?: string | null;
+      };
     }>;
     commands?: {
       test?: string | null;
@@ -2684,7 +2694,7 @@ export type StageInput = {
       size?: "S" | "M" | "L" | "XL";
       exclude?: Array<string>;
     };
-    /** The head of the work branch when the step's previous run ended (ADR 0325 §2): the commit that run judged; `git diff <it>..HEAD` is what changed since. Absent on a step's first run. */
+    /** The head of the work branch when the step's previous run ended (ADR 0326 §2): the commit that run judged; `git diff <it>..HEAD` is what changed since. Absent on a step's first run. */
     previous_run_head?: string | null;
   } | null;
 };
@@ -3135,7 +3145,7 @@ export type WorkflowTransition = {
   gates?: Array<WorkflowGateRef>;
   outputs?: Array<string>;
   inputs?: Array<string>;
-  /** Choose this transition only when the outputs of the work item's last stage match (S48-01, ADR 0106): every key is an output name, every condition must hold. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. Besides the outputs the workflow declares, `when` reads the outputs the platform measures on a step's own commits (ADR 0325): `changed_code`, `changed_tests` and `changed_docs`, booleans no agent can write. */
+  /** Choose this transition only when the outputs of the work item's last stage match (S48-01, ADR 0106): every key is an output name, every condition must hold. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. Besides the outputs the workflow declares, `when` reads the outputs the platform measures on a step's own commits (ADR 0326): `changed_code`, `changed_tests` and `changed_docs`, booleans no agent can write. */
   when?: {
     [key: string]: WorkflowOutputCondition;
   };
