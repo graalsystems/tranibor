@@ -1,0 +1,32 @@
+{
+  "collections": [
+    {
+      "name": "steps",
+      "scope": "shared",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "label": { "type": "string", "maxLength": 200 },
+          "done": { "type": "boolean" },
+          "due": { "type": "string", "format": "date" },
+          "state": { "type": "string", "enum": ["todo", "doing", "done"] }
+        },
+        "required": ["label"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "hours",
+      "scope": "private",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "day": { "type": "string", "format": "date" },
+          "spent": { "type": "number", "minimum": 0, "maximum": 24 },
+          "breaks": { "type": "integer", "minimum": 0, "maximum": 10 }
+        },
+        "required": ["day", "spent"]
+      }
+    }
+  ]
+}

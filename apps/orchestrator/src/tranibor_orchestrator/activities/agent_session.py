@@ -43,6 +43,7 @@ from ..org_egress import org_runner_hosts
 from .base import db, project_bundle
 from .execution import _runner_namespace, runner_environment, runtime_class
 from .run_network import network_permissions, run_network
+from .stage_backend import pulled_from_mirror
 
 #: The pod could not start on what the deployment or the version says: retrying changes nothing.
 POD_REFUSED = "session_pod_refused"
@@ -159,7 +160,9 @@ async def start_session_pod(payload: dict[str, Any]) -> dict[str, Any]:
                 }
             ),
             # The runner serves the session's tools on its loopback MCP listener itself.
-            agent_container=agent_container(stage_input, mcp_servers=[SESSION_MCP]),
+            agent_container=pulled_from_mirror(
+                agent_container(stage_input, mcp_servers=[SESSION_MCP]), settings.hosted_image_mirrors
+            ),
             runner_command=["serve-session"],
             # No `agent_isolation` (ADR 0146): `serve-session` starts no agent of its own, and the
             # hosted container above already runs apart from the runner (ADR 0080).

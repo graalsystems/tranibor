@@ -49,6 +49,8 @@ ACTIVITIES_BY_QUEUE: dict[str, tuple[str, ...]] = {
         "check_account",
         # A turn of a discussion on its person's AI account (ADR 0307): as the check's.
         "serve_lent_turn",
+        # A revision opened before delivery (ADR 0309 §6): its pod is the executor's, as a check's.
+        "check_render",
     ),
     "tracker": (
         "mirror_state",

@@ -47,12 +47,17 @@ runner:
   ownResources:
     requests: { cpu: 250m, memory: 512Mi }
     limits: { cpu: "1", memory: 2Gi }
+  # The agent's container's requests (the single container's under `process`): see the umbrella's values.
+  requests: { cpu: 500m, memory: 1Gi }
   # `executor: agent_sandbox` only (ADR 0016): see the umbrella chart's values.
   warmPool:
     size: 0
   sandbox:
     storage: 10Gi
     storageClassName: ""
+    nodeSelector: {}
+    tolerations: []
+    scratchSizeLimit: ""
     assignmentPort: 8765
     assignmentNetworkPolicy: true
     ttlSecondsAfterFinished: 300

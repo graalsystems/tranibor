@@ -163,7 +163,7 @@ calls to an in-cluster Firecrawl. A deployment that wants their traffic through 
 `python -m tranibor_api.relay` (the API image, its own Deployment, one per organisation), and points them at it:
 
 - environment: `TRANIBOR_RELAY_ORG` (the organisation's slug), `TRANIBOR_RELAY_API_URL` (e.g.
-  `http://tranibor-api:8000/api/v1`: the Service, not a public hostname of the API, where the route the
+  `http://tranibor-api:8001/api/v1`, the run's API port, which the chart sets for you: the Service, not a public hostname of the API, where the route the
   relay reads may be refused, see [the run's API and the run door](deployment.md#the-runs-api-and-the-run-door)),
   `TRANIBOR_RELAY_API_TOKEN` (printed by
   `python -m tranibor_api.relay mint --org <slug> --days N`, run where `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` is set;
@@ -1289,7 +1289,8 @@ The map also says what the shape alone did not:
   administrator (`GET /projects/{id}/groups/{group}/members`, needs `member:read`);
 - the transition editor names what each actor is ("owner — person · product-owners", "dev —
   built-in agent · implement"), says each guarantee in words with its threshold — the platform's
-  defaults when the workflow sets none, e.g. `diff_size_max`: at most 60 files and 100000 lines —
+  defaults when the workflow sets none, e.g. `diff_size_max`: at most the policy's files and lines
+  for the work item's size —
   (the process view's `gates[].detail` and `gates[].asynchronous`), and says in one sentence how
   long the step waits: a person's group is reminded at the SLA (24 h when none is set) and, with no
   decision by `timeout_hours` (else three times the SLA), the item goes to `on_reject` as if
@@ -1340,6 +1341,23 @@ transitions:
 `evidence_facts` reads what the agent **counted**, not what it narrated, and `min` refuses a
 polite zero: finding nobody is said by failing the step. `demo/workflows/staffing.yaml` is a
 complete example that runs on the same deployment as the software one, with no code change.
+
+**What a step checked is shown under it** (ADR 0316). An agent writes each verification it made in
+`evidence.checks` of its result, a job in its `job.json`:
+
+```json
+{"evidence": {"checks": [
+  {"name": "sast", "label": "Static analysis", "outcome": "passed", "passed": 0, "total": 0},
+  {"name": "gdpr", "label": "GDPR clauses", "outcome": "failed", "passed": 11, "total": 12,
+   "detail": "no retention period"}
+]}}
+```
+
+`outcome` is `passed`, `failed`, `warning` or `info`; `passed`, `total` and `detail` are optional. The journey
+map shows the worst two under the step, the step panel all of them, each marked observed (a job's, or the
+runner's) or declared (an agent's). The runner adds the repository's tests, lint and typecheck as checks only
+when the work item's code changed: under a step that changed nothing, no test count is shown. A check is never
+gated: to stop a work item on a value, write it as a fact too and gate on `evidence_facts`.
 
 **Every declared output is required** (ADR 0049): a step that reports `done` without one of its
 `outputs:` fails and is retried or escalated like any failure, with or without an
@@ -1587,6 +1605,12 @@ See [§4 bis](#4-bis-governed-actions).
 Agents get their platform tools over MCP on localhost — `report_finding`, `ask_human`,
 `request_scope_change` — and, if the deployment declares one, the **tool catalogue**: third
 party APIs and MCP servers the platform calls *for* them.
+
+A question that offers options names the one the agent would pick (`recommended`, word for word
+one of the options) and why (`reason`), in `ask_human` as in the `questions` of its result. The
+console lists the options one per line, marks the recommended one and shows its reason under it;
+the person still picks and sends the answer. `ask_human` refuses a choice without them. A result
+that lacks them is asked again while the run has repairs left, then kept as it is.
 
 What a project has to say, in its own configuration:
 
@@ -3247,7 +3271,7 @@ sandbox:
   llm_security_analyzer: true   # the gateway masks secrets in what goes to the model (ADR 0084)
   suspend_max_hours: 24         # agent_sandbox only: how long a sandbox waits for an answer; 0 = never
 delivery:                       # the software-delivery plugin's section (ADR 0181 C2)
-  scope: { max_diff_files: 60, max_diff_lines: 3000 }   # the bounds of `diff_size_max`
+  scope: { max_diff_files: 60, max_diff_lines: 3000 }   # the bounds of `diff_size_max`; a number, or one per size ({ S: 800, L: 4000 })
 ```
 
 The bounds on a diff, the approval of a merge (`delivery.approvals.merge`, not enforced and refused, like
@@ -4430,6 +4454,27 @@ A work item may name a responsible person beside its initiator ([ADR 0247](adr/0
 
 Every other door leaves the item unheld, and `initiated_by` is untouched.
 
+### A work item that waits for others
+
+A work item may wait for other work items of its project ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md)
+§1), named by key (`BILLING-API-12`) or by id:
+
+- at birth, `blocked_by` on `POST /projects/{id}/work-items` or on the MCP door's `create_work_item`;
+- later, `PATCH /work-items/{id}` with `{"blocked_by": [...]}`, which replaces the list (`[]` clears it) and is
+  audited as `workitem.blocked_by`; `fields` and `blocked_by` may be sent together or alone;
+- from a workflow, the internal tracker's `link(a, b, "blocks")`, which records that `b` waits for `a`. An
+  external tracker (GitHub, Jira, GitLab…) keeps its own links: they are not imported.
+
+A reference that names no work item of the project (an unknown one, or another project's: dependencies stay
+within a project), the work item itself, or a work item that already waits for it, directly or through others,
+is refused with `422`, and nothing is created or changed. The message names the chain, for example
+`BILLING-API-1 cannot wait for BILLING-API-3: BILLING-API-3 already waits for BILLING-API-1 (BILLING-API-3 →
+BILLING-API-2 → BILLING-API-1)`. A work item waits for at most 50 others.
+
+A work item's answer lists what it waits for in `blocked_by`, in the project's order (by the key's number):
+each blocker's `id`, `tracker_key`, `title` and `closed` (it ended, however it ended). `blocked` is true while
+one of them is still open. A redacted list entry keeps both.
+
 ### Work items opened by another system (HTTP triggers)
 
 With `tracker: internal`, any system that can send JSON — a monitoring tool, a form, a CRM, a
@@ -4770,7 +4815,11 @@ human decision, a square for the platform, a pill for a past release train — a
 is doing: in progress (turquoise, pulsing), waiting for a person (pulsing slowly), sent back (amber),
 done (green), failed (red). A review that asks for changes, a test run that fails, a rejection draw
 an amber arc and count their rounds ("approved in round 2"); a detour — addressing a review, fixing
-the CI — hangs under the step that sends there. **Live** follows the work item as it moves;
+the CI — hangs under the step that sends there. A box says how many tests ran ("✓ 39 tests pass")
+only under a step that changed code (`diff_files` above 0) or whose role is to test (`verify`, `test`,
+`verify_prod`, `qa`): the runner runs the repository's checks after every step, and under a triage
+that wrote nothing that count was the branch's tests, not the step's (#3242). The step's panel still
+lists every fact measured. **Live** follows the work item as it moves;
 **Replay** plays its life back event by event at 0.5×, 1× or 2×, and a stage at the bottom jumps
 there. Clicking a step opens its panel: one tab per attempt, what the agent did (gates, access with
 refusals first, files changed), its log — live while it runs — and, for a person still awaited, the

@@ -5316,6 +5316,14 @@ stories:
     size: M
     depends_on: [S63-144]
     notes: "Three readers of a discussion (`search_code`, `list_code`, `read_code`) through the project's `scm` connector; the MCP door does not announce them."
+  - id: S63-146
+    title: "contract(api), fix(api): a discovery made as a person removes what the server stopped listing when asked to"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-132]
+    notes: "Amends ADR 0288 (§4). `remove_unlisted` on `discoverConnectorOperations`; refused on a connector that declares `lists_per_person`."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
@@ -9758,3 +9766,336 @@ stories:
     acceptance:
       - "A field the work item holds fills the task form's field of the same name, and the person may change it"
     notes: "ADR 0308 §7."
+
+  - id: S99-01
+    title: "docs(adr): 0312 a step says which tests it could not run, its sandbox starts the services they need, and a deployment check signs in with a sealed account"
+    stream: S99
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0312 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S99 and its stories are in the backlog and have a status row"
+  - id: S99-02
+    title: "feat(runner, web): a step says how many tests it could not run, and the map shows it as partial"
+    stream: S99
+    sprint: 1
+    priority: 1
+    size: S
+    depends_on: [S99-01]
+    acceptance:
+      - "The runner reads skipped and deselected tests from pytest, unittest, jest, go and JUnit outputs; the step's evidence carries tests_skipped and tests_not_run, measured, absent when none"
+      - "The journey map says '◐ N run, M not runnable here' instead of '✓ N tests pass'; an approving verdict says how many were not run"
+    notes: "ADR 0312 §1; issue #3246."
+  - id: S99-03
+    title: "contract(schemas), feat(orchestrator, adapters): a project declares the services its steps need, and the step's pod starts them"
+    stream: S99
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S99-01]
+    acceptance:
+      - "ProjectConfig.sandbox.services takes a catalogue name and a major version (postgres:13 to postgres:18); another name is refused"
+      - "A service the deployment offers (TRANIBOR_SANDBOX_SERVICE_IMAGES) is a native sidecar of the k8s_job pod: image from the deployment's registry with the declared tag, non-root, no privilege, all capabilities dropped, read-only root, requests equal limits, loopback only, a startup probe; the rendered pod passes the platform's admission rules"
+      - "The runner's environment carries TEST_DATABASE_URL and the libpq variables; a run with services goes to the custom image executor, and agent_sandbox alone refuses it saying why"
+    notes: "ADR 0312 §2; issue #3246. The sidecar on a real cluster is not proven by unit tests."
+  - id: S99-04
+    title: "feat(software-delivery, api): a project's deployment check signs in with a sealed verification account"
+    stream: S99
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S99-01]
+    acceptance:
+      - "A project declares a verification connector (base_url, auth, roles) and types its secret through the existing write-only routes; it is sealed and never returned"
+      - "verification_fetch is offered only to a run of that project whose role is in the connector's roles; another run gets 404"
+      - "The API sends the request with the account, only under base_url, and every call writes verification.credential.used in the audit log"
+      - "The secret never appears in the tool's answer, the run's events or the audit log, even when the application echoes it"
+      - "The connector's setup procedure (connector.verification.http) says how a project adds one"
+    notes: "ADR 0312 §3."
+  - id: S99-05
+    title: "feat(orchestrator): a test step's verdict waits for the change request's CI when the sandbox could not run the whole suite"
+    stream: S99
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S99-02]
+    acceptance:
+      - "A step whose evidence has tests_not_run waits for the change request's CI before its verdict counts, and says so on the map"
+    notes: "Issue #3246's third proposal; not decided by ADR 0312."
+  - id: S100-01
+    title: "docs(adr): 0311 the MCP door can set up a project and drive its work items"
+    stream: S100
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0311 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S100 and its stories are in the backlog and have a status row"
+  - id: S100-02
+    title: "feat(api): the MCP door creates a project and describes its settings"
+    stream: S100
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S100-01]
+    acceptance:
+      - "create_project creates a draft project through create_project_as, its creator owner, its repositories declared, the internal tracker, and an optional default workflow"
+      - "create_project is announced only with mcp:write to a person who holds project:create in an organisation, on the root door; anyone else gets -32602"
+      - "A refusal of the service (an existing slug, a reserved one) reaches the model in the route's words and leaves nothing"
+      - "describe_project gives the repositories, the tracker, the default workflow, the routing, the active workflows and what the caller may do, with console links"
+      - "The route's audit rows carry canal: mcp"
+    notes: "ADR 0311 points 1-4."
+  - id: S100-03
+    title: "feat(api): the MCP door validates, saves and routes a project's workflows"
+    stream: S100
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S100-02]
+    acceptance:
+      - "validate_workflow returns the project validation's errors and warnings with their paths and writes nothing"
+      - "save_workflow validates first: with an error it saves nothing and returns the errors; else it publishes through putNamedWorkflow with activate, create_only and base_version"
+      - "A stale base_version answers the route's 409"
+      - "set_workflow_routing sets the default and the rules through putWorkflowRouting; an inactive workflow is refused in the route's words"
+      - "save_workflow and set_workflow_routing need workflow:write; a contributor does not see them"
+    notes: "ADR 0311 points 1, 2 and 5."
+  - id: S100-04
+    title: "feat(api): the MCP door starts, pauses, resumes, stops, replays and moves a work item, and edits its fields"
+    stream: S100
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S100-02]
+    acceptance:
+      - "control_work_item runs postWorkItemAction's mark_agent_ready, pause, resume, stop, rerun_stage, reroute and migrate; a 409 reaches the model word for word"
+      - "update_work_item runs updateWorkItem; an invalid field is refused by the work item's workflow"
+      - "A viewer does not see either tool; a work item they cannot read answers not found"
+      - "When the work item waits for a decision, the answer gives the console link and the buttons to press"
+      - "With S96-02 and S96-03 on main: blocked_by on update_work_item and force on control_work_item"
+    notes: "ADR 0311 points 1, 6 and 7; top_up_usd is not carried (point 6)."
+  - id: S100-05
+    title: "feat(api): Ask reads a project's settings, checks a workflow, and proposes the setup writes"
+    stream: S100
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S100-03, S100-04]
+    acceptance:
+      - "describe_project and validate_workflow are among Ask's platform readers, with their step labels"
+      - "save_workflow, set_workflow_routing, control_work_item and update_work_item are proposals the person confirms (ADR 0158)"
+    notes: "ADR 0311, 'Consequences'."
+  - id: S97-01
+    title: "docs(adr): 0309 an artifact is made at four levels, dressed by the design system, and checked before it is delivered"
+    stream: S97
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0309 is proposed and indexed (tests/docs/test_adr_index.py)"
+      - "Stream S97 and its stories are in the backlog and have a status row"
+    notes: "ADR 0309. The owner's request of 2026-12-17: complex artifacts in the defined style, to read and to enter data into."
+  - id: S97-02
+    title: "contract(contracts), test(evals): a conversation eval asserts on the artifacts a turn wrote, and a corpus of real requests measures them"
+    stream: S97
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S97-01]
+    acceptance:
+      - "A conversation case may assert that the turn wrote an artifact of a type and a layout, and that its content holds or lacks a pattern; the schema change is additive"
+      - "The corpus holds at least fifteen cases drawn from real requests, each with invented inputs (files and tool results) and the figures a right answer shows"
+      - "A run of the corpus prints, per case, the type written, the checks passed and the rubric's score; the baseline of the deployed Ask is recorded in the row"
+    notes: "ADR 0309 §6; the cases are listed by shape in docs/plan/PLAN-2026-12-17-artifact-corpus.md. The cases name no customer and hold no real data."
+  - id: S97-03
+    title: "feat(api,plugin): pages and diagrams are dressed by the design system's kit: its stylesheet and the theme as --g-* written in, fonts and React with htm served from /libs/"
+    stream: S97
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S97-01]
+    acceptance:
+      - "The content host writes the design system's standalone stylesheet and the organisation's theme as --g-* after the doctype; --theme-* stays an alias; the kept bytes and their digest do not change"
+      - "font-src names the content origin's /libs/; Geist and the kit script (React and htm) are in the manifest with their digest and licence"
+      - "In Chromium, Firefox and WebKit a page renders a React component with htm, in Geist, with .g-* classes and the theme, under the page's headers"
+      - "A kit version once served is still served; write_artifact names the current one, and its definition's ceiling is measured again"
+    notes: "ADR 0309 §4. The probe of 2026-12-17 in the ADR is the test to turn into e2e-pages."
+  - id: S97-04
+    title: "feat(orchestrator,api): a page, a report and an Office export are opened in a sandbox before delivery, and the findings go back to the model"
+    stream: S97
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S97-03]
+    acceptance:
+      - "A revision is opened with no network in a run's pod, in light and dark mode, at a desktop and a phone width; script errors, policy refusals, overflow, an empty chart and a contrast under the budget are findings"
+      - "An Office export is rendered to images and overlapping shapes are findings"
+      - "The findings are recorded on the revision, shown to the person and handed to the model, which writes again at most twice; a failed revision is delivered with its findings"
+      - "No page is opened in the API's process"
+    notes: "ADR 0309 §6, amends ADR 0301 §12."
+  - id: S97-05
+    title: "contract(contracts): an artifact of type report is blocks over named datasets"
+    stream: S97
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S97-01]
+    acceptance:
+      - "The report schema holds a layout, a title, datasets with typed columns and units, and blocks of the closed catalogue that name a dataset and its columns"
+      - "A figure of a block is an aggregate of a dataset (sum, mean, count, minimum, maximum, grouped by a column), never a number typed in the block"
+      - "A report that names a dataset or a column that does not exist is refused with a sentence that says which"
+    notes: "ADR 0309 §2."
+  - id: S97-06
+    title: "feat(api,web): a report is drawn by the platform's page and runs whatever its sources"
+    stream: S97
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S97-03, S97-05]
+    acceptance:
+      - "A report's page has no 'unsafe-inline' in script-src, and its JSON is inert data"
+      - "A report written after a file or a restricted read runs for those who may read it; artifacts.pages does not apply to it"
+      - "Every chart has its table, and a table is sorted, filtered and paged by the reader"
+      - "A security review of the built renderer is recorded before the row is marked done"
+    notes: "ADR 0309 §3, amends ADR 0301 §2 for this type."
+  - id: S97-07
+    title: "feat(api): a report is exported to pptx with native charts, docx and xlsx, in the theme or the enterprise template"
+    stream: S97
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S97-05]
+    acceptance:
+      - "A deck holds a slide per section and native charts PowerPoint can edit, with the figures the page shows"
+      - "An xlsx holds one sheet per dataset, values only"
+      - "The theme's colours and fonts dress an export; an enterprise template, when there is one, wins"
+    notes: "ADR 0309 §2 and §4, amends ADR 0293 §8."
+  - id: S97-08
+    title: "feat(plugin,runner): Ask's make task writes a report, a page or Office files from the discussion's files in a run, and keeps its recipe"
+    stream: S97
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S97-04, S97-05]
+    acceptance:
+      - "make starts by the person's gesture or a confirmed proposal, as research does, under a run's isolation, egress and cost cap"
+      - "Its job image is built FROM the release's runner image and leaves the runner's environment unchanged"
+      - "What it writes is checked by S97-04 before delivery, and the script it ran is kept beside it as the recipe"
+    notes: "ADR 0309 §5."
+  - id: S97-09
+    title: "docs(adr), feat(api,web): an artifact with data: a declared schema of records, an editor role, and a bridge to its own records only"
+    stream: S97
+    sprint: 4
+    priority: 2
+    size: L
+    depends_on: [S97-03]
+    acceptance:
+      - "Its own record is written and proposed before any code"
+      - "An editor adds and changes records through the console's relay, validated against the schema, as the reader, rate-limited and audited"
+      - "The page still reaches no network, no API route and no connector"
+    notes: "ADR 0309 §7, amends ADR 0301 §9."
+  - id: S97-10
+    title: "feat(templates): an application is a repository started from the design system's starter and delivered by a software-delivery workflow"
+    stream: S97
+    sprint: 5
+    priority: 3
+    size: M
+    depends_on: [S97-08]
+    acceptance:
+      - "make can propose an application instead of an artifact, and says why with the rule of ADR 0309 §8"
+      - "The repository is started from the starter and delivered by the workflow; Tranibor keeps an artifact that links to it"
+    notes: "ADR 0309 §8."
+  - id: S97-11
+    title: "feat(api,plugin): an artifact made by a recipe is made again, by hand or on a schedule, as its next version"
+    stream: S97
+    sprint: 4
+    priority: 2
+    size: M
+    depends_on: [S97-08]
+    acceptance:
+      - "Running the recipe again on the same inputs makes the next version, checked as any other"
+      - "A schedule makes it again, and its publication follows ADR 0295 §9"
+    notes: "ADR 0309 §5."
+  - id: S101-00
+    title: "docs(plan): a software ticket's lead time, what the platform adds to the agents' work"
+    stream: S101
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "docs/plan/PLAN-2026-12-18-ticket-lead-time.md states what was measured and the stories"
+      - "Stream S101 and its stories are in the backlog and have a status row"
+  - id: S101-01
+    title: "contract(api), feat(orchestrator, adapters, web): a run's phases are measured"
+    stream: S101
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S101-00]
+    acceptance:
+      - "A run records queued_at, admitted_at, ready_at, ended_at and settled_at, and the API returns them"
+      - "The run's page and the work item's timeline show the wait for a slot apart from the work"
+      - "A run on a lent subscription records the requests and tokens its agent reports"
+    notes: "ADR 0320."
+  - id: S101-02
+    title: "feat(adapters, orchestrator): the run of a work item further along is admitted first, and a job step takes no agent slot"
+    stream: S101
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S101-00]
+    acceptance:
+      - "Queued runs are admitted by the priority the orchestrator sets, first come first served within a class"
+      - "A run of a work item an agent opened as a finding is admitted after the others"
+      - "A job step has its own cap and never waits behind agent runs"
+    notes: "ADR 0321."
+  - id: S101-03
+    title: "fix(orchestrator): a run's outcome reaches the work item within seconds"
+    stream: S101
+    sprint: 1
+    priority: 3
+    size: M
+    depends_on: [S101-00]
+    acceptance:
+      - "What runs between a run's end and the state change is measured and named"
+      - "The median lag is under 10 s on the in-memory platform, and a test fails if it grows back"
+  - id: S101-04
+    title: "contract(schemas), feat(orchestrator, runner): a review round re-checks what changed"
+    stream: S101
+    sprint: 1
+    priority: 4
+    size: M
+    depends_on: [S101-00]
+    acceptance:
+      - "The platform measures which kinds of files a step changed and a transition's when can read it"
+      - "A reviewer run again is given the commit it last reviewed and its own remarks"
+      - "A work item escalated after too many review rounds can be sent back to fixing (#3306)"
+    notes: "ADR 0322."
+  - id: S101-05
+    title: "contract(schemas), feat(orchestrator): two steps from one state run at the same time"
+    stream: S101
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S101-00]
+    acceptance:
+      - "A workflow declares steps that start together from one state and the state they meet in"
+      - "Both steps run at the same time and the work item moves once both passed"
+      - "Recorded histories replay unchanged"
+    notes: "ADR 0323."
+  - id: S101-06
+    title: "contract(schemas), feat(orchestrator, web): a transition's when reads the work item's values, and the pull request card says its risk"
+    stream: S101
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S101-00]
+    acceptance:
+      - "when reads the latest value of any output of the work item, not only the last step's"
+      - "A project can let a low-risk change skip the maintainer's approval; by default nothing changes"
+      - "The approval card shows risk, size, the verdicts and the reviewers' suggestions"
+    notes: "ADR 0324."

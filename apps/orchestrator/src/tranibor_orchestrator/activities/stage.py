@@ -121,7 +121,7 @@ from .stage_refusals import (
     _run_id,
     _stage_cap,
 )
-from .stage_scope import _clones, _scope_section, _workspace_and_scope
+from .stage_scope import _clones, _scope_section, _workspace_and_scope, with_diff_bound
 from .stage_tools import (
     MEMORY_DISABLED,
     ResolvedMemories,
@@ -355,6 +355,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         delivery, repo = _scope_section(
             bundle, item, plan, workspace, members, remote=remote_runtime is not None, hosted=hosted
         )
+        # The bound `diff_size_max` will hold the change to, for the work item's size, told to the agent.
+        delivery = await with_diff_bound(session, bundle, item, plan, delivery)
         stage_input = StageInput(
             run_id=run_id,
             # The stage span's context, derived from the run id (ADR 0018): the runner's span hangs off it.
@@ -388,7 +390,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                 **{"from": plan.from_state},
                 to=plan.to_state,
                 outputs=plan.outputs or [],
-                inputs=plan.inputs or [],
+                inputs=held_inputs(plan.inputs or [], item.documents or {}),
                 output_types=plan.output_types or {},
                 artifact_displays=await declared_artifact_displays(session, item, plan.outputs or []),
             ),
@@ -776,3 +778,15 @@ async def _plan_agent(session: Any, bundle: Any, plan: StagePlan) -> Any:
         agent_source=resolved.source,
     )
     return resolved
+
+
+def held_inputs(declared: list[str], documents: dict[str, Any]) -> list[str]:
+    """The step's declared inputs as its runner reads them. `merge_conflict` is listed only while the work
+    item holds one (ADR 0315): the runner merges the base branch into the work branch for a step whose
+    inputs name it, so a step that declares it merges only when a merge was refused on a conflict, not on
+    every pass (a fix of the CI that has nothing to do with the base branch)."""
+    from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT
+
+    return [
+        name for name in declared if name != MERGE_CONFLICT_DOCUMENT or documents.get(MERGE_CONFLICT_DOCUMENT)
+    ]

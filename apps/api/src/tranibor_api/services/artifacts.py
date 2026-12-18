@@ -40,6 +40,7 @@ from tranibor_contracts import (
     ArtifactDiffStat,
     ArtifactDisplay,
     ArtifactProducer,
+    RenderCheck,
     artifact_digest,
     artifact_type,
     coerce_value,
@@ -678,8 +679,21 @@ def to_contract(row: ArtifactRecord) -> Artifact:
             "handed_by": handed(row),
             "provenance": row.provenance,
             "restricted": bool(row.restricted),
+            "checks": _checks_of(row),
         }
     )
+
+
+def _checks_of(row: ArtifactRecord) -> RenderCheck | None:
+    """What the revision showed in its render check (S97-04); a stored document that no longer reads as one
+    is said as nothing, never as a failed read of the revision."""
+    if row.checks is None:
+        return None
+    try:
+        return RenderCheck.model_validate(row.checks)
+    except ValueError:
+        log.warning("artifact.checks_unreadable", artifact=row.id)
+        return None
 
 
 async def artifacts_of(session: AsyncSession, work_item_id: str) -> list[ArtifactRecord]:

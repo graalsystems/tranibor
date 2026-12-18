@@ -201,6 +201,9 @@ class Internal:
     async def fetch_egress_token(self) -> str:
         return "egress-token"
 
+    def on_scope_granted(self, listener: Any) -> None:
+        """No scope change is granted here: the runner's listener is never called (#3262)."""
+
     async def relay_tools(self) -> Any:
         from tranibor_tools_mcp.client import Relayed
 
@@ -230,7 +233,7 @@ class Internal:
     async def request_scope_change(self, paths: list[str], justification: str) -> dict[str, Any]:
         return {"decision": "refused", "allowed_paths": []}
 
-    async def ask_human(self, text: str, options: list[str] | None = None) -> dict[str, Any]:
+    async def ask_human(self, text: str, options: list[str] | None = None, **_: Any) -> dict[str, Any]:
         return {"status": "accepted"}
 
     async def aclose(self) -> None:

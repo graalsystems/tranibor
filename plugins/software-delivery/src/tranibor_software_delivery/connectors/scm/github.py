@@ -9,7 +9,8 @@ from collections.abc import Mapping
 from typing import Any
 from urllib.parse import quote
 
-from tranibor_adapters.errors import HeadMovedError, UpstreamError
+from tranibor_adapters.base import CodeNotIndexed
+from tranibor_adapters.errors import HeadMovedError, MergeConflictError, UpstreamError
 from tranibor_adapters.github.auth import RUNNER_PERMISSIONS
 from tranibor_adapters.github.changes import GitHubChanges
 from tranibor_adapters.github.client import GitHubClient
@@ -103,7 +104,12 @@ class GitHubScm(GitHubChanges):
 
     async def search_code(self, repo: str, text: str, path: str) -> list[CodeMatch]:
         """GitHub's code search, held to `repo`: the text goes quoted, so a `repo:` or an `org:` written in
-        it is text, and a result of another repository is dropped."""
+        it is text, and a result of another repository is dropped.
+
+        GitHub's REST search does not index every repository: for one it does not cover it answers no result
+        with `incomplete_results`, whatever the text (seen on 2026-12-17 on two private repositories of the
+        organisation, while a third answered). That is raised as `CodeNotIndexed`, with the repository's files
+        from its tree (one call), so the reader is told the contents were not searched."""
         words = " ".join(text.replace('"', " ").replace("\\", " ").split())
         place = f' path:"{path}"' if path else ""
         found = await self.client.request(
@@ -113,15 +119,31 @@ class GitHubScm(GitHubChanges):
             params={"q": f'"{words}" repo:{repo}{place}', "per_page": 20},
             accept="application/vnd.github.text-match+json",
         )
+        items = (found or {}).get("items") or []
+        if not items and (found or {}).get("incomplete_results"):
+            raise await self._not_indexed(repo, path)
         return [
             CodeMatch(
                 path=str(item["path"]),
                 url=str(item.get("html_url") or ""),
                 excerpts=[str(m.get("fragment") or "") for m in item.get("text_matches") or []],
             )
-            for item in (found or {}).get("items", [])
+            for item in items
             if str((item.get("repository") or {}).get("full_name") or "").lower() == repo.lower()
         ]
+
+    async def _not_indexed(self, repo: str, path: str) -> CodeNotIndexed:
+        """The files of the default branch under `path`, from its recursive tree."""
+        tree = await self.client.request(
+            "GET", f"/repos/{repo}/git/trees/HEAD", repo=repo, params={"recursive": "1"}
+        )
+        prefix = f"{path.strip('/')}/" if path.strip("/") else ""
+        paths = sorted(
+            str(entry["path"])
+            for entry in (tree or {}).get("tree") or []
+            if entry.get("type") == "blob" and str(entry.get("path") or "").startswith(prefix)
+        )
+        return CodeNotIndexed(paths, truncated=bool((tree or {}).get("truncated")))
 
     async def branch_exists(self, repo: str, name: str) -> bool:
         """True when `name` is a branch of `repo`. Only a 404 means absent: any other error (403,
@@ -276,6 +298,8 @@ class GitHubScm(GitHubChanges):
             raise HeadMovedError("github", expected=sha, actual=head["sha"] or None)
         if head["merged"]:
             return
+        if head["conflicting"]:
+            raise MergeConflictError("github", base=head["base"] or None)
         if self.use_merge_queue:
             try:
                 await self.client.graphql(
@@ -305,15 +329,23 @@ class GitHubScm(GitHubChanges):
             # 409: "sha was provided and pull request head did not match" (GitHub's REST reference).
             if exc.status_code == 409:
                 raise HeadMovedError("github", expected=sha) from exc
+            # 405: "Pull Request is not mergeable", or "… has merge conflicts" (LEARNING-40, 17/12): the
+            # `mergeable` GitHub computes lazily was not known yet when the head was read.
+            if exc.status_code == 405 and "conflict" in str(exc).lower():
+                raise MergeConflictError("github", base=head["base"] or None) from exc
             raise
 
     async def _pull_request_head(self, ref: PrRef) -> dict[str, Any]:
-        """The pull request's node id, the commit its head is at, and whether it is merged."""
+        """The pull request's node id, the commit its head is at, whether it is merged, its base branch,
+        and whether GitHub already knows it conflicts with that base (`mergeable_state` `dirty`; GitHub
+        computes it lazily, so an unknown state is not a conflict)."""
         pr = await self.client.request("GET", f"/repos/{ref.repo}/pulls/{ref.number}", repo=ref.repo)
         return {
             "node_id": pr.get("node_id"),
             "sha": str((pr.get("head") or {}).get("sha") or ""),
             "merged": bool(pr.get("merged")),
+            "base": str((pr.get("base") or {}).get("ref") or ""),
+            "conflicting": pr.get("mergeable") is False and pr.get("mergeable_state") == "dirty",
         }
 
     async def compare(self, repo: str, base: str, head: str) -> DiffSummary:

@@ -126,7 +126,7 @@ describe("the share dialog", () => {
     await dialog();
     mocks.artifactGrants.mockResolvedValue(grants([LEA]));
     await shareWithLea();
-    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false }));
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false, role: "viewer" }));
     const list = await within(await dialog()).findByTestId("share-grants");
     expect(within(list).getByText("Lea Martin")).toBeInTheDocument();
     expect(list).toHaveTextContent("person");
@@ -145,7 +145,7 @@ describe("the share dialog", () => {
     expect(within(made).getAllByText("Restricted")).toHaveLength(2);
     await shareWithLea();
     // A later share names the published version, not the one in view: a confirmation that names none is refused.
-    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false }));
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false, role: "viewer" }));
   });
 
   it("confirms a later share of a restricted version by naming the published version", async () => {
@@ -154,7 +154,7 @@ describe("the share dialog", () => {
     open(3);
     await shareWithLea();
     fireEvent.click(await within(await dialog()).findByRole("button", { name: "Share anyway" }));
-    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenLastCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: true }));
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenLastCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: true, role: "viewer" }));
   });
 
   it("shows a group under the spelling the server keeps, not the one typed", async () => {
@@ -164,7 +164,7 @@ describe("the share dialog", () => {
     fireEvent.change(within_.getByLabelText("Group"), { target: { value: "FINANCE" } });
     mocks.artifactGrants.mockResolvedValue(grants([FINANCE], { published_version: 1 }));
     await clickShare();
-    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "group", subject: "FINANCE", version: 1, confirm_restricted: false }));
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "group", subject: "FINANCE", version: 1, confirm_restricted: false, role: "viewer" }));
     const held = await within(await dialog()).findByTestId("share-grants");
     expect(within(held).getByText("finance")).toBeInTheDocument();
     expect(within(held).queryByText("FINANCE")).not.toBeInTheDocument();
@@ -179,7 +179,7 @@ describe("the share dialog", () => {
     fireEvent.change(within_.getByLabelText("Share with"), { target: { value: kind } });
     await pick(within_.getByLabelText(field), subject);
     await clickShare();
-    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: kind, subject, version: 1, confirm_restricted: false }));
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: kind, subject, version: 1, confirm_restricted: false, role: "viewer" }));
   });
 
   it("finds a member by name or address in one field, and shares with nobody the organisation does not know", async () => {
@@ -202,7 +202,7 @@ describe("the share dialog", () => {
     fireEvent.change(within_.getByLabelText("Share with"), { target: { value: "org" } });
     expect(within_.getByText("Every member of the organisation.")).toBeInTheDocument();
     await clickShare();
-    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "org", version: 2, confirm_restricted: false }));
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "org", version: 2, confirm_restricted: false, role: "viewer" }));
   });
 
   it("asks again for a restricted version when the server says so, names its restricted sources, and shares once confirmed", async () => {
@@ -216,11 +216,11 @@ describe("the share dialog", () => {
     expect(step).toHaveTextContent("Its readers will get what it says, even those who may not read that content themselves.");
     // The first request was not confirmed, and nothing else was sent while the question stands.
     expect(mocks.shareArtifact).toHaveBeenCalledTimes(1);
-    expect(mocks.shareArtifact).toHaveBeenLastCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false });
+    expect(mocks.shareArtifact).toHaveBeenLastCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false, role: "viewer" });
     expect(within(await dialog()).queryByTestId("share-form")).not.toBeInTheDocument();
     mocks.artifactGrants.mockResolvedValue(grants([LEA]));
     fireEvent.click(within(step).getByRole("button", { name: "Share anyway" }));
-    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenLastCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: true }));
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenLastCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: true, role: "viewer" }));
     expect(mocks.shareArtifact).toHaveBeenCalledTimes(2);
     expect(await within(await dialog()).findByTestId("share-grants")).toHaveTextContent("Lea Martin");
     expect(within(await dialog()).queryByTestId("share-confirm")).not.toBeInTheDocument();
@@ -418,6 +418,33 @@ describe("the share dialog", () => {
     expect(behind).toHaveBeenLastCalledWith(false);
     fireEvent.click(within(shown).getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("the role a grant holds (S97-09c, ADR 0314 §3)", () => {
+  const editor = (held: ReturnType<typeof grant>) => ({ ...held, role: "editor" });
+
+  it("offers viewer or editor, a viewer by default, and shares under the role chosen", async () => {
+    open(2);
+    const role = within(await form()).getByLabelText("Role");
+    expect(role).toHaveValue("viewer");
+    expect([...role.querySelectorAll("option")].map((option) => option.textContent)).toEqual(["viewer", "editor"]);
+    fireEvent.change(role, { target: { value: "editor" } });
+    expect(within(await dialog()).getByTestId("share-editor")).toHaveTextContent("An editor also changes the records the page keeps for everyone.");
+    await shareWithLea();
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false, role: "editor" }));
+  });
+
+  it("shows each reader's role, and changes it by sharing again under the other role", async () => {
+    mocks.artifactGrants.mockResolvedValue(grants([LEA, editor(FINANCE)]));
+    open(2);
+    const list = await within(await dialog()).findByTestId("share-grants");
+    expect(within(list).getByLabelText("Role of Lea Martin")).toHaveValue("viewer");
+    expect(within(list).getByLabelText("Role of finance")).toHaveValue("editor");
+    fireEvent.change(within(list).getByLabelText("Role of Lea Martin"), { target: { value: "editor" } });
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenCalledWith("a1", { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false, role: "editor" }));
+    fireEvent.change(within(list).getByLabelText("Role of finance"), { target: { value: "viewer" } });
+    await waitFor(() => expect(mocks.shareArtifact).toHaveBeenLastCalledWith("a1", { subject_type: "group", subject: "finance", version: 2, confirm_restricted: false, role: "viewer" }));
   });
 });
 

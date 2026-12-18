@@ -72,13 +72,15 @@ COPY tests/fixtures/repos tests/fixtures/repos
 # The shims of those two stay out as well (ADR 0176 R2). Nor is the SNI relay (ADR 0244 §1): a program its
 # operator runs elsewhere, which nothing of the core imports.
 # The procurement plugin's command (ADR 0202) runs in its own job image: not installed here either. Nor
-# is the test kit, which only the suites import.
+# is the test kit, which only the suites import. Nor is the render check (ADR 0309 §6, S97-04) or its
+# browser library: no page is ever opened in the API's process (`tests/architecture/test_no_page_in_the_api.py`).
 ARG SHIMS_OUT="--no-install-package choregos-agent-sdk --no-install-package choregos-outpost" # compat-ok
 RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,source=docker/build-ca.sh,target=/mnt/build-ca.sh \
     . /mnt/build-ca.sh && uv sync --frozen --no-dev --all-packages \
     --no-install-package tranibor-agent-sdk --no-install-package tranibor-outpost \
     --no-install-package tranibor-procurement --no-install-package tranibor-testkit \
-    --no-install-package tranibor-sni-relay $SHIMS_OUT
+    --no-install-package tranibor-sni-relay --no-install-package tranibor-render-check \
+    --no-install-package playwright $SHIMS_OUT
 
 # SkillSpector, the skill gate's second scanner (ADR 0095), in an environment of its own: its
 # dependencies (LangGraph, YARA…) are not the platform's, and the API runs it as a child process,
@@ -230,10 +232,11 @@ COPY --from=skillspector /opt/skillspector /opt/skillspector
 ENV TRANIBOR_SKILL_SCANNER=skillspector
 # The documentation, at the path `TRANIBOR_DOCS_DIR` defaults to (`config.py`): read only.
 COPY --from=docs /out /opt/choregos/docs
-EXPOSE 8000
+EXPOSE 8000 8001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
   CMD python -c "import urllib.request;urllib.request.urlopen('http://localhost:8000/healthz')"
-CMD ["uvicorn", "tranibor_api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# One listener, or two with `TRANIBOR_INTERNAL_PORT` (ADR 0319): the same command either way.
+CMD ["python", "-m", "tranibor_api.serve"]
 
 # --- Target `worker-local`: the workers of the local install (`compose.yaml`), with the Docker CLI.
 #

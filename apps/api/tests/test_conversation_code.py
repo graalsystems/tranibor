@@ -129,6 +129,61 @@ async def test_a_document_written_after_a_code_read_says_it_was_made_from_that_c
     assert sources[1]["label_params"]["path"] == "api/app.py" and "zanzibar" not in str(sources)
 
 
+class _Unindexed(_Forge):
+    """A forge whose search does not cover the repository (GitHub's `incomplete_results`)."""
+
+    async def search_code(self, repo: str, query: str, path: str = "") -> list[CodeMatch]:
+        from tranibor_adapters.base import CodeNotIndexed
+
+        raise CodeNotIndexed(["README.md", "api/app.py", "api/readiness.py"])
+
+
+async def test_a_search_the_forge_cannot_run_says_so_and_names_the_files_to_read(
+    client: AsyncClient,
+    project: dict[str, Any],
+    offline: Path,
+    upstream: Upstream,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Found in production on 2026-12-17: GitHub's search does not index the repository, an empty answer sent
+    Ask listing directories one by one. The model is told the contents were not searched, and is given the
+    files, those whose path holds a word it searched first."""
+    from tranibor_adapters.registry import _REGISTRY
+
+    await installed(client, offline)
+    await person(client)
+    await _connected(project, monkeypatch)
+    monkeypatch.setitem(_REGISTRY, ("scm", "fake"), lambda config: _Unindexed())
+    upstream.model.call("platform_search_code", {"query": "readiness probe"}).say("In api/readiness.py.")
+    await _ask(client, project)
+    answer = tool_messages(upstream)[0]
+    assert "contents were NOT searched" in answer
+    assert answer.index("- api/readiness.py") < answer.index("- README.md"), "a path that names a word first"
+    assert "- api/app.py" in answer
+
+
+async def test_what_the_model_writes_before_it_calls_a_tool_is_not_shown_as_an_answer(
+    client: AsyncClient,
+    project: dict[str, Any],
+    offline: Path,
+    upstream: Upstream,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Found in production on 2026-12-17: "The routes themselves must be in app.py." stood above the answer,
+    an English line the model wrote before its last read."""
+    await installed(client, offline)
+    await person(client)
+    await _connected(project, monkeypatch)
+    upstream.model.call(
+        "platform_read_code", {"path": "api/app.py"}, text="The routes themselves must be in app.py."
+    ).say("The route is in api/app.py [1].")
+    conversation, _ = await _ask(client, project)
+    read = await client.get(f"{ME}/{conversation}")
+    assert read.status_code == 200, read.text
+    said = [m["content"] for m in read.json()["messages"] if m["role"] == "assistant"]
+    assert said == ["The route is in api/app.py [1]."]
+
+
 async def test_without_a_source_control_no_code_reader_is_offered(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
 ) -> None:

@@ -364,6 +364,9 @@ after 30 days without a visit to the console.
   does not run (neither in `ci-ok` nor in the nightly alert): set the repository variable
   `PERSONAL_INSTALL_READY` to `true` when it has landed. It searches `docker inspect` only for the fake token;
   the full proof is S89-33.
+  It runs on a pull request or a push to main that touches the installation's own paths (the bundle, the CLI,
+  the outpost and runner packages, the API's personal-installation, outpost and download modules, its migrations),
+  and in `ci.yml`'s full run, every three hours on main, whatever changed.
 - Scenario 1 as a whole is one test, `tests/relay/test_scenario_one.py` (S89-47, CI job `scenario-one`): the bundle
   and its runner on a canary subscription, a relay and Pebble beside it, the installation's edge obtaining its
   certificate through the relay, the owner's pairing link opened by a phone (Chromium, 390x844, touch, a virtual

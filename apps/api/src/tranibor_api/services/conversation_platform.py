@@ -248,6 +248,12 @@ async def call(
         from .conversation_project_proposals import call as propose_project
 
         return await propose_project(session, record, name, arguments)
+    from .conversation_applications import TOOLS as APPLICATION_TOOLS
+
+    if name in APPLICATION_TOOLS:  # S97-10: an application instead of an artifact, in a project
+        from .conversation_applications import call as propose_application
+
+        return await propose_application(session, record, arguments)
     if name == PROPOSE_WORK_ITEM:  # S63-61: no work item yet, a project and a workflow
         from .conversation_work_items import call as propose_work_item
 
@@ -407,6 +413,12 @@ async def confirm(
         from .conversation_project_proposals import confirm as confirm_project
 
         return await confirm_project(session, record, action, principal)
+    from .conversation_applications import OPERATIONS as APPLICATION_OPERATIONS
+
+    if action.operation in APPLICATION_OPERATIONS:
+        from .conversation_applications import confirm as confirm_application
+
+        return await confirm_application(session, record, action, principal)
     target = action.target or {}
     item = await session.get(WorkItem, str(target.get("work_item_id") or ""))
     project, org_slug = (

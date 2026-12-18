@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "layout": "document",
+  "title": "OPS tickets by status and by person",
+  "datasets": [
+    {
+      "name": "tickets",
+      "label": "OPS work items",
+      "columns": [
+        { "name": "key", "type": "text", "label": "Key" },
+        { "name": "title", "type": "text", "label": "Title" },
+        { "name": "status", "type": "text", "label": "Status" },
+        { "name": "assignee", "type": "text", "label": "Person" }
+      ],
+      "rows": [
+        ["OPS-101", "Rotate the backup keys", "Open", "Ada"],
+        ["OPS-102", "Patch the build agents", "In progress", "Ada"],
+        ["OPS-103", "Renew the wildcard certificate", "Done", "Bram"],
+        ["OPS-104", "Move the wiki to the new host", "Waiting", "Chloe"],
+        ["OPS-105", "Clean the old images", "Open", "Bram"],
+        ["OPS-106", "Raise the disk alert", "Done", "Ada"],
+        ["OPS-107", "Test the restore", "In progress", "Chloe"],
+        ["OPS-108", "Close the unused accounts", "Done", "Chloe"],
+        ["OPS-109", "Document the on-call", "Open", "Ada"],
+        ["OPS-110", "Order the spare switch", "Waiting", "Bram"],
+        ["OPS-111", "Upgrade the database", "Done", "Bram"],
+        ["OPS-112", "Review the firewall rules", "In progress", "Ada"]
+      ]
+    }
+  ],
+  "blocks": [
+    { "type": "heading", "level": 1, "text": "OPS tickets" },
+    { "type": "figures", "dataset": "tickets", "items": [{ "label": "Tickets", "value": { "aggregate": "count" } }] },
+    {
+      "type": "columns",
+      "columns": [
+        [
+          {
+            "type": "chart",
+            "kind": "bar",
+            "dataset": "tickets",
+            "title": "By status",
+            "x": "status",
+            "series": [{ "label": "Tickets", "value": { "aggregate": "count" } }]
+          }
+        ],
+        [
+          {
+            "type": "chart",
+            "kind": "doughnut",
+            "dataset": "tickets",
+            "title": "By person",
+            "x": "assignee",
+            "series": [{ "label": "Tickets", "value": { "aggregate": "count" } }],
+            "order": "value_desc"
+          }
+        ]
+      ]
+    },
+    { "type": "divider" },
+    {
+      "type": "table",
+      "dataset": "tickets",
+      "title": "All tickets",
+      "columns": ["key", "title", "status", "assignee"],
+      "sort": { "column": "key", "direction": "asc" }
+    }
+  ]
+}

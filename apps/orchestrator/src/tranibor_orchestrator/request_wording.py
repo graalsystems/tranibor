@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from tranibor_contracts import StageResult, Transition, Workflow
+    from tranibor_contracts import Question, StageResult, Transition, Workflow
 
 
 def state_name(wf: Workflow, state: str) -> str:
@@ -59,12 +59,29 @@ def question_payload(result: StageResult) -> dict[str, object]:
     without the others (FON-346's asked three)."""
     questions = result.questions
     if len(questions) < 2:
-        return {
+        payload: dict[str, object] = {
             "question": questions[0].text if questions else result.summary,
             "options": list(questions[0].options) if questions else [],
         }
+        # The option the agent would pick and why, beside the options: a screen marks it and shows the
+        # reason, so the person weighs a recommendation instead of redoing the analysis.
+        if questions and questions[0].recommended is not None:
+            payload["recommended"] = questions[0].recommended
+            payload["reason"] = questions[0].reason
+        return payload
     asked = [
-        "\n".join([f"{number}. {question.text}", *(f"   - {option}" for option in question.options)])
+        "\n".join(
+            [
+                f"{number}. {question.text}",
+                *(f"   - {_option_line(question, option)}" for option in question.options),
+                *([f"   Why: {question.reason}"] if question.recommended is not None else []),
+            ]
+        )
         for number, question in enumerate(questions, 1)
     ]
     return {"question": "\n\n".join(asked), "options": []}
+
+
+def _option_line(question: Question, option: str) -> str:
+    """An option as listed under its question, the recommended one marked."""
+    return f"{option} **(recommended)**" if option == question.recommended else option

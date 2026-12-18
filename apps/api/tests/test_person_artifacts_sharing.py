@@ -91,6 +91,8 @@ REVISION_KEYS = {
     "handed_by",
     "provenance",
     "restricted",
+    # S97-04: always null for a reader; what the render check showed is the owner's
+    "checks",
 }
 
 Enter = Callable[..., Awaitable[AsyncClient]]
@@ -488,6 +490,7 @@ async def test_a_reader_reads_the_published_version_its_exports_and_its_provenan
     body = read.json()
     assert set(body) == READER_KEYS | {"revision"}
     assert set(body["revision"]) <= REVISION_KEYS
+    assert body["revision"].get("checks") is None, "what the render check showed is the owner's"
     assert (body["id"], body["access"], body["title"], body["layout"]) == (
         head,
         "reader",
@@ -1308,6 +1311,7 @@ async def test_each_gesture_and_a_first_read_leave_one_audit_row_without_content
         "grant": grant,
         "subject_type": "user",
         "subject": reader_id,
+        "role": "viewer",  # S97-09c: the role the grant gives
         "version": 1,
         "published": True,
         "restricted": False,

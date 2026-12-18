@@ -75,7 +75,11 @@ Claude in its public documentation):
    accent: it is rendered on demand, kept in the API's memory for a short while and never stored, so it has no
    row, no version and nothing left to erase (amended by story S95-03: the object store has no listing, and a
    key that holds the accent could not be enumerated when the artifact is erased). The panel previews the
-   export with the Office viewers a ticket already uses, and shows the source beside it.
+   export with the Office viewers a ticket already uses, and shows the source beside it. As built (S95-20,
+   owner review of 2026-12-17: "it is not in the colours"): the plain document also draws a table's header in
+   the accent, its text in the ink that reads on it, as the deck and the workbook do; a template's tables keep
+   their own design. The console's Word viewer reads a colour a paragraph style gives (through `basedOn`) and
+   a cell's shading, so the headings it previews are in the accent the file holds.
 5. **Two tools, whatever the format.** `write_artifact(name, layout, content)` creates an output or replaces
    its content; `edit_artifact(name, old, new)` replaces one passage and makes the next version. A refused edit
    answers with the current text, bounded, so that revising no longer depends on what the model's history
@@ -104,6 +108,12 @@ Claude in its public documentation):
    that ends removes the grants on what the person shared there, which nobody else could unshare, and those
    that name them; an artifact left with no grant publishes nothing. The artifacts themselves wait for point
    12.
+   Amended by [ADR 0314](0314-an-artifact-with-data-keeps-its-own-records-and-reaches-them-through-the-console.md)
+   §3 (S97-09c): a grant's role is `viewer` or `editor`. Both read the published version and decide nothing; an
+   editor also writes the shared records of an artifact with data, and the owner is an editor. The owner
+   chooses the role in the share dialog; sharing again with the same subject under the other role changes it,
+   and leaves an `artifact.share` audit row naming the role it replaces (`role_was`). Who writes is
+   `artifact_access.edits`, asked beside `readable`.
 8. **One function decides.** `artifact_access.readable(principal, head)` is the owner, or a grant that names
    the person, one of their groups, a project they read or the organisation. Every route, MCP tool, listing
    and search result goes through it. Removing a grant answers 404 at the next request: nothing is cached

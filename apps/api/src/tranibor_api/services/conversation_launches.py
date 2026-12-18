@@ -53,6 +53,7 @@ from . import assistant_launches, assistants
 from .agent_sessions import journal
 from .conversation_follow import start_following
 from .conversation_web import carry_mark
+from .handed_files import HandedFile
 
 #: The tools of a launch are `launch__<name>`; a need may not be called `launch` (ADR 0158 point 1).
 PREFIX = "launch__"
@@ -360,19 +361,28 @@ async def _confirm_task(
     """Starts the task the proposal names, as the confirming person (S63-75): `assistant_tasks.run_now`, the
     click's path, with the proposal's inputs and this conversation for the `conversation` delivery. The
     person's own session is required by `run_now` for a `confirm: proposal` task (an API token: 403)."""
-    from . import assistant_tasks
+    from . import assistant_tasks, make_jobs
 
     target = action.target or {}
     organisation = await session.get(Organization, record.org_id)
     org_slug = organisation.slug if organisation is not None else ""
+    fields: dict[str, Any] | None = dict((action.arguments or {}).get("inputs") or {}) or None
+    handed: list[HandedFile] = []
+    documents: dict[str, Any] | None = None
+    if str(target["task"]) == make_jobs.TASK:
+        # A make reads the discussion's files as they are when the person confirms (S97-08): their bytes are
+        # handed to its work item, and a file makes its run restricted.
+        fields, handed, documents = await make_jobs.inputs_of(session, record, fields or {})
     item, project_slug = await assistant_tasks.run_now(
         session,
         principal,
         org_slug,
         str(target.get("installation") or ""),
         str(target["task"]),
-        fields=dict((action.arguments or {}).get("inputs") or {}) or None,
+        fields=fields,
         conversation_id=record.id,
+        handed=handed,
+        documents=documents,
     )
     now = utcnow()
     await start_following(session, record, item)

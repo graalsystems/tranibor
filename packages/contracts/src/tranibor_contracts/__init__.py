@@ -200,6 +200,18 @@ from .project import (
     StartRule,
     TriggerConfig,
 )
+from .render_check import (
+    MAX_RENDER_FINDINGS,
+    MAX_RENDER_IMAGES,
+    MAX_REWRITES,
+    RenderCheck,
+    RenderCheckStatus,
+    RenderFinding,
+    RenderFindingKind,
+    RenderFormat,
+    RenderImage,
+    RenderMode,
+)
 from .skill_files import (
     INERT_BINARY_EXTENSIONS,
     MAX_BINARY_BYTES,
@@ -221,6 +233,7 @@ from .stage import (
     DeclaredCost,
     Diagnostics,
     Evidence,
+    EvidenceCheck,
     Finding,
     HostedCall,
     JobSpec,
@@ -254,6 +267,8 @@ from .stage import (
     knowledge_digest,
     missing_outputs,
     skill_digest,
+    unrecommended_error,
+    unrecommended_questions,
 )
 from .workflow import (
     RESPONSIBLE_TEMPLATE,
@@ -310,6 +325,7 @@ SCHEMA_FILES = (
     "event.schema.json",
     "ui-manifest.schema.json",
     "artifact.schema.json",
+    "render-check.schema.json",
     "plugin.schema.json",
     "plugin-server.schema.json",
     "plugin-index.schema.json",
@@ -338,6 +354,8 @@ SCHEMA_FILES = (
     "web-push-payload.schema.json",
     "notice-webhook.schema.json",
     "agent-export.schema.json",
+    "report.schema.json",
+    "artifact-records.schema.json",
 )
 
 
@@ -423,6 +441,9 @@ __all__ = [
     "MAX_FACTS",
     "MAX_LEASE_S",
     "MAX_POLL_ANSWER_REST_BYTES",
+    "MAX_RENDER_FINDINGS",
+    "MAX_RENDER_IMAGES",
+    "MAX_REWRITES",
     "MAX_SEALED_CALL_BYTES",
     "MAX_SEQUENCE",
     "MAX_WAIT_S",
@@ -513,6 +534,7 @@ __all__ = [
     "Effort",
     "EventType",
     "Evidence",
+    "EvidenceCheck",
     "ExecutorKind",
     "Finding",
     "FindingStatus",
@@ -585,6 +607,13 @@ __all__ = [
     "Question",
     "RelatedItem",
     "RemoteCall",
+    "RenderCheck",
+    "RenderCheckStatus",
+    "RenderFinding",
+    "RenderFindingKind",
+    "RenderFormat",
+    "RenderImage",
+    "RenderMode",
     "Retry",
     "ReviewPolicy",
     "Risk",
@@ -667,4 +696,6 @@ __all__ = [
     "skill_file_bytes",
     "type_of_filename",
     "type_of_value",
+    "unrecommended_error",
+    "unrecommended_questions",
 ]

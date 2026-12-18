@@ -1,0 +1,42 @@
+{
+  "status": "failed",
+  "attempt": 1,
+  "turn": 3,
+  "checked_at": "2026-12-17T10:04:12Z",
+  "findings": [
+    {
+      "kind": "low_contrast",
+      "message": "“Figures are rounded to the nearest hundred.” has a contrast of 1.98:1, under 4.5:1",
+      "target": "p#footnote",
+      "measured": 1.98,
+      "expected": 4.5
+    },
+    {
+      "kind": "overflow",
+      "message": "The page is 1226 px wider than a 390 px window",
+      "width": 390,
+      "target": "div.banner",
+      "measured": 1616,
+      "expected": 390
+    },
+    {
+      "kind": "overlap",
+      "message": "On slide 2, `Title 1` and `Picture 3` overlap",
+      "slide": 2,
+      "format": "pptx",
+      "target": "Title 1 / Picture 3",
+      "measured": 0.31,
+      "expected": 0.05
+    }
+  ],
+  "images": [
+    {
+      "name": "page-light-1280.png",
+      "digest": "sha256:31a1aa9a023266bf07c5af936317c199a57e9aaf610a9a4e2e0c6bee93c4f89c",
+      "width": 1280,
+      "height": 800,
+      "mode": "light",
+      "viewport": 1280
+    }
+  ]
+}

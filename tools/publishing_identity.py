@@ -77,6 +77,9 @@ DERIVED: tuple[str, ...] = (
     "apps/desktop/src-tauri/tauri.conf.json",
     # Repository metadata: GitHub teams, notices, the Claude Code marketplace and plugin.
     ".claude-plugin/marketplace.json",
+    # The issue forms' contact links and the code of conduct's contact.
+    ".github/ISSUE_TEMPLATE/config.yml",
+    "CODE_OF_CONDUCT.md",
     "CODEOWNERS",
     "NOTICE",
     "README.md",
@@ -84,6 +87,9 @@ DERIVED: tuple[str, ...] = (
     "integrations/claude-code/.claude-plugin/plugin.json",
     "packages/agent-sdk/README.md",
     "packages/agent-sdk/pyproject.toml",
+    # An interim verbatim copy of the design system's `@graalsystems/tailwind/surfaces.css` until its 0.2.0 is
+    # published (#3248): a stylesheet cannot read the identity, and it names the package it stands in for.
+    "apps/web/src/styles/surfaces.css",
     # The editor extension: marketplace metadata and its readme (ADR 0155).
     "apps/vscode/README.md",
     "apps/vscode/package.json",

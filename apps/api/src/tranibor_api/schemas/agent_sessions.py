@@ -483,12 +483,16 @@ class ConversationFileList(Dto):
 
 
 class ConversationJobCreate(Dto):
-    """The Research switch (S63-77, ADR 0239): `task` is the house assistant's research task."""
+    """The Research switch (S63-77, ADR 0239), or a make (S97-08, ADR 0309 §5): `task` is the house
+    assistant's task. A make runs the `script` it is given (the one the assistant wrote and the person read).
+    """
 
-    task: Literal["research"] = "research"
+    task: Literal["research", "make"] = "research"
     question: str = Field(min_length=1, max_length=2000)
-    #: Ask the person to check the plan before anything is gathered (off by default).
+    #: Ask the person to check the plan before anything is gathered (off by default; research only).
     check_plan: bool = False
+    #: The script a make runs on the discussion's files (required for a make, ignored otherwise).
+    script: str | None = Field(default=None, max_length=60000)
 
 
 class ConversationJobCounts(Dto):

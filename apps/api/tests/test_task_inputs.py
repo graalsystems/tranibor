@@ -690,7 +690,7 @@ async def test_a_confirm_task_is_not_started_by_a_schedule_or_a_poll(monkeypatch
     judged = await assistant_tasks.gate(Session(), sub, assistant_tasks.utcnow())  # type: ignore[arg-type]
     assert judged is not None and judged.refusal is not None and "confirmation" in judged.refusal
     declared["confirm"] = "auto"
-    monkeypatch.setattr(assistant_tasks, "_over_budget", lambda *_a, **_k: _none())
+    monkeypatch.setattr(assistant_tasks, "over_budget", lambda *_a, **_k: _none())
     judged = await assistant_tasks.gate(Session(), sub, assistant_tasks.utcnow())  # type: ignore[arg-type]
     assert judged is not None and judged.refusal is None, "the same task without `confirm` runs by trigger"
 

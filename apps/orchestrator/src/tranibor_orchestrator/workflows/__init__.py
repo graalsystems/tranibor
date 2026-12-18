@@ -22,6 +22,7 @@ from .lent_turn import LentTurn
 from .memory import MemoryIngestion
 from .provisioning import ProjectProvisioning
 from .reconciliation import TrackerReconciliation
+from .render_check import RenderCheck
 from .run_cancellation import RunCancellation
 from .trial import AgentTrial
 
@@ -41,6 +42,7 @@ ALL_WORKFLOWS = [
     RunCancellation,
     AccountCheck,
     LentTurn,
+    RenderCheck,
 ]
 
 WORKFLOW_ACTIVITIES = [
@@ -65,6 +67,7 @@ __all__ = [
     "LentTurn",
     "MemoryIngestion",
     "ProjectProvisioning",
+    "RenderCheck",
     "RunCancellation",
     "TrackerReconciliation",
     "WorkflowInterpreter",

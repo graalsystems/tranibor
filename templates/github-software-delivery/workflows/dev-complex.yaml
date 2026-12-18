@@ -15,7 +15,7 @@ apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: dev-complex
-  version: 4
+  version: 5
   description: "A feature or a large change: specification approved by a product owner, plan, implementation, tests, documentation, agent and security reviews, release notes, pull request approved by a maintainer, deployment with Argo CD approved on its plan, production check."
 initial: inbox
 actors:
@@ -87,7 +87,7 @@ transitions:
     to: implemented
     by: developer
     inputs: [test_report, human_feedback]
-    gates: [scope_respected, no_secrets, { name: diff_size_max, params: { files: 60, lines: 3000 } }]
+    gates: [scope_respected, no_secrets, diff_size_max]
     on_fail: { to: planned, max_attempts: 3, escalate_to: needs_human }
   - id: t-test
     from: implemented
@@ -156,7 +156,7 @@ transitions:
     to: integrated
     by: platform
     does: merge_pr
-    gates: [ci_green, no_secrets, { name: diff_size_max, params: { files: 60, lines: 3000 } }, docs_updated, { name: scope_respected, params: { over: work_item } }]
+    gates: [ci_green, no_secrets, diff_size_max, docs_updated, { name: scope_respected, params: { over: work_item } }]
     timeout_hours: 24
     on_fail: { to: fixing_ci, max_attempts: 3, escalate_to: needs_human }
   - id: t-fix-ci

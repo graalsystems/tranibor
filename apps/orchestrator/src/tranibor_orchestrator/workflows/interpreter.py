@@ -86,6 +86,15 @@ SUBSCRIPTION_NEVER_RETRIES = "subscription-never-retries"
 #: ADR 0303 §4): the stage runs again, on the gateway, instead of waiting for its person. Asked only when
 #: `collect_spend` answers `on_stop: organisation`: no history before this marker holds that answer.
 SUBSCRIPTION_HANDS_OVER = "subscription-hands-over"
+#: A run that failed on the platform's own error before its agent started (`platform_error`: the internal API
+#: answered 5xx, or nothing, to the runner's start-up calls through every try, #3233) gives its attempt back,
+#: and the stage runs again, at most `PLATFORM_RETRIES` times; the timeline says "platform error, retried".
+#: Asked only for such a result: no history before this marker holds one, and one recorded before it
+#: counted the run as a failed attempt, as it replays.
+PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK = "platform-error-gives-the-attempt-back"
+#: How many runs of one stage a platform error may give back (#3233): past them, the next one counts as
+#: an attempt, so a platform that stays down ends in the stage's own escalation, not in a loop of runs.
+PLATFORM_RETRIES = 3
 #: A run queued at its start (an offer waiting for its person's runner, a Job waiting for a slot) is awaited
 #: for its queue bound (`QUEUE_MAX_MINUTES`) on top of its budget (S89-17, ADR 0262 §6). Before this marker
 #: `await_run` had the budget's time only: an offer to a laptop asleep longer than that ended with the
@@ -212,6 +221,13 @@ FAILED_STEP_HOLDS = "failed-step-holds-where-it-started"
 #: A work item of one repository never meets either, and asks nothing: its history is the one it was.
 CHANGE_SET_MERGE = "change-set-merge"
 
+#: The forge refused a work item's merge because its branch conflicts with the base branch (ADR 0315):
+#: `enqueue_merge` raises a typed `MergeConflict`, judged as a failing `mergeable` guarantee, so the work
+#: item follows its merge transition's `on_fail` (attempts counted, `escalate_to` once spent). Before this
+#: marker the error failed the interpreter: the work item stood "dead" until a person restarted it
+#: (LEARNING-40, 17/12). Asked only when that error is raised: no history before it holds one.
+MERGE_CONFLICT_FOLLOWS_ON_FAIL = "merge-conflict-follows-on-fail"
+
 #: A transition that declares `publish:` publishes its outputs once its result is accepted, or once its
 #: person approved (S95-12, ADR 0295 §14): one `publish_step_output` each, after the state is written. Asked
 #: only where the transition declares it: the history of a workflow that does not is the one it was.
@@ -336,6 +352,8 @@ class WorkflowInterpreter(
         #: The attempts from before the last resumption: a run number is not reused (it makes up
         #: the run's identifier), while the attempts budget starts again from zero.
         self.attempt_resets: Counter[str] = Counter()
+        #: The runs of each stage a platform error gave back (#3233), at most `PLATFORM_RETRIES`.
+        self.platform_retries: Counter[str] = Counter()
         #: "Replay the stage" requested (`rerun_stage`), not yet played.
         self.rerun_requested: bool = False
         #: The policy's `attempts.by_role` ceilings, read with the context: a rerun needs them (S27-13).
