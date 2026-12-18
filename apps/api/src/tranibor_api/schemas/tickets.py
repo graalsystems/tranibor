@@ -39,6 +39,9 @@ class WorkItemCreate(Dto):
     #: The work items it waits for (ADR 0308 §1): keys or ids of the same project; another project's, an
     #: unknown one or a cycle is 422 and nothing is created.
     blocked_by: list[str] = Field(default_factory=list, max_length=MAX_BLOCKERS)
+    #: Start it now even though one of `blocked_by` is open (ADR 0308 §2), audited `workitem.force`. Without
+    #: it, `start: true` on a blocked work item files it held, and it starts once they are done.
+    force: bool = False
 
 
 class WorkItemUpdate(Dto):
@@ -227,6 +230,27 @@ class WorkItemBlocker(Dto):
     closed: bool
 
 
+class WorkItemPause(Dto):
+    """Why and by whom a paused work item was paused (ADR 0308 §3): the latest pause its audit log holds."""
+
+    #: The reason given with the pause; `None` when none was given.
+    reason: str | None = None
+    #: The person's e-mail and display name; `None` when the pause was not a person's or they are not seen.
+    by: str | None = None
+    by_name: str | None = None
+    at: datetime
+
+
+class PendingMigrationDto(Dto):
+    """A change of workflow waiting for the resume of a paused work item (ADR 0308 §6)."""
+
+    workflow: str
+    version: int | None = None
+    action: Literal["migrate", "reroute"]
+    by: str | None = None
+    at: datetime
+
+
 class WorkItemDto(Dto):
     id: str
     fields: dict[str, Any] = Field(default_factory=dict)
@@ -252,6 +276,11 @@ class WorkItemDto(Dto):
     #: The mark the workflow left when dying. It stays after Temporal has forgotten.
     failure: WorkflowFailure | None = None
     paused: bool = False
+    #: Why, by whom and when it was paused (ADR 0308 §3); left out of the answer while it is not paused.
+    pause: WorkItemPause | None = Field(default=None, exclude_if=absent)
+    #: A change of workflow sent while it was paused, applied at the resume (ADR 0308 §6): left out of the
+    #: answer when none waits.
+    pending_migration: PendingMigrationDto | None = Field(default=None, exclude_if=absent)
     current_run: RunSummary | None = None
     pending_request: HumanRequestDto | None = None
     #: Where its work can be seen, by relation: `change_request` for the change it proposes (ADR 0181 C1).
@@ -293,6 +322,9 @@ class WorkItemDto(Dto):
     blocked_by: list[WorkItemBlocker] = Field(default_factory=list)
     #: One of them is still open.
     blocked: bool = False
+    #: A start or a resume was asked while it was blocked (ADR 0308 §2): it is made once the last blocker
+    #: closes as done.
+    start_when_unblocked: bool = False
 
 
 class WorkItemPage(Dto):
@@ -508,6 +540,9 @@ class WorkItemAction(Dto):
     #: `rerun_stage`: money granted on top of the ticket budget (USD), recorded in the audit log.
     #: Required when the work item's budget is spent (S27-04, ADR 0047).
     top_up_usd: float | None = Field(default=None, gt=0)
+    #: `mark_agent_ready`, `resume`: go past the work items it waits for that are still open (ADR 0308 §2),
+    #: audited `workitem.force`. Without it, a blocked work item answers 409 and the start waits for them.
+    force: bool = False
 
 
 class StopRequest(Dto):

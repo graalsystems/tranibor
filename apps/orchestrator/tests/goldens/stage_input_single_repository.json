@@ -54,6 +54,21 @@
         "test": "make test",
         "lint": null,
         "typecheck": null
+      },
+      "diff_bound": {
+        "files": 60,
+        "lines": 3000,
+        "size": "M",
+        "exclude": [
+          "**/*.lock",
+          "**/uv.lock",
+          "**/package-lock.json",
+          "**/pnpm-lock.yaml",
+          "**/yarn.lock",
+          "**/poetry.lock",
+          "**/Cargo.lock",
+          "**/go.sum"
+        ]
       }
     },
     "agent": {
@@ -370,6 +385,21 @@
         "test": "go test ./...",
         "lint": null,
         "typecheck": null
+      },
+      "diff_bound": {
+        "files": 60,
+        "lines": 3000,
+        "size": "M",
+        "exclude": [
+          "**/*.lock",
+          "**/uv.lock",
+          "**/package-lock.json",
+          "**/pnpm-lock.yaml",
+          "**/yarn.lock",
+          "**/poetry.lock",
+          "**/Cargo.lock",
+          "**/go.sum"
+        ]
       }
     },
     "agent": {

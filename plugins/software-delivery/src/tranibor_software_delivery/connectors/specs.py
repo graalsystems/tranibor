@@ -11,6 +11,14 @@ from tranibor_adapters.azure_devops import azure_egress, check_azure_pipelines, 
 from tranibor_adapters.registry import ConnectorTypeSpec
 from tranibor_adapters.specs import _AZURE_CONNECTION, _DEMO_CONFIGURATION
 
+from .verification import (
+    VERIFICATION_AUTH,
+    VERIFICATION_DEFAULT_ROLES,
+    VERIFICATION_KIND,
+    VERIFICATION_TYPE,
+    check_verification_config,
+)
+
 
 def _object_schema(properties: dict[str, Any], required: tuple[str, ...] = ()) -> dict[str, Any]:
     schema: dict[str, Any] = {"type": "object", "properties": properties}
@@ -244,5 +252,50 @@ SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
         _DEMO_CONFIGURATION,
         secret_fields=("api_key",),
         dev_only=True,
+    ),
+    # A project's verification account (ADR 0312 §3): what its deployment-verification step signs in with
+    # to read the application it checks. No operation: the platform's built-in `verification_fetch` sends the
+    # request, with the sealed secret, for a run whose role the connector names: never to the pod.
+    (VERIFICATION_KIND, VERIFICATION_TYPE): ConnectorTypeSpec(
+        "Verification account: what the deployment check signs in with to read the application",
+        (VERIFICATION_KIND,),
+        _object_schema(
+            {
+                "base_url": {
+                    "type": "string",
+                    "title": "Application address",
+                    "description": "the application the step checks, https://app.dev.example.com: "
+                    "only addresses under it are read, signed in",
+                },
+                "auth": {
+                    "type": "string",
+                    "title": "How to sign in",
+                    "enum": list(VERIFICATION_AUTH),
+                    "default": "bearer",
+                    "description": "bearer: the secret is a token, sent as `Authorization: Bearer`; basic: a "
+                    "user name and the secret as its password; header: the secret in a header you name",
+                },
+                "username": {
+                    "type": "string",
+                    "title": "User name",
+                    "description": "the test account's user name, for `basic` only",
+                },
+                "header": {
+                    "type": "string",
+                    "title": "Header",
+                    "description": "the header that carries the secret, for `header` only: X-Api-Key",
+                },
+                "roles": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "title": "Steps that may use it",
+                    "default": list(VERIFICATION_DEFAULT_ROLES),
+                    "description": "the roles of the steps that may sign in with it; blank: verify_prod",
+                },
+            },
+            ("base_url",),
+        ),
+        ("secret",),
+        check_config=check_verification_config,
     ),
 }

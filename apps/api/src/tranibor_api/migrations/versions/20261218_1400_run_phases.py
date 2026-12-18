@@ -11,8 +11,8 @@ a measure. They stay null, and the API serves their phases as unknown. The downg
 loses what they measured.
 
 Revision ID: b9e5009f7bca
-Revises: 5d2a8f7c3b19
-Create Date: 2026-12-18 10:00:00+00:00
+Revises: 9a4c2e7b1d58
+Create Date: 2026-12-18 14:00:00+00:00
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "b9e5009f7bca"
-down_revision: str | None = "5d2a8f7c3b19"
+down_revision: str | None = "9a4c2e7b1d58"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

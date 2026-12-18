@@ -42,6 +42,15 @@ runner:
   # executor for agent steps Tekton cannot isolate (S87-02; none since S87-05). Empty: such a step is refused.
   customImageExecutor: k8s_job
   runtimeClass: ""
+  # The services a project's steps may ask for beside them, `sandbox.services: ["postgres:16"]` (ADR 0312 §2):
+  # catalogue name -> the repository its pod pulls, your registry proxy, without tag (the tag is the version
+  # the project declares), e.g. `postgres: harbor.example/dockerhub/library/postgres`. Empty: none is offered,
+  # and a step runs without them. They run on `customImageExecutor` (a warm pool's pod cannot gain them).
+  # Each one's requests equal its limits.
+  sandboxServices:
+    images: {}
+    cpu: 500m
+    memory: 512Mi
   # The runner container's own requests and limits beside the agent's (ADR 0146 §12): see the umbrella
   # chart's values.
   ownResources:

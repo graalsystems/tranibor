@@ -25,6 +25,7 @@ from tranibor_core.production import is_production
 from ..names import NAME
 from .base import CdAdapter, CiAdapter, ScmAdapter
 from .specs import SPECS
+from .verification import VERIFICATION_KIND, VERIFICATION_TYPE, VerificationAccount
 
 #: The type a project that declares no connector of the kind gets.
 DEFAULT_SCM, DEFAULT_CI, DEFAULT_CD = "github", "tekton", "argocd"
@@ -220,6 +221,7 @@ FACTORIES = {
     ("ci", "github-actions"): _github_actions_ci,
     ("cd", "argocd"): _argocd_cd,
     ("cd", "demo"): _demo_cd,
+    (VERIFICATION_KIND, VERIFICATION_TYPE): VerificationAccount.from_config,
 }
 
 

@@ -3,11 +3,12 @@
 
 from __future__ import annotations
 
+import contextlib
 from typing import Any
 
 from sqlalchemy import or_, select, update
 from temporalio import activity
-from tranibor_api.db.models import Action, Deployment, Finding, HumanRequest, Release, Run, WorkItem
+from tranibor_api.db.models import Action, Deployment, Event, Finding, HumanRequest, Release, Run, WorkItem
 from tranibor_api.logging import get_logger
 from tranibor_api.services import (
     ForgeAssignees,
@@ -23,16 +24,25 @@ from tranibor_api.services import (
     record_terminal_outcome,
     reopen_work_item,
     restart_payload,
+    work_item_dependencies,
 )
 from tranibor_api.services.initiator import initiator
 from tranibor_contracts import ActionStatus, EventType, HumanActor, HumanRequestKind, StageResult, wire
 from tranibor_contracts.open_lists import STORED
 from tranibor_contracts.workflow import is_production_state, transition_effect
-from tranibor_core import Message, TrackerStateMapping, elapsed_seconds, notice_events, utcnow
+from tranibor_core import (
+    Message,
+    TrackerStateMapping,
+    WorkflowEngine,
+    elapsed_seconds,
+    matches_any,
+    notice_events,
+    utcnow,
+)
 from tranibor_core.domain import TRACKER_FIELD, TRIAL_STATE
 from tranibor_core.gates import ALREADY_FIXED_GATE
 from tranibor_core.restricted import WITHHELD, is_marked
-from tranibor_core.temporal_connection import organisation_scope
+from tranibor_core.temporal_connection import ORG_MEMO, organisation_scope
 
 from ..config import get_settings
 from ..markdown import STATUS_MARKER, StageLine, StatusComment, render_human_request
@@ -101,10 +111,7 @@ async def mirror_state(payload: dict[str, Any]) -> dict[str, Any]:
         bundle = await project_bundle(session, payload["project_id"])
         item = await load_work_item(session, payload["work_item_id"])
         state_name = payload["state"]
-        states = (await work_item_workflow(session, item)).states
-        state = states.get(state_name)
-        previous = item.state
-        item.state = state_name
+        state = (await work_item_workflow(session, item)).states.get(state_name)
         if payload.get("reason") != STARTED_REASON:
             await session.execute(
                 update(Run)
@@ -119,28 +126,45 @@ async def mirror_state(payload: dict[str, Any]) -> dict[str, Any]:
             await settle_finished_runs(session, item.id)
         if state is not None and state.terminal and item.closed_at is None:
             item.closed_at = utcnow()
-        label = _state_label(state, state_name)
-        mapping = TrackerStateMapping(
-            status=(state.tracker.status if state and state.tracker else None),
-            label=label,
-            remove_labels=_stale_state_labels(label, _state_label(states.get(previous), previous)),
-        )
-        await tracker_for(bundle, item).set_state(item.tracker_key, mapping)
-        if previous != state_name:
-            # An escalation says where the work item resumes (S22-41): an interpreter started again
-            # from the database reads it there (`escalation_context`).
-            parked = {"parked": list(payload["parked"])} if payload.get("parked") else {}
-            await persist_event(
-                session,
-                EventType.WORKITEM_STATE_CHANGED,
-                project_id=bundle.project.id,
-                work_item_id=item.id,
-                project_slug=bundle.slug,
-                subject=item.tracker_key,
-                **{"from": previous, "to": state_name, "reason": payload.get("reason", ""), **parked},
-                **_via(bundle),
-            )
+        # An escalation says where the work item resumes (S22-41): an interpreter started again
+        # from the database reads it there (`escalation_context`).
+        parked = {"parked": list(payload["parked"])} if payload.get("parked") else {}
+        await _move_to(session, bundle, item, state_name, payload.get("reason", ""), parked)
         return {"state": state_name, "display": state.display if state else state_name}
+
+
+async def _move_to(
+    session: Any,
+    bundle: Any,
+    item: WorkItem,
+    state_name: str,
+    reason: str,
+    extra: dict[str, Any] | None = None,
+) -> None:
+    """The work item takes `state_name`: the tracker's column and scoped label, and a `state_changed` event
+    when the state changed. One path for the interpreter's mirror and for a stopped work item's end
+    (`close_out`)."""
+    states = (await work_item_workflow(session, item)).states
+    state, previous = states.get(state_name), item.state
+    item.state = state_name
+    label = _state_label(state, state_name)
+    mapping = TrackerStateMapping(
+        status=(state.tracker.status if state and state.tracker else None),
+        label=label,
+        remove_labels=_stale_state_labels(label, _state_label(states.get(previous), previous)),
+    )
+    await tracker_for(bundle, item).set_state(item.tracker_key, mapping)
+    if previous != state_name:
+        await persist_event(
+            session,
+            EventType.WORKITEM_STATE_CHANGED,
+            project_id=bundle.project.id,
+            work_item_id=item.id,
+            project_slug=bundle.slug,
+            subject=item.tracker_key,
+            **{"from": previous, "to": state_name, "reason": reason, **(extra or {})},
+            **_via(bundle),
+        )
 
 
 #: The note a held task leaves in its person's inbox (`note_held_step`).
@@ -337,23 +361,60 @@ async def update_status_comment(payload: dict[str, Any]) -> dict[str, str]:
         return {"markdown": markdown}
 
 
+def outside_the_scope(paths: list[str], allowed_paths: list[str]) -> list[str]:
+    """The asked paths the work item's scope does not cover. A work item without allowed paths has no
+    declared scope to read: every path is still asked, as before."""
+    if not allowed_paths:
+        return list(paths)
+    return [path for path in paths if not matches_any(path, allowed_paths)]
+
+
+def _merge_paths(row: HumanRequest, paths: list[str]) -> None:
+    """The paths the stage's result asks for that the open request does not hold yet join it."""
+    held = list((row.payload or {}).get("paths") or [])
+    if missing := [path for path in paths if path not in held]:
+        row.payload = {**(row.payload or {}), "paths": [*held, *missing]}
+
+
 @activity.defn(name="create_human_request")
 async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
-    """Create the human request, post it on the work item and notify; idempotent by transition."""
+    """Create the human request, post it on the work item and notify; idempotent by transition.
+
+    A `scope_change` asks only for the paths still outside the work item's scope: a path the API granted
+    during the run (`scope.auto_grant_max_files`, or a person's approval) is in it already, and a person
+    was asked to approve what was granted (#3262). Nothing left to ask: no request, `within_scope`."""
     async with db() as session:
         bundle = await project_bundle(session, payload["project_id"])
         item = await load_work_item(session, payload["work_item_id"])
+        if payload["kind"] == HumanRequestKind.SCOPE_CHANGE.value:
+            asked = dict(payload.get("payload") or {})
+            missing = outside_the_scope(list(asked.get("paths") or []), list(item.allowed_paths or []))
+            if not missing:
+                return {"request_id": None, "within_scope": True}
+            payload = {**payload, "payload": {**asked, "paths": missing}}
+        # The oldest open request of this step and kind, never a failure when there are several (#3262):
+        # the API filed one per `request_scope_change` until it merged them, and a work item with two such
+        # rows failed this activity at every retry. The oldest, because it stays the same while rows are
+        # added (a retried activity answers the same id, ADR 0008) and it is the one a person was told of.
         existing = (
-            await session.execute(
-                select(HumanRequest).where(
-                    HumanRequest.work_item_id == item.id,
-                    HumanRequest.transition_id == payload.get("transition_id"),
-                    HumanRequest.kind == payload["kind"],
-                    HumanRequest.decided_at.is_(None),
+            (
+                await session.execute(
+                    select(HumanRequest)
+                    .where(
+                        HumanRequest.work_item_id == item.id,
+                        HumanRequest.transition_id == payload.get("transition_id"),
+                        HumanRequest.kind == payload["kind"],
+                        HumanRequest.decided_at.is_(None),
+                    )
+                    .order_by(HumanRequest.requested_at.asc(), HumanRequest.id.asc())
                 )
             )
-        ).scalar_one_or_none()
+            .scalars()
+            .first()
+        )
         if existing is not None:
+            if payload["kind"] == HumanRequestKind.SCOPE_CHANGE.value:
+                _merge_paths(existing, list(payload["payload"]["paths"]))
             return {"request_id": existing.id, "reused": True}
 
         sla_hours = int(payload.get("sla_hours") or 24)
@@ -530,7 +591,14 @@ async def close_out(payload: dict[str, Any]) -> dict[str, Any]:
         item = await load_work_item(session, payload["work_item_id"])
         if item.closed_at is None:
             item.closed_at = utcnow()
-        await record_terminal_outcome(session, item.id, await _terminal_outcome(session, item))
+        # The interpreter ends outside a terminal state only on a stop: a stop is `cancelled`, whatever the
+        # state it ends in says, and it delivered nothing.
+        stopped = await _was_stopped(session, item)
+        outcome = CANCELLED_OUTCOME if stopped else await _terminal_outcome(session, item)
+        if stopped:
+            await _end_the_stopped(session, bundle, item)
+        item.pending_migration = None
+        await record_terminal_outcome(session, item.id, outcome)
         await _close_open_requests(session, item)
         # A child work item (S38-12) tells its parent once it is closed, after the commit below.
         settled = parent_of(item)
@@ -575,13 +643,56 @@ async def close_out(payload: dict[str, Any]) -> dict[str, Any]:
                 activity.logger.warning(
                     "work item %s closed, its lesson NOT written to memory: %s", item.tracker_key, exc
                 )
-        tracker_closed = await _close_delivered_item(
-            session, bundle, item
-        ) or await _close_already_fixed_item(session, bundle, item)
+        # A stopped work item delivered nothing, whatever the state it ended in.
+        tracker_closed = not stopped and (
+            await _close_delivered_item(session, bundle, item)
+            or await _close_already_fixed_item(session, bundle, item)
+        )
         state = item.state
     if settled is not None:
         await notify_parent(settled)
-    return {"closed": True, "state": state, "tracker_closed": tracker_closed}
+    # What waited for it with a start asked starts, once committed (ADR 0308 §2).
+    released = await release_waiting(payload["work_item_id"], outcome)
+    return {"closed": True, "state": state, "tracker_closed": tracker_closed, **released}
+
+
+async def release_waiting(work_item_id: str, outcome: str) -> dict[str, Any]:
+    """The work items that waited for this closed one with a start asked are started or resumed, as the
+    person who asked, once their last blocker is done; one that ended otherwise drops their start and tells
+    their responsible person (ADR 0308 §2, `release_dependents`).
+
+    In a transaction of its own, after the close committed: the Temporal side is sent BEFORE it commits, so a
+    failure leaves the starts remembered and nothing is half made; a start is idempotent (a deterministic id,
+    a duplicate refused), a resume of a running interpreter changes nothing. Never fails the close: a failure
+    is logged, and the start stays asked."""
+    try:
+        async with db() as session:
+            item = await load_work_item(session, work_item_id)
+            released = await work_item_dependencies.release_dependents(session, item, outcome)
+            if not released:
+                return {}
+            from temporalio.exceptions import WorkflowAlreadyStartedError
+
+            client = activity.client()
+            for start in released.starts:
+                with contextlib.suppress(WorkflowAlreadyStartedError), organisation_scope(start["org_id"]):
+                    await client.start_workflow(
+                        "WorkflowInterpreter",
+                        start["input"],
+                        id=start["id"],
+                        task_queue=activity.info().task_queue,
+                        memo={ORG_MEMO: start["org_id"]},
+                    )
+            for resume in released.resumes:
+                with organisation_scope(resume["org_id"]):
+                    await client.get_workflow_handle(resume["id"]).signal("control", resume["control"])
+            return {
+                "started": [start["id"] for start in released.starts],
+                "resumed": [resume["id"] for resume in released.resumes],
+            }
+    except Exception as error:  # deliberately broad: nothing that waits may keep a work item from closing
+        logger.warning("waiting work items not released", work_item=work_item_id, error=str(error))
+        return {"release_failed": str(error)[:300]}
 
 
 async def _close_open_requests(session: Any, item: WorkItem) -> None:
@@ -599,6 +710,43 @@ async def _close_open_requests(session: Any, item: WorkItem) -> None:
             decision={"approved": False, "superseded": f"the work item ended in `{item.state}`"},
         )
     )
+
+
+async def _was_stopped(session: Any, item: WorkItem) -> bool:
+    """The work item ends on a stop: it stands outside a terminal state, or a replayed `close_out` (ADR 0008)
+    already moved it to its end state, and its last state change says so (`STOPPED_REASON`)."""
+    state = (await work_item_workflow(session, item)).states.get(item.state)
+    if state is None or not state.terminal:
+        return True
+    last = (
+        await session.execute(
+            select(Event)
+            .where(
+                Event.work_item_id == item.id,
+                Event.type.in_(wire.event_type_twins(EventType.WORKITEM_STATE_CHANGED)),
+            )
+            .order_by(Event.ts.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    return last is not None and (last.payload or {}).get("reason") == STOPPED_REASON
+
+
+#: The reason a stopped work item's move to its end state carries (ADR 0308 §6).
+STOPPED_REASON = "stopped"
+
+
+async def _end_the_stopped(session: Any, bundle: Any, item: WorkItem) -> None:
+    """A work item stopped outside a terminal state takes the state a stopped work item ends in (ADR 0308 §6):
+    its workflow's abandon state, else its first terminal state of outcome `cancelled`. Before, it kept the
+    step it stopped in, and the board read a stopped work item as one still to do. A workflow that declares
+    neither keeps the state; the API reads the closed work item as stopped. Mirrored as `mirror_state`
+    mirrors a state, on the tracker and on the timeline. Idempotent: replayed, the work item is already
+    there."""
+    ended = WorkflowEngine(await work_item_workflow(session, item)).stopped_state()
+    if ended is None or ended == item.state:
+        return
+    await _move_to(session, bundle, item, ended, STOPPED_REASON)
 
 
 async def _terminal_outcome(session: Any, item: WorkItem) -> str:

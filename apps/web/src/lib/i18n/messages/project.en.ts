@@ -293,6 +293,8 @@ export const project = {
   "project.layout.projects": "Projects",
   "project.item.loading": "Loading…",
   "project.item.board": "Board",
+  "project.item.pendingMigration":
+    "Moves to the workflow {workflow} when it resumes: {by} asked for it {when}, while it was paused.",
   "project.item.refused": "refused",
   "project.item.stopQuestion":
     "Stop this ticket? Its run is cancelled and it leaves the workflow — it does not resume, it has to be filed again.",
@@ -492,7 +494,7 @@ export const project = {
   "project.danger.title": "Danger zone",
   "project.danger.lead":
     "Gestures that stop the project's work. Each one asks for a confirmation first.",
-  "project.danger.card": "Suspend and archive",
+  "project.danger.card": "Suspend, archive, delete",
   "project.danger.suspend": "Suspend",
   "project.danger.suspendExplained":
     "— no new run starts and nothing is deleted; the project stays readable.",
@@ -507,6 +509,14 @@ export const project = {
   "project.danger.archiveConfirm": "Archive the project",
   "project.danger.archiveQuestion":
     "Archive {slug}? Its work stops and it leaves the project lists.",
+  "project.danger.erase": "Delete for good",
+  "project.danger.eraseExplained":
+    "— an archived project only: its work items, runs, files and settings are deleted; its spend stays in the organisation's; its identifier is never given again. Nothing brings it back.",
+  "project.danger.eraseConfirm": "Delete the project for good",
+  "project.danger.eraseQuestion":
+    "Delete {slug} for good? Its work items, runs, outputs and every copy people made of them, its settings and secrets go. This cannot be undone.",
+  "project.danger.eraseType": "Type {slug} to confirm",
+  "project.danger.erasedLeft": "Erased. Left outside the platform, for whoever runs it: {left}",
   "project.people.title": "People",
   "project.people.lead":
     "The people and the identity-provider groups the workflows ask for. They are managed in Members; nothing is duplicated here.",
@@ -991,6 +1001,9 @@ export const project = {
   "project.general.branchPrefixHint": "Default tranibor/",
   "project.general.cloneDepth": "Clone depth",
   "project.general.cloneDepthHint": "Default 50",
+  "project.general.lfsFetch": "Git LFS files to fetch",
+  "project.general.lfsFetchHint":
+    "Path patterns, separated by commas; * for every one. None: the agent sees the pointers, told their content is not there. Needs git-lfs in the runner's image",
   "project.general.nameInProject": "Name in the project",
   "project.general.nameInProjectHint":
     "What a ticket's repository field names; default {name}",

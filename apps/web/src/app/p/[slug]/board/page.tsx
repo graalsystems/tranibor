@@ -30,9 +30,11 @@ import {
   boardWorkflows,
   columnsFromGraph,
   itemsOf,
+  nextToDo,
   visibleColumns,
   waitsForAPerson,
 } from "@/components/workflows/board";
+import { NextBand } from "@/components/workflows/next-band";
 import { type BoardSectionModel } from "@/components/workflows/board-section";
 import { NewWorkItemForm } from "@/components/workflows/new-work-item";
 import { useShowEmptyColumns } from "@/components/workflows/show-empty-columns";
@@ -72,6 +74,13 @@ export default function BoardPage({
           ? undefined
           : { responsible: holder === "mine" ? "me" : "none" },
       ),
+  });
+  // What waits for the reader, in every workflow (ADR 0308 §5): the decision route's own rule, as the inbox
+  // reads it, and the same query key, so one read serves both.
+  const pending = useQuery({
+    queryKey: ["me-pending"],
+    queryFn: () => api.myPending(),
+    staleTime: 30_000,
   });
   const workflows = useQuery({
     queryKey: ["workflows", slug],
@@ -169,8 +178,18 @@ export default function BoardPage({
     )
     // The one that has waited longest first.
     .sort((a, b) => askedAt(a.item) - askedAt(b.item));
+  // Across every workflow of the project, whatever `?workflow=` narrows the sections to.
+  const next = nextToDo(
+    items.data?.items ?? NO_ITEMS,
+    pending.data?.items ?? [],
+    slug,
+    chargement ? null : org,
+  );
   const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: ["items", slug] });
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["items", slug] }),
+      queryClient.invalidateQueries({ queryKey: ["me-pending"] }),
+    ]);
 
   return (
     // `data-full-width`: the main container lets this page use the whole window (app/layout.tsx).
@@ -263,6 +282,9 @@ export default function BoardPage({
             cap: WORK_ITEMS_CAP.toLocaleString("en"),
           })}
         </p>
+      )}
+      {items.data && (pending.data || pending.error) && (
+        <NextBand slug={slug} next={next} pendingError={Boolean(pending.error)} />
       )}
       {waiting.length > 0 && (
         <div

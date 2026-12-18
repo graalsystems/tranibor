@@ -87,6 +87,9 @@ class DodReport:
             "tests_passed": None if tests is None or tests.skipped else tests.ok,
             "tests_run": counts.get("run"),
             "tests_failed": counts.get("failed"),
+            # What the declared command found and did not execute (ADR 0312 §1): absent when it says none.
+            "tests_skipped": counts.get("skipped") or None,
+            "tests_not_run": counts.get("not_run") or None,
             "lint": lint.status if lint else None,
             "typecheck": typecheck.status if typecheck else None,
         }
@@ -284,6 +287,8 @@ def _parse_test_counts(output: str) -> dict[str, int]:
     """Extract "N passed, M failed" from the most common test outputs."""
     import re
 
+    # Jest's and vitest's lines of files and suites count no test: "3 passed" there is three files.
+    output = "\n".join(line for line in output.splitlines() if not re.match(r"\s*Test (Files|Suites)", line))
     counts: dict[str, int] = {}
     passed = re.search(r"(\d+)\s+passed", output)
     failed = re.search(r"(\d+)\s+failed", output)
@@ -299,6 +304,28 @@ def _parse_test_counts(output: str) -> dict[str, int]:
         counts["failed"] = int(failed.group(1))
     elif "run" in counts:
         counts["failed"] = 0
+    counts.update(_not_run_counts(output))
+    return counts
+
+
+def _not_run_counts(output: str) -> dict[str, int]:
+    """The tests the command found and did not execute (ADR 0312 §1): `skipped` as the test runner says it
+    (pytest's and jest's "N skipped", unittest's "skipped=N", go's "--- SKIP", JUnit's "Skipped: N"), and
+    `not_run`, those plus what pytest deselected. Empty when the output names none: a step that ran its
+    whole suite says nothing more than before."""
+    import re
+
+    skipped = sum(int(n) for n in re.findall(r"(\d+)\s+skipped", output))
+    skipped = skipped or sum(int(n) for n in re.findall(r"skipped=(\d+)", output))
+    skipped = skipped or len(re.findall(r"^\s*--- SKIP:", output, re.M))
+    junit = re.findall(r"Skipped:\s+(\d+)", output)
+    skipped = skipped or (int(junit[-1]) if junit else 0)
+    deselected = sum(int(n) for n in re.findall(r"(\d+)\s+deselected", output))
+    counts: dict[str, int] = {}
+    if skipped:
+        counts["skipped"] = skipped
+    if skipped + deselected:
+        counts["not_run"] = skipped + deselected
     return counts
 
 
@@ -357,13 +384,17 @@ def with_code_checks(evidence: Evidence) -> Evidence:
         total = run if isinstance(run, int) and not isinstance(run, bool) else None
         failures = failed if isinstance(failed, int) and not isinstance(failed, bool) else 0
         green = evidence.value("tests_passed") is not False and not failures
+        # Tests the command found and could not run here (ADR 0312 §1): partial, a warning rather than ✓.
+        not_run = evidence.value("tests_not_run")
+        skipped = not_run if isinstance(not_run, int) and not isinstance(not_run, bool) else 0
         ran.append(
             EvidenceCheck(
                 name="tests",
                 label=CODE_CHECKS["tests"],
-                outcome="passed" if green else "failed",
+                outcome="failed" if not green else "warning" if skipped else "passed",
                 total=total,
                 passed=max(0, total - failures) if total is not None else None,
+                detail=f"{skipped} not run here" if skipped else None,
             )
         )
     for name in ("lint", "typecheck"):

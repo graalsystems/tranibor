@@ -22,6 +22,7 @@ import {
   type ControlProps,
 } from "@/components/pickers/combobox";
 import { useAllProjects } from "@/lib/all-projects";
+import { notArchived } from "@/lib/archived-projects";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import { useMemberPicker } from "@/lib/member-pages";
@@ -45,12 +46,14 @@ interface Many extends ControlProps {
 function useProjectOptions(org: string, only?: string[]) {
   const read = useAllProjects(org);
   const options = useMemo(() => {
-    const known: ComboboxOption[] = (read.data ?? []).map((p) => ({
+    const option = (p: { slug: string; name: string }): ComboboxOption => ({
       value: p.slug,
       label: p.name || p.slug,
       detail: p.name && p.name !== p.slug ? p.slug : undefined,
-    }));
-    if (!only) return known;
+    });
+    // An archived project is not offered; an `only` list names its slugs itself, so those keep their labels.
+    if (!only) return (read.data ?? []).filter(notArchived).map(option);
+    const known = (read.data ?? []).map(option);
     return only.map((slug) => known.find((o) => o.value === slug) ?? { value: slug, label: slug });
   }, [read.data, only]);
   return { options, loading: read.isLoading, failed: read.isError };

@@ -73,7 +73,7 @@ def test_enabled_renders_a_restricted_deployment_and_its_service_under_both_name
     assert container["resources"]["limits"] == {"cpu": "500m", "memory": "256Mi"}
     assert container["image"].startswith(PUBLISHING.image_name("api") + ":")
     env = _env(deployment)
-    assert env["TRANIBOR_EGRESS_API_URL"] == "http://tranibor-api:8000/api/v1"
+    assert env["TRANIBOR_EGRESS_API_URL"] == "http://tranibor-api:8001/api/v1"
     assert json.loads(env["TRANIBOR_EGRESS_PORTS"]) == [443, 80]
     assert {p["name"] for p in container["ports"]} == {"proxy", "health"}
     template_labels = deployment["spec"]["template"]["metadata"]["labels"]
@@ -165,7 +165,7 @@ def test_a_runner_reaches_the_api_the_gateway_and_the_proxy_but_not_the_database
         for name in names_selected(to["podSelector"])
         for port in rule["ports"]
     }
-    assert pods == {(name, 8000) for name in both_names("api")} | {
+    assert pods == {(name, 8001) for name in both_names("api")} | {
         (name, 3128) for name in both_names("egress")
     }
     assert not any("ipBlock" in to for rule in rules for to in rule["to"]), "no direct way out"
@@ -200,7 +200,7 @@ def test_the_proxy_takes_traffic_from_runners_only_and_reaches_the_internet_minu
     assert {"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16"} <= set(block["except"])
     assert rule["ports"] == [{"protocol": "TCP", "port": 443}]
     api = [r for r in _egress_rules(net) if any("podSelector" in to for to in r["to"])]
-    assert api and api[0]["ports"] == [{"protocol": "TCP", "port": 8000}]
+    assert api and api[0]["ports"] == [{"protocol": "TCP", "port": 8001}]
 
 
 def test_network_policies_off_renders_none_of_them() -> None:

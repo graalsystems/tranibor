@@ -300,6 +300,8 @@ export const project: Record<keyof typeof english, string> = {
   "project.layout.projects": "Projets", // lang: fr-ok
   "project.item.loading": "Chargement…", // lang: fr-ok
   "project.item.board": "Tableau", // lang: fr-ok
+  "project.item.pendingMigration":
+    "Passe au workflow {workflow} à la reprise : {by} l'a demandé {when}, pendant la pause.", // lang: fr-ok
   "project.item.refused": "refusé", // lang: fr-ok
   "project.item.stopQuestion":
     "Arrêter ce dossier ? Son exécution est annulée et il quitte le workflow — il ne reprend pas, il faudra le déposer de nouveau.", // lang: fr-ok
@@ -505,7 +507,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.danger.title": "Zone de danger", // lang: fr-ok
   "project.danger.lead":
     "Des gestes qui arrêtent le travail du projet. Chacun demande d'abord une confirmation.", // lang: fr-ok
-  "project.danger.card": "Suspendre et archiver", // lang: fr-ok
+  "project.danger.card": "Suspendre, archiver, supprimer", // lang: fr-ok
   "project.danger.suspend": "Suspendre", // lang: fr-ok
   "project.danger.suspendExplained":
     "— aucune nouvelle exécution ne démarre et rien n'est supprimé ; le projet reste lisible.", // lang: fr-ok
@@ -520,6 +522,14 @@ export const project: Record<keyof typeof english, string> = {
   "project.danger.archiveConfirm": "Archiver le projet", // lang: fr-ok
   "project.danger.archiveQuestion":
     "Archiver {slug} ? Son travail s'arrête et il quitte les listes de projets.", // lang: fr-ok
+  "project.danger.erase": "Supprimer définitivement", // lang: fr-ok
+  "project.danger.eraseExplained":
+    "— un projet archivé seulement : ses dossiers, exécutions, fichiers et réglages sont supprimés ; ses dépenses restent dans celles de l'organisation ; son identifiant n'est jamais redonné. Rien ne le fait revenir.", // lang: fr-ok
+  "project.danger.eraseConfirm": "Supprimer le projet définitivement", // lang: fr-ok
+  "project.danger.eraseQuestion":
+    "Supprimer {slug} définitivement ? Ses dossiers, exécutions, livrables et toutes les copies qu'on en a faites, ses réglages et ses secrets disparaissent. C'est irréversible.", // lang: fr-ok
+  "project.danger.eraseType": "Tapez {slug} pour confirmer", // lang: fr-ok
+  "project.danger.erasedLeft": "Supprimé. Reste hors de la plateforme, pour qui l'exploite : {left}", // lang: fr-ok
   "project.people.title": "Personnes", // lang: fr-ok
   "project.people.lead":
     "Les personnes et les groupes du fournisseur d'identité que demandent les workflows. Ils sont gérés dans Membres ; rien n'est dupliqué ici.", // lang: fr-ok
@@ -1009,6 +1019,9 @@ export const project: Record<keyof typeof english, string> = {
   "project.general.branchPrefixHint": "Par défaut tranibor/", // lang: fr-ok
   "project.general.cloneDepth": "Profondeur de clonage", // lang: fr-ok
   "project.general.cloneDepthHint": "Par défaut 50", // lang: fr-ok
+  "project.general.lfsFetch": "Fichiers Git LFS à récupérer", // lang: fr-ok
+  "project.general.lfsFetchHint":
+    "Motifs de chemins, séparés par des virgules ; * pour tous. Aucun : l'agent voit les pointeurs, et sait que leur contenu n'est pas là. Exige git-lfs dans l'image du runner", // lang: fr-ok
   "project.general.nameInProject": "Nom dans le projet", // lang: fr-ok
   "project.general.nameInProjectHint":
     "Ce que nomme le champ dépôt d'un dossier ; par défaut {name}", // lang: fr-ok

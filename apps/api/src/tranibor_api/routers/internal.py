@@ -99,6 +99,7 @@ from ..services import (
     persist_event,
     render_checks,
     store_outputs,
+    verification_fetch,
     web_fetch,
     web_search,
 )
@@ -135,6 +136,7 @@ from ..services.permission_rules import capability_of, grants_of, judged, levels
 from ..services.receipts import PRODUCED, PROMPT_DOCUMENTS, READ, record, record_digests
 from ..services.run_cancel import without_a_result
 from ..services.run_phases import note_ready
+from ..services.scope_grants import SCOPE_CHANGE_KIND, merge_scope_change, open_scope_change, widen_run
 from ..services.tickets import outputs_to_store
 from ..services.tool_call_cap import take_tool_call_slot
 from ..services.web_caller import WebCaller
@@ -566,15 +568,22 @@ async def post_scope_change(
         )
     if engine.scope_auto_grant(new_paths):
         granted = [*current, *new_paths]
-        run.allowed_paths = granted
         item.allowed_paths = granted
+        # The run's `StageInput` too: its runner reads it again before the scope check, so the change
+        # it makes under the granted path is kept rather than reverted at the end of the run (#3262).
+        widen_run(run, granted)
         return ScopeChangeDecision(decision="granted", allowed_paths=granted, reason="granted automatically")
 
+    # The same step asking again, before a person answered, joins that request (#3262): two rows of the
+    # same step and kind left the interpreter unable to tell which one it was waiting for.
+    if (open_row := await open_scope_change(session, item.id, run.transition_id)) is not None:
+        merge_scope_change(open_row, new_paths, body.justification, run.id)
+        return ScopeChangeDecision(decision="pending", allowed_paths=current, reason="sent to a person")
     request_row = new_human_request(
         work_item_id=item.id,
         project_id=project.id,
         transition_id=run.transition_id,
-        kind="scope_change",
+        kind=SCOPE_CHANGE_KIND,
         payload={"paths": new_paths, "justification": body.justification, "run_id": run.id},
     )
     session.add(request_row)
@@ -1211,6 +1220,10 @@ async def get_tools(id: str, session: Db, claims: OpenRunAuth) -> dict[str, Any]
     # the project. Its name is reserved the same way.
     if reach.search:
         web.append(web_search.announcement())
+    # A project's verification account (ADR 0312 §3): offered to the run whose role its connector names.
+    account = await verification_fetch.account_of(session, run, project)
+    if account is not None:
+        web.append(verification_fetch.announcement(account))
     for builtin in web:
         taken = str(builtin["name"])
         if taken in brokered or taken in from_extensions or any(o.name == taken for o in catalogue_tools):
@@ -1398,13 +1411,21 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
     catalogue_tool = next((o for o in from_catalogue if o.name == name), None)
     is_web = name == web_fetch.TOOL_NAME and reach.fetch
     is_search = name == web_search.TOOL_NAME and reach.search
-    if (is_web or is_search) and (catalogue_tool is not None or name in from_extensions or name in brokered):
+    # A project's verification account, for the run whose role its connector names alone (ADR 0312 §3).
+    account = (
+        await verification_fetch.account_of(session, run, project)
+        if name == verification_fetch.TOOL_NAME
+        else None
+    )
+    if (is_web or is_search or account is not None) and (
+        catalogue_tool is not None or name in from_extensions or name in brokered
+    ):
         raise conflict(f"tool `{name}` is built in: another tool cannot take its name")
     if (
         catalogue_tool is None
         and name not in from_extensions
         and name not in brokered
-        and not (is_web or is_search)
+        and not (is_web or is_search or account is not None)
     ):
         # Do not tell "unknown" from "not allowed": an agent has no business discovering the
         # deployment's catalogue by trying names.
@@ -1449,6 +1470,11 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             code, result_body, suspicions = await _injection_guard(
                 session, run, project, SimpleNamespace(name=name), code, result_body
             )
+        elif account is not None:
+            code, result_body, provider, suspicions = await _verification_fetch(
+                session, run, project, account, body or {}
+            )
+            price_eur = 0.0
         elif is_web:
             code, result_body, provider = await _web_fetch(session, run, project, body or {})
             price_eur = 0.0
@@ -1686,6 +1712,37 @@ async def _web_fetch(
     return await web_fetch.fetch(
         session, WebCaller.for_run(run, project), arguments, fakes=get_settings().fakes
     )
+
+
+async def _verification_fetch(
+    session: Any, run: Run, project: Project, account: Any, arguments: dict[str, Any]
+) -> tuple[int, Any, str, list[dict[str, str]]]:
+    """`verification_fetch` (ADR 0312 §3): arguments checked against the announced schema BEFORE the account
+    is opened (400), then the signed-in read, audited and redacted (`services/verification_fetch.py`), bounded
+    and read by the injection guard as a web page is."""
+    import jsonschema
+
+    try:
+        jsonschema.validate(arguments, verification_fetch.INPUT_SCHEMA)
+    except jsonschema.ValidationError as exc:
+        where = "/".join(str(p) for p in exc.absolute_path) or "(root)"
+        raise ApiError(
+            status.HTTP_400_BAD_REQUEST,
+            "Arguments refused",
+            f"argument refused by the schema of {verification_fetch.TOOL_NAME} at {where}: {exc.message}",
+        ) from exc
+    code, result_body, provider = await verification_fetch.fetch(
+        session, run, project, account, arguments, fakes=get_settings().fakes
+    )
+    guarded = await _injection_guard(
+        session,
+        run,
+        project,
+        SimpleNamespace(name=verification_fetch.TOOL_NAME),
+        code,
+        _bounded_web(run, result_body),
+    )
+    return guarded[0], guarded[1], provider, guarded[2]
 
 
 async def _web_search(

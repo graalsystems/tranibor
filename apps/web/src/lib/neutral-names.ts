@@ -72,6 +72,9 @@ export const DELIVERY_FACTS: ReadonlySet<string> = new Set([
   "tests_passed",
   "tests_run",
   "tests_failed",
+  // What the declared test command found and did not run here (ADR 0312 §1).
+  "tests_skipped",
+  "tests_not_run",
   "coverage_delta",
   "lint",
   "typecheck",

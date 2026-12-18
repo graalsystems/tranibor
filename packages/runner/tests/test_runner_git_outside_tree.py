@@ -267,3 +267,33 @@ async def test_a_root_writable_by_others_or_a_link_is_refused(tmp_path: Path, pl
     with pytest.raises(workspace_module.WorkspaceError, match=r"refused|writable by others"):
         await space._init("main")
     assert not (real / "repo").exists(), "nothing is written there"
+
+
+async def test_a_new_volume_s_lost_found_is_no_replay_the_files_are_checked_out(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    """A new ext4 volume (a Ceph RBD workspace) holds `lost+found` at its root. Read as a replay's
+    leftover, the index was pointed at the commit and nothing was checked out: every tracked file
+    showed deleted, and the agent worked in a tree with no code (2026-12-18)."""
+    workspace_path = Path(runner_settings.workspace)
+    (workspace_path / "lost+found").mkdir(parents=True)
+    workspace = Workspace(workspace_path)
+    await workspace.prepare(stage_input, token=GIT_TOKEN)
+    tracked = subprocess.run(
+        [
+            "git",
+            "--git-dir",
+            str(git_dir_for(workspace_path)),
+            "--work-tree",
+            str(workspace_path),
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+        env={"GIT_CONFIG_GLOBAL": "/dev/null", "PATH": "/usr/bin:/bin"},
+    )
+    assert tracked.stdout.strip() == "", "no tracked file may show deleted or changed"
+    assert any(p.is_file() for p in workspace_path.iterdir() if p.name not in (".git", "lost+found"))

@@ -218,6 +218,10 @@ class EventType(StrEnum):
     #: It did not: nobody to act for, a restricted content, sharing off, an audience that is gone, an owner
     #: who withdrew it. Its data carries the reason's code, never the output's content.
     WORKITEM_OUTPUT_NOT_PUBLISHED = "tranibor.workitem.output_not_published"
+    #: A start (or a resume) asked while the work item was blocked (ADR 0308 §2): its data's `step` says it
+    #: was `asked`, then `started` or `resumed` once the last blocker was done, or `dropped` (a blocker that
+    #: ended otherwise, or an asker who may no longer control it), with `by`, `action` and the `blocker`.
+    WORKITEM_START_WHEN_UNBLOCKED = "tranibor.workitem.start_when_unblocked"
     RUN_QUEUED = "tranibor.run.queued"
     RUN_STARTED = "tranibor.run.started"
     RUN_PROGRESS = "tranibor.run.progress"

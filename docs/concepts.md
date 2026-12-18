@@ -441,6 +441,12 @@ What a step leaves behind, in the result: tests run and passed, lint, typing, co
 diff size — and `facts`, a flat map named by the business for work that has none of those.
 Evidence is what gates read and what the UI shows; it is not prose.
 
+The tests the project's declared command found and did not run are evidence too
+([ADR 0312](adr/0312-a-step-says-which-tests-it-could-not-run-its-sandbox-starts-the-services-they-need-and-a-deployment-check-signs-in-with-a-sealed-account.md)):
+`tests_skipped` (what the test runner reports as skipped) and `tests_not_run` (those plus the deselected
+ones), measured by the runner beside `tests_run` and absent when there are none. A step with integration
+tests that skipped for want of a database reads "◐ 43 run, 66 not runnable here" on the map, not "✓".
+
 A drafted agent is a proposal: a model can write a first version from a description, and a person
 reads it, edits it and creates the agent.
 
@@ -601,6 +607,15 @@ before its cap (`max_attempts`, lowered by the policy's `attempts.by_role`), so 
 run and escalates again if it fails.
 An answer to a question that parked the work item resumes the stage the same way: one more
 attempt, not a new allowance.
+
+A run the platform itself failed before its agent started is not an attempt (#3233). The runner tries
+its start-up calls to the internal API (the egress token, the step's input, the git token, the
+skills, the context) again while the API answers 5xx or cannot be reached: five tries over about a
+minute, the time a database restart takes. If the API still does not answer the egress token or
+the input, the runner exits 35 (`PLATFORM_UNAVAILABLE`), the orchestrator records the run `platform_error` ("platform error, retried"
+on the journey map), gives the attempt back and runs the stage again, at most three times per stage.
+Past that, the next such run counts as an attempt, so a platform that stays down ends in the stage's
+own escalation, not in a loop of runs.
 
 What the agent reads when it goes on (ADR 0223): the answer first, with the question, who answered and
 when, then (when its conversation cannot be reloaded) a bounded recap of its own earlier work. A run

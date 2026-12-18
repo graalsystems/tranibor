@@ -259,6 +259,23 @@ async def test_an_out_of_scope_file_is_reverted(tmp_path: Path) -> None:
     assert "request_scope_change" in check.prompt()
 
 
+async def test_a_new_file_in_a_new_directory_in_scope_survives_the_scope_check(tmp_path: Path) -> None:
+    """`git status --porcelain` names a new directory, not its files (`?? docs/changes/`): matched against
+    `docs/changes/ITEM-37.md`, the directory was out of scope, and the check deleted the file (#3262)."""
+    workspace = await _git_workspace(tmp_path)
+    page = workspace.path / "docs" / "changes" / "ITEM-37.md"
+    page.parent.mkdir(parents=True)
+    page.write_text("# What changed\n", encoding="utf-8")
+    (workspace.path / "docs" / "changes" / "outside.md").write_text("no\n", encoding="utf-8")
+
+    check = await check_scope(workspace, "HEAD", ["src/**", "docs/changes/ITEM-37.md"])
+
+    assert "docs/changes/ITEM-37.md" in check.changed, check.changed
+    assert page.read_text(encoding="utf-8") == "# What changed\n", "the allowed file is kept"
+    assert check.reverted == ["docs/changes/outside.md"], "its neighbour outside the scope is not"
+    assert check.clean
+
+
 # ───────────────────────────── backends ─────────────────────────────
 
 

@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, literal, select, text, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.errors import AdapterError
-from tranibor_contracts import CHANGE_REQUEST, EventType, Workflow, wire
+from tranibor_contracts import CHANGE_REQUEST, EventType, HumanRequestKind, StateOutcome, Workflow, wire
 from tranibor_contracts.open_lists import STORED
 from tranibor_core.domain import PARENT, NewItem
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, mark
@@ -23,6 +23,7 @@ from tranibor_core.temporal_connection import organisation_scope
 
 from ..audit import record
 from ..db.models import (
+    AuditLog,
     ChangeRequest,
     Connector,
     CostLedger,
@@ -56,7 +57,7 @@ from ..schemas import (
     WorkItemCreate,
     WorkItemDto,
 )
-from ..schemas.tickets import ChangeSetMemberDto, LinkDto, WorkItemBlocker
+from ..schemas.tickets import ChangeSetMemberDto, LinkDto, PendingMigrationDto, WorkItemBlocker, WorkItemPause
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
 from ..temporal import get_temporal, interpreter_id
 from .change_requests import change_set_state, change_sets
@@ -70,7 +71,14 @@ from .pending_requests import by_default
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
 from .run_phases import phases_dto
-from .work_item_dependencies import blockers_of, resolve_blockers, set_blockers
+from .work_item_dependencies import (
+    START,
+    blockers_of,
+    record_forced,
+    remember_start,
+    resolve_blockers,
+    set_blockers,
+)
 from .work_item_repository import RepositoryView, repository_views
 
 if TYPE_CHECKING:  # `deps` imports the services
@@ -195,16 +203,40 @@ async def tool_connectors_of(session: AsyncSession, run: Run, project: Project) 
     return sorted(seen.values(), key=lambda c: c.name)
 
 
-def human_request_dto(row: HumanRequest, assignee: StepAssignee | None = None) -> HumanRequestDto:
+#: The key of a task's payload that holds what its form starts from (ADR 0308 §7).
+TASK_DEFAULTS = "defaults"
+
+
+def task_defaults(row: HumanRequest, fields: dict[str, Any] | None) -> dict[str, Any]:
+    """What an open task's form starts from (ADR 0308 §7): the work item's fields that bear the name of one of
+    its form's properties. A task's values are written to the fields of the same name when it is done, so this
+    is the value the form would write back: a proof an executor already wrote on the work item is in the form,
+    and the person reads it and approves instead of typing it again. Empty for any other request, a decided
+    one, a form without properties, or a field without a value."""
+    if row.kind != HumanRequestKind.TASK.value or row.decided_at is not None or not fields:
+        return {}
+    form = (row.payload or {}).get("form")
+    properties = form.get("properties") if isinstance(form, dict) else None
+    if not isinstance(properties, dict):
+        return {}
+    return {name: fields[name] for name in properties if fields.get(name) is not None}
+
+
+def human_request_dto(
+    row: HumanRequest, assignee: StepAssignee | None = None, *, fields: dict[str, Any] | None = None
+) -> HumanRequestDto:
     """The request as the API shows it; `assignee` is who the workflow addresses it to, replaced by an
-    administrator's reassignment when the row carries one (ADR 0153)."""
+    administrator's reassignment when the row carries one (ADR 0153). Given the work item's `fields`, an
+    open task's payload carries what its form starts from (`defaults`, `task_defaults`), read now: a field
+    written after the task was asked is in it too. The stored payload is not changed."""
     who = assignee_of_row(row) or assignee
+    defaults = task_defaults(row, fields)
     return HumanRequestDto(
         id=row.id,
         work_item_id=row.work_item_id,
         transition_id=row.transition_id,
         kind=row.kind,
-        payload=row.payload,
+        payload={**row.payload, TASK_DEFAULTS: defaults} if defaults else row.payload,
         requested_at=row.requested_at,
         due_at=row.due_at,
         decided_by=row.decided_by,
@@ -280,6 +312,7 @@ async def work_item_dtos(
     holders = await _responsible_people(session, items)
     proposed = await change_sets(session, ids)
     waits = await blockers_of(session, items)
+    pauses = await _pauses(session, items)
     dtos = []
     for item in items:
         row = definitions[item.id]
@@ -298,9 +331,38 @@ async def work_item_dtos(
                 responsible=_responsible(item, holders),
                 change_set=proposed.get(item.id, []),
                 blocked_by=waits.get(item.id, []),
+                pause=pauses.get(item.id),
             )
         )
     return dtos
+
+
+async def _pauses(session: AsyncSession, items: Sequence[WorkItem]) -> dict[str, WorkItemPause]:
+    """Why, by whom and when each paused work item of a page was paused (ADR 0308 §3): the latest
+    `workitem.pause` of its audit log, in one query for the page, none when none is paused. A pause the
+    log no longer holds (pruned, ADR 0221) gives nothing: the card says "Paused" as before."""
+    paused = [item.id for item in items if item.paused]
+    if not paused:
+        return {}
+    rows = await session.execute(
+        select(AuditLog.target_id, AuditLog.payload, AuditLog.ts, User.email, User.display_name)
+        .outerjoin(User, User.id == AuditLog.actor_id)
+        .where(
+            AuditLog.action == "workitem.pause",
+            AuditLog.target_type == "work_item",
+            AuditLog.target_id.in_(paused),
+        )
+        .order_by(AuditLog.ts.desc(), AuditLog.id.desc())
+    )
+    pauses: dict[str, WorkItemPause] = {}
+    for target_id, payload, at, email, name in rows:
+        if target_id in pauses:
+            continue
+        reason = (payload or {}).get("reason")
+        pauses[str(target_id)] = WorkItemPause(
+            reason=str(reason) if reason else None, by=email, by_name=name or None, at=at
+        )
+    return pauses
 
 
 async def _responsible_people(session: AsyncSession, items: Sequence[WorkItem]) -> dict[str, tuple[str, str]]:
@@ -332,6 +394,34 @@ def _responsible(item: WorkItem, people: dict[str, tuple[str, str]]) -> Responsi
     )
 
 
+#: What a work item stopped outside a terminal state reads as (ADR 0308 §6): its workflow declares no state to
+#: end it in (`WorkflowEngine.stopped_state`), so the state it stopped in stays, and the work item says it
+#: ended.
+STOPPED_DISPLAY = "Stopped"
+
+
+def state_read(item: WorkItem, state: Any) -> tuple[str, str | None]:
+    """How a work item's state reads: its display, and its outcome when it ended (`success`, `declined`,
+    `cancelled`). A work item closed outside a terminal state was stopped (ADR 0308 §6): it reads `Stopped`,
+    `cancelled`, not as the step it waited in. A demonstration import (ADR 0216) reads as it was written."""
+    if state is not None and state.terminal:
+        return state.display, str(state.outcome)
+    if item.closed_at is not None and not item.imported:
+        return STOPPED_DISPLAY, StateOutcome.CANCELLED.value
+    return (state.display if state else item.state), None
+
+
+def _pending_migration(item: WorkItem) -> PendingMigrationDto | None:
+    """The change of workflow a paused work item applies at its resume (ADR 0308 §6); the definition's id
+    stays in the database, the answer names the workflow and its version."""
+    said = item.pending_migration
+    if not said:
+        return None
+    return PendingMigrationDto.model_validate(
+        {key: said.get(key) for key in PendingMigrationDto.model_fields}
+    )
+
+
 def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its whole page
     item: WorkItem,
     project: Project,
@@ -346,8 +436,10 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
     responsible: ResponsibleDto | None,
     change_set: Sequence[ChangeRequest] = (),
     blocked_by: Sequence[WorkItemBlocker] = (),
+    pause: WorkItemPause | None = None,
 ) -> WorkItemDto:
     state = workflow.states.get(item.state)
+    display, outcome = state_read(item, state)
     totals = totals_from(item.totals)
     if booked[0] is not None:
         totals = totals.model_copy(update={"cost_usd": float(booked[0]), "cost_eur": float(booked[1] or 0.0)})
@@ -362,14 +454,16 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         size=item.size,
         risk=item.risk,
         state=item.state,
-        state_display=state.display if state else item.state,
-        state_outcome=str(state.outcome) if state and state.terminal else None,
+        state_display=display,
+        state_outcome=outcome,
         workflow_name=workflow_row.name if workflow_row else workflow.metadata.name,
         workflow_version=workflow_row.version if workflow_row else workflow.metadata.version,
         temporal_wf_id=item.temporal_wf_id,
         workflow_status=None,
         failure=WorkflowFailure(**item.failure) if item.failure else None,
         paused=item.paused,
+        pause=pause if item.paused else None,
+        pending_migration=_pending_migration(item),
         current_run=run_summary(current) if current else None,
         pending_request=(
             human_request_dto(
@@ -379,6 +473,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
                     project.slug,
                     holder=responsible.email if responsible and responsible.state == "accepted" else None,
                 ),
+                fields=item.fields,
             )
             if pending
             else None
@@ -414,6 +509,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         imported=item.imported,
         blocked_by=list(blocked_by),
         blocked=any(not blocker.closed for blocker in blocked_by),
+        start_when_unblocked=bool(item.start_when_unblocked),
     )
 
 
@@ -707,7 +803,17 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
         key=key,
         title=request.title,
     )
-    if request.start:
+    # A blocked work item does not start (ADR 0308 §2): it is filed held, and starts once its blockers are
+    # done, unless the caller goes past them.
+    still_open = [blocker for blocker in waits_for if blocker.closed_at is None]
+    starts = request.start
+    if request.start and still_open:
+        if request.force:
+            await record_forced(session, principal, project, item, START, still_open)
+        else:
+            await remember_start(session, principal, project, item, START, still_open)
+            starts = False
+    if starts:
         await start_work_item(project, item, session)
     await record(
         session,
@@ -921,6 +1027,28 @@ def _event_entry(event: Event) -> TimelineEntry | None:
             actor_kind="system",
             via=_via(event.payload.get("via")),
         )
+    if wire.event_type(event.type) == EventType.WORKITEM_START_WHEN_UNBLOCKED:
+        return _wait_entry(event)
+    if wire.event_type(event.type) == EventType.WORKITEM_MIGRATED:
+        # A change of workflow, applied (ADR 0031, ADR 0308 §6): the state may not change, the workflow does.
+        said = event.payload
+        return TimelineEntry(
+            ts=event.ts,
+            kind="state_change",
+            title=f"moved to the workflow {said.get('workflow') or '?'}",
+            detail=f"{said.get('from_state') or '?'} → {said.get('to_state') or '?'}",
+            actor="orchestrator",
+            actor_kind="system",
+        )
+    if wire.event_type(event.type) == EventType.WORKITEM_MIGRATION_REFUSED:
+        return TimelineEntry(
+            ts=event.ts,
+            kind="error",
+            title="the change of workflow was refused: the work item stays on its workflow",
+            detail=str(event.payload.get("reason") or ""),
+            actor="orchestrator",
+            actor_kind="system",
+        )
     if wire.event_type(event.type) == EventType.WORKITEM_STATUS_COMMENT_MISSED:
         # The work item went on (S62-17): the board may lag until the next state rewrites it (S62-20).
         return TimelineEntry(
@@ -932,6 +1060,38 @@ def _event_entry(event: Event) -> TimelineEntry | None:
             actor_kind="system",
         )
     return None
+
+
+def _wait_entry(event: Event) -> TimelineEntry:
+    """A start that waited for the work item's blockers (ADR 0308 §2): asked, then made or dropped."""
+    said = event.payload
+    step, by = str(said.get("step") or ""), str(said.get("by") or "")
+    verb = "resume" if said.get("action") == "resume" else "start"
+    blocker, outcome = said.get("blocker"), said.get("outcome")
+    titles = {
+        "asked": f"{verb} asked while it waits for {', '.join(said.get('blocked_by') or [])}",
+        "started": f"started: {blocker} is done",
+        "resumed": f"resumed: {blocker} is done",
+        "dropped": f"the {verb} asked will not be made: {blocker} ended {outcome}",
+    }
+    details = {
+        "asked": f"it will {verb} by itself, as {by}, once they are done",
+        "started": f"by the platform, as {by}, who asked for it",
+        "resumed": f"by the platform, as {by}, who asked for it",
+        "dropped": (
+            f"{by} may no longer control it"
+            if said.get("reason") == "no_longer_allowed"
+            else "its responsible person was told; start it by hand or change what it waits for"
+        ),
+    }
+    return TimelineEntry(
+        ts=event.ts,
+        kind="state_change",
+        title=titles.get(step, step),
+        detail=details.get(step, ""),
+        actor=by or "the platform",
+        actor_kind="user" if step == "asked" else "system",
+    )
 
 
 def _finding_entry(finding: Finding) -> TimelineEntry:
@@ -950,6 +1110,9 @@ _PUBLICATIONS = (EventType.WORKITEM_OUTPUT_PUBLISHED, EventType.WORKITEM_OUTPUT_
 _TIMELINE_EVENTS = (
     *wire.event_type_twins(EventType.WORKITEM_STATE_CHANGED),
     *wire.event_type_twins(EventType.WORKITEM_STATUS_COMMENT_MISSED),
+    *wire.event_type_twins(EventType.WORKITEM_START_WHEN_UNBLOCKED),
+    *wire.event_type_twins(EventType.WORKITEM_MIGRATED),
+    *wire.event_type_twins(EventType.WORKITEM_MIGRATION_REFUSED),
     *(twin for published in _PUBLICATIONS for twin in wire.event_type_twins(published)),
 )
 

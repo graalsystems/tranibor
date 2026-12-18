@@ -6190,6 +6190,8 @@ export type WorkItemCreate = {
   responsible?: string | null;
   /** The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project. A reference that names no work item of the project (an unknown one, another project's) is 422, and nothing is created. */
   blocked_by?: Array<string>;
+  /** With `start: true`, start it even though one of `blocked_by` is still open (ADR 0308 §2), audited `workitem.force`. Without it such a work item is filed held (201), its start remembered (`start_when_unblocked`), and it starts once they are done. */
+  force?: boolean;
 };
 
 /** What changes: `fields`, `blocked_by` or both; an empty body is 422. */
@@ -7485,6 +7487,10 @@ export type WorkItem = {
   workflow_status?: string | null;
   failure?: WorkflowFailure | null;
   paused?: boolean;
+  /** A change of workflow (`migrate`, `reroute`) sent while the work item was paused (ADR 0308 §6): its interpreter applies it at the resume. Absent when none waits. */
+  pending_migration?: PendingMigration | null;
+  /** Why, by whom and when it was paused (ADR 0308 §3): the latest pause its audit log holds. Left out while it is not paused, in a redacted entry, and when the log no longer holds the pause. */
+  pause?: WorkItemPause | null;
   current_run?: RunSummary | null;
   pending_request?: HumanRequest | null;
   /** Where the work item's work can be seen, by relation: `change_request` for the change it proposes (ADR 0181 C1). */
@@ -7519,6 +7525,19 @@ export type WorkItem = {
   blocked_by?: Array<WorkItemBlocker>;
   /** True while one of `blocked_by` is still open (not closed). */
   blocked?: boolean;
+  /** A start or a resume was asked while it was blocked (ADR 0308 §2): the platform makes it, as the person who asked, once the last of `blocked_by` closes as done; one ending otherwise drops it. */
+  start_when_unblocked?: boolean;
+};
+
+/** Why, by whom and when a work item was paused (ADR 0308 §3). */
+export type WorkItemPause = {
+  /** The reason given with the pause; null when none was given. */
+  reason?: string | null;
+  /** The e-mail of the person who paused it; null when it was not a person or they are not seen. */
+  by?: string | null;
+  /** Their display name, when known. */
+  by_name?: string | null;
+  at: string;
 };
 
 /** A work item another one waits for (ADR 0308 §1). */
@@ -7988,6 +8007,15 @@ export type AssigneeChange = {
   reason: string;
 };
 
+/** A change of workflow waiting for the resume of a paused work item (ADR 0308 §6): the workflow and version it moves to, the action that asked for it, who asked and when. */
+export type PendingMigration = {
+  workflow: string;
+  version?: number | null;
+  action: "migrate" | "reroute";
+  by?: string | null;
+  at: string;
+};
+
 export type WorkItemAction = {
   action: "pause" | "resume" | "stop" | "migrate" | "rerun_stage" | "mark_agent_ready" | "reroute";
   workflow_def_id?: string | null;
@@ -8000,6 +8028,8 @@ export type WorkItemAction = {
   reason?: string | null;
   /** `rerun_stage`: USD granted on top of the work item's budget, recorded in the audit log. Required when the budget is spent — otherwise 409 (ADR 0047). */
   top_up_usd?: number | null;
+  /** `mark_agent_ready`, `resume`: go past the work items it waits for that are still open (ADR 0308 §2), audited `workitem.force`. Without it, a blocked work item answers 409 and the start or resume is remembered, to be made once they are done. */
+  force?: boolean;
 };
 
 /** A run's four durations in seconds, between its instants (ADR 0320). Each is null when one of its two instants is unknown: not reached yet, or not measured (a run before S101-01, an imported one). */
@@ -9633,6 +9663,29 @@ export type DemoHistoryCounts = {
   actions?: number;
 };
 
+export type ProjectEraseRequest = {
+  /** The project's slug, repeated. */
+  confirm: string;
+};
+
+/** What erasing a project removed, in numbers, and what it left outside the platform (ADR 0313). */
+export type ProjectErasure = {
+  slug: string;
+  work_items: number;
+  runs: number;
+  /** The work items' own outputs whose files went; the copies people made went too. */
+  artifacts: number;
+  /** Cost lines kept as the organisation's own. */
+  cost_lines_kept: number;
+  /** Sealed values named `project/<slug>/…`. */
+  secrets: number;
+  knowledge_grants: number;
+  artifact_shares: number;
+  event_rules_disabled: number;
+  /** What provisioning created outside the platform and nothing erased. */
+  left_in_place: Array<string>;
+};
+
 /** What removing a project's imported demonstration history deleted (ADR 0216); all zero when nothing was imported. */
 export type DemoHistoryRemoval = {
   work_items: number;
@@ -9834,6 +9887,7 @@ export interface Operations {
   endMySession: { method: "DELETE"; path: "/me/sessions/{id}"; body: never; response: void };
   eraseAssistantSubject: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/erasure"; body: SubjectErasureRequest; response: SubjectErasure };
   eraseMyAssistantData: { method: "DELETE"; path: "/me/assistants/{org}/{slug}"; body: never; response: UserErasure };
+  eraseProject: { method: "POST"; path: "/projects/{id}/erase"; body: ProjectEraseRequest; response: ProjectErasure };
   estimateKnowledgeDistillation: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/distill/estimate"; body: never; response: KnowledgeDistillEstimate };
   exchangeDevicePairing: { method: "POST"; path: "/auth/device/session"; body: DevicePairingExchange; response: void };
   exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };

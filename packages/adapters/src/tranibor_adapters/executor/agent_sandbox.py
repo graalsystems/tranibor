@@ -202,6 +202,12 @@ class AgentSandboxExecutor:
                 "warm-pool sandbox, made before the run, cannot have; use `runner.executor: k8s_job` "
                 "for hosted agents"
             )
+        if spec.services:
+            raise ConfigurationError(
+                f"the run asks for services beside it ({', '.join(s.name for s in spec.services)}, "
+                "ADR 0312 §2), which a warm-pool sandbox, made before the run, cannot have; set "
+                "`runner.customImageExecutor: k8s_job` for the steps of a project that declares them"
+            )
         refusal = runtime_class_refusal(spec.runtime_class, self.runtime_class, self.warm_pool)
         if refusal:
             raise ConfigurationError(refusal)
