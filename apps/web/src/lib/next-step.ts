@@ -26,7 +26,9 @@ export type NextStepAction =
   /** The ticket is paused. */
   | { kind: "resume" }
   /** The ticket was filed without being started: starting it is a person's gesture (ADR 0201 §7). */
-  | { kind: "start" };
+  | { kind: "start" }
+  /** A person stopped the ticket before a terminal state: starting it again goes on from there. */
+  | { kind: "restart" };
 
 export interface NextStep {
   tone: NextStepTone;
@@ -93,6 +95,18 @@ export function nextStep(
     };
   }
   if (item.closed_at || journey?.closed) {
+    // A terminal state always has an outcome (`success` by default): a closed ticket without one was
+    // stopped by a person on the way, in a state that still waited on something. It showed a green
+    // "Done" with no gesture, a decision it no longer offered, and Pause and Stop that did nothing
+    // (LEARNING-72, 2026-12-18): the reader could neither approve it nor start it again.
+    if (!item.state_outcome && item.closed_at) {
+      return {
+        tone: "neutral",
+        title: t("next.stopped.title"),
+        detail: t("next.stopped.detail", { state }),
+        action: { kind: "restart" },
+      };
+    }
     const declined =
       item.state_outcome === "declined" || item.state_outcome === "cancelled";
     return {

@@ -118,13 +118,34 @@ def _kept(models: dict[str, dict[str, int]]) -> dict[str, dict[str, int]]:
     return {model: tally for model, tally in models.items() if any(tally.values())}
 
 
+def turn_requests(result: Mapping[str, Any]) -> int | None:
+    """The model round trips of the turn that ended with `result` (the CLI's message), as the CLI counts them
+    (`num_turns`: "model round-trips within one turn"); None when it says nothing readable."""
+    value = result.get("num_turns")
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MAX_COUNT:
+        return None
+    return value
+
+
+def requests_used(payloads: Iterable[Any]) -> int | None:
+    """A run's model round trips, from the `requests` of its `MODEL_USAGE_EVENT` lines (ADR 0326); None when
+    none of its lines says it: unknown, not zero. A line that does not say it counts for nothing."""
+    total: int | None = None
+    for payload in payloads:
+        said = payload.get("requests") if isinstance(payload, dict) else None
+        if isinstance(said, bool) or not isinstance(said, int) or not 0 <= said <= MAX_COUNT:
+            continue
+        total = min((total or 0) + said, MAX_COUNT)
+    return total
+
+
 def tokens_used(payloads: Iterable[Any]) -> dict[str, int] | None:
     """What a run used, all models and turns, from its `MODEL_USAGE_EVENT` lines; None when it has none: its
     use is then unknown, not zero."""
     total: dict[str, int] | None = None
     for payload in payloads:
         models = payload.get("models") if isinstance(payload, dict) else None
-        if not isinstance(models, dict):
+        if not isinstance(models, dict) or not models:  # a line that says its round trips only says no token
             continue
         total = total or dict.fromkeys(COUNTERS, 0)
         for tally in list(models.values())[:MAX_MODELS]:
@@ -205,6 +226,8 @@ __all__ = [
     "WindowUse",
     "fullest",
     "plan_usage",
+    "requests_used",
     "tokens_used",
+    "turn_requests",
     "windows_of",
 ]

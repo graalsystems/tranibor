@@ -500,6 +500,9 @@ export const en = {
   "next.dead.detail": "It will not move again until it is restarted.",
   "next.dead.detailIn":
     "It will not move again until it is restarted (in {activity}).",
+  "next.stopped.title": "Stopped",
+  "next.stopped.detail":
+    "It was stopped in {state}, before the end of its workflow. Starting it again goes on from there.",
   "next.closed.title": "Closed",
   "next.done.title": "Done",
   "next.ended.detail": "It ended in {state}.",
@@ -541,6 +544,11 @@ export const en = {
   "decision.giveUp": "Approve, and give up the work item",
   "decision.giveUpQuestion": "Give up this work item? It ends without its result, and cannot be resumed.",
   "decision.sendBack": "Send back",
+  "decision.parkedWhy": "The step “{stage}” failed: the work item waits here instead of moving on.",
+  "decision.parkedFailure": "What failed:",
+  "decision.replayStage": "Replay the step",
+  "decision.replayReason": "Note for the agent (optional)",
+  "decision.replayPlaceholder": "What the agent should know when it starts again",
   "decision.attest": "I attest: {text}",
   "decision.done": "Done",
   "decision.cannotReason": "Why it cannot be done",
@@ -611,6 +619,9 @@ export const en = {
   "item.start": "Start",
   "item.startQuestion":
     "Start this ticket? Its workflow runs from its first step, and agents may spend from its budget.",
+  "item.restart": "Start again",
+  "item.restartQuestion":
+    "Start this ticket again? Its workflow goes on from the state it was stopped in, and agents may spend from its budget.",
   "item.replay": "Replay the stage",
   "item.replayQuestion":
     "Replay the stage that escalated? An agent runs it again from the start — a new run, billed.",

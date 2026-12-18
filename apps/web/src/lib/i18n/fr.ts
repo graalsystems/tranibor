@@ -467,6 +467,9 @@ export const fr: Messages = {
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":
     "Il ne bougera plus tant qu'il n'est pas relancé (dans {activity}).", // lang: fr-ok
+  "next.stopped.title": "Arrêté", // lang: fr-ok
+  "next.stopped.detail":
+    "Il a été arrêté dans l'état {state}, avant la fin de son workflow. Le relancer le reprend à cet endroit.", // lang: fr-ok
   "next.closed.title": "Clos", // lang: fr-ok
   "next.done.title": "Terminé", // lang: fr-ok
   "next.ended.detail": "Il s'est terminé dans l'état {state}.", // lang: fr-ok
@@ -510,6 +513,11 @@ export const fr: Messages = {
   "decision.giveUp": "Approuver, et abandonner le dossier", // lang: fr-ok
   "decision.giveUpQuestion": "Abandonner ce dossier ? Il se termine sans son résultat et ne pourra pas reprendre.", // lang: fr-ok
   "decision.sendBack": "Renvoyer", // lang: fr-ok
+  "decision.parkedWhy": "L'étape « {stage} » a échoué : le dossier attend ici au lieu d'avancer.", // lang: fr-ok
+  "decision.parkedFailure": "Ce qui a échoué :", // lang: fr-ok
+  "decision.replayStage": "Rejouer l'étape", // lang: fr-ok
+  "decision.replayReason": "Consigne pour l'agent (facultatif)", // lang: fr-ok
+  "decision.replayPlaceholder": "Ce que l'agent doit savoir en reprenant", // lang: fr-ok
   "decision.attest": "J'atteste : {text}", // lang: fr-ok
   "decision.done": "Fait", // lang: fr-ok
   "decision.cannotReason": "Pourquoi ce n'est pas faisable", // lang: fr-ok
@@ -580,6 +588,9 @@ export const fr: Messages = {
   "item.start": "Démarrer", // lang: fr-ok
   "item.startQuestion":
     "Démarrer ce dossier ? Son workflow part de sa première étape, et des agents peuvent dépenser sur son budget.", // lang: fr-ok
+  "item.restart": "Relancer", // lang: fr-ok
+  "item.restartQuestion":
+    "Relancer ce dossier ? Son workflow reprend dans l'état où il a été arrêté, et des agents peuvent dépenser sur son budget.", // lang: fr-ok
   "item.replay": "Rejouer l'étape", // lang: fr-ok
   "item.replayQuestion":
     "Rejouer l'étape escaladée ? Un agent la reprend depuis le début : une nouvelle exécution, facturée.", // lang: fr-ok
