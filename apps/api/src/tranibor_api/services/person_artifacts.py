@@ -40,7 +40,7 @@ it again (`restated`). It does not outlive its work item: `erase_copies`.
 What a reader is shown of the head is what it was when its version was published (`published_title`,
 `published_layout`, set by `set_published`): a later write moves `title` and `layout`, the owner's.
 
-A head may also be WRITTEN BY A TASK SUBSCRIPTION (S103-01, ADR 0334): `source_subscription_id` names the
+A head may also be WRITTEN BY A TASK SUBSCRIPTION (S103-01, ADR 0335): `source_subscription_id` names the
 subscription, `origin` is `task:<subscription id>`, `installation_id` the task's installation, and each
 revision is a copy of one successful run's output (`write_task_revision`, produced by `work-item:<id>`). It is
 created kept, and is never unkept: no discussion holds it. It outlives its runs' work items and its
@@ -157,13 +157,13 @@ STILL_SHARED = "shared"
 DISCUSSION_GONE = "discussion_gone"
 #: ... and of a copy of a work item's output, which no discussion wrote.
 FROM_A_WORK_ITEM = "from_a_work_item"
-#: ... and of the head a task subscription writes (S103-01, ADR 0334), which no discussion wrote either.
+#: ... and of the head a task subscription writes (S103-01, ADR 0335), which no discussion wrote either.
 FROM_A_TASK = "from_a_task"
 
 #: The `origin` and the producer of a copy of a work item's output (S95-11): `work-item:<id>`, its owner's to
 #: read. A reader is told the prefix's kind alone (`routers/person_artifacts.py`).
 COPIED_FROM_ITEM = "work-item:"
-#: The `origin` of the head a task subscription writes (S103-01, ADR 0334): `task:<subscription id>`. Each of
+#: The `origin` of the head a task subscription writes (S103-01, ADR 0335): `task:<subscription id>`. Each of
 #: its revisions is a copy of one run's output, produced by `work-item:<id>` as any copy.
 WRITTEN_BY_TASK = "task:"
 
@@ -188,7 +188,7 @@ class Source:
 
 @dataclass(frozen=True, slots=True)
 class TaskSource:
-    """The task subscription a head is written by (S103-01, ADR 0334), and its installation."""
+    """The task subscription a head is written by (S103-01, ADR 0335), and its installation."""
 
     subscription_id: str
     installation_id: str
@@ -434,7 +434,7 @@ async def _head_for_write(  # noqa: PLR0913 - where a head comes from, keyword-o
     subscription (`task`), created on the first write. Two first writes that race keep one: the unique
     constraint decides. A copy's head is returned held (`_named`), by the lookup and after a lost race alike:
     a copy is published in the same transaction. A task's head is created kept, and remembers the task's
-    installation (ADR 0334 points 1 and 6)."""
+    installation (ADR 0335 points 1 and 6)."""
     lock = source_work_item_id is not None or task is not None
     head = await _named(session, owner_user_id, origin, name, lock=lock)
     if head is not None:
@@ -690,7 +690,7 @@ async def write_task_revision(
     restricted: bool,
 ) -> TaskWritten:
     """Copies the output `row` of a task's run to the head its subscription has for that output (S103-01,
-    ADR 0334 points 1 and 2), created kept on the first run, titled `title` then: the same content, type and
+    ADR 0335 points 1 and 2), created kept on the first run, titled `title` then: the same content, type and
     digest, its bytes under the head's own key, `source_version` the run's version, produced by
     `work-item:<id>`. `restricted` is the run's work item's mark now. Nothing is published (point 3).
 
@@ -2029,7 +2029,7 @@ def _producers(work_items: Collection[str]) -> list[str]:
 async def _copied_by_tasks(
     session: AsyncSession, work_items: Collection[str], *, lock: bool = False
 ) -> list[tuple[ArtifactHead, list[ArtifactRecord], list[ArtifactRecord]]]:
-    """For each head a task subscription writes that holds a revision copied from one of these runs (ADR 0334
+    """For each head a task subscription writes that holds a revision copied from one of these runs (ADR 0335
     point 6): the head, those revisions, and the others, which stay. Columns only, never a content. `lock` is
     an erasure's, as `_written_since`'s."""
     producers = _producers(work_items)
@@ -2097,7 +2097,7 @@ async def erase_of_subject(
     """The erasure by subject's part (ADR 0133 §6, ADR 0295 §12 and §14): erases the revisions of people's
     artifacts that the installation's discussions wrote once they had read about a subject, whoever owns
     them, kept or not, every copy of the outputs of `work_items`, and the revisions a task subscription's head
-    copied from them (ADR 0334 point 6, `_copied_by_tasks`); what went, in numbers.
+    copied from them (ADR 0335 point 6, `_copied_by_tasks`); what went, in numbers.
 
     `work_items` are the task runs whose reads were about the subject, whose own artifacts the caller
     deletes next (`task_erasure`): what they wrote holds what they read, and so does a copy of it, whoever

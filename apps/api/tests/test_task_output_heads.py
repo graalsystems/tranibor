@@ -1,4 +1,4 @@
-"""A task's output keeps one address (S103-01, ADR 0334).
+"""A task's output keeps one address (S103-01, ADR 0335).
 
 Each guard has its test, red without it: two successful runs of a subscribed task write versions 1 and 2
 of ONE head, the subscriber's, kept and published to nobody, while each work item keeps its own artifact;

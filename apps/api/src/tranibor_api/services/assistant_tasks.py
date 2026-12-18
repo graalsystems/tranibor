@@ -392,7 +392,7 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
     the work item's documents (what the make handed, by discussion file).
 
     `subscription_id` names the subscription whose head the run's output is copied to once it ends in success
-    (S103-01, ADR 0334): a run the subscription started, or one its subscriber started from the task's page;
+    (S103-01, ADR 0335): a run the subscription started, or one its subscriber started from the task's page;
     never one started from a discussion, which answers the discussion."""
     inputs = _checked_fields(fields)
     space = await personal_space(session, organisation, user)
@@ -513,7 +513,7 @@ async def run_now(  # noqa: PLR0913 - one click: who, what, with which inputs, k
         conversation_id=conversation_id,
         handed=handed,
         documents=documents,
-        # From the task's page, the subscriber's own run writes their subscription's head (ADR 0334 point 2).
+        # From the task's page, the subscriber's own run writes their subscription's head (ADR 0335 point 2).
         subscription_id=sub.id if sub is not None and conversation_id is None else None,
     )
     if sub is not None:

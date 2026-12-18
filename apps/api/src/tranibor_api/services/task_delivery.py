@@ -521,7 +521,7 @@ async def ended_as(session: AsyncSession, item: WorkItem) -> str | None:
 async def deliver_pending(session: AsyncSession) -> int:
     """Send what the `deliver` lists ask for beyond the inbox, once per artifact revision; the number of
     deliveries made. Runs at the platform scope (the loop). The runs' outputs are first written to their
-    subscriptions' heads (`task_outputs`, ADR 0334)."""
+    subscriptions' heads (`task_outputs`, ADR 0335)."""
     from .task_outputs import write_pending  # which reads how a run ended here
 
     await write_pending(session)

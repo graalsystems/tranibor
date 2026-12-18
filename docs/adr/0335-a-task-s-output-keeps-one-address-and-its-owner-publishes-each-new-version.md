@@ -1,4 +1,4 @@
-# 0334 — A task's output keeps one address, and its owner publishes each new version
+# 0335 — A task's output keeps one address, and its owner publishes each new version
 
 - **Status**: proposed, 2026-12-18 (stream S103, story S103-00); accepted when the owner merges it
 - **Concerns**: `artifact_heads.source_subscription_id` (new), `services.person_artifacts` (the head a task
@@ -109,9 +109,9 @@ Thursday 13:00   schedule ──▶ work item TASK-weekly_review-…-20270107T12
   wrong key. A head keyed by the subscription with copies of successive work items is the smallest change that
   keeps §14's rules (a copy, its provenance, its mark).
 
-## Relation to ADR 0332 (proposed in #3364)
+## Relation to ADR 0334 (#3364)
 
-A person's automation (stream S102, PR #3364, numbered 0332 there) runs a recipe on a schedule and proposes its
+A person's automation (stream S102, ADR 0334, #3364) runs a recipe on a schedule and proposes its
 writes as one batch; its point 9 is about that automation's runs. This ADR does not change it: if an automation's
 runs come to produce an artifact meant for readers, the same rule applies — one head per (standing thing,
 output), a revision per successful run, published by its owner's gesture — and that ADR may cite this one. Nothing

@@ -304,7 +304,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "shown_all",
             }
         ),
-        # S103-01: a successful task run's output, copied to its subscription's head (ADR 0334)
+        # S103-01: a successful task run's output, copied to its subscription's head (ADR 0335)
         "services/task_outputs.py": frozenset({"ArtifactRefusedError", "TaskSource", "write_task_revision"}),
         # S95-12: the copies of the person the workflow acts for, held before their withdrawal is read
         "services/workflow_publications.py": frozenset(

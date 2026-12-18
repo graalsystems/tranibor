@@ -1022,6 +1022,18 @@ jobs:
       # and SHA256SUMS already gives the digest under both names.
       - name: the CLI binaries under their former names too
         run: python3 tools/cli_binary/release.py dist/cli --former-names
+      # A release holds one asset per name, and the CLI, the runner and the desktop app each write a
+      # `SHA256SUMS` and the first two a `manifest.json`: uploaded together, the runner's replaced the CLI's
+      # (v0.32.12) or the two raced (v0.33.0's first publication failed on it). The CLI keeps the names its
+      # documentation downloads (docs/cli.md); the runner's take its prefix. A cosign bundle signs the bytes,
+      # not the name, so each still verifies under its new one.
+      - name: the runner's sums and manifest under names of their own
+        working-directory: dist/outpost
+        run: |
+          for file in SHA256SUMS SHA256SUMS.sigstore.json manifest.json manifest.json.sigstore.json; do
+            if [ -e "$file" ]; then mv "$file" "tranibor-outpost-$file"; fi
+          done
+          ls
       # The notes are bounded and travel as a file (tools/release_notes.py). v0.29.4: main had been
       # rewritten after v0.29.3, `--latest` took the whole history and the action, which got it as
       # its `body` input (an environment variable), failed twice with "Argument list too long".
@@ -1262,6 +1274,14 @@ jobs:
         with:
           name: desktop-dist
           path: dist
+      # The CLI's `SHA256SUMS` is on the release already (the `changelog` job): the app's sums take its prefix,
+      # or they would replace the CLI's (v0.32.12's `SHA256SUMS` listed the installers only).
+      - name: the app's sums under a name of their own
+        working-directory: dist/desktop
+        run: |
+          for file in SHA256SUMS SHA256SUMS.sigstore.json; do
+            if [ -e "$file" ]; then mv "$file" "Tranibor-desktop-$file"; fi
+          done
       - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           files: dist/desktop/*
