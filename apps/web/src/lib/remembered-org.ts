@@ -34,6 +34,23 @@ export function rememberOrgCookie(slug: string): void {
   document.cookie = `${FORMER_ORG_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
 }
 
+/**
+ * Remembers `slug` as the preferred organisation, for the client (`localStorage`, which `pickOrg` reads once
+ * the session knows the person's organisations) and for the server (the cookie). The sign-in page calls it
+ * with the organisation typed there: after the identity provider, the console opens on it when the person is
+ * one of its members, and on the usual fallback otherwise. Anything that is not a slug is not remembered.
+ */
+export function rememberOrg(slug: string): void {
+  const safe = validOrgSlug(slug);
+  if (!safe) return;
+  try {
+    window.localStorage.setItem(ORG_STORAGE_KEY, safe);
+  } catch {
+    /* private browsing: the choice does not survive, and that is all */
+  }
+  rememberOrgCookie(safe);
+}
+
 /** The slug remembered by `localStorage`, validated; null without one or without storage. */
 export function rememberedOrg(): string | null {
   try {

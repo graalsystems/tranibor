@@ -30,6 +30,10 @@ Kyverno's `verifyImages` checks every container list of the pod; the digest rule
 {{- range $i.hostedRegistries }}
 {{- $refs = append $refs (printf "%s/*" (trimSuffix "/" .)) }}
 {{- end }}
+{{- /* A mirrored image is the pod's image: the policy holds the mirror to the same rules. */}}
+{{- range $_, $mirror := ($i.hostedImageMirrors | default dict) }}
+{{- $refs = append $refs (printf "%s/*" (trimSuffix "/" $mirror)) }}
+{{- end }}
 {{- $namespaces := list .Release.Namespace "tranibor-*" "choregos-*" "proj-*" | uniq }}
 apiVersion: kyverno.io/v1
 kind: ClusterPolicy
