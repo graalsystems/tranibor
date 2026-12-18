@@ -8,6 +8,8 @@
   address. Never a step's question, a work item's title, an event's text; a marked work item (ADR 0114 §6)
   gets `WITHHELD` as its line. `shared_artifact_of` is the same for an artifact shared with the person
   (`artifact_shared`, ADR 0295 §11): its line is a fixed sentence, never the artifact's title or content.
+  `version_ready_of` tells an artifact's owner that a later version waits for them to publish it
+  (`artifact_version_ready`, ADR 0335): its line names the task's output and two version numbers.
 - **`deliver_due`** is the API loop's: it claims the rows due (`FOR UPDATE SKIP LOCKED`), closes `moot` the
   ones whose thing no longer waits for the person, and tries the person's channels in their order. A channel
   answers `sent`, `not_reachable` (the next channel at once) or fails (retried with a growing delay, five
@@ -72,14 +74,24 @@ ARTIFACT_SHARED: Final = "artifact_shared"
 #: A start asked while a work item was blocked will not happen by itself: one of its blockers ended without
 #: being done (S96-03, ADR 0308 §2). Its reference is the waiting work item's id and the blocker's.
 DEPENDENCY_ABANDONED: Final = "dependency_abandoned"
+#: A later version of an artifact its owner shares waits for them to publish it (S103-02, ADR 0335 point 4):
+#: its reference is the artifact's id and that version, so each version tells its owner once.
+ARTIFACT_VERSION_READY: Final = "artifact_version_ready"
 SEVERAL: Final = "several"
-KINDS: Final = (HUMAN_STEP, HUMAN_STEP_REMINDER, ARTIFACT_SHARED, DEPENDENCY_ABANDONED)
+KINDS: Final = (
+    HUMAN_STEP,
+    HUMAN_STEP_REMINDER,
+    ARTIFACT_SHARED,
+    DEPENDENCY_ABANDONED,
+    ARTIFACT_VERSION_READY,
+)
 
 TITLES: Final = {
     HUMAN_STEP: "A step is waiting for you",
     HUMAN_STEP_REMINDER: "A step is still waiting for you",
     ARTIFACT_SHARED: "An artifact was shared with you",
     DEPENDENCY_ABANDONED: "A work item will not start by itself",
+    ARTIFACT_VERSION_READY: "A new version is ready to publish",
     SEVERAL: "Several things are waiting for you",
 }
 #: The line of an `artifact_shared` notice: the same for every artifact, since nothing of it is said.
@@ -131,6 +143,23 @@ def shared_artifact_of(*, artifact_id: str, url: str) -> dict[str, Any]:
         "line": ARTIFACT_SHARED_LINE,
         "url": url,
         "refs": {"artifact_id": artifact_id},
+    }
+
+
+def version_ready_of(
+    *, artifact_id: str, url: str, name: str, version: int, published: int
+) -> dict[str, Any]:
+    """The words of an `artifact_version_ready` notice (ADR 0335 point 4), told to the artifact's OWNER: the
+    closed title, a line that names the output and two version numbers, and a link to the artifact's page,
+    where one button publishes that version. `name` is the task's and the output's, identifiers of a plugin's
+    manifest: never the artifact's content. `refs` holds the artifact's id and the version, which the delivery
+    reads to ask whether that version still waits (`_still_waits`)."""
+    return {
+        "kind": ARTIFACT_VERSION_READY,
+        "title": TITLES[ARTIFACT_VERSION_READY],
+        "line": f"Version {version} of {name} is ready; its readers still read version {published}.",
+        "url": url,
+        "refs": {"artifact_id": artifact_id, "version": version},
     }
 
 
@@ -478,6 +507,8 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
     refs = notice.payload.get("refs") or {}
     if notice.kind == ARTIFACT_SHARED:
         return await _still_reads(session, notice, user, str(refs.get("artifact_id") or ""))
+    if notice.kind == ARTIFACT_VERSION_READY:
+        return await _still_behind(session, notice, user, refs)
     request_id = refs.get("request_id")
     if not request_id:
         return True
@@ -507,6 +538,24 @@ async def _still_reads(session: AsyncSession, notice: PersonalNotice, user: User
     if principal is None or principal.user_id != user.id:
         return False
     return await person_artifacts.reads_now(session, principal, artifact_id)
+
+
+async def _still_behind(
+    session: AsyncSession, notice: PersonalNotice, user: User, refs: dict[str, Any]
+) -> bool:
+    """Whether the version the notice tells of still waits for its owner to publish it (ADR 0335 point 4): the
+    artifact is theirs, shared, its latest version, and not the published one. Erased, unshared, published, or
+    followed by a newer version (which has its notice), and the owner is not told."""
+    from ..knowledge.on_behalf import principal_in_org
+    from . import person_artifacts
+
+    artifact_id, version = str(refs.get("artifact_id") or ""), refs.get("version")
+    if not artifact_id or not isinstance(version, int) or user.is_service or not user.email:
+        return False
+    principal = await principal_in_org(session, notice.org_id, user.email)
+    if principal is None or principal.user_id != user.id:
+        return False
+    return await person_artifacts.awaits_publishing(session, principal, artifact_id, version)
 
 
 def _outcome(

@@ -447,6 +447,23 @@ them on their Artifacts page. The orchestrator's worker copies a published file,
 admits the orchestrator's pods beside the API's. A person who reads the copy because its owner shared it by hand reads the versions the
 workflow publishes after it too: a head has one published version.
 
+### What a task writes, at one address
+
+A task subscription keeps its delivered output in **one artifact its subscriber owns** (ADR 0335): each run that
+ends in success copies its output there as the next version, while the run's own work item keeps its artifact. It is
+an artifact of theirs like any other, under everything above, and the copies of ticket outputs' rules for what a
+version was made from.
+
+| Question | Answer |
+|---|---|
+| Who reads a new version | Its owner. **Nothing publishes by itself**: the readers keep the version the owner published, until the owner publishes another, from a session, with ADR 0295 §10's confirmation for a restricted one. The owner is told by a personal notice that holds the task and output names and version numbers, never the content |
+| What a reader learns of the origin | That the version is an output of a ticket, and the output's name: not the run, the work item or the subscription |
+| A restricted run | The version is restricted when the run's work item is marked (ADR 0114), and its publication asks the confirmation that names its restricted sources |
+| The subscription is removed, or its delegation no longer holds | No run writes to it any more; the artifact, its versions, its readers and its published version stay as they are, the owner's |
+| The owner asks the task's assistant to erase everything about them | The artifact goes with what the assistant's discussions wrote (it carries the task's installation), bytes first; its readers get 404 |
+| A subject is erased from the assistant | The versions copied from the task runs that read about the subject go, before those runs; a published one is unpublished, an artifact left with no version goes |
+| The run's work item is deleted | The artifact keeps its copies: it does not depend on the work item |
+
 ## A page a model wrote, and what it can do
 
 Ask and the steps of a workflow write pages (`html`) and diagrams (`mermaid`)

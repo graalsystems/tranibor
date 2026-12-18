@@ -122,6 +122,8 @@ DOORS = frozenset(
         "copies_of",
         # S95-15: a page's address asks again, for the person it was given to
         "read_again",
+        # S103-02: whether a version still waits for its owner to publish it, when their notice is delivered
+        "awaits_publishing",
     }
 )
 #: What the owner decides: each asks `artifact_access.owns` of the head a door returned.
@@ -152,6 +154,9 @@ INTERNAL: dict[str, dict[str, str]] = {
         "refuse_what_is_not_shared": "looks at the work item's revision it is handed; it reads nothing",
         "copy_output": "a write under the owner the caller names: `shared_outputs` asked whether they read "
         "the work item",
+        # S103-01: a task subscription's head, written by its subscriber's successful run
+        "write_task_revision": "a write under the subscriber of the task whose run ended: `task_outputs` "
+        "asked whether the run succeeded and the subscription still holds",
         "restated": "the same content again, of a head a door returned; `artifact_grants` asked whose it is",
         "copied_versions": "version numbers of the heads a door returned to their owner",
         "forget_bytes": "deletes the one object a refused copy wrote, once no revision of its head names it",
@@ -277,7 +282,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/conversations.py": frozenset({"erase_of_conversation"}),
         # S95-16: the search's own door, and no other read of a head
         "services/global_search.py": frozenset({"search_heads"}),
-        "services/personal_notices.py": frozenset({"reads_now"}),
+        "services/personal_notices.py": frozenset({"awaits_publishing", "reads_now"}),
         # S95-11: what was copied from a work item goes before the work item's own rows
         "services/demo_history.py": frozenset({"erase_copies"}),
         "services/task_erasure.py": frozenset({"BY_SUBJECT", "erase_copies"}),
@@ -300,6 +305,10 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "shown",
                 "shown_all",
             }
+        ),
+        # S103-01: a successful task run's output, copied to its subscription's head (ADR 0335)
+        "services/task_outputs.py": frozenset(
+            {"ArtifactRefusedError", "TaskSource", "TaskWritten", "write_task_revision"}
         ),
         # S95-12: the copies of the person the workflow acts for, held before their withdrawal is read
         "services/workflow_publications.py": frozenset(

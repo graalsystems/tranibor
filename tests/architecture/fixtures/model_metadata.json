@@ -2671,6 +2671,13 @@
     "server_default": null
    },
    {
+    "name": "source_subscription_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
     "type": "String(length=36)",
     "nullable": false,
@@ -2746,6 +2753,14 @@
      "source_work_item_id",
      "name"
     ]
+   ],
+   [
+    "uq_artifact_heads_owner_subscription_name",
+    [
+     "owner_user_id",
+     "source_subscription_id",
+     "name"
+    ]
    ]
   ],
   "checks": [],
@@ -2768,6 +2783,13 @@
     "ix_artifact_heads_owner_user_id",
     [
      "artifact_heads.owner_user_id"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_heads_source_subscription_id",
+    [
+     "artifact_heads.source_subscription_id"
     ],
     false
    ],

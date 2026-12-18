@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   myArtifacts: vi.fn(),
   sharedArtifacts: vi.fn(),
   keepArtifact: vi.fn(),
+  publishArtifact: vi.fn(),
 }));
 vi.mock("@/lib/assistants-api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/assistants-api")>();
@@ -199,6 +200,56 @@ describe("an artifact's own page, for its owner", () => {
     mocks.artifact.mockResolvedValue({ ...OWNED, version: null, versions: { items: [], meta: { has_more: false } } });
     view();
     expect(await screen.findByText("It has no version yet.")).toBeInTheDocument();
+  });
+});
+
+/** What a task subscription writes (ADR 0335): shared, its readers on version 1, version 2 written since. */
+const WRITTEN_BY_A_TASK = { ...OWNED, origin: "task:s1", origin_exists: false, shared: true, published_version: 1, published_at: "2026-12-10T09:30:00Z" };
+
+describe("an artifact a task writes, for its owner (S103-03, ADR 0335)", () => {
+  beforeEach(() => {
+    mocks.artifact.mockResolvedValue(WRITTEN_BY_A_TASK);
+    mocks.artifactGrants.mockResolvedValue({ sharing: "all", published_version: 1, published_at: "2026-12-10T09:30:00Z", grants: [{ id: "g1", subject_type: "group", subject: "engine-architecture-engineering", label: "engine-architecture-engineering", role: "viewer", created_at: "2026-12-10T09:30:00Z" }] });
+    mocks.artifactVersion.mockImplementation(async (_id: string, version: number) => revision(version));
+  });
+
+  it("publishes the latest version in one click, and says that the task keeps it", async () => {
+    mocks.publishArtifact.mockResolvedValue({ ...WRITTEN_BY_A_TASK, published_version: 2 });
+    view();
+    const owned = await screen.findByTestId("owned-artifact");
+    expect(within(owned).getByTestId("artifact-shared-state")).toHaveTextContent("Shared: its readers see version 1, not this one.");
+    expect(within(owned).getByText("Written by one of your tasks: it stays on your Artifacts page until you erase it.")).toBeInTheDocument();
+    fireEvent.click(within(owned).getByRole("button", { name: "Publish version 2" }));
+    await waitFor(() => expect(mocks.publishArtifact).toHaveBeenCalledWith("a9", { version: 2, confirm_restricted: false }));
+    expect(mocks.publishArtifact).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("share-dialog")).not.toBeInTheDocument();
+    // The head is read again: what its readers read is the server's to say.
+    await waitFor(() => expect(mocks.artifact).toHaveBeenCalledTimes(2));
+  });
+
+  it("opens the dialog that asks the confirmation when the version is restricted", async () => {
+    mocks.publishArtifact.mockRejectedValue(new ApiError(409, { title: "Conflict", detail: "confirm", code: "restricted_confirmation_required", version: 2, restricted_sources: ["Board minutes"] } as never));
+    view();
+    const owned = await screen.findByTestId("owned-artifact");
+    fireEvent.click(within(owned).getByRole("button", { name: "Publish version 2" }));
+    expect(await screen.findByTestId("share-dialog")).toBeInTheDocument();
+    expect(screen.queryByText(/It could not be published/)).not.toBeInTheDocument();
+  });
+
+  it("offers no such button on an earlier version, nor once the latest is the published one", async () => {
+    view();
+    const owned = await screen.findByTestId("owned-artifact");
+    fireEvent.change(within(owned).getByLabelText("Version"), { target: { value: "1" } });
+    await waitFor(() => expect(within(owned).getByTestId("artifact-shared-state")).toHaveTextContent("Shared: its readers see this version."));
+    expect(within(owned).queryByRole("button", { name: /Publish version/ })).not.toBeInTheDocument();
+  });
+
+  it("offers none when its readers read the latest", async () => {
+    mocks.artifact.mockResolvedValue({ ...WRITTEN_BY_A_TASK, published_version: 2 });
+    view();
+    const owned = await screen.findByTestId("owned-artifact");
+    expect(within(owned).getByTestId("artifact-shared-state")).toHaveTextContent("Shared: its readers see this version.");
+    expect(within(owned).queryByRole("button", { name: /Publish version/ })).not.toBeInTheDocument();
   });
 });
 

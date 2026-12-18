@@ -507,7 +507,7 @@ def link_notice(task: dict[str, Any], artifact: ArtifactRecord, base: str) -> st
     )
 
 
-async def _ended(session: AsyncSession, item: WorkItem) -> str | None:
+async def ended_as(session: AsyncSession, item: WorkItem) -> str | None:
     """How the task's work item ended: its terminal state's outcome, `cancelled` for one stopped outside a
     terminal state; None while it runs."""
     if item.closed_at is None:
@@ -520,7 +520,11 @@ async def _ended(session: AsyncSession, item: WorkItem) -> str | None:
 
 async def deliver_pending(session: AsyncSession) -> int:
     """Send what the `deliver` lists ask for beyond the inbox, once per artifact revision; the number of
-    deliveries made. Runs at the platform scope (the loop)."""
+    deliveries made. Runs at the platform scope (the loop). The runs' outputs are first written to their
+    subscriptions' heads (`task_outputs`, ADR 0335)."""
+    from .task_outputs import write_pending  # which reads how a run ended here
+
+    await write_pending(session)
     rows = (
         await session.execute(
             select(ArtifactRecord, WorkItem)
@@ -544,7 +548,7 @@ async def deliver_pending(session: AsyncSession) -> int:
         # Delivered once the run ended, and only if it ended in success (#1739): a run its workflow routed to
         # a `cancelled` or `failed` end (no relationship, too few sources) sends nothing, and an output is
         # never sent before the transition that decides whether the run succeeds.
-        ended = await _ended(session, item)
+        ended = await ended_as(session, item)
         if ended is None:
             continue
         if ended != SUCCESS:
