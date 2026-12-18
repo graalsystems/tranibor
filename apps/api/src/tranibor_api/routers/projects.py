@@ -36,6 +36,7 @@ from ..display_currency import CURRENCY_SETTING, ISO_4217, LEDGER_CURRENCIES, RA
 from ..display_currency import read as read_display_currency
 from ..edition import is_enterprise
 from ..errors import conflict, forbidden, not_found, unprocessable
+from ..freshness import require_fresh_authentication
 from ..keyset import keyset_page
 from ..rbac import Permission
 from ..schemas import (
@@ -45,6 +46,8 @@ from ..schemas import (
     OrgUpdate,
     ProjectCreate,
     ProjectDto,
+    ProjectEraseRequest,
+    ProjectErasure,
     ProjectPage,
     ProjectUpdate,
     ProvisionRequest,
@@ -56,6 +59,7 @@ from ..services.connector_discovery import ORG_SETTING
 from ..services.organisations import organisation_by_slug
 from ..services.personal_spaces import listed
 from ..services.project_creation import create_project_as
+from ..services.project_erasure import erase_project
 from ..services.projects import config_revision
 from ..temporal import get_temporal, provisioning_id
 
@@ -572,6 +576,20 @@ async def delete_project(ctx: ProjectCtx, session: Db) -> None:
 
     await stop_tracker_reconciliation(ctx.slug)
     await stop_memory_ingestion(ctx.slug, ctx.project.org_id)
+
+
+#: Erasing is undone by nothing: the authentication must be recent (ADR 0313 §2).
+ERASE_FRESH_MINUTES = 15
+
+
+@router.post("/projects/{id}/erase", response_model=ProjectErasure, operation_id="eraseProject")
+async def erase(ctx: ProjectCtx, body: ProjectEraseRequest, session: Db) -> ProjectErasure:
+    """Erase an archived project for good (ADR 0313): its work items, runs, files and settings go, its spend
+    stays as the organisation's, its slug is never given again. The organisation's administrator, signed in
+    less than 15 minutes ago, repeating the slug in `confirm`."""
+    ctx.require(Permission.PROJECT_DELETE)
+    require_fresh_authentication(ctx.principal, ERASE_FRESH_MINUTES, gesture="erasing a project")
+    return await erase_project(session, ctx.principal, ctx.project, confirm=body.confirm)
 
 
 @router.post("/projects/{id}/suspend", response_model=ProjectDto, operation_id="suspendProject")

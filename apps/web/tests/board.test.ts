@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { kindOfOutcome, toneOfState } from "@/components/ui";
-import { boardWorkflows, columnsFromGraph, foldedItems, itemsOf, TERMINAL_FOLD, visibleColumns } from "@/components/workflows/board";
+import {
+  boardWorkflows,
+  columnsFromGraph,
+  FAILURE_LINE_MAX,
+  failureLine,
+  foldedItems,
+  inProjectOrder,
+  isReadyToStart,
+  itemsOf,
+  keyNumber,
+  openBlockers,
+  showsCost,
+  TERMINAL_FOLD,
+  visibleColumns,
+} from "@/components/workflows/board";
 import { fieldsFromSchema, valuesForApi } from "@/components/workflows/fields";
 import type { WorkflowGraph, WorkItemDto } from "@/lib/types";
 
@@ -172,5 +186,95 @@ describe("a terminal state's declared outcome", () => {
     expect(toneOfState("declined", kindOfOutcome("declined"))).toBe("danger");
     expect(toneOfState("handed_back", kindOfOutcome("cancelled"))).toBe("neutral");
     expect(kindOfOutcome(null)).toBe("terminal");
+  });
+});
+
+describe("a column in the project's order (ADR 0308 §4, S96-04)", () => {
+  const filed = (key: string, created_at: string, over: Partial<WorkItemDto> = {}) =>
+    ({ id: key, state: "todo", title: key, tracker_key: key, created_at, ...over }) as unknown as WorkItemDto;
+
+  it("reads the number a key ends with", () => {
+    expect(keyNumber("PROJ-12")).toBe(12);
+    expect(keyNumber("acme#7")).toBe(7);
+    expect(keyNumber("PROJ-")).toBeNull();
+    expect(keyNumber(undefined)).toBeNull();
+  });
+
+  it("sorts by the key's number, ascending, whatever order the API listed (newest first)", () => {
+    // The API's order: the newest first. PROJ-9 before PROJ-16 by number, not by text.
+    const listed = [filed("PROJ-29", "2026-12-17T10:29:00Z"), filed("PROJ-16", "2026-12-17T10:16:00Z"), filed("PROJ-9", "2026-12-17T10:09:00Z")];
+    expect(inProjectOrder(listed).map((item) => item.tracker_key)).toEqual(["PROJ-9", "PROJ-16", "PROJ-29"]);
+  });
+
+  it("keeps the paused tickets after the moving ones, each group in the project's order", () => {
+    const listed = [
+      filed("PROJ-3", "2026-12-17T10:03:00Z", { paused: true }),
+      filed("PROJ-4", "2026-12-17T10:04:00Z"),
+      filed("PROJ-1", "2026-12-17T10:01:00Z", { paused: true }),
+      filed("PROJ-2", "2026-12-17T10:02:00Z"),
+    ];
+    expect(inProjectOrder(listed).map((item) => item.tracker_key)).toEqual(["PROJ-2", "PROJ-4", "PROJ-1", "PROJ-3"]);
+    const graph = { nodes: [{ id: "todo", display: "To do", kind: "wait" }], edges: [] } as unknown as WorkflowGraph;
+    expect(columnsFromGraph(graph, listed)[0]!.items.map((item) => item.tracker_key)).toEqual([
+      "PROJ-2",
+      "PROJ-4",
+      "PROJ-1",
+      "PROJ-3",
+    ]);
+  });
+
+  it("breaks a tie on the number by creation, and puts a key without a number last", () => {
+    const listed = [
+      filed("OTHER", "2026-12-17T09:00:00Z"),
+      filed("B-5", "2026-12-17T11:00:00Z"),
+      filed("A-5", "2026-12-17T10:00:00Z"),
+    ];
+    expect(inProjectOrder(listed).map((item) => item.tracker_key)).toEqual(["A-5", "B-5", "OTHER"]);
+  });
+
+  it("does not reorder the array it was given", () => {
+    const listed = [filed("PROJ-2", "2026-12-17T10:02:00Z"), filed("PROJ-1", "2026-12-17T10:01:00Z")];
+    inProjectOrder(listed);
+    expect(listed.map((item) => item.tracker_key)).toEqual(["PROJ-2", "PROJ-1"]);
+  });
+});
+
+describe("where a ticket stands (ADR 0308 §3, S96-04)", () => {
+  const never = (over: Record<string, unknown> = {}) =>
+    ({ id: "w", state: "todo", title: "w", tracker_key: "PROJ-20", temporal_wf_id: null, totals: {}, ...over }) as unknown as WorkItemDto;
+  const blocker = (key: string, closed: boolean) => ({ id: key, tracker_key: key, title: key, closed });
+
+  it("names only the blockers still open", () => {
+    const item = never({ blocked_by: [blocker("PROJ-12", false), blocker("PROJ-13", true), blocker("PROJ-15", false)] });
+    expect(openBlockers(item).map((b) => b.tracker_key)).toEqual(["PROJ-12", "PROJ-15"]);
+    expect(openBlockers(never())).toEqual([]);
+  });
+
+  it("is ready to start when it never started and nothing open blocks it", () => {
+    expect(isReadyToStart(never())).toBe(true);
+    expect(isReadyToStart(never({ blocked_by: [blocker("PROJ-13", true)] }))).toBe(true);
+    expect(isReadyToStart(never({ blocked_by: [blocker("PROJ-12", false)] }))).toBe(false);
+    expect(isReadyToStart(never({ temporal_wf_id: "interp-PROJ-20" }))).toBe(false);
+    expect(isReadyToStart(never({ paused: true }))).toBe(false);
+  });
+
+  it("shows no cost before a first run, and the cost once one ran or runs", () => {
+    expect(showsCost(never())).toBe(false);
+    expect(showsCost(never({ totals: { runs: 0, cost_usd: 0 } }))).toBe(false);
+    expect(showsCost(never({ totals: { runs: 1, cost_usd: 0 } }))).toBe(true);
+    expect(showsCost(never({ totals: { runs: 0, cost_usd: 0.42 } }))).toBe(true);
+    expect(showsCost(never({ current_run: { id: "r1" } }))).toBe(true);
+  });
+});
+
+describe("a failed card's sentence (2026-12-17)", () => {
+  it("is the message, whitespace folded, cut with an ellipsis past the limit, and nothing without one", () => {
+    expect(failureLine("The runner\n  died.")).toEqual({ text: "The runner died.", cut: false });
+    const long = failureLine("x".repeat(FAILURE_LINE_MAX + 40))!;
+    expect(long.cut).toBe(true);
+    expect(long.text).toHaveLength(FAILURE_LINE_MAX);
+    expect(long.text.endsWith("…")).toBe(true);
+    expect(failureLine("   ")).toBeNull();
+    expect(failureLine(null)).toBeNull();
   });
 });

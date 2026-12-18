@@ -786,6 +786,41 @@ row the same way, and every `project.update` audit entry lists the top-level con
   budget) and the operations of the organisation's connectors.
 - **Tools** is the tool catalogue.
 
+### A database for the integration tests
+
+A step's sandbox holds the runner and the agent, nothing else: a repository whose integration tests need
+PostgreSQL saw them skip there, and the step's evidence read as the whole suite (#3246). A project declares
+the services its steps need ([ADR 0312](adr/0312-a-step-says-which-tests-it-could-not-run-its-sandbox-starts-the-services-they-need-and-a-deployment-check-signs-in-with-a-sealed-account.md) §2):
+
+```yaml
+sandbox:
+  services: ["postgres:16"]
+```
+
+The catalogue holds `postgres`, versions 13 to 18; one version per service, four services at most. When the
+deployment offers the service (below), every step of the project starts with a throwaway PostgreSQL beside it,
+on the pod's loopback, and reads where it is from plain variables: `TEST_DATABASE_URL`
+(`postgresql://postgres@127.0.0.1:5432/postgres`), and `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`. Point the
+repository's integration tests at `TEST_DATABASE_URL`, as its CI does, and the agent and the step's checks run
+them. A service the deployment does not offer is not started: the step runs without it, and its evidence says
+how many tests it could not run ("◐ 43 run, 66 not runnable here" on the map, `tests_not_run` in the evidence).
+The project's CI stays the gate for what the sandbox cannot run.
+
+### A deployment check that signs in to the application
+
+The step that checks the application once it is deployed reads what anybody can read. A page or an API behind
+the application's sign-in it reports "not observed". A project gives that step a **verification account**
+([ADR 0312](adr/0312-a-step-says-which-tests-it-could-not-run-its-sandbox-starts-the-services-they-need-and-a-deployment-check-signs-in-with-a-sealed-account.md) §3):
+a connector of the kind `verification`, type `http`, that names the application (`base_url`), how to sign in
+(`auth`: `bearer`, `basic` with a `username`, or `header` with a `header`) and the steps that may use it
+(`roles`, `verify_prod` when blank), with the test account's secret typed once and sealed.
+
+The step never holds the secret. It gets one more tool, `verification_fetch` (GET or HEAD, an address under
+`base_url`), and the platform signs in for it, audits each use as `verification.credential.used` and hands back
+the answer with the secret replaced by `[REDACTED]`. No other step of the project, and no other project, is
+offered the tool. The setup, step by step, is the connector's procedure: [Let the deployment check sign in to
+your application](procedures/connector.verification.http.md), also shown beside the form in the console.
+
 ### A project with several repositories
 
 A team whose work spans several repositories (a platform team's `infra`, `diamctl`, `fondation`,
@@ -1083,12 +1118,18 @@ curl         $API/projects/acme:hr/workflows                                    
   ```
 
   The API checks that the version belongs to the project and that the item's current state exists
-  in it, or is mapped — `422` otherwise, and nothing is sent. An item waiting on a human decision
-  or running an agent answers `409`: pause it, let the run finish, then migrate. A parked or
-  paused item moves at once, its pin follows the new version, and its timeline shows
-  `workitem.migrated`; if its state changed in between, the migration is refused
-  (`workitem.migration_refused`) and the item carries on, on its own version. An item nobody
-  started yet moves the same way, under the same checks, and stays unstarted: no agent runs.
+  in it, or is mapped — `422` otherwise, and nothing is sent. An item running an agent answers `409`:
+  pause it, let the run finish, then migrate. An item waiting for a person migrates as a re-route does
+  ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md) §6): the
+  request is closed as superseded, and when the state it arrives in leaves by a person's step (an
+  approval, a task), that step is asked at once. A parked item moves at once, its pin follows the new
+  version, and its timeline shows "moved to the workflow …" (`workitem.migrated`); if its state changed in
+  between, the migration is refused (`workitem.migration_refused`, on the timeline too) and the item carries
+  on, on its own version. A **paused** item migrates at its resume, not before: a `migrate` or a `reroute`
+  sent to it answers `202`, its request (if a person is asked) stays open, and until the resume the work
+  item's `pending_migration` names the workflow, who asked and when — its page says "Moves to the workflow
+  … when it resumes". An item nobody started yet moves the same way, under the same checks, and stays
+  unstarted: no agent runs.
 
 ### The workflow catalogue
 
@@ -4174,7 +4215,13 @@ fields of the item, and a sentence the person attests.
 ```
 
 The item page shows the form; **done** stays closed until every required field is filled and the
-sentence is attested. `POST /work-items/{id}/decisions` with `{"kind": "complete", "values": {...},
+sentence is attested. The form starts from the item's fields of the same name
+([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md) §7): a proof an
+executor already wrote on the item (`fields.proof`, for a form property `proof`) is in the form, and the person
+reads it, changes it if they must, and approves. The API serves them with the open task, as
+`pending_request.payload.defaults` (only the form's properties that hold a value, read when the request is
+served); the stored request does not change, and the values sent with `complete` are what the person
+approved. `POST /work-items/{id}/decisions` with `{"kind": "complete", "values": {...},
 "attested": true}` accepts only what the form describes, refuses a missing or malformed field (`422`,
 with its path) and a missing attestation, and writes the values into the item's **fields** — checked
 again by `metadata.inputs`, which keeps the last word. The next action reads them:
@@ -4474,6 +4521,29 @@ BILLING-API-2 → BILLING-API-1)`. A work item waits for at most 50 others.
 A work item's answer lists what it waits for in `blocked_by`, in the project's order (by the key's number):
 each blocker's `id`, `tracker_key`, `title` and `closed` (it ended, however it ended). `blocked` is true while
 one of them is still open. A redacted list entry keeps both.
+
+**A blocked work item does not start** (ADR 0308 §2). While one of the work items it waits for is open:
+
+- `mark_agent_ready` and `resume` (`POST /work-items/{id}/actions`) answer `409` naming them (`blocked_by` in the
+  problem, with `start_when_unblocked: true`), and the start or the resume is **remembered**;
+- `start: true` at birth (the default) files it **held** (`201`, no interpreter) with the start remembered.
+
+`force: true` on the action or at birth goes past the blockers now, audited as `workitem.force`. A remembered
+start shows as `start_when_unblocked: true` on the work item, is audited as `workitem.start_when_unblocked`, and
+is written on its timeline. When the last of its blockers closes **as done** (a terminal state whose outcome is
+`success`), the platform starts it (or resumes it, if it was paused), as the person who asked: audited under
+them (`workitem.mark_agent_ready` or `workitem.resume`, `by_platform`), and its timeline says "started: KEY is
+done". It happens only if that person may still control the work item. A blocker that ends otherwise (declined,
+cancelled, abandoned) starts nothing: the remembered start is dropped, the timeline says why, and the work
+item's responsible person (the person who asked, when nobody holds it) receives a personal notice
+`dependency_abandoned`, "A work item will not start by itself". A `PATCH` that leaves no open blocker drops a
+remembered start too: start it by hand. The event behind these lines is `tranibor.workitem.start_when_unblocked`.
+
+A paused work item's answer carries `pause` (ADR 0308 §3): `reason`, `by` (the e-mail of the person who paused
+it), `by_name` and `at`, read from the latest `workitem.pause` of the audit log; it is left out while the work
+item is not paused, in a redacted entry, and when the audit log no longer holds the pause. The board shows it on
+the card, beside the blockers still open and a **Start** button on a work item ready to start; a column reads
+in the project's order, by the key's number.
 
 ### Work items opened by another system (HTTP triggers)
 
@@ -4863,7 +4933,15 @@ Every stop asks **why** (1 to 500 characters), and the reason is audited with wh
   work item or moves it on. A run that has just ended keeps how it ended: the stop answers `409`.
 - **Stop a work item** (*Stop* on its page, or its `stop` action with a reason). The work item stops
   **and** its run in flight is cancelled with the same reason; until S64 the run went on to the end of
-  its stage. The `pause` action still leaves the run in flight alone and holds the next stage.
+  its stage. The `pause` action still leaves the run in flight alone and holds the next stage. A stopped
+  work item ends in the state its workflow gives a stop
+  ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md) §6): its abandon
+  state (`defaults.needs_human.on_abandon`) when that state is terminal, else its first terminal state of
+  outcome `cancelled`; a workflow that declares neither keeps the state the work item stopped in, and the
+  closed work item reads **Stopped** (`state_display`), outcome `cancelled`. Its timeline says
+  "… → abandoned: stopped". A work item that never started (`start: false`, or never marked ready) has no
+  interpreter to stop: its `stop` closes it at once, the same way, without starting anything (it used to
+  answer `409 interpreter_not_running` and ask to start it first); a second `stop` answers `409`.
 - **Stop an agent** (*Stop the agent…* on its page, or `POST /orgs/{org}/agents/{slug}/stop`; whoever
   may change the agent's status). The agent is **suspended** first, so nothing new starts; then its
   runs `queued` or `running` in every project are cancelled as above (their work items wait for a

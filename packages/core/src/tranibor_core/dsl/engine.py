@@ -19,6 +19,7 @@ from tranibor_contracts import (
     JobActor,
     StageResult,
     StageStatus,
+    StateOutcome,
     SystemActor,
     Transition,
     Workflow,
@@ -95,6 +96,26 @@ class WorkflowEngine:
             return self.wf.states[state].terminal
         except KeyError:
             raise UnknownStateError(state, self.wf.metadata.name) from None
+
+    def stopped_state(self) -> str | None:
+        """The terminal state a stopped work item takes (ADR 0308 §6), or `None` when the workflow has none.
+
+        The workflow's own abandon state first (`defaults.needs_human.on_abandon`), when it is terminal: it is
+        where the workflow itself ends a work item nobody carries on. Otherwise the first terminal state, in
+        declaration order, whose outcome is `cancelled`. A workflow that declares neither keeps the state the
+        work item stopped in; the work item is closed all the same, and read as stopped."""
+        defaults = self.wf.defaults.needs_human if self.wf.defaults else None
+        abandon = defaults.on_abandon if defaults else None
+        if abandon is not None and (state := self.wf.states.get(abandon)) is not None and state.terminal:
+            return abandon
+        return next(
+            (
+                name
+                for name, state in self.wf.states.items()
+                if state.terminal and state.outcome is StateOutcome.CANCELLED
+            ),
+            None,
+        )
 
     @property
     def declares_repairs(self) -> bool:

@@ -441,6 +441,12 @@ What a step leaves behind, in the result: tests run and passed, lint, typing, co
 diff size — and `facts`, a flat map named by the business for work that has none of those.
 Evidence is what gates read and what the UI shows; it is not prose.
 
+The tests the project's declared command found and did not run are evidence too
+([ADR 0312](adr/0312-a-step-says-which-tests-it-could-not-run-its-sandbox-starts-the-services-they-need-and-a-deployment-check-signs-in-with-a-sealed-account.md)):
+`tests_skipped` (what the test runner reports as skipped) and `tests_not_run` (those plus the deselected
+ones), measured by the runner beside `tests_run` and absent when there are none. A step with integration
+tests that skipped for want of a database reads "◐ 43 run, 66 not runnable here" on the map, not "✓".
+
 A drafted agent is a proposal: a model can write a first version from a description, and a person
 reads it, edits it and creates the agent.
 
