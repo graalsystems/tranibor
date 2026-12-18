@@ -9,7 +9,7 @@ owner read or write a row, as `artifact_schedules`. They go with their work item
 downgrade drops both tables and loses the batches; the actions they played stay.
 
 Revision ID: 6c1d4e8a2f70
-Revises: b9e5009f7bca
+Revises: 4f2c8a91d6e3
 Create Date: 2026-12-18 16:00:00+00:00
 """
 
@@ -22,7 +22,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "6c1d4e8a2f70"
-down_revision: str | None = "b9e5009f7bca"
+down_revision: str | None = "4f2c8a91d6e3"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
