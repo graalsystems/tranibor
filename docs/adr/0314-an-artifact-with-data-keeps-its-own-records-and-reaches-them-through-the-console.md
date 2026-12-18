@@ -168,18 +168,72 @@ arrives after the code.
    only where `artifacts.records` is on; it is how "load the tickets" works. It cannot read records it was not
    given: a record enters a discussion only when the person asks for it, as a tool result, and taints it as a
    file read does (ADR 0238 §5).
+
+   As built (S97-09f): `write_records` sits beside `write_artifact` and `edit_artifact` in
+   `services/conversation_documents.py` (`TOOLS`, `TOOL_NAMES`), offered, dispatched and booked as they are. It
+   takes `artifact` (the name of one of the discussion's artifacts, or the id of any artifact the person reads,
+   which the door decides), `collection`, `records` (at most 50 a call, under the 60 writes a minute of §5, each an
+   `id` and its `data`) and `read`. It writes through `artifact_records.put_record` as the person (`person_of`),
+   so every check of the routes holds: the door, the role (a viewer's shared write is `read_only`), the schema,
+   the version, the limits, the audit. A record whose id exists is changed, not replaced: the properties given
+   replace those of its current version, `null` removes one, and it is written at that version, so the model
+   never reads a record to change it and a writer in between makes the write stale, not lost. One call writes all
+   its records or none (a savepoint), and a refusal names the record and the sentence. Its answer holds ids and
+   counts only, never a record it was not given. `read: true` answers the collection (100 records and 20,000
+   characters at most), introduced as data typed by readers, and taints the discussion with the reason of a file
+   of the person's (`conversation_web.FILE_REASON`): the web is withdrawn and a page written afterwards does not
+   run. That the person asked to see them is the description's instruction to the model, not a mechanism: the
+   taint is what bounds a read nobody asked for. After a restricted read (ADR 0114) it writes no shared record,
+   which every reader of the artifact reads; private ones it still writes. It is offered, and answered, only where
+   `conversation_documents.records_enabled(organisation)` says yes, which answers no until (e) makes it read
+   `artifacts.records`. Its description teaches the manifest (the script element, the two scopes, the kinds of a
+   property): it is offered only where records work, so a page written where they do not never declares any.
+   That description is 262 of the 820 tokens the document tools may take (560 before it). A conversation suite
+   names it (`conversation_evals.ARTIFACT_TOOLS`, the tool pattern of `conversation-evals.schema.json`), and a
+   case that does not script it is played against the manifest of the page the case wrote.
 8. **Files in, exports out.** A page may read a file the reader picks (an `<input type="file">` read in the page; the
    browser test proves it in each engine before the story ships), and only to turn it into records through the
    channel: nothing else leaves. A page cannot download (ADR 0301 §5); the console offers the export instead, from the
    records and not from the page: a collection as CSV or xlsx, values only (ADR 0293).
+
+   As built (S97-09g): `exportArtifactRecords`, `GET /artifacts/{id}/record-exports/{collection}?format=csv|xlsx`
+   (a segment of its own, so that no record id can be read as it), served by `services/artifact_record_exports.py`
+   from `artifact_records.every_record`: the door and the records of a listing, all of them, oldest first, the
+   shared ones and the caller's own private ones. The columns are `record id` (a name no property can take), the
+   properties the collection declares in its order, then any other a record still holds. Values only, as
+   `documents/xlsx.py` writes them: in the workbook (one sheet named after the collection) a text is a text cell
+   and one that starts with `=`, `+`, `-` or `@` carries the quote prefix, a number is a number, a boolean a
+   boolean, a date a date; a CSV (RFC 4180, UTF-8 with a byte order mark) writes a text a spreadsheet would read as
+   a formula (`=`, `+`, `-`, `@`, a tab or a carriage return first) after a `'`, and numbers as they are. Always an
+   attachment, named after the artifact and the collection. The console's client is
+   `artifactRecordsApi.exportUrl` and `exportFile` (`lib/artifact-records.ts`); no screen of the console shows an
+   artifact's records yet (the page does, through (d)'s relay), so no button calls it in this pull request.
 9. **Personal data.** Records are personal data the moment a reader types a name. A private record is erased with its
    reader's membership; `updated_by` of a shared record is pseudonymised then; an artifact's records go with its head
    (ADR 0295's erasure); and the export carries no reader's identity unless the collection holds it as data.
+
+   As built (S97-09g): the erasure by user (`person_artifacts.erase_of_person`) does on the artifacts of the
+   installation it is asked of what the end of a membership does in the organisation
+   (`artifact_records.forget_reader`, beside `forget_member`): the person's private records on other people's
+   artifacts go, and the shared records they wrote last there name `former-reader:<random>`; the receipt counts
+   both (`artifact_records`, `artifact_records_pseudonymised`). A head no discussion of the installation wrote is
+   not reached, as its grants are not (ADR 0295 §12). The export names nobody: who wrote a record, whose private
+   record it is, when and at which version are not columns.
 
 ## Consequences
 
 - C05, C06 and C15 of the corpus get a level that answers them, and the corpus measures it: a case asserts that the
   page declares its collections and that Ask says where the records live.
+
+  As built (S97-09h): in `plugins/ask/evals/artifact-corpus.yaml`, C05, C06 and C15 assert a page whose content
+  holds the manifest's script element (`type="application/tranibor-records+json"`), and their rubric that Ask says
+  where the records live (with the artifact, not in the page nor in the browser). C06 asserts the scope the request
+  asks for: the assumptions every reader reads and the finance team changes are a `shared` collection, never a
+  `private` one, and the answer says that the person sets who changes them by sharing the artifact (editors and
+  viewers) without claiming to have done it. A played case offers `write_records` with its chat definition whatever
+  the organisation's setting, so the corpus measures the level before an organisation turns it on; a right run's
+  manifest is read by `manifest_in_page` and its records are accepted by the same checks as the platform's
+  (`tests/plugins/test_ask_artifact_corpus.py`).
 - The console carries a relay it did not have: a small one, of five message kinds, tested against a hostile page
   in the three engines as ADR 0301's walls are (S95-15's suite gains a page that floods, forges a source, navigates
   away, posts after its port, and asks for a collection it did not declare).

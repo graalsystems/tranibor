@@ -6604,6 +6604,36 @@ paths:
         "409": { description: "`code` is `stale_version` or `manifest_unreadable`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
         "429": { description: "`code` is `too_many_writes` (`Retry-After`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+  /artifacts/{id}/record-exports/{collection}:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: collection, in: path, required: true, schema: { type: string, maxLength: 64 } }
+    get:
+      tags: [agents]
+      operationId: exportArtifactRecords
+      description: >-
+        The records of one collection the caller reads as a file to download (S97-09g, ADR 0314 §8 and §9): the
+        console's export, built from the records and never from the page, which cannot download. The same records
+        `listArtifactRecords` answers, all of them, oldest first: the shared ones and the caller's own private ones.
+        Values only (ADR 0293): never a formula; in a CSV a text a spreadsheet would read as one (`=`, `+`, `-`,
+        `@`, a tab or a carriage return first) is written after a `'`, in an xlsx it is a text cell. The columns are
+        `record id`, then the properties the collection declares, in its order, then any other a record still
+        holds; who wrote a record, whose it is, when and at which version are not exported. An attachment named
+        after the artifact and the collection. Whoever may not read the artifact is answered 404, as for one that
+        does not exist, and a collection the caller's revision does not declare is 404 `unknown_collection`
+        except to the owner.
+      parameters:
+        - { name: format, in: query, required: false, schema: { type: string, enum: [csv, xlsx], default: csv }, description: "`csv` (RFC 4180, UTF-8 with a byte order mark) or `xlsx` (one sheet named after the collection)." }
+      responses:
+        "200":
+          description: The file, as an attachment.
+          content:
+            text/csv: { schema: { type: string } }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet: { schema: { type: string, format: binary } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { description: "The artifact, or `code` `unknown_collection`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "409": { description: "`code` is `manifest_unreadable`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/ArtifactRecordRefused" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /me/conversations/{conversation_id}/jobs:
     parameters:
       - { name: conversation_id, in: path, required: true, schema: { type: string } }

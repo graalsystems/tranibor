@@ -1693,6 +1693,9 @@ async def erase_of_person(
        readers' first-read marks go with the head). Their readers are answered 404 at the next request.
     2. The grants that name them in person on other people's artifacts of the installation and on other
        people's copies, and their own first-read marks: the other person's artifact stays whole.
+    3. Their private records on other people's artifacts of the installation, and their name on the shared
+       records they wrote last there, which becomes `former-reader:<random>` (S97-09g, ADR 0314 §9,
+       `artifact_records.forget_reader`), as when their membership ends.
 
     `artifacts` counts the heads the installation's discussions wrote and `artifact_copies` the copies, which
     are the organisation's and not this assistant's; the other numbers count both.
@@ -1711,7 +1714,7 @@ async def erase_of_person(
     What it does not reach: a head no discussion of this installation wrote (another installation's, which
     has its own erasure, or one written outside a discussion), and a grant that names a group, a project
     or the organisation, which names no person."""
-    from . import artifact_grants  # which imports this module
+    from . import artifact_grants, artifact_records  # which import this module
 
     async with in_platform_scope(session):
         shared_with_them = await _hold_for_erasure(session, installation, principal, work_items)
@@ -1740,6 +1743,12 @@ async def erase_of_person(
                 ArtifactRead.head_id.in_(select(ArtifactHead.id).where(_reached_by_user(installation))),
             )
         )
+        records = await artifact_records.forget_reader(
+            session,
+            installation.org_id,
+            principal.user_id,
+            select(ArtifactHead.id).where(_reached_by_user(installation)),
+        )
     return {
         "artifacts": gone.heads - copies,
         "artifact_copies": copies,
@@ -1748,6 +1757,8 @@ async def erase_of_person(
         "artifact_grants": gone.grants,
         "artifact_grants_received": received,
         "artifact_reads": int(marks.rowcount or 0),  # type: ignore[attr-defined]
+        "artifact_records": records.private,
+        "artifact_records_pseudonymised": records.pseudonymised,
     }
 
 

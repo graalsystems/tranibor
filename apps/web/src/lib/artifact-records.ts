@@ -5,7 +5,7 @@
  * console's relay (S97-09d), which calls these functions as the reader, and never holds a token of its own.
  */
 import type { ArtifactDataRecord, ArtifactDataRecords, ArtifactDataRecordWrite } from "@tranibor/contracts/api";
-import { request } from "./api";
+import { API_BASE, fileAt, request } from "./api";
 
 const enc = encodeURIComponent;
 
@@ -22,6 +22,12 @@ export const RECORD_REFUSALS = [
   "stale_version",
 ] as const;
 export type RecordRefusal = (typeof RECORD_REFUSALS)[number];
+
+/** The files a collection is exported as (S97-09g, ADR 0314 §8): values only, built from the records. */
+export type RecordExportFormat = "csv" | "xlsx";
+
+const exportPath = (id: string, collection: string, format: RecordExportFormat) =>
+  `/artifacts/${enc(id)}/record-exports/${enc(collection)}?format=${format}`;
 
 export const artifactRecordsApi = {
   /** One page of a collection's records the reader reads, oldest first, and what they may write. */
@@ -46,4 +52,10 @@ export const artifactRecordsApi = {
     request<void>(`/artifacts/${enc(id)}/records/${enc(collection)}/${enc(record)}?version=${version}`, {
       method: "DELETE",
     }),
+  /** Where the collection the reader reads is served as a file, for a download link: the console's export. */
+  exportUrl: (id: string, collection: string, format: RecordExportFormat = "csv") =>
+    `${API_BASE}${exportPath(id, collection, format)}`,
+  /** The bytes of that export. */
+  exportFile: (id: string, collection: string, format: RecordExportFormat = "csv"): Promise<Blob> =>
+    fileAt(exportPath(id, collection, format)),
 };
