@@ -312,8 +312,11 @@ named after the task). Each run that ends well writes its next version; a run th
    shared.
 2. When a later run writes a newer version, the readers still read the one you shared. You are told that the new
    version is ready.
-3. Open the artifact: **Publish version N** gives the readers the new version, at the same address. A version
-   written after a restricted read asks you to confirm first.
+3. Open the artifact (the notice links to it): beside **Shared**, **Publish version N** gives the readers the
+   new version, at the same address, in one click. A version written after a restricted read opens the share
+   dialog, which asks you to confirm first.
+
+The artifact stays on your Artifacts page until you erase it, like a copy of a ticket's output.
 
 Unsubscribing leaves the artifact and its readers as they are; no run writes to it any more.
 
