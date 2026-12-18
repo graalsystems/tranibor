@@ -56,7 +56,7 @@ from .base import (
     tracker_owns_items,
     work_item_workflow,
 )
-from .interpretation import FINISHED_RUNS
+from .interpretation import FINISHED_RUNS, settle_finished_runs
 
 logger = get_logger("choregos.tracker")
 
@@ -122,6 +122,8 @@ async def mirror_state(payload: dict[str, Any]) -> dict[str, Any]:
                 )
                 .values(decided_at=utcnow())
             )
+            # The same decision settles them (ADR 0326): what S101-03 measures from each run's `ended_at`.
+            await settle_finished_runs(session, item.id)
         if state is not None and state.terminal and item.closed_at is None:
             item.closed_at = utcnow()
         # An escalation says where the work item resumes (S22-41): an interpreter started again

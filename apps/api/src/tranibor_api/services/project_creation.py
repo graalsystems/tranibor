@@ -23,7 +23,6 @@ from . import notice_routes
 from .definitions import ensure_defaults, require_active_workflows
 from .organisations import organisation_by_slug
 from .personal_spaces import is_reserved_slug
-from .plugin_tracker import wire_template_tracker
 from .project_connectors import connect_repositories
 from .projects import project_dto
 from .templates import apply_template_start_rules
@@ -104,7 +103,11 @@ async def create_project_as(
         # The routing endpoint's own rule, once the template's workflows exist (S80-21).
         await require_active_workflows(session, project.id, [body.default_workflow])
         project.default_workflow = body.default_workflow
-    # A template whose tracker is a plugin's server wires it, or refuses the project (S43-07).
+    # A template whose tracker is a plugin's server wires it, or refuses the project (S43-07). Imported
+    # here: the MCP door creates projects through this function, and must not import the plugin servers'
+    # client (ADR 0105); wiring a tracker writes a connector, it forwards no call.
+    from .plugin_tracker import wire_template_tracker
+
     await wire_template_tracker(session, project)
     session.add(
         Membership(
