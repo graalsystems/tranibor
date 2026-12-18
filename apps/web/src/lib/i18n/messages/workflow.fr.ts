@@ -774,6 +774,9 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.journeyMap.open": "{count} ouverts · {state}", // lang: fr-ok
   "workflow.journeyMap.workItemIn": "Entrée du dossier", // lang: fr-ok
   "workflow.journeyMap.endOfPath": "La fin du chemin", // lang: fr-ok
+  "workflow.checks.tests": "Tests",
+  "workflow.checks.lint": "Lint",
+  "workflow.checks.typecheck": "Typage", // lang: fr-ok
   "workflow.journeyMap.approvedTick": "✓ approuvé", // lang: fr-ok
   "workflow.journeyMap.testsFail": "✗ {failures} tests sur {run} échouent", // lang: fr-ok
   "workflow.journeyMap.testsPass": "✓ {run} tests réussis", // lang: fr-ok

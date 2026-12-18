@@ -28,6 +28,9 @@ REPORT_NAME_PATTERN = r"^[a-z][a-z0-9_]{0,63}$"
 REPORT_FILE_PATTERN = r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$"
 #: The rows a dataset may hold inline.
 REPORT_MAX_ROWS = 5000
+#: The longest text a cell holds (S97-06's security review): a cell is a value a table shows, not a
+#: document, and a page writes each cell once for every block that shows it.
+REPORT_MAX_CELL_LENGTH = 1000
 
 ReportName = Annotated[str, Field(pattern=REPORT_NAME_PATTERN)]
 ReportUnit = Annotated[str, Field(min_length=1, max_length=24)]
@@ -38,7 +41,7 @@ ComputedType = Literal["text", "number", "integer", "boolean"]
 Aggregate = Literal["sum", "mean", "count", "min", "max", "first", "last"]
 GroupOrder = Literal["rows", "label", "value_asc", "value_desc"]
 ChartKind = Literal["bar", "line", "area", "stacked", "doughnut", "scatter"]
-Cell = str | int | float | bool | None
+Cell = Annotated[str, Field(max_length=REPORT_MAX_CELL_LENGTH)] | int | float | bool | None
 
 _Label = Annotated[str, Field(min_length=1, max_length=120)]
 _Title = Annotated[str, Field(min_length=1, max_length=200)]

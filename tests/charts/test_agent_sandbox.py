@@ -497,3 +497,49 @@ def test_the_workers_get_the_runners_own_resources() -> None:
         "requests": {"cpu": "250m", "memory": "512Mi"},
         "limits": {"cpu": "1", "memory": "2Gi"},
     }
+
+
+@needs_helm
+def test_the_agents_requests_are_the_values_and_default_to_before() -> None:
+    """The agent's container reserves `runner.requests` (the quota counts them in `requests.*`); unset,
+    the 500m / 1Gi the template had written in."""
+    assert _agent(_pod())["resources"]["requests"] == {"cpu": "500m", "memory": "1Gi"}
+    pod = _pod(
+        "tranibor-orchestrator.runner.requests.cpu=1",
+        "tranibor-orchestrator.runner.requests.memory=1536Mi",
+    )
+    assert _agent(pod)["resources"]["requests"] == {"cpu": 1, "memory": "1536Mi"}
+    # The runner's own container keeps `ownResources`.
+    assert pod["containers"][0]["resources"]["requests"] == {"cpu": "250m", "memory": "512Mi"}
+
+
+@needs_helm
+def test_the_sandboxes_can_be_kept_on_the_agents_nodes() -> None:
+    """Dedicated nodes: the selector and the tolerations reach the template's pod; unset, neither is
+    written, and the scheduler places the sandboxes anywhere."""
+    pod = _pod()
+    assert "nodeSelector" not in pod and "tolerations" not in pod
+    pod = _pod(
+        "tranibor-orchestrator.runner.sandbox.nodeSelector.diametral\\.com/pool=agents",
+        "tranibor-orchestrator.runner.sandbox.tolerations[0].key=diametral.com/agents",
+        "tranibor-orchestrator.runner.sandbox.tolerations[0].operator=Exists",
+        "tranibor-orchestrator.runner.sandbox.tolerations[0].effect=NoSchedule",
+    )
+    assert pod["nodeSelector"] == {"diametral.com/pool": "agents"}
+    assert pod["tolerations"] == [
+        {"key": "diametral.com/agents", "operator": "Exists", "effect": "NoSchedule"}
+    ]
+
+
+@needs_helm
+def test_the_scratch_volumes_on_the_nodes_disk_can_be_bounded() -> None:
+    """`/exchange` (the agent's HOME and TMPDIR) and the agent's /tmp are emptyDirs on the node's disk:
+    `scratchSizeLimit` bounds both, and unset leaves them as they were."""
+    volumes = {v["name"]: v for v in _pod()["volumes"]}
+    assert volumes["exchange"]["emptyDir"] == {} and volumes["agent-tmp"]["emptyDir"] == {}
+    pod = _pod("tranibor-orchestrator.runner.sandbox.scratchSizeLimit=4Gi")
+    volumes = {v["name"]: v for v in pod["volumes"]}
+    for name in ("exchange", "agent-tmp"):
+        assert volumes[name]["emptyDir"] == {"sizeLimit": "4Gi"}, name
+    # The egress gate's own stays as small as it was.
+    assert volumes["egress-gate"]["emptyDir"] == {"sizeLimit": "1Mi"}

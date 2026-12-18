@@ -10,6 +10,7 @@ say what to correct, written for the model that wrote it.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -53,6 +54,11 @@ from .expression import (
 
 #: The most sentences a refusal holds; the rest is counted.
 MAX_PROBLEMS = 20
+#: The most characters of a value a refusal quotes back.
+ECHOED = 80
+#: The most digits a number of a report has before its decimal point: a cell, a parameter, a value written.
+DIGITS = 24
+_LARGEST_INT = 10**DIGITS
 #: The aggregates a measure may call.
 AGGREGATES = frozenset({"sum", "mean", "count", "min", "max", "first", "last"})
 #: The functions any expression may call.
@@ -91,6 +97,22 @@ class Shape:
     name: str
     fields: dict[str, Field]
     measures: dict[str, Any] = field(default_factory=dict)
+
+
+def echoed(value: Any) -> str:
+    """A value quoted in a sentence, cut at `ECHOED` characters: a refusal never echoes a whole cell."""
+    said = repr(value)
+    return said if len(said) <= ECHOED else f"{said[: ECHOED - 1]}…"
+
+
+def too_large(value: float | int | Decimal) -> bool:
+    """Not finite, or more than `DIGITS` digits before the decimal point: a value no report needs, which
+    no page writes and whose arithmetic fails (S97-06's security review: `1e400` is read as infinite)."""
+    if isinstance(value, Decimal):
+        return not value.is_finite() or abs(value) >= Decimal(10) ** DIGITS
+    if isinstance(value, float):
+        return not math.isfinite(value) or abs(value) >= float(10**DIGITS)
+    return bool(abs(value) >= _LARGEST_INT)
 
 
 def kind_of(column_type: str) -> Kind:
@@ -153,6 +175,11 @@ def _check_datasets(report: Report, problems: list[str]) -> dict[str, Shape]:
         seen.add(parameter.name)
         if parameter.name in KEYWORDS:
             problems.append(f"`{parameter.name}` is a word of the expressions and cannot name a parameter.")
+        if too_large(parameter.value):
+            problems.append(
+                f"The parameter `{parameter.name}` is not a number of at most {DIGITS} digits before its "
+                "decimal point."
+            )
     by_name: dict[str, ReportDataset] = {}
     for dataset in report.datasets:
         if dataset.name in by_name:
@@ -241,11 +268,13 @@ def cell_problem(cell: Any, column: ReportColumn) -> str | None:
     """Why a cell does not hold what its column declares, or None when it does (null always does)."""
     if cell is None:
         return None
-    if column.type == "number" and (isinstance(cell, bool) or not isinstance(cell, int | float | Decimal)):
-        return "holds numbers"
-    if column.type == "integer" and (
-        isinstance(cell, bool) or not isinstance(cell, int | float | Decimal) or cell != int(cell)
+    if column.type in ("number", "integer") and (
+        isinstance(cell, bool) or not isinstance(cell, int | float | Decimal)
     ):
+        return "holds numbers" if column.type == "number" else "holds whole numbers"
+    if column.type in ("number", "integer") and too_large(cell):
+        return f"holds numbers of at most {DIGITS} digits before the decimal point"
+    if column.type == "integer" and cell != int(cell):
         return "holds whole numbers"
     if column.type == "text" and not isinstance(cell, str):
         return "holds texts"
@@ -275,7 +304,7 @@ def _check_rows(
             if why is not None:
                 problems.append(
                     f"Row {number} of the dataset `{dataset}`: the column `{column.name}` {why}, not "
-                    f"{cell!r}."
+                    f"{echoed(cell)}."
                 )
                 found += 1
 

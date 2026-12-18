@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, localcontext
 from typing import Any
 
 from tranibor_contracts.report import (
@@ -37,7 +37,8 @@ from tranibor_contracts.report import (
     TimelineBlock,
 )
 
-from .check import ReportRefusedError, cell_problem, check_report
+from .bound import budgeted, refuse_if_heavy, spend
+from .check import DIGITS, ReportRefusedError, cell_problem, check_report, echoed
 from .expression import Among, Arithmetic, Call, Compare, Logic, Name, Negate, Node, Not, Number, Text, parse
 
 #: A value of a cell or of an expression once read.
@@ -151,16 +152,28 @@ class ResolvedReport:
 def resolve_report(
     document: Report | Mapping[str, Any], *, load_rows: LoadRows | None = None
 ) -> ResolvedReport:
-    """Every figure of a report; `ReportRefusedError` when it does not pass `check_report` or a file's rows
-    do not hold what their columns declare."""
-    report = check_report(document)
-    parameters = {p.name: Decimal(str(p.value)) for p in report.parameters}
-    by_name = {d.name: d for d in report.datasets}
-    datasets: dict[str, ResolvedDataset] = {}
-    for dataset in sorted(report.datasets, key=lambda d: d.union is not None):  # unions after their sources
-        datasets[dataset.name] = _resolve_dataset(dataset, by_name, datasets, parameters, load_rows)
-    context = _Context(report, by_name, datasets, parameters)
-    return ResolvedReport(report, datasets, tuple(context.block(b) for b in report.blocks))
+    """Every figure of a report; `ReportRefusedError` when it does not pass `check_report`, a file's rows do
+    not hold what their columns declare, it weighs more than `bound.MAX_VALUES` (refused before anything is
+    computed), its computation passes `bound.MAX_OPERATIONS`, or a number cannot be computed."""
+    try:
+        report = check_report(document)
+        raw = _raw_rows(report, load_rows)
+        refuse_if_heavy(report, raw)
+        with budgeted():
+            parameters = {p.name: Decimal(str(p.value)) for p in report.parameters}
+            by_name = {d.name: d for d in report.datasets}
+            datasets: dict[str, ResolvedDataset] = {}
+            for dataset in sorted(report.datasets, key=lambda d: d.union is not None):  # unions last
+                datasets[dataset.name] = _resolve_dataset(dataset, raw, datasets, parameters)
+            context = _Context(report, by_name, datasets, parameters)
+            return ResolvedReport(report, datasets, tuple(context.block(b) for b in report.blocks))
+    except ArithmeticError:
+        # The cells and parameters are bounded, yet a chain of products can still overflow a decimal.
+        raise ReportRefusedError(
+            ["A value of the report cannot be computed: a product or a quotient is too large for a number."]
+        ) from None
+    except RecursionError:
+        raise ReportRefusedError(["The report nests deeper than a report is read."]) from None
 
 
 # ── Rows ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -187,31 +200,43 @@ def _coerce(cell: Any, column: ReportColumn) -> Any:
         return cell
 
 
+def _raw_rows(report: Report, load_rows: LoadRows | None) -> dict[str, Sequence[Sequence[Any]]]:
+    """The cells of each dataset that is not a union: inline, or read from its file and checked."""
+    raw: dict[str, Sequence[Sequence[Any]]] = {}
+    for dataset in report.datasets:
+        if dataset.union is not None:
+            continue
+        if dataset.file is not None:
+            if load_rows is None:
+                raise ReportRefusedError(
+                    [f"The rows of the dataset `{dataset.name}` are in a file, and none was read."]
+                )
+            read = [
+                [_coerce(c, col) for c, col in zip(r, dataset.columns, strict=False)]
+                for r in load_rows(dataset.name, dataset.file.path)
+            ]
+            _refuse_bad_cells(dataset, read)
+            raw[dataset.name] = read
+        else:
+            raw[dataset.name] = dataset.rows or []
+    return raw
+
+
 def _resolve_dataset(
     dataset: ReportDataset,
-    by_name: Mapping[str, ReportDataset],
+    raw: Mapping[str, Sequence[Sequence[Any]]],
     done: Mapping[str, ResolvedDataset],
     parameters: Mapping[str, Decimal],
-    load_rows: LoadRows | None,
 ) -> ResolvedDataset:
     rows: list[Row] = []
     if dataset.union is not None:
         for source in dataset.union:
             rows.extend({c.name: row[c.name] for c in dataset.columns} for row in done[source].rows)
     else:
-        if dataset.file is not None:
-            if load_rows is None:
-                raise ReportRefusedError(
-                    [f"The rows of the dataset `{dataset.name}` are in a file, and none was read."]
-                )
-            raw = [
-                [_coerce(c, col) for c, col in zip(r, dataset.columns, strict=False)]
-                for r in load_rows(dataset.name, dataset.file.path)
-            ]
-            _refuse_bad_cells(dataset, raw)
-        else:
-            raw = [list(r) for r in dataset.rows or []]
-        rows = [{c.name: _read(cell) for c, cell in zip(dataset.columns, row, strict=True)} for row in raw]
+        rows = [
+            {c.name: _read(cell) for c, cell in zip(dataset.columns, row, strict=True)}
+            for row in raw[dataset.name]
+        ]
     columns = [_column(c.name, c.label, c.type, c.unit) for c in dataset.columns]
     for computed in dataset.computed:
         tree = parse(computed.expression)
@@ -238,7 +263,7 @@ def _refuse_bad_cells(dataset: ReportDataset, rows: Sequence[Sequence[Any]]) -> 
             if why is not None:
                 problems.append(
                     f"Row {number} of the file of `{dataset.name}`: the column `{column.name}` {why}, not "
-                    f"{cell!r}."
+                    f"{echoed(cell)}."
                 )
     if problems:
         raise ReportRefusedError(problems)
@@ -281,7 +306,9 @@ def _compare(op: str, left: Value, right: Value) -> bool:
 
 
 def _evaluate(node: Node, leaf: Callable[[Node], Value]) -> Value:
-    """The value of a checked tree; `leaf` reads a name, and an aggregate in a measure."""
+    """The value of a checked tree; `leaf` reads a name, and an aggregate in a measure. Each node is an
+    operation of the resolution's budget."""
+    spend(1)
     if isinstance(node, Number):
         return node.value
     if isinstance(node, Text):
@@ -315,7 +342,11 @@ def _evaluate(node: Node, leaf: Callable[[Node], Value]) -> Value:
         value = _evaluate(node.args[0], leaf)
         digits = node.args[1]
         assert isinstance(digits, Number)  # checked: a literal from 0 to 6
-        return round(value, int(digits.value)) if isinstance(value, Decimal) else None
+        if not isinstance(value, Decimal):
+            return None
+        # Wide enough for the largest value a cell holds with six decimals (28 digits would not be).
+        with localcontext(prec=DIGITS * 2 + 12):
+            return round(value, int(digits.value))
     return leaf(node)  # an aggregate: only a measure has one, checked
 
 
@@ -329,6 +360,7 @@ def _row_value(tree: Node, row: Row, parameters: Mapping[str, Decimal]) -> Value
 
 def aggregate(function: str, column: str | None, rows: Sequence[Row]) -> Decimal | None:
     """An aggregate over rows, nulls skipped: `count` counts rows; `first` and `last` follow their order."""
+    spend(max(len(rows), 1))
     if function == "count":
         return Decimal(len(rows))
     assert column is not None
@@ -444,10 +476,12 @@ class _Context:
         if order == "label":
             return sorted(groups, key=lambda g: (g[0] is None, g[0] if g[0] is not None else ""))
         if order in ("value_asc", "value_desc"):
-            known = [g for g in groups if first(g[1]) is not None]
-            unknown = [g for g in groups if first(g[1]) is None]
-            known.sort(key=lambda g: first(g[1]) or Decimal(0), reverse=order == "value_desc")
-            return known + unknown
+            # The first value of each group, computed once.
+            firsts = [(first(g[1]), g) for g in groups]
+            known = [(v, g) for v, g in firsts if v is not None]
+            unknown = [g for v, g in firsts if v is None]
+            known.sort(key=lambda pair: pair[0], reverse=order == "value_desc")
+            return [g for _, g in known] + unknown
         return groups
 
     def chart(self, block: ChartBlock) -> ResolvedChart:

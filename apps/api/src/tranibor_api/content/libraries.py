@@ -34,6 +34,9 @@ from types import MappingProxyType
 LIBRARIES = Path(__file__).with_name("libs")
 #: The manifest's name of the page kit: React and `htm` in one script (S97-03, ADR 0309 §4).
 KIT = "kit"
+#: The manifest's name of the report's renderer: the platform's own script, which draws a report's page from
+#: its resolved data (S97-06, ADR 0309 §3). A page a model wrote is not told of it.
+REPORT = "report"
 #: The manifest's name of the records library: how a page reaches its records through the console (S97-09d,
 #: ADR 0314 §4). Versioned as the kit is.
 RECORDS = "records"

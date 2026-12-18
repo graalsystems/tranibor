@@ -432,8 +432,10 @@ export const fr: Messages = {
   "pages.generatedShort": "Contenu généré, exécuté à part de la console. Cliquez sur la page pour l’utiliser, et n’y tapez jamais de mot de passe.", // lang: fr-ok
   "pages.run": "Exécuter la page", // lang: fr-ok
   "pages.draw": "Dessiner le diagramme", // lang: fr-ok
+  "pages.drawReport": "Dessiner le rapport", // lang: fr-ok
   "pages.stop": "Arrêter la page", // lang: fr-ok
   "pages.hide": "Retirer le diagramme", // lang: fr-ok
+  "pages.hideReport": "Retirer le rapport", // lang: fr-ok
   "pages.again": "Réessayer", // lang: fr-ok
   "pages.opening": "Ouverture…", // lang: fr-ok
   "pages.skip": "Passer après la page", // lang: fr-ok
@@ -442,7 +444,7 @@ export const fr: Messages = {
   "pages.settingElsewhere": "Un administrateur de votre organisation peut changer ce réglage.", // lang: fr-ok
   "pages.height": "Hauteur", // lang: fr-ok
   "pages.frame": "{name}, contenu généré", // lang: fr-ok
-  "pages.refused.not_a_page": "Seuls une page ou un diagramme s’exécutent ici. Voici sa source.", // lang: fr-ok
+  "pages.refused.not_a_page": "Seuls une page, un diagramme ou un rapport s’exécutent ici. Voici sa source.", // lang: fr-ok
   "pages.refused.no_content_origin": "Ce déploiement n’a pas d’hôte pour exécuter des pages : voici sa source. Un opérateur peut en déclarer un.", // lang: fr-ok
   "pages.refused.pages_off": "Votre organisation n’exécute pas de pages : voici sa source.", // lang: fr-ok
   "pages.refused.restricted": "Elle a été écrite après la lecture de contenu restreint et ne s’exécute donc jamais : une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
@@ -450,6 +452,7 @@ export const fr: Messages = {
   "pages.refused.provenance_unknown": "Ce dont elle est tirée n’est pas entièrement enregistré : elle ne s’exécute pas. Voici sa source.", // lang: fr-ok
   "pages.refused.handed_file": "Un fichier a été remis à ce ticket et peut se trouver dans chacune de ses sorties : aucune ne s’exécute, car une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
   "pages.refused.sourced": "Elle est tirée de sources extérieures à la discussion (un connecteur, une base de connaissances, le web, un ticket), et votre organisation n’exécute pas ces pages : une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
+  "pages.refused.invalid_report": "Ce rapport ne peut pas être dessiné : {reason} Voici sa source.", // lang: fr-ok
   "pages.refused.too_many": "Vous avez ouvert beaucoup de pages en une minute : réessayez dans un instant. Voici sa source.", // lang: fr-ok
   "pages.refused.keyboard": "La page prenait sans cesse le clavier à la console : elle a été arrêtée. Voici sa source.", // lang: fr-ok
   "pages.refused.too_large": "Une page de plus de 2 Mio ne s’exécute pas. Voici sa source.", // lang: fr-ok

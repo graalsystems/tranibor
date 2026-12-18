@@ -216,3 +216,17 @@ def test_columns_hold_no_columns_block() -> None:
         )
 
     _both_refuse(_with(EXAMPLES[2], change))
+
+
+def test_a_text_cell_is_at_most_a_thousand_characters_for_both() -> None:
+    """S97-06's security review: a page writes a cell once for every block that shows it, so a text cell is
+    a value a table shows, not a document. 1,000 characters are read by both; one more is refused by both."""
+    assert model.REPORT_MAX_CELL_LENGTH == 1000
+
+    def cell(length: int) -> Any:
+        return lambda d: d["datasets"][0]["rows"][0].__setitem__(0, "x" * length)
+
+    document = _with(EXAMPLES[0], cell(1000))
+    assert not list(_validator().iter_errors(document))
+    model.Report.model_validate(document)
+    _both_refuse(_with(EXAMPLES[0], cell(1001)))

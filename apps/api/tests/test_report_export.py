@@ -402,3 +402,56 @@ async def test_the_rows_of_a_file_of_the_run_travel_to_the_child_read_by_the_cal
     assert load_workbook(io.BytesIO(data)).worksheets[1].max_row == 13
     with pytest.raises(DocumentError, match="were not read"):
         await export_report_in_child(document, "xlsx", accent=ACCENT, timeout_s=60, files={})
+
+
+def _heavy() -> dict[str, Any]:
+    """S97-06's independent review: 32 computed columns of 500-character expressions over a union of eight
+    copies, 23 KB that took 44 s to resolve. The exports resolve with the page's `resolve_report`."""
+    expression = "+".join(["a*a"] * 124)
+    return {
+        "version": 1,
+        "layout": "document",
+        "title": "Heavy",
+        "datasets": [
+            {"name": "s", "columns": [{"name": "a", "type": "number"}], "rows": [[i] for i in range(900)]},
+            {
+                "name": "u",
+                "columns": [{"name": "a", "type": "number"}],
+                "union": ["s"] * 8,
+                "computed": [{"name": f"c{j}", "expression": expression} for j in range(32)],
+            },
+        ],
+        "blocks": [{"type": "table", "dataset": "u", "columns": ["a"]}],
+    }
+
+
+@pytest.mark.parametrize("format_", ["pptx", "docx", "xlsx"])
+def test_a_report_that_would_compute_too_much_is_refused_before_it_is_computed_and_no_file_written(
+    format_: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_core.report import resolve
+
+    def never(*_: Any) -> Any:
+        raise AssertionError("resolved")
+
+    monkeypatch.setattr(resolve, "_resolve_dataset", never)
+    with pytest.raises(DocumentError, match="would compute about 114,063,300 values, more than the 250,000"):
+        export_report(_heavy(), format_, accent=ACCENT)
+
+
+async def test_the_child_process_refuses_a_report_that_would_compute_too_much_at_once() -> None:
+    import time
+
+    started = time.perf_counter()
+    with pytest.raises(DocumentError, match="would compute about"):
+        await export_report_in_child(_heavy(), "xlsx", accent=ACCENT, timeout_s=60)
+    assert time.perf_counter() - started < 20
+
+
+def test_a_file_s_rows_are_weighed_once_read() -> None:
+    """A dataset kept in a file of a run is weighed with the rows its caller read, before any is computed."""
+    document = _heavy()
+    del document["datasets"][0]["rows"]
+    document["datasets"][0]["file"] = {"path": "outputs/s.csv"}
+    with pytest.raises(DocumentError, match="would compute about 114,063,300 values"):
+        export_report(document, "xlsx", accent=ACCENT, load_rows=lambda *_: [[str(i)] for i in range(900)])
