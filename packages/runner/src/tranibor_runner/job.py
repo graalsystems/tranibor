@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from pydantic import ValidationError
-from tranibor_contracts import Evidence, StageInput, StageOutputs, StageResult, StageStatus
+from tranibor_contracts import Evidence, EvidenceCheck, StageInput, StageOutputs, StageResult, StageStatus
 from tranibor_contracts.wire import run_path
 
 from . import run_dir, safe_files
@@ -93,6 +93,12 @@ def job_result(stage_input: StageInput, workspace: Path, ran: JobRun) -> tuple[S
     facts, bad = _facts(declared.get("facts"))
     if bad:
         problem = problem or f"`{JOB_RESULT}`: facts must be strings, numbers or booleans ({', '.join(bad)})"
+    checks: list[EvidenceCheck] | None = None
+    try:
+        # What the job verified, as a person reads it (ADR 0316): the same shape as an agent's.
+        checks = Evidence(checks=declared.get("checks")).checks
+    except ValidationError as exc:
+        problem = problem or f"`{JOB_RESULT}`: checks refused by the contract: {str(exc)[:500]}"
     raw_outputs = declared.get("outputs")
     outputs: dict[str, Any] = raw_outputs if isinstance(raw_outputs, dict) else {}
     summary = str(declared.get("summary") or "").strip()
@@ -117,7 +123,7 @@ def job_result(stage_input: StageInput, workspace: Path, ran: JobRun) -> tuple[S
         summary = f"`{JOB_RESULT}`: outputs refused by the contract: {str(exc)[:500]}"
         result = StageOutputs()
     stage = StageResult(status=status, reason=reason, summary=summary, outputs=result)
-    return stage, Evidence(facts=facts or None)
+    return stage, Evidence(facts=facts or None, checks=checks or None)
 
 
 def _inline(stage_input: StageInput) -> list[str]:

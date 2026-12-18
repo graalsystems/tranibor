@@ -975,6 +975,10 @@ orchestrator:
     ownResources:
       requests: { cpu: 250m, memory: 512Mi }
       limits: { cpu: "1", memory: 2Gi }
+    # What the agent's container reserves (`agent_sandbox`; the single container's under `process`).
+    # The `limits` above bound a burst; these are the share a node keeps for it, and what the
+    # namespace's quota counts in `requests.*`. Raise them to what a run really uses under load.
+    requests: { cpu: 500m, memory: 1Gi }
     # The pool's RuntimeClass. Prefer `global.runner.runtimeClass`, which the API reads too (this
     # value alone leaves `/readiness` unable to judge a gVisor policy). Both set: they must agree.
     runtimeClass: ""
@@ -988,7 +992,19 @@ orchestrator:
     sandbox:
       # The workspace volume a suspended sandbox keeps across a human question.
       storage: 10Gi
+      # A class that bounds each volume to its size (a network block device, Ceph RBD for example) keeps
+      # one run from filling a node's disk, and lets a suspended sandbox resume on any node. A node-local
+      # provisioner (local-path) bounds nothing and pins the sandbox to its node.
       storageClassName: ""
+      # Nodes kept for the agents: label them and taint them, then name the label here and tolerate the
+      # taint. The platform's other workloads stay off them, and a burst of runs (tests, builds) stays
+      # off the nodes that serve people. Empty: the sandboxes go wherever the scheduler puts them.
+      nodeSelector: {}
+      tolerations: []
+      # The size bound of each of the pod's two scratch emptyDirs (`/exchange`, the agent's HOME and
+      # TMPDIR, and the agent's /tmp), which live on the node's disk. Past it the kubelet evicts the pod.
+      # Empty: unbounded.
+      scratchSizeLimit: ""
       # Where a warm runner listens for its one assignment (run id, token, environment).
       assignmentPort: 8765
       # How long a finished run's sandbox keeps its volume before the controller deletes it.

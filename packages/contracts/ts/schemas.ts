@@ -2702,6 +2702,21 @@ export type StageResult = {
     } | null;
     /** What the platform measured itself (ADR 0045): `facts.<name>` for a fact it ran or computed (the software-delivery plugin's tests, lint, typecheck and diff are facts too, ADR 0181 C2). Written by the runner, never by the agent: an agent that sets it is overwritten. A fact not listed comes from the agent's own account; null means a runner too old to say. */
     measured?: Array<string> | null;
+    /** What the stage verified, for a person to read (ADR 0316): the repository's tests, a security scan, a data-quality rule, a document's conformity. Shown under the step on the journey map and in its panel; never gated (a guarantee reads `facts`). An agent declares its own; the runner adds what it ran, which wins on a name both use, and lists it as `checks.<name>` in `measured`. Names are unique. */
+    checks?: Array<{
+      /** A stable key: `checks.<name>` in `measured`. */
+      name: string;
+      /** What was checked, in the work item's language ("Tests", "Critical vulnerabilities", "GDPR clauses"). */
+      label: string;
+      /** The verdict: `warning` passed with reservations, `info` is a measure without a verdict. */
+      outcome: "passed" | "failed" | "warning" | "info";
+      /** When countable: how many of `total` passed. */
+      passed?: number | null;
+      /** When countable: how many were checked. */
+      total?: number | null;
+      /** The rest in a few words ("0 critical, 2 medium", "3 rows out of range"). */
+      detail?: string | null;
+    }> | null;
   };
   /** With `needs_human`: the actions this run proposed through a tool that the step waits for (ADR 0251 §3). The work item waits for each to settle, bounded by the step's human SLA, then resumes as after an answer, telling the resumed step what became of each. An id this run did not propose is ignored. */
   awaits_actions?: Array<string>;
