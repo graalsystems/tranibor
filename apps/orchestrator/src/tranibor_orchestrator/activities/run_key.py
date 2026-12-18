@@ -21,7 +21,7 @@ to revoke or close.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import structlog
@@ -31,6 +31,7 @@ from tranibor_adapters.errors import ConfigurationError
 from tranibor_api.db.models import GatewayKeyRow, Run, RunEvent
 from tranibor_contracts import Budget, StageInput
 from tranibor_core import utcnow
+from tranibor_core.domain import aware
 from tranibor_core.llm_guardrail import GUARD_METADATA_KEY, GUARD_REDACT, web_tools_metadata
 from tranibor_core.permissions import Level, model_refusal
 from tranibor_core.run_journal import GIT_TOKEN_MINTED, GIT_TOKEN_REVOKED
@@ -50,6 +51,17 @@ def reservation_id(run_id: str) -> str:
 def key_ttl_seconds(max_minutes: int) -> int:
     """How long a run's key lives: its stage budget, plus 30 minutes."""
     return (int(max_minutes) + 30) * 60
+
+
+#: What a queued run's key must still have beyond its step's budget, or it is minted again.
+KEY_MARGIN_MINUTES = 15
+
+
+def key_outlives_the_step(expires_at: datetime | None, max_minutes: int, now: datetime) -> bool:
+    """Whether a key admitted now would still be alive at the end of its step (no expiry: it would)."""
+    # The column is naive (UTC) on some databases: compared as UTC, never as local time.
+    expiry = aware(expires_at)
+    return expiry is None or expiry - now >= timedelta(minutes=int(max_minutes) + KEY_MARGIN_MINUTES)
 
 
 async def _key_row(session: Any, key_id: str) -> GatewayKeyRow | None:
@@ -176,6 +188,30 @@ async def mint_run_key(session: Any, bundle: Any, run: Run, stage_input: StageIn
         row.revoked = False
     run.gateway_key_id = key.key_id
     return str(key.key)
+
+
+async def renew_queued_run_key(session: Any, bundle: Any, run: Run) -> str | None:
+    """A fresh key for a run still in the queue, or `None` while the one in its Secret outlives the step.
+
+    The key is minted at `start_run` for the step's budget plus 30 minutes (`key_ttl_seconds`), and its
+    countdown runs DURING the wait, as the run token's did (bench of 2026-09-24). A run admitted after it
+    started its first model call with a dead key: the gateway answered 401 `expired_key`, and the agent
+    "produced neither text nor a tool call" (production, 2026-12-18: a report queued 90 minutes behind
+    sandboxes waiting for answers). `await_run` asks here at every poll of a queued run; once the key
+    would die before the step could end, it is minted again by `mint_run_key`, which revokes the old one
+    and moves the run's row to the new one, and the executor writes it into the Secret next to the token.
+    A run with no key of its own (a job, a remote agent, a person's runner, a lent subscription) has
+    nothing to renew."""
+    key_id = run.gateway_key_id
+    if not key_id or key_id.startswith(RESERVED_PREFIX) or not run.stage_input:
+        return None
+    row = await _key_row(session, key_id)
+    if row is None or row.revoked:
+        return None
+    stage_input = StageInput.model_validate(run.stage_input)
+    if key_outlives_the_step(row.expires_at, stage_input.budget.max_minutes, utcnow()):
+        return None
+    return await mint_run_key(session, bundle, run, stage_input)
 
 
 def record_step_key(session: Any, bundle: Any, run: Run, key: Any) -> None:

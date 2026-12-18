@@ -42,7 +42,7 @@ export const ALLOWED_DETAILS: Record<string, string> = {
 };
 
 /**
- * S63-92 (ADR 0264, asked for by the product owner): the person chooses the model of a discussion, so the chip
+ * S63-92 (ADR 0327, asked for by the product owner): the person chooses the model of a discussion, so the chip
  * that does it says what it chooses, by its name and its accessible label only. "model" stays banned in every
  * other message, the chip's own lines included.
  */

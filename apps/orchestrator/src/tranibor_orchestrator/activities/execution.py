@@ -15,7 +15,7 @@ from typing import Any, NamedTuple
 from urllib.parse import urlsplit
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import JSON, not_, or_, select
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
 from tranibor_adapters.base import CLAIM
@@ -65,7 +65,8 @@ from .base import db, project_bundle, without_secrets
 from .outcome import close_run_spend
 from .placement import JOB_BACKEND, on_a_lent_subscription, placed_mode, placed_on_a_runner, start_facts
 from .remote import mint_remote_token
-from .run_key import mint_run_key
+from .run_key import mint_run_key, renew_queued_run_key
+from .run_phases import admitted_at_start, note_admission
 from .stage_backend import pulled_from_mirror
 
 logger = structlog.get_logger("choregos.execution")
@@ -504,6 +505,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         # answer are asked: the executor that took THIS run, behind a routing one too.
         in_queue = False
         queue_reason = ""
+        state = None
         if "queue" in capabilities:
             state = await bundle.adapters.executor.status(ref)
             in_queue = state.state == "pending" and bool(state.message)
@@ -512,6 +514,10 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             run.executor_kind = str(ref.kind)
             run.executor_ref = ref.name
             run.status = "queued" if in_queue else "running"
+            # Its admission (ADR 0326): at once without a queue, else when its executor says it has a slot.
+            admitted_at_start(run, capabilities)
+            if state is not None and not in_queue:
+                note_admission(run, state)
         await persist_event(
             session,
             EventType.RUN_QUEUED if in_queue else EventType.RUN_STARTED,
@@ -716,6 +722,8 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                 return {"status": "finished", "result": run.result}
             status = await bundle.adapters.executor.status(ref)
             await snapshot_live(bundle.adapters.executor, run, ref, status)
+            # The poll is where a queued run is admitted: its executor says when (ADR 0326).
+            note_admission(run, status)
             # While it waits, its token ages. Minted at preparation for `max_minutes + 15`, it
             # expires DURING the wait if the queue is long, and the agent starts to receive
             # "Signature has expired" (seen on the bench of 2026-09-24). It is replaced at every
@@ -732,6 +740,10 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                     # A failed renewal does not kill the run: it may still start in time, and if it
                     # cannot it will fail on ITS own message. A missing right must degrade, not
                     # destroy; this is the second time that lesson is paid for (bench of 2026-09-24).
+                    # Its gateway key ages too, and is minted again before it would die during the step.
+                    gateway_key = None
+                    with contextlib.suppress(Exception):
+                        gateway_key = await renew_queued_run_key(session, bundle, run)
                     with contextlib.suppress(Exception):
                         await renew(
                             ref,
@@ -742,6 +754,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                                 # Enough to cover what is left of the wait, plus the step.
                                 ttl_minutes=int(timeout_minutes) + 15,
                             ),
+                            **({"gateway_key": gateway_key} if gateway_key else {}),
                         )
             capacity_said = await _say_the_wait_for_capacity(session, bundle, run, ref, status, capacity_said)
             # The run was waiting for a slot and has just got it: without this switch, it would
@@ -812,9 +825,12 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
             activity.heartbeat(
                 {"run_id": run_id, "waited_s": waited, QUEUED_DETAIL: in_queue, RAN_DETAIL: left}
             )
-        await asyncio.sleep(interval)
+        # Between two polls of the executor, the run's result is looked for every second: the runner posts it
+        # before its pod ends, and a 60 s poll made a work item wait half a minute, at the median, for an
+        # outcome already written (S101-03, ADR 0328).
+        slept = await _until_a_result(run_id, interval, settings.run_result_poll_seconds)
         if status.state == "pending" and not has_run:
-            in_queue += interval
+            in_queue += slept
             if in_queue > queue_max:
                 never_admitted = StageResult(
                     status=StageStatus.FAILED,
@@ -827,7 +843,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                 return await _abandon(payload["project_id"], run_id, ref, "queue_timed_out", never_admitted)
             continue
         has_run = True
-        waited += interval
+        waited += slept
     # A run that exceeds its budget must leave nothing behind: a suspended Job whose state nobody
     # reads any more stays at the head of the queue and blocks all the following ones (seen on the
     # bench of 2026-09-25, five work items frozen behind two dead runs).
@@ -835,6 +851,35 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
         status=StageStatus.FAILED, summary=f"over {timeout_minutes:g} min", reason="timeout"
     )
     return await _abandon(payload["project_id"], run_id, ref, "timed_out", over_budget)
+
+
+async def _until_a_result(run_id: str, interval: float, every: float) -> float:
+    """Sleeps until the next poll of the executor, `interval` seconds, or until the run's result is written,
+    whichever comes first; the seconds it slept.
+
+    The result is read every `every` seconds by its row alone: one indexed read, never the project's bundle
+    nor the executor, whose poll keeps its own pace (`heartbeat_seconds`). A result written is what the
+    loop's next poll returns at once; `every` at 0, or not below `interval`, sleeps the whole interval, as
+    before this read existed. JSON `null` is no result: a resumed run's result is reset to it."""
+    if every <= 0 or every >= interval:
+        await asyncio.sleep(interval)
+        return interval
+    slept = 0.0
+    while slept < interval:
+        step = min(every, interval - slept)
+        await asyncio.sleep(step)
+        slept += step
+        async with db() as session:
+            written = (
+                await session.execute(
+                    select(Run.id).where(
+                        Run.id == run_id, not_(or_(Run.result.is_(None), Run.result == JSON.NULL))
+                    )
+                )
+            ).first()
+        if written is not None:
+            return slept
+    return slept
 
 
 #: What the timeline says of a run the platform failed before its agent started (#3233): the interpreter

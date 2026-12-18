@@ -135,6 +135,60 @@ async def test_a_run_prepared_before_523_hands_its_row_key_to_the_secret(setup: 
     assert (await _run(prepared["run_id"])).stage_input["gateway_key"] is None
 
 
+# ─────────────────────── a queued run's key is minted again ───────────────────────
+
+
+async def _age_the_key(key_id: str, minutes_left: int) -> None:
+    from datetime import timedelta
+
+    from sqlalchemy import select
+    from tranibor_api.db.models import GatewayKeyRow
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    async with session_scope() as session:
+        found = await session.execute(select(GatewayKeyRow).where(GatewayKeyRow.key_id == key_id))
+        row = found.scalar_one()
+        row.expires_at = utcnow() + timedelta(minutes=minutes_left)
+
+
+async def _renew(run_id: str, setup: Fixture) -> str | None:
+    from tranibor_api.db.models import Run
+    from tranibor_api.db.session import session_scope
+    from tranibor_orchestrator.activities.base import project_bundle
+    from tranibor_orchestrator.activities.run_key import renew_queued_run_key
+
+    async with session_scope() as session:
+        bundle = await project_bundle(session, setup.project_id)
+        run = await session.get(Run, run_id)
+        assert run is not None
+        return await renew_queued_run_key(session, bundle, run)
+
+
+async def test_a_queued_runs_key_is_minted_again_before_it_would_die_in_its_step(setup: Fixture) -> None:
+    """Production, 2026-12-18: a report waited 90 minutes for a sandbox, its key (budget + 30 minutes) died
+    in the queue, and the admitted agent met the gateway's 401 `expired_key`. While the key outlives the
+    step nothing is minted; once it would not, a new key replaces it, the old one is revoked, and the run
+    holds one reservation, never two."""
+    run_id = await _prepare_and_start(setup)
+    [first] = setup.adapters.gateway.keys
+    budget = (await _run(run_id)).stage_input["budget"]["usd"]
+
+    assert await _renew(run_id, setup) is None, "a fresh key is kept"
+    assert list(setup.adapters.gateway.keys) == [first]
+
+    await _age_the_key(first, minutes_left=5)
+    fresh = await _renew(run_id, setup)
+    assert fresh is not None
+    second = (await _run(run_id)).gateway_key_id
+    assert second != first
+    assert setup.adapters.gateway.revoked == [first]
+    rows = await _key_rows(setup)
+    assert rows == {second: (False, pytest.approx(budget))}, "the row moved to the new key"
+    assert await _open_reservations(setup) == pytest.approx(budget)
+    assert await _renew(run_id, setup) is None, "the new key outlives the step"
+
+
 # ─────────────────────── the key dies however the run ends ───────────────────────
 
 

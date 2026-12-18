@@ -47,7 +47,7 @@ from tranibor_core.finding_types import refusal
 from tranibor_core.lent_choice import ORGANISATION
 from tranibor_core.placement import PLATFORM, SUBSCRIPTION_KIND, provider_of
 from tranibor_core.run_stop import stopped_by_a_person
-from tranibor_core.subscription_usage import MODEL_USAGE_EVENT, tokens_used
+from tranibor_core.subscription_usage import MODEL_USAGE_EVENT, requests_used, tokens_used
 from tranibor_core.temporal_connection import organisation_scope
 from tranibor_core.unified_diff import unified_diff
 
@@ -276,15 +276,17 @@ async def _book_subscription(session: Any, bundle: Any, run: Run, settings: Any)
     No gateway is asked for a spend (the run had no key, ADR 0264 §3) and nothing is priced: the vendor bills
     the person, not the organisation. Its tokens are those the vendor's CLI counted and the runner journaled
     (ADR 0304 §1); a run whose CLI counted none is `unmeasured`, its tokens unknown and written 0. No USD cap
-    counts the line, the run's tokens say `priced_by: none`, and its model calls are unknown, not zero:
-    the work item stops counting its calls, as it does after a run whose calls a gateway could not read back.
+    counts the line, and the run's tokens say `priced_by: none`. Its model calls are the round trips its CLI
+    counted for each turn (`num_turns`, ADR 0326); a run whose CLI counted none has them unknown, not zero,
+    and the work item stops counting its calls, as it does after a run whose calls a gateway could not read
+    back.
 
     What it returns says `credential: subscription`: the interpreter then leaves the run's result alone on a
     work item past its USD budget (`_within_the_work_item_budget`), which earlier gateway runs spent.
     """
     item = await load_work_item(session, run.work_item_id)
     provider = provider_of(run.backend)
-    used = await _counted_by_its_cli(session, run)
+    used, requests = await _counted_by_its_cli(session, run)
     counted = dict.fromkeys(_TOKENS, 0) | (used or {})
     run.tokens = {
         **counted,
@@ -293,6 +295,8 @@ async def _book_subscription(session: Any, bundle: Any, run: Run, settings: Any)
         "runs": 1,
         "priced_by": "none",
         "unmeasured": used is None,
+        # The model round trips its CLI counted (ADR 0326); absent, unknown, when it counted none.
+        **({"requests": requests} if requests is not None else {}),
     }
     run.cost_usd = 0.0
     run.spend_collected = True
@@ -316,7 +320,11 @@ async def _book_subscription(session: Any, bundle: Any, run: Run, settings: Any)
         fx_rate=settings.fx_usd_eur,
     )
     totals = dict(item.totals or {})
-    totals.pop("requests", None)
+    # As for a gateway run: the work item counts its model calls only while every run of it told them.
+    if requests is not None and ("requests" in totals or not int(totals.get("runs", 0))):
+        totals["requests"] = int(totals.get("requests", 0)) + requests
+    else:
+        totals.pop("requests", None)
     for field in _TOKENS:
         totals[field] = int(totals.get(field, 0)) + counted[field]
     totals["cost_usd"] = float(totals.get("cost_usd", 0.0))
@@ -343,8 +351,10 @@ async def _usage_lines(session: Any, run: Run) -> list[Any]:
     return list(lines.scalars())
 
 
-async def _counted_by_its_cli(session: Any, run: Run) -> dict[str, int] | None:
-    return tokens_used(await _usage_lines(session, run))
+async def _counted_by_its_cli(session: Any, run: Run) -> tuple[dict[str, int] | None, int | None]:
+    """The run's tokens and its model round trips, as its CLI counted them; each None when it counted none."""
+    payloads = await _usage_lines(session, run)
+    return tokens_used(payloads), requests_used(payloads)
 
 
 async def _on_its_subscription(session: Any, bundle: Any, run: Run) -> dict[str, str]:

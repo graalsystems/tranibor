@@ -11,8 +11,9 @@ person chose and may write to, and the person keeps an artifact that links to bo
 hosts none of its code.
 
 Starting the repository is the one write to a forge here: a `RepositoryStarter`. The platform ships its fake
-(`tranibor_adapters.fakes.repository_starter`, ADR 0005) and no forge's implementation yet: without one, the
-work item says the repository is to be started from the starter by a person."""
+(`tranibor_adapters.fakes.repository_starter`, ADR 0005) and GitHub's (`tranibor_adapters.github.
+repository_starter`, a template repository's `generate`); on another forge, the work item says the repository
+is to be started from the starter by a person."""
 
 from __future__ import annotations
 
@@ -108,7 +109,12 @@ class StartedRepository:
 
 
 class RepositoryStartError(RuntimeError):
-    """The forge refused to start the repository: nothing was started."""
+    """The forge refused to start the repository: nothing was started. `code` names why, for the problem
+    document the API answers (`repository_refused` unless the forge's implementation says better)."""
+
+    def __init__(self, message: str, code: str = "repository_refused") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class RepositoryStarter(Protocol):

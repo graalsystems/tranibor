@@ -1795,7 +1795,12 @@ proposal is also offered only where the organisation lets a person start work (`
 person may file work items (the developer role, or above) in a project with an active workflow that delivers code
 (an agent of it `needs: [scm]`) and asks for no field at its start.
 
-Tranibor does not provide a starter. What a starter must hold, so that the workflow's agents can deliver from it:
+An example starter, public and Apache-2.0, is
+[`graalsystems/tranibor-app-starter`](https://github.com/graalsystems/tranibor-app-starter): a page in the design
+system, an API with sign-in through any OpenID Connect issuer, SQLite with migrations run at start, a Helm chart
+with its probes and a CI. Use it as it is, or copy it into your organisation and adapt it; mark your copy as a
+template repository (Settings, General, "Template repository"), which starting from it requires. What a starter
+must hold, so that the workflow's agents can deliver from it:
 
 - the design system's packages (`@graalsystems/react`, `@graalsystems/tailwind` and a theme), so that an
   application looks like the artifacts the platform renders;
@@ -1807,10 +1812,33 @@ Tranibor does not provide a starter. What a starter must hold, so that the workf
 - no secret: an application reads its secrets from the platform that runs it.
 
 **What happens on confirmation.** Starting the repository is the platform's one write to a forge here, through a
-repository starter. Only the fake exists (`TRANIBOR_FAKES=1`): with real adapters, no repository is created, and
-the work item and the person's link say that the repository is to be started from the starter by a person. The
-repository is not added to the project's repositories either: add it (ADR 0124) before the delivery's agents work
-in it.
+repository starter. On GitHub, the platform generates the repository from the template
+(`POST /repos/{owner}/{starter}/generate`): under the starter's owner, with the name the proposal gave, **private**,
+and with the starter's default branch only. Confirming the same proposal again, or a repository of that name already
+generated from the same starter, answers that repository rather than a second one; a repository of that name that
+was not started from the starter is refused.
+
+**Which credential creates it.** The platform's GitHub App, through the installation your organisation claimed on
+the starter's owner: the same installation whose tokens the delivery's runs clone and push with. Its token is
+narrowed to `administration: write`, `contents: read` and `metadata: read`, issued for that one start and revoked
+right after; it is never logged, and a person's lent subscription is never used. For it to work:
+
+- the App holds the repository permissions **Administration: write** (creating a repository) and **Contents:
+  read** (reading the template). Administration is not among the permissions the App asks for by default: add it
+  to the App (its settings, Permissions), then accept the new permission on the installation of the starter's
+  owner;
+- the installation sees the starter repository;
+- the project's source control is the GitHub App (its `scm` connector is GitHub's, on github.com), so that its
+  delivery reaches the new repository.
+
+When one of these does not hold, the confirmation answers 502 with a sentence and a code, and nothing is
+created: `starter_forge_not_connected` (the project's source control is not the App),
+`starter_owner_unclaimed` (no installation claimed on the starter's owner), `starter_not_permitted` (the
+installation lacks Administration or may not create there), `starter_unreadable` (the starter is not a template
+the App reads), `repository_name_taken`. A starter on another forge, or a deployment without a GitHub App, starts
+nothing: the work item and the person's link say that the repository is to be started from the starter by a
+person. In both cases the repository is not added to the project's repositories: a project administrator adds it
+(ADR 0124) before the delivery's agents work in it.
 
 ## Outposts (ADRs 0147-0149)
 
@@ -4836,6 +4864,7 @@ What the chart does for a multi-node installation, and the knobs behind it:
 | A serious environment must not run on bench dependencies | the chart **refuses to render** in `staging` and `prod` when any `embedded` dependency, `devSecrets`, `devLogin`, `demoFakes`, the fakes (`global.fakes`) or fakes handed to every run (`tranibor-orchestrator.runner.env.TRANIBOR_FAKES`) is on, and names the value; the API, the outposts' door, the workers and the runner refuse to start on `TRANIBOR_FAKES` there too (S80-03) | `templates/guard.yaml`, `tranibor_core/production.py` |
 | A worker must not stay attached to a dead node | tolerations of 20 s instead of Kubernetes' 300 s | `tranibor-orchestrator.unreachableTolerationSeconds` |
 | A worker pod's load is bounded, and the bound is yours to set | the Temporal worker's slots, as `TRANIBOR_WORKER_MAX_CONCURRENT_ACTIVITIES` / `_WORKFLOW_TASKS` / `_LOCAL_ACTIVITIES` and `TRANIBOR_WORKER_MAX_CACHED_WORKFLOWS`. Defaults 20 / 100 / 100 / 1000, the values the worker always had. An executor activity holds a run's stage for its whole length, so `activities` × executor replicas bounds the simultaneous runs (20 × 2 = 40 by default). A pod's activities share its database pool (`global.database.pool`, 10 + 5): when they outnumber it, they wait up to `TRANIBOR_WORKER_DB_POOL_TIMEOUT_S` (120 s, bounded by each activity's own deadline) for a connection, where they used to fail after the API's 10 s (#2331), and the pod's start logs `worker.activities_outnumber_connections` with both numbers | `tranibor-orchestrator.concurrency.{activities,workflowTasks,localActivities,cachedWorkflows}`, overridden per queue by `queues[].concurrency` |
+| A run's outcome must reach its work item within seconds, not at the executor's next poll | `await_run` asks the executor how the run stands every `heartbeat_seconds` (60 s), and between two of those asks it reads the run's row every `TRANIBOR_RUN_RESULT_POLL_SECONDS` (1 s by default; `0` turns the read off): the runner posts its result before its pod ends, so the outcome is applied within about a second of the post. The run's diff is collected beside its spend and outcome, not after them. What remains is the settling activities themselves, most of them on the `tracker` queue's worker: measured on 2026-12-17, that worker (500m, one replica, beside the trackers' reconciliation loops) was CPU-throttled in 80 to 92 % of its scheduling periods, and its activities spent most of their time before their first call to the forge. Give it the CPU of the other queues when the settling lags ([ADR 0328](adr/0328-a-run-s-end-is-read-from-its-result-not-from-the-executor-s-poll.md)) | `TRANIBOR_RUN_RESULT_POLL_SECONDS` in the workers' environment (no chart value: the default serves); `tranibor-orchestrator.queues[name=tracker].resources` |
 | An agent must not reach the Internet except where the policy says | in **per-project runner namespaces** the provisioning deploys a **Squid proxy per project** with the policy's `allow_domains` (project-level, host-level, no per-agent wall), and every agent pod gets `HTTPS_PROXY` pointing to it. No allowed domain, no proxy, no door. In the **release namespace** (the `agent_sandbox` executor) the chart's **`choregos-egress`** proxy is per run: it knows which run is calling, applies the agent ∩ project ∩ organisation network, and reports every decision ([ADR 0070](adr/0070-network-access-is-bounded-and-enforced-per-run.md)) | `policy.sandbox.network.allow_domains`, `tranibor-orchestrator.runner.egressProxy` (empty on a bench), `runner.egressImage` to pin by digest; `global.egress.*` for `choregos-egress` |
 | Temporal must be restorable | it holds the position of every ticket in flight; `docs/runbooks/temporal-backup.md` says what to copy and how to reconcile afterwards | — |
 

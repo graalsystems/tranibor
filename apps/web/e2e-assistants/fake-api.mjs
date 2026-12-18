@@ -149,7 +149,7 @@ createServer(async (req, res) => {
     return json(res, 201, opened.get(id));
   }
   if (path === "/me/conversations") return json(res, 200, { items: [...opened.values(), ...others, conversation], meta: { has_more: false } });
-  // The models a discussion may be given (S63-92, ADR 0264): three, so the model chip shows in every composer.
+  // The models a discussion may be given (S63-92, ADR 0327): three, so the model chip shows in every composer.
   if (path === "/me/conversations/models") return json(res, 200, models);
   const one = /^\/me\/conversations\/([^/]+)(\/.*)?$/.exec(path);
   if (one && discussion(one[1])) {

@@ -4905,7 +4905,10 @@ fan-out.
 ## 6. Read what came out
 
 In the UI, a run shows its cost, its duration, its **evidence**, its scope, its full ACP
-journal, the diff and the artefacts. Evidence is what gates read: tests actually executed,
+journal, the diff and the artefacts. Under its duration, and under each run of the work item's timeline, a line
+tells its phases apart: how long it waited for a runner slot, how long its sandbox took to start, how long it
+worked, and how long its outcome took to reach the work item ([concepts](concepts.md), "A run's phases";
+ADR 0326). Evidence is what gates read: tests actually executed,
 lint, typing, coverage — or, for work that has none of those, the facts the business named.
 
 Next to the journal, the **pod logs** tab (`GET /runs/{id}/logs`) shows what happened to the
@@ -4983,8 +4986,8 @@ Every stop asks **why** (1 to 500 characters), and the reason is audited with wh
 ([ADR 0142](adr/0142-a-stop-interrupts-what-is-in-flight.md)):
 
 - **Stop a run** (*Stop* on its entry, or `POST /runs/{id}/cancel` with `{"reason": "..."}`;
-  `item:control` on the project). The run is cancelled where it stands, within one poll of the
-  orchestrator (`heartbeat_seconds`): its executor is stopped, its logs archived, its key closed and
+  `item:control` on the project). The run is cancelled where it stands, within about a second
+  (`run_result_poll_seconds`, ADR 0328): its executor is stopped, its logs archived, its key closed and
   its spend booked once. The stage is not retried and does not count as an attempt; the work item waits
   for a person with "run stopped by <who>: <reason>", who reruns the stage (`rerun_stage`), stops the
   work item or moves it on. A run that has just ended keeps how it ended: the stop answers `409`.

@@ -124,7 +124,8 @@ describe("a ticket changes workflow (S52-12, ADR 0123)", () => {
 
   it("is not offered on an ended ticket", async () => {
     ticket({ closed_at: "2026-11-04T09:00:00Z" });
-    await screen.findByRole("button", { name: "Pause" });
+    // An ended ticket has no Pause either: its title says the page is drawn.
+    await screen.findByRole("heading", { name: "Léa leaves on Friday" });
     await settle();
     expect(screen.queryByRole("button", { name: "Change workflow" })).not.toBeInTheDocument();
   });

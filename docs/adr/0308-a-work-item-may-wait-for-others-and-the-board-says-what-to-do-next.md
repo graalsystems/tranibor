@@ -56,6 +56,15 @@ or which tasks block the others; it is very confusing." Reading the code and tha
    `stop` on a work item that never started closes it as abandoned, and a stopped work item shows its terminal state.
 7. **A task's form starts from the work item's fields of the same name.** A proof an executor wrote on the work item
    is in the form; the person reads it and approves.
+8. **A finding waits for the work item it was found in.** A finding often points at code that only its origin's
+   branch holds: started at once, its agents read a main without that code, and ask a person where to read it,
+   or which work item to merge first (2026-12-18). When `triage_finding` files a finding's work item while its
+   origin is open, it records that the new work item waits for the origin (`created_by` = the finding), holds it,
+   and remembers a start asked by the platform (`by: platform`); `FindingsTriage` no longer starts it. When the
+   origin closes, the platform starts it, audited as `system`, **whatever the origin's end**: the hold only orders
+   the finding after its origin, and a finding of an abandoned work item may still be true of main, so it is not
+   left held for nobody. A person may start it earlier with `force`, as any blocked work item. A finding of a
+   closed origin is filed as before.
 
 ## Consequences
 
@@ -64,6 +73,8 @@ or which tasks block the others; it is very confusing." Reading the code and tha
 - Two new contract fields (`blocked_by` in and out) and one table: a `contract-change` in S96-02.
 - Starting on unblock is a platform action on a person's behalf: it is audited under the person who asked for the
   start, and never happens for a work item nobody asked to start.
+- The one start no person asked for is a finding's (8): the platform filed the work item and asked its start, and
+  says so on its timeline ("by the platform: the finding waited for the work item it was found in").
 - External trackers keep their own links; importing them (Jira "is blocked by", GitHub sub-issues) is not in this
   decision.
 
