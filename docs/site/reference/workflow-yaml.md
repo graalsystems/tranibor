@@ -568,7 +568,7 @@ metadata:
   version: 1
   description: The code review and the security review of a change run at the same time.
 actors:
-  writer: { type: agent, role: document, model: "profile:standard" }
+  writer: { type: agent, role: implement, model: "profile:standard" }
   reviewer: { type: agent, role: review, model: "profile:standard", fresh_context: true }
   security_reviewer: { type: agent, role: review, model: "profile:standard", fresh_context: true }
   responder: { type: agent, role: implement, model: "profile:standard" }
