@@ -152,6 +152,9 @@ INTERNAL: dict[str, dict[str, str]] = {
         "refuse_what_is_not_shared": "looks at the work item's revision it is handed; it reads nothing",
         "copy_output": "a write under the owner the caller names: `shared_outputs` asked whether they read "
         "the work item",
+        # S103-01: a task subscription's head, written by its subscriber's successful run
+        "write_task_revision": "a write under the subscriber of the task whose run ended: `task_outputs` asked "
+        "whether the run succeeded and the subscription still holds",
         "restated": "the same content again, of a head a door returned; `artifact_grants` asked whose it is",
         "copied_versions": "version numbers of the heads a door returned to their owner",
         "forget_bytes": "deletes the one object a refused copy wrote, once no revision of its head names it",
@@ -301,6 +304,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "shown_all",
             }
         ),
+        # S103-01: a successful task run's output, copied to its subscription's head (ADR 0334)
+        "services/task_outputs.py": frozenset({"ArtifactRefusedError", "TaskSource", "write_task_revision"}),
         # S95-12: the copies of the person the workflow acts for, held before their withdrawal is read
         "services/workflow_publications.py": frozenset(
             {"ArtifactRefusedError", "copies_of", "lock_head", "refuse_what_is_not_shared"}

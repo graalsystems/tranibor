@@ -303,6 +303,20 @@ organisation may also send them by email.
 2. Press **Subscribe**. **Run now** starts it once, and the result lands in your inbox.
 3. **Pause**, **Resume** and **Unsubscribe** stop it as you wish.
 
+### Sharing what a task writes, at one address
+
+A task you subscribed to keeps what it delivers in **one artifact of yours** (it is on your **Artifacts** page,
+named after the task). Each run that ends well writes its next version; a run that changed nothing writes none.
+
+1. Open the artifact and press **Share**: choose a person, a group or the organisation. They read the version you
+   shared.
+2. When a later run writes a newer version, the readers still read the one you shared. You are told that the new
+   version is ready.
+3. Open the artifact: **Publish version N** gives the readers the new version, at the same address. A version
+   written after a restricted read asks you to confirm first.
+
+Unsubscribing leaves the artifact and its readers as they are; no run writes to it any more.
+
 ### When a task reads for you while you are away
 
 A task that reads your accounts when you are not there needs a **standing delegation**: your agreement,
