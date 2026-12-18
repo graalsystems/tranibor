@@ -56,7 +56,7 @@ async def check_account(payload: dict[str, Any]) -> dict[str, Any]:
             opened.token,
             account_check.WAIT,
         )
-    await _run(executor, spec, account_check.WAIT)
+    await run_pod(executor, spec, account_check.WAIT)
     async with db() as session:
         silent = await lent_checks.settle(session, check_id, account_check.FAILED, [])
     return {"state": account_check.FAILED if silent else "answered"}
@@ -83,7 +83,7 @@ async def serve_lent_turn(payload: dict[str, Any]) -> dict[str, Any]:
         async with db() as session:
             return not await lent_turns.running(session, conversation_id, number)
 
-    await _run(executor, spec, lent_turn.WAIT, over, quick=True)
+    await run_pod(executor, spec, lent_turn.WAIT, over, quick=True)
     async with db() as session:
         silent = await lent_turns.end_silent(session, conversation_id, number)
     return {"state": "failed" if silent else "answered"}
@@ -128,25 +128,27 @@ def _pod(
     return spec, bundle.adapters.executor
 
 
-async def _run(
+async def run_pod(
     executor: Any,
     spec: StageJobSpec,
     wait: timedelta,
     over: Callable[[], Awaitable[bool]] | None = None,
     *,
     quick: bool = False,
-) -> None:
-    """The pod, from its start to its removal. One the executor refused is no pod: nothing is waited for."""
+) -> bool:
+    """The pod, from its start to its removal; False when the executor refused it, and nothing was waited for.
+    The render check's pod is run the same way (`activities/render_check.py`)."""
     try:
         ref = await executor.start(spec)
     except Exception as refused:
         activity.logger.warning("lent_account.pod_not_started: %s", str(refused)[:300])
-        return
+        return False
     try:
         await _wait(executor, ref, wait, over, quick=quick)
     finally:
         with contextlib.suppress(Exception):  # gone already
             await executor.cancel(ref)
+    return True
 
 
 async def _wait(
@@ -168,4 +170,4 @@ async def _wait(
         await asyncio.sleep(FIRST_POLL_SECONDS if quick and waited < FIRST_LOOKS else POLL_SECONDS)
 
 
-__all__ = ["check_account", "serve_lent_turn"]
+__all__ = ["check_account", "run_pod", "serve_lent_turn"]

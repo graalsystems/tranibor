@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.32.10 --namespace tranibor --create-namespace \
+  --version 0.33.0 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -916,13 +916,29 @@ The chart renders them as `TRANIBOR_JOB_IMAGES`, `TRANIBOR_AGENT_IMAGES` and
 the names at `GET /platform/agent-images`, never the references) and on every orchestrator worker
 (which resolves the name when the stage starts, and fails the step without a retry on an unknown one).
 The chart maps no job image by default, so an operator names each one with its digest. A release
-publishes two, signed, for `linux/amd64` and `linux/arm64`: `tranibor-investment-research` and
+publishes four, signed, for `linux/amd64` and `linux/arm64`: `tranibor-investment-research` and
 `tranibor-procurement` (the job commands of the two first-party plugins, each built from the same
-release's runner). Map `procurement` to the digest of the release you run, and keep the two in step: a
+release's runner), `tranibor-render-check` and `tranibor-make` (below). Map `procurement` to the digest of the release you run, and keep the two in step: a
 job image carries the runner of its own release. To leave it out, omit the `procurement` key: the
 plugin's job steps then fail without a retry on the unknown image name, and the API refuses a workflow
 version that names it, while everything else keeps working. Never map it to an image built from another
 release's runner.
+
+The render check ([ADR 0309](adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
+§6, S97-04) opens a page or an Office file Ask wrote before it is delivered, in a pod of its own with no
+network, never in the API. Its image is the job image named `render-check`: the same release's runner, a
+headless Chromium, LibreOffice and Poppler, built with `packages/render-check/Dockerfile`
+(`--build-arg RUNNER_IMAGE=<the runner's digest>`). A release publishes it as
+`ghcr.io/graalsystems/tranibor-render-check:<version>`: map `render-check` to the digest of the release you run. Without that key nothing is opened, and every page
+or Office file Ask writes is delivered as **not opened before delivery**, which the person sees.
+
+Ask's `make` task (ADR 0309 §5, S97-08) runs a script the person confirmed on the discussion's files, as a
+job step with no network: its image is the job image named `make`, built with `packages/make/Dockerfile`
+FROM the render check's image (`--build-arg RENDER_CHECK_IMAGE=<its digest>`), which adds pandas, openpyxl,
+python-pptx, python-docx and XlsxWriter. A release publishes it as `ghcr.io/graalsystems/tranibor-make:<version>`,
+built FROM that release's `tranibor-render-check`: map `make` to its digest. Without that key a make the person confirms fails on the unknown image name, and everything
+else keeps working. Its pod gets 2 CPU and 3 GiB and an empty network, whatever the project or the
+organisation opened for its runners.
 
 Each image is built **from** the runner image: the runner is the entrypoint, the agent is a
 subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` executor claims from one
@@ -1054,6 +1070,29 @@ pool's image. A deployment on `agent_sandbox` sends such a step to a second exec
 start on the step's image, and the run's executor kind, persisted per run, routes its status, logs
 and cancel afterwards. Add `k8s_job` to `global.runner.allowedExecutors`. A run on the second
 executor has that executor's capabilities (no suspension across a question).
+
+**The services a project's steps need** ([ADR 0312](adr/0312-a-step-says-which-tests-it-could-not-run-its-sandbox-starts-the-services-they-need-and-a-deployment-check-signs-in-with-a-sealed-account.md) §2). A project may declare
+`sandbox.services: ["postgres:16"]`; the deployment decides what it offers and where the images come from:
+
+```yaml
+tranibor-orchestrator:
+  runner:
+    sandboxServices:
+      images:
+        postgres: harbor.example/dockerhub/library/postgres   # your registry proxy, no tag
+      cpu: 500m        # requests equal limits, per service
+      memory: 512Mi
+```
+
+The tag is the version the project declares (`harbor.example/dockerhub/library/postgres:16`), never `latest`.
+A service is a native sidecar of the step's pod (Kubernetes ≥ 1.29), after the egress gate and the agent's
+container and before the runner, which starts once its startup probe answers: the image's own non-root user
+(999 for PostgreSQL), no privilege escalation, every capability dropped, the default seccomp profile, a
+read-only root filesystem with `emptyDir` volumes for what it writes, no token, no secret and no workspace.
+It listens on the pod's loopback only. Only `k8s_job` builds the pod per run: on `agent_sandbox` a run with
+services goes to `runner.customImageExecutor`, and is refused when that is empty. With no `images`, nothing
+is offered and a project's declaration starts nothing. The worker refuses to start on a name the catalogue
+does not hold or an image that carries its own tag (`TRANIBOR_SANDBOX_SERVICE_IMAGES`).
 
 A deployment on `tekton` under `global.runner.agentIsolation: container` gets the same second executor
 (S87-02): Tekton runs any image, so a step is never routed for its image, only a run whose agent Tekton
@@ -1656,7 +1695,7 @@ front must hand over `Host` as it received it: the API tells the content host by
 not read `X-Forwarded-Host` for it.
 
 **What answers there.** The API's process, but none of its routes: the shell that frames a page (`/s/…`), the
-page (`/p/…`) and the scripts the platform serves to pages (`/libs/…`), by GET and HEAD. Everything else is a
+page (`/p/…`) and the scripts and fonts the platform serves to pages (`/libs/…`), by GET and HEAD. Everything else is a
 404, `/api`, `/mcp`, `/docs`, `/healthz` and `/metrics` included. No cookie is read or set, and nothing
 redirects. A page's address carries a token, and the API cuts it (`/s/{token}`) in all it writes: its log, its
 metrics and the server's own access line, however the process is started and whatever host the request came
@@ -1686,6 +1725,43 @@ the console as `localhost` as well. At `http://127.0.0.1:3000` it still answers,
 `localhost`, its changes are refused as another origin's (as before), and it can frame no page. A personal
 installation ([personal](personal.md)) is reached as `127.0.0.1`, so it has no second name to give: it
 declares none and runs no page.
+
+## Ask's applications: the starter
+
+When what a person asks Ask for is software rather than an artifact (several related tables, a write to another
+system, readers outside the organisation, an uptime someone answers for:
+[ADR 0309](adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
+§8, S97-10), Ask proposes an application: a repository started from the organisation's **starter**, delivered by a
+workflow that delivers code, and a link the person keeps. Tranibor hosts none of it. The starter is the one setting
+of Ask's installation, `application_starter`, the HTTPS address of a template repository on your forge:
+
+```bash
+curl -X PATCH "$TRANIBOR/orgs/$ORG/assistants/ask" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"config": {"application_starter": "https://github.com/example/app-starter"}}'
+```
+
+Without it Ask proposes no application: it says in words that one is warranted, and offers what it can write. The
+proposal is also offered only where the organisation lets a person start work (`start_workflows: person`) and the
+person may file work items (the developer role, or above) in a project with an active workflow that delivers code
+(an agent of it `needs: [scm]`) and asks for no field at its start.
+
+Tranibor does not provide a starter. What a starter must hold, so that the workflow's agents can deliver from it:
+
+- the design system's packages (`@graalsystems/react`, `@graalsystems/tailwind` and a theme), so that an
+  application looks like the artifacts the platform renders;
+- an `AGENTS.md` that names the commands to build, test, lint and type-check, which the delivery's agents run;
+- a CI that runs those commands on a pull request;
+- a description of its deployment for the platform that runs your applications (a chart, or that platform's own
+  file), with its health checks;
+- the sign-in of your organisation's identity provider, and database migrations run at start, when it has data;
+- no secret: an application reads its secrets from the platform that runs it.
+
+**What happens on confirmation.** Starting the repository is the platform's one write to a forge here, through a
+repository starter. Only the fake exists (`TRANIBOR_FAKES=1`): with real adapters, no repository is created, and
+the work item and the person's link say that the repository is to be started from the starter by a person. The
+repository is not added to the project's repositories either: add it (ADR 0124) before the delivery's agents work
+in it.
 
 ## Outposts (ADRs 0147-0149)
 
@@ -2369,6 +2445,9 @@ start-up's pass):
 - **unless the source lists the plugin in `approval.single`** (ADR 0231 option A, signed OCI releases
   only): the reconcile installs it and the audit records `plugin.approval.waived`, see
   [plugins](plugins.md#one-administrator-for-the-plugins-the-operator-lists-adr-0231-option-a);
+- **or the deployment turned the second approval off** (`global.plugins.secondApproval: false`, see
+  [plugins](plugins.md#turning-the-second-approval-off-adr-0322)): default plugins keep their own rules, this switch
+  governs an administrator's install and upgrade;
 - **or the entry says `preapproved: true`**: listing it so is your approval, given through the
   review of this deployment's values. The plugin is installed and the audit trail records
   `plugin.default.preapproved` with the gate's reasons and `approved_by: deployment configuration`. The
@@ -2716,7 +2795,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.10 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.33.0 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3250,7 +3329,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.32.10","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.33.0","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
@@ -3364,6 +3443,36 @@ value>` on the first model call. Nothing said the key had never resolved.
 
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
+
+## Upgrading past 0.32.10: the run's API has a port of its own
+
+([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md), #1061.) No database migration runs. The API now
+listens on a second port, `global.internalApiPort` (default `8001`), which serves `/api/v1/internal/*` (the run's API)
+and nothing else. The public port (8000) refuses that prefix with the 404 of an unknown route, and the runners'
+NetworkPolicy opens the second port and not the first. The reason: under the default `trustedProxyCidrs` a runner pod
+was a trusted proxy, and could spend a provider's webhook budget (see [Rate limits](#rate-limits-on-sign-in-and-webhooks)).
+
+**What the chart does for you**
+
+- `global.internalApiUrl`, when empty, becomes `http://tranibor-api:8001`: the workers, the API, the egress proxy,
+  LiteLLM's callback and the outbound relay call it. The run door's route (`tranibor-api.runDoor.hostnames`) goes to
+  the internal port. The Service `tranibor-api` (and the former name of it, which stays) carries both ports.
+- A NetworkPolicy `tranibor-api-ingress` admits the entrance (`gateway`) and the monitoring to the public port, the
+  platform's own pods to both, and runner pods to the internal port alone. `tranibor-allow-ingress` no longer selects
+  the API's pods.
+
+**What you may have to do**
+
+| If | Then |
+| :-- | :-- |
+| you wrote `global.internalApiUrl` with the Service's port (`http://tranibor-api.<ns>.svc:8000`) | change it to `:8001`, or empty it. An address that names the public port is refused there: a run's first call ends it |
+| runs in flight when you upgrade (a suspended sandbox can wait days) | they were told `:8000`. Set `--set tranibor-api.internalListener.alsoOnPublicPort=true` for the upgrade: the public port serves the run's API again (the API logs `internal_api.on_public_port`) and the runners' policy stays open to it. **Turn it off once those runs have ended**: while it is on, a runner can again reach the public port |
+| runners run in namespaces of their own (`k8s_job`, `tekton`) | list them in `networkPolicies.runnerNamespaces`: each is admitted to the internal port, and nothing else of the API |
+| your own NetworkPolicies, mesh policies or Cilium rules select the API's port | the API has a second container port, `internal`; admit the runners to it and not to `http` |
+| you want the single listener of before | `--set global.internalApiPort=0`: nothing is rendered for the second port and every address stays as it was |
+
+The compose installs (`docker compose up`, the personal bundle) keep one listener: their runs call the public port,
+and there is no network policy to tell their addresses apart. Do not set `TRANIBOR_INTERNAL_PORT` there.
 
 ## Upgrading past 0.32.10: the release train is gone
 
@@ -3724,7 +3833,7 @@ platform. Objects named after the release (`<release>-litellm`, `<release>-tempo
 the drawn Secrets `<release>-gateway`, `<release>-memory`…) do not change.
 
 **The in-cluster addresses follow.** The API's Service is `tranibor-api`, so the default
-`global.internalApiUrl` is `http://tranibor-api:8000`; the builder is dialled at `tcp://tranibor-buildkitd:1234`;
+`global.internalApiUrl` is `http://tranibor-api:8001`, the run's API on its own port ([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md)); the builder is dialled at `tcp://tranibor-buildkitd:1234`;
 the routes send the console to `tranibor-web` and the door to `tranibor-outposts-door`. **The former
 `choregos-api` Service is kept for the window**, on the same pods (and not scraped twice): a run that
 started before the upgrade was given `http://choregos-api:8000` and calls back there until it ends, a
@@ -4679,20 +4788,24 @@ The chart trusts the private ranges because every in-cluster hop (the gateway, t
 server) has a private address. The cost is that any other client inside a trusted range that can reach
 the API can write `X-Forwarded-For` entries the API will believe:
 
-- **Runner pods, on any cluster with a private pod network, cloud or on-prem.** They run agent code,
-  their pod address is inside the default ranges, and `tranibor-runner-egress` lets them call the API
-  directly. Agent code can send webhook requests that carry a provider's address (GitHub's, say) and
-  spend that provider's budget on every replica the Service reaches. The provider's real deliveries then get `429` until the minute
-  passes, and GitHub does not redeliver on its own. An invalid signature does not help: the limiter
-  counts before the route checks it.
-- **On-prem clients** with private addresses, in the same way.
+- **Runner pods, before the upgrade past 0.32.10, or with `global.internalApiPort: 0` or `internalListener.alsoOnPublicPort: true`.**
+  They run agent code, their pod address is inside the default ranges, and `tranibor-runner-egress` let them call the
+  API's one port directly. Agent code could send webhook requests that carry a provider's address (GitHub's, say) and
+  spend that provider's budget on every replica the Service reaches. The provider's real deliveries then got `429`
+  until the minute passed, and GitHub does not redeliver on its own. An invalid signature did not help: the limiter
+  counts before the route checks it. Now the runners reach the API's internal port only, and that port refuses every
+  other path before the limiter counts it. This holds where the cluster enforces NetworkPolicies; where it does not,
+  the public port is reachable from a runner and this case is open as before.
+- **On-prem clients** with private addresses that reach the public port directly, in the same way.
 
 **Narrow the list** to the networks of the ingress controller (or gateway) pods and the console pods
 where the pod network allows it, i.e. where those pods draw from an IP pool that runners do not use (a
 dedicated node pool's pod range, a CNI IP pool per namespace). With every hop's address known, list
 only those (`--set-json 'tranibor-api.trustedProxyCidrs=["10.42.0.0/16"]'`). On a flat pod network,
-where every pod shares one pod CIDR, the default leaves the runner case open. #1061 tracks trusting
-proxies by identity rather than by range.
+where every pod shares one pod CIDR, narrowing is rarely possible, and does not need to be for the runners: since
+the run's API has a port of its own ([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md)) runner pods are
+admitted to that port alone, which serves `/api/v1/internal` and nothing that is rate-limited, so they never reach the
+public port whose `X-Forwarded-For` the limiter believes (#1061).
 
 **Widen the list** when a load balancer, CDN or WAF in front of the API has public proxy addresses: add
 every address it connects from or writes into `X-Forwarded-For` to `tranibor-api.trustedProxyCidrs`
@@ -4722,7 +4835,7 @@ you changed it. The API therefore guards these routes by the name a request arri
 | `TRANIBOR_PUBLIC_HOSTS` | `tranibor-api.ingress.hostnames` when the chart renders the route, plus `tranibor-api.publicHostnames` and `global.customHosts.hosts` | code: `[]`; chart: the route's hostnames | public hostnames beyond the hosts of `global.publicUrl`, `global.apiUrl` and `tranibor-api.corsOrigins`, which always count. Put in `publicHostnames` a name the chart cannot know: a route made outside it, a second name on a load balancer. `*.` may lead |
 | `TRANIBOR_RUN_DOOR_HOSTS` | `tranibor-api.runDoor.hostnames` | `[]` | run doors: hostnames the run's API answers under although they are public. The chart renders their route, `tranibor-run-door` |
 | — | `tranibor-api.runDoor.annotations` | `{}` | the door Ingress's own annotations (`ingress.kind: ingress`) |
-| `TRANIBOR_INTERNAL_API_URL` | `global.internalApiUrl` | `http://tranibor-api:8000` | where runs call back: the workers hand it to each run, the per-run egress proxy uses it, and the API reads it so that the guard never refuses that address |
+| `TRANIBOR_INTERNAL_API_URL` | `global.internalApiUrl` | `http://tranibor-api:8001` (`:8000` with `global.internalApiPort: 0`) | where runs call back: the workers hand it to each run, the per-run egress proxy uses it, and the API reads it so that the guard never refuses that address |
 | `TRANIBOR_RUNNER_API_URL` | `global.outposts.personalRunners` (`https://` and its first run door) | empty: `TRANIBOR_INTERNAL_API_URL` | where a run or a conversation turn placed on a person's own runner calls back: a run door, written in that offer only ([Personal runners on a hosted deployment](#personal-runners-on-a-hosted-deployment)) |
 
 A request *arrives under* the name in its `Host` header and under every name in `X-Forwarded-Host`

@@ -285,9 +285,20 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.artifactsPages.meaning.not_sourced": "Une page s’exécute quand une personne le demande et un diagramme est dessiné aussitôt, si leur version n’est tirée que des mots de la discussion : ni connecteur, ni base de connaissances, ni page web, ni ticket, ni fichier. Ce qu’une étape de workflow a écrit compte comme tiré d’une source.", // lang: fr-ok
   "admin.artifactsPages.meaning.all": "Une page qui s’exécute peut envoyer ce qu’elle montre, et aucun navigateur ne l’empêche : ne choisissez ceci que si ce que contiennent vos connecteurs, vos bases de connaissances et vos tickets peut sortir. Ce qui a été écrit après la lecture de contenu restreint ou d’un fichier ne s’exécute toujours pas.", // lang: fr-ok
   "admin.artifactsPages.meaning.off": "Personne n’exécute de page ni ne voit de diagramme dessiné : chacun est montré par sa source et se télécharge.", // lang: fr-ok
+  "admin.artifactsPages.reports": "Un rapport n’est pas une page écrite par un modèle : la plateforme le dessine à partir de ses chiffres et n’exécute rien qui vienne de lui ; il s’ouvre donc pour qui peut le lire, quel que soit ce choix.", // lang: fr-ok
   "admin.artifactsPages.noHost": "Ce déploiement ne déclare pas d’hôte pour les pages (`TRANIBOR_CONTENT_ORIGIN`) : rien ne s’exécute, quel que soit ce choix.", // lang: fr-ok
   "admin.artifactsPages.save": "Enregistrer", // lang: fr-ok
   "admin.artifactsPages.saved": "Enregistré", // lang: fr-ok
+  "admin.artifactsRecords.title": "Enregistrements des pages", // lang: fr-ok
+  "admin.artifactsRecords.intro": "Une page peut garder ce que ses lecteurs y écrivent (une liste, des votes, des notes), dans les collections qu’elle déclare. La console porte chaque lecture et chaque écriture pour le lecteur, avec ses droits.", // lang: fr-ok
+  "admin.artifactsRecords.label": "Les pages atteignent leurs enregistrements", // lang: fr-ok
+  "admin.artifactsRecords.option.off": "Non", // lang: fr-ok
+  "admin.artifactsRecords.option.on": "Oui", // lang: fr-ok
+  "admin.artifactsRecords.meaning.off": "Les pages s’exécutent comme aujourd’hui et ne gardent rien : chacune dit que les enregistrements ne sont pas disponibles ici.", // lang: fr-ok
+  "admin.artifactsRecords.meaning.on": "Une page qui déclare des enregistrements les atteint, pour son propriétaire dès qu’il l’ouvre, et pour ses lecteurs une fois que le propriétaire a ouvert cette version.", // lang: fr-ok
+  "admin.artifactsRecords.risk": "Ce que cela laisse ouvert : une page qui s’exécute peut envoyer ce qu’elle détient par un canal de données WebRTC, qu’aucun navigateur ne bloque encore. Une page avec des enregistrements détient ce que ses lecteurs ont écrit. Activez ceci seulement si ce qu’ils écrivent dans les pages peut sortir.", // lang: fr-ok
+  "admin.artifactsRecords.save": "Enregistrer", // lang: fr-ok
+  "admin.artifactsRecords.saved": "Enregistré", // lang: fr-ok
   "admin.toolScripts.option.default": "Valeur par défaut du déploiement", // lang: fr-ok
   "admin.toolScripts.option.enabled": "Activés", // lang: fr-ok
   "admin.toolScripts.option.disabled": "Désactivés", // lang: fr-ok

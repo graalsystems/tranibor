@@ -436,11 +436,29 @@ def test_the_pages_policy_is_the_records() -> None:
     assert policy.page_headers(ORIGIN, CONSOLE)["Content-Security-Policy"] == (
         "sandbox allow-scripts; default-src 'none'; "
         "script-src 'unsafe-inline' https://pages.example.net/libs/; style-src 'unsafe-inline'; "
-        "img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; "
+        "img-src data: blob:; media-src data: blob:; font-src data: https://pages.example.net/libs/; "
+        "connect-src 'none'; form-action 'none'; "
         "base-uri 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; webrtc 'block'; "
         # A browser checks every ancestor of the frame: the shell, then the console that holds the shell.
         "frame-ancestors https://pages.example.net https://app.example.com"
     )
+
+
+def test_a_reports_policy_runs_its_renderer_and_nothing_else() -> None:
+    """ADR 0309 §3: no `'unsafe-inline'`, one file of `/libs/` (a path without a final `/` names that file
+    alone), no image, and no HTML sink a browser that enforces Trusted Types would let a script use."""
+    assert policy.report_headers(ORIGIN, CONSOLE, "report-1.0.0.js")["Content-Security-Policy"] == (
+        "sandbox allow-scripts; default-src 'none'; "
+        "script-src https://pages.example.net/libs/report-1.0.0.js; style-src 'unsafe-inline'; "
+        "img-src 'none'; media-src 'none'; font-src https://pages.example.net/libs/; "
+        "connect-src 'none'; form-action 'none'; "
+        "base-uri 'none'; frame-src 'none'; worker-src 'none'; object-src 'none'; webrtc 'block'; "
+        "require-trusted-types-for 'script'; trusted-types 'none'; "
+        "frame-ancestors https://pages.example.net https://app.example.com"
+    )
+    for hostile in ("report-1.0.0.js; script-src *", "../x.js", "report.js 'unsafe-inline'", "/libs/x.js"):
+        with pytest.raises(ValueError, match="renderer"):
+            policy.report_headers(ORIGIN, CONSOLE, hostile)
 
 
 @pytest.mark.parametrize(
@@ -449,8 +467,9 @@ def test_the_pages_policy_is_the_records() -> None:
         policy.shell_headers(ORIGIN, CONSOLE),
         policy.page_headers(ORIGIN, CONSOLE),
         policy.refusal_headers(ORIGIN, CONSOLE),
+        policy.report_headers(ORIGIN, CONSOLE, "report-1.0.0.js"),
     ],
-    ids=["shell", "page", "refusal"],
+    ids=["shell", "page", "refusal", "report"],
 )
 def test_what_every_framed_answer_carries(headers: dict[str, str]) -> None:
     assert headers["X-Content-Type-Options"] == "nosniff"
@@ -565,9 +584,10 @@ def test_a_manifest_is_read_with_the_bytes_it_names(tmp_path: Path) -> None:
         ({"licence": None}, "holds exactly"),
         ({"licence": " "}, "something in it"),
         ({"extra": "x"}, "holds exactly"),
-        ({"file": "../chart-4.4.0.min.js"}, "not a script's file name"),
-        ({"file": "/etc/chart-4.4.0.js"}, "not a script's file name"),
-        ({"file": "chart-4.4.0.html"}, "not a script's file name"),
+        ({"file": "../chart-4.4.0.min.js"}, "not the name of a file it may list"),
+        ({"file": "/etc/chart-4.4.0.js"}, "not the name of a file it may list"),
+        ({"file": "chart-4.4.0.html"}, "not the name of a file it may list"),
+        ({"file": "chart-4.4.0.css"}, "not the name of a file it may list"),
         ({"version": "4.5.0"}, "does not hold its version"),
         ({"file": "absent-4.4.0.js"}, "not a file beside the manifest"),
     ],
@@ -597,22 +617,122 @@ def test_a_manifest_that_is_not_one_is_refused(tmp_path: Path, text: str) -> Non
 
 
 def test_the_shipped_list_holds_and_lists_every_file_beside_it() -> None:
-    shipped = libraries.load()
+    shipped = {**libraries.load(), **libraries.stylesheets()}
     beside = {path.name for path in libraries.LIBRARIES.iterdir()} - {libraries.MANIFEST}
-    texts = {re.sub(r"(\.min)?\.m?js$", ".LICENSE.txt", file) for file in shipped}
+    texts = {re.sub(r"(\.min)?\.(m?js|woff2|css)$", ".LICENSE.txt", file) for file in shipped}
     assert beside == set(shipped) | texts, "a library, or the text of its licence, is missing or not listed"
 
 
-def test_the_two_libraries_run_under_a_policy_without_eval() -> None:
+def test_the_scripts_run_under_a_policy_without_eval() -> None:
     """`new Function` and `eval` are refused by the page's policy. Mermaid holds one form of the first,
     `Function("return this")()`, which Lodash calls only where neither `globalThis` nor `self` exists."""
-    shipped = {library.name: library.content.decode() for library in libraries.load().values()}
-    assert set(shipped) == {"chart.js", "@mermaid-js/tiny"}
+    shipped = {
+        library.name: library.content.decode() for library in libraries.load().values() if library.is_script
+    }
+    assert set(shipped) == {
+        "chart.js",
+        "@mermaid-js/tiny",
+        libraries.KIT,
+        libraries.REPORT,
+        libraries.RECORDS,
+    }
     for name, text in shipped.items():
         called = text.replace('||Function("return this")()', "")
         assert not re.search(r"\beval\(|\bFunction\(", called), name
         assert "importScripts" not in text, name
     assert "org.eclipse.elk" not in shipped["@mermaid-js/tiny"], "the layout engine under the Eclipse licence"
+
+
+# ───────────────────────── the kit (S97-03, ADR 0309 §4) ─────────────────────────
+
+#: Every kit ever served, and its digest: a page names its kit by file and is opened for years, so a kit is
+#: never rewritten nor removed. A new kit adds a line here; none is taken away.
+SERVED_KITS = {"kit-1.0.0.js": "57f056867e2f50a22a22efdac6dc0f372d4c96140e0ce52fc1cc5684b270053d"}
+
+
+def test_a_kit_once_served_is_served_with_the_same_bytes() -> None:
+    shipped = libraries.load()
+    for file, digest in SERVED_KITS.items():
+        assert file in shipped, f"{file} was served: pages name it"
+        assert (shipped[file].name, shipped[file].sha256) == (libraries.KIT, digest)
+        assert hashlib.sha256(shipped[file].content).hexdigest() == digest
+    kits = [file for file, library in shipped.items() if library.name == libraries.KIT]
+    assert set(kits) == set(SERVED_KITS), "a new kit is added to SERVED_KITS"
+
+
+#: Every renderer of a report ever served, and its digest (S97-06, ADR 0309 §3): browsers keep a file of
+#: `/libs/` for a year, and the security review is of these bytes. A new renderer adds a line here; none is
+#: taken away.
+SERVED_RENDERERS = {"report-1.0.0.js": "2a335797403f2966fce86a63fe5c0e233ea54dc60345f4d2f3e21d02b10366ad"}
+#: What the renderer never calls: it writes a report's texts as text, and runs nothing it is given.
+_SINKS = re.compile(
+    r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|DOMParser|createContextualFragment|srcdoc"
+    r"|\beval\(|\bFunction\(|setTimeout|setInterval|importScripts|fetch\(|XMLHttpRequest|WebSocket"
+    r"|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|\.href\b|\.src\b|location"
+)
+
+
+def test_a_renderer_once_served_is_served_with_the_same_bytes_and_calls_no_sink() -> None:
+    shipped = libraries.load()
+    for file, digest in SERVED_RENDERERS.items():
+        assert file in shipped, f"{file} was served: browsers keep it"
+        assert (shipped[file].name, shipped[file].sha256) == (libraries.REPORT, digest)
+        assert hashlib.sha256(shipped[file].content).hexdigest() == digest
+        assert not _SINKS.findall(shipped[file].content.decode()), file
+    renderers = [file for file, library in shipped.items() if library.name == libraries.REPORT]
+    assert set(renderers) == set(SERVED_RENDERERS), "a new renderer is added to SERVED_RENDERERS"
+
+
+#: The records library a page names (S97-09d, ADR 0314 §4): versioned as the kit is, never rewritten once
+#: served.
+SERVED_RECORDS = {"records-1.0.0.js": "ea460a31ff8f774bbdaca1bb6b4d721e27e58337fa523212733d07bd6f8e4acf"}
+
+
+def test_a_records_library_once_served_is_served_with_the_same_bytes() -> None:
+    shipped = libraries.load()
+    for file, digest in SERVED_RECORDS.items():
+        assert file in shipped, f"{file} was served: pages name it"
+        assert (shipped[file].name, shipped[file].sha256) == (libraries.RECORDS, digest)
+        assert hashlib.sha256(shipped[file].content).hexdigest() == digest
+        assert shipped[file].is_script and shipped[file].licence == "Apache-2.0"
+    served = [file for file, library in shipped.items() if library.name == libraries.RECORDS]
+    assert set(served) == set(SERVED_RECORDS), "a new records library is added to SERVED_RECORDS"
+
+
+async def test_a_font_of_the_kit_is_served_as_a_font_to_an_opaque_origin(app: Any, declared: None) -> None:
+    """A page's browser asks for a font in CORS mode, from an opaque origin: without `*`, no font."""
+    host = ContentHost(app, pages=Pages())
+    (font,) = [file for file in libraries.load() if file.startswith("geist-latin-wght-")]
+    async with AsyncClient(transport=ASGITransport(app=host), base_url="http://test") as http:
+        answer = await _on_content(http, f"/libs/{font}", Origin="null")
+        stylesheet = await _on_content(http, f"/libs/{next(iter(libraries.stylesheets()))}")
+    assert (answer.status_code, answer.content[:4]) == (200, b"wOF2")
+    assert answer.headers["content-type"] == "font/woff2"
+    assert answer.headers["access-control-allow-origin"] == "*"
+    assert answer.headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert stylesheet.status_code == 404, "the stylesheet is written in a page, never served"
+
+
+def test_a_stylesheet_is_listed_apart_and_one_that_closes_its_element_is_refused(tmp_path: Path) -> None:
+    _shelf(tmp_path)
+    manifest = json.loads((tmp_path / "manifest.json").read_text())
+    sheet = b":root{--g-primary:#123456}"
+    (tmp_path / "look-1.0.css").write_bytes(sheet)
+    entry = {"name": "look", "version": "1.0", "file": "look-1.0.css", "licence": "MIT"}
+    manifest["stylesheets"] = [{**entry, "sha256": hashlib.sha256(sheet).hexdigest()}]
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    assert list(libraries.load(tmp_path)) == ["chart-4.4.0.min.js"]
+    assert libraries.stylesheets(tmp_path)["look-1.0.css"].content == sheet
+    hostile = b"a{}</style><script>alert(1)</script>"
+    (tmp_path / "look-1.0.css").write_bytes(hostile)
+    manifest["stylesheets"] = [{**entry, "sha256": hashlib.sha256(hostile).hexdigest()}]
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(LibraryError, match="would end the element"):
+        libraries.stylesheets(tmp_path)
+    manifest["stylesheets"] = [{**entry, "file": "look-1.0.js", "sha256": "0" * 64}]
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    with pytest.raises(LibraryError, match="not the name of a file it may list"):
+        libraries.stylesheets(tmp_path)
 
 
 # ───────────────────────── what the console and the operator are told ─────────────────────────

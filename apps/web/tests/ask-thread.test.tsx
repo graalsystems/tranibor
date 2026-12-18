@@ -137,6 +137,23 @@ describe("the thread", () => {
     await act(async () => finish());
   });
 
+  it("drops what streamed before a tool was called, which is the model's working", async () => {
+    let finish: () => void = () => undefined;
+    mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: Record<string, (x: unknown) => void>) => {
+      h.onDelta!("The routes themselves must be in app.py.");
+      h.onStep!({ id: "s1", kind: "read", label: "Reading app.py", state: "started" });
+      h.onDelta!("It is in app.py.");
+      await new Promise<void>((resolve) => (finish = resolve));
+      h.onDone!({ status: "completed" });
+    });
+    wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "where?" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    expect(await screen.findByText("It is in app.py.")).toBeInTheDocument();
+    expect(screen.queryByText(/routes themselves/)).toBeNull();
+    await act(async () => finish());
+  });
+
   it("puts a thumb on every answer, naming each by its number", async () => {
     const two = { ...said, messages: [...said.messages, { role: "user", content: "And then?" }, { role: "assistant", content: "Flat.", response: 2 }] };
     mocks.conversationFeedback.mockResolvedValue({});

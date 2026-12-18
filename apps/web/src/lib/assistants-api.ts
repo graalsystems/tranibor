@@ -28,7 +28,10 @@ import type {
   ArtifactPageAddress,
   ArtifactHeadDetail,
   ArtifactHeadPage,
+  ArtifactMadeAgain,
   ArtifactPublish,
+  ArtifactSchedule,
+  ArtifactScheduleSet,
   ConnectedAccountConnect,
   ConnectedAccountList,
   Conversation,
@@ -471,6 +474,18 @@ export const assistantsApi = {
   unshareArtifact: (id: string, grant: string) => request<void>(`/artifacts/${enc(id)}/grants/${enc(grant)}`, { method: "DELETE" }),
   /** The version its readers read from now on; the same confirmation as a share for a restricted one. */
   publishArtifact: (id: string, body: ArtifactPublish) => request<ArtifactHead>(`/artifacts/${enc(id)}/publish`, post(body)),
+  /**
+   * Makes the artifact again from its recipe (S97-11, ADR 0309 §5): the same script on its discussion's files as they
+   * are now; its delivery writes the next version. The owner's own session only.
+   */
+  makeArtifactAgain: (id: string) => request<ArtifactMadeAgain>(`/artifacts/${enc(id)}/again`, { method: "POST" }),
+  /** When the artifact is made again on its own; 404 when it has no schedule. */
+  artifactSchedule: (id: string) => request<ArtifactSchedule>(`/artifacts/${enc(id)}/schedule`),
+  /** Sets when the artifact is made again: a cron in a time zone, at most once an hour. */
+  setArtifactSchedule: (id: string, body: ArtifactScheduleSet) =>
+    request<ArtifactSchedule>(`/artifacts/${enc(id)}/schedule`, { method: "PUT", body: JSON.stringify(body) }),
+  /** Removes the schedule: the artifact is no longer made again on its own. */
+  deleteArtifactSchedule: (id: string) => request<void>(`/artifacts/${enc(id)}/schedule`, { method: "DELETE" }),
   deleteConversationFile: (id: string, file: string) =>
     request<void>(`/me/conversations/${enc(id)}/files/${enc(file)}`, { method: "DELETE" }),
   /** The Research switch (S63-77, ADR 0239): starts the research run, the person's own session only. */

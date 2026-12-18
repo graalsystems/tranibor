@@ -11,6 +11,9 @@ of scope `*`".
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +21,20 @@ from tranibor_core import utcnow
 
 from .db.models import AuditLog
 from .rbac import Principal
+
+#: The door a call came through while a route's own function runs for it (ADR 0311 point 4): `mcp` for the MCP
+#: door's tools. Every row written meanwhile carries it as `canal`, as `workitem.create` does for the door.
+_CHANNEL: ContextVar[str | None] = ContextVar("audit_channel", default=None)
+
+
+@contextmanager
+def through(channel: str) -> Iterator[None]:
+    """The rows recorded inside the block name `channel` as their `canal`, unless they name one themselves."""
+    token = _CHANNEL.set(channel)
+    try:
+        yield
+    finally:
+        _CHANNEL.reset(token)
 
 
 async def record(
@@ -30,6 +47,9 @@ async def record(
     target_id: str | None = None,
     **payload: Any,
 ) -> AuditLog:
+    channel = _CHANNEL.get()
+    if channel is not None:
+        payload.setdefault("canal", channel)
     entry = AuditLog(
         actor_id=principal.user_id if principal else None,
         actor_kind=principal.kind if principal else "system",

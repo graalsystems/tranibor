@@ -307,6 +307,36 @@ class A2aConfig(Strict):
     max_file_bytes: int = Field(default=A2A_MAX_FILE_BYTES_DEFAULT, ge=1, le=A2A_MAX_FILE_BYTES_CEILING)
 
 
+#: A service of the platform's catalogue and its major version (ADR 0312 §2): what a project's steps may ask
+#: to be started beside them. The catalogue holds PostgreSQL 13 to 18 (`tranibor_core.sandbox_services`).
+SANDBOX_SERVICE_PATTERN = r"^postgres:(1[3-8])$"
+
+
+class SandboxConfig(Strict):
+    """What a project's steps need in their sandbox (ADR 0312 §2).
+
+    `services` names services of the platform's catalogue, each with its major version, started beside every
+    step of the project as sidecars of its pod, reachable on the pod's loopback, and named to the step by
+    plain variables (`TEST_DATABASE_URL` for PostgreSQL). The deployment decides which ones it offers and
+    where their images come from; one it does not offer is not started, and the step's evidence then says
+    which tests it could not run.
+
+        sandbox:
+          services: ["postgres:16"]
+    """
+
+    services: list[Annotated[str, Field(pattern=SANDBOX_SERVICE_PATTERN)]] = Field(
+        default_factory=list, max_length=4
+    )
+
+    @model_validator(mode="after")
+    def _one_version_per_service(self) -> Self:
+        names = [service.split(":", 1)[0] for service in self.services]
+        if len(names) != len(set(names)):
+            raise ValueError("sandbox.services: one version per service")
+        return self
+
+
 class ProjectConfig(Strict):
     slug: Slug
     org: Slug
@@ -348,6 +378,8 @@ class ProjectConfig(Strict):
     )
     #: What the A2A door takes for this project's skills (ADR 0078 §6).
     a2a: A2aConfig = Field(default_factory=A2aConfig)
+    #: The services the project's steps need beside them, a database for its integration tests (ADR 0312 §2).
+    sandbox: SandboxConfig = Field(default_factory=SandboxConfig)
     labels: dict[str, str] = Field(default_factory=dict)
     #: The `software-delivery` plugin's section (ADR 0181 C2): the repositories and the GitOps. **Absent**
     #: for a project without software: a trade that processes case files, qualifies profiles or drafts

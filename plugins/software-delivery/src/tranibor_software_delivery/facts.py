@@ -92,6 +92,7 @@ async def read_delivery_facts(request: ProviderRequest) -> Mapping[str, Any]:
                 start_report=f"{START_COMMIT}:{member.target.name}",
                 member=member.target.name,
                 names=[m.target.name for m in members],
+                size=item.size,
             )
             parts.append((member, read))
         return combine(parts).as_mapping()
@@ -110,7 +111,9 @@ async def read_delivery_facts(request: ProviderRequest) -> Mapping[str, Any]:
         if repo_config is not None
         else ""
     )
-    facts = await _facts_of(request, run, gates, allowed, scm, repo_config, branch, item.pr_url)
+    facts = await _facts_of(
+        request, run, gates, allowed, scm, repo_config, branch, item.pr_url, size=item.size
+    )
     return facts.as_mapping()
 
 
@@ -127,6 +130,7 @@ async def _facts_of(  # noqa: PLR0913 - one repository's reads, with what the ev
     start_report: str = START_COMMIT,
     member: str | None = None,
     names: Sequence[str] = (),
+    size: str | None = None,
 ) -> DeliveryFacts:
     """The facts of one repository: the head of its branch read once, its diff, its pull request's checks
     and review on that commit. A work item of one repository is exactly this; a change set of several
@@ -140,6 +144,7 @@ async def _facts_of(  # noqa: PLR0913 - one repository's reads, with what the ev
     additions = deletions = 0
     secrets: list[str] = []
     added: dict[str, str] = {}
+    file_lines: dict[str, int] = {}
     needs_diff = any(g["name"] in DIFF_GATES for g in gates)
     # The commit this evaluation judges (ADR 0171): the head of the branch, read once. Every read of
     # the branch below is a read of THAT commit, never of what the name designates by then.
@@ -161,6 +166,7 @@ async def _facts_of(  # noqa: PLR0913 - one repository's reads, with what the ev
         if diff is not None:
             changed = diff.paths()
             additions, deletions = diff.additions, diff.deletions
+            file_lines = {file.path: file.additions + file.deletions for file in diff.files}
             for file in diff.files:
                 if file.patch:
                     secrets.extend(scan_secrets(file.patch))
@@ -205,9 +211,9 @@ async def _facts_of(  # noqa: PLR0913 - one repository's reads, with what the ev
             default_branch_files = sorted({path for files in listed for path in files or []})
 
     # The policy's diff bounds are the plugin's section (`delivery.scope`, ADR 0181): the core's policy
-    # engine does not read them.
+    # engine does not read them. A bound by size is read for the work item's size.
     bounds = bundle.engine.policy.delivery.scope
-    max_files, max_lines = bounds.max_diff_files, bounds.max_diff_lines
+    max_files, max_lines = bounds.for_size(size)
     return DeliveryFacts(
         # `needs_diff` says a guarantee depends on it; `diff` says whether we got it.
         diff_available=(diff is not None) if needs_diff else True,
@@ -221,6 +227,9 @@ async def _facts_of(  # noqa: PLR0913 - one repository's reads, with what the ev
         added_text=added,
         default_branch_files=default_branch_files,
         max_diff=(int(max_files), int(max_lines)),
+        size=size,
+        diff_exclude=bounds.excluded(),
+        file_lines=file_lines,
         ci_status=ci_status,
         review_state=review_state,
         scans=scans,
@@ -409,6 +418,13 @@ def combine(parts: Sequence[tuple[ChangeSetMember, DeliveryFacts]]) -> DeliveryF
         },
         default_branch_files=on_default,
         max_diff=lead.max_diff,
+        size=lead.size,
+        diff_exclude=lead.diff_exclude,
+        file_lines={
+            f"{member.target.name}/{path}": count
+            for member, facts in parts
+            for path, count in facts.file_lines.items()
+        },
         ci_status=_worst_ci([facts.ci_status for _, facts in reviewed]),
         review_state=_worst_review([facts.review_state for _, facts in reviewed]),
         scans=_worst_scans([facts for _, facts in reviewed]),

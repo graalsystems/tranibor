@@ -266,6 +266,8 @@ export const fr: Messages = {
   "ask.step.write_artifact.done": "{what} : rédigé", // lang: fr-ok
   "ask.step.edit_artifact.doing": "Modification de {what}", // lang: fr-ok
   "ask.step.edit_artifact.done": "{what} : modifié", // lang: fr-ok
+  "ask.step.write_records.doing": "Travail sur les enregistrements de {what}", // lang: fr-ok
+  "ask.step.write_records.done": "{what} : enregistrements traités", // lang: fr-ok
   "ask.step.run_task.doing": "Démarrage de la tâche", // lang: fr-ok
   "ask.step.run_task.done": "Tâche lancée", // lang: fr-ok
   "ask.step.launch_status.doing": "Vérification de ce qui a été lancé", // lang: fr-ok
@@ -388,6 +390,23 @@ export const fr: Messages = {
   "ask.artifactVersionLatest": "Version {n} (la dernière)", // lang: fr-ok
   "ask.artifactRestricted": "Restreint", // lang: fr-ok
   "ask.artifactRestrictedWhy": "Cette version a été écrite après la lecture de contenu restreint par la discussion.", // lang: fr-ok
+  "ask.renderCheck.passed": "Ouvert avant la livraison", // lang: fr-ok
+  "ask.renderCheck.passedWhy": "La plateforme a ouvert cette version dans un bac à sable avant de la livrer et n'y a rien vu d'anormal.", // lang: fr-ok
+  "ask.renderCheck.running": "Ouverture en cours…", // lang: fr-ok
+  "ask.renderCheck.notChecked": "Non ouvert avant la livraison", // lang: fr-ok
+  "ask.renderCheck.findings": "Ce que l'ouverture a montré", // lang: fr-ok
+  "ask.renderCheck.failed": "Livré avec ce que l'ouverture avant la livraison a montré ({n}) :", // lang: fr-ok
+  "ask.renderCheck.kind.script_error": "Erreur de script", // lang: fr-ok
+  "ask.renderCheck.kind.policy_refusal": "Refusé par la politique de la page", // lang: fr-ok
+  "ask.renderCheck.kind.overflow": "Plus large que la fenêtre", // lang: fr-ok
+  "ask.renderCheck.kind.empty_chart": "Graphique vide", // lang: fr-ok
+  "ask.renderCheck.kind.low_contrast": "Contraste insuffisant", // lang: fr-ok
+  "ask.renderCheck.kind.overlap": "Formes qui se chevauchent", // lang: fr-ok
+  "ask.renderCheck.kind.render_failed": "Non dessiné", // lang: fr-ok
+  "ask.renderCheck.light": "mode clair", // lang: fr-ok
+  "ask.renderCheck.dark": "mode sombre", // lang: fr-ok
+  "ask.renderCheck.width": "{width} px de large", // lang: fr-ok
+  "ask.renderCheck.slide": "diapositive {n}", // lang: fr-ok
   "ask.artifactTabs": "Ce qui est affiché", // lang: fr-ok
   "ask.artifactTab.preview": "Aperçu", // lang: fr-ok
   "ask.artifactTab.source": "Source", // lang: fr-ok
@@ -413,8 +432,10 @@ export const fr: Messages = {
   "pages.generatedShort": "Contenu généré, exécuté à part de la console. Cliquez sur la page pour l’utiliser, et n’y tapez jamais de mot de passe.", // lang: fr-ok
   "pages.run": "Exécuter la page", // lang: fr-ok
   "pages.draw": "Dessiner le diagramme", // lang: fr-ok
+  "pages.drawReport": "Dessiner le rapport", // lang: fr-ok
   "pages.stop": "Arrêter la page", // lang: fr-ok
   "pages.hide": "Retirer le diagramme", // lang: fr-ok
+  "pages.hideReport": "Retirer le rapport", // lang: fr-ok
   "pages.again": "Réessayer", // lang: fr-ok
   "pages.opening": "Ouverture…", // lang: fr-ok
   "pages.skip": "Passer après la page", // lang: fr-ok
@@ -423,7 +444,7 @@ export const fr: Messages = {
   "pages.settingElsewhere": "Un administrateur de votre organisation peut changer ce réglage.", // lang: fr-ok
   "pages.height": "Hauteur", // lang: fr-ok
   "pages.frame": "{name}, contenu généré", // lang: fr-ok
-  "pages.refused.not_a_page": "Seuls une page ou un diagramme s’exécutent ici. Voici sa source.", // lang: fr-ok
+  "pages.refused.not_a_page": "Seuls une page, un diagramme ou un rapport s’exécutent ici. Voici sa source.", // lang: fr-ok
   "pages.refused.no_content_origin": "Ce déploiement n’a pas d’hôte pour exécuter des pages : voici sa source. Un opérateur peut en déclarer un.", // lang: fr-ok
   "pages.refused.pages_off": "Votre organisation n’exécute pas de pages : voici sa source.", // lang: fr-ok
   "pages.refused.restricted": "Elle a été écrite après la lecture de contenu restreint et ne s’exécute donc jamais : une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
@@ -431,6 +452,7 @@ export const fr: Messages = {
   "pages.refused.provenance_unknown": "Ce dont elle est tirée n’est pas entièrement enregistré : elle ne s’exécute pas. Voici sa source.", // lang: fr-ok
   "pages.refused.handed_file": "Un fichier a été remis à ce ticket et peut se trouver dans chacune de ses sorties : aucune ne s’exécute, car une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
   "pages.refused.sourced": "Elle est tirée de sources extérieures à la discussion (un connecteur, une base de connaissances, le web, un ticket), et votre organisation n’exécute pas ces pages : une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
+  "pages.refused.invalid_report": "Ce rapport ne peut pas être dessiné : {reason} Voici sa source.", // lang: fr-ok
   "pages.refused.too_many": "Vous avez ouvert beaucoup de pages en une minute : réessayez dans un instant. Voici sa source.", // lang: fr-ok
   "pages.refused.keyboard": "La page prenait sans cesse le clavier à la console : elle a été arrêtée. Voici sa source.", // lang: fr-ok
   "pages.refused.too_large": "Une page de plus de 2 Mio ne s’exécute pas. Voici sa source.", // lang: fr-ok
@@ -438,6 +460,9 @@ export const fr: Messages = {
   "pages.refused.altered": "Son contenu stocké n’est pas celui qui a été écrit : elle ne s’exécute pas.", // lang: fr-ok
   "pages.refused.closed": "La page ne s’est pas ouverte, ou a été fermée : son adresse dure cinq minutes et prend fin avec votre accès. Voici sa source.", // lang: fr-ok
   "pages.refused.failed": "Elle n’a pas pu être ouverte : {reason}. Voici sa source.", // lang: fr-ok
+  "pages.records.closed.flood": "La page a envoyé trop de messages à la fois : la console a fermé son canal vers les enregistrements. Relancez-la pour le rouvrir.", // lang: fr-ok
+  "pages.records.closed.refused": "La page envoyait sans cesse des messages que la console refuse : elle a fermé son canal vers les enregistrements. Relancez-la pour le rouvrir.", // lang: fr-ok
+  "pages.records.ownerNotOpened": "Le propriétaire n’a pas encore ouvert cette version : ses enregistrements s’ouvriront quand il l’aura fait.", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":
@@ -619,6 +644,18 @@ export const fr: Messages = {
   "board.loading": "Chargement…", // lang: fr-ok
   "board.waitingOne": "1 dossier attend une personne", // lang: fr-ok
   "board.waitingMany": "{count} dossiers attendent une personne", // lang: fr-ok
+  "board.next.title": "Que faire maintenant", // lang: fr-ok
+  "board.next.nothing": "Rien à faire ici : aucune demande ne vous attend, aucun dossier n'est prêt à démarrer, aucun n'a échoué.", // lang: fr-ok
+  "board.next.requestsOne": "1 demande vous attend", // lang: fr-ok
+  "board.next.requestsMany": "{count} demandes vous attendent", // lang: fr-ok
+  "board.next.requestsOneIn": "1 demande vous attend, dans {workflows}", // lang: fr-ok
+  "board.next.requestsManyIn": "{count} demandes vous attendent, dans {workflows}", // lang: fr-ok
+  "board.next.requestsUnreadable": "Ce qui vous attend n'a pas pu être lu.", // lang: fr-ok
+  "board.next.readyOne": "1 dossier est prêt à démarrer", // lang: fr-ok
+  "board.next.readyMany": "{count} dossiers sont prêts à démarrer", // lang: fr-ok
+  "board.next.failedOne": "1 dossier a échoué", // lang: fr-ok
+  "board.next.failedMany": "{count} dossiers ont échoué", // lang: fr-ok
+  "board.next.more": "et {count} de plus", // lang: fr-ok
   "board.inColumn": " · dans {column}", // lang: fr-ok
   "board.inFlight": "En cours", // lang: fr-ok
   "board.waitingForPerson": "En attente d'une personne", // lang: fr-ok
@@ -798,6 +835,14 @@ export const fr: Messages = {
   "ask.phrase.warning.project_not_yet": "Confirmez d'abord la carte qui crée ce projet.", // lang: fr-ok
   "ask.phrase.receipt.project_created": "Projet {project} créé", // lang: fr-ok
   "ask.phrase.receipt.workflow_copied": "{workflow} copié dans {project}", // lang: fr-ok
+  "ask.phrase.label.why_an_application": "Pourquoi une application", // lang: fr-ok
+  "ask.phrase.label.starter": "Démarrée depuis", // lang: fr-ok
+  "ask.phrase.label.repository": "Dépôt", // lang: fr-ok
+  "ask.phrase.label.requirements": "Exigences", // lang: fr-ok
+  "ask.phrase.value.application_happens":
+    "Un dépôt est démarré depuis le point de départ choisi, un ticket du projet le livre, et vous gardez un lien vers les deux dans vos artefacts. Son code n'est pas conservé ici.", // lang: fr-ok
+  "ask.phrase.title.start_application": "Démarrer l'application {name} dans {project}", // lang: fr-ok
+  "ask.phrase.receipt.application_started": "Application {name} démarrée", // lang: fr-ok
   "ask.phrase.empty.where": "le projet", // lang: fr-ok
   "ask.phrase.empty.work_item": "le ticket", // lang: fr-ok
   "ask.phrase.empty.workflow": "un workflow", // lang: fr-ok

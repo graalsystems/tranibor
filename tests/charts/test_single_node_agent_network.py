@@ -272,12 +272,20 @@ def test_the_stores_refuse_an_agent_even_if_its_egress_were_open(
 
 
 @pytest.mark.parametrize(
-    ("target", "port"), [("api", 8000), ("litellm", 4000), ("ecphoria", 8432), ("egress", 3128)]
+    ("target", "port"), [("api", 8001), ("litellm", 4000), ("ecphoria", 8432), ("egress", 3128)]
 )
 def test_an_agent_reaches_what_a_run_uses(
     policies: list[dict[str, Any]], pods: dict[str, Pod], agent: Pod, target: str, port: int
 ) -> None:
     assert _reaches(policies, agent, pods[target], port), f"{agent.name} cannot reach {target}:{port}"
+
+
+def test_an_agent_does_not_reach_the_apis_public_port(
+    policies: list[dict[str, Any]], pods: dict[str, Pod], agent: Pod
+) -> None:
+    """#1061 (ADR 0319): the public port's rate limit believes the `X-Forwarded-For` of any private address,
+    a runner's included. The agent reaches the run's API port, never that one."""
+    assert not _reaches(policies, agent, pods["api"], 8000), f"{agent.name} reaches the API's public port"
 
 
 def test_an_agent_resolves_names(policies: list[dict[str, Any]], pods: dict[str, Pod], agent: Pod) -> None:

@@ -221,6 +221,8 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "workflow.settings.title",
   "workflow.stepPanel.kindAgent",
   "workflow.stepPanel.tests",
+  "workflow.checks.tests",
+  "workflow.checks.lint",
   "workflow.stepPanel.transition",
   "workflow.transition.justification",
 ]);

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A page and a diagram are shown in the organisation's colours (S95-19, ADR 0301): as CSS variables written
-in what is served, never in what is kept."""
+"""A page and a diagram are shown in the organisation's colours (S95-19, ADR 0301), dressed by the design
+system's kit (S97-03, ADR 0309 §4): its stylesheet, its fonts from `/libs/` and the theme as `--g-*`
+variables, written in what is served, never in what is kept."""
 
 from __future__ import annotations
 
-import re
 import time
 from collections.abc import Iterator
 from typing import Any
@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from tranibor_adapters.fakes import FakeObjectStore
-from tranibor_api.content import look
+from tranibor_api.content import libraries, look
 from tranibor_api.extensions import declare_theme_provider, reset
 from tranibor_api.theme import DEFAULT_THEME, effective_tokens
 
@@ -51,14 +51,26 @@ def test_a_page_made_to_be_slow_to_read_is_not(hostile: bytes) -> None:
     assert time.monotonic() - started < 2
 
 
+def _theme_part(said: bytes) -> str:
+    """What `style` writes after the kit's stylesheet and fonts: the theme's own."""
+    return said.decode().removeprefix("<style>").removeprefix(look.kit_stylesheet())
+
+
 def test_the_console_s_mode_decides_and_without_it_the_browser_does() -> None:
-    light, dark = look.style(DEFAULT_THEME, "light").decode(), look.style(DEFAULT_THEME, "dark").decode()
+    light, dark = (
+        _theme_part(look.style(DEFAULT_THEME, "light")),
+        _theme_part(look.style(DEFAULT_THEME, "dark")),
+    )
+    assert len(LIGHT) == len(DARK) == 101
+    for role in LIGHT:
+        assert f"--g-{role}:{LIGHT[role]};" in light and f"--g-{role}:{DARK[role]};" in dark
     for role in look.ROLES:
-        assert f"--theme-{role}:{LIGHT[role]};" in light and f"--theme-{role}:{DARK[role]};" in dark
+        assert f"--theme-{role}:var(--g-{role});" in light and f"--theme-{role}:var(--g-{role});" in dark
+    assert "color-scheme:light;" in light and "color-scheme:dark;" in dark
     assert "@media" not in light + dark
-    both = look.style(DEFAULT_THEME, None).decode()
+    both = _theme_part(look.style(DEFAULT_THEME, None))
     first, _, second = both.partition("@media (prefers-color-scheme:dark)")
-    assert LIGHT["primary"] in first and DARK["primary"] in second
+    assert f"--g-primary:{LIGHT['primary']};" in first and f"--g-primary:{DARK['primary']};" in second
     assert [look.mode_of(asked) for asked in ("light", "dark", "Dark", "", None)] == [
         "light",
         "dark",
@@ -69,9 +81,33 @@ def test_the_console_s_mode_decides_and_without_it_the_browser_does() -> None:
 def test_only_colours_are_written(monkeypatch: pytest.MonkeyPatch) -> None:
     hostile = dict(LIGHT, primary="red}</style><script>alert(1)</script>", border="url(https://evil.example)")
     monkeypatch.setattr(look, "effective_tokens", lambda theme, mode: hostile)
-    said = look.style(DEFAULT_THEME, "light").decode()
+    said = _theme_part(look.style(DEFAULT_THEME, "light"))
     assert "evil" not in said and "script" not in said
-    assert "--theme-primary:" not in said and "--theme-background:" in said
+    assert "--g-primary:" not in said and "--theme-primary:" not in said
+    assert "--g-background:" in said and "--theme-background:" in said
+
+
+def test_the_kit_comes_first_then_the_fonts_from_libs_then_the_theme() -> None:
+    """ADR 0309 §4: the stylesheet is written (a page's policy links none), Geist is served from `/libs/`, and
+    the theme's variables come after the stylesheet's defaults, so they win."""
+    (sheet,) = libraries.stylesheets().values()
+    said = look.style(DEFAULT_THEME, "light").decode()
+    assert said.startswith("<style>" + sheet.content.decode()) and said.endswith("</style>")
+    assert said.count("</style>") == 1
+    for family, name in look.FONTS:
+        (file,) = [file for file, library in libraries.load().items() if library.name == name]
+        face = f'@font-face{{font-family:"{family}";src:url("/libs/{file}") format("woff2");'
+        assert face in said, family
+        assert f'"{family}"' in sheet.content.decode(), "the family the stylesheet names"
+    assert said.index("@font-face") > len(sheet.content.decode()) > 20_000
+    assert said.index("--g-primary:#") > said.index("@font-face")
+
+
+def test_a_theme_s_radii_are_written_within_their_bounds() -> None:
+    said = _theme_part(look.style(sample(), "light"))
+    assert ":root{--g-radius-control:2px;--g-radius-surface:4px;--g-radius-pill:0px;}" in said
+    hostile = {**DEFAULT_THEME, "radius": {"control": 9, "surface": "4px;}body{x:y", "pill": True}}
+    assert "--g-radius" not in _theme_part(look.style(hostile, "light"))
 
 
 @pytest.mark.usefixtures("content_host")
@@ -98,8 +134,10 @@ async def test_a_page_is_served_in_the_organisation_s_colours_and_kept_without_t
         assert served.status_code == 200
         ours = effective_tokens(sample(), mode)
         assert ours["primary"] != effective_tokens(DEFAULT_THEME, mode)["primary"], "the sample has its own"
-        assert re.match(r"<!doctype html><style>:root\{--theme-background:", served.text)
-        assert f"--theme-primary:{ours['primary']};" in served.text
+        assert served.text.startswith("<!doctype html><style>/* SPDX-License-Identifier: Apache-2.0 */")
+        assert "@graalsystems/outputs standalone.css" in served.text
+        assert f"--g-primary:{ours['primary']};" in served.text
+        assert "--theme-primary:var(--g-primary);" in served.text
     assert set(asked) == {"northwind"}
     # What is kept and what is downloaded hold none of it.
     source = await owner.get(f"{API}/artifacts/{head}/versions/1/export")

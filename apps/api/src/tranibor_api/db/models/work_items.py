@@ -103,6 +103,9 @@ class WorkItem(Base, PkMixin, TimestampMixin):
     #: Filed with `start: false`: until it has an interpreter (`temporal_wf_id`), only a person or the caller
     #: that filed it starts it, never the catch-up of a project whose tracker is internal (ADR 0201 §7).
     start_held: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: A start or a resume asked while it was blocked (ADR 0308 §2): `{action, user_id, email, at}`. The last
+    #: blocker closing as done makes it, as that person; one ending otherwise drops it. `None`: nobody asked.
+    start_when_unblocked: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: Why the ticket's interpreter died (`{message, activity, at}`), or nothing.
     #: Set by the workflow itself as it dies, cleared when it restarts.
     failure: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)

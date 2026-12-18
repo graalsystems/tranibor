@@ -21,6 +21,8 @@ Pure functions of the stored row: no query, no write. The kinds are the eight th
 - `launch` of `propose_work_item` (reserved need `tranibor`, operation `create_work_item`, with a form);
 - `write` of `propose_item_action` (operation `item_action`) and of `save_to_ticket` (`save_to_ticket`);
 - `write` of `propose_project` (operation `create_project`) and of `propose_workflow_copy` (`copy_workflow`);
+- `launch` of `propose_application` (operation `start_application`, S97-10): why it is software, where it is
+  delivered, the starter, the requirements;
 - `write` of a connector's operation, with the source's own preview when it serves one (`diff`); one of a
   connector opened to Ask (`target.source`, S63-121) also warns when it cannot be undone or reaches outside.
 """
@@ -46,6 +48,7 @@ ITEM_ACTION: Final = "item_action"
 SAVE: Final = "save_to_ticket"
 CREATE_PROJECT: Final = "create_project"
 COPY_WORKFLOW: Final = "copy_workflow"
+START_APPLICATION: Final = "start_application"
 VALUE_MAX = 500
 LINES_MAX = 20
 TEXT_SHOWN = 300
@@ -88,6 +91,13 @@ PHRASES: Final = (
     "label.copy_into",
     "label.to_adjust",
     "label.would_change",
+    "label.why_an_application",
+    "label.starter",
+    "label.repository",
+    "label.requirements",
+    "value.application_happens",
+    "title.start_application",
+    "receipt.application_started",
     "value.you",
     "value.project_happens",
     "value.copy_happens",
@@ -522,6 +532,31 @@ def _write(action: ConversationAction) -> ActionPreview:
     )
 
 
+def _application(action: ConversationAction) -> ActionPreview:
+    target, arguments = _target(action), dict(action.arguments or {})
+    name, project = str(arguments.get("name") or ""), str(target.get("project") or "")
+    requirements = [str(r) for r in arguments.get("requirements") or []]
+    return ActionPreview(
+        title=f"Start the application {name} in {project}" if name and project else "Start an application",
+        title_phrase=ph("title.start_application", name=name, project=project),
+        lines=[
+            _line("why_an_application", "Why an application", say(target.get("reason"))),
+            _line("where", "Where", _where(target)),
+            _line("starter", "Started from", say(target.get("starter"))),
+            _line("repository", "Repository", say(target.get("repository"))),
+            _line("requirements", "Requirements", _clip("\n".join(f"- {r}" for r in requirements))),
+            _line(
+                "what_happens",
+                "What happens",
+                "A repository is started from the starter, a ticket in the project delivers it, and you "
+                "keep a link to both in your artifacts. Its code is not kept here.",
+                ph("value.application_happens"),
+            ),
+        ],
+        warnings=[],
+    )
+
+
 def _preview(action: ConversationAction) -> ActionPreview:
     if _target(action).get("source"):  # a write of a connector opened to Ask, whatever the connector is named
         return _write(action)
@@ -535,6 +570,8 @@ def _preview(action: ConversationAction) -> ActionPreview:
         return _create_project(action)
     if action.need == PLATFORM_NEED and action.operation == COPY_WORKFLOW:
         return _copy_workflow(action)
+    if action.need == PLATFORM_NEED and action.operation == START_APPLICATION:
+        return _application(action)
     if action.kind == "launch" and _target(action).get("task") and not _target(action).get("workflow"):
         return _task_launch(action)
     if action.kind == "launch":
@@ -604,6 +641,13 @@ def receipt_of(action: ConversationAction) -> ActionReceipt | None:
             text=f"Copied {workflow} into {project}",
             href=f"/p/{project}/workflow" if project else None,
             phrase=ph("receipt.workflow_copied", workflow=workflow, project=project),
+        )
+    if action.need == PLATFORM_NEED and action.operation == START_APPLICATION:
+        name = str((action.arguments or {}).get("name") or "")
+        return ActionReceipt(
+            text=f"Started the application {name}",
+            href=_item_path(target, result),
+            phrase=ph("receipt.application_started", name=name),
         )
     if (
         action.kind == "launch"

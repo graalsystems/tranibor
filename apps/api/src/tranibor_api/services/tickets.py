@@ -23,6 +23,7 @@ from tranibor_core.temporal_connection import organisation_scope
 
 from ..audit import record
 from ..db.models import (
+    AuditLog,
     ChangeRequest,
     Connector,
     CostLedger,
@@ -56,7 +57,7 @@ from ..schemas import (
     WorkItemCreate,
     WorkItemDto,
 )
-from ..schemas.tickets import ChangeSetMemberDto, LinkDto, WorkItemBlocker
+from ..schemas.tickets import ChangeSetMemberDto, LinkDto, WorkItemBlocker, WorkItemPause
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
 from ..temporal import get_temporal, interpreter_id
 from .change_requests import change_set_state, change_sets
@@ -69,7 +70,14 @@ from .initiator import of_principal
 from .pending_requests import by_default
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
-from .work_item_dependencies import blockers_of, resolve_blockers, set_blockers
+from .work_item_dependencies import (
+    START,
+    blockers_of,
+    record_forced,
+    remember_start,
+    resolve_blockers,
+    set_blockers,
+)
 from .work_item_repository import RepositoryView, repository_views
 
 if TYPE_CHECKING:  # `deps` imports the services
@@ -274,6 +282,7 @@ async def work_item_dtos(
     holders = await _responsible_people(session, items)
     proposed = await change_sets(session, ids)
     waits = await blockers_of(session, items)
+    pauses = await _pauses(session, items)
     dtos = []
     for item in items:
         row = definitions[item.id]
@@ -292,9 +301,38 @@ async def work_item_dtos(
                 responsible=_responsible(item, holders),
                 change_set=proposed.get(item.id, []),
                 blocked_by=waits.get(item.id, []),
+                pause=pauses.get(item.id),
             )
         )
     return dtos
+
+
+async def _pauses(session: AsyncSession, items: Sequence[WorkItem]) -> dict[str, WorkItemPause]:
+    """Why, by whom and when each paused work item of a page was paused (ADR 0308 §3): the latest
+    `workitem.pause` of its audit log, in one query for the page, none when none is paused. A pause the
+    log no longer holds (pruned, ADR 0221) gives nothing: the card says "Paused" as before."""
+    paused = [item.id for item in items if item.paused]
+    if not paused:
+        return {}
+    rows = await session.execute(
+        select(AuditLog.target_id, AuditLog.payload, AuditLog.ts, User.email, User.display_name)
+        .outerjoin(User, User.id == AuditLog.actor_id)
+        .where(
+            AuditLog.action == "workitem.pause",
+            AuditLog.target_type == "work_item",
+            AuditLog.target_id.in_(paused),
+        )
+        .order_by(AuditLog.ts.desc(), AuditLog.id.desc())
+    )
+    pauses: dict[str, WorkItemPause] = {}
+    for target_id, payload, at, email, name in rows:
+        if target_id in pauses:
+            continue
+        reason = (payload or {}).get("reason")
+        pauses[str(target_id)] = WorkItemPause(
+            reason=str(reason) if reason else None, by=email, by_name=name or None, at=at
+        )
+    return pauses
 
 
 async def _responsible_people(session: AsyncSession, items: Sequence[WorkItem]) -> dict[str, tuple[str, str]]:
@@ -340,6 +378,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
     responsible: ResponsibleDto | None,
     change_set: Sequence[ChangeRequest] = (),
     blocked_by: Sequence[WorkItemBlocker] = (),
+    pause: WorkItemPause | None = None,
 ) -> WorkItemDto:
     state = workflow.states.get(item.state)
     totals = totals_from(item.totals)
@@ -364,6 +403,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         workflow_status=None,
         failure=WorkflowFailure(**item.failure) if item.failure else None,
         paused=item.paused,
+        pause=pause if item.paused else None,
         current_run=run_summary(current) if current else None,
         pending_request=(
             human_request_dto(
@@ -408,6 +448,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         imported=item.imported,
         blocked_by=list(blocked_by),
         blocked=any(not blocker.closed for blocker in blocked_by),
+        start_when_unblocked=bool(item.start_when_unblocked),
     )
 
 
@@ -701,7 +742,17 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
         key=key,
         title=request.title,
     )
-    if request.start:
+    # A blocked work item does not start (ADR 0308 §2): it is filed held, and starts once its blockers are
+    # done, unless the caller goes past them.
+    still_open = [blocker for blocker in waits_for if blocker.closed_at is None]
+    starts = request.start
+    if request.start and still_open:
+        if request.force:
+            await record_forced(session, principal, project, item, START, still_open)
+        else:
+            await remember_start(session, principal, project, item, START, still_open)
+            starts = False
+    if starts:
         await start_work_item(project, item, session)
     await record(
         session,
@@ -914,6 +965,8 @@ def _event_entry(event: Event) -> TimelineEntry | None:
             actor_kind="system",
             via=_via(event.payload.get("via")),
         )
+    if wire.event_type(event.type) == EventType.WORKITEM_START_WHEN_UNBLOCKED:
+        return _wait_entry(event)
     if wire.event_type(event.type) == EventType.WORKITEM_STATUS_COMMENT_MISSED:
         # The work item went on (S62-17): the board may lag until the next state rewrites it (S62-20).
         return TimelineEntry(
@@ -925,6 +978,38 @@ def _event_entry(event: Event) -> TimelineEntry | None:
             actor_kind="system",
         )
     return None
+
+
+def _wait_entry(event: Event) -> TimelineEntry:
+    """A start that waited for the work item's blockers (ADR 0308 §2): asked, then made or dropped."""
+    said = event.payload
+    step, by = str(said.get("step") or ""), str(said.get("by") or "")
+    verb = "resume" if said.get("action") == "resume" else "start"
+    blocker, outcome = said.get("blocker"), said.get("outcome")
+    titles = {
+        "asked": f"{verb} asked while it waits for {', '.join(said.get('blocked_by') or [])}",
+        "started": f"started: {blocker} is done",
+        "resumed": f"resumed: {blocker} is done",
+        "dropped": f"the {verb} asked will not be made: {blocker} ended {outcome}",
+    }
+    details = {
+        "asked": f"it will {verb} by itself, as {by}, once they are done",
+        "started": f"by the platform, as {by}, who asked for it",
+        "resumed": f"by the platform, as {by}, who asked for it",
+        "dropped": (
+            f"{by} may no longer control it"
+            if said.get("reason") == "no_longer_allowed"
+            else "its responsible person was told; start it by hand or change what it waits for"
+        ),
+    }
+    return TimelineEntry(
+        ts=event.ts,
+        kind="state_change",
+        title=titles.get(step, step),
+        detail=details.get(step, ""),
+        actor=by or "the platform",
+        actor_kind="user" if step == "asked" else "system",
+    )
 
 
 def _finding_entry(finding: Finding) -> TimelineEntry:
@@ -943,6 +1028,7 @@ _PUBLICATIONS = (EventType.WORKITEM_OUTPUT_PUBLISHED, EventType.WORKITEM_OUTPUT_
 _TIMELINE_EVENTS = (
     *wire.event_type_twins(EventType.WORKITEM_STATE_CHANGED),
     *wire.event_type_twins(EventType.WORKITEM_STATUS_COMMENT_MISSED),
+    *wire.event_type_twins(EventType.WORKITEM_START_WHEN_UNBLOCKED),
     *(twin for published in _PUBLICATIONS for twin in wire.event_type_twins(published)),
 )
 

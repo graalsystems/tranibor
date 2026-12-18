@@ -283,7 +283,7 @@ describe("the cards", () => {
     expect(card("1")!.textContent).toContain("$1.92");
   });
 
-  it("shows a failed card in red with the reason, and the summary one hover or focus away", async () => {
+  it("shows a failed card in red with the failure's sentence, linked to its work item, never its raw kind", async () => {
     await showBoard([item("1", "doing")]);
     await act(async () =>
       source().emit(
@@ -298,11 +298,29 @@ describe("the cards", () => {
     expect(failed.dataset.status).toBe("failed");
     expect(failed.querySelector("section")!.className).toContain("border-failed-line");
     const reason = within(failed).getByTestId("failure-reason");
-    expect(reason.textContent).toBe("policy denied");
-    expect(reason.getAttribute("tabindex")).toBe("0");
-    const summary = within(failed).getByRole("tooltip", { hidden: true });
-    expect(reason.getAttribute("aria-describedby")).toBe(summary.id);
-    expect(summary.textContent).toContain("egress policy");
+    expect(reason.textContent).toBe("The tool call was refused by the egress policy.");
+    expect(reason.textContent).not.toContain("policy denied");
+    expect(within(reason).getByRole("link")).toHaveAttribute("href", "/p/acme-web/items/1");
+    // A sentence shown whole needs no tooltip.
+    expect(within(failed).queryByRole("tooltip", { hidden: true })).toBeNull();
+  });
+
+  it("cuts a long failure message on the card, the whole of it one hover or focus away", async () => {
+    const message = `The runner died while it ${"wrote the migration and ".repeat(10)}never answered.`;
+    await showBoard([item("1", "doing", { failure: { message, activity: "run_stage" } })]);
+    const reason = within(card("1")!).getByTestId("failure-reason");
+    expect(reason.textContent!.length).toBeLessThanOrEqual(120);
+    expect(reason.textContent!.endsWith("…")).toBe(true);
+    expect(reason.textContent).not.toMatch(/^workflow|run_stage/);
+    const summary = within(card("1")!).getByRole("tooltip", { hidden: true });
+    expect(within(reason).getByRole("link").getAttribute("aria-describedby")).toBe(summary.id);
+  });
+
+  it("says Failed, and no raw kind, when the failure carries no message", async () => {
+    await showBoard([item("1", "doing", { failure: { message: "  ", activity: "run_stage" } })]);
+    const reason = within(card("1")!).getByTestId("failure-reason");
+    expect(reason.textContent).toBe("Failed");
+    expect(within(reason).getByRole("link")).toHaveAttribute("href", "/p/acme-web/items/1");
   });
 
   it("shows a card that waits for a person in amber, and says what for", async () => {

@@ -225,9 +225,9 @@ def test_without_the_extension_does_naming_one_is_refused_naming_the_plugin(
 
 
 def test_the_plugin_declares_its_values_in_the_contracts_open_lists() -> None:
-    """The `scm.*`, `ci.*`, `cd.*` event types, four finding types, two memory kinds, three connector kinds
-    (S83-04c, S83-04f) and the release train's event types: only the plugin declares them since the windows
-    C2, D-train and D closed (S83-04r), and none is the core's any more."""
+    """The `scm.*`, `ci.*`, `cd.*` event types, four finding types, two memory kinds, four connector kinds
+    (S83-04c, S83-04f, S99-04) and the release train's event types: only the plugin declares them since the
+    windows C2, D-train and D closed (S83-04r), and none is the core's any more."""
     from tranibor_software_delivery.lists import DECLARED
 
     for open_list, values in DECLARED:
@@ -238,6 +238,5 @@ def test_the_plugin_declares_its_values_in_the_contracts_open_lists() -> None:
 
     assert "scm.pr.merged" in INBOUND_EVENT_TYPES.declared_by(NAME)
     assert "flaky-test" in FINDING_TYPES.declared_by(NAME)
-    assert (
-        CONNECTOR_KINDS.declared_by(NAME) == {"scm", "ci", "cd"} and CONNECTOR_KINDS.plugin_of("scm") == NAME
-    )
+    assert CONNECTOR_KINDS.declared_by(NAME) == {"scm", "ci", "cd", "verification"}
+    assert CONNECTOR_KINDS.plugin_of("scm") == NAME

@@ -137,6 +137,11 @@ spec:
 {{- /* The API pods a runner reports to: the platform namespaces above are named, this one is the release's. */ -}}
 {{- $api := index .Values "api" | default dict }}
 {{- $apiPort := int (($api.service | default dict).port | default 8000) }}
+{{- /* ADR 0319 (#1061): the run's API has a listener of its own. Runners, the egress proxy and LiteLLM's callback
+       reach that port; the console and the entrance reach the public one. 0: one port, as before. */}}
+{{- $internalPort := int (include "tranibor.internalApiPort" .) }}
+{{- $alsoPublic := (($api.internalListener | default dict).alsoOnPublicPort | default false) }}
+{{- $runsPort := ternary $internalPort $apiPort (gt $internalPort 0) }}
 {{- $e := .Values.global.egress | default dict }}
 {{- $egressPort := int ($e.port | default 3128) }}
 apiVersion: networking.k8s.io/v1
@@ -151,9 +156,15 @@ spec:
   policyTypes: ["Egress"]
   egress:
     {{- include "tranibor.dnsEgress" (dict "root" $ "tcp" true) | nindent 4 }}
-    # The API it reports to, never the database or Temporal.
+    # The API it reports to, never the database or Temporal: the run's API port, never the public one, whose
+    # rate limit believes the `X-Forwarded-For` of every address in the private ranges (#1061). With
+    # `tranibor-api.internalListener.alsoOnPublicPort` (the upgrade), the public port stays open to it too.
     - to: [{ podSelector: { matchExpressions: [{{ include "tranibor.anyPodName" "api" }}] } }]
-      ports: [{ protocol: TCP, port: {{ $apiPort }} }]
+      ports:
+        - { protocol: TCP, port: {{ $runsPort }} }
+        {{- if and (gt $internalPort 0) $alsoPublic }}
+        - { protocol: TCP, port: {{ $apiPort }} }
+        {{- end }}
     {{- /* The model gateway and the memory, nothing else of the dependencies (ADR 0070). */}}
     {{- range $dependency := include "tranibor.networkDependencies" . | fromYamlArray }}
     {{- if has $dependency.name (list "gateway" "memory") }}
@@ -200,7 +211,7 @@ spec:
   policyTypes: ["Egress"]
   egress:
     - to: [{ podSelector: { matchExpressions: [{{ include "tranibor.anyPodName" "api" }}] } }]
-      ports: [{ protocol: TCP, port: {{ $apiPort }} }]
+      ports: [{ protocol: TCP, port: {{ $runsPort }} }]
 {{- end }}
 {{- if $e.enabled }}
 ---
@@ -221,7 +232,7 @@ spec:
   egress:
     {{- include "tranibor.dnsEgress" (dict "root" $ "tcp" true) | nindent 4 }}
     - to: [{ podSelector: { matchExpressions: [{{ include "tranibor.anyPodName" "api" }}] } }]
-      ports: [{ protocol: TCP, port: {{ $apiPort }} }]
+      ports: [{ protocol: TCP, port: {{ $runsPort }} }]
     # The Internet, minus the private ranges, on the ports the proxy opens.
     - to:
         - ipBlock:
@@ -337,12 +348,57 @@ spec:
   podSelector:
     matchExpressions:
       - { key: app.kubernetes.io/part-of, operator: In, values: [tranibor, choregos] }
+      {{- if gt $internalPort 0 }}
+      # Not the API's pods: `tranibor-api-ingress` below says which port each caller reaches (ADR 0319).
+      - {{ include "tranibor.anyPodName" "api" | replace "operator: In" "operator: NotIn" }}
+      {{- end }}
   policyTypes: ["Ingress"]
   ingress:
     - from:
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: gateway } }
         - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
         - podSelector: {}
+{{- if gt $internalPort 0 }}
+---
+# The API's pods take two kinds of callers on two ports (ADR 0319, #1061). The entrance and the monitoring
+# reach the public port; the platform's own pods reach both; runner pods, in this namespace and in
+# `networkPolicies.runnerNamespaces`, reach the run's API port and nothing else. A runner on the public
+# port would be a trusted proxy for the rate limit: it could write any address into `X-Forwarded-For`.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tranibor-api-ingress
+  labels: {{- include "tranibor.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - {{ include "tranibor.anyPodName" "api" }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: gateway } }
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+      ports: [{ protocol: TCP, port: {{ $apiPort }} }]
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {{ include "tranibor.anyPodName" "runner" | replace "operator: In" "operator: NotIn" }}
+      ports:
+        - { protocol: TCP, port: {{ $apiPort }} }
+        - { protocol: TCP, port: {{ $internalPort }} }
+    - from:
+        - podSelector:
+            matchExpressions:
+              - {{ include "tranibor.anyPodName" "runner" }}
+        {{- range (.Values.networkPolicies.runnerNamespaces | default list) }}
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ . | quote }} } }
+        {{- end }}
+      ports:
+        - { protocol: TCP, port: {{ $internalPort }} }
+        {{- if $alsoPublic }}
+        - { protocol: TCP, port: {{ $apiPort }} }
+        {{- end }}
+{{- end }}
 {{- with (.Values.global.tracing | default dict).tempoUrl }}
 {{- $tempoPort := regexFind "[0-9]+$" (urlParse .).host | default "80" }}
 ---
