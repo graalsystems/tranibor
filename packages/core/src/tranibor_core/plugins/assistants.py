@@ -307,7 +307,7 @@ def _files(doc: dict[str, Any], ref: str, root: Path, target: Any, problems: lis
         if path is not None and not path.is_file():
             problems.append(f"{ref}:tasks/{index}/workflow: `{task['workflow']}` is not a file of the plugin")
         elif path is not None:
-            _check_workflow(path, f"{ref}:tasks/{index}/workflow", problems)
+            _check_workflow(path, f"{ref}:tasks/{index}/workflow", problems, task.get("deliver_outputs"))
     for index, suite in enumerate(doc.get("evals") or []):
         path = target(root, suite, problems)
         if path is not None and not path.is_file():
@@ -322,15 +322,30 @@ def _files(doc: dict[str, Any], ref: str, root: Path, target: Any, problems: lis
             )
 
 
-def _check_workflow(path: Path, ref: str, problems: list[str]) -> None:
+def _check_workflow(path: Path, ref: str, problems: list[str], deliver_outputs: Any = None) -> None:
     """A task's workflow must be a valid workflow (the workflow schema and the static rules): a stub that
-    the scheduler could not publish is refused when the plugin is validated, not at the first run."""
+    the scheduler could not publish is refused when the plugin is validated, not at the first run. A name of
+    the task's `deliver_outputs` must be an output one of its steps declares, or one its `artifacts` types
+    (#1739)."""
     try:
-        parse_workflow(path.read_text(encoding="utf-8"))
+        workflow, _ = parse_workflow(path.read_text(encoding="utf-8"))
     except ValidationError as exc:
         problems.extend(f"{ref}: {issue.message} ({issue.path or '/'})" for issue in exc.issues)
+        return
     except (OSError, UnicodeDecodeError) as exc:
         problems.append(f"{ref}: cannot be read ({exc})")
+        return
+    if not isinstance(deliver_outputs, list):
+        return
+    declared = {str(name) for step in workflow.transitions for name in step.outputs} | set(
+        workflow.artifacts or {}
+    )
+    for name in deliver_outputs:
+        if name not in declared:
+            problems.append(
+                f"{ref.removesuffix('/workflow')}/deliver_outputs: `{name}` is not an output of the task's "
+                f"workflow ({', '.join(sorted(declared)) or 'it declares none'})"
+            )
 
 
 def check_suite(suite: dict[str, Any], ref: str, doc: dict[str, Any], problems: list[str]) -> None:

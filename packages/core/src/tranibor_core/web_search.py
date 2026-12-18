@@ -85,6 +85,44 @@ def stricter(declared: DataHandling, override: Mapping[str, Any] | None) -> Data
     )
 
 
+def _bound_shortfalls(
+    handling: DataHandling, *, caps: list[int], reuse_allowed: bool, regions: list[str] | None
+) -> list[str]:
+    """Which of the bounds a declaration fails: the retention cap, reuse and the regions. An unknown value
+    fails every bound that reads it."""
+    reasons: list[str] = []
+    if caps:
+        cap = min(caps)
+        if handling.query_retention_days is None:
+            reasons.append(f"the backend does not say how long it keeps queries (cap: {cap} days)")
+        elif handling.query_retention_days > cap:
+            reasons.append(
+                f"the backend keeps queries {handling.query_retention_days} days (cap: {cap} days)"
+            )
+    if not reuse_allowed and handling.query_reuse is not False:
+        said = "does not say whether it reuses" if handling.query_reuse is None else "reuses"
+        reasons.append(f"the backend {said} queries, and reuse is not allowed")
+    if regions is not None and handling.region not in regions:
+        shown = "an unknown region" if handling.region is None else f"`{handling.region}`"
+        reasons.append(f"the backend processes queries in {shown} (allowed: {sorted(regions)})")
+    return reasons
+
+
+def ceiling_shortfalls(handling: DataHandling, ceiling: CeilingWebSearch | None) -> list[str]:
+    """Why a search provider whose data handling is `handling` is out of the organisation's bounds, for an
+    entry the catalogue installs (ADR 0324); empty: within them. Only the ceiling's bounds on what is kept
+    (retention, reuse, regions) are read: `mode` and `backends` are about the built-in tool's adapters. A
+    ceiling without a `web_search` section sets no bound."""
+    if ceiling is None:
+        return []
+    return _bound_shortfalls(
+        handling,
+        caps=[] if ceiling.max_query_retention_days is None else [ceiling.max_query_retention_days],
+        reuse_allowed=ceiling.allow_query_reuse,
+        regions=ceiling.regions,
+    )
+
+
 def shortfalls(
     backend: str,
     handling: DataHandling,
@@ -102,22 +140,15 @@ def shortfalls(
         reasons.append("the project's policy switches web search off")
     if ceiling.backends is not None and backend not in ceiling.backends:
         reasons.append(f"the backend `{backend}` is not among the organisation's {sorted(ceiling.backends)}")
-    caps = [c for c in (ceiling.max_query_retention_days, policy.max_query_retention_days) if c is not None]
-    if caps:
-        cap = min(caps)
-        if handling.query_retention_days is None:
-            reasons.append(f"the backend does not say how long it keeps queries (cap: {cap} days)")
-        elif handling.query_retention_days > cap:
-            reasons.append(
-                f"the backend keeps queries {handling.query_retention_days} days (cap: {cap} days)"
-            )
-    if not (ceiling.allow_query_reuse and policy.allow_query_reuse) and handling.query_reuse is not False:
-        said = "does not say whether it reuses" if handling.query_reuse is None else "reuses"
-        reasons.append(f"the backend {said} queries, and reuse is not allowed")
-    if ceiling.regions is not None and handling.region not in ceiling.regions:
-        shown = "an unknown region" if handling.region is None else f"`{handling.region}`"
-        reasons.append(f"the backend processes queries in {shown} (allowed: {sorted(ceiling.regions)})")
+    reasons += _bound_shortfalls(
+        handling,
+        caps=[
+            c for c in (ceiling.max_query_retention_days, policy.max_query_retention_days) if c is not None
+        ],
+        reuse_allowed=ceiling.allow_query_reuse and policy.allow_query_reuse,
+        regions=ceiling.regions,
+    )
     return reasons
 
 
-__all__ = ["DataHandling", "shortfalls", "stricter"]
+__all__ = ["DataHandling", "ceiling_shortfalls", "shortfalls", "stricter"]

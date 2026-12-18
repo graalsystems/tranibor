@@ -352,11 +352,17 @@ class GuardRails:
             url,
         )
 
-    def extend_scope(self, paths: list[str]) -> None:
-        """Widen the scope live after a granted `request_scope_change`."""
+    def extend_scope(self, paths: list[str]) -> list[str]:
+        """Widen the scope live after a granted `request_scope_change`; returns the paths added. A run
+        without a declared scope writes everywhere already: listing paths there would narrow it."""
+        if not self.allowed_paths:
+            return []
+        added: list[str] = []
         for path in paths:
-            if path not in self.allowed_paths:
+            if path and path not in self.allowed_paths:
                 self.allowed_paths.append(path)
+                added.append(path)
+        return added
 
     @property
     def denials(self) -> int:

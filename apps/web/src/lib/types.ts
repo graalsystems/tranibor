@@ -35,6 +35,9 @@ export type {
   ExecutorInfo,
   PlatformIdentity,
   PlatformIdentityRow,
+  PlatformUser,
+  PlatformUserSearch,
+  UserMergeReport,
   Membership,
   MembershipUpsert,
   ForgeInstance,
@@ -167,6 +170,7 @@ export type {
   Run,
   RunEvent as RunEventDto,
   RunLogs,
+  RunPhases,
   RunSummary,
   TimelineEntry,
   ToolConnector,
@@ -187,6 +191,7 @@ export type {
   WorkflowCatalogueEntry,
   WorkflowShare,
   WorkItem as WorkItemDto,
+  PendingMigration,
   WorkItemPage,
   Responsible,
   WorkItemOffer,
@@ -217,6 +222,7 @@ export type {
   ContextBreakdown,
   RunContext,
   Effort,
+  ProjectErasure,
 } from "@tranibor/contracts/api";
 
 import type { Operations } from "@tranibor/contracts/api";
@@ -232,6 +238,7 @@ export type {
   McpCatalogue,
   McpCatalogueEntry,
   McpCatalogueInstall,
+  McpCatalogueSetting,
   McpCatalogueUserConsent,
   McpOAuthClientRequest,
   McpRequest,

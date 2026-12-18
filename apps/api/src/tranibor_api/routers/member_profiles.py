@@ -84,7 +84,7 @@ async def get_user_avatar(user_id: str, request: Request, session: Db, principal
         # Private: a photo is read by a signed-in person; the console's URL changes with the photo.
         "Cache-Control": "private, max-age=300",
         "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Content-Security-Policy": "default-src 'none'; sandbox; frame-ancestors 'none'",
         "Content-Disposition": "inline",
     }
     if request.headers.get("if-none-match") == etag:

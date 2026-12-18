@@ -574,3 +574,40 @@ async def test_code_is_read_listed_and_searched_on_the_default_branch() -> None:
     found = await forge.search_code(REPO, 'x" repo:northwind/payroll', "api")
     assert [m.path for m in found] == ["api/app.py"] and found[0].excerpts == ["x = 1"]
     assert wire.requests[-1].url.params["q"] == f'"x repo:northwind/payroll" repo:{REPO} path:"api"'
+
+
+async def test_a_repository_the_search_does_not_index_answers_its_files_not_an_empty_list() -> None:
+    """GitHub answers no result and `incomplete_results` for a repository its search does not cover: an empty
+    list would read as "the text is not there" (found in production, 2026-12-17)."""
+    from tranibor_adapters.base import CodeNotIndexed
+
+    wire = Wire(
+        {
+            ("GET", "/search/code"): (200, {"total_count": 0, "incomplete_results": True, "items": []}),
+            ("GET", f"/repos/{REPO}/git/trees/HEAD"): (
+                200,
+                {
+                    "truncated": False,
+                    "tree": [
+                        {"path": "api", "type": "tree"},
+                        {"path": "api/app.py", "type": "blob"},
+                        {"path": "api/readiness.py", "type": "blob"},
+                        {"path": "README.md", "type": "blob"},
+                    ],
+                },
+            ),
+        }
+    )
+    with pytest.raises(CodeNotIndexed) as unindexed:
+        await scm(wire).search_code(REPO, "healthz", "api")
+    assert unindexed.value.paths == ["api/app.py", "api/readiness.py"], (
+        "the files under the path, no directory"
+    )
+    assert wire.requests[-1].url.params["recursive"] == "1"
+
+
+async def test_an_indexed_repository_without_the_text_is_an_empty_list() -> None:
+    wire = Wire(
+        {("GET", "/search/code"): (200, {"total_count": 0, "incomplete_results": False, "items": []})}
+    )
+    assert await scm(wire).search_code(REPO, "absent", "") == []

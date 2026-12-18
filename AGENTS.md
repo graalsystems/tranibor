@@ -38,6 +38,10 @@ or external: the external aliases' window closed with 0.23.0 and S45-49 removed 
   workspace). Coverage: `make test-cov` (part of `make ci`) over every package in pyproject's
   `[tool.coverage.run].source`, threshold 80 % (`fail_under`); the web suite has its own floor
   (`apps/web/vitest.config.ts`, enforced by `pnpm test`).
+- **The machine is shared**: many sessions, the CI's own runners and a production GPU box run on it. Locally,
+  run the tests of what you changed (the files, or the package), with **at most `-n 4`**; never `-n auto`, and
+  never the whole suite in parallel by hand: pushing does that, on the CI's runners. On 17 December some fifty
+  pytest workers of hand-run suites (about 1 GB each) held the load at 50 and the swap at 60 GB.
 - Front end: `make web-ci` = lint + typecheck + test + build.
 - Editor extension: `make vscode-ci` = lint (ESLint, Prettier) + typecheck + test (coverage floor) + VSIX
   (`apps/vscode`, ADR 0155); its CI job is `vscode`.

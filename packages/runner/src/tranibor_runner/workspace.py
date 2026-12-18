@@ -27,7 +27,7 @@ from tranibor_contracts.env import with_legacy
 from tranibor_core.domain import REPOSITORY_FIELD, TRACKER_FIELD
 from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT
 
-from . import run_dir, safe_files
+from . import lfs, run_dir, safe_files
 from .config import agent_base_environment
 from .launcher import NOT_STARTED, Launcher, LauncherError
 
@@ -211,6 +211,14 @@ def git_dir_for(workspace: Path, root: Path | None = None) -> Path:
     base = root or Path(os.environ.get(GIT_DIR_ROOT_VARIABLE) or DEFAULT_GIT_DIR_ROOT)
     digest = hashlib.sha256(str(workspace.resolve()).encode()).hexdigest()[:16]
     return base / digest
+
+
+#: What tells a replay from a new volume: the agent's copy of the repository, which `prepare` seeds in the
+#: tree as its last step. A volume's own entries are never read as a replay's leftovers, whatever the
+#: storage puts at its root (`lost+found` on ext4, `.snapshot` on an NFS filer, `.zfs`...): an instance
+#: picks its storage class, and the runner must not need to know it. Reading "any entry" as a replay made
+#: every run on the first RBD workspaces of an instance check nothing out (2026-12-18, #3330).
+REPLAY_MARKER = ".git"
 
 
 class WorkspaceError(RuntimeError):
@@ -442,6 +450,8 @@ class Workspace:
         self.members: list[Member] = []
         #: The lead member's name (the stage input's `delivery.repo`), with `members` only.
         self.lead: str | None = None
+        #: The Git LFS pointers left in the tree and the LFS files fetched (#3254), once prepared.
+        self.lfs = lfs.LfsState()
 
     async def git(self, *args: str, timeout: float = 300.0) -> CommandResult:
         """A git command of the RUNNER's, hardened so the repository's own configuration cannot make
@@ -539,6 +549,7 @@ class Workspace:
             except WorkspaceError as exc:
                 raise WorkspaceError(f"`{spec.name}`: {exc}") from exc
             members.append(Member(spec, own))
+            self.lfs.merge(own.lfs, f"{spec.path}/")
         self.members = members
         lead = section.repo.url if section.repo is not None else None
         self.lead = next(m.name for m in members if m.spec.url == lead)
@@ -583,6 +594,8 @@ class Workspace:
             raise WorkspaceError(f"cannot check out {repo.work_branch}: {checkout.output}")
         if merge_base and target == "FETCH_HEAD":
             self.base_merge = await self._merge_the_base(repo, auth)
+        # Before the agent's copy of the repository is made, so that it holds the fetched files' bit too.
+        self.lfs = await lfs.fetch(self, repo, token)
         self._exclude_runner_files()
         await asyncio.to_thread(self._seed_agent_repository)
 
@@ -649,12 +662,29 @@ class Workspace:
         await self._git_hardened("config", "--unset", "core.worktree")
 
     async def _check_out(self, branch: str, target: str) -> CommandResult:
-        """The work branch, on `target`. A tree that already holds files (a replay: the run's
-        leftovers on a volume that outlived its pod) keeps them: the index is pointed at the commit and
-        the files stay as they are, so that they show as changes — what `checkout` did when the
-        repository was inside the tree and remembered them. An empty tree is checked out."""
-        if not await asyncio.to_thread(self._tree_has_content):
-            return await self.git("checkout", "-B", branch, target)
+        """The work branch, on `target`. A replay (the run's leftovers on a volume that outlived its pod,
+        known by the agent's repository `prepare` left in the tree) keeps them: the index is pointed at
+        the commit and the files stay as they are, so that they show as changes. Any other tree is
+        checked out, whatever its volume holds at its root. A checkout refused over files that bear the
+        repository's own names (a pod that died after checking out, before seeding the agent's repository)
+        keeps them as a replay does; any other refusal is returned as it is."""
+        if not await asyncio.to_thread(self._is_replay):
+            checkout = await self.git("checkout", "-B", branch, target)
+            if checkout.ok or not await self._holds_the_repositorys_files(target):
+                return checkout
+        return await self._point_at(branch, target)
+
+    async def _holds_the_repositorys_files(self, target: str) -> bool:
+        """Does the tree hold an entry of `target`'s root, beside the run's own? What a volume puts at its
+        root (`lost+found`, `.snapshot`) is no file of the repository's."""
+        listed = await self.git("ls-tree", "--name-only", f"{target}^{{tree}}")
+        if not listed.ok:
+            return False
+        names = {line for line in listed.stdout.splitlines() if line} - {REPLAY_MARKER, *run_dir.DIRECTORIES}
+        return await asyncio.to_thread(lambda: any((self.path / name).exists() for name in names))
+
+    async def _point_at(self, branch: str, target: str) -> CommandResult:
+        """The work branch on `target`, the tree left as it is: what it holds shows as changes."""
         resolved = await self.git("rev-parse", "--verify", f"{target}^{{commit}}")
         if not resolved.ok:
             return resolved
@@ -668,8 +698,17 @@ class Workspace:
                 return done
         return resolved
 
-    def _tree_has_content(self) -> bool:
-        return any(entry.name not in (".git", *run_dir.DIRECTORIES) for entry in self.path.iterdir())
+    def _is_replay(self) -> bool:
+        """The agent's repository is in the tree (a directory, never a link an agent planted), and the
+        tree holds files beside it and the run's own directories."""
+        marker = self.path / REPLAY_MARKER
+        if marker.is_symlink() or not marker.is_dir():
+            return False
+        return self._holds_files()
+
+    def _holds_files(self) -> bool:
+        """Anything in the tree beside the agent's repository and the run's own directories."""
+        return any(entry.name not in (REPLAY_MARKER, *run_dir.DIRECTORIES) for entry in self.path.iterdir())
 
     def _seed_agent_repository(self) -> None:
         """Give the agent a `.git` of its own, a copy of the runner's, made before the agent starts and
@@ -767,6 +806,14 @@ class Workspace:
             self.path, folder / "allowed_paths.txt", "\n".join(stage_input.allowed_paths) + "\n"
         )
 
+    def write_allowed_paths(self, allowed_paths: list[str]) -> None:
+        """`allowed_paths.txt` written again, under both names: a scope widened during the run (#3262)
+        reaches the hook that reads it at each write (the Claude Code backend)."""
+        safe_files.write_text(
+            self.path, Path(run_dir.DIRECTORY) / "allowed_paths.txt", "\n".join(allowed_paths) + "\n"
+        )
+        run_dir.mirror(self.path, ("allowed_paths.txt",))
+
     def result_path(self) -> Path:
         """The step's result: `.tranibor/result.json`, or the former `.choregos/result.json` an agent built
         on an older SDK wrote (ADR 0226, R9a); the new path when there is none yet."""
@@ -827,7 +874,10 @@ class Workspace:
         # computing. The command then fails, the output is empty, and the run concludes that
         # nothing changed: the scope sees nothing any more and the evidence announces zero.
         tracked = await self.git("diff", "--name-only", base, "HEAD")
-        working = await self.git("status", "--porcelain")
+        # Every untracked FILE, not its directory: a file written in a new directory was reported as
+        # `docs/new/`, which no allowed path such as `docs/new/page.md` matches, and the scope check
+        # deleted the file it had allowed (#3262).
+        working = await self.git("status", "--porcelain", "--untracked-files=all")
         files = {line.strip() for line in tracked.stdout.splitlines() if line.strip()}
         for line in working.stdout.splitlines():
             if len(line) > 3:
@@ -1040,6 +1090,34 @@ def _repositories_lines(stage_input: StageInput) -> list[str]:
     ]
 
 
+def _diff_bound_lines(stage_input: StageInput) -> list[str]:
+    """The bound on the work item's whole change, as `diff_size_max` will hold it, for the agent to plan
+    within it: a change that goes over is refused after the work is done. Nothing when the workflow
+    declares no bound or the step clones nothing."""
+    section = stage_input.delivery
+    bound = section.diff_bound if section is not None else None
+    if bound is None:
+        return []
+    size = f" (size {bound.size})" if bound.size else ""
+    lines = [
+        "## Size of the change",
+        f"The work item's whole change{size}, every step's included, is held to at most {bound.files} files "
+        f"and {bound.lines} changed lines (added and removed), counted from the default branch "
+        "(`diff_size_max`).",
+    ]
+    if bound.exclude:
+        lines.append(
+            "Generated files are not counted, in files or in lines: "
+            + ", ".join(f"`{pattern}`" for pattern in bound.exclude)
+            + "."
+        )
+    lines += [
+        "If the work cannot fit, say so in your result (`needs_human`) before going over it.",
+        "",
+    ]
+    return lines
+
+
 def _budget_line(stage_input: StageInput, *, subscription: bool) -> str:
     """The step's bounds as the agent reads them. A run on its person's own subscription keeps a nominal
     `budget.usd` the contract requires, which nothing measures or enforces (ADR 0264 §3): its agent is told
@@ -1130,6 +1208,7 @@ def _task_markdown(
             if stage_input.permissions.deny_paths
             else []
         ),
+        *_diff_bound_lines(stage_input),
         "## Budget",
         _budget_line(stage_input, subscription=subscription),
         "",

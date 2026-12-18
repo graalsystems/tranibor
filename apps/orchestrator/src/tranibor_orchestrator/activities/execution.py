@@ -36,7 +36,10 @@ from tranibor_core.domain import (
     RUN_CREDENTIAL_ENV,
     RUN_PLACE_ENV,
     RUN_PROVIDER_ENV,
+    WAITING_CAPACITY,
+    SandboxService,
 )
+from tranibor_core.exit_codes import PLATFORM_ERROR, Exit
 from tranibor_core.hosted import agent_container
 from tranibor_core.make import CPU as MAKE_CPU
 from tranibor_core.make import JOB_IMAGE as MAKE_IMAGE
@@ -53,6 +56,7 @@ from tranibor_core.production import ENVIRONMENT_VARIABLE
 from tranibor_core.redaction import REDACTED
 from tranibor_core.run_closure import close_run, status_of
 from tranibor_core.runtime_class import pod_runtime_class
+from tranibor_core.sandbox_services import offered, step_environment
 from tranibor_core.subscription_stop import disowned
 
 from ..config import get_settings
@@ -62,6 +66,7 @@ from .outcome import close_run_spend
 from .placement import JOB_BACKEND, on_a_lent_subscription, placed_mode, placed_on_a_runner, start_facts
 from .remote import mint_remote_token
 from .run_key import mint_run_key
+from .run_phases import admitted_at_start, note_admission
 from .stage_backend import pulled_from_mirror
 
 logger = structlog.get_logger("choregos.execution")
@@ -99,6 +104,24 @@ def hosts_to_reach_directly(settings: Any) -> list[str]:
         if host and host not in hosts:
             hosts.append(host)
     return hosts
+
+
+def sandbox_services(settings: Any, config: Any, run_id: str) -> list[SandboxService]:
+    """The services the run's pod starts (ADR 0312 §2): what its project declares and the deployment offers.
+    One the deployment does not offer is not started; the run goes on without it, and its evidence says which
+    tests it could not run (§1)."""
+    declared = list(getattr(getattr(config, "sandbox", None), "services", None) or [])
+    if not declared:
+        return []
+    services, missing = offered(
+        declared,
+        dict(getattr(settings, "sandbox_service_images", None) or {}),
+        cpu=str(getattr(settings, "sandbox_service_cpu", "500m")),
+        memory=str(getattr(settings, "sandbox_service_memory", "512Mi")),
+    )
+    if missing:
+        logger.warning("sandbox.services_not_offered", run_id=run_id, services=missing)
+    return services
 
 
 def runner_environment(settings: Any, namespace: str) -> dict[str, str]:
@@ -369,6 +392,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             raise ApplicationError(
                 str(refusal), type=getattr(refusal, "code", START_REFUSED), non_retryable=True
             ) from refusal
+        services = sandbox_services(settings, bundle.config, stage_input.run_id)
         code_agent_apart = (
             settings.runner_agent_isolation == "container"
             and stage_input.job is None
@@ -395,7 +419,12 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             runtime_class=pod_runtime,
             # What the policy asks of the place, apart from the deployment's class: a runner has no class.
             sandbox_runtime=str(bundle.policy.sandbox.runtime),
-            env=runner_environment(settings, _runner_namespace(settings, bundle.slug)),
+            # Where the step finds its services (ADR 0312 §2): plain values, the runner's and so the agent's.
+            env={
+                **runner_environment(settings, _runner_namespace(settings, bundle.slug)),
+                **step_environment(services),
+            },
+            services=services,
             labels=wire.labels_with_former(
                 {
                     wire.label("project", domain=False): bundle.slug,
@@ -476,6 +505,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         # answer are asked: the executor that took THIS run, behind a routing one too.
         in_queue = False
         queue_reason = ""
+        state = None
         if "queue" in capabilities:
             state = await bundle.adapters.executor.status(ref)
             in_queue = state.state == "pending" and bool(state.message)
@@ -484,6 +514,10 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             run.executor_kind = str(ref.kind)
             run.executor_ref = ref.name
             run.status = "queued" if in_queue else "running"
+            # Its admission (ADR 0326): at once without a queue, else when its executor says it has a slot.
+            admitted_at_start(run, capabilities)
+            if state is not None and not in_queue:
+                note_admission(run, state)
         await persist_event(
             session,
             EventType.RUN_QUEUED if in_queue else EventType.RUN_STARTED,
@@ -621,6 +655,35 @@ def _resumed_wait() -> _Resumed:
     return _Resumed(in_queue, ran)
 
 
+async def _say_the_wait_for_capacity(
+    session: Any, bundle: Any, run: Run | None, ref: ExecRef, status: ExecStatus, said: str
+) -> str:
+    """The run has its slot but no pod that can start (a quota, no node, a volume not bound): it says so once
+    per cause, and is not called running while nothing runs (2026-12-18, a prod quota a tenth of a CPU short
+    held sandboxes without a pod, and the board said "running"). Returns the cause now said."""
+    if (
+        run is None
+        or status.state != "pending"
+        or status.reason != WAITING_CAPACITY
+        or not status.message
+        or status.message == said
+    ):
+        return said
+    run.status = "queued"
+    await persist_event(
+        session,
+        EventType.RUN_QUEUED,
+        project_id=bundle.project.id,
+        work_item_id=run.work_item_id,
+        project_slug=bundle.slug,
+        subject=run.id,
+        run_id=run.id,
+        executor=str(ref.kind),
+        reason=status.message,
+    )
+    return status.message
+
+
 async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
     """Wait for the end of the run, with heartbeat and clean cancellation (S1-03)."""
     settings = get_settings()
@@ -637,6 +700,8 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
     # A retried attempt goes on from where the last one stood: the queue's bound is the run's, and a run
     # that left the queue never goes back into it.
     in_queue, has_run = _resumed_wait()
+    # The last cause of a wait for capacity the run was told, so that a cause is said once.
+    capacity_said = ""
     interval = float(payload.get("poll_seconds", settings.heartbeat_seconds))
     lost = 0
     while waited <= deadline:
@@ -657,6 +722,8 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                 return {"status": "finished", "result": run.result}
             status = await bundle.adapters.executor.status(ref)
             await snapshot_live(bundle.adapters.executor, run, ref, status)
+            # The poll is where a queued run is admitted: its executor says when (ADR 0326).
+            note_admission(run, status)
             # While it waits, its token ages. Minted at preparation for `max_minutes + 15`, it
             # expires DURING the wait if the queue is long, and the agent starts to receive
             # "Signature has expired" (seen on the bench of 2026-09-24). It is replaced at every
@@ -684,6 +751,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                                 ttl_minutes=int(timeout_minutes) + 15,
                             ),
                         )
+            capacity_said = await _say_the_wait_for_capacity(session, bundle, run, ref, status, capacity_said)
             # The run was waiting for a slot and has just got it: without this switch, it would
             # stay "queued" until its end, although it runs. It shows here, because this is where the
             # executor is queried.
@@ -736,12 +804,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                         reason="invalid_result",
                     )
                     return await _closed(session, run, "missing_result", without_result)
-                ended = StageResult(
-                    status=StageStatus.FAILED,
-                    summary=status.message or f"run {status.state}",
-                    reason=status.state,
-                )
-                return await _closed(session, run, status.state, ended)
+                return await _closed(session, run, status.state, _ended_without_a_result(status))
         # The executor no longer knows the run: its claim, Job or container is gone. Nothing will
         # bring it back, and `unknown` is not `finished`: the wait went on to the end of the stage
         # budget, then started over on each Temporal retry. On the dev tenant, on 2026-10-18, a
@@ -780,6 +843,25 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
         status=StageStatus.FAILED, summary=f"over {timeout_minutes:g} min", reason="timeout"
     )
     return await _abandon(payload["project_id"], run_id, ref, "timed_out", over_budget)
+
+
+#: What the timeline says of a run the platform failed before its agent started (#3233): the interpreter
+#: gives its attempt back and runs the stage again (`PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK`).
+PLATFORM_ERROR_SUMMARY = (
+    "platform error, retried: the platform did not answer the runner before its agent started"
+)
+
+
+def _ended_without_a_result(status: ExecStatus) -> StageResult:
+    """The result of a run whose pod ended without one: failed, with its state as the reason, or with
+    `PLATFORM_ERROR` where the runner's exit code says the platform never answered its start-up calls
+    (#3233), before any agent started."""
+    if status.state == "failed" and status.exit_code == Exit.PLATFORM_UNAVAILABLE:
+        said = f"{PLATFORM_ERROR_SUMMARY} ({status.message})" if status.message else PLATFORM_ERROR_SUMMARY
+        return StageResult(status=StageStatus.FAILED, summary=said[:4000], reason=PLATFORM_ERROR)
+    return StageResult(
+        status=StageStatus.FAILED, summary=status.message or f"run {status.state}", reason=status.state
+    )
 
 
 async def _lost_run(project_id: str, run_id: str, ref: ExecRef, status: ExecStatus) -> dict[str, Any]:

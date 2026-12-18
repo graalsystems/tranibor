@@ -34,6 +34,7 @@ from .kits.assistant_tasks import (  # noqa: F401
     offline,
 )
 from .kits.assistant_tasks import _ready as _install_the_assistant
+from .kits.chat_door import IntakeClock, pin_the_intake_clock
 from .test_assistant_task_events import _subscribe
 from .test_chat_door import (
     DOOR,
@@ -53,12 +54,9 @@ INSTALLATION_PATH = f"{ORG}/assistants/investment-assistant"
 
 
 @pytest.fixture(autouse=True)
-def _the_minute_does_not_turn_mid_test(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The journal collapses repeats within a minute: pin the intake's clock to the middle of one."""
-    from tranibor_api.services import chat_intake
-    from tranibor_core import utcnow
-
-    monkeypatch.setattr(chat_intake, "utcnow", lambda: utcnow().replace(second=30, microsecond=0))
+def intake_clock(monkeypatch: pytest.MonkeyPatch) -> IntakeClock:
+    """The journal collapses repeats within a minute: the intake's clock stands still in the middle of one."""
+    return pin_the_intake_clock(monkeypatch)
 
 
 @pytest.fixture

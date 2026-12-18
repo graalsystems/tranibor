@@ -38,7 +38,7 @@ async def test_csv_export_of_the_costs(client: AsyncClient, project: dict[str, A
     assert body.startswith("﻿"), "the BOM keeps Excel from breaking the accents"
     lines = [line for line in body.splitlines() if line]
     assert (
-        lines[0].lstrip("﻿").startswith("stage;cout_usd;cout_eur")
+        lines[0].lstrip("﻿").startswith("stage;cost_usd;cost_eur")
     )  # lang: fr-ok (the CSV header is still French)
     assert any(line.startswith("implement;0.500000;0.460000;1200;340;0;1") for line in lines)
     assert any(line.startswith("total;0.500000") for line in lines)

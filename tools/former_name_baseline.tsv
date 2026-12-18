@@ -411,7 +411,7 @@
 2	apps/web/src/lib/remembered-org.ts
 3	apps/web/src/lib/served-theme-server.ts
 3	apps/web/src/lib/stored-names.ts
-92	apps/web/src/mocks/procedures.json
+93	apps/web/src/mocks/procedures.json
 1	apps/web/src/mocks/procedures.ts
 1	apps/web/tests/draft-storage-key.test.ts
 3	apps/web/tests/embed-lib.test.ts
@@ -806,6 +806,7 @@
 9	packages/core/tests/fixtures/agent_tree/codex-recorded.json
 8	packages/core/tests/fixtures/agent_tree/goose-recorded.json
 58	packages/core/tests/fixtures/agent_tree/opencode-task.json
+2	packages/core/tests/fixtures/published/stage-input.v0.32.0.schema.json
 1	packages/core/tests/test_access.py
 5	packages/core/tests/test_agent_tree.py
 2	packages/core/tests/test_catalogue_from_plugins.py

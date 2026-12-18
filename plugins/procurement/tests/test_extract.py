@@ -115,11 +115,12 @@ def test_a_converter_that_sleeps_is_killed_at_the_timeout_and_counted_unreadable
 
 def test_a_text_longer_than_the_cap_is_cut_and_counted(hand: Callable[..., Path]) -> None:
     root = hand("alderbrook-offer.pdf", "alderbrook-lines.csv")
-    done = extract(root / ".tranibor" / "inputs", max_chars=120)
-    assert done.facts["files_truncated"] == 1, "only the PDF is longer than 120 characters"
+    # The CSV, written as a Markdown table, is 165 characters long.
+    done = extract(root / ".tranibor" / "inputs", max_chars=200)
+    assert done.facts["files_truncated"] == 1, "only the PDF is longer than 200 characters"
     files = _files(done)
-    assert len(files["alderbrook-offer.pdf"]["text"]) == 120
-    assert files["alderbrook-offer.pdf"]["chars"] > 120, "`chars` is the length before the cut"
+    assert len(files["alderbrook-offer.pdf"]["text"]) == 200
+    assert files["alderbrook-offer.pdf"]["chars"] > 200, "`chars` is the length before the cut"
     assert files["alderbrook-lines.csv"]["chars"] == len(files["alderbrook-lines.csv"]["text"])
 
 

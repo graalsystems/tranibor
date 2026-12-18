@@ -3,6 +3,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { InstanceIdentityCard } from "@/components/admin/instance-identity";
+import { PeopleAccountsCard } from "@/components/admin/people-accounts";
 import { IdentityOverview } from "@/components/admin/identity-overview";
 import { IdentitySection } from "@/components/admin/identity-section";
 import { isIdentitySection } from "@/components/shell/navigation";
@@ -41,6 +42,7 @@ export default function IdentityPage() {
       <Lead>{t("admin.identity.lead", { org })}</Lead>
       <IdentityOverview sections={identity} org={org} />
       <InstanceIdentityCard />
+      <PeopleAccountsCard />
       <ReadState lecture={sections} quoi={t("admin.identity.reading")} />
       {nothing && (
         <Empty title={t("admin.identity.empty.title")}>

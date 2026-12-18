@@ -305,10 +305,17 @@ def test_json_and_excluded_paths_are_not_read() -> None:
     for path in (
         "apps/web/package.json",
         "tests/replay/histories/x.json",
-        "packages/core/src/tranibor_core/injection.py",
         "docs/cli.md",
     ):
         assert not ce.is_scanned(path), path
+
+
+def test_the_injection_guard_is_read_like_any_module() -> None:
+    """#2276: its French and Spanish patterns carry `lang: fr-ok` line by line; the file is not excluded
+    as a whole, so French code (a docstring, a name) cannot come back in it unseen."""
+    path = "packages/core/src/tranibor_core/injection.py"
+    assert ce.is_scanned(path)
+    assert ce.file_findings(path, (ROOT / path).read_text(encoding="utf-8")) == []
 
 
 # ───────────────────────────────────── areas ─────────────────────────────────────

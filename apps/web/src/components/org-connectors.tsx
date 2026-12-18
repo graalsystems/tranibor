@@ -5,6 +5,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { Badge, Card, ErrorNote } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
+import { notArchived } from "@/lib/archived-projects";
 import { toSentenceCase } from "@/lib/format";
 import { translate, useMessages } from "@/lib/i18n";
 import type { Translate } from "@/lib/next-step";
@@ -98,7 +99,7 @@ export function DeliveryTools({
     queryKey: ["projects", org],
     queryFn: () => api.projects(org),
   });
-  const list = projects.data?.items ?? [];
+  const list = (projects.data?.items ?? []).filter(notArchived);
   const lectures = useQueries({
     queries: list.map((project) => ({
       queryKey: ["connectors", project.slug],

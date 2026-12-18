@@ -15,6 +15,7 @@
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { scopeOf } from "@/components/shell/navigation";
 import { api, MY_PENDING_LIMIT } from "./api";
+import { notArchived } from "./archived-projects";
 import { tl, type MessageKey } from "./i18n";
 import type {
   Action,
@@ -126,7 +127,9 @@ export function useADecider(org: string, project?: string) {
     staleTime: 30_000,
     enabled: !project,
   });
-  const slugs = project ? [project] : (projects.data?.items ?? []).map((project) => project.slug);
+  const slugs = project
+    ? [project]
+    : (projects.data?.items ?? []).filter(notArchived).map((project) => project.slug);
   const tickets = useQueries({
     queries: slugs.map((slug) => ({
       queryKey: ["items", slug],

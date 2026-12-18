@@ -11,6 +11,7 @@ from tranibor_adapters.fakes.kubernetes import FakeKubernetesApi
 from tranibor_adapters.oci import RegistryError
 from tranibor_adapters.plugin_servers import (
     CONFIG_DIGEST,
+    OPERATION_TIMEOUT_MAX_S,
     PRIVATE_RANGES,
     TOKEN_ENV,
     PluginServerClient,
@@ -18,6 +19,7 @@ from tranibor_adapters.plugin_servers import (
     ServerDeployment,
     check_mirrors,
     mirrored,
+    operation_timeouts,
     server_manifests,
 )
 
@@ -121,6 +123,45 @@ async def test_the_server_client_presents_its_token_and_needs_no_egress_policy(
     )
     assert await client.list_tools() == []
     assert seen and all(r.headers["authorization"] == "Bearer secret" for r in seen)
+
+
+async def test_an_operation_that_declares_a_timeout_waits_that_long_and_no_other_does() -> None:
+    """#2501: a call of the operation that declares `timeout_s: 120` is not cut at 30 s; a call of any
+    other operation, `initialize` and `tools/list` still are; a stored value above 300 is held to 300."""
+    waited: list[tuple[str, float]] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        method = body.get("method", "")
+        tool = (body.get("params") or {}).get("name", "")
+        waited.append((f"{method}:{tool}" if tool else method, request.extensions["timeout"]["read"]))
+        if "id" not in body:
+            return httpx.Response(202)
+        result = {"content": []} if method == "tools/call" else {"protocolVersion": "2025-06-18"}
+        if method == "tools/list":
+            result = {"tools": []}
+        return httpx.Response(200, json={"jsonrpc": "2.0", "id": body["id"], "result": result})
+
+    client = PluginServerClient(
+        "http://exposure-0123abcd.tranibor-plugins.svc:8080/mcp",
+        token="secret",
+        transport=httpx.MockTransport(handle),
+        operation_timeouts=operation_timeouts(
+            {"verify_finding": {"access": "read", "timeout_s": 120}, "list_findings": {"access": "read"}}
+        ),
+    )
+    await client.call_tool("verify_finding", {})
+    assert waited == [
+        ("initialize", 120.0),
+        ("notifications/initialized", 120.0),
+        ("tools/call:verify_finding", 120.0),
+    ]
+    waited.clear()
+    await client.call_tool("list_findings", {})
+    await client.list_tools()
+    assert {seconds for _, seconds in waited} == {30.0}, waited
+    held = PluginServerClient("http://x.svc/mcp", token="secret", operation_timeouts={"slow": 3600})
+    assert (held.call_timeout("slow"), held.call_timeout("other")) == (OPERATION_TIMEOUT_MAX_S, 30.0)
 
 
 MIRRORS = {

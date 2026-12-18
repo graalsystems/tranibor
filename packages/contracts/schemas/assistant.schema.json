@@ -297,6 +297,13 @@
           "default": ["inbox"],
           "description": "`conversation`: at the end of a run started from a conversation, a notice with the report's summary, its link and its sources is posted into that conversation, with no model call (S63-75)"
         },
+        "deliver_outputs": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$" },
+          "description": "the outputs of the task's workflow that are delivered, by name (#1739): only their artifacts reach the inbox and every channel of `deliver`; another output (one a transition routes on, such as `outcome` or `sources_read`) stays the run's own. Absent: every output is delivered, as before. Each name must be an output a stage of the workflow declares"
+        },
         "confirm": {
           "enum": ["proposal"],
           "description": "`proposal`: the assistant's `run_task` does not start the run, it proposes it and the person confirms it in the console; absent: `run_task` starts it as before. Needs an `on_demand` trigger (S63-75)"

@@ -22,6 +22,7 @@ from httpx import AsyncClient
 from tranibor_adapters.fakes.mcp import FakeMcpServer
 from tranibor_adapters.fakes.oauth_provider import FakeOAuthProvider
 from tranibor_adapters.mcp import CONNECTOR_TOKENS
+from tranibor_api.services.org_connector_health import drain
 
 from .egress_support import rules_in_db
 from .test_broker import TOOLS
@@ -211,6 +212,12 @@ async def test_a_token_endpoint_the_organisation_has_not_opened_is_refused(
     client: AsyncClient, admin: str, enforce: None, provider: FakeOAuthProvider, server: FakeMcpServer
 ) -> None:
     assert (await client.post(f"{ORG}/connectors", json=_declare())).status_code == 201
+    # The save's health check took a token while the endpoint was open (#626): forget it, so that the
+    # discovery below asks the endpoint again, after the organisation closed it.
+    await drain()
+    CONNECTOR_TOKENS.clear()
+    provider.requests.clear()
+    server.received.clear()
     rule = next(r for r in await rules_in_db("allowed") if r.host == "auth.example.test")
     assert (await client.delete(f"{ORG}/egress/rules/{rule.id}")).status_code == 200
     refused = await client.post(f"{ORG}/connectors/data/discover")

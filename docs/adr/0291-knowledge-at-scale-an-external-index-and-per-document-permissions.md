@@ -133,6 +133,7 @@ What was built differs from the text above in these points; where they disagree,
   forced row-level security the application role cannot use any GIN index of `knowledge_chunks` (`@@` is not
   leakproof): the plan of the lexical arm is a scan of the table's chunks with the match evaluated row by row
   (read from `EXPLAIN` on a table of one row, not measured on a corpus), so a built-in base's lexical cost is
-  expected to grow with the chunks it scans, which is one more reason for the external index at scale. (3) A search over a French base asks `search_tsv` (words as written) and `search_tsv_lang` (stemmed)
+  expected to grow with the chunks it scans, which is one more reason for the external index at scale. (ADR 0323, #3083: the organisation policy no longer calls a function per chunk, about 4.7 times
+  less on a 60 000-chunk base; the cost is still linear, the GIN index still unused.) (3) A search over a French base asks `search_tsv` (words as written) and `search_tsv_lang` (stemmed)
   together; an identifier such as `ZX-4412` is found by its letters (`zx`), since PostgreSQL's parser reads
   `-4412` as one signed number.

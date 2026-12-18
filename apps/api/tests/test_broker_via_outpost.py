@@ -29,6 +29,7 @@ import tranibor_adapters
 from httpx import AsyncClient
 from tranibor_adapters.fakes.mcp import FakeMcpServer
 from tranibor_adapters.fakes.outpost import FakeOutpost
+from tranibor_api.services.org_connector_health import drain
 from tranibor_contracts import arguments_sha256, load_openapi
 
 from .kits import outpost_daemon as daemon_kit
@@ -705,9 +706,12 @@ async def test_a_discovery_the_route_refuses_is_a_409_that_names_the_outpost(
     # Paused.
     assert (await client.post(f"{ORG}/outposts/{SLUG}/pause")).status_code == 200
     conflict(await client.post(discover), "outpost_paused")
-    # The connector is fine, its route is not: it is never marked in error.
-    assert (await route.connector_row()).status != "error"
-    assert (await route.connector_row()).last_error is None
+    # The connector is fine, its route is not: it is never marked in error. What it says is the save's
+    # health check (#626): an outpost's connector is not tested from the platform; no refusal is recorded.
+    await drain()
+    row = await route.connector_row()
+    assert row.status == "via_outpost", row.status
+    assert row.last_error == "reached through an outpost: not tested from here", row.last_error
 
 
 # ───────────────────────── the gateway's mode `required` ─────────────────────────

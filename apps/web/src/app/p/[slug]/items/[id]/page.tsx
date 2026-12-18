@@ -3,6 +3,7 @@
 
 import { DiscussionsAbout } from "@/components/ask/discussions-about";
 import { ImportedBadge } from "@/components/imported-badge";
+import { RunPhases } from "@/components/run-phases";
 import {
   useInfiniteQuery,
   useQuery,
@@ -47,6 +48,7 @@ import { TrackerCard } from "@/components/who-writes";
 import { viaInWords } from "@/lib/who-writes";
 import { ChangeWorkflow } from "@/components/ticket/change-workflow";
 import { NextStepBanner } from "@/components/ticket/next-step-banner";
+import { PendingMigrationNote } from "@/components/ticket/pending-migration";
 import { ChangeSet, ScopeFacts } from "@/components/ticket/change-set";
 import { LongText, RequestCard } from "@/components/ticket/request-card";
 import { RequestAssignee } from "@/components/ticket/request-assignee";
@@ -265,6 +267,7 @@ export default function WorkItemPage({
         }
       />
 
+      <PendingMigrationNote pending={data.pending_migration} />
       {erreurDeControle && <ErrorNote>{erreurDeControle}</ErrorNote>}
       {(data.failure ||
         (data.workflow_status &&
@@ -613,6 +616,7 @@ export default function WorkItemPage({
                     {entry.detail}
                   </p>
                 )}
+                {entry.kind === "run" && <RunPhases phases={entry.phases} />}
                 <p
                   className="font-mono text-xs text-ink-muted"
                   title={shortDate(entry.ts)}

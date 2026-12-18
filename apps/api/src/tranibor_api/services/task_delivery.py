@@ -3,13 +3,18 @@
 
 The outputs of a task's work item are artifacts (ADR 0049). The **inbox** is never a delivery of its own:
 it is the artifacts of the caller's task work items, listed by `inbox`, so it always holds them. The other
-channels of the task's `deliver` list are sent once per artifact revision by `deliver_pending`, and what was
-sent is kept in the work item's `documents.task_delivery` (`<name>@<version>` -> channel -> state), so a
-second pass sends nothing twice and a failed channel is retried up to `MAX_ATTEMPTS` times.
+channels of the task's `deliver` list are sent once per artifact revision by `deliver_pending`, once the
+work item ended in a terminal state whose outcome is `success` (#1739), and what was sent is kept in the work
+item's `documents.task_delivery` (`<name>@<version>` -> channel -> state), so a second pass sends nothing
+twice and a failed channel is retried up to `MAX_ATTEMPTS` times. A run that ended otherwise sends nothing:
+its revisions read `{not_delivered: <outcome>}` there. A task that names `deliver_outputs` delivers those
+outputs only, to the inbox as to every channel: an output its workflow routes on stays the run's own (#1739).
 
 - `email` and `teams` go through a `Notifier` (`tranibor_adapters`) that the installation's
   `policy_overrides.delivery.<channel>` describes (`{type, config}`); tests inject one with
-  `set_notifier_factory`. A channel nobody configured is recorded as `not_configured`, never silent.
+  `set_notifier_factory`. A channel nobody configured is recorded as `not_configured`, never silent. The
+  message carries the artifact's text, or, for an assistant that declares `audience.personal_data`, only a
+  notice and the link to the person's inbox (`link_notice`, #1738).
 - `webhook` posts the artifact as JSON to `policy_overrides.delivery.webhook.url`, through the organisation's
   egress guard, signed like the A2A push notifications: `X-Tranibor-Signature` (and the former
   `X-Choregos-Signature`, ADR 0226): `t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<body>">`, under a key derived from
@@ -73,6 +78,9 @@ CHANNELS = ("email", "teams", "webhook", "conversation")
 #: How many lines of the report's `Summary` section the conversation notice quotes.
 SUMMARY_LINES = 6
 REPORT_NAMES = ("report", "report.md")
+#: The terminal outcome a run's outputs are delivered on; any other is recorded as `not_delivered` (#1739).
+SUCCESS = "success"
+NOT_DELIVERED = "not_delivered"
 
 NotifierFactory = Callable[[AssistantInstallation, str], Notifier | None]
 _factory: list[NotifierFactory] = []
@@ -260,6 +268,13 @@ def _task_of(item: WorkItem) -> dict[str, Any] | None:
     return task if isinstance(task, dict) else None
 
 
+def _delivered(task: dict[str, Any], artifact: ArtifactRecord) -> bool:
+    """Whether the task delivers this output (`deliver_outputs`, #1739): every one when the task names none;
+    else only those it names, so an output the workflow routes on stays the run's own."""
+    named = task.get("deliver_outputs")
+    return not isinstance(named, list) or not named or artifact.name in named
+
+
 # -- the inbox ---------------------------------------------------------------------------------------------
 
 
@@ -280,7 +295,7 @@ async def inbox(session: AsyncSession, principal: Principal, *, limit: int = 100
     found: list[InboxItem] = []
     for artifact, item in rows:
         task = _task_of(item)
-        if task is None:
+        if task is None or not _delivered(task, artifact):
             continue
         found.append(
             InboxItem(
@@ -452,21 +467,55 @@ async def _send(
         }
         await _post(session, organisation, url, body, headers)
         return
+    from ..tenant_host import org_base_url
+    from . import assistants
     from .egress import egress_scope
 
     notifier = await notifier_in(session, row, channel)
     if notifier is None:
         raise LookupError("not_configured")
+    # An assistant that processes personal data never copies its output into a mailbox or a channel, out of
+    # the platform's retention, erasure and audit (ADR 0136): the message says what is ready and links to it.
+    personal = ((await assistants.manifest(session, row) or {}).get("audience") or {}).get("personal_data")
     # The organisation's allowlist decides which hosts a notifier may reach, as for the webhook channel.
     async with egress_scope(session, organisation, "api", "assistant.task"):
         await notifier.send(
             user.email,
             Message(
                 title=f"{task.get('task')}: {artifact.name}",
-                body=_text(artifact),
+                body=(
+                    link_notice(task, artifact, await org_base_url(organisation.slug))
+                    if personal is True
+                    else _text(artifact)
+                ),
                 context={"task": str(task.get("task")), "artifact": artifact.name, "work_item": item.id},
             ),
         )
+
+
+def link_notice(task: dict[str, Any], artifact: ArtifactRecord, base: str) -> str:
+    """What an `email` or `teams` delivery of a personal-data assistant says instead of the artifact (#1738):
+    which task, which output, when, and the link to the person's inbox, where the artifact stays. `base` is
+    the organisation's console address (`tenant_host.org_base_url`, ADR 0175)."""
+    when = artifact.created_at.strftime("%Y-%m-%d %H:%M UTC") if artifact.created_at else ""
+    inbox_url = f"{base}/inbox"
+    return (
+        f"`{artifact.name}` of the task `{task.get('task')}` is ready{f' ({when})' if when else ''}. "
+        f"Read it in your inbox: {inbox_url}\n\n"
+        "Its content is not copied into this message: the assistant processes personal data, which stays "
+        "on the platform."
+    )
+
+
+async def _ended(session: AsyncSession, item: WorkItem) -> str | None:
+    """How the task's work item ended: its terminal state's outcome, `cancelled` for one stopped outside a
+    terminal state; None while it runs."""
+    if item.closed_at is None:
+        return None
+    from .definitions import work_item_workflow, workflow_model
+
+    state = workflow_model(await work_item_workflow(session, item)).states.get(item.state)
+    return str(state.outcome) if state is not None and state.terminal else "cancelled"
 
 
 async def deliver_pending(session: AsyncSession) -> int:
@@ -485,11 +534,23 @@ async def deliver_pending(session: AsyncSession) -> int:
     sent = 0
     for artifact, item in rows:
         task = _task_of(item)
-        if task is None:
+        if task is None or not _delivered(task, artifact):
             continue
         wanted = [c for c in task.get("deliver") or [] if c in CHANNELS]
         ledger = {**((item.documents or {}).get("task_delivery") or {})}
         mine = dict(ledger.get(f"{artifact.name}@{artifact.version}") or {})
+        if not wanted or NOT_DELIVERED in mine:
+            continue
+        # Delivered once the run ended, and only if it ended in success (#1739): a run its workflow routed to
+        # a `cancelled` or `failed` end (no relationship, too few sources) sends nothing, and an output is
+        # never sent before the transition that decides whether the run succeeds.
+        ended = await _ended(session, item)
+        if ended is None:
+            continue
+        if ended != SUCCESS:
+            ledger[f"{artifact.name}@{artifact.version}"] = {NOT_DELIVERED: ended}
+            item.documents = {**(item.documents or {}), "task_delivery": ledger}
+            continue
         todo = [
             c
             for c in wanted

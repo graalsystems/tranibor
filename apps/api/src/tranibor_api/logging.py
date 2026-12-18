@@ -31,10 +31,48 @@ def redact_known_secrets(_logger: Any, _method: str, event_dict: dict[str, Any])
     return {k: clean(v) for k, v in event_dict.items()}
 
 
+#: The stdlib loggers of the HTTP server: their records never go through structlog's chain, and the access
+#: record carries the request's path with its query string (#2583).
+SERVER_LOGGERS = ("uvicorn.access", "uvicorn.error")
+
+
+def scrub_text(text: str) -> str:
+    """`text` without a subscription token (ADR 0264), a secret this process resolved (ADR 0058), a known
+    token shape or the value of a secret-named parameter (`?token=…`)."""
+    from tranibor_core.redaction import redact
+    from tranibor_core.subscription_credentials import scrub
+
+    return redact_page_addresses(redact(scrub(text)[0]))
+
+
+class ScrubServerRecords(logging.Filter):
+    """Rewrites a server record's message and arguments through `scrub_text`, keeping their shape: uvicorn's
+    access formatter unpacks its five arguments by position."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = scrub_text(record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(scrub_text(a) if isinstance(a, str) else a for a in record.args)
+        elif isinstance(record.args, dict):
+            record.args = {k: scrub_text(v) if isinstance(v, str) else v for k, v in record.args.items()}
+        return True
+
+
+def scrub_server_logs() -> None:
+    """Installs `ScrubServerRecords` once on each server logger. A logger's filter applies to every record
+    it creates, whatever handler or formatter uvicorn configured before the application was loaded."""
+    for name in SERVER_LOGGERS:
+        server = logging.getLogger(name)
+        if not any(isinstance(f, ScrubServerRecords) for f in server.filters):
+            server.addFilter(ScrubServerRecords())
+
+
 def configure_logging(level: str = "INFO", json_logs: bool = True) -> None:
     logging.basicConfig(
         format="%(message)s", stream=sys.stdout, level=getattr(logging, level.upper(), logging.INFO)
     )
+    scrub_server_logs()
     processors: list[Any] = [
         structlog.contextvars.merge_contextvars,
         structlog.processors.add_log_level,

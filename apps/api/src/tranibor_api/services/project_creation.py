@@ -14,7 +14,7 @@ from tranibor_contracts import ProjectConfig, Role
 
 from ..audit import record
 from ..config import get_settings
-from ..db.models import Membership, Project
+from ..db.models import ErasedProject, Membership, Project
 from ..errors import conflict, forbidden, unprocessable
 from ..extensions import GestureRequest, check_gesture
 from ..rbac import Permission, Principal
@@ -23,7 +23,6 @@ from . import notice_routes
 from .definitions import ensure_defaults, require_active_workflows
 from .organisations import organisation_by_slug
 from .personal_spaces import is_reserved_slug
-from .plugin_tracker import wire_template_tracker
 from .project_connectors import connect_repositories
 from .projects import project_dto
 from .templates import apply_template_start_rules
@@ -70,6 +69,19 @@ async def create_project_as(
     ).scalar_one_or_none()
     if existing is not None:
         raise conflict(f"project `{body.slug}` already exists in {org}")
+    erased = (
+        await session.execute(
+            select(ErasedProject.erased_at).where(
+                ErasedProject.org_id == organization.id, ErasedProject.slug == body.slug
+            )
+        )
+    ).scalar_one_or_none()
+    if erased is not None:
+        # ADR 0313: the memory, the closed workflows and what provisioning created are still named by it.
+        raise conflict(
+            f"`{body.slug}` named a project erased on {erased.date().isoformat()}; it is not given again, "
+            "choose another slug"
+        )
     await check_gesture(session, GestureRequest("project.create", org, principal, {"slug": body.slug}))
     project = Project(
         org_id=organization.id,
@@ -91,7 +103,11 @@ async def create_project_as(
         # The routing endpoint's own rule, once the template's workflows exist (S80-21).
         await require_active_workflows(session, project.id, [body.default_workflow])
         project.default_workflow = body.default_workflow
-    # A template whose tracker is a plugin's server wires it, or refuses the project (S43-07).
+    # A template whose tracker is a plugin's server wires it, or refuses the project (S43-07). Imported
+    # here: the MCP door creates projects through this function, and must not import the plugin servers'
+    # client (ADR 0105); wiring a tracker writes a connector, it forwards no call.
+    from .plugin_tracker import wire_template_tracker
+
     await wire_template_tracker(session, project)
     session.add(
         Membership(

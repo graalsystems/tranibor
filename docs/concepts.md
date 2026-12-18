@@ -152,9 +152,11 @@ written by a person's rejection; `field`: a property of the work item's fields
 `missing`; `missing`: read, but nothing produces it. A transition that lists `attachments` in `inputs`
 gets every handed file mounted, the latest revision of each name; no transition may output it, a
 workflow with neither `metadata.attachments` nor an `a2a:` block cannot read it, and `artifacts:`
-cannot describe it. It also marks the documents the
-platform hands every agent stage (`spec_markdown`, `plan_markdown`, `allowed_paths`) and those the
-pull request body carries. Only declared outputs and inputs count.
+cannot describe it. It also marks the document the
+platform hands every agent stage (`allowed_paths`) and those the pull request body carries. Only
+declared outputs and inputs count: `spec_markdown` and `plan_markdown` reach a step's prompt, and
+`get_ticket`, only when its transition declares them in `inputs` (#909, ADR 0077 §4); a work item
+whose interpreter started before 0.32.10 keeps them in every step's prompt to its end.
 
 ## Actor
 
@@ -441,6 +443,12 @@ What a step leaves behind, in the result: tests run and passed, lint, typing, co
 diff size — and `facts`, a flat map named by the business for work that has none of those.
 Evidence is what gates read and what the UI shows; it is not prose.
 
+The tests the project's declared command found and did not run are evidence too
+([ADR 0312](adr/0312-a-step-says-which-tests-it-could-not-run-its-sandbox-starts-the-services-they-need-and-a-deployment-check-signs-in-with-a-sealed-account.md)):
+`tests_skipped` (what the test runner reports as skipped) and `tests_not_run` (those plus the deselected
+ones), measured by the runner beside `tests_run` and absent when there are none. A step with integration
+tests that skipped for want of a database reads "◐ 43 run, 66 not runnable here" on the map, not "✓".
+
 A drafted agent is a proposal: a model can write a first version from a description, and a person
 reads it, edits it and creates the agent.
 
@@ -509,7 +517,9 @@ reaches the step. What its trains did before stays readable on the ticket's jour
 
 ## Which model a stage uses
 
-A stage asks for `profile:<tier>`, `profile:by_size` or a model name. The resolver looks in this order:
+A stage asks for `profile:<tier>`, `profile:by_size` or a model name: its registry agent's version's
+model when it names one, else the workflow step's; a version's `profile:by_size` names none and yields to
+the step's ([ADR 0127](adr/0127-an-agent-is-a-closed-set.md), amended 2026-12-17). The resolver looks in this order:
 the **project's** profiles, the **organisation's tier** (`/admin/models`), the **platform** aliases
 (`platform/<tier>`); then it checks the result against the gateway's list, the backend, the eval
 matrix and, last, the **organisation's model catalogue** for the stage's role (a disabled model, or a
@@ -550,6 +560,29 @@ told: a run booked before S57-01, a remote agent, a gateway that cannot read a s
 item one such run belongs to. `tools/report_round_trips.py` reports them per agent and backend over a
 window, beside the platform and agent tool calls, tokens, cost and wall time, through the API with an
 operator token, or as one read-only SQL query (`--sql`) ([ADR 0122](adr/0122-an-agent-may-call-its-run-s-tools-from-a-script.md)).
+A run on a subscription its person lent has no gateway: its `requests` are the round trips its vendor's CLI
+counted for each turn (`num_turns`), and its tokens those the CLI totalled, both journaled by the runner
+(`model.usage`, ADR 0304 §1); its cost stays 0. A run whose CLI said neither keeps them unknown
+([ADR 0326](adr/0326-a-run-s-phases-are-measured.md)).
+
+**A run's phases** ([ADR 0326](adr/0326-a-run-s-phases-are-measured.md)). `GET /runs/{id}`, the lists of runs and
+the timeline's run entries tell where a run's time went, because a run's `started_at` is its creation, before an
+executor with a queue (`max_active`) gives it a slot:
+
+| Instant | Written when | By |
+|:--|:--|:--|
+| `queued_at` | the run is created (the same instant as `started_at`, which keeps that meaning) | the orchestrator, preparing the stage |
+| `admitted_at` | the executor gives it a slot: its claim made (`agent_sandbox`), its Job started or resumed (`k8s_job`), its offer claimed (a person's runner); `queued_at` for an executor without a queue | the orchestrator, from the executor's status |
+| `ready_at` | its runner first calls the platform (its egress token, or its input) | the API |
+| `ended_at` | the run ends | the orchestrator or the result |
+| `settled_at` | its outcome is applied to its work item: the state it moved it to, the next attempt that replaced it, or the interpreter's failure recorded | the orchestrator |
+
+`phases` gives the durations between them, in seconds: `waited_s` (a slot), `start_s` (sandbox, image, the
+runner's start), `work_s` (the agent's or the job's own time), `settle_s` (the interpreter applying the outcome).
+Each is `null` when one of its two instants is unknown: a run from before S101-01, an imported one, or an
+instant not reached yet. The run's page and the work item's timeline say them in a line ("waited 12 min for a
+runner slot · started in 20 s · worked 3 min · settled in 45 s"). A work item's `totals.duration_s` still sums
+`started_at` → `ended_at`, the wait included.
 
 A work item can be given its own budget, which only **tightens** the others: `budget_usd` when it
 is created (API, MCP door, the board's form), or a workflow's `budget: {ticket_usd, on_exceeded}`
@@ -578,6 +611,15 @@ before its cap (`max_attempts`, lowered by the policy's `attempts.by_role`), so 
 run and escalates again if it fails.
 An answer to a question that parked the work item resumes the stage the same way: one more
 attempt, not a new allowance.
+
+A run the platform itself failed before its agent started is not an attempt (#3233). The runner tries
+its start-up calls to the internal API (the egress token, the step's input, the git token, the
+skills, the context) again while the API answers 5xx or cannot be reached: five tries over about a
+minute, the time a database restart takes. If the API still does not answer the egress token or
+the input, the runner exits 35 (`PLATFORM_UNAVAILABLE`), the orchestrator records the run `platform_error` ("platform error, retried"
+on the journey map), gives the attempt back and runs the stage again, at most three times per stage.
+Past that, the next such run counts as an attempt, so a platform that stays down ends in the stage's
+own escalation, not in a loop of runs.
 
 What the agent reads when it goes on (ADR 0223): the answer first, with the question, who answered and
 when, then (when its conversation cannot be reloaded) a bounded recap of its own earlier work. A run

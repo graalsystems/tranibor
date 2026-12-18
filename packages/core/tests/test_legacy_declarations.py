@@ -16,6 +16,7 @@ from tranibor_contracts import StageResult, StageStatus, Workflow
 from tranibor_core import WorkflowEngine, parse_workflow
 from tranibor_core.dsl import ValidationReport, template_yaml
 from tranibor_core.dsl.legacy import (
+    LATER_INPUTS,
     OLD_DECLARATIONS,
     legacy_declarations,
     old_template,
@@ -23,7 +24,8 @@ from tranibor_core.dsl.legacy import (
 )
 from tranibor_core.dsl.validator import deployment_issues
 
-#: How the old `default-simple` was written, line by line: what the fix replaced.
+#: How the old `default-simple` was written, line by line: what the fix replaced, and what #909 added later.
+LATER_LINES = [("    by: refiner\n    inputs: [spec_markdown]\n", "    by: refiner\n")]
 OLD_LINES = [
     ("    outputs: [spec_markdown, size, risk]\n", "    outputs: [spec, allowed_paths, size, risk]\n"),
     (
@@ -39,8 +41,17 @@ def _refused(workflow: Workflow, report: ValidationReport) -> list[str]:
     return [issue.format() for issue in deployment_issues(workflow, report)[1]]
 
 
-def _old_default_simple_yaml() -> str:
+def _s31_02_default_simple_yaml() -> str:
+    """`default-simple` as S31-02 left it: today's, without the inputs #909 declared since."""
     text = template_yaml("default-simple")
+    for new, old in LATER_LINES:
+        assert text.count(new) == 1
+        text = text.replace(new, old)
+    return text
+
+
+def _old_default_simple_yaml() -> str:
+    text = _s31_02_default_simple_yaml()
     for new, old in OLD_LINES:
         assert text.count(new) == 1
         text = text.replace(new, old)
@@ -62,6 +73,11 @@ def test_an_untouched_copy_is_upgraded_to_the_fixed_declarations(name: str) -> N
     text, new, template = upgraded
     assert template == name
     expected = load_template(name).model_dump(mode="json", by_alias=True, exclude_none=True)
+    # Upgraded to the S31-02 declarations, not to the inputs #909 declared since: a copy stored before them
+    # did not declare them either.
+    for transition in expected["transitions"]:
+        dropped = LATER_INPUTS.get(name, {}).get(transition["id"], ())
+        transition["inputs"] = [i for i in transition.get("inputs", []) if i not in dropped]
     assert {k: v for k, v in new.items() if k != "metadata"} == {
         k: v for k, v in expected.items() if k != "metadata"
     }
@@ -80,7 +96,7 @@ def test_the_yaml_of_an_untouched_copy_keeps_its_comments() -> None:
     upgraded = upgrade_core_copy(old_doc.model_dump(mode="json", by_alias=True, exclude_none=True), old_text)
     assert upgraded is not None
     text, _, _ = upgraded
-    assert text == template_yaml("default-simple"), "only the declaration lines changed"
+    assert text == _s31_02_default_simple_yaml(), "only the declaration lines changed"
 
 
 def test_a_modified_copy_is_left_alone_and_its_legacy_declarations_are_named() -> None:

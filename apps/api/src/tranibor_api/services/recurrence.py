@@ -101,9 +101,20 @@ def restart_payload(project: Project, item: WorkItem) -> dict[str, Any]:
 
 
 async def reopen_work_item(
-    session: Any, project: Project, item: WorkItem, *, door: str, reason: str
+    session: Any,
+    project: Project,
+    item: WorkItem,
+    *,
+    door: str,
+    reason: str,
+    where_it_stopped: bool = False,
 ) -> int | None:
     """Claims a new pass of an ended work item and resets it to its workflow's start state.
+
+    `where_it_stopped`: a work item a person stopped ended in a state that is not terminal, with its
+    pull request still open; the person who starts it again means it to go on from there, not to be
+    triaged and planned a second time. The pass then begins in that state, its pull request kept. A work
+    item that reached a terminal state always begins again at the start.
 
     Returns the pass number, or `None` when the work item is not ended or another door claimed the
     pass first (the update matched nothing). The caller then starts the interpreter with
@@ -111,7 +122,8 @@ async def reopen_work_item(
     if item.closed_at is None:
         return None
     workflow = workflow_model(await work_item_workflow(session, item))
-    initial = workflow.initial_state
+    stopped = where_it_stopped and item.state in workflow.states and not workflow.states[item.state].terminal
+    initial = item.state if stopped else workflow.initial_state
     ended = aware(item.closed_at)
     previous = {"from": item.state, "ended_at": ended.isoformat() if ended else None, "pr_url": item.pr_url}
     seen = int(item.recurrence or 0)
@@ -131,7 +143,7 @@ async def reopen_work_item(
             state=initial,
             failure=None,
             paused=False,
-            pr_url=None,
+            pr_url=item.pr_url if stopped else None,
             documents=documents,
         )
         .execution_options(synchronize_session=False)
@@ -159,12 +171,21 @@ async def reopen_work_item(
 
 
 async def restart_work_item(
-    session: Any, project: Project, item: WorkItem, *, door: str, reason: str
+    session: Any,
+    project: Project,
+    item: WorkItem,
+    *,
+    door: str,
+    reason: str,
+    where_it_stopped: bool = False,
 ) -> int | None:
-    """`reopen_work_item`, then the new pass's interpreter, from the API (a webhook, a trigger)."""
+    """`reopen_work_item`, then the new pass's interpreter, from the API (a webhook, a trigger, a
+    person's start)."""
     from ..temporal import get_temporal, interpreter_id
 
-    recurrence = await reopen_work_item(session, project, item, door=door, reason=reason)
+    recurrence = await reopen_work_item(
+        session, project, item, door=door, reason=reason, where_it_stopped=where_it_stopped
+    )
     if recurrence is None:
         return None
     workflow_id = interpreter_id(project.slug, item.tracker_key)

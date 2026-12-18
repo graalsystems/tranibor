@@ -50,6 +50,7 @@ TYPES = {
     ("ci", "azure-pipelines"),
     ("cd", "argocd"),
     ("cd", "demo"),
+    ("verification", "http"),
 }
 
 
@@ -60,13 +61,15 @@ def no_fakes(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_the_extension_registers_the_types_and_their_fakes_under_their_stored_names() -> None:
     assert set(FACTORIES) == TYPES
-    registered = {(kind, name) for kind, name, _ in connector_types() if kind in {"scm", "ci", "cd"}}
+    registered = {
+        (kind, name) for kind, name, _ in connector_types() if kind in {"scm", "ci", "cd", "verification"}
+    }
     assert registered >= TYPES
     for kind, name in TYPES:
         factory = registry._REGISTRY[(kind, name)]
         assert factory.__module__.startswith("tranibor_software_delivery."), (kind, name)
     assert {"fake"} <= set(available("scm")) & set(available("ci")) & set(available("cd"))
-    assert {"scm", "ci", "cd"} <= CONNECTOR_KINDS.declared_by(NAME)
+    assert {"scm", "ci", "cd", "verification"} <= CONNECTOR_KINDS.declared_by(NAME)
 
 
 def test_the_secrets_are_secret_fields_and_the_demo_environment_exposes_no_operation() -> None:
@@ -253,11 +256,15 @@ async def test_argocd_an_aborted_rollout_reads_from_its_conditions() -> None:
     )
     assert "SLO" in rollout.message
 
+    # The rollback names the history entry before the current deployment (#3143).
+    respx.get(f"{ARGO}/api/v1/applications/billing-api-prod").mock(
+        return_value=Response(200, json={"status": {"history": [{"id": 7}, {"id": 8}]}})
+    )
     abort = respx.post(f"{ARGO}/api/v1/applications/billing-api-prod/rollback").mock(
         return_value=Response(200, json={})
     )
     await ArgoCdAdapter(base_url=ARGO).abort_rollout("billing-api-prod")
-    assert json.loads(abort.calls[0].request.content) == {"name": "billing-api-prod", "prune": False}
+    assert json.loads(abort.calls[0].request.content) == {"name": "billing-api-prod", "id": 7, "prune": False}
 
 
 def test_github_actions_and_argocd_name_the_repository_the_github_app_pins() -> None:

@@ -275,3 +275,50 @@ async def test_the_run_start_journals_what_the_entries_left_out_once(
     assert line.type == PROFILE_UNBOUND and line.seq < 0
     assert line.payload["profile"] == PROFILE and "no connector" in line.payload["reason"]
     assert platform_written(PROFILE_UNBOUND), "a run cannot write it itself"
+
+
+_GUARANTEED = """
+apiVersion: tranibor/v1
+kind: Workflow
+metadata: {{ name: noted, version: 1 }}
+actors:
+  dev: {{ type: agent, role: implement }}
+states:
+  start: {{ display: Start }}
+  done: {{ display: Done, terminal: true }}
+transitions:
+  - id: t1
+    from: start
+    to: done
+    by: dev
+    gates:
+      - {{ name: tool_called, params: {{ tools: ["{tool}"] }} }}
+"""
+
+
+@pytest.mark.parametrize(
+    ("tool", "refused"),
+    [
+        (f"profile:{PROFILE}/list_notes", None),
+        (f"profile:{PROFILE}/burn_notes", "has no such tool"),
+        ("profile:notes/notes@2/list_notes", "no plugin installed in the organisation declares"),
+        ("profile:ledger/notes@1/list_notes", "no plugin installed in the organisation declares"),
+    ],
+)
+async def test_a_workflow_names_a_profile_s_tool_an_installed_plugin_declares(
+    client: AsyncClient, project: dict[str, Any], notes_installed: None, tool: str, refused: str | None
+) -> None:
+    """`tool_called` takes `profile:<plugin>/<name>@<version>/<tool>` (#2502). Saving the workflow checks it
+    against the organisation's installed plugins: a profile nobody declares, or a tool it lacks, would keep
+    the guarantee red forever."""
+    await _install_notes(client)
+    saved = await client.put(
+        f"/api/v1/projects/{project['id']}/workflow", json={"yaml": _GUARANTEED.format(tool=tool)}
+    )
+    if refused is None:
+        assert saved.status_code == 200, saved.text
+        return
+    assert saved.status_code == 422, saved.text
+    profile = tool.removeprefix("profile:").rsplit("/", 1)[0]
+    assert refused in saved.text and f"`{profile}`" in saved.text, saved.text
+    assert saved.json()["errors"][0]["code"] == "gate.profile_tool"

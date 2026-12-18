@@ -633,8 +633,11 @@ def content_headers(row: ArtifactRecord, *, download: bool = False) -> dict[str,
         "ETag": f'"{row.digest}"',
         **both_headers("Digest", row.digest),
         "X-Content-Type-Options": "nosniff",
-        # An HTML or SVG artifact is an agent's content: it must never run as the console's page.
-        "Content-Security-Policy": "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'",
+        # An HTML or SVG artifact is an agent's content: it must never run as the console's page, and no
+        # site frames it for a signed-in person (the console shows the bytes it fetched, never this address).
+        "Content-Security-Policy": (
+            "sandbox; default-src 'none'; img-src 'self' data:; media-src 'self'; frame-ancestors 'none'"
+        ),
     }
 
 

@@ -24,6 +24,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from tranibor_contracts import ExecutorKind, wire
+from tranibor_core import sandbox_services
 from tranibor_core.agent_isolation import SEPARATE_AGENT
 from tranibor_core.domain import AgentContainer, ExecRef, ExecStatus, StageJobSpec
 from tranibor_core.egress_gate import EgressGate
@@ -138,13 +139,15 @@ class KubernetesJobExecutor:
 
     async def start(self, spec: StageJobSpec) -> ExecRef:
         refuse_unless_separate(str(self.kind), self.capabilities, spec)
-        if spec.agent_container is not None or spec.agent_isolation == "container":
+        if spec.agent_container is not None or spec.agent_isolation == "container" or spec.services:
             # Below 1.29 the API server drops `restartPolicy: Always` from the init container: the
             # pod would wait on the agent forever. Refused before anything is created.
             await self._require_native_sidecars(
                 "a hosted agent"
                 if spec.agent_container is not None
                 else "the agent's own container (ADR 0146)"
+                if spec.agent_isolation == "container"
+                else "the services a project's steps need (ADR 0312)"
             )
         name = self._name(spec.run_id)
         existing = await self.client.request("GET", f"{BATCH_API}/namespaces/{spec.namespace}/jobs/{name}")
@@ -359,6 +362,9 @@ class KubernetesJobExecutor:
             )
         if spec.agent_container is not None:
             self._add_agent_container(pod_spec, spec.agent_container)
+        # The services the project's steps need (ADR 0312 §2): sidecars after the agent's, ready before the
+        # runner starts.
+        sandbox_services.add_to_pod(pod_spec, spec.services)
         if self.egress_gate is not None:
             # Last, so that it lands FIRST: before the agent's container (ADR 0146) and the hosted
             # agent's sidecar, which start before the runner and run the agent's or the author's code
@@ -505,6 +511,13 @@ class KubernetesJobExecutor:
             exit_code=code,
             reason=reason,
             message=message[:700],
+            # Kubernetes sets `startTime` when the Job controller starts the Job, and sets it again when a
+            # suspended Job is resumed: the run's admission (ADR 0326). A suspended Job has none.
+            admitted_at=(
+                None
+                if (payload.get("spec", {}) or {}).get("suspend")
+                else _parse_time(status.get("startTime"))
+            ),
             started_at=_parse_time(status.get("startTime")),
             ended_at=_parse_time(status.get("completionTime")),
         )

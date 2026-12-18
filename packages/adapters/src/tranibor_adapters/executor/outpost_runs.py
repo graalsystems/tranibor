@@ -163,9 +163,14 @@ def status_of(seen: OfferSeen | None) -> ExecStatus:
     """The run's status from its offer (ADR 0262 §6)."""
     if seen is None:
         return ExecStatus(state="unknown", message="no offer of this run at its owner's runner")
-    started, ended = seen.claimed_at, seen.finished_at
     if seen.state == OFFERED:
         return ExecStatus(state="pending", message=f"waiting for {seen.owner}'s runner")
+    # A machine of its owner's runner claimed the offer: that is the run's admission (ADR 0326).
+    return _status_once_claimed(seen).model_copy(update={"admitted_at": seen.claimed_at})
+
+
+def _status_once_claimed(seen: OfferSeen) -> ExecStatus:
+    started, ended = seen.claimed_at, seen.finished_at
     if seen.state == CLAIMED:
         return ExecStatus(state="running", message=f"on {seen.owner}'s runner", started_at=started)
     if seen.state == ENDED:

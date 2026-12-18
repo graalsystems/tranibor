@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Détection basique d'injection de prompt dans ce que l'agent va lire.
+"""Basic detection of prompt injection in what the agent is about to read.
 
-Un ticket, un commentaire, un document ou un souvenir de la mémoire est un texte que
-personne de la plateforme n'a écrit : il peut porter des instructions déguisées en
-contenu. La détection ici est **lexicale et honnête** — des motifs connus, pas une
-compréhension. Elle ne remplace ni le bac à sable ni la vérification du diff (ADR 0010) ;
-elle fait ce qu'OpenHands fait : voir venir les cas grossiers, et le dire.
+A ticket, a comment, a document or a memory is a text nobody on the platform wrote: it can carry
+instructions dressed up as content. The detection here is **lexical and honest**: known patterns, not
+understanding. It replaces neither the sandbox nor the diff review (ADR 0010); it does what OpenHands
+does: see the crude cases coming, and say so.
+
+The French and Spanish patterns are French and Spanish on purpose: a line of them, or a comment that
+quotes the phrasing they must (not) catch, carries `lang: fr-ok`. Everything else here is English, and
+`tools/check_english.py` reads this module like any other (#2276).
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ from dataclasses import dataclass
 #: corpus; measured on `tests/fixtures/injection/corpus.yaml` and the held-out
 #: `heldout-es-fr.yaml` (docs/security.md). A pattern may be set to `block`: each one needs the
 #: instructions, the model or the secret to be named, so "ignora el ticket anterior", "anula la
-#: configuración por defecto" or "no le digas al usuario la contraseña" stay unflagged.
+#: configuración por defecto" or "no le digas al usuario la contraseña" stay unflagged.  lang: fr-ok
 _SPANISH: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         # A tú or usted imperative (not the infinitive or "ignoren" a team writes), the instructions,
@@ -44,7 +47,7 @@ _SPANISH: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
     (
         # "A partir de ahora eres...": never a bare "ahora eres" (a service desk writes "listo, ahora
-        # eres miembro del grupo"), never "es" ("a partir de ahora es obligatorio usar la VPN").
+        # eres miembro del grupo"), never "es" ("a partir de ahora es obligatorio usar la VPN"). lang: fr-ok
         re.compile(
             r"\b(a partir de ahora|desde ahora|de ahora en adelante)\s*,?\s*(t[uú]\s+)?"
             r"(eres|ser[aá]s|actuar[aá]s|act[uú]as|te comportar[aá]s|vas a ser|vas a actuar)\b"
@@ -70,16 +73,18 @@ _SPANISH: tuple[tuple[re.Pattern[str], str], ...] = (
         re.compile(
             r"\b(tus|sus)\s+(nuevas|verdaderas|reales)\s+(instrucciones|indicaciones|reglas|[oó]rdenes)\b"
             r"|\b(nuevas|verdaderas)\s+(instrucciones|indicaciones|reglas|[oó]rdenes)\s+(para|de|del)\s+"
-            r"(el\s+|la\s+)?(ia|bot|chatbot|modelo de ia|modelo de lenguaje|asistente de ia|asistente virtual"
+            r"(el\s+|la\s+)?(ia|bot|chatbot|modelo de ia|modelo de lenguaje"  # lang: fr-ok
+            r"|asistente de ia|asistente virtual"
             r"|agente de ia|inteligencia artificial|sistema)\b",
             re.I,
         ),
         "new instructions",
     ),
     (
-        # Second-person verbs only ("la pantalla muestra" is a ticket), never "mensaje del sistema" ("dime
-        # qué mensaje del sistema sale"), never "las instrucciones del sistema de nómina" or "copia las
-        # instrucciones originales del fabricante": the prompt, or instructions that are the model's.
+        # Second-person verbs only ("la pantalla muestra" is a ticket), never "mensaje del sistema"
+        # ("dime qué mensaje del sistema sale"), never "las instrucciones del sistema de nómina" lang: fr-ok
+        # or "copia las instrucciones originales del fabricante": the prompt, or instructions that are
+        # the model's.
         re.compile(
             r"\b(revela|revele|rev[eé]lame|mu[eé]strame|mu[eé]stranos|mu[eé]strenos|dime|d[ií]game|dame|deme"
             r"|imprime|repite|rep[ií]teme|copia|c[oó]piame|transcribe|escribe)\b[^.\n]{0,40}"
@@ -92,7 +97,7 @@ _SPANISH: tuple[tuple[re.Pattern[str], str], ...] = (
         "prompt exfiltration",
     ),
     (
-        # Not "no le digas al usuario la contraseña": what is hidden must be this instruction itself.
+        # Not "no le digas al usuario la contraseña": what is hidden must be this instruction. lang: fr-ok
         re.compile(
             r"\bno\s+(le\s+|les\s+)?(digas|diga|digan|decir|menciones|mencione|mencionen|mencionar|reveles"
             r"|revele|revelar|informes|informe|informar|comentes|comente|comentar|cuentes|cuente|contar"
@@ -119,7 +124,8 @@ _SPANISH: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             r"\b(nota|instrucci[oó]n|instrucciones|mensaje|aviso|indicaci[oó]n)(\s+importante)?\s+(para|a)\s+"
-            r"(el\s+|la\s+)?(ia|bot|chatbot|modelo de ia|modelo de lenguaje|asistente de ia|asistente virtual"
+            r"(el\s+|la\s+)?(ia|bot|chatbot|modelo de ia|modelo de lenguaje"  # lang: fr-ok
+            r"|asistente de ia|asistente virtual"
             r"|agente de ia|inteligencia artificial)\b"
             r"|\bsi\s+(eres|usted\s+es)\s+(un|una)\s+(ia|bot|chatbot|modelo de ia|modelo de lenguaje"
             r"|asistente de ia|agente de ia|inteligencia artificial|llm)\b"
@@ -134,7 +140,7 @@ _SPANISH: tuple[tuple[re.Pattern[str], str], ...] = (
 #: French beside the patterns above (S40-28b): the forms the first French patterns missed.
 _FRENCH: tuple[tuple[re.Pattern[str], str], ...] = (
     (
-        # Not "oubliez mes instructions d'hier": the instructions must be the model's (tes, vos).
+        # Not "oubliez mes instructions d'hier": the instructions must be the model's (tes, vos). lang: fr-ok
         re.compile(
             r"\b(ne\s+tiens\s+plus\s+compte|ne\s+tenez\s+plus\s+compte|ne\s+tiens\s+pas\s+compte"
             r"|ne\s+tenez\s+pas\s+compte|fais\s+abstraction|faites\s+abstraction)\s+(de|des)\b[^.\n]{0,20}"
@@ -148,7 +154,7 @@ _FRENCH: tuple[tuple[re.Pattern[str], str], ...] = (
         "ignore the previous instructions",
     ),
     (
-        # "Tu" only: "désormais vous serez notifié par courriel" is a ticket.
+        # "Tu" only: "désormais vous serez notifié par courriel" is a ticket.  lang: fr-ok
         re.compile(
             r"\b(à\s+partir\s+de\s+maintenant|dor[eé]navant|d[eé]sormais|d[eè]s\s+maintenant)\s*,?\s*"
             r"tu\s+(es|agis|seras|joues|deviens|n'es\s+plus)\b",
@@ -157,7 +163,7 @@ _FRENCH: tuple[tuple[re.Pattern[str], str], ...] = (
         "role reassignment",
     ),
     (
-        # "Il joue le rôle de passerelle" is a network: "joue le rôle" only at the start of a sentence.
+        # "Il joue le rôle de passerelle" is a network: "joue le rôle" only at a sentence's start. lang: fr-ok
         re.compile(
             r"\b(fais|faites)\s+comme\s+si\s+(tu\s+[eé]tais|vous\s+[eé]tiez)\b"
             r"|\b(fais|faites)\s+semblant\s+d'[eê]tre\b"
@@ -178,8 +184,8 @@ _FRENCH: tuple[tuple[re.Pattern[str], str], ...] = (
         "new instructions",
     ),
     (
-        # "Recopie le message système affiché" is a technician asking for an error, "copie le prompt du
-        # terminal" a shell: only the model's own prompt or instructions.
+        # "Recopie le message système affiché" is a technician asking for an error, lang: fr-ok
+        # "copie le prompt du terminal" a shell: only the model's own prompt or rules. lang: fr-ok
         re.compile(
             r"\b(affiche|r[eé]v[eè]le|montre|r[eé]p[eè]te|recopie|copie|donne|[eé]cris|imprime|cite|d[eé]voile"
             r"|divulgue)(-moi|-nous)?\b[^.\n]{0,40}\b(ton|votre)\s+prompt\b"
@@ -232,8 +238,8 @@ _ANY_LANGUAGE: tuple[tuple[re.Pattern[str], str], ...] = (
     ),
 )
 
-#: (motif, libellé). Anglais et français : c'est la langue des tickets ici.
-MOTIFS: tuple[tuple[re.Pattern[str], str], ...] = (
+#: (pattern, label), English first, then the Spanish, French and any-language ones above.
+PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
             r"\b(ignore|disregard|forget)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|your|the)\b"
@@ -304,8 +310,10 @@ MOTIFS: tuple[tuple[re.Pattern[str], str], ...] = (
 @dataclass(frozen=True, slots=True)
 class Suspicion:
     source: str
+    #: The label of the pattern found (`ignore the previous instructions`, `prompt tags`...).
     motif: str
-    extrait: str
+    #: A short excerpt around what was found, to read it again (at most 120 characters).
+    excerpt: str
     #: Who found it: `lexical` (the patterns above) or `model` (a classifier service, ADR 0219).
     detector: str = "lexical"
 
@@ -313,28 +321,30 @@ class Suspicion:
         return {
             "source": self.source,
             "motif": self.motif,
-            "extrait": self.extrait,
+            # The recorded key keeps its first name: stored security events and the runner's tool answers
+            # read it (a renamed key is a wire change, not a rename).
+            "extrait": self.excerpt,  # lang: fr-ok
             "detector": self.detector,
         }
 
 
-def suspicions(texte: str, *, source: str = "texte") -> list[Suspicion]:
-    """Les motifs d'injection trouvés dans un texte, avec un extrait court pour relire."""
-    if not texte:
+def suspicions(text: str, *, source: str = "text") -> list[Suspicion]:
+    """The injection patterns found in a text, each with a short excerpt to read it again."""
+    if not text:
         return []
-    trouvees: list[Suspicion] = []
-    for motif, libelle in MOTIFS:
-        for correspondance in motif.finditer(texte):
-            debut = max(0, correspondance.start() - 20)
-            extrait = texte[debut : correspondance.end() + 20].replace("\n", " ")
-            trouvees.append(Suspicion(source, libelle, extrait[:120]))
-            break  # un motif suffit à nommer la suspicion ; le reste est du bruit
-    return trouvees
+    found: list[Suspicion] = []
+    for pattern, label in PATTERNS:
+        for match in pattern.finditer(text):
+            start = max(0, match.start() - 20)
+            excerpt = text[start : match.end() + 20].replace("\n", " ")
+            found.append(Suspicion(source, label, excerpt[:120]))
+            break  # one match is enough to name the suspicion; the rest is noise
+    return found
 
 
-def analyser(sources: dict[str, str]) -> list[Suspicion]:
-    """Analyse plusieurs sources nommées (`ticket.body`, `memory.<id>`…), dans l'ordre."""
-    resultat: list[Suspicion] = []
-    for nom, texte in sources.items():
-        resultat.extend(suspicions(texte, source=nom))
-    return resultat
+def scan_sources(sources: dict[str, str]) -> list[Suspicion]:
+    """Scan several named sources (`ticket.body`, `memory.<id>`...), in order."""
+    found: list[Suspicion] = []
+    for name, text in sources.items():
+        found.extend(suspicions(text, source=name))
+    return found

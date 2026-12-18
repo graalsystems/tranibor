@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 from tranibor_contracts import StageInput, StageResult, StageStatus
-from tranibor_contracts.delivery import Repository, ScopeMember, StageDelivery
+from tranibor_contracts.delivery import Commands, Repository, ScopeMember, StageDelivery
 from tranibor_runner import run_dir
 from tranibor_runner import workspace as workspace_module
 from tranibor_runner.dod import run_checks
@@ -225,6 +225,39 @@ async def test_the_checks_run_in_each_member(
     assert tests is not None and tests.command == "cd api && make test ; cd web && make test"
     assert tests.output.startswith("[web]\n1 failed"), "the failing member, named"
     assert "cd web && make test" in report.prompt_for_repair()
+
+
+async def test_a_member_runs_the_commands_its_own_repository_declares(
+    stage_input: StageInput, tmp_path: Path, origins: dict[str, Path]
+) -> None:
+    """#2915 (ADR 0275 §3): `web` declares its own test command, which runs in its directory instead of the
+    stage's (the lead's); a command it does not declare is still the stage's, and `api`, which declares
+    none, runs the stage's."""
+    scoped = _scope(stage_input, origins)
+    assert scoped.delivery is not None and scoped.delivery.repositories is not None
+    scoped.delivery.commands = Commands(test="echo stage-test", lint="echo stage-lint", typecheck="-")
+    api, web = scoped.delivery.repositories
+    scoped.delivery.repositories = [api, web.model_copy(update={"commands": Commands(test="echo web-test")})]
+    for member in ("api", "web"):
+        (tmp_path / "root" / member).mkdir(parents=True)
+    report = await run_checks(scoped, tmp_path / "root", members=["api", "web"])
+    tests, lint = report.get("tests"), report.get("lint")
+    assert tests is not None and tests.command == "cd api && echo stage-test ; cd web && echo web-test"
+    assert lint is not None and lint.command == "cd api && echo stage-lint ; cd web && echo stage-lint"
+    assert "web-test" in tests.output and tests.ok
+
+
+def test_a_member_s_commands_are_left_out_of_the_input_when_it_declares_none(
+    stage_input: StageInput, origins: dict[str, Path]
+) -> None:
+    """A member without commands is written as before #2915; one with commands carries them."""
+    scoped = _scope(stage_input, origins)
+    assert scoped.delivery is not None and scoped.delivery.repositories is not None
+    api, web = scoped.delivery.repositories
+    assert "commands" not in api.model_dump(mode="json")
+    web = web.model_copy(update={"commands": Commands(test="make check")})
+    assert web.model_dump(mode="json")["commands"] == {"test": "make check", "lint": None, "typecheck": None}
+    assert StageDelivery(repo=scoped.delivery.repo, repositories=[api, web]).repositories is not None
 
 
 async def test_a_read_member_is_never_changed_nor_pushed(
@@ -477,10 +510,13 @@ SINGLE_REPOSITORY_GIT = [
     "branch -f main FETCH_HEAD",
     "ls-remote --heads origin <branch>",
     "checkout -B <branch> main",
+    # The Git LFS files of the tree, read from its attributes (#3254); nothing fetched unless asked.
+    "ls-files -z -- :(attr:filter=lfs)",
     "rev-parse --verify --quiet origin/main^{commit}",
     "rev-parse --verify HEAD^{commit}",
     "diff --name-only <sha> HEAD",
-    "status --porcelain",
+    # Every untracked file, not its directory (#3262): the scope check's list of changed files.
+    "status --porcelain --untracked-files=all",
     "status --porcelain",
     "add -A",
     "rev-parse --verify --quiet HEAD^{commit}",
@@ -499,7 +535,7 @@ SINGLE_REPOSITORY_GIT = [
     "log --format=%s <sha>..HEAD",
     "diff --numstat <sha> HEAD",
     "diff --name-only <sha> HEAD",
-    "status --porcelain",
+    "status --porcelain --untracked-files=all",
     "push --no-verify --set-upstream origin <branch>",
 ]
 
@@ -536,7 +572,7 @@ async def test_a_scope_of_one_keeps_the_root_layout_byte_for_byte(
     branch = stage_input.delivery.repo.work_branch
     seen = [_normalised(command, tmp_path, runner_settings, branch) for command in ran]
     assert [command for command in seen if command != SWEEP] == SINGLE_REPOSITORY_GIT
-    assert seen.count(SWEEP) == 26, "every command but `config --unset core.worktree` is swept for drivers"
+    assert seen.count(SWEEP) == 27, "every command but `config --unset core.worktree` is swept for drivers"
     assert client.git_token_calls == 1 and client.git_grants_calls == 0
     assert [set(push) for push in _pushes(client)] == [{"ok", "output"}]
     root = Path(runner_settings.workspace)

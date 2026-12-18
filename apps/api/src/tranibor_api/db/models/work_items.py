@@ -21,7 +21,7 @@ from sqlalchemy import (
     false,
     func,
 )
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, synonym
 
 from ..base import Base, Json, PkMixin, TimestampMixin, utcnow, uuid7
 
@@ -100,9 +100,17 @@ class WorkItem(Base, PkMixin, TimestampMixin):
     #: work item and everything under it needs reading every one of them (`knowledge/marked.py`).
     restricted_knowledge: Mapped[list[str] | None] = mapped_column(Json, nullable=True)
     paused: Mapped[bool] = mapped_column(Boolean, default=False)
+    #: A migration (`migrate`, `reroute`) sent while the work item was paused (ADR 0308 §6): its interpreter
+    #: applies it at the resume, and until then the work item says so (`{workflow, version, workflow_def_id,
+    #: action, by, at}`). Cleared when the interpreter records the migration, applied or refused, and when the
+    #: work item ends.
+    pending_migration: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: Filed with `start: false`: until it has an interpreter (`temporal_wf_id`), only a person or the caller
     #: that filed it starts it, never the catch-up of a project whose tracker is internal (ADR 0201 §7).
     start_held: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    #: A start or a resume asked while it was blocked (ADR 0308 §2): `{action, user_id, email, at}`. The last
+    #: blocker closing as done makes it, as that person; one ending otherwise drops it. `None`: nobody asked.
+    start_when_unblocked: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: Why the ticket's interpreter died (`{message, activity, at}`), or nothing.
     #: Set by the workflow itself as it dies, cleared when it restarts.
     failure: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
@@ -224,8 +232,17 @@ class Run(Base, PkMixin, TimestampMixin):
     agent_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     executor_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="queued", index=True)
+    #: When the run was created, before any executor admitted it: its `queued_at` (ADR 0326), under the name
+    #: it has always had, which every duration read so far (`duration_s`, a remote agent's declared cost)
+    #: keeps.
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: A run's phases (ADR 0326, `tranibor_core.run_phases`): when the executor gave it a slot (`queued_at`
+    #: for an executor without a queue), when its runner first called the platform, when its outcome was
+    #: applied to its work item. Null for a run before S101-01, and for an instant not reached yet.
+    admitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: When the interpreter applied this run's outcome to its work item (#552): written with the
     #: state the decision moved it to. A run over but not decided is read back by a restarted
     #: interpreter; a decided one is a spent attempt, and a later pass plays the next one.
@@ -271,6 +288,9 @@ class Run(Base, PkMixin, TimestampMixin):
 
     work_item: Mapped[WorkItem] = relationship(back_populates="runs")
     events: Mapped[list[RunEvent]] = relationship(back_populates="run", cascade="all, delete-orphan")
+
+    #: The first of a run's phases (ADR 0326): its creation, stored as `started_at`.
+    queued_at: Mapped[datetime | None] = synonym("started_at")
 
 
 class RunEvent(Base, PkMixin):

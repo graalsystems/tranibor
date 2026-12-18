@@ -116,6 +116,10 @@ LENT_REVIEWS_ITS_OWN: Final = "lent_reviews_its_own"
 #: the platform keeps it from (ADR 0305 §2).
 VENDOR_CLI_NOT_USED: Final = "vendor_cli_not_used"
 
+#: Why a `preferred` run is placed on the platform after its last run's offer: no machine of its work owner's
+#: runner claimed it within `prefer_wait_minutes`, and it was withdrawn unclaimed (#2664, ADR 0262 §9).
+RUNNER_UNCLAIMED: Final = "runner_unclaimed"
+
 #: Why `start_run` refused a run that would start somewhere else than where it was placed.
 SUBSCRIPTION_NEEDS_PERSONAL_RUNNER: Final = "subscription_needs_personal_runner"
 #: A run recorded on the platform, on its work owner's lent subscription, where the deployment no longer
@@ -401,6 +405,16 @@ def not_for_a_subscription(facts: RunFacts, *, on_a_runner: bool) -> list[str]:
             "`sandbox.llm_security_analyzer: false` in the project's policy to place runs on the runner "
             "(the organisation's ceiling refuses it where it requires secret masking)"
         )
+    elif on_a_runner and facts.guarded_calls:
+        # Personal data masked or blocked (`content.pii`, ADR 0257 §7) is the gateway's too: a run on the
+        # runner would send the model what the policy masks (#3175). On the platform, a lent subscription
+        # weighs it with the person's and the organisation's choices instead (`_lent_obstacles`).
+        reasons.append(
+            "`content.pii` masks or blocks personal data on the gateway's path, and a subscription run's "
+            "model calls do not cross the gateway (ADR 0257 §7, ADR 0264 §5): the project's or the "
+            "organisation's policy turns it on; with `content.pii.mode: off` in the project's policy, where "
+            "the organisation's ceiling allows it, runs are placed on the runner"
+        )
     return reasons
 
 
@@ -600,7 +614,7 @@ def _said(obstacles: Iterable[tuple[str, str]]) -> str:
     return "; ".join(f"`{code}`: {why}" for code, why in obstacles)
 
 
-def decide(
+def decide(  # noqa: PLR0913 - keyword-only facts, each named by its caller
     *,
     policy: RunnerPolicy,
     work_owner: str | None,
@@ -610,11 +624,14 @@ def decide(
     shared: bool = False,
     project_subscriptions: OrgProjectSubscriptions | None = None,
     lent: LentAccounts | None = None,
+    unclaimed: bool = False,
 ) -> Placement:
     """The run's place. `shared`: the project is not a personal space, so its subscription runs need the
     organisation's switch (`project_subscriptions`, its choice of projects). `lent`: what the work owner lent
     to the platform's executors and chose for it (ADR 0297, ADR 0303 §2); None where the deployment serves
     none, and nothing is then read or said of a lent subscription: every run is placed as it was before.
+    `unclaimed`: the step's last run was offered to the work owner's runner under `preferred` and withdrawn
+    unclaimed at `prefer_wait_minutes` (#2664): this one goes to the platform, as `preferred` says.
     `PlacementRefused` when it has no place: never the platform for a run that `required` a runner, never a
     credential the policy does not list, but for the subscription its own person chose. See the module."""
 
@@ -668,6 +685,12 @@ def decide(
         )
     if policy.placement not in {PREFERRED, REQUIRED}:
         return on_the_platform("`sandbox.personal_runner.placement` is `never`")
+    if unclaimed and policy.placement == PREFERRED:
+        return on_the_platform(
+            f"`preferred`, and no machine of {owner_name}'s runner claimed the step's last run within "
+            f"`prefer_wait_minutes` ({policy.prefer_wait_minutes} min): it was withdrawn unclaimed",
+            (RUNNER_UNCLAIMED,),
+        )
     obstacles = _obstacles(
         policy, work_owner, owner_name, runner, facts, shared, project_subscriptions is not None
     )
@@ -766,6 +789,7 @@ __all__ = [
     "PROVIDER_HOSTS",
     "PROVIDER_HOST_DENIED",
     "REQUIRED",
+    "RUNNER_UNCLAIMED",
     "RUNTIMES_NOT_ON_A_RUNNER",
     "SUBSCRIPTION_NEEDS_PERSONAL_RUNNER",
     "SUBSCRIPTION_NOT_LISTED",

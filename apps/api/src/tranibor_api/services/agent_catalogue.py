@@ -80,15 +80,25 @@ def from_catalogue(created_by: str | None, entry: CatalogueEntry) -> bool:
 
 
 def offline_catalogue() -> Catalogue:
-    """The deployment's offline directory (`global.plugins.offline`, `TRANIBOR_PLUGINS_OFFLINE`), else the
-    core's default one (this repository's `plugins/offline/`, the image's `/opt/choregos/plugins`)."""
+    """The deployment's offline directory (`global.plugins.offline`, `TRANIBOR_PLUGINS_OFFLINE`) over the
+    plugins the core ships (this repository's `plugins/offline/`, the image's `/opt/choregos/plugins`).
+
+    A deployment whose directory holds only its private plugins adds them to the built-in ones, and wins on a
+    plugin of the same name; it does not remove the agents the core's workflows name (#1464). Before, the
+    catalogue listed only the private plugins: publishing a workflow that named `spec-writer` installed none,
+    and its run was refused because the agent did not exist in the organisation."""
     from .plugin_sources import plugins_config
 
     try:
         directory = plugins_config().offline
     except SourceError:
         directory = None
-    return _catalogue.catalogue(directory)
+    deployment = _catalogue.catalogue(directory)
+    builtin = _catalogue.builtin_directory()
+    chosen = directory if directory is not None else _catalogue.offline_directory()
+    if builtin is None or (chosen is not None and chosen.resolve() == builtin.resolve()):
+        return deployment
+    return deployment.over(_catalogue.load(builtin))
 
 
 def _installed_catalogue(row: OrgPlugin, files: dict[str, bytes]) -> Catalogue | None:

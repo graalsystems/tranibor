@@ -82,9 +82,35 @@ async def test_the_sync_windows_are_declarative() -> None:
         and fenetre["applications"] == ["billing-prod"]
         and fenetre["manualSync"] is True
     )
-    await argo(Wire({("POST", "/api/v1/applications/billing-prod/rollback"): (200, {})})).abort_rollout(
-        "billing-prod"
+
+
+APP = "/api/v1/applications/billing-prod"
+#: Three deployments, the last one current: Argo CD numbers them, and the order is the history's.
+HISTORY = [{"id": 4, "revision": "a1"}, {"id": 7, "revision": "b2"}, {"id": 9, "revision": "c3"}]
+
+
+async def test_the_rollback_names_the_deployment_before_the_current_one() -> None:
+    """#3143: Argo CD refuses a rollback without the `id` of a history entry (a 500, `required field "id" not
+    set`); the adapter reads the Application's history and names the entry before the deployed one."""
+    wire = Wire(
+        {("GET", APP): (200, {"status": {"history": HISTORY}}), ("POST", f"{APP}/rollback"): (200, {})}
     )
+    await argo(wire).abort_rollout("billing-prod")
+    assert wire.sent() == [("GET", APP), ("POST", f"{APP}/rollback")]
+    assert wire.body(-1) == {"name": "billing-prod", "id": 7, "prune": False}
+
+
+async def test_a_rollback_argo_cd_would_refuse_is_said_in_words_and_never_sent() -> None:
+    automated = {"spec": {"syncPolicy": {"automated": {"prune": True}}}, "status": {"history": HISTORY}}
+    wire = Wire({("GET", APP): (200, automated)})
+    with pytest.raises(ConfigurationError, match="automated sync is on"):
+        await argo(wire).abort_rollout("billing-prod")
+    wire = Wire({("GET", APP): (200, {"status": {"history": HISTORY[-1:]}})})
+    with pytest.raises(UpstreamError, match="no earlier deployment"):
+        await argo(wire).abort_rollout("billing-prod")
+    with pytest.raises(UpstreamError, match="unknown to Argo CD"):
+        await argo(Wire()).abort_rollout("billing-prod")
+    assert ("POST", f"{APP}/rollback") not in wire.sent()
 
 
 async def test_without_a_github_app_promotion_is_a_configuration_error() -> None:

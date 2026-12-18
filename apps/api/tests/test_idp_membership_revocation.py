@@ -224,3 +224,25 @@ async def test_a_group_naming_a_former_slug_keeps_its_role(
     await _sign_in(client, idp, ["choregos:northwind:contributors"])
     assert await _memberships(client) == {("fondation", "contributor")}
     assert await _revocations() == []
+
+
+async def test_a_revoked_role_withdraws_the_subscription_its_person_lent(
+    client: AsyncClient, org: str, idp: dict[str, Any]
+) -> None:
+    """Out of the organisation, the person could no longer withdraw it themselves (#3174)."""
+    from tranibor_api.db.models import Organization, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.secret_store import get_secret_store, lent_subscription_name
+
+    await _sign_in(client, idp, ["tranibor:northwind:approvers"])
+    store = get_secret_store()
+    async with session_scope(orgs="*") as session:
+        org_id = (
+            await session.execute(select(Organization.id).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        user_id = (await session.execute(select(User.id).where(User.email == EMAIL))).scalar_one()
+        name = lent_subscription_name(user_id, "anthropic")
+        await store.put(session, org_id, name, "lent-by-jo", user_id)
+    await _sign_in(client, idp, [])
+    async with session_scope(orgs="*") as session:
+        assert await store.meta(session, org_id, [name]) == {}

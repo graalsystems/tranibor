@@ -82,7 +82,9 @@ class Snapshot:
     def __init__(self) -> None:
         self.runs_active = 0.0
         self.runs_total: dict[str, float] = {}
-        self.run_start: tuple[list[tuple[str, float]], float] = ([], 0.0)
+        # An empty histogram still has its buckets: `HistogramMetricFamily` reads the first one, and a
+        # scrape before the first refresh answered 500 on every API start (#2384).
+        self.run_start: tuple[list[tuple[str, float]], float] = _buckets((), START_SECONDS)
         self.cost: dict[tuple[str, str, str], float] = {}
         self.daily_cost: dict[str, float] = {}
         #: By (organisation, assistant, kind): the prompt tokens of the assistants' turns, `fresh` /
@@ -93,7 +95,7 @@ class Snapshot:
         self.ask_tool_tokens: dict[str, float] = {}
         self.daily_budget: dict[str, float] = {}
         self.first_pass: dict[str, float] = {}
-        self.lead_time: tuple[list[tuple[str, float]], float] = ([], 0.0)
+        self.lead_time: tuple[list[tuple[str, float]], float] = _buckets((), DELIVERY_SECONDS)
         #: The families the extensions' series rendered at this refresh.
         self.extension_families: list[Any] = []
         self.denials: dict[str, float] = {}

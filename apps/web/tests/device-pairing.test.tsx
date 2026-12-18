@@ -144,8 +144,14 @@ describe("My account › Devices, on the computer", () => {
       expires_at: new Date(Date.now() + 2_000).toISOString(),
     });
     render(<DevicesPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Show a pairing code" }));
-    await screen.findByRole("img", { name: /Pairing code/ });
+    // Inside `act`, the answer, its render and the page's effects (the interval that counts down) are all done
+    // when the click returns (#3113). A `findByRole` raced them: it gave up after one second of real time on a
+    // loaded machine, or let the clock move before the interval was set, so nothing expired.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Show a pairing code" }));
+    });
+    expect(screen.getByRole("img", { name: /Pairing code/ })).toBeTruthy();
+    expect(vi.getTimerCount(), "the countdown's interval is set").toBe(1);
     await act(async () => {
       vi.advanceTimersByTime(3_000);
     });

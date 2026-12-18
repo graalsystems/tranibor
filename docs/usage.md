@@ -163,7 +163,7 @@ calls to an in-cluster Firecrawl. A deployment that wants their traffic through 
 `python -m tranibor_api.relay` (the API image, its own Deployment, one per organisation), and points them at it:
 
 - environment: `TRANIBOR_RELAY_ORG` (the organisation's slug), `TRANIBOR_RELAY_API_URL` (e.g.
-  `http://tranibor-api:8000/api/v1`: the Service, not a public hostname of the API, where the route the
+  `http://tranibor-api:8001/api/v1`, the run's API port, which the chart sets for you: the Service, not a public hostname of the API, where the route the
   relay reads may be refused, see [the run's API and the run door](deployment.md#the-runs-api-and-the-run-door)),
   `TRANIBOR_RELAY_API_TOKEN` (printed by
   `python -m tranibor_api.relay mint --org <slug> --days N`, run where `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` is set;
@@ -289,7 +289,10 @@ only takes short-lived OAuth tokens is declared with `auth_scheme: oauth_client_
 renews it ([the details](integrations.md#an-mcp-server-that-only-accepts-short-lived-oauth-tokens)). It declares no operation — they are
 **discovered**: `POST /orgs/{org}/connectors/{name}/discover` (or *discover* in the console) runs
 `initialize` and `tools/list` over Streamable HTTP — JSON or SSE answers, the session the server
-gives, every page of the list — and returns the diff. **A new tool is born closed**
+gives, every page of the list — and returns the diff. A save (declaring it, editing it, setting or clearing a secret) runs the same discovery in
+the background once it has committed, so its status reads `ok`, or `error` with the reason, shortly after: a connector
+whose server answers a person only reads `needs_person` and one reached through an outpost reads `via_outpost`, as
+the platform cannot test them from here. **A new tool is born closed**
 (`forbidden`): a server does not add a capability behind the administrator's back. Closed is closed to agents,
 workflows and assistants: a connector opened to Ask offers its tools there whatever their policy, with each member's own
 rights ([ADR 0282](adr/0282-ask-offers-every-operation-of-an-opened-connector-the-service-decides.md)), and its page says
@@ -417,6 +420,14 @@ installable until a connector can carry a per-user authorisation) and `needs_hos
 that runs as a local process: running a third party's code is the operator's decision, so it is
 listed with what to run and nothing more).
 
+A search provider's entry (`perplexity`, `tavily`, `brave-search`, `kagi`, `exa`) carries `data_handling`: what the
+provider keeps of the queries (`query_retention_days`, `query_reuse`, `region`, `terms_ref`; `null` is unknown). Their
+terms were not reviewed, so each field is unknown. When the organisation's policy ceiling has a `web_search` section,
+an install is refused 422 `data_handling_exceeds_ceiling` (with the `reasons`) if the entry's declaration fails the
+section's `max_query_retention_days`, `allow_query_reuse` (false unless set) or `regions`: an unknown value fails every
+bound that reads it, as it does for the built-in `web_search` ([ADR 0324](adr/0324-a-search-provider-in-the-mcp-catalogue-declares-what-it-keeps-and-the-ceiling-bounds-its-install.md)).
+Without a `web_search` section nothing is bound.
+
 **Installing an entry** is `POST /orgs/{org}/mcp-catalogue/{entry_id}/install` (the organisation's
 administrator only; *Connectors → MCP servers* in the console: search, category, *official only*, *installable only*; an install opens a panel for the name and the secret reference, then discovers the tools and lands on the connector). It declares an
 ordinary `mcp` connector through the same door as `POST /orgs/{org}/connectors`: `{"name": "notion",
@@ -430,6 +441,23 @@ born closed as for any MCP connector. An entry that is `needs_oauth` or `needs_h
 (`egress`, see [deployment](deployment.md#the-mcp-server-catalogue-egress-and-your-own-entries)). A
 server that wants its key in another header than `Authorization` (`X-API-Key`) takes `auth_header` in
 the connector's configuration.
+
+**An entry may ask for the address of your own server** (finding #953): a server each organisation runs or
+rents itself has no fixed `remote` but a `remote_template` (`{base_url}/mcp`) and `required_settings`, each
+a `url` (the base address: https, a host, no credentials, query or fragment) or a `string` (one host label
+or path segment), with its title and description. The console's install panel asks each one and shows the
+address they form; the API takes them as `settings` (`{"settings": {"base_url": "https://crawl.acme.example"}}`),
+forms the address, keeps the values in the connector's `catalogue_settings` and checks the formed host
+like any connector's: the platform's network policy, then the organisation's egress allowlist
+(`409 egress_required`, or opened with `allow_egress`). A missing setting is a `422` whose `code` is
+`mcp_setting_required`; a malformed or unknown one, or an address on one of the entry's `refused_domains`
+(a vendor's cloud the platform refuses), is a `422` `mcp_setting_invalid`; both name it in `setting`.
+Through the MCP gateway the address is the gateway's, and settings are refused. A setting only ever goes
+into the address: the platform runs no catalogue server's process, so it has no environment variable or
+command-line argument to give one ([ADR 0065](adr/0065-catalogues-of-mcp-servers-and-skills.md), amendment
+of 2026-12-17). Firecrawl's MCP server stays out of the catalogue: it is a process the platform does not
+run, and it reaches Firecrawl's cloud unless that process is configured otherwise, which the platform
+cannot see ([ADR 0086](adr/0086-firecrawl-is-self-hosted-only.md)).
 
 The file is **generated, not typed**: `make catalogues` replays recorded answers of the official
 MCP Registry and of GitHub over the reviewed seed in `tools/catalogues/mcp/seed.yaml`, drops
@@ -746,8 +774,8 @@ list from `lg` up): **Readiness** (on top), **General**, **Connections**, **Agen
   platform operator, or "done outside Tranibor") instead of the link. The overview's *Getting started* card
   is the same list and disappears when nothing is to do.
 - **General**: name, template (read-only, with "a newer version exists" when the manifest has one),
-  environments, labels, the repository (URL, default branch, language, branch prefix, clone depth, its name in
-  the project), the other repositories (see [A project with several repositories](#a-project-with-several-repositories)),
+  environments, labels, the repository (URL, default branch, language, branch prefix, clone depth, the Git LFS
+  files to fetch, its name in the project), the other repositories (see [A project with several repositories](#a-project-with-several-repositories)),
   the measured checks (test, lint, typecheck commands) and definition-of-done facts (a fact name and the command
   that proves it). One Save for the section.
 - **Notifications**: the notify connector's state (it is configured in Connections), the Slack channel and
@@ -786,6 +814,41 @@ row the same way, and every `project.update` audit entry lists the top-level con
   budget) and the operations of the organisation's connectors.
 - **Tools** is the tool catalogue.
 
+### A database for the integration tests
+
+A step's sandbox holds the runner and the agent, nothing else: a repository whose integration tests need
+PostgreSQL saw them skip there, and the step's evidence read as the whole suite (#3246). A project declares
+the services its steps need ([ADR 0312](adr/0312-a-step-says-which-tests-it-could-not-run-its-sandbox-starts-the-services-they-need-and-a-deployment-check-signs-in-with-a-sealed-account.md) §2):
+
+```yaml
+sandbox:
+  services: ["postgres:16"]
+```
+
+The catalogue holds `postgres`, versions 13 to 18; one version per service, four services at most. When the
+deployment offers the service (below), every step of the project starts with a throwaway PostgreSQL beside it,
+on the pod's loopback, and reads where it is from plain variables: `TEST_DATABASE_URL`
+(`postgresql://postgres@127.0.0.1:5432/postgres`), and `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE`. Point the
+repository's integration tests at `TEST_DATABASE_URL`, as its CI does, and the agent and the step's checks run
+them. A service the deployment does not offer is not started: the step runs without it, and its evidence says
+how many tests it could not run ("◐ 43 run, 66 not runnable here" on the map, `tests_not_run` in the evidence).
+The project's CI stays the gate for what the sandbox cannot run.
+
+### A deployment check that signs in to the application
+
+The step that checks the application once it is deployed reads what anybody can read. A page or an API behind
+the application's sign-in it reports "not observed". A project gives that step a **verification account**
+([ADR 0312](adr/0312-a-step-says-which-tests-it-could-not-run-its-sandbox-starts-the-services-they-need-and-a-deployment-check-signs-in-with-a-sealed-account.md) §3):
+a connector of the kind `verification`, type `http`, that names the application (`base_url`), how to sign in
+(`auth`: `bearer`, `basic` with a `username`, or `header` with a `header`) and the steps that may use it
+(`roles`, `verify_prod` when blank), with the test account's secret typed once and sealed.
+
+The step never holds the secret. It gets one more tool, `verification_fetch` (GET or HEAD, an address under
+`base_url`), and the platform signs in for it, audits each use as `verification.credential.used` and hands back
+the answer with the secret replaced by `[REDACTED]`. No other step of the project, and no other project, is
+offered the tool. The setup, step by step, is the connector's procedure: [Let the deployment check sign in to
+your application](procedures/connector.verification.http.md), also shown beside the form in the console.
+
 ### A project with several repositories
 
 A team whose work spans several repositories (a platform team's `infra`, `diamctl`, `fondation`,
@@ -819,6 +882,28 @@ one URL under two names. The console edits them in *General*, *Other repositorie
 not sent to a target the repository lacks (S59-04). The runner image carries `uv` and a Python 3.13 it
 manages beside its own 3.12, so a project that develops with uv is checked as its CI checks it
 (`uv run pytest -q test/unit`, `uv run ruff check .`); no interpreter is downloaded during a run.
+
+**Git LFS files** stay pointers by default (#3254). A repository that keeps large files in Git LFS gets, in a
+run's workspace, the small text file git checks out in place of each one; the runner never runs git's
+filters, so it downloads none. The agent's task lists them under *Git LFS files*, saying their content is not
+there, and the journal says how many (`git.lfs`). A project that needs some of them names them with path
+patterns in `lfs_fetch` (`*` for every one), on `repo` or on a repository of `repositories`:
+
+```yaml
+delivery:
+  repo:
+    url: https://github.com/acme/vision.git
+    lfs_fetch: ["models/*.onnx", "fixtures/**"]
+```
+
+The runner then runs `git lfs fetch` with the run's git token, sent to the repository's own host only (an
+object's download link may lead to a storage host, which never gets it) and to the repository's own LFS
+address, whatever an `.lfsconfig` of the tree says. It puts each object in place of its pointer only when its
+SHA-256 is the pointer's, and never commits it: the file is marked `skip-worktree`, so the pointer is what
+the run's commit keeps, and the task lists the file as fetched, its changes not committed. The runner image
+carries `git-lfs` with its filter unregistered. An image without it, a server without the object, or a
+download refused keeps the pointers: the run goes on, and the task and the journal (`unavailable`) say why.
+The console edits the primary repository's patterns in *General* (*Git LFS files to fetch*).
 
 **A ticket's repositories: `fields.repository`.** The field holds a repository's name, or a list of names
 (ADR 0275); absent, the ticket works on every repository of the project (`delivery.work_item_scope: all`,
@@ -858,9 +943,10 @@ way to split work that is independent.
 §3-4, S58-09, S58-11). A stage input whose `delivery.repositories` lists
 several repositories is cloned member by member into `<workspace>/<path>/`, each its own git repository
 (the workspace's root is none), and the agent works at the root; `task.md` lists the directories. The
-project's checks run in each `write` member's directory (the stage's commands: the stage input carries no
-commands per member yet), a check passing only when it passes in every one; the project's `dod.facts` run
-at the root. Allowed and forbidden paths, the scope check and the diff are written from the root
+project's checks run in each `write` member's directory, a check passing only when it passes in every one;
+in each member, a command its own repository declares (`test_command`, `lint_command`, `typecheck_command`,
+carried as the member's `commands`, #2915) comes first, then the lead's (the stage's `commands`), then the
+language's convention found in its directory; the project's `dod.facts` run at the root. Allowed and forbidden paths, the scope check and the diff are written from the root
 (`api/src/x.py`). A `read` member's directory is a forbidden path: the agent's guard refuses a write there,
 the scope check reverts one that got through, and one left at publication fails the step (`reason: scope`);
 it is never committed nor pushed. Each `write` member with commits is committed and pushed on its own work
@@ -1061,12 +1147,18 @@ curl         $API/projects/acme:hr/workflows                                    
   ```
 
   The API checks that the version belongs to the project and that the item's current state exists
-  in it, or is mapped — `422` otherwise, and nothing is sent. An item waiting on a human decision
-  or running an agent answers `409`: pause it, let the run finish, then migrate. A parked or
-  paused item moves at once, its pin follows the new version, and its timeline shows
-  `workitem.migrated`; if its state changed in between, the migration is refused
-  (`workitem.migration_refused`) and the item carries on, on its own version. An item nobody
-  started yet moves the same way, under the same checks, and stays unstarted: no agent runs.
+  in it, or is mapped — `422` otherwise, and nothing is sent. An item running an agent answers `409`:
+  pause it, let the run finish, then migrate. An item waiting for a person migrates as a re-route does
+  ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md) §6): the
+  request is closed as superseded, and when the state it arrives in leaves by a person's step (an
+  approval, a task), that step is asked at once. A parked item moves at once, its pin follows the new
+  version, and its timeline shows "moved to the workflow …" (`workitem.migrated`); if its state changed in
+  between, the migration is refused (`workitem.migration_refused`, on the timeline too) and the item carries
+  on, on its own version. A **paused** item migrates at its resume, not before: a `migrate` or a `reroute`
+  sent to it answers `202`, its request (if a person is asked) stays open, and until the resume the work
+  item's `pending_migration` names the workflow, who asked and when — its page says "Moves to the workflow
+  … when it resumes". An item nobody started yet moves the same way, under the same checks, and stays
+  unstarted: no agent runs.
 
 ### The workflow catalogue
 
@@ -1267,12 +1359,14 @@ The map also says what the shape alone did not:
   administrator (`GET /projects/{id}/groups/{group}/members`, needs `member:read`);
 - the transition editor names what each actor is ("owner — person · product-owners", "dev —
   built-in agent · implement"), says each guarantee in words with its threshold — the platform's
-  defaults when the workflow sets none, e.g. `diff_size_max`: at most 60 files and 100000 lines —
+  defaults when the workflow sets none, e.g. `diff_size_max`: at most the policy's files and lines
+  for the work item's size —
   (the process view's `gates[].detail` and `gates[].asynchronous`), and says in one sentence how
   long the step waits: a person's group is reminded at the SLA (24 h when none is set) and, with no
-  decision by `timeout_hours` (else three times the SLA), the item goes to `on_reject` as if
-  rejected, else to the workflow's `on_timeout`, else stays where it was; a guarantee that waits for
-  the CI or a review waits up to `timeout_hours` (24 h by default);
+  decision by `timeout_hours` (else three times the SLA), the item goes to the workflow's
+  `on_timeout`, else to `on_reject` as if rejected, else stays where it was (silence is not a
+  refusal: an `on_reject` used to take it, and the agent ran again with nothing new, #2513); a
+  guarantee that waits for the CI or a review waits up to `timeout_hours` (24 h by default);
 - the "Default" chip is neutral: the project's default workflow is the one a work item runs unless
   it names another or a routing rule sends it elsewhere.
 
@@ -1733,6 +1827,20 @@ step *must* use a tool, say so with a gate, which reads what the platform counte
 gates:
   - { name: tool_called, params: { tools: [verifier_adresse] } }
 ```
+
+An agent that reaches its tools through a **profile** (ADR 0224 §4) calls them under their instance's name,
+`<instance>__<tool>`, which the workflow cannot know. Name the profile's tool instead (#2502):
+
+```yaml
+gates:
+  - { name: tool_called, params: { tools: ["profile:vulnerability/advisories@1/score_risk"] } }
+```
+
+It is satisfied by a call of `score_risk` on any connector of the organisation whose plugin server implements
+`vulnerability/advisories@1` (`plugin_server.implements`, as the broker resolves the profile); a tool of the
+same name on a server that does not implement the profile is not that tool. Saving the workflow refuses
+(422, `gate.profile_tool`) a malformed entry, a profile no plugin installed in the organisation declares,
+and a tool the profile does not have. An exact name keeps its meaning beside it.
 
 Agents also get `validate_result`, which checks their `.tranibor/result.json` against the
 contract *before* they finish — the same validator the runner applies afterwards.
@@ -2770,10 +2878,10 @@ Every refusal names the limit, the setting that moves it and, beyond it, the ext
 `english`, `german`, `spanish`, `italian`, `dutch`, `portuguese`; built-in bases only): a word is also
 found by its stem and still verbatim; changing it refills the stems of the documents already indexed, in the
 background, without cutting or embedding them again. On PostgreSQL the stems come from PostgreSQL's own
-text-search configuration of the language, kept in a second column, `search_tsv_lang`, and the text is
-matched with its accents as written (an accent-less spelling does not find an accented word there, and a
-`simple` base does not find one by either spelling); on SQLite, the stems come from a light per-language rule
-that also folds accents.
+text-search configuration of the language, kept in a second column, `search_tsv_lang`; on SQLite, from a
+light per-language rule. On both, a search ignores accents and reads punctuation as a space: an accented word
+is found by either spelling, and `4412` finds `ZX-4412` (#3084; on PostgreSQL the stored text is folded the
+way the query is, and `search_tsv_lang` holds the text both as written and folded).
 
 An upload (Word, PowerPoint, Excel, PDF, HTML, markdown, text, and structured text: YAML (`.yaml`,
 `.yml`), JSON, TOML; 20 MiB by default,
@@ -2876,7 +2984,12 @@ heading path the hit printed), under the same reach; a text past 20 000 characte
 outline, so the agent reads on section by section. The ranking fuses PostgreSQL full-text and pgvector by reciprocal rank
 (`mode: hybrid`); without pgvector, or without a gateway key, it is full-text only and says so
 (`mode: full-text`). `POST …/search` gives the same answer in the console; `POST …/reindex`
-rebuilds the chunks. Each base keeps an **eval set** (`PUT …/eval`: questions, the documents,
+rebuilds the chunks. Each chunk records the model that computed its vector (#2854): after a change of
+embedding model, a search compares the query only with the vectors of the model that embedded it, ranks the
+other chunks by their words, and tells the agent or Ask that the semantic ranking was unavailable, until
+`POST …/reindex` embeds the base again with the new model. Meanwhile the base's page says **To reindex**
+(`index.to_reindex` of the base), and a search from the console says it was ranked by words alone
+(`lexical_only` of the search answer). Each base keeps an **eval set** (`PUT …/eval`: questions, the documents,
 by file name or title, expected to answer them, and optionally the `section` expected to answer, by
 its headings: `Encryption > In transit`); `POST …/eval/run` measures **recall@5**, the share of
 questions whose first hit is right (`hit_at_1`) and the share whose expected section is found
@@ -3248,7 +3361,7 @@ sandbox:
   llm_security_analyzer: true   # the gateway masks secrets in what goes to the model (ADR 0084)
   suspend_max_hours: 24         # agent_sandbox only: how long a sandbox waits for an answer; 0 = never
 delivery:                       # the software-delivery plugin's section (ADR 0181 C2)
-  scope: { max_diff_files: 60, max_diff_lines: 3000 }   # the bounds of `diff_size_max`
+  scope: { max_diff_files: 60, max_diff_lines: 3000 }   # the bounds of `diff_size_max`; a number, or one per size ({ S: 800, L: 4000 })
 ```
 
 The bounds on a diff, the approval of a merge (`delivery.approvals.merge`, not enforced and refused, like
@@ -4151,7 +4264,13 @@ fields of the item, and a sentence the person attests.
 ```
 
 The item page shows the form; **done** stays closed until every required field is filled and the
-sentence is attested. `POST /work-items/{id}/decisions` with `{"kind": "complete", "values": {...},
+sentence is attested. The form starts from the item's fields of the same name
+([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md) §7): a proof an
+executor already wrote on the item (`fields.proof`, for a form property `proof`) is in the form, and the person
+reads it, changes it if they must, and approves. The API serves them with the open task, as
+`pending_request.payload.defaults` (only the form's properties that hold a value, read when the request is
+served); the stored request does not change, and the values sent with `complete` are what the person
+approved. `POST /work-items/{id}/decisions` with `{"kind": "complete", "values": {...},
 "attested": true}` accepts only what the form describes, refuses a missing or malformed field (`422`,
 with its path) and a missing attestation, and writes the values into the item's **fields** — checked
 again by `metadata.inputs`, which keeps the last word. The next action reads them:
@@ -4159,6 +4278,14 @@ again by `metadata.inputs`, which keeps the last word. The next action reads the
 as it was shown, and the timeline tells it: that is the proof. A task that cannot be done is sent
 back with its reason (`reject`). The validator wants a `human` actor, an object form, and every
 form property declared in `metadata.inputs`.
+
+**Several ways out of one wait.** A wait state may declare several human transitions — award, or
+close without an award (ADR 0320). The request offers every one its actor carries whose `when` holds,
+in the order the workflow declares them, each with its own form and attestation (`payload.choices`): the item page
+lets the person pick one, and the decision names it (`"transition_id": "t-no-award-buyer"`). A
+decision that names none takes the first, as before; a send-back (`reject`) follows the first's
+`on_reject`. A work item that was already waiting when the platform was upgraded to 0.32.10 keeps
+its single request.
 
 **A tool under approval becomes an action.** A run sees an `approval` operation like any tool,
 its description saying it needs a human approval. Calling it reaches **nothing**: it proposes a
@@ -4451,6 +4578,29 @@ BILLING-API-2 → BILLING-API-1)`. A work item waits for at most 50 others.
 A work item's answer lists what it waits for in `blocked_by`, in the project's order (by the key's number):
 each blocker's `id`, `tracker_key`, `title` and `closed` (it ended, however it ended). `blocked` is true while
 one of them is still open. A redacted list entry keeps both.
+
+**A blocked work item does not start** (ADR 0308 §2). While one of the work items it waits for is open:
+
+- `mark_agent_ready` and `resume` (`POST /work-items/{id}/actions`) answer `409` naming them (`blocked_by` in the
+  problem, with `start_when_unblocked: true`), and the start or the resume is **remembered**;
+- `start: true` at birth (the default) files it **held** (`201`, no interpreter) with the start remembered.
+
+`force: true` on the action or at birth goes past the blockers now, audited as `workitem.force`. A remembered
+start shows as `start_when_unblocked: true` on the work item, is audited as `workitem.start_when_unblocked`, and
+is written on its timeline. When the last of its blockers closes **as done** (a terminal state whose outcome is
+`success`), the platform starts it (or resumes it, if it was paused), as the person who asked: audited under
+them (`workitem.mark_agent_ready` or `workitem.resume`, `by_platform`), and its timeline says "started: KEY is
+done". It happens only if that person may still control the work item. A blocker that ends otherwise (declined,
+cancelled, abandoned) starts nothing: the remembered start is dropped, the timeline says why, and the work
+item's responsible person (the person who asked, when nobody holds it) receives a personal notice
+`dependency_abandoned`, "A work item will not start by itself". A `PATCH` that leaves no open blocker drops a
+remembered start too: start it by hand. The event behind these lines is `tranibor.workitem.start_when_unblocked`.
+
+A paused work item's answer carries `pause` (ADR 0308 §3): `reason`, `by` (the e-mail of the person who paused
+it), `by_name` and `at`, read from the latest `workitem.pause` of the audit log; it is left out while the work
+item is not paused, in a redacted entry, and when the audit log no longer holds the pause. The board shows it on
+the card, beside the blockers still open and a **Start** button on a work item ready to start; a column reads
+in the project's order, by the key's number.
 
 ### Work items opened by another system (HTTP triggers)
 
@@ -4755,7 +4905,10 @@ fan-out.
 ## 6. Read what came out
 
 In the UI, a run shows its cost, its duration, its **evidence**, its scope, its full ACP
-journal, the diff and the artefacts. Evidence is what gates read: tests actually executed,
+journal, the diff and the artefacts. Under its duration, and under each run of the work item's timeline, a line
+tells its phases apart: how long it waited for a runner slot, how long its sandbox took to start, how long it
+worked, and how long its outcome took to reach the work item ([concepts](concepts.md), "A run's phases";
+ADR 0326). Evidence is what gates read: tests actually executed,
 lint, typing, coverage — or, for work that has none of those, the facts the business named.
 
 Next to the journal, the **pod logs** tab (`GET /runs/{id}/logs`) shows what happened to the
@@ -4840,7 +4993,15 @@ Every stop asks **why** (1 to 500 characters), and the reason is audited with wh
   work item or moves it on. A run that has just ended keeps how it ended: the stop answers `409`.
 - **Stop a work item** (*Stop* on its page, or its `stop` action with a reason). The work item stops
   **and** its run in flight is cancelled with the same reason; until S64 the run went on to the end of
-  its stage. The `pause` action still leaves the run in flight alone and holds the next stage.
+  its stage. The `pause` action still leaves the run in flight alone and holds the next stage. A stopped
+  work item ends in the state its workflow gives a stop
+  ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md) §6): its abandon
+  state (`defaults.needs_human.on_abandon`) when that state is terminal, else its first terminal state of
+  outcome `cancelled`; a workflow that declares neither keeps the state the work item stopped in, and the
+  closed work item reads **Stopped** (`state_display`), outcome `cancelled`. Its timeline says
+  "… → abandoned: stopped". A work item that never started (`start: false`, or never marked ready) has no
+  interpreter to stop: its `stop` closes it at once, the same way, without starting anything (it used to
+  answer `409 interpreter_not_running` and ask to start it first); a second `stop` answers `409`.
 - **Stop an agent** (*Stop the agent…* on its page, or `POST /orgs/{org}/agents/{slug}/stop`; whoever
   may change the agent's status). The agent is **suspended** first, so nothing new starts; then its
   runs `queued` or `running` in every project are cancelled as above (their work items wait for a
@@ -4894,7 +5055,7 @@ installation's id) narrows it to that assistant's conversation turns and tasks, 
 names each installation by its slug, `—` for what no assistant spent. The report's `total` carries
 `tokens_in`, `tokens_out`, `tokens_cached` (cache reads) and `tokens_cache_write` next to the money; the CSV
 export carries the write count as its eighth column, then `imported_usd` (what an imported demonstration
-history put in the line, already inside `cout_usd`; ADR 0216), then the declared currency's column when
+history put in the line, already inside `cost_usd`; ADR 0216), then the declared currency's column when
 there is one.
 
 ```bash

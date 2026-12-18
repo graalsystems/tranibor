@@ -255,7 +255,8 @@ const KIND: Record<string, MessageKey> = {
   tool_drifted: "agents.social.kind.toolDrifted",
 };
 
-/** The kinds told to the agent's responsible person, whose one word says why (ADR 0252 §1). */
+/** The kinds told to the agent's responsible person, whose one word says why (ADR 0252 §1). A `Set`: read
+ * with `has`, since `in` looks at an object's properties and never saw a member (#2994). */
 const WHY = new Set(["suspended", "eval_refused", "now_responsible"]);
 
 /** What happened to the agents you watch (ADR 0152): only what you may still read. */
@@ -328,9 +329,7 @@ export function WatchedAgentsCard({ org }: { org: string }) {
                 {item.kind === "tool_drifted" && item.detail
                   ? t("agents.social.whichTool", { tool: item.detail })
                   : ""}
-                {item.kind !== "lifecycle_changed" &&
-                item.kind in WHY &&
-                item.detail
+                {WHY.has(item.kind) && item.detail
                   ? ` (${item.detail})`
                   : ""}
               </span>

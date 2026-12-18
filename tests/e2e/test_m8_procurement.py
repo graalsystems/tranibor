@@ -707,15 +707,6 @@ async def test_a_send_back_returns_to_the_analyst_with_the_reason_and_the_rewrit
     assert bench.roles().count("tier") == 2, "the tier is derived again from the new award basis"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "The template's `t-no-award-buyer` and `t-no-award-committee` are unreachable: the interpreter opens "
-        "ONE human request per wait state, for the first human transition (`t-award-*`), and a task whose "
-        "form is another transition's is refused (422 `not in the task's form`). Finding for the agents "
-        "repository (one task with an `award` or `no award` choice), origin S85-10."
-    ),
-)
 async def test_the_buyer_may_close_the_consultation_without_an_award(
     platform: Platform, worker: Any, procurement: Any, api_url: str, tmp_path: Path
 ) -> None:
@@ -728,10 +719,17 @@ async def test_the_buyer_may_close_the_consultation_without_an_award(
         item, interpreter = await _settled_in_review(platform, project, bench)
         await _state(client, item["id"], "awaiting_buyer", "the memo reaches the buyer")
         await login(client, BUYER)
-        await _request(client, item["id"])
+        request = await _request(client, item["id"])
+        # The request offers both of the state's human transitions, each with its form (#2110, ADR 0320).
+        offered = [choice["transition_id"] for choice in request["payload"]["choices"]]
+        assert offered == ["t-award-buyer", "t-no-award-buyer"]
         closed = await client.post(
             f"/api/v1/work-items/{item['id']}/decisions",
-            json={"kind": "complete", "values": {"no_award_reason": "Nobody fits."}},
+            json={
+                "kind": "complete",
+                "transition_id": "t-no-award-buyer",
+                "values": {"no_award_reason": "Nobody fits."},
+            },
         )
         assert closed.status_code == 202, closed.text
         result = await interpreter.result()

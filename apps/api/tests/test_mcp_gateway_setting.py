@@ -605,3 +605,38 @@ async def test_only_the_org_admin_reads_or_writes_it(client: AsyncClient, admin:
     assert (await client.put(URL, json=_body())).status_code == 403
     assert (await client.delete(URL)).status_code == 403
     assert (await client.post(f"{URL}/test", json={"server": "supplier"})).status_code == 403
+
+
+async def test_the_calls_judge_the_address_the_gateway_s_name_resolves_to(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#1150: the endpoint's check reads the name; a public name whose record points inside, or changes
+    after the check (DNS rebinding), is refused when the call is made, the token request included."""
+    import httpx
+    from tranibor_adapters.http.pinned import PinnedPublicTransport, PrivateAddressRefusedError
+    from tranibor_api.config import reset_settings_cache
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import mcp_gateway as service
+    from tranibor_api.services.mcp_gateway_identity import CallIdentity
+
+    async def inside(host: str) -> list[str]:
+        return ["10.0.0.7"]
+
+    monkeypatch.setattr(service, "_resolver", inside)
+    assert (await client.put(URL, json=_oauth())).status_code == 200, "the name passes the check"
+    organisation = await _organisation()
+    identity = CallIdentity(org="northwind", org_id=organisation.id, subject="action:a-1", purpose="action")
+    async with session_scope() as session:
+        config = await service.client_config(session, organisation, "github", identity)
+    assert isinstance(config["transport"], PinnedPublicTransport)
+    async with httpx.AsyncClient(transport=config["transport"]) as http:
+        with pytest.raises(PrivateAddressRefusedError, match=r"resolves to 10\.0\.0\.7"):
+            await http.post(config["gateway_url"], json={})
+    monkeypatch.setattr(service, "fakes_enabled", lambda: False)
+    with pytest.raises(Exception, match=r"10\.0\.0\.7"):
+        await config["headers_provider"](False)
+
+    monkeypatch.setenv("TRANIBOR_MCP_GATEWAY_INTERNAL_HOSTS", '["gw.mcp.svc"]')
+    reset_settings_cache()
+    assert service.pinned_transport("http://GW.mcp.svc:8080/{server}/mcp") is None, "a listed host as named"
+    assert isinstance(service.pinned_transport("https://other.example.test/mcp"), PinnedPublicTransport)

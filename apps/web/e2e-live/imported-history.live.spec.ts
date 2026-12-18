@@ -143,7 +143,9 @@ test("an imported history is marked imported on every page that shows it", async
   const badge = page.getByTestId("imported-badge");
 
   await page.goto(`/p/${SLUG}/board`);
-  await expect(page.getByText("demo:inv-150")).toBeVisible();
+  // The board names a waiting ticket twice since it opens on what to do next (S96-05): in that list, and on its
+  // card. The card is the one that carries the mark.
+  await expect(page.getByText("demo:inv-150").filter({ has: badge })).toBeVisible();
   await expect(badge.first()).toBeVisible();
   await expect(badge.first()).toHaveText("Imported");
 

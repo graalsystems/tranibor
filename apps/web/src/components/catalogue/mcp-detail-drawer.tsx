@@ -18,6 +18,7 @@ import {
   authLabel,
   hostOf,
   routesOf,
+  settingsOf,
   signsInPerPerson,
   whyNot,
 } from "@/lib/mcp-catalogue";
@@ -106,6 +107,14 @@ export function McpDetailDrawer({
       ? t("assistants.mcp.hosted")
       : t("assistants.mcp.local"),
   ]);
+  const asked = settingsOf(entry);
+  if (asked.length > 0)
+    rows.push([
+      t("assistants.mcp.detail.settings"),
+      <span key="settings" data-verbatim data-testid="mcp-detail-settings">
+        {asked.map((setting) => setting.title).join(", ")}
+      </span>,
+    ]);
   rows.push([
     t("assistants.mcp.detail.auth"),
     signsInPerPerson(entry)

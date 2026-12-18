@@ -372,6 +372,24 @@ async def _revoke(session: AsyncSession, delegation: Delegation, now: datetime) 
     return confirmed
 
 
+async def end_all_of(session: AsyncSession, user_id: str) -> int:
+    """Every delegation of one person still standing is revoked (sealed token deleted, provider told), by
+    an administrator's gesture on the account: merging it into another (ADR 0325). Returns how many."""
+    now = utcnow()
+    rows = (
+        (
+            await session.execute(
+                select(Delegation).where(Delegation.user_id == user_id, Delegation.revoked_at.is_(None))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for delegation in rows:
+        await _revoke(session, delegation, now)
+    return len(rows)
+
+
 async def revoke(
     session: AsyncSession, principal: Principal, delegation_id: str, *, now: datetime | None = None
 ) -> None:

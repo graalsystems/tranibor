@@ -3,7 +3,7 @@
 The API passed `workflow_def_id` alone, and the interpreter, which does no input/output, validated
 the control message itself as a workflow definition: the work item died. A migration is now
 checked here, before any signal: the definition belongs to the project, the work item's current
-state exists in it or is mapped, and the work item is not busy.
+state exists in it or is mapped, and no run is in progress. A person asked does not hold it (ADR 0308 §6).
 """
 
 from __future__ import annotations
@@ -85,27 +85,15 @@ async def test_the_definition_of_another_project_is_not_found(
 
 
 async def test_a_busy_work_item_does_not_migrate(client: AsyncClient, project: dict[str, Any]) -> None:
-    """A pending decision, a run in progress: the state would move before the migration, and the
-    mapping checked here would no longer hold."""
+    """A run in progress: the state would move before the migration, and the mapping checked here would no
+    longer hold."""
     from sqlalchemy import select
-    from tranibor_api.db.models import HumanRequest, Run
+    from tranibor_api.db.models import Run
     from tranibor_api.db.session import session_scope
-    from tranibor_core import utcnow
 
     item, target = await make_work_item(client, project), await _target(client, project)
     mapping = {item["state"]: "request"}
     async with session_scope() as session:
-        request = HumanRequest(
-            project_id=project["id"], work_item_id=item["id"], kind="approval", requested_at=utcnow()
-        )
-        session.add(request)
-    waiting = await _migrate(client, item, workflow_def_id=target, state_mapping=mapping)
-    assert waiting.status_code == 409 and "decision" in waiting.text, waiting.text
-
-    async with session_scope() as session:
-        read = await session.get(HumanRequest, request.id)
-        assert read is not None
-        read.decided_at = utcnow()
         session.add(
             Run(project_id=project["id"], work_item_id=item["id"], status="running", stage_role="build")
         )
@@ -117,6 +105,81 @@ async def test_a_busy_work_item_does_not_migrate(client: AsyncClient, project: d
             run.status = "succeeded"
     free = await _migrate(client, item, workflow_def_id=target, state_mapping=mapping)
     assert free.status_code == 202, free.text
+
+
+async def test_a_work_item_waiting_for_a_person_migrates(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """ADR 0308 §6: `migrate` was refused while a person was asked, where `reroute` was accepted (2026-12-17).
+    It is passed on as `reroute` is: the interpreter closes the request as superseded, and asks the step of
+    the arrival state (`apps/orchestrator/tests/test_workflow_change_keeps_moving.py`). The API closes nothing
+    itself: the interpreter alone knows when the migration applies."""
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    item, target = (
+        await _started(client, await make_work_item(client, project)),
+        await _target(client, project),
+    )
+    async with session_scope() as session:
+        request = HumanRequest(
+            project_id=project["id"], work_item_id=item["id"], kind="task", requested_at=utcnow()
+        )
+        session.add(request)
+    moved = await _migrate(client, item, workflow_def_id=target, state_mapping={item["state"]: "request"})
+    assert moved.status_code == 202, moved.text
+    (control,) = [s[2] for s in signals_of() if s[1] == "control"]
+    assert (control["action"], control["workflow_def_id"]) == ("migrate", target)
+    async with session_scope() as session:
+        read = await session.get(HumanRequest, request.id)
+        assert read is not None and read.decided_at is None
+
+
+async def _pause(client: AsyncClient, item: dict[str, Any]) -> None:
+    paused = await client.post(f"/api/v1/work-items/{item['id']}/actions", json={"action": "pause"})
+    assert paused.status_code == 202, paused.text
+
+
+async def test_a_migration_sent_during_a_pause_is_written_on_the_work_item(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """ADR 0308 §6: a paused interpreter applies a migration at the resume; nothing said it waited. The work
+    item now says so until the interpreter records it (`record_migration` clears it)."""
+    item, target = (
+        await _started(client, await make_work_item(client, project)),
+        await _target(client, project),
+    )
+    mapping = {item["state"]: "request"}
+    at_once = await _migrate(client, item, workflow_def_id=target, state_mapping=mapping)
+    assert at_once.status_code == 202, at_once.text
+    read = await client.get(f"/api/v1/work-items/{item['id']}")
+    assert "pending_migration" not in read.json(), "not paused: it migrates at once, nothing waits"
+
+    await _pause(client, item)
+    held = await _migrate(client, item, workflow_def_id=target, state_mapping=mapping)
+    assert held.status_code == 202, held.text
+    waiting = (await client.get(f"/api/v1/work-items/{item['id']}")).json()["pending_migration"]
+    assert {key: waiting[key] for key in ("workflow", "version", "action")} == {
+        "workflow": "onboarding",
+        "version": 1,
+        "action": "migrate",
+    }
+    assert waiting["by"] and waiting["at"]
+
+
+async def test_a_reroute_sent_during_a_pause_is_written_on_the_work_item(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    item = await _started(client, await make_work_item(client, project))
+    await _target(client, project)
+    await _pause(client, item)
+    moved = await client.post(
+        f"/api/v1/work-items/{item['id']}/actions", json={"action": "reroute", "workflow": "onboarding"}
+    )
+    assert moved.status_code == 202, moved.text
+    waiting = (await client.get(f"/api/v1/work-items/{item['id']}")).json()["pending_migration"]
+    assert (waiting["workflow"], waiting["action"]) == ("onboarding", "reroute")
 
 
 async def test_a_work_item_nobody_started_moves_without_starting(

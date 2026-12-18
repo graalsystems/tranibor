@@ -510,11 +510,17 @@ export const fr: Messages = {
   "decision.giveUp": "Approuver, et abandonner le dossier", // lang: fr-ok
   "decision.giveUpQuestion": "Abandonner ce dossier ? Il se termine sans son résultat et ne pourra pas reprendre.", // lang: fr-ok
   "decision.sendBack": "Renvoyer", // lang: fr-ok
+  "decision.parkedWhy": "L'étape « {stage} » a échoué : le dossier attend ici au lieu d'avancer.", // lang: fr-ok
+  "decision.parkedFailure": "Ce qui a échoué :", // lang: fr-ok
+  "decision.replayStage": "Rejouer l'étape", // lang: fr-ok
+  "decision.replayReason": "Consigne pour l'agent (facultatif)", // lang: fr-ok
+  "decision.replayPlaceholder": "Ce que l'agent doit savoir en reprenant", // lang: fr-ok
   "decision.attest": "J'atteste : {text}", // lang: fr-ok
   "decision.done": "Fait", // lang: fr-ok
   "decision.cannotReason": "Pourquoi ce n'est pas faisable", // lang: fr-ok
   "decision.cannotDo": "Pas faisable", // lang: fr-ok
   "decision.toFill": "À remplir : {fields}", // lang: fr-ok
+  "decision.choose": "Que décidez-vous ?", // lang: fr-ok
   "decision.draftTaken":
     "Rempli d'après le brouillon ({kind}). Vérifiez, puis décidez : rien n'est envoyé avant que vous appuyiez sur un bouton.", // lang: fr-ok
   "ask.decision.toReview": "À relire", // lang: fr-ok
@@ -644,6 +650,18 @@ export const fr: Messages = {
   "board.loading": "Chargement…", // lang: fr-ok
   "board.waitingOne": "1 dossier attend une personne", // lang: fr-ok
   "board.waitingMany": "{count} dossiers attendent une personne", // lang: fr-ok
+  "board.next.title": "Que faire maintenant", // lang: fr-ok
+  "board.next.nothing": "Rien à faire ici : aucune demande ne vous attend, aucun dossier n'est prêt à démarrer, aucun n'a échoué.", // lang: fr-ok
+  "board.next.requestsOne": "1 demande vous attend", // lang: fr-ok
+  "board.next.requestsMany": "{count} demandes vous attendent", // lang: fr-ok
+  "board.next.requestsOneIn": "1 demande vous attend, dans {workflows}", // lang: fr-ok
+  "board.next.requestsManyIn": "{count} demandes vous attendent, dans {workflows}", // lang: fr-ok
+  "board.next.requestsUnreadable": "Ce qui vous attend n'a pas pu être lu.", // lang: fr-ok
+  "board.next.readyOne": "1 dossier est prêt à démarrer", // lang: fr-ok
+  "board.next.readyMany": "{count} dossiers sont prêts à démarrer", // lang: fr-ok
+  "board.next.failedOne": "1 dossier a échoué", // lang: fr-ok
+  "board.next.failedMany": "{count} dossiers ont échoué", // lang: fr-ok
+  "board.next.more": "et {count} de plus", // lang: fr-ok
   "board.inColumn": " · dans {column}", // lang: fr-ok
   "board.inFlight": "En cours", // lang: fr-ok
   "board.waitingForPerson": "En attente d'une personne", // lang: fr-ok

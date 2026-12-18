@@ -32,6 +32,13 @@ def test_sleeps_for_ever() -> None:
 
 async def test_waits_for_an_event_nobody_sets() -> None:
     await asyncio.Event().wait()
+
+
+async def test_awaits_a_task_that_never_ends() -> None:
+    async def stuck_for_ever() -> None:
+        await asyncio.Event().wait()
+
+    await asyncio.create_task(stuck_for_ever(), name="the-stuck-task")
 """
 
 
@@ -73,15 +80,38 @@ def test_a_hanging_test_is_named_with_its_stack_and_its_process_exits(tmp_path: 
 
 
 def test_under_xdist_the_worker_is_named_and_the_run_goes_on(tmp_path: Path) -> None:
-    """The async test's stack is the event loop's, not the test's: the id printed first is what names it."""
+    """The async test's thread stack is the event loop's, not the test's: the id printed first is what names
+    it, and its tasks (the next test) what it awaits."""
     result, took = _pytest(tmp_path, "-n", "2", "test_hangs.py", "-rf")
     output = result.stdout + result.stderr
     assert result.returncode == 1, output
-    for test in ("test_sleeps_for_ever", "test_waits_for_an_event_nobody_sets"):
+    hanging = (
+        "test_sleeps_for_ever",
+        "test_waits_for_an_event_nobody_sets",
+        "test_awaits_a_task_that_never_ends",
+    )
+    for test in hanging:
         assert f"+++ test_hangs.py::{test} is still running after 2s" in output, output
         assert f"crashed while running 'test_hangs.py::{test}'" in output, output
-    assert "1 passed" in output and "2 failed" in output, output
+    assert "1 passed" in output and "3 failed" in output, output
     assert took < 75
+
+
+def test_a_hanging_async_test_s_tasks_are_named_with_what_they_await(tmp_path: Path) -> None:
+    """The threads' stacks of a hung async test show the event loop in `select` and nothing of the test
+    (#3184: a teardown waited 40 minutes in `_cancel_all_tasks` for a task nobody named). The tasks of the
+    process's event loops follow them, each with its name and the stack of its coroutine: the stuck task and
+    the test that awaits it are both named."""
+    result, took = _pytest(tmp_path, "test_hangs.py::test_awaits_a_task_that_never_ends")
+    assert result.returncode == 1, result.stdout + result.stderr
+    tasks = result.stderr.partition("the tasks of its event loops")[2]
+    assert "Task 'the-stuck-task'" in tasks, result.stderr
+    assert "in stuck_for_ever" in tasks, "the stuck task's own stack, where it waits"
+    assert "in test_awaits_a_task_that_never_ends" in tasks, "the test's task, awaiting the stuck one"
+    assert "in stuck_for_ever" not in result.stderr.partition("the tasks of its event loops")[0], (
+        "the control: the threads' stacks alone do not name it"
+    )
+    assert took < 60
 
 
 def test_a_test_within_the_limit_is_left_alone(tmp_path: Path) -> None:

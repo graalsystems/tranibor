@@ -47,7 +47,7 @@ def test_both_jobs_opt_in_to_docker_and_fail_on_a_skip() -> None:
         assert job["env"]["TRANIBOR_TEST_HOSTED_DOCKER"] == "1", name
         assert "! grep -qi skipped pytest.out" in _runs(job), name
         assert 'test "${PIPESTATUS[0]}" -eq 0' in _runs(job), "the pytest status is not hidden by tee"
-        assert "github.ref == 'refs/heads/main'" in job["if"], name
+        assert "needs.changes.outputs.full == 'true'" in job["if"], name
     for name in ("hosted-images", "hosted-docker"):
         assert jobs[name]["env"]["TRANIBOR_TEST_HOSTED_REGISTRY"] == "localhost:5055", name
         assert "registry:2" in _runs(jobs[name]), name
