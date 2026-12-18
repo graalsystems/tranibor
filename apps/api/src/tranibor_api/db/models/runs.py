@@ -283,13 +283,23 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
     from, whose output carries the head's `name`; null for what an assistant wrote. One head per owner, work
     item and name. It goes with the work item. `owner_left_at` is when the owner of a copy lost their role in
     the organisation, null while nobody saw them without one: the retention erases the copy once that is old
-    enough (`person_artifacts.purge_left_copies`). It says nothing while the owner holds a role."""
+    enough (`person_artifacts.purge_left_copies`). It says nothing while the owner holds a role.
+
+    `source_subscription_id` is set on the head a task subscription writes (S103-01, ADR 0335): each run of
+    the task that ends in success copies its output there as the next revision. One head per owner,
+    subscription and name; no foreign key, so that it outlives the subscription, which then writes no more."""
 
     __tablename__ = "artifact_heads"
     __table_args__ = (
         UniqueConstraint("owner_user_id", "origin", "name", name="uq_artifact_heads_owner_origin_name"),
         UniqueConstraint(
             "owner_user_id", "source_work_item_id", "name", name="uq_artifact_heads_owner_source_name"
+        ),
+        UniqueConstraint(
+            "owner_user_id",
+            "source_subscription_id",
+            "name",
+            name="uq_artifact_heads_owner_subscription_name",
         ),
     )
 
@@ -309,6 +319,7 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
         ForeignKey("work_items.id", ondelete="CASCADE"), index=True, nullable=True
     )
     owner_left_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source_subscription_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
 
 
 class ArtifactRecord(Base, PkMixin, TimestampMixin):

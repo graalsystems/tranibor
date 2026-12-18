@@ -220,6 +220,7 @@ async def route_event(
         object_key=event_id,
         title_suffix=f" — {event_id}"[:120],
         delegation_id=judged.delegation.id if judged.delegation is not None else None,
+        subscription_id=subscription.id,
     )
     outcome = "started" if created else "duplicate"
     if created:

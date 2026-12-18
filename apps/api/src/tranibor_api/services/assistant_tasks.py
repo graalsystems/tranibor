@@ -385,6 +385,7 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
     conversation_id: str | None = None,
     handed: Sequence[HandedFile] = (),
     documents: dict[str, Any] | None = None,
+    subscription_id: str | None = None,
 ) -> tuple[WorkItem, bool]:
     """One work item of the task in the subscriber's personal space; `(item, created)`. The key makes the run
     idempotent: the same window or the same object finds the work item it opened. Its initiator follows
@@ -397,7 +398,11 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
 
     `handed` are files handed to the work item before it starts (ADR 0201), as a person's own hand would: the
     `make` task's discussion files (S97-08), which its job step reads. `documents` are kept beside `task` in
-    the work item's documents (what the make handed, by discussion file)."""
+    the work item's documents (what the make handed, by discussion file).
+
+    `subscription_id` names the subscription whose head the run's output is copied to once it ends in success
+    (S103-01, ADR 0335): a run the subscription started, or one its subscriber started from the task's page;
+    never one started from a discussion, which answers the discussion."""
     inputs = _checked_fields(fields)
     space = await personal_space(session, organisation, user)
     if _makes_a_recipe(row, declared):
@@ -450,6 +455,7 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
                         else {}
                     ),
                     **({"conversation_id": conversation_id} if conversation_id else {}),
+                    **({"subscription_id": subscription_id} if subscription_id else {}),
                 },
                 **(documents or {}),
             }
@@ -507,6 +513,7 @@ async def run_now(  # noqa: PLR0913 - one click: who, what, with which inputs, k
     user = await session.get(User, principal.user_id)
     if user is None:
         raise not_found("User", principal.user_id)
+    sub = await find(session, user.id, row.id, task)
     item, _ = await start_run(
         session,
         organisation=organisation,
@@ -520,8 +527,9 @@ async def run_now(  # noqa: PLR0913 - one click: who, what, with which inputs, k
         conversation_id=conversation_id,
         handed=handed,
         documents=documents,
+        # From the task's page, the subscriber's own run writes their subscription's head (ADR 0335 point 2).
+        subscription_id=sub.id if sub is not None and conversation_id is None else None,
     )
-    sub = await find(session, user.id, row.id, task)
     if sub is not None:
         sub.last_run_at = now
     space = await personal_space(session, organisation, user)
@@ -672,6 +680,7 @@ async def _poll(  # noqa: PLR0913 - one poll: who, what, when, under which deleg
             delegation_id=delegation.id if delegation is not None else None,
             object_key=object_key,
             title_suffix=f" — {object_key}"[:120],
+            subscription_id=sub.id,
         )
         seen.append(object_key)
         started.append(object_key)
@@ -802,6 +811,7 @@ async def _run_one(session: AsyncSession, sub: Subscription, now: datetime) -> s
         trigger="schedule",
         title_suffix=f" — {window:%Y-%m-%d %H:%M} UTC",
         delegation_id=delegation.id if delegation is not None else None,
+        subscription_id=sub.id,
     )
     sub.last_run_at = now
     sub.last_refusal = None

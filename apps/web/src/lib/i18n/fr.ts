@@ -420,6 +420,9 @@ export const fr: Messages = {
   "ask.artifactUnkeepShared": "D’autres le lisent, il reste donc conservé : cessez d’abord de le partager.", // lang: fr-ok
   "ask.artifactKeptShared": "Conservé tant que d’autres le lisent : cessez de le partager avant de cesser de le conserver.", // lang: fr-ok
   "ask.artifactKeptTicket": "Une copie d’une sortie de ticket : elle reste sur votre page Artefacts jusqu’à ce que vous l’effaciez.", // lang: fr-ok
+  "ask.artifactKeptTask": "Écrit par l’une de vos tâches : il reste sur votre page Artefacts jusqu’à ce que vous l’effaciez.", // lang: fr-ok
+  "ask.artifactPublishLatest": "Publier la version {n}", // lang: fr-ok
+  "ask.artifactPublishFailed": "Publication impossible : {reason}", // lang: fr-ok
   "ask.artifactKeepFailed": "Modification impossible : {reason}", // lang: fr-ok
   "ask.artifactShare": "Partager", // lang: fr-ok
   "ask.artifactShareHint": "Vous seul le lisez.", // lang: fr-ok

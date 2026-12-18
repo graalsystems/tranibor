@@ -80,7 +80,10 @@ EXPIRED: Final = "expired"
 
 
 class DelegationRefused(ValueError):  # noqa: N818 - a named refusal, rendered as a typed reason
-    """A delegated read or write the delegation does not allow. `code` is the typed reason."""
+    """A delegated read or write the delegation does not allow. `code` is the typed reason, `status` the one a
+    run's tool call answers with."""
+
+    status: int = 403
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(f"{code}: {message}")

@@ -353,6 +353,7 @@ async def _start_task(
         trigger="trigger",
         object_key=digest,
         delegation_id=judged.delegation.id if judged.delegation is not None else None,
+        subscription_id=subscription.id,
     )
     subscription.last_run_at = utcnow()
     subscription.last_refusal = None

@@ -11,7 +11,9 @@ The server decides what it does without one.
 What stands behind a call (`person_of`): the person of an `Acting` in `user_exchange` or `user_consent`, the
 person of a conversation that calls in `service` mode, the person that `person:<email>` or `mcp:<email>`
 names as the initiator of a run or of the action's run. A schedule, a trigger, a tracker event, a machine
-and a `subscriber:` start have no person here, whatever they run as.
+and a `subscriber:` start have no person here, whatever they run as. An action a person CONFIRMED (ADR 0334
+§4: their decision carries `confirms`) is played as that person, not as its run's initiator; an approver's
+decision does not change who the write is made for.
 """
 
 from __future__ import annotations
@@ -42,6 +44,10 @@ HEADER_PREFIX: Final = "Member-Secret-"
 #: A run or an action started by these kinds has a person behind it (ADR 0077 §2); a `subscriber:` start
 #: acts for a person only under a delegation, and nothing here follows one.
 _PERSON_KINDS: Final = ("person", "mcp")
+#: The mark of a decision that CONFIRMS an action for the person who takes it (ADR 0334 §4): a write a run
+#: proposed for its owner, confirmed by that owner, is played as them. `{"by": <email>, "decision":
+#: "approve", "confirms": true, ...}` among the action's `decisions`; an approver's decision has no such mark.
+CONFIRMS: Final = "confirms"
 #: A person's session must be younger than this to type a secret (ADR 0278 §3).
 FRESH_MINUTES: Final = 15
 
@@ -127,6 +133,10 @@ async def person_of_initiator(session: AsyncSession, initiated_by: str | None, o
     kind, _, email = (initiated_by or "").partition(":")
     if kind not in _PERSON_KINDS or not email:
         return None
+    return await _member(session, email, org_id)
+
+
+async def _member(session: AsyncSession, email: str, org_id: str) -> str | None:
     from ..db.models import Membership
 
     return await session.scalar(
@@ -137,10 +147,29 @@ async def person_of_initiator(session: AsyncSession, initiated_by: str | None, o
     )
 
 
+def confirmer_of(action: Any) -> str | None:
+    """The address of the person whose decision confirmed the action for themself (`CONFIRMS`), the latest
+    one; None when nobody did (an approver's decision, the policy's)."""
+    for decision in reversed(list(getattr(action, "decisions", None) or [])):
+        if (
+            isinstance(decision, dict)
+            and decision.get(CONFIRMS) is True
+            and decision.get("decision") == "approve"
+            and decision.get("by")
+        ):
+            return str(decision["by"])
+    return None
+
+
 async def person_of_action(session: AsyncSession, action: Any, org_id: str) -> str | None:
-    """The member who started the work item an approved action belongs to, else its run's initiator."""
+    """The member an approved action is played for: the person who confirmed it (ADR 0334 §4) when one did,
+    and then them or nobody (a confirmer who left the organisation never hands the write to the initiator);
+    else the member who started the work item it belongs to, else its run's initiator."""
     from ..db.models import Run, WorkItem
 
+    confirmer = confirmer_of(action)
+    if confirmer is not None:
+        return await _member(session, confirmer, org_id)
     item = await session.get(WorkItem, action.work_item_id) if action.work_item_id else None
     initiator = item.initiated_by if item is not None else None
     if not initiator and action.run_id:

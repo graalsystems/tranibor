@@ -128,5 +128,6 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S100](status/S100.md) | The MCP door can set up a project and drive its work items (ADR 0311) |
 | [S101](status/S101.md) | A software ticket's lead time: what the platform adds to the agents' work (ADRs 0320-0324) |
 | [S102](status/S102.md) | A person's automation: a recipe that reads through their connectors and proposes its writes as one batch (ADR 0334) |
+| [S103](status/S103.md) | A task's output keeps one address, and its owner publishes each new version (ADR 0335) |
 | [owner review](status/owner-review.md) | The owner review of 2026-11-03 |
 | [—](status/outside-backlog.md) | Rows that are not backlog stories, named by their pull request |

@@ -10194,3 +10194,48 @@ stories:
       - "Only the owner reads them; another member is answered 404"
       - "A failed run, a stopped schedule and a batch waiting or about to expire send the owner a personal notice"
     notes: "ADR 0334 point 9."
+  - id: S103-00
+    title: "docs(adr): a task's output keeps one address, and its owner publishes each new version"
+    stream: S103
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0335 states the decision, the alternatives and its relation to the automations' ADR"
+      - "Stream S103 and its stories are in the backlog and have a status row"
+  - id: S103-01
+    title: "feat(api): one head per task subscription and output, written by each successful run"
+    stream: S103
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S103-00]
+    acceptance:
+      - "Two successful runs of a subscribed task write versions 1 and 2 of one head owned by the subscriber"
+      - "The same content makes no version; a replayed pass writes nothing twice; nothing is published"
+      - "A removed subscription or a delegation that no longer holds writes no more and leaves the head"
+      - "The erasure by user takes the head; the erasure by subject takes the revisions of the runs it erases"
+    notes: "ADR 0335 points 1, 2, 3, 5, 6."
+  - id: S103-02
+    title: "feat(api): the owner is told that a new version of a shared task output waits for publishing"
+    stream: S103
+    sprint: 1
+    priority: 2
+    size: S
+    depends_on: [S103-01]
+    acceptance:
+      - "A new version of a head with readers queues one artifact_version_ready notice for its owner"
+      - "The notice is moot once the version is published, the head unshared or a newer version written"
+    notes: "ADR 0335 point 4."
+  - id: S103-03
+    title: "feat(web): the artifact's page publishes the latest version in one click"
+    stream: S103
+    sprint: 1
+    priority: 3
+    size: S
+    depends_on: [S103-01]
+    acceptance:
+      - "An owner whose readers read an older version publishes the latest from the page in one click"
+      - "A restricted version asks the confirmation that names it"
+    notes: "ADR 0335 point 4."
