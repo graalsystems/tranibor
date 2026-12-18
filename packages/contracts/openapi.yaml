@@ -6538,13 +6538,20 @@ paths:
         The owner's own gesture, from their session (403 `decision_requires_session` for an API token); 404 for
         anyone else. It is never run on fewer files: 409 `no_recipe` (no make wrote it), `discussion_gone`,
         `input_gone`, `assistant_gone`, `assistant_not_ready` or `over_budget`; 403 `input_unreadable` or
-        `not_in_audience`; each with a sentence in `detail`. One audit row (`artifact.make_again`).
+        `not_in_audience`; each with a sentence in `detail`. One audit row (`artifact.make_again`). With a body
+        naming `version` (S102-06, ADR 0334 §6), the recipe of that revision runs instead of the newest: what it
+        makes is the newest version, so an earlier revision is made current again; 409 `revision_not_a_recipe`
+        for a version no make wrote.
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactAgain" } } }
       responses:
         "201": { description: The make started, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactMadeAgain" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "`code` is `decision_requires_session`, `input_unreadable` or `not_in_audience`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `no_recipe`, `discussion_gone`, `input_gone`, `assistant_gone`, `assistant_not_ready` or `over_budget`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "409": { description: "`code` is `no_recipe`, `revision_not_a_recipe`, `discussion_gone`, `input_gone`, `assistant_gone`, `assistant_not_ready` or `over_budget`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /artifacts/{id}/schedule:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -6570,7 +6577,10 @@ paths:
         not ready skips one window (`last_refusal`). A new or changed schedule starts at the window after the
         gesture; setting it again clears why it stopped. The owner's own gesture, from their session (403
         `decision_requires_session`); 404 for anyone else; refused as `makeArtifactAgain` would be now. One audit
-        row (`artifact.schedule`).
+        row (`artifact.schedule`). It runs one revision of the recipe (S102-06, ADR 0334 §6): `version` when the
+        body names it (the schedule moves to it; 409 `revision_not_a_recipe` for a version no make wrote), else the
+        one it was set on, else, for a new schedule, the newest revision a make wrote. A revision written later
+        runs on the schedule only once its owner moves the schedule to it.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactScheduleSet" } } }
@@ -6579,7 +6589,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "`code` is `decision_requires_session` or `input_unreadable`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `no_recipe`, `discussion_gone`, `input_gone` or `assistant_gone`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "409": { description: "`code` is `no_recipe`, `revision_not_a_recipe`, `discussion_gone`, `input_gone` or `assistant_gone`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
     delete:
       tags: [agents]
@@ -6589,6 +6599,26 @@ paths:
         "204": { description: Removed }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /artifacts/{id}/recipe:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [agents]
+      operationId: getArtifactRecipe
+      description: >-
+        The artifact's recipe as its owner manages it (S102-06, ADR 0334 §1, §3, §6), what the console calls an
+        automation when it names tools: its revisions newest first (the versions in a row one script made), the
+        version a run by hand runs (`current_version`, the newest a make wrote), the one its schedule runs
+        (`scheduled_version`), and, for each operation a revision names, what a run its schedule started does with
+        it, by the rules that judge each call: it reads it when the call needs no person (`reaches`), proposes it
+        in its batch (`proposes`, a write), cannot read it with nobody behind the call (`needs_you`: a person's
+        mode with no delegation, a server that asks each member for a secret of their own), or no run calls it now
+        (`not_offered`). `last_batch_id` is its last batch of writes, read and decided under `/me/write-batches`.
+        Its owner only (404 for anyone else); 409 `no_recipe` when no make wrote it.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactRecipe" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_recipe`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /artifacts/{id}/recipe/params:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -19630,6 +19660,44 @@ components:
         work_item_id: { type: string }
         key: { type: string, description: "The work item's key." }
         budget_usd: { type: [number, "null"], description: "The run's cost cap: the task's." }
+    ArtifactAgain:
+      type: object
+      description: "Which revision of the recipe runs by hand (S102-06, ADR 0334 §6): `version`, else the newest a make wrote."
+      properties:
+        version: { type: [integer, "null"], minimum: 1, description: "A version of the artifact a make wrote." }
+    ArtifactRecipeReach:
+      type: object
+      description: "One operation a revision of the recipe names, and what a run its schedule started does with it (ADR 0334 §3, §4), in a sentence."
+      required: [connector, operation, access, on_schedule, sentence]
+      properties:
+        connector: { type: string }
+        operation: { type: string }
+        access: { type: string, enum: [read, write] }
+        on_schedule: { type: string, enum: [reaches, proposes, needs_you, not_offered] }
+        sentence: { type: string }
+    ArtifactRecipeRevision:
+      type: object
+      description: "A revision of the recipe: the versions in a row one script made."
+      required: [version, last_version, versions, script_digest, question, made_at, parameters, tools]
+      properties:
+        version: { type: integer, description: "The first version this script made." }
+        last_version: { type: integer, description: "The newest version it made." }
+        versions: { type: integer }
+        script_digest: { type: string }
+        question: { type: string, description: "The person's request, in their words." }
+        made_at: { type: string, format: date-time }
+        parameters: { type: boolean, description: "Whether it declares a form." }
+        tools: { type: array, items: { $ref: "#/components/schemas/ArtifactRecipeReach" } }
+    ArtifactRecipe:
+      type: object
+      description: "An artifact's recipe as its owner manages it (S102-06, ADR 0334)."
+      required: [artifact_id, current_version, revisions]
+      properties:
+        artifact_id: { type: string }
+        current_version: { type: integer, description: "The version whose recipe a run by hand runs: the newest a make wrote." }
+        scheduled_version: { type: [integer, "null"], description: "The version whose recipe the schedule runs; null without a schedule." }
+        revisions: { type: array, items: { $ref: "#/components/schemas/ArtifactRecipeRevision" } }
+        last_batch_id: { type: [string, "null"], description: "Its last batch of writes, under `/me/write-batches`." }
     ArtifactRecipeParams:
       type: object
       description: "The form of an artifact's recipe (S102-05, ADR 0334 §5): its parameters, the values its next run takes, and the digest of the script they leave untouched."
@@ -19675,6 +19743,7 @@ components:
         cron: { type: string, minLength: 9, maxLength: 128 }
         timezone: { type: string, minLength: 1, maxLength: 64, default: UTC, description: "An IANA time zone." }
         enabled: { type: boolean, default: true }
+        version: { type: [integer, "null"], minimum: 1, description: "S102-06 (ADR 0334 §6): the revision whose recipe it runs; named, the schedule moves to it, absent, it keeps its own." }
     ArtifactSchedule:
       type: object
       description: "An artifact's schedule, as its owner reads it (S97-11)."
@@ -19689,6 +19758,7 @@ components:
         last_work_item_id: { type: [string, "null"], description: "The make its last window started." }
         last_refusal: { type: [string, "null"], description: "Why its last window started nothing, while it goes on (a budget spent, an assistant not ready)." }
         stopped: { type: [string, "null"], description: "Why it stopped by itself: its owner left or lost a right, a file it reads is gone." }
+        version: { type: [integer, "null"], description: "The revision whose recipe it runs; null for a schedule set before S102-06, which runs the newest." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     WriteBatch:

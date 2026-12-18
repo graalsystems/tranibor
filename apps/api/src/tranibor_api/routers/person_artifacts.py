@@ -6,7 +6,8 @@
 and where one that runs is opened (S95-15, ADR 0301): `POST /artifacts/{id}/versions/{version}/page`;
 and how one a make wrote is made again from its recipe (S97-11, ADR 0309 §5): `POST /artifacts/{id}/again`,
 by its owner's hand, and `GET|PUT|DELETE /artifacts/{id}/schedule`, on its owner's schedule
-(`services.make_again`); and the form of its recipe (S102-05, ADR 0334 §5): `GET|PUT
+(`services.make_again`); its recipe as its owner manages it (S102-06, ADR 0334): `GET /artifacts/{id}/recipe`
+(`services.automations`); and the form of its recipe (S102-05, ADR 0334 §5): `GET|PUT
 /artifacts/{id}/recipe/params`, and `GET /artifacts/{id}/recipe/options` for a table column's values
 (`services.recipe_params`).
 
@@ -42,6 +43,7 @@ from ..errors import not_found, unprocessable
 from ..object_store import object_store
 from ..origin_guard import console_of
 from ..schemas.person_artifacts import (
+    ArtifactAgain,
     ArtifactGrantCreate,
     ArtifactGrantDto,
     ArtifactGrants,
@@ -51,10 +53,13 @@ from ..schemas.person_artifacts import (
     ArtifactMadeAgain,
     ArtifactOwner,
     ArtifactPublish,
+    ArtifactRecipe,
     ArtifactRecipeOption,
     ArtifactRecipeOptions,
     ArtifactRecipeParams,
     ArtifactRecipeParamsSet,
+    ArtifactRecipeReach,
+    ArtifactRecipeRevision,
     ArtifactSchedule,
     ArtifactScheduleSet,
     ArtifactTicketSource,
@@ -72,6 +77,7 @@ from ..services import (
     artifact_grants,
     artifact_pages,
     artifact_records,
+    automations,
     make_again,
     person_artifacts,
     recipe_params,
@@ -370,11 +376,16 @@ async def publish_artifact(id: str, body: ArtifactPublish, session: Db, principa
     status_code=status.HTTP_201_CREATED,
     operation_id="makeArtifactAgain",
 )
-async def make_artifact_again(id: str, session: Db, principal: Me) -> ArtifactMadeAgain:
+async def make_artifact_again(
+    id: str, session: Db, principal: Me, body: ArtifactAgain | None = None
+) -> ArtifactMadeAgain:
     """The owner runs the artifact's recipe again (S97-11, ADR 0309 §5): the same script on its input files as
     they are now, in a make of its own, whose delivery writes the artifact's next version. Their session only
-    (403 `decision_requires_session`); 404 for anyone else; 409 or 403 with a `code` when it cannot run."""
-    item = await make_again.make_again(session, principal, id)
+    (403 `decision_requires_session`); 404 for anyone else; 409 or 403 with a `code` when it cannot run. With
+    `version`, that revision's recipe runs (ADR 0334 §6; 409 `revision_not_a_recipe` for a version no make
+    wrote)."""
+    version = body.version if body is not None else None
+    item = await make_again.make_again(session, principal, id, version=version)
     return ArtifactMadeAgain(work_item_id=item.id, key=item.tracker_key, budget_usd=item.budget_usd)
 
 
@@ -389,6 +400,7 @@ def _schedule_dto(found: ArtifactScheduleRow) -> ArtifactSchedule:
         last_work_item_id=found.last_work_item_id,
         last_refusal=found.last_refusal,
         stopped=found.stopped,
+        version=found.version,
         created_at=found.created_at,
         updated_at=found.updated_at,
     )
@@ -405,9 +417,16 @@ async def set_artifact_schedule(
     id: str, body: ArtifactScheduleSet, session: Db, principal: Me
 ) -> ArtifactSchedule:
     """The owner sets when the artifact is made again: a cron in a time zone, at most once an hour (422
-    otherwise). Their session only; refused as running it now would be."""
+    otherwise), on one revision of its recipe (`version`, ADR 0334 §6: named, the schedule moves to it). Their
+    session only; refused as running it now would be."""
     found = await make_again.put_schedule(
-        session, principal, id, cron=body.cron, timezone=body.timezone, enabled=body.enabled
+        session,
+        principal,
+        id,
+        cron=body.cron,
+        timezone=body.timezone,
+        enabled=body.enabled,
+        version=body.version,
     )
     return _schedule_dto(found)
 
@@ -419,6 +438,42 @@ async def delete_artifact_schedule(id: str, session: Db, principal: Me) -> Respo
     """The owner removes the schedule: the artifact is no longer made again by itself."""
     await make_again.delete_schedule(session, principal, id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/artifacts/{id}/recipe", response_model=ArtifactRecipe, operation_id="getArtifactRecipe")
+async def get_artifact_recipe(id: str, session: Db, principal: Me) -> ArtifactRecipe:
+    """The artifact's recipe as its owner manages it (S102-06, ADR 0334): its revisions, which one runs by
+    hand and on the schedule, what a scheduled run reaches operation by operation, and its last batch. Its
+    owner only (404 otherwise); 409 `no_recipe` when no make wrote it."""
+    found = await automations.overview(session, principal, id)
+    return ArtifactRecipe(
+        artifact_id=found.artifact_id,
+        current_version=found.current_version,
+        scheduled_version=found.scheduled_version,
+        last_batch_id=found.last_batch_id,
+        revisions=[
+            ArtifactRecipeRevision(
+                version=r.version,
+                last_version=r.last_version,
+                versions=r.versions,
+                script_digest=r.script_digest,
+                question=r.question,
+                made_at=r.made_at,
+                parameters=r.parameters,
+                tools=[
+                    ArtifactRecipeReach(
+                        connector=t.connector,
+                        operation=t.operation,
+                        access=t.access,
+                        on_schedule=t.on_schedule,
+                        sentence=t.sentence,
+                    )
+                    for t in r.tools
+                ],
+            )
+            for r in found.revisions
+        ],
+    )
 
 
 def _form_dto(form: recipe_params.Form) -> ArtifactRecipeParams:

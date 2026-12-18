@@ -1491,6 +1491,34 @@ async def carry_recipe_params(
         head.recipe_params = {"script_digest": revision.recipe["script_digest"], "params": kept}
 
 
+async def made_revision_at(session: AsyncSession, head: ArtifactHead, version: int) -> ArtifactRecord | None:
+    """Revision `version` of the head a door returned, when a make wrote it (it has a recipe), without its
+    content: the revision of a recipe its owner names to run or to schedule (S102-06, ADR 0334 §6)."""
+    row = (
+        await session.execute(
+            select(ArtifactRecord)
+            .options(defer(ArtifactRecord.content))
+            .where(ArtifactRecord.head_id == head.id, ArtifactRecord.version == version)
+        )
+    ).scalar_one_or_none()
+    return row if row is not None and row.recipe else None
+
+
+async def made_revisions(
+    session: AsyncSession, head: ArtifactHead, *, limit: int = 500
+) -> list[ArtifactRecord]:
+    """The revisions of the head a door returned that a make wrote, oldest first, at most the newest `limit`,
+    without their content: the revisions of its recipe (S102-06, ADR 0334 §6)."""
+    rows = await session.execute(
+        select(ArtifactRecord)
+        .options(defer(ArtifactRecord.content))
+        .where(ArtifactRecord.head_id == head.id)
+        .order_by(ArtifactRecord.version.desc())
+        .limit(limit)
+    )
+    return [row for row in reversed(list(rows.scalars())) if row.recipe]
+
+
 # -- the render check (S97-04) ------------------------------------------------------------------------------
 
 

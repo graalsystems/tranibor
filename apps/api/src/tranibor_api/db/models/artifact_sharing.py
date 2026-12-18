@@ -122,3 +122,6 @@ class ArtifactSchedule(Base, PkMixin, TimestampMixin):
     last_work_item_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     last_refusal: Mapped[str | None] = mapped_column(Text, nullable=True)
     stopped: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: The revision whose recipe the schedule runs (ADR 0334 §6): the version of the artifact it was set on,
+    #: or moved to. Null for a schedule set before S102-06: it runs the newest revision a make wrote.
+    version: Mapped[int | None] = mapped_column(Integer, nullable=True)

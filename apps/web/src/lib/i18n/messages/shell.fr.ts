@@ -892,6 +892,60 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.params.optionsUnavailable": "Ses valeurs n'ont pas pu être lues : {reason}. Saisissez la valeur.", // lang: fr-ok
   "shell.artifacts.params.optionsLoading": "Lecture de ses valeurs…", // lang: fr-ok
   "shell.artifacts.params.yes": "Oui", // lang: fr-ok
+  "shell.automation.title": "Automatisation", // lang: fr-ok
+  "shell.automation.recipeTitle": "Recette", // lang: fr-ok
+  "shell.automation.lead": "Le script qui fabrique cet artefact lit par vos connecteurs et propose ses écritures en un lot que vous confirmez. Lancez-le maintenant, réglez quand il tourne seul, choisissez la révision qui tourne.", // lang: fr-ok
+  "shell.automation.recipeLead": "Le script qui fabrique cet artefact. Lancez-le maintenant, réglez quand il tourne seul, choisissez la révision qui tourne.", // lang: fr-ok
+  "shell.automation.runNow": "Lancer maintenant", // lang: fr-ok
+  "shell.automation.started": "Lancé ({key}) : sa prochaine version apparaît ici quand il finit. Rien n'est écrit avant que vous confirmiez son lot.", // lang: fr-ok
+  "shell.automation.startedEarlier": "Lancé ({key}) : ce que cette révision fabrique devient la version la plus récente, et la révision redevient courante.", // lang: fr-ok
+  "shell.automation.revision.one": "Version {n}, {date}", // lang: fr-ok
+  "shell.automation.revision.many": "Versions {first} à {last}, depuis le {date}", // lang: fr-ok
+  "shell.automation.schedule.title": "Planification", // lang: fr-ok
+  "shell.automation.schedule.none": "Il ne tourne que quand vous le lancez.", // lang: fr-ok
+  "shell.automation.schedule.next": "Prochaine exécution {when} ({cron}, {timezone}).", // lang: fr-ok
+  "shell.automation.schedule.off": "La planification est arrêtée ({cron}, {timezone}).", // lang: fr-ok
+  "shell.automation.schedule.runs": "Elle exécute la révision de {revision}.", // lang: fr-ok
+  "shell.automation.schedule.stopped": "Elle s'est arrêtée d'elle-même : {why}", // lang: fr-ok
+  "shell.automation.schedule.skipped": "Sa dernière fenêtre n'a rien lancé : {why}", // lang: fr-ok
+  "shell.automation.schedule.cron": "Quand (un cron, au plus une fois par heure)", // lang: fr-ok
+  "shell.automation.schedule.timezone": "Fuseau horaire", // lang: fr-ok
+  "shell.automation.schedule.revision": "Révision exécutée", // lang: fr-ok
+  "shell.automation.schedule.hint": "Une révision plus récente ne tourne sur la planification qu'une fois que vous y déplacez la planification.", // lang: fr-ok
+  "shell.automation.schedule.set": "Planifier", // lang: fr-ok
+  "shell.automation.schedule.save": "Enregistrer la planification", // lang: fr-ok
+  "shell.automation.schedule.remove": "Retirer la planification", // lang: fr-ok
+  "shell.automation.reach.title": "Ce qu'une exécution planifiée atteint ({revision})", // lang: fr-ok
+  "shell.automation.reach.operation": "{operation} de {connector}", // lang: fr-ok
+  "shell.automation.reach.reaches": "Lu sur planification", // lang: fr-ok
+  "shell.automation.reach.proposes": "Proposé", // lang: fr-ok
+  "shell.automation.reach.needs_you": "Vous attend", // lang: fr-ok
+  "shell.automation.reach.not_offered": "Pas appelé", // lang: fr-ok
+  "shell.automation.revisions.title": "Révisions", // lang: fr-ok
+  "shell.automation.revisions.current": "Tourne à la main", // lang: fr-ok
+  "shell.automation.revisions.scheduled": "Sur la planification", // lang: fr-ok
+  "shell.automation.revisions.runThis": "Lancer cette révision", // lang: fr-ok
+  "shell.automation.revisions.moveHere": "Déplacer la planification ici", // lang: fr-ok
+  "shell.automation.batch.title": "Son dernier lot d'écritures", // lang: fr-ok
+  "shell.automation.batch.state.waiting": "Vous attend", // lang: fr-ok
+  "shell.automation.batch.state.confirmed": "Confirmé", // lang: fr-ok
+  "shell.automation.batch.state.refused": "Refusé", // lang: fr-ok
+  "shell.automation.batch.state.expired": "Expiré", // lang: fr-ok
+  "shell.automation.batch.state.void": "Rien de proposé", // lang: fr-ok
+  "shell.automation.batch.waiting": "{n} écriture(s) attendent votre confirmation jusqu'au {when}.", // lang: fr-ok
+  "shell.automation.batch.lines": "{n} écriture(s).", // lang: fr-ok
+  "shell.automation.batch.confirmHint": "Confirmer joue chaque écriture une fois, en votre nom. Il faut une connexion de moins de 15 minutes : si la vôtre est plus ancienne, vous vous reconnectez puis revenez ici.", // lang: fr-ok
+  "shell.automation.batch.confirm": "Confirmer le lot", // lang: fr-ok
+  "shell.automation.batch.refuse": "Refuser le lot", // lang: fr-ok
+  "shell.automation.batch.signInAgain": "Votre connexion est trop ancienne pour confirmer : vous êtes renvoyé vous reconnecter, puis ici pour confirmer.", // lang: fr-ok
+  "shell.automation.batch.outcome.waiting": "Attend votre confirmation.", // lang: fr-ok
+  "shell.automation.batch.outcome.already_done": "Déjà là : une exécution précédente l'a écrite.", // lang: fr-ok
+  "shell.automation.batch.outcome.not_played": "Pas écrite : le lot n'a pas été confirmé.", // lang: fr-ok
+  "shell.automation.batch.outcome.refused": "Refusée.", // lang: fr-ok
+  "shell.automation.batch.outcome.playing": "En cours d'écriture.", // lang: fr-ok
+  "shell.automation.batch.outcome.written": "Écrite.", // lang: fr-ok
+  "shell.automation.batch.outcome.failed": "Échouée.", // lang: fr-ok
+  "shell.automation.batch.outcome.in_doubt": "Incertaine : le serveur n'a pas dit si elle a été écrite.", // lang: fr-ok
   "shell.artifacts.page.read": "cet artefact", // lang: fr-ok
   "shell.artifacts.page.missing": "Cet artefact n’existe pas ou n’est pas partagé avec vous.", // lang: fr-ok
   "shell.artifacts.page.back": "Retour aux artefacts", // lang: fr-ok

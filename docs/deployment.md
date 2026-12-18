@@ -1060,6 +1060,26 @@ current ones. A change of a value alone is the form's (`PUT /artifacts/{id}/reci
 Ask's artifact corpus measures it with C19 (`plugins/ask/evals/artifact-corpus.yaml`), a weekly copy between
 two invented connectors. Nothing for the operator to set.
 
+The artifact's page in the console is **the page of its automation** (ADR 0334 §1, §3, §6, S102-06): for any
+artifact a make wrote, its owner reads `GET /artifacts/{id}/recipe` (404 to anyone else, `409 no_recipe`
+without a recipe). It lists the recipe's revisions newest first, a revision being the versions in a row one
+script made; `current_version` is the newest version a make wrote, whose recipe a run by hand runs, and
+`scheduled_version` the one the schedule runs. A schedule runs the revision it was set on
+(`artifact_schedules.version`, migration `7d3a5c1e9b20`): `PUT /artifacts/{id}/schedule` with `version` moves
+it there, without it keeps its own, and a new schedule takes the newest; a revision the house assistant writes
+later runs on the schedule only once its owner moves the schedule to it. A schedule set before S102-06 has no
+version and runs the newest, as before. `POST /artifacts/{id}/again` with `{"version": n}` runs that
+revision's recipe by hand, and what it makes is the newest version: an earlier revision is current again. A
+version no make wrote is refused, `409 revision_not_a_recipe`, and stops a schedule pinned to it. For each
+operation a revision names, the page says what a scheduled run does with it, by the rules that judge each
+call: `reaches` (a read that needs no person behind it), `proposes` (a write, into the run's batch),
+`needs_you` (a read in a person's mode with no delegation, or of a server that asks each member for a secret
+of their own: the run stops at it and the schedule with it) or `not_offered` (not an operation the owner may
+call in Ask now, or a write the policy forbids: a run that names it is refused at its start), each with its
+sentence. `last_batch_id` names the last batch of its runs, which the page shows line by line and its owner
+confirms there; a confirmation in a session older than 15 minutes goes through the sign-in again and back to
+the page. Nothing for the operator to set.
+
 Each image is built **from** the runner image: the runner is the entrypoint, the agent is a
 subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` executor claims from one
 warm pool built from the runner image: use `k8s_job` for steps that name their own image.

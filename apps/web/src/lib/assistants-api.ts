@@ -29,7 +29,9 @@ import type {
   ArtifactHeadDetail,
   ArtifactHeadPage,
   ArtifactMadeAgain,
+  ArtifactAgain,
   ArtifactPublish,
+  ArtifactRecipe,
   ArtifactRecipeOptions,
   ArtifactRecipeParams,
   ArtifactRecipeParamsSet,
@@ -483,7 +485,13 @@ export const assistantsApi = {
    * Makes the artifact again from its recipe (S97-11, ADR 0309 §5): the same script on its discussion's files as they
    * are now; its delivery writes the next version. The owner's own session only.
    */
-  makeArtifactAgain: (id: string) => request<ArtifactMadeAgain>(`/artifacts/${enc(id)}/again`, { method: "POST" }),
+  makeArtifactAgain: (id: string, body?: ArtifactAgain) =>
+    request<ArtifactMadeAgain>(`/artifacts/${enc(id)}/again`, body ? post(body) : { method: "POST" }),
+  /**
+   * The artifact's recipe as its owner manages it (S102-06, ADR 0334): its revisions, which one runs by hand and on
+   * the schedule, what a scheduled run does with each operation, and its last batch. 409 `no_recipe` without one.
+   */
+  artifactRecipe: (id: string) => request<ArtifactRecipe>(`/artifacts/${enc(id)}/recipe`),
   /** When the artifact is made again on its own; 404 when it has no schedule. */
   artifactSchedule: (id: string) => request<ArtifactSchedule>(`/artifacts/${enc(id)}/schedule`),
   /** Sets when the artifact is made again: a cron in a time zone, at most once an hour. */

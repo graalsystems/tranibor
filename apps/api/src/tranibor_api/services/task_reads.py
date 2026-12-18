@@ -172,24 +172,41 @@ async def _recipe_person(
     use it is `_refuse_unattended`'s."""
     if binding is not None:
         return await _the_person(session, found, binding)
-    from .ask_sources import reach_identity
-
-    mode = reach_identity(tool.connector)
+    mode = _recipe_mode(binding, tool)
     if mode is not None:
         return await _owner_as(session, found, mode)
     return None
+
+
+def _recipe_mode(binding: AssistantToolBinding | None, tool: BrokerTool) -> str | None:
+    """The person's mode a recipe's call of `tool` is made in, or None for the connector's own identity: the
+    need's binding when there is one, else the mode Ask calls the connector in (`_recipe_person`)."""
+    if binding is not None:
+        return binding.identity if binding.identity in (USER_EXCHANGE, USER_CONSENT) else None
+    from .ask_sources import reach_identity
+
+    return reach_identity(tool.connector)
 
 
 def _why_a_person(tool: BrokerTool, acting: Acting | None, *, delegated: bool) -> str | None:
     """Why a call with nobody behind it would need a person, or None when it needs none: a person's mode the
     run holds no delegation for (the member's own token, `member_secret`, included), or a server that asks
     each member for a secret of their own (ADR 0278) when the call is not made as a person."""
-    if acting is not None and acting.mode in (USER_EXCHANGE, USER_CONSENT):
+    return _why_of_mode(
+        tool,
+        acting.mode if acting is not None else None,
+        delegated=delegated,
+        person=acting is not None and bool(acting.person),
+    )
+
+
+def _why_of_mode(tool: BrokerTool, mode: str | None, *, delegated: bool, person: bool = False) -> str | None:
+    if mode in (USER_EXCHANGE, USER_CONSENT):
         if delegated:
             return None
-        return f"it reads as you (`{acting.mode}`) and you gave no delegation that covers it"
+        return f"it reads as you (`{mode}`) and you gave no delegation that covers it"
     if member_secrets.identifies_the_person(tool.connector):
-        if delegated and acting is not None and acting.person:
+        if delegated and person:
             return None
         return (
             f"it reads with your own token (`{member_secrets.MEMBER_SECRET}`) and you gave no delegation "
@@ -198,6 +215,15 @@ def _why_a_person(tool: BrokerTool, acting: Acting | None, *, delegated: bool) -
     if member_secrets.declared(tool.connector):
         return f"the server of `{tool.connector.name}` asks each member for a secret of their own"
     return None
+
+
+async def unattended_why(session: AsyncSession, installation_id: str, tool: BrokerTool) -> str | None:
+    """Why a recipe's run nobody started by hand could not read `tool`, or None when it can (ADR 0334 §3):
+    the rule `acting_for_read` applies at the call, read ahead of it so that the console can say it when a
+    schedule is set (S102-06). A schedule's run of a recipe starts under no delegation (`make_again`), so
+    none is counted."""
+    binding = await _binding(session, installation_id, tool.connector.id)
+    return _why_of_mode(tool, _recipe_mode(binding, tool), delegated=False)
 
 
 async def _refuse_unattended(

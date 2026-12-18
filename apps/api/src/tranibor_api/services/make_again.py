@@ -88,8 +88,19 @@ NOT_READY: Final = "assistant_not_ready"
 OVER_BUDGET: Final = "over_budget"
 #: What an owner who no longer holds the artifact is told by their schedule: a 404 to a request.
 OWNER_GONE: Final = "owner_gone"
+#: A version named to run (by hand, or the one a schedule is set on) that no make wrote (ADR 0334 §6).
+NOT_A_RECIPE: Final = "revision_not_a_recipe"
 STOPS: Final = frozenset(
-    {NO_RECIPE, DISCUSSION_GONE, INPUT_GONE, INPUT_UNREADABLE, ASSISTANT_GONE, NOT_IN_AUDIENCE, OWNER_GONE}
+    {
+        NO_RECIPE,
+        DISCUSSION_GONE,
+        INPUT_GONE,
+        INPUT_UNREADABLE,
+        ASSISTANT_GONE,
+        NOT_IN_AUDIENCE,
+        OWNER_GONE,
+        NOT_A_RECIPE,
+    }
 )
 
 
@@ -118,15 +129,30 @@ class Prepared:
     user: User
     #: The values of the recipe's parameters the run takes: its owner's current ones (S102-05, ADR 0334 §5).
     params: dict[str, object] | None = None
+    #: The version whose recipe runs (ADR 0334 §6): the one named, else the newest a make wrote.
+    version: int | None = None
 
 
-async def prepared(session: AsyncSession, principal: Principal, artifact_id: str) -> Prepared:
-    """The artifact `principal` owns, its recipe and its inputs as they are now; refused with a sentence
-    otherwise (404 for anyone but its owner, as if it did not exist)."""
+async def prepared(
+    session: AsyncSession, principal: Principal, artifact_id: str, *, version: int | None = None
+) -> Prepared:
+    """The artifact `principal` owns, the recipe of its revision `version` (the newest a make wrote when none
+    is named) and its inputs as they are now; refused with a sentence otherwise (404 for anyone but its owner,
+    as if it did not exist)."""
     head = await person_artifacts.owned_head(session, principal, artifact_id)
-    made = await person_artifacts.made_revision(session, head)
+    made = (
+        await person_artifacts.made_revision(session, head)
+        if version is None
+        else await person_artifacts.made_revision_at(session, head, version)
+    )
     recipe = make_jobs.recipe_of(made) if made is not None else None
-    if recipe is None:
+    if recipe is None and version is not None:
+        raise _refused(
+            NOT_A_RECIPE,
+            f"version {version} of this artifact was not made by a script: it has no recipe to run; choose a "
+            "revision of its recipe",
+        )
+    if made is None or recipe is None:
         raise _refused(NO_RECIPE, "this artifact was not made by a script: it has no recipe to run again")
     record = await session.get(AgentSessionRecord, head.origin)
     if record is None or record.user_id != head.owner_user_id or record.org_id != head.org_id:
@@ -159,7 +185,7 @@ async def prepared(session: AsyncSession, principal: Principal, artifact_id: str
         raise _refused(ASSISTANT_GONE, "the assistant that made this artifact is no longer installed")
     kept = person_artifacts.recipe_params_of(head, recipe.script_digest)
     params = make_jobs.current_params(kept, recipe) if recipe.parameters is not None else None
-    return Prepared(head.id, head.name, recipe, record, files, organisation, row, user, params)
+    return Prepared(head.id, head.name, recipe, record, files, organisation, row, user, params, made.version)
 
 
 async def _declared(session: AsyncSession, principal: Principal, ready: Prepared) -> dict[str, object]:
@@ -232,19 +258,31 @@ def _stamp(moment: datetime) -> str:
 
 
 async def make_again(
-    session: AsyncSession, principal: Principal, artifact_id: str, *, now: datetime | None = None
+    session: AsyncSession,
+    principal: Principal,
+    artifact_id: str,
+    *,
+    version: int | None = None,
+    now: datetime | None = None,
 ) -> WorkItem:
     """The owner's gesture: the artifact's recipe runs again on its inputs as they are now, and makes its next
-    version. Their session only (403 `decision_requires_session` for a token); 404 for anyone else."""
+    version. Their session only (403 `decision_requires_session` for a token); 404 for anyone else. With
+    `version`, the recipe of that revision runs (ADR 0334 §6): what it makes is the newest version, so an
+    earlier revision is made current again."""
     require_person_session(principal, "making an artifact again")
     now = now or utcnow()
-    ready = await prepared(session, principal, artifact_id)
+    ready = await prepared(session, principal, artifact_id, version=version)
     declared = await _declared(session, principal, ready)
     item, _ = await _start(
         session,
         ready,
         declared,
-        again=make_jobs.Again(artifact=ready.artifact_id, output=ready.recipe.output, by=make_jobs.BY_HAND),
+        again=make_jobs.Again(
+            artifact=ready.artifact_id,
+            output=ready.recipe.output,
+            by=make_jobs.BY_HAND,
+            version=ready.version,
+        ),
         key_suffix=f"again-{ready.artifact_id[:8]}-{_stamp(now)}-{utcnow().strftime('%S%f')}",
         trigger=ON_DEMAND,
     )
@@ -256,6 +294,7 @@ async def make_again(
         target_type="artifact",
         target_id=ready.artifact_id,
         work_item=item.id,
+        version=ready.version,
     )
     return item
 
@@ -289,17 +328,24 @@ async def put_schedule(
     cron: str,
     timezone: str = "UTC",
     enabled: bool = True,
+    version: int | None = None,
     now: datetime | None = None,
 ) -> ArtifactSchedule:
     """The owner sets when the artifact is made again: a cron read in `timezone`, at most once an hour. Their
     session only; refused as running it now would be (no recipe, an input gone or unreadable). A new or
-    changed schedule starts at the window after `now`, and setting it again clears why it stopped."""
+    changed schedule starts at the window after `now`, and setting it again clears why it stopped.
+
+    It runs one revision (ADR 0334 §6): `version` when named (moving the schedule to it), else the one it was
+    set on, else, for a new schedule, the newest revision a make wrote. A revision written later runs on the
+    schedule only once its owner moves the schedule to it."""
     require_person_session(principal, "scheduling an artifact")
     now = now or utcnow()
     cron, timezone = " ".join(cron.split()), timezone.strip() or "UTC"
-    ready = await prepared(session, principal, artifact_id)  # the owner's door first: 404 for anyone else
+    head = await person_artifacts.owned_head(session, principal, artifact_id)  # 404 for anyone else
+    found = await schedule_of(session, head.id)
+    pinned = version if version is not None else (found.version if found is not None else None)
+    ready = await prepared(session, principal, artifact_id, version=pinned)
     _checked_cron(cron, timezone, now)
-    found = await schedule_of(session, ready.artifact_id)
     if found is None:
         found = ArtifactSchedule(
             org_id=ready.organisation.id,
@@ -310,6 +356,7 @@ async def put_schedule(
         )
         session.add(found)
     found.cron, found.timezone, found.enabled = cron, timezone, enabled
+    found.version = ready.version
     found.stopped = found.last_refusal = None
     window = latest_window(cron, timezone, now)
     if window is not None:
@@ -325,6 +372,7 @@ async def put_schedule(
         cron=cron,
         timezone=timezone,
         enabled=enabled,
+        version=ready.version,
     )
     return found
 
@@ -443,14 +491,18 @@ async def _fire(session: AsyncSession, found: ArtifactSchedule, now: datetime) -
 
     principal = await principal_for_user(session, user, narrow=False)
     try:
-        ready = await prepared(session, principal, found.artifact_id)
+        ready = await prepared(session, principal, found.artifact_id, version=found.version)
         declared = await _declared(session, principal, ready)
         item, created = await _start(
             session,
             ready,
             declared,
             again=make_jobs.Again(
-                artifact=ready.artifact_id, output=ready.recipe.output, by=make_jobs.ON_SCHEDULE, window=stamp
+                artifact=ready.artifact_id,
+                output=ready.recipe.output,
+                by=make_jobs.ON_SCHEDULE,
+                window=stamp,
+                version=ready.version,
             ),
             key_suffix=f"again-{ready.artifact_id[:12]}-{stamp}",
             trigger=SCHEDULE,
@@ -502,6 +554,7 @@ async def run_due(session: AsyncSession, now: datetime | None = None) -> dict[st
 
 __all__ = [
     "MIN_GAP",
+    "NOT_A_RECIPE",
     "STOPS",
     "Prepared",
     "code_of",

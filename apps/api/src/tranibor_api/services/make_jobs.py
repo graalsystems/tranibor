@@ -246,12 +246,22 @@ class Again:
     output: str
     by: str
     window: str | None = None
+    #: The version whose recipe ran (ADR 0334 §6); None for a make started before S102-06.
+    version: int | None = None
 
     def said(self) -> str:
         return "on its owner's schedule" if self.by == ON_SCHEDULE else "by its owner's hand"
 
     def kept(self) -> dict[str, Any]:
-        return {"artifact": self.artifact, "output": self.output, "by": self.by, "window": self.window}
+        kept: dict[str, Any] = {
+            "artifact": self.artifact,
+            "output": self.output,
+            "by": self.by,
+            "window": self.window,
+        }
+        if self.version is not None:
+            kept["version"] = self.version
+        return kept
 
 
 def again_of(item: WorkItem) -> Again | None:
@@ -261,7 +271,14 @@ def again_of(item: WorkItem) -> Again | None:
         return None
     by = ON_SCHEDULE if kept.get("by") == ON_SCHEDULE else BY_HAND
     window = str(kept["window"]) if kept.get("window") else None
-    return Again(artifact=str(kept["artifact"]), output=str(kept["output"]), by=by, window=window)
+    version = kept.get("version")
+    return Again(
+        artifact=str(kept["artifact"]),
+        output=str(kept["output"]),
+        by=by,
+        window=window,
+        version=version if isinstance(version, int) and not isinstance(version, bool) else None,
+    )
 
 
 # -- the delivery ------------------------------------------------------------------------------------------

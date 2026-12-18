@@ -185,6 +185,9 @@ INTERNAL: dict[str, dict[str, str]] = {
         # S102-07: a make's delivery writes its own revision, then carries the owner's values to its script
         "carry_recipe_params": "a field of the head of the revision the make's delivery just wrote for its "
         "owner; answers nothing",
+        # S102-06: the revisions of a recipe, of the head the owner's door returned, to run or schedule one
+        "made_revision_at": "one revision a make wrote of the head a door returned to its owner",
+        "made_revisions": "the revisions a make wrote of the head a door returned to its owner",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",
@@ -289,11 +292,15 @@ USES: dict[str, dict[str, frozenset[str]]] = {
             }
         ),
         # S97-11: a recipe run again, by its owner or on their schedule, from the head the owner's door hands
-        "services/make_again.py": frozenset({"made_revision", "owned_head", "recipe_params_of"}),
+        "services/make_again.py": frozenset(
+            {"made_revision", "made_revision_at", "owned_head", "recipe_params_of"}
+        ),
         # S102-05: the form of a recipe, read and set on the head the owner's door hands
         "services/recipe_params.py": frozenset(
             {"keep_recipe_params", "made_revision", "owned_head", "recipe_params_of"}
         ),
+        # S102-06: an automation's page, from the head the owner's door hands
+        "services/automations.py": frozenset({"made_revisions", "owned_head"}),
         # S97-10: the link to an application a person keeps, written once its proposal is confirmed
         "services/conversation_applications.py": frozenset({"write_revision"}),
         "services/conversations.py": frozenset({"erase_of_conversation"}),

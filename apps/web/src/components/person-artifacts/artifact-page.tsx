@@ -12,6 +12,7 @@ import { buttonClasses, Empty, ErrorNote, ReadState } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { assistantsApi, isShared, type ArtifactHeadDetail } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
+import { Automation } from "./automation";
 import { RecipeParams } from "./recipe-params";
 import { SharedArtifactView } from "./shared-artifact";
 
@@ -66,8 +67,8 @@ export function ArtifactPage({ id }: { id: string }) {
   );
 }
 
-/** Its owner's view: the viewer of the Ask panel, on the latest version until they choose another, and the form of
- * its recipe's parameters when it has one. */
+/** Its owner's view: the viewer of the Ask panel, on the latest version until they choose another, and, when a make
+ * wrote it, its recipe (an automation's page) and the form of its parameters. */
 function OwnedArtifact({ head }: { head: ArtifactHeadDetail }) {
   const { t } = useMessages();
   const [chosen, setChosen] = useState<number | null>(null);
@@ -77,6 +78,8 @@ function OwnedArtifact({ head }: { head: ArtifactHeadDetail }) {
       <div className="rounded-md border border-line bg-surface" data-testid="owned-artifact">
         <ArtifactViewer artifact={head} version={chosen ?? head.version} latest={head.version} onSelect={(next) => setChosen(next.version)} />
       </div>
+      {/* Its recipe, when a make wrote it: run, schedule, revisions, last batch (S102-06, ADR 0334); nothing otherwise. */}
+      <Automation artifact={head.id} />
       {/* The form of its recipe, when a make wrote it with parameters (S102-05, ADR 0334 §5); nothing otherwise. */}
       <RecipeParams artifact={head.id} />
     </div>

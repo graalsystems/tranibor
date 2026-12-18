@@ -65,8 +65,10 @@ __all__ = [
     "check_at_start",
     "check_grant",
     "needs_a_grant",
+    "owner_reach",
     "reach_of_run",
     "recipe_of_run",
+    "refusal_of",
 ]
 
 
@@ -222,6 +224,18 @@ async def _offered(session: AsyncSession, project: Project, found: dict[str, Bro
     if tool is None:
         return False
     return not tool.is_write or not await _forbidden(session, project, tool)
+
+
+async def owner_reach(session: AsyncSession, space: Project, user_id: str) -> dict[str, BrokerTool]:
+    """What a recipe of `user_id` may name now, writes included: what they reach in Ask from their space."""
+    return await _reads(session, space, user_id)
+
+
+async def refusal_of(
+    session: AsyncSession, space: Project, found: dict[str, BrokerTool], name: str
+) -> str | None:
+    """Why a recipe may not name `name` now (the sentence `check_at_start` refuses it with), or None."""
+    return None if await _offered(session, space, found, name) else _why(name, found)
 
 
 async def check_at_start(session: AsyncSession, space: Project, user: User, fields: dict[str, Any]) -> None:

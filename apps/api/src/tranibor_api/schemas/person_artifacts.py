@@ -283,6 +283,51 @@ class ArtifactMadeAgain(Dto):
     budget_usd: float | None = None
 
 
+class ArtifactAgain(Dto):
+    """Which revision of the recipe runs by hand (ADR 0334 §6): `version`, else the newest a make wrote. What
+    it makes is the newest version: an earlier revision run again is made current again."""
+
+    version: int | None = Field(default=None, ge=1)
+
+
+class ArtifactRecipeReach(Dto):
+    """One operation a revision of the recipe names, and what a run its schedule started does with it
+    (ADR 0334 §3, §4): reads it (`reaches`), proposes it in its batch (`proposes`, a write), cannot read it
+    with nobody behind the call (`needs_you`), or no run calls it now (`not_offered`); `sentence` says why."""
+
+    connector: str
+    operation: str
+    access: Literal["read", "write"]
+    on_schedule: Literal["reaches", "proposes", "needs_you", "not_offered"]
+    sentence: str
+
+
+class ArtifactRecipeRevision(Dto):
+    """A revision of the recipe: the versions in a row one script made (`version` the first, `last_version`
+    the newest), its request, its script's digest, whether it has a form, and its tools."""
+
+    version: int
+    last_version: int
+    versions: int
+    script_digest: str
+    question: str
+    made_at: datetime
+    parameters: bool
+    tools: list[ArtifactRecipeReach] = Field(default_factory=list)
+
+
+class ArtifactRecipe(Dto):
+    """An artifact's recipe as its owner manages it (S102-06, ADR 0334 §1, §6): its revisions, newest first,
+    the version a run by hand runs (`current_version`), the one the schedule runs (`scheduled_version`, null
+    without a schedule), and its last batch of writes (`last_batch_id`, read under `/me/write-batches`)."""
+
+    artifact_id: str
+    current_version: int
+    scheduled_version: int | None = None
+    revisions: list[ArtifactRecipeRevision]
+    last_batch_id: str | None = None
+
+
 class ArtifactRecipeParams(Dto):
     """The form of an artifact's recipe (S102-05, ADR 0334 §5): what its parameters are, in the closed
     subset of `tranibor_core.recipe_parameters` (`null` for a recipe without a form), the values the next run
@@ -320,11 +365,14 @@ class ArtifactRecipeOptions(Dto):
 
 class ArtifactScheduleSet(Dto):
     """When an artifact a make wrote is made again (S97-11): a five-field cron read in `timezone` (an IANA
-    name), at most once an hour; `0 7 * * *` every day at seven, `0 7 * * 1` every Monday."""
+    name), at most once an hour; `0 7 * * *` every day at seven, `0 7 * * 1` every Monday. `version` is the
+    revision whose recipe it runs (ADR 0334 §6): named, the schedule moves to it; absent, it keeps the one it
+    was set on, and a new schedule takes the newest revision a make wrote."""
 
     cron: str = Field(min_length=9, max_length=128)
     timezone: str = Field(default="UTC", min_length=1, max_length=64)
     enabled: bool = True
+    version: int | None = Field(default=None, ge=1)
 
 
 class ArtifactSchedule(Dto):
@@ -341,5 +389,7 @@ class ArtifactSchedule(Dto):
     last_work_item_id: str | None = None
     last_refusal: str | None = None
     stopped: str | None = None
+    #: The revision whose recipe it runs; null for a schedule set before S102-06, which runs the newest.
+    version: int | None = None
     created_at: datetime
     updated_at: datetime

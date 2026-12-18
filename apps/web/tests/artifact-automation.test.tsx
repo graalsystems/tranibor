@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * The console's page of an automation (S102-06, ADR 0334 §1, §3, §4, §6): under the artifact a recipe makes, its owner
+ * runs it now, runs an earlier revision (made current again), sets its schedule on a revision and moves it to
+ * another, reads what a scheduled run reaches in the server's sentences, and confirms or refuses its last batch line
+ * by line; a confirmation refused for an old sign-in says it goes through the sign-in again. Sentences, never raw
+ * JSON. An artifact without a recipe draws nothing.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Automation, DEFAULT_CRON } from "@/components/person-artifacts/automation";
+
+const mocks = vi.hoisted(() => ({
+  artifactRecipe: vi.fn(),
+  artifactSchedule: vi.fn(),
+  setArtifactSchedule: vi.fn(),
+  deleteArtifactSchedule: vi.fn(),
+  makeArtifactAgain: vi.fn(),
+  writeBatch: vi.fn(),
+  confirmWriteBatch: vi.fn(),
+  refuseWriteBatch: vi.fn(),
+}));
+vi.mock("@/lib/assistants-api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/assistants-api")>();
+  return { ...real, assistantsApi: { ...real.assistantsApi, ...mocks } };
+});
+
+const NEEDS_YOU = "A scheduled run cannot read it: it reads as you (`user_exchange`) and you gave no delegation that covers it.";
+const PROPOSES = "It writes: a scheduled run proposes it in its batch, and nothing is written until you confirm the batch, as you.";
+const RECIPE = {
+  artifact_id: "a9",
+  current_version: 3,
+  scheduled_version: null as number | null,
+  last_batch_id: "b1" as string | null,
+  revisions: [
+    {
+      version: 2,
+      last_version: 3,
+      versions: 2,
+      script_digest: "sha256:2",
+      question: "The card expenses of the week, as expense lines",
+      made_at: "2026-12-10T08:00:00Z",
+      parameters: true,
+      tools: [
+        { connector: "ledger", operation: "list_expenses", access: "read", on_schedule: "needs_you", sentence: NEEDS_YOU },
+        { connector: "target", operation: "record_lines", access: "write", on_schedule: "proposes", sentence: PROPOSES },
+      ],
+    },
+    { version: 1, last_version: 1, versions: 1, script_digest: "sha256:1", question: "The expenses of the week", made_at: "2026-12-01T08:00:00Z", parameters: false, tools: [] },
+  ],
+};
+const SCHEDULE = {
+  artifact_id: "a9",
+  cron: "0 7 * * 1",
+  timezone: "Europe/Paris",
+  enabled: true,
+  next_run_at: "2026-12-21T06:00:00Z",
+  version: 1,
+  created_at: "2026-12-01T08:00:00Z",
+  updated_at: "2026-12-01T08:00:00Z",
+};
+const BATCH = {
+  id: "b1",
+  state: "waiting",
+  work_item_id: "w1",
+  run_id: "r1",
+  recipe_digest: "sha256:2",
+  proposed_at: "2026-12-18T08:00:00Z",
+  expires_at: "2026-12-25T08:00:00Z",
+  created_at: "2026-12-18T08:00:00Z",
+  lines: [
+    {
+      position: 0,
+      connector: "target",
+      operation: "record_lines",
+      key: "E1",
+      action_key: "k1",
+      summary: "target · record_lines · E1",
+      arguments: { amount: 12.5, secret_note: "never shown" },
+      state: "proposed",
+      outcome: "waiting",
+    },
+    { position: 1, connector: "target", operation: "record_lines", key: "E2", action_key: "k2", summary: "target · record_lines · E2", arguments: {}, state: "already_done", outcome: "already_done" },
+  ],
+};
+
+function draw() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <Automation artifact="a9" />
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  const { ApiError } = await import("@/lib/api");
+  mocks.artifactRecipe.mockResolvedValue(RECIPE);
+  mocks.artifactSchedule.mockRejectedValue(new ApiError(404, { title: "Not found" } as never));
+  mocks.setArtifactSchedule.mockImplementation(async (_id: string, body: Record<string, unknown>) => ({ ...SCHEDULE, ...body, updated_at: "2026-12-18T09:00:00Z" }));
+  mocks.makeArtifactAgain.mockResolvedValue({ work_item_id: "w2", key: "TASK-make-7" });
+  mocks.writeBatch.mockResolvedValue(BATCH);
+  mocks.confirmWriteBatch.mockResolvedValue({ ...BATCH, state: "confirmed", lines: BATCH.lines.map((l) => ({ ...l, outcome: l.outcome === "waiting" ? "written" : l.outcome })) });
+  mocks.refuseWriteBatch.mockResolvedValue({ ...BATCH, state: "refused" });
+});
+
+describe("the page of an automation", () => {
+  it("runs it now, and runs an earlier revision, which makes it current again", async () => {
+    draw();
+    const page = await screen.findByRole("region", { name: "Automation" });
+    fireEvent.click(within(page).getByRole("button", { name: "Run it now" }));
+    await waitFor(() => expect(mocks.makeArtifactAgain).toHaveBeenCalledWith("a9"));
+    expect(await within(page).findByText(/Started \(TASK-make-7\)/)).toBeInTheDocument();
+
+    const revisions = within(page).getByTestId("automation-revisions");
+    const newest = within(revisions).getByTestId("revision-2");
+    expect(within(newest).getByText("Runs by hand")).toBeInTheDocument();
+    expect(within(newest).queryByRole("button", { name: "Run this revision" })).toBeNull();
+    fireEvent.click(within(within(revisions).getByTestId("revision-1")).getByRole("button", { name: "Run this revision" }));
+    await waitFor(() => expect(mocks.makeArtifactAgain).toHaveBeenCalledWith("a9", { version: 1 }));
+  });
+
+  it("sets the schedule on the revision chosen", async () => {
+    draw();
+    const schedule = await screen.findByTestId("automation-schedule");
+    expect(within(schedule).getByText("It runs only when you run it.")).toBeInTheDocument();
+    fireEvent.change(within(schedule).getByLabelText("Revision it runs"), { target: { value: "1" } });
+    fireEvent.click(within(schedule).getByRole("button", { name: "Set the schedule" }));
+    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledWith("a9", { cron: DEFAULT_CRON, timezone: "UTC", enabled: true, version: 1 }));
+  });
+
+  it("moves the schedule to another revision, keeping when it runs", async () => {
+    mocks.artifactSchedule.mockResolvedValue(SCHEDULE);
+    mocks.artifactRecipe.mockResolvedValue({ ...RECIPE, scheduled_version: 1 });
+    draw();
+    const state = await screen.findByTestId("automation-schedule-state");
+    expect(state).toHaveTextContent("It runs the revision of Version 1");
+    const revisions = screen.getByTestId("automation-revisions");
+    expect(within(within(revisions).getByTestId("revision-1")).getByText("On the schedule")).toBeInTheDocument();
+    fireEvent.click(within(within(revisions).getByTestId("revision-2")).getByRole("button", { name: "Move the schedule here" }));
+    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledWith("a9", { cron: "0 7 * * 1", timezone: "Europe/Paris", enabled: true, version: 3 }));
+  });
+
+  it("says a schedule that stopped by itself, in the server's sentence", async () => {
+    mocks.artifactSchedule.mockResolvedValue({ ...SCHEDULE, enabled: false, next_run_at: null, stopped: "a scheduled run cannot call `ledger__list_expenses`" });
+    draw();
+    expect(await screen.findByText("It stopped by itself: a scheduled run cannot call `ledger__list_expenses`")).toBeInTheDocument();
+  });
+
+  it("says what a scheduled run reaches, operation by operation, in the server's sentences", async () => {
+    draw();
+    const reach = await screen.findByTestId("automation-reach");
+    const read = within(reach).getByTestId("reach-ledger-list_expenses");
+    expect(within(read).getByText("Needs you")).toBeInTheDocument();
+    expect(within(read).getByText(NEEDS_YOU)).toBeInTheDocument();
+    const write = within(reach).getByTestId("reach-target-record_lines");
+    expect(within(write).getByText("Proposed")).toBeInTheDocument();
+    expect(within(write).getByText(PROPOSES)).toBeInTheDocument();
+  });
+
+  it("shows the last batch line by line, never its arguments as JSON, and confirms it", async () => {
+    draw();
+    const batch = await screen.findByTestId("automation-batch");
+    expect(within(batch).getByText("Waiting for you")).toBeInTheDocument();
+    expect(within(batch).getByTestId("batch-line-0")).toHaveTextContent("target · record_lines · E1 Waits for your confirmation.");
+    expect(within(batch).getByTestId("batch-line-1")).toHaveTextContent("Already there: an earlier run wrote it.");
+    expect(batch.textContent).not.toContain("never shown");
+    expect(batch.textContent).not.toContain("{");
+    fireEvent.click(within(batch).getByRole("button", { name: "Confirm the batch" }));
+    await waitFor(() => expect(mocks.confirmWriteBatch).toHaveBeenCalledWith("b1"));
+    expect(await within(batch).findByText("Confirmed")).toBeInTheDocument();
+    expect(within(batch).getByTestId("batch-line-0")).toHaveTextContent("Written.");
+    expect(within(batch).queryByRole("button", { name: "Confirm the batch" })).toBeNull();
+  });
+
+  it("says a confirmation that needs a recent sign-in goes through it, and refuses a batch", async () => {
+    const { ApiError } = await import("@/lib/api");
+    mocks.confirmWriteBatch.mockRejectedValue(new ApiError(401, { title: "Authentication too old", errors: [{ error: "step_up_required" }] } as never));
+    draw();
+    const batch = await screen.findByTestId("automation-batch");
+    fireEvent.click(within(batch).getByRole("button", { name: "Confirm the batch" }));
+    expect(await within(batch).findByText(/you are sent to sign in again, then back here to confirm/)).toBeInTheDocument();
+    fireEvent.click(within(batch).getByRole("button", { name: "Refuse the batch" }));
+    await waitFor(() => expect(mocks.refuseWriteBatch).toHaveBeenCalledWith("b1"));
+    expect(await within(batch).findByText("Refused")).toBeInTheDocument();
+  });
+
+  it("draws nothing for an artifact no make wrote", async () => {
+    const { ApiError } = await import("@/lib/api");
+    mocks.artifactRecipe.mockRejectedValue(new ApiError(409, { title: "Conflict", code: "no_recipe" } as never));
+    const { container } = draw();
+    await waitFor(() => expect(mocks.artifactRecipe).toHaveBeenCalled());
+    expect(container).toBeEmptyDOMElement();
+  });
+});

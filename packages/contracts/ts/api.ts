@@ -9531,6 +9531,49 @@ export type ArtifactMadeAgain = {
   budget_usd?: number | null;
 };
 
+/** Which revision of the recipe runs by hand (S102-06, ADR 0334 §6): `version`, else the newest a make wrote. */
+export type ArtifactAgain = {
+  /** A version of the artifact a make wrote. */
+  version?: number | null;
+};
+
+/** One operation a revision of the recipe names, and what a run its schedule started does with it (ADR 0334 §3, §4), in a sentence. */
+export type ArtifactRecipeReach = {
+  connector: string;
+  operation: string;
+  access: "read" | "write";
+  on_schedule: "reaches" | "proposes" | "needs_you" | "not_offered";
+  sentence: string;
+};
+
+/** A revision of the recipe: the versions in a row one script made. */
+export type ArtifactRecipeRevision = {
+  /** The first version this script made. */
+  version: number;
+  /** The newest version it made. */
+  last_version: number;
+  versions: number;
+  script_digest: string;
+  /** The person's request, in their words. */
+  question: string;
+  made_at: string;
+  /** Whether it declares a form. */
+  parameters: boolean;
+  tools: Array<ArtifactRecipeReach>;
+};
+
+/** An artifact's recipe as its owner manages it (S102-06, ADR 0334). */
+export type ArtifactRecipe = {
+  artifact_id: string;
+  /** The version whose recipe a run by hand runs: the newest a make wrote. */
+  current_version: number;
+  /** The version whose recipe the schedule runs; null without a schedule. */
+  scheduled_version?: number | null;
+  revisions: Array<ArtifactRecipeRevision>;
+  /** Its last batch of writes, under `/me/write-batches`. */
+  last_batch_id?: string | null;
+};
+
 /** The form of an artifact's recipe (S102-05, ADR 0334 §5): its parameters, the values its next run takes, and the digest of the script they leave untouched. */
 export type ArtifactRecipeParams = {
   artifact_id: string;
@@ -9575,6 +9618,8 @@ export type ArtifactScheduleSet = {
   /** An IANA time zone. */
   timezone?: string;
   enabled?: boolean;
+  /** S102-06 (ADR 0334 §6): the revision whose recipe it runs; named, the schedule moves to it, absent, it keeps its own. */
+  version?: number | null;
 };
 
 /** An artifact's schedule, as its owner reads it (S97-11). */
@@ -9593,6 +9638,8 @@ export type ArtifactSchedule = {
   last_refusal?: string | null;
   /** Why it stopped by itself: its owner left or lost a right, a file it reads is gone. */
   stopped?: string | null;
+  /** The revision whose recipe it runs; null for a schedule set before S102-06, which runs the newest. */
+  version?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -10160,6 +10207,7 @@ export interface Operations {
   getAgentTrialConversation: { method: "GET"; path: "/orgs/{org}/agent-trials/{conversation}"; body: never; response: AgentTrialConversation };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
   getArtifact: { method: "GET"; path: "/artifacts/{id}"; body: never; response: ArtifactHeadDetail | SharedArtifactDetail };
+  getArtifactRecipe: { method: "GET"; path: "/artifacts/{id}/recipe"; body: never; response: ArtifactRecipe };
   getArtifactRecipeParams: { method: "GET"; path: "/artifacts/{id}/recipe/params"; body: never; response: ArtifactRecipeParams };
   getArtifactRecord: { method: "GET"; path: "/artifacts/{id}/records/{collection}/{record}"; body: never; response: ArtifactDataRecord };
   getArtifactSchedule: { method: "GET"; path: "/artifacts/{id}/schedule"; body: never; response: ArtifactSchedule };
@@ -10475,7 +10523,7 @@ export interface Operations {
   listWorkflowTemplates: { method: "GET"; path: "/workflows/templates"; body: never; response: Array<WorkflowTemplate> };
   listWorkflowVersions: { method: "GET"; path: "/projects/{id}/workflows/{name}/versions"; body: never; response: WorkflowDefPage };
   listWorkflows: { method: "GET"; path: "/projects/{id}/workflows"; body: never; response: WorkflowSummaryPage };
-  makeArtifactAgain: { method: "POST"; path: "/artifacts/{id}/again"; body: never; response: ArtifactMadeAgain };
+  makeArtifactAgain: { method: "POST"; path: "/artifacts/{id}/again"; body: ArtifactAgain; response: ArtifactMadeAgain };
   mergePlatformUser: { method: "POST"; path: "/platform/users/{user_id}/merge-into/{target_id}"; body: never; response: UserMergeReport };
   mintMyEmbedToken: { method: "POST"; path: "/me/assistants/{org}/{slug}/embed-token"; body: never; response: EmbedToken };
   mintNoticeSigningKey: { method: "POST"; path: "/projects/{id}/notice-destinations/{destination}/signing-key"; body: never; response: NoticeSigningKey };
