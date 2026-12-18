@@ -540,8 +540,8 @@ A `report` is JSON a model wrote: typed blocks over named datasets ([ADR 0309](a
 §2). Its page is the platform's, and **it runs whatever the report was made from** (§3): `artifacts.pages`, the
 provenance, the taint and a handed file decide nothing for it, and whoever may read the version may open it (ADR 0295
 §8 decides who that is). That is safe only if nothing the model wrote can act. This section is the security review
-point 3 waits for. **A person's review is still owed** (`human-review-owed` on the pull request, the 🟡 of S97-06):
-what follows is the author's.
+point 3 waits for: the author's, then **an independent review of 2026-12-18** (below), whose findings are fixed in the
+same pull request, and the owner's go.
 
 **What an attacker controls.** Every field of the report: its title, every heading, text, callout, label, column
 name, unit, series and figure label, every block's choices, and every value of every dataset, numbers included,
@@ -573,10 +573,9 @@ text a person reads, written once by the API: the renderer computes where to dra
 - **The API could be made to compute without bound.** The schema bounds each part of a report, not what they multiply
   to: eight datasets of 500 rows united, tabled by four blocks of 64 columns, are 18 kB that resolved to 30 MB of page
   in 43 seconds, on the API's event loop; the schema's own maxima multiply to hundreds of millions of values. A report
-  is now weighed before it is resolved (`content.report.weight`: every row each block reads, every cell of every
-  dataset) and refused above 250,000 values with a sentence that says so; 5,000 rows of ten columns tabled and charted
-  weigh 120,000 and resolve in 0.4 seconds; the corpus weighs a few hundred. The resolution runs in a thread, off the
-  event loop, when the address is asked and when the page is opened.
+  is now weighed before it is resolved (every row each block reads, every cell of every dataset) and refused above
+  250,000 values with a sentence that says so; the corpus weighs a few hundred. The independent review below found
+  that this weight still bounded neither the bytes nor the time: see its findings 1 and 2 for what it counts now.
 - **A value no page writes was a server error.** Python's reader accepts `NaN` and `Infinity`, reads `1e400` as
   infinite, and a 39-digit number broke the formatting: each is now the report's refusal (`not JSON`, `more than 24
   digits`), and a tiny value is written as its exponent rather than as hundreds of zeros.
@@ -593,7 +592,35 @@ text a person reads, written once by the API: the renderer computes where to dra
   renderer opens no connection anyway: no script of the report runs to open one.
 - **The renderer itself is trusted.** A flaw in it is a flaw in every report: that is why it is unminified, pinned and
   scanned, and why a change of it is a new version, never the same file rewritten.
-- **What the same resolution costs the exports** (S97-07) is theirs to bound: the weight is the page's.
+- **The bounds are a machine's**: 250,000 values, 1,000,000 operations, 8 MiB of page, two threads. They are measured
+  on one workstation; a slower replica takes longer for the same report, and it is the operations, not seconds,
+  that are counted.
+
+**The independent review of 2026-12-18.** A reviewer who did not write the page read the renderer's built file, the
+content host and the core, and played repros against them (a 2 MB report generator, a jsdom render, a fuzzer of the
+renderer's `ticks()`, an event-loop probe). Each finding, its fix and the test that fails without it (measured on the
+same workstation, before and after):
+
+| # | Finding | Fix | Test | Before → after |
+| :-- | :-- | :-- | :-- | :-- |
+| 1 | **Blocking. The page's size had no bound.** The weight counted values, not bytes, and a text cell had no length: one cell of 200,000 characters, united eight times and tabled by many `columns` blocks, is a 213 KB report of weight 1,929 that made a 384 MB page and a 769 MB peak. Chart categories and timeline texts did the same. | A text cell is at most 1,000 characters (`report.schema.json` and `Cell`, a `contract(schemas)` commit); the weight counts the bytes of text each block writes from its dataset, one value for 8 bytes; a page is refused past 8 MiB, counted on its data before it is serialised (`content.report.page_bytes`). | `test_report_contract.py::test_a_text_cell_is_at_most_a_thousand_characters_for_both`, `packages/core/tests/test_report.py::test_the_text_a_block_writes_is_weighed`, `test_report_page.py::test_a_page_over_its_bound_in_mib_is_refused_before_it_is_written` | 384 MB page, 769 MB peak, 1.85 s → refused by the schema; with cells of 1,000 characters, the same shape of three blocks is a 1.98 MB page (5 MB peak, 0.10 s) and of five is refused, weight 403,209, in 0.01 s |
+| 2 | **Blocking. The weight did not bound the time.** An 86 KB report of weight 235,000 took 183 s (a measure of 71 `sum(a)`, 5 bar charts of 8 series ordered `value_desc` over 5,000 groups); a 23 KB report of weight 238,501 took 44 s (32 computed columns of 500-character expressions over a union of eight). `measure_value` reparsed its expression at every call, `ordered()` computed a group's first value three times, and the weight ignored expressions. | The bound moved into `tranibor_core.report` (`bound.py`), so the page and the Office exports (`documents.report.export_report`) are bounded alike: a computed column weighs rows × the nodes of its expression, a measure rows × its nodes and aggregate calls, with the ordering by value; a file's rows are weighed once read; a budget of 1,000,000 operations (a node evaluated, a row an aggregate reads) stops a resolution whatever its weight said; `parse` is cached; a group's first value is computed once. The page is made in its own executor of two threads (`artifact_pages._REPORTS`), kept by revision digest and renderer (64 entries, 64 MiB), made when the page is asked and never for its shell, and the one made when the address was asked is the one served. | `test_report.py::test_a_measure_s_aggregates_and_its_charts_are_weighed_and_refused_before_anything_is_computed`, `::test_a_computed_column_is_weighed_by_the_nodes_of_its_expression_on_every_row`, `::test_a_report_under_its_weight_that_computes_too_much_is_stopped_by_the_operation_budget`, `::test_a_group_s_first_value_is_computed_once_and_an_expression_parsed_once`; `test_report_export.py::test_a_report_that_would_compute_too_much_is_refused_before_it_is_computed_and_no_file_written`, `::test_the_child_process_refuses_…`, `::test_a_file_s_rows_are_weighed_once_read`; `test_report_page.py::test_a_report_s_page_is_made_once_in_its_own_threads_and_only_when_the_page_is_asked`, `::test_a_refusal_is_kept_too_and_says_the_same` | 183 s (the reviewer's measure, not played again) → refused in 0.01 s (weight 63,724,932); 44 s (47 s here) → refused in 0.01 s (weight 114,056,101); with the weight lifted, the budget stops 2.4 million operations in 0.8 s; 5,000 rows of ten columns, tabled and charted, still draw (weight 129,688, 0.4 s, 1.9 MB) |
+| 3 | **Should fix. A title of `@DATA@` copied the data into the page.** The escaped title went in first, then `replace("@DATA@", …)` replaced the marks in `<title>` too. | The page is written in one pass, by concatenation. | `test_report_page.py::test_a_title_of_marks_is_written_once_and_the_data_once` | 102 KB → 3.46 MB; now 102 KB |
+| 4 | **Should fix. Hostile numbers were still a 500 at the address.** `OverflowError` in `cell_problem` for an integer `1e400`; `InvalidOperation` on summing ±1e400, on `a - a` and `a * 0` with 1e400, and on `round(a, 6)` with 1e23; `decimal.Overflow` on chained products; `RecursionError` on a JSON array 10,000 deep. | `cell_problem` refuses a number that is not finite or of more than 24 digits before its decimal point, before reading it as an integer, and so does the check of a parameter; `round` runs with 60 digits; `resolve_report` and `read_report` turn any `ArithmeticError` and `RecursionError` into the report's refusal. | `test_report.py::test_a_hostile_number_is_refused_with_a_sentence` (eight cases), `::test_a_parameter_that_is_not_a_bounded_number_is_refused`, `::test_round_has_the_digits_of_the_largest_cell`; `test_report_page.py::test_a_hostile_number_or_nesting_is_a_422_and_never_a_500` | each an error of the server → each a 422 `invalid_report` with a sentence; `round(a, 6)` on 1e23 resolves |
+| 5 | **Note. The `invalid_report` detail was unbounded**: `_check_rows` quoted a whole cell. | A refusal quotes at most 80 characters of a value (`check.echoed`). | `test_report.py::test_a_refusal_quotes_at_most_eighty_characters_of_a_cell` | a 1,000-character cell quoted whole → cut at 80 |
+| 6 | **Note. An A2A file part of media type `application/vnd.tranibor.report+json` became a report.** | Dropped: ADR 0309 §3 makes a report a run's declared output or a person's revision, never a stranger's file; such a file takes its extension's type (`a2a/door.py`, `_NEVER_SENT`). | `test_a2a_inbound.py::test_a_file_sent_as_a_report_is_a_file_never_a_report` | `report` → `json` (or `file` without an extension) |
+| 7 | **Note. `artifacts.pages: off` no longer stops a report's frame**, as documented, but the organisation's card did not say it. | The "Web pages and diagrams" card says that a report opens whatever is chosen there, in English and French. | `apps/web/tests/org-artifacts-pages.test.tsx` ("says that a report opens whatever is chosen") | — |
+
+**The walls it tested that held.** The data is inert JSON (`<`, `>` and `&` escaped, a `script` of type
+`application/json`); a jsdom render of a hostile report, every field an attack, made 454 elements, every tag one the
+renderer's source names, no `on*`, `href` or `style` attribute from the data, no `img`, `a`, `iframe` or `form`, and
+nothing ran after every button and filter was used (played again on this tree: the same 454 elements); the enums
+(tone, chart kind, layout, format) are closed in the schema and ignored when unknown by the renderer; the renderer's
+and the grammar's regular expressions are linear; `ticks()` fuzzed on two million pairs from 5e-324 to 1e24 never
+ran away (at most 8 ticks); the policy is the one above, word for word; the grammar's caps (500 characters, 32 levels
+of nesting, an aggregate only in a measure, no constant in a measure) hold; who opens a report is decided by the door
+of every read (ADR 0295 §8) and the address is the person's, the session's and the revision's; and the decimal
+formatting writes the value `resolve_report` computed, rounded half up, never a float's.
 
 ## Agents written in code
 

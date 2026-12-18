@@ -254,5 +254,18 @@ file and nothing else. Two choices the point left open:
   sentence, and the resolution runs off the API's event loop.
 
 `write_artifact` does not make a report yet: Ask would need a `report` layout, a guide resource read by module (point 4)
-and the measurement of S97-02. The security review is in [security.md](../security.md) ("A report's page"); point 3
-stays open until a person has reviewed it.
+and the measurement of S97-02. The security review is in [security.md](../security.md) ("A report's page").
+
+### 2026-12-18, S97-06: the independent review, and what it changed
+
+Point 3's review is done: the author's, an independent review of 2026-12-18 that played repros against the built
+renderer, the content host and the core, and the owner's go. Its findings are fixed in the same pull request and listed
+with their tests in [security.md](../security.md); three of them change what this ADR says:
+
+- **The bound is the core's, not the page's.** `tranibor_core.report.resolve_report` weighs a report before it computes
+  anything (a computed column by the nodes of its expression on every row, a measure by its aggregates, the text a
+  block writes) and stops one past a budget of operations while it computes, so the page and the exports of point 2
+  are bounded by the same rule. The page is also refused past 8 MiB, made in two threads of its own, once per revision.
+- **A text cell is at most 1,000 characters** (`report.schema.json`): a cell is a value a table shows, not a document.
+- **A report is a run's declared output or a person's revision, never a stranger's file**: a file an A2A caller sends
+  with the report's media type takes its extension's type.

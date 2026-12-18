@@ -43,7 +43,7 @@ from .check import ReportRefusedError
 from .expression import Among, Arithmetic, Call, Compare, Logic, Negate, Node, Not, Text, parse
 
 #: The most values resolving one report computes and writes, by `weight`. A report of 5,000 rows of ten
-#: columns, tabled and charted, weighs about 160,000; the five reports of the corpus a few hundred.
+#: columns, tabled and charted, weighs about 130,000; the five reports of the corpus a few hundred.
 MAX_VALUES: Final = 250_000
 #: The bytes of text a block writes from its dataset that count as one value: a page holds at most about
 #: 2 MB of text that it does not hold in its own JSON.
