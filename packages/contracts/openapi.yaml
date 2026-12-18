@@ -1087,6 +1087,16 @@ paths:
     post:
       tags: [connectors]
       operationId: discoverConnectorOperations
+      parameters:
+        - name: remove_unlisted
+          in: query
+          required: false
+          description: >-
+            On a connector discovered as a person (no identity of its own), the listing is that person's view and
+            deletes nothing (ADR 0288). `true` says it is the server's whole list: what it does not show is
+            deleted, as for a connector with its own identity, and audited as asked. 422 on a connector that
+            declares `lists_per_person` (ADR 0285).
+          schema: { type: boolean, default: false }
       description: >-
         Ask the MCP server for its tools and derive the diff — a new tool starts closed (forbidden), a drifting schema
         closes the operation again, a removed tool disappears (ADR 0034). A connector that goes through the
@@ -9042,7 +9052,7 @@ paths:
       operationId: postRunQuestion
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string }, options: { type: array, items: { type: string } } } } } }
+        content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string }, options: { type: array, items: { type: string } }, recommended: { type: string, description: "The option the agent would pick, word for word one of options; with reason." }, reason: { type: string, description: Why the recommended option. } } } } }
       responses: { "202": { description: Question passed on; the run must end in needs_human } }
   /internal/runs/{id}/context:
     parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -15612,10 +15622,19 @@ components:
             session and only `offered` from a token; a member's e-mail, `offered` to them; nothing, nobody (the
             default in a shared project). An address that names nobody who may hold the item is 422 `cannot_hold`,
             and nothing is created.
+        blocked_by:
+          type: array
+          items: { type: string }
+          maxItems: 50
+          description: >-
+            The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project. A
+            reference that names no work item of the project (an unknown one, another project's) is 422, and
+            nothing is created.
     WorkItemUpdate:
       type: object
-      required: [fields]
       additionalProperties: false
+      minProperties: 1
+      description: "What changes: `fields`, `blocked_by` or both; an empty body is 422."
       properties:
         fields:
           type: object
@@ -15623,6 +15642,15 @@ components:
           description: >-
             The fields that change; `null` removes one. `repository` (ADR 0124) must name a repository
             of the project (422), and may not change once the work item is fixed to one (409).
+        blocked_by:
+          type: array
+          items: { type: string }
+          maxItems: 50
+          description: >-
+            Replaces the work items it waits for (ADR 0308 §1), by key or id; `[]` clears them. A reference
+            that names no work item of the project, the work item itself, or one that already waits for it
+            (directly or through others: a cycle) is 422, and nothing changes. Audited in
+            `workitem.blocked_by`.
     Integrations:
       type: object
       required: [mcp_url, protocol_versions, oauth, version]
@@ -16946,9 +16974,36 @@ components:
           description: >-
             True in a list when the caller does not read every base in `restricted_knowledge` (ADR 0114):
             only `id`, `project_slug`, `tracker_key`, `title`, `state`, `state_display`, `state_outcome`, `workflow_name`,
-            `workflow_version`, `url`, dates and `restricted_knowledge` are filled; everything else is empty.
+            `workflow_version`, `url`, dates, `restricted_knowledge`, `blocked_by` and `blocked` are filled;
+            everything else is empty.
         created_at: { type: string, format: date-time }
         closed_at: { type: [string, "null"], format: date-time }
+        blocked_by:
+          type: array
+          items: { $ref: "#/components/schemas/WorkItemBlocker" }
+          default: []
+          description: >-
+            The work items it waits for (ADR 0308 §1), in the project's order (by the key's number), each
+            with its key, title and whether it is closed. Empty when it waits for none.
+        blocked:
+          type: boolean
+          default: false
+          description: "True while one of `blocked_by` is still open (not closed)."
+    WorkItemBlocker:
+      type: object
+      description: "A work item another one waits for (ADR 0308 §1)."
+      required: [id, tracker_key, title, closed]
+      properties:
+        id: { type: string }
+        tracker_key: { type: string }
+        title:
+          type: string
+          description: >-
+            Its title; the neutral title for a marked work item whose title an agent wrote, as a redacted
+            list entry shows it (ADR 0114).
+        closed:
+          type: boolean
+          description: "Closed (`closed_at` is set), however it ended: done, declined or abandoned."
     ChangeSetMember:
       type: object
       description: >-

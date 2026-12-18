@@ -18512,6 +18512,128 @@
    ]
   ]
  },
+ "work_item_dependencies": {
+  "columns": [
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "work_item_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "blocked_by_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "created_by",
+    "type": "String(length=320)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "blocked_by_id"
+    ],
+    [
+     "work_items.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_work_item_dependencies_blocked_by_id_work_items"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_work_item_dependencies_project_id_projects"
+   ],
+   [
+    [
+     "work_item_id"
+    ],
+    [
+     "work_items.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_work_item_dependencies_work_item_id_work_items"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_work_item_dependencies_pair",
+    [
+     "work_item_id",
+     "blocked_by_id"
+    ]
+   ]
+  ],
+  "checks": [
+   [
+    "ck_work_item_dependencies_not_itself",
+    "work_item_id <> blocked_by_id"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_work_item_dependencies_blocked_by_id",
+    [
+     "work_item_dependencies.blocked_by_id"
+    ],
+    false
+   ],
+   [
+    "ix_work_item_dependencies_project_id",
+    [
+     "work_item_dependencies.project_id"
+    ],
+    false
+   ],
+   [
+    "ix_work_item_dependencies_work_item_id",
+    [
+     "work_item_dependencies.work_item_id"
+    ],
+    false
+   ]
+  ]
+ },
  "work_item_responsibility": {
   "checks": [
    [
