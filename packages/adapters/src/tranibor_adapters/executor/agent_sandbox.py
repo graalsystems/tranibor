@@ -24,7 +24,13 @@ assignment. A run goes like this:
 `queue`: agent-sandbox v1.0.6 cold-starts a claim when the pool is empty — a claim never
 waits. So the waiting is ours, the discipline of ADR 0013: beyond `max_active` runs in the
 namespace, a run waits as its Secret alone (no claim, no pod, no image pull), and is admitted in
-arrival order along status polls. The cap is soft, as for `k8s_job`.
+arrival order along status polls. The cap is soft, as for `k8s_job`. While it waits, its status
+says how many slots are taken, and how many suspended sandboxes take none (#3298).
+
+The cap counts sandboxes that HAVE a pod. A suspended one (below) has none: its claim's Ready
+reason is `SandboxSuspended`, and it takes no slot. Counting it did, until #3298: three runs
+waiting for answers for 4 h 30 held the three slots of a production instance, and six runs
+queued behind them beside two idle warm sandboxes.
 
 `renew` replaces the token of a run not yet assigned (its Secret); once pushed, the pod has it.
 
@@ -33,6 +39,22 @@ suspended — the pod goes, the workspace volume stays — and resumed for the S
 pushed again to the new pod with a fresh token. The claim's `shutdownTime` holds the policy's
 bound (`sandbox.suspend_max_hours`) while it waits: past it the controller deletes everything,
 and the orchestrator replays the stage as it would with any other executor.
+
+A resumed sandbox is NOT sent through admission: `resume` brings its pod back at once, even when
+the slots are all taken, and the soft cap is exceeded until a run ends (ADR 0053, amendment of
+2026-12-17). Making it wait for a slot would put a person who already answered behind every run
+that arrived since, for as long as new ones keep coming; its sandbox, workspace and run already
+exist, so there is nothing to order. The overshoot is bounded by the runs answered at once, and
+the queue admits nothing more until the running pods are back under the cap. For the few seconds
+before the controller reports the resumed claim as no longer suspended, the queue may admit one
+more run; the cap is soft.
+
+What a suspended sandbox still holds is its workspace volume: the PVC stays until the run is
+resumed and ends, or the bound passes. So on a namespace with a PVC or storage quota, the volume
+quota, not `max_active`, may be the limit: suspended runs, warm sandboxes and finished ones within
+`ttl_seconds` all hold one, and a claim that finds no room for its volume does not bind. Size the
+quota for `max_active` + the warm pool + the questions that may wait at once, or shorten
+`sandbox.suspend_max_hours`.
 
 The API is PINNED: `agents.x-k8s.io/v1beta1` and `extensions.agents.x-k8s.io/v1beta1`, as served
 by the release in `infra/operators/agent-sandbox/`. What the executor writes is validated
@@ -45,6 +67,7 @@ import base64
 import contextlib
 import json
 from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -208,8 +231,8 @@ class AgentSandboxExecutor:
             return ref
         await self._write_secret(spec, name, existing)
         if self.max_active:
-            active, _ = await self._queue(spec.namespace)
-            if active >= self.max_active:
+            queue = await self._queue(spec.namespace)
+            if queue.active >= self.max_active:
                 return ref  # queued: the Secret alone, no claim, no pod
         try:
             await self._claim(spec.namespace, name)
@@ -324,14 +347,16 @@ class AgentSandboxExecutor:
 
     # ───────────────────────────── queue ─────────────────────────────
 
-    async def _queue(self, namespace: str) -> tuple[int, list[dict[str, Any]]]:
-        """How many runs hold a sandbox, and which wait — oldest first."""
+    async def _queue(self, namespace: str) -> _Queue:
+        """How many runs hold a sandbox with a pod, how many are suspended, and which wait —
+        oldest first. A suspended sandbox has no pod and takes no slot (#3298)."""
         claims = await self.client.request(
             "GET",
             self._claims(namespace),
             params={"labelSelector": wire.former_label("run-id", domain=False)},
         )
-        active = sum(1 for claim in (claims or {}).get("items", []) if not _finished(claim))
+        live = [claim for claim in (claims or {}).get("items", []) if not _finished(claim)]
+        suspended = sum(1 for claim in live if _suspended(claim))
         secrets = await self.client.request(
             "GET", self._secrets(namespace), params={"labelSelector": f"{FORMER_QUEUED}=true"}
         )
@@ -339,14 +364,14 @@ class AgentSandboxExecutor:
             (secrets or {}).get("items", []),
             key=lambda s: str((s.get("metadata") or {}).get("creationTimestamp", "")),
         )
-        return active, waiting
+        return _Queue(active=len(live) - suspended, suspended=suspended, waiting=waiting)
 
-    async def _admit(self, ref: ExecRef) -> bool:
+    async def _admit(self, ref: ExecRef, queue: _Queue) -> bool:
         """Creates this run's claim if a slot is free AND it is next in arrival order."""
         namespace = ref.namespace or ""
-        active, waiting = await self._queue(namespace)
-        slots = self.max_active - active
-        if slots <= 0 or ref.name not in {(s.get("metadata") or {}).get("name") for s in waiting[:slots]}:
+        slots = self.max_active - queue.active
+        next_in_line = {(s.get("metadata") or {}).get("name") for s in queue.waiting[: max(slots, 0)]}
+        if slots <= 0 or ref.name not in next_in_line:
             return False
         try:
             await self._claim(namespace, ref.name)
@@ -365,11 +390,12 @@ class AgentSandboxExecutor:
             secret = await self.client.request("GET", f"{self._secrets(namespace)}/{ref.name}")
             if _twin(_labels(secret), "queued") != "true":
                 return ExecStatus(state="unknown", message="SandboxClaim not found")
-            if self.max_active and await self._admit(ref):
+            if not self.max_active:
+                return ExecStatus(state="pending", message="waiting for a slot")
+            queue = await self._queue(namespace)
+            if await self._admit(ref, queue):
                 return ExecStatus(state="pending")
-            return ExecStatus(
-                state="pending", message=f"waiting for a slot (cap {self.max_active} per namespace)"
-            )
+            return ExecStatus(state="pending", message=queue.why(ref.name, self.max_active))
         sandbox_name = ((claim.get("status") or {}).get("sandbox") or {}).get("name")
         if not sandbox_name:
             return ExecStatus(state="pending")
@@ -568,6 +594,9 @@ class AgentSandboxExecutor:
         expired during the wait — and `gateway_key`, the fresh key of the continuation (#523).
         `until` is the new stage deadline. False when the sandbox is gone (the bound passed,
         someone deleted it): the caller then replays the stage.
+
+        Not through admission: the pod comes back even when every slot is taken (the module's
+        docstring says why), so a person who answered never waits behind the queue.
         """
         namespace = ref.namespace or ""
         claim = await self.client.request("GET", f"{self._claims(namespace)}/{ref.name}")
@@ -646,6 +675,26 @@ class AgentSandboxExecutor:
         await self.client.request("DELETE", f"{self._secrets(namespace)}/{ref.name}")
 
 
+@dataclass(frozen=True)
+class _Queue:
+    """The namespace as admission sees it: claims with a pod, suspended ones, Secrets waiting."""
+
+    active: int
+    suspended: int
+    waiting: list[dict[str, Any]]
+
+    def why(self, name: str, cap: int) -> str:
+        """What a waiting run says: the slots taken, the runs before it, the suspended sandboxes."""
+        names = [(s.get("metadata") or {}).get("name") for s in self.waiting]
+        ahead = names.index(name) if name in names else len(names)
+        parts = [f"{self.active} of {cap} runner slots taken in the namespace"]
+        if ahead:
+            parts.append(f"{ahead} queued before it")
+        if self.suspended:
+            parts.append(f"{self.suspended} suspended, waiting for an answer, take none")
+        return f"waiting for a slot ({'; '.join(parts)})"
+
+
 def _twin(values: dict[str, str], key: str) -> str | None:
     """A label or annotation of the window (ADR 0226, R9b), the FORMER key first: every worker writes it,
     the previous release's included, during a rolling upgrade, while only the new release writes the new
@@ -716,6 +765,11 @@ def _finished(claim: dict[str, Any]) -> bool:
         "PodFailed",
         "SandboxExpired",
     }
+
+
+def _suspended(claim: dict[str, Any]) -> bool:
+    """The claim's sandbox is suspended (S35-03): no pod, its volume kept, waiting for an answer."""
+    return str(_condition(claim, "Ready").get("reason") or "") == "SandboxSuspended"
 
 
 def _label_value(value: Any) -> str:

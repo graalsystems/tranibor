@@ -24,14 +24,20 @@ def _runs(job: dict[str, Any]) -> str:
     return "\n".join(str(step.get("run", "")) for step in job["steps"])
 
 
-def test_the_matrix_names_every_example_directory() -> None:
-    on_disk = sorted(
+def test_one_job_builds_every_example_directory() -> None:
+    """One job, not a matrix of one per example: eleven jobs of a minute each took eleven of the twenty
+    jobs GitHub runs at once. Nothing narrows the run, so the suite's own `ALL` (every example directory,
+    its count asserted) is what the job builds."""
+    job = _workflow()["jobs"]["hosted-images"]
+    assert "strategy" not in job, "a matrix again spends one job per example"
+    assert "TRANIBOR_TEST_HOSTED_EXAMPLES" not in job["env"], "the job must build every example"
+    on_disk = [
         p.name
         for p in EXAMPLES.iterdir()
         if p.is_dir() and ((p / "Dockerfile").exists() or (p / "choregos.json").exists())
-    )
-    matrix = _workflow()["jobs"]["hosted-images"]["strategy"]["matrix"]["example"]
-    assert sorted(matrix) == on_disk, "a new example must be added to the matrix of `hosted-images`"
+    ]
+    assert len(on_disk) == 11, "tests/conformance/hosted_real/test_images.py counts eleven examples"
+    assert job["timeout-minutes"] >= 11 * 3, "room for every example one after another"
 
 
 def test_both_jobs_opt_in_to_docker_and_fail_on_a_skip() -> None:

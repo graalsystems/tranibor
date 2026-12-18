@@ -569,7 +569,12 @@ async def post_question(id: str, body: QuestionIn, session: Db, claims: OpenRunA
         project_id=project.id,
         transition_id=run.transition_id,
         kind="question",
-        payload={"question": body.text, "options": body.options, "run_id": run.id},
+        payload={
+            "question": body.text,
+            "options": body.options,
+            **({"recommended": body.recommended, "reason": body.reason} if body.recommended else {}),
+            "run_id": run.id,
+        },
     )
     session.add(request_row)
     await session.flush()

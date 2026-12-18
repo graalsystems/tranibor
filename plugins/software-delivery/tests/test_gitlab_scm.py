@@ -292,6 +292,26 @@ async def test_a_merge_the_forge_refuses_on_its_sha_is_a_moved_head() -> None:
 
 
 @respx.mock
+async def test_a_merge_request_with_conflicts_is_not_merged() -> None:
+    """GitLab says the merge request conflicts with its target branch (ADR 0315): a conflict, named as
+    one, and nothing is asked of the merge endpoint."""
+    import pytest
+    from tranibor_adapters.errors import MergeConflictError
+
+    respx.get(f"{BASE}/merge_requests/7").mock(
+        return_value=httpx.Response(
+            200,
+            json={"iid": 7, "state": "opened", "sha": JUDGED, "has_conflicts": True, "target_branch": "main"},
+        )
+    )
+    merge = respx.put(f"{BASE}/merge_requests/7/merge").mock(return_value=httpx.Response(200, json={}))
+    with pytest.raises(MergeConflictError) as conflict:
+        await adapter().enqueue_merge(PrRef(repo="northwind/billing-api", number=7), JUDGED)
+    assert conflict.value.base == "main"
+    assert not merge.called
+
+
+@respx.mock
 async def test_another_refusal_of_the_merge_is_not_a_moved_head() -> None:
     import pytest
     from tranibor_adapters.errors import HeadMovedError, UpstreamError

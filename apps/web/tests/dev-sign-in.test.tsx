@@ -70,10 +70,11 @@ describe("sign-in with the organisation's own identity provider (ADR 0108)", () 
     return new URL(String(assign.mock.calls[0]?.[0]), "http://localhost:3000");
   }
 
-  it("sends the typed address as the login hint, so its domain picks the provider", async () => {
+  it("sends a typed address as the login hint, so its domain picks the provider", async () => {
     query = new URLSearchParams({ next: "/inbox" });
     await open({});
-    fireEvent.change(screen.getByLabelText("Work e-mail"), { target: { value: " bob@acme.example " } });
+    // The field asks for the organisation now; an address typed there still routes by its domain.
+    fireEvent.change(screen.getByLabelText("Organization"), { target: { value: " bob@acme.example " } });
     const url = continued();
     expect(url.pathname).toBe("/api/v1/auth/login");
     expect(url.searchParams.get("login_hint")).toBe("bob@acme.example");

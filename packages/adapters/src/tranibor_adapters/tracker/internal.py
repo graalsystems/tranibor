@@ -13,15 +13,30 @@ This connector then returns plain no-ops rather than errors: nothing to reflect,
 comment outside. What is lost is the round trip with a third-party tool: nobody is notified
 elsewhere, and a ticket moved by hand in another tool does not come back up. The rest of the
 platform does not change one iota.
+
+One call is not a no-op: `link(a, b, "blocks")` records that `b` waits for `a` in the platform's
+database (ADR 0308 §1), through the store the platform attaches.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 from tranibor_contracts import InboundEvent, ProjectConfig
 from tranibor_core.domain import NewItem, TrackerStateMapping, WorkItemData
+
+from ..errors import ConfigurationError
+
+
+class Dependencies(Protocol):
+    """Where the platform records that a work item waits for another (ADR 0308 §1): its own database,
+    which the adapters do not know. The platform attaches it to the tracker of a project
+    (`tranibor_api.adapter_wiring.attach_dependencies`)."""
+
+    async def blocks(self, blocking: str, blocked: str) -> None:
+        """`blocked` waits for `blocking`; both are keys of the project. Replayed, it writes nothing twice."""
+        ...
 
 
 class InternalTracker:
@@ -41,6 +56,10 @@ class InternalTracker:
     """
 
     owns_items = False
+
+    def __init__(self, dependencies: Dependencies | None = None) -> None:
+        #: Where `link(a, b, "blocks")` records the dependency; `None` until the platform attaches it.
+        self.dependencies = dependencies
 
     async def fetch_item(self, key: str) -> WorkItemData:
         # The ticket lives in Tranibor's database: the orchestrator already has it in hand, and
@@ -66,7 +85,17 @@ class InternalTracker:
         return ""
 
     async def link(self, a: str, b: str, relation: Literal["origin", "duplicate", "blocks"]) -> None:
-        return None
+        """`blocks`: `a` blocks `b`, so `b` waits for `a`, recorded in the platform (ADR 0308 §1). An origin
+        or a duplicate is already on the work item's row: nothing to record."""
+        if relation != "blocks":
+            return
+        if self.dependencies is None:
+            # Never a silent no-op: a dependency nobody records would let `b` start before `a` is done.
+            raise ConfigurationError(
+                "the internal tracker records a dependency only where the platform attached its store"
+            )
+        await self.dependencies.blocks(a, b)
+        return
 
     async def set_fields(self, key: str, fields: dict[str, Any]) -> None:
         return None
