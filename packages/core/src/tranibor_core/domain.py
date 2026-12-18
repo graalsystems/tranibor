@@ -447,6 +447,11 @@ class StageJobSpec(Model):
 #: `StageResult` the orchestrator closes it with): the same word whichever bound passed first.
 QUEUE_TIMEOUT = "queue_timeout"
 
+#: The reason of a run that has its slot but no pod that can start (`ExecStatus.reason`): the namespace's
+#: quota refused the pod or its volume, no node fits it, or its volume is not bound. The message says
+#: which; the run waits, as a queued run does, and nothing of its step budget is spent.
+WAITING_CAPACITY = "waiting_capacity"
+
 
 class ExecRef(Model):
     kind: ExecutorKind
