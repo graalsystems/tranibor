@@ -3,8 +3,10 @@
 # `serve.sh <slot>`: one runner slot of the repository `REPOSITORY` names (owner/name). Registers a single-job
 # runner (the GitHub token stays here, the container gets a one-use configuration), runs it, starts again.
 set -u
-slot="$1"; repo="${REPOSITORY:?the repository served, owner/name}"; label=tranibor-heavy
-name="$(hostname -s | tr A-Z a-z)-tranibor-$slot"
+# `LABEL` is the label the workflow asks for (`tranibor-heavy` by default, `tranibor-light` for the short jobs);
+# `KIND` keeps two kinds of slot apart in the runners' names.
+slot="$1"; repo="${REPOSITORY:?the repository served, owner/name}"; label="${LABEL:-tranibor-heavy}"
+name="$(hostname -s | tr A-Z a-z)-${KIND:-tranibor}-$slot"
 trap 'docker rm -f "$name" >/dev/null 2>&1; exit 0' TERM INT
 while true; do
   docker rm -f "$name" >/dev/null 2>&1
