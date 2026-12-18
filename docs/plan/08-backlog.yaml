@@ -10239,3 +10239,15 @@ stories:
       - "An owner whose readers read an older version publishes the latest from the page in one click"
       - "A restricted version asks the confirmation that names it"
     notes: "ADR 0335 point 4."
+  - id: S102-09
+    title: "feat(api, web): a member's own token is the person's identity, and an administrator grants a service connector's reads to named members' automations"
+    stream: S102
+    sprint: 2
+    priority: 5
+    size: M
+    depends_on: [S102-04]
+    acceptance:
+      - "A connector whose every call requires the member's own secret is offered to Ask and to recipes as a person's mode; a member without that secret is refused before the call leaves"
+      - "An administrator grants read operations of a connector in its own identity to named members or groups, with argument constraints and an expiry; a granted member's recipe names them and each call is checked against the grant"
+      - "A scheduled run reaches a granted operation; a write is never granted; a revoked or expired grant refuses the next call"
+    notes: "ADR 0334 point 10."

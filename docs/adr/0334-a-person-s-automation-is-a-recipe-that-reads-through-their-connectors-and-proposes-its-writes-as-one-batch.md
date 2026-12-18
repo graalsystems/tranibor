@@ -129,6 +129,23 @@ concept called "tools". The word *tool* already means one operation of a connect
    waits for a confirmation sends one when it is proposed and one the day before it expires. Runs are kept as long as
    the personal space keeps its work items; erasing the automation erases them.
 
+10. **Which connectors a recipe reaches** (amended 2026-12-18, product owner's decision). Point 1's "open to its
+   owner in Ask" covers two cases Ask did not offer, both journaled as the others:
+   - **A member's own token is the person's identity.** A connector whose server declares `member_secret_fields`
+     (ADR 0278) and requires them on every call, with no organisation-level token that could answer instead, is
+     called *as the person*: the server signs each call with the member's own token, so the product decides what
+     they may read. Ask and recipes treat it as a person's mode (`member_secret`): it can be opened to Ask, a call
+     for a member who gave no token is refused before it leaves (`member_secret_missing`), and a scheduled run, which
+     has no person, reaches it only under a delegation (point 3).
+   - **A service connector, opened by an administrator to named members for their automations.** A connector
+     that answers under its own identity only (one organisation token) is never offered to Ask. An administrator
+     may grant chosen **read** operations of it to named members or groups for their recipes (`automation_grants`):
+     each grant names the connector, the operations, the members or groups, optional argument constraints in the
+     grammar of ADR 0128 (for instance one card's number), an expiry of at most a year, and is journaled and
+     revocable. A recipe of a granted member may name those operations; each call is checked against the grant's
+     constraints by the broker, before it leaves, and runs in the connector's identity, by hand or on the schedule
+     (the grant is the standing permission point 3 asks for). A write of such a connector is never granted.
+
 ## Consequences
 
 - The class of request in the context is served without a developer once the two connectors have the operations it
@@ -172,4 +189,5 @@ identity of a recipe's calls (point 3) and of a confirmed action (point 4); S102
 its card and its outcomes (contract change); S102-05 parameters, the table and their form (point 5); S102-06 the console's page
 of an automation: run, schedule, revisions, parameters, the last batch; S102-07 the house assistant writes and
 revises a recipe with tools, and a case of the corpus (S97-02) plays it on fakes; S102-08 an automation's runs
-and their notices (point 9).
+and their notices (point 9); S102-09 a member's own token as the person's identity, and administrators' grants of
+a service connector's reads to named members' automations (point 10).
