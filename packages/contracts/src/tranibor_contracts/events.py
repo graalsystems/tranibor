@@ -74,7 +74,7 @@ class HumanDecision(Strict):
     """Human decision routed to a WorkflowInterpreter."""
 
     request_id: str | None = None
-    #: The transition the person takes among those the request offers (`payload.choices`, ADR 0309, #2110).
+    #: The transition the person takes among those the request offers (`payload.choices`, ADR 0320, #2110).
     #: `None`: the request's own transition, the first offered, as before.
     transition_id: str | None = None
     kind: HumanRequestKind

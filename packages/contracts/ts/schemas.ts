@@ -821,7 +821,7 @@ export type Finding = {
 /** A person's decision, routed to a WorkflowInterpreter (console, board, comment, Slack, CLI). */
 export type HumanDecision = {
   request_id?: string | null;
-  /** The transition the person takes among those the request offers (`payload.choices`, ADR 0309). Null: the request's own transition, the first offered. */
+  /** The transition the person takes among those the request offers (`payload.choices`, ADR 0320). Null: the request's own transition, the first offered. */
   transition_id?: string | null;
   kind: "approval" | "question" | "scope_change" | "task" | "capability";
   approved?: boolean | null;
