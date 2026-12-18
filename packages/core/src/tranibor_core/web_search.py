@@ -110,7 +110,7 @@ def _bound_shortfalls(
 
 def ceiling_shortfalls(handling: DataHandling, ceiling: CeilingWebSearch | None) -> list[str]:
     """Why a search provider whose data handling is `handling` is out of the organisation's bounds, for an
-    entry the catalogue installs (ADR 0317); empty: within them. Only the ceiling's bounds on what is kept
+    entry the catalogue installs (ADR 0324); empty: within them. Only the ceiling's bounds on what is kept
     (retention, reuse, regions) are read: `mode` and `backends` are about the built-in tool's adapters. A
     ceiling without a `web_search` section sets no bound."""
     if ceiling is None:

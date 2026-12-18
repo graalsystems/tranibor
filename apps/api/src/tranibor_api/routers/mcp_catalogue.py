@@ -353,13 +353,13 @@ def setting_refusal(refused: catalogue.SettingRefusedError) -> ApiError:
     )
 
 
-#: The 422 `code` of an install refused for the provider's data handling (ADR 0317).
+#: The 422 `code` of an install refused for the provider's data handling (ADR 0324).
 DATA_HANDLING_CODE = "data_handling_exceeds_ceiling"
 
 
 def _check_data_handling(organisation: Organization, entry: catalogue.McpEntry) -> None:
     """A search provider whose declared data handling is outside the organisation's `web_search` ceiling is
-    not installed, by either route: the same queries reach the same provider (finding #787, ADR 0317). An
+    not installed, by either route: the same queries reach the same provider (finding #787, ADR 0324). An
     unknown value fails every bound that reads it; no `web_search` section sets no bound."""
     if entry.data_handling is None:
         return

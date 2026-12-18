@@ -3144,7 +3144,7 @@ its user ids) needs no window: set the new issuer, and each account follows its 
    already on that issuer, **without a subject** (an invitation never used: linked by address at its first
    sign-in, window or not) and **not concerned** (development subjects, tenants' members, machine
    accounts). Resolve every ambiguous pair before the day: decide which account is the person's, and give
-   the other one an address nobody uses, or merge the two (ADR 0322): **Identity**, "People's accounts" in the
+   the other one an address nobody uses, or merge the two (ADR 0325): **Identity**, "People's accounts" in the
    console, or `PATCH /api/v1/platform/users/{id}` (`{"email": "..."}`: stored in lower case, 409 `email_taken`
    while another account holds it) and `POST /api/v1/platform/users/{id}/merge-into/{target}` (`?dry_run=true`
    first: it reports, per table, what moves, what ends and what stays). A merge moves the source's memberships

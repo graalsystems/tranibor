@@ -336,7 +336,7 @@ def resolve(
 
 def _data_handling(entry_id: str, declared: dict[str, Any]) -> dict[str, Any]:
     """A search provider's data handling, from `overrides.yaml` only: never inferred, so an entry whose terms
-    nobody reviewed says every field is unknown (ADR 0317)."""
+    nobody reviewed says every field is unknown (ADR 0324)."""
     fields = ("query_retention_days", "query_reuse", "region", "terms_ref")
     if unknown := sorted(set(declared) - set(fields)):
         raise GeneratorError(f"{entry_id}: data_handling has no field {unknown}")

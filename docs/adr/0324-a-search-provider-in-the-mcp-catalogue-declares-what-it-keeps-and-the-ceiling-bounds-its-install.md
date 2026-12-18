@@ -1,4 +1,4 @@
-# 0317 — A search provider in the MCP catalogue declares what it keeps, and the ceiling bounds its install
+# 0324 — A search provider in the MCP catalogue declares what it keeps, and the ceiling bounds its install
 
 - **Status**: accepted, 2026-12-17 (finding #787)
 - **Concerns**: `packages/core` (`mcp_catalogue/__init__.py`, `schema.json`, `catalogue.yaml`, `web_search.py`),

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The platform administrator's gestures on a person's account: change its address, merge two accounts
-(#1679, ADR 0322).
+(#1679, ADR 0325).
 
 An account is bound to a provider's subject (ADR 0100) and found again by its address, so two accounts
 for one person are born whenever the address the provider asserts is not the address the instance holds

@@ -121,7 +121,7 @@ def test_the_regulated_preset_keeps_nothing() -> None:
     assert regulated.max_query_retention_days == 0 and regulated.allow_query_reuse is False
 
 
-# ── a search provider the catalogue installs (finding #787, ADR 0317) ──
+# ── a search provider the catalogue installs (finding #787, ADR 0324) ──
 
 
 def test_a_catalogue_provider_is_judged_by_the_ceilings_bounds_only() -> None:

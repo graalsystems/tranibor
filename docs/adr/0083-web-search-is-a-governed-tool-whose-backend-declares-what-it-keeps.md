@@ -1,6 +1,6 @@
 # 0083 — Web search is a governed tool whose backend declares what it keeps
 
-> **Amended by [ADR 0317](0317-a-search-provider-in-the-mcp-catalogue-declares-what-it-keeps-and-the-ceiling-bounds-its-install.md)**
+> **Amended by [ADR 0324](0324-a-search-provider-in-the-mcp-catalogue-declares-what-it-keeps-and-the-ceiling-bounds-its-install.md)**
 > (2026-12-17): the catalogue's search servers carry the same `data_handling` block, and the ceiling bounds their install.
 
 > **Amended by [ADR 0238](0238-the-house-assistant-reads-what-its-person-may-read-and-the-web-when-allowed.md)** (2026-11-30): web tools are available to conversation turns under the same ceiling and redaction.

@@ -50,7 +50,7 @@ remotes:
   mercado-pago: { url: "https://mcp.mercadopago.com/mcp", protocol: streamable-http }
   klaviyo: { url: "https://mcp.klaviyo.com/mcp", protocol: streamable-http }
 
-# What a search provider does with the queries it receives (finding #787, ADR 0317), by entry. Only ever from
+# What a search provider does with the queries it receives (finding #787, ADR 0324), by entry. Only ever from
 # the provider's dated terms, named in `terms_ref`: these providers' terms were NOT reviewed, so every field is
 # unknown (null) and an organisation whose `web_search` ceiling bounds retention, reuse or region cannot install
 # them until a review fills a field. Do not write a value from memory.

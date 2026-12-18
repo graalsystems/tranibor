@@ -46,7 +46,7 @@ async def search_platform_users(
 async def change_platform_user_email(
     user_id: str, body: PlatformUserEmail, session: Db, principal: Me
 ) -> PlatformUser:
-    """Change a person's address (ADR 0322): normalised, audited, 409 `email_taken` while another account
+    """Change a person's address (ADR 0325): normalised, audited, 409 `email_taken` while another account
     holds it, letter case aside."""
     await require_platform_admin(session, principal)
     async with in_platform_scope(session):
@@ -67,7 +67,7 @@ async def merge_platform_user(
     principal: Me,
     dry_run: Annotated[bool, Query()] = False,
 ) -> UserMergeReport:
-    """Merge the account `user_id` into `target_id` and retire it (ADR 0322). `dry_run` reports what would
+    """Merge the account `user_id` into `target_id` and retire it (ADR 0325). `dry_run` reports what would
     move and changes nothing."""
     await require_platform_admin(session, principal)
     async with in_platform_scope(session):

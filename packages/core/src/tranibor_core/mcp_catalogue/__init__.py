@@ -58,7 +58,7 @@ class McpRemote(BaseModel):
 
 
 class McpDataHandling(BaseModel):
-    """What the server's provider does with the queries sent to it (finding #787, ADR 0317): the fields of a
+    """What the server's provider does with the queries sent to it (finding #787, ADR 0324): the fields of a
     web search backend's declaration (ADR 0083 §3). `None` is unknown, and an unknown value fails every
     bound of the organisation's ceiling that reads it."""
 

@@ -1,4 +1,4 @@
-# 0313 — The knowledge chunks' policy reads the session's organisations once
+# 0323 — The knowledge chunks' policy reads the session's organisations once
 
 - **Status**: accepted, 2026-12-17 (the product owner's decision on finding #3083); the GIN index's option
   (a) decided 2026-12-18

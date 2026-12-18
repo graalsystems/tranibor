@@ -9,7 +9,7 @@ session's scope names once, in an InitPlan, and compares `org_id` with them:
 `'*' = ANY(choregos_current_orgs()) OR org_id = ANY(ARRAY(SELECT o.id FROM organizations o WHERE o.slug =
 ANY(choregos_current_orgs())))`. The same rows are visible: the sub-select reads `organizations` under its
 own policy, as the function did, and keeps the organisations whose current slug the scope names; `*` still
-lets everything through; a scope that is empty or absent still reads nothing (ADR 0313).
+lets everything through; a scope that is empty or absent still reads nothing (ADR 0323).
 
 The downgrade puts the per-row function back.
 

@@ -12,7 +12,7 @@ const total = (counts: Record<string, number>) =>
   Object.values(counts).reduce((sum, n) => sum + n, 0);
 
 /**
- * People's accounts, for the platform administrator (#1679, ADR 0322): find an account, change its
+ * People's accounts, for the platform administrator (#1679, ADR 0325): find an account, change its
  * address, or merge two accounts of one person. Hidden for a reader who is not one (the route answers 403).
  */
 export function PeopleAccountsCard() {

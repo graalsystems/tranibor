@@ -1,4 +1,4 @@
-"""The organisation policy of `knowledge_chunks` reads the session's organisations once (#3083, ADR 0313).
+"""The organisation policy of `knowledge_chunks` reads the session's organisations once (#3083, ADR 0323).
 
 The policy compared the slug of `org_id`'s organisation with the scope, through a SQL function with a `FROM`
 that PostgreSQL does not inline: it ran a sub-select of `organizations` for every chunk a search read. It now
@@ -10,7 +10,7 @@ sees none, a renamed organisation's new slug sees them and a write into another 
 the plan of the lexical query the knowledge index runs reads the organisations once and calls no per-row
 function. NOT proven here: the speed on a large corpus (measured by hand, see the `finding-3083` row of
 `docs/plan/status/outside-backlog.md`); the GIN indexes stay unused by the application role (`@@` is not
-leakproof, ADR 0313)."""
+leakproof, ADR 0323)."""
 
 from __future__ import annotations
 

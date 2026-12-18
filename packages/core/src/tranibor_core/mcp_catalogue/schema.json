@@ -14,7 +14,7 @@
   },
   "$defs": {
     "data_handling": {
-      "description": "What the server's provider does with the queries an agent sends it (finding #787, ADR 0317): the fields of a web search backend's declaration (ADR 0083 §3). `null` is unknown and fails every bound that reads it. Never filled from memory: a value is written only from the provider's dated terms, named in `terms_ref`.",
+      "description": "What the server's provider does with the queries an agent sends it (finding #787, ADR 0324): the fields of a web search backend's declaration (ADR 0083 §3). `null` is unknown and fails every bound that reads it. Never filled from memory: a value is written only from the provider's dated terms, named in `terms_ref`.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

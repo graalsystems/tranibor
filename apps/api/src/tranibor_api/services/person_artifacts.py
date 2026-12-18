@@ -2301,7 +2301,7 @@ async def _erase_versions(
 
 
 async def hand_over_artifacts(session: AsyncSession, tally: Tally, source: str, target: str) -> None:
-    """A person's artifacts when their account is merged into another's (ADR 0322): the heads move with
+    """A person's artifacts when their account is merged into another's (ADR 0325): the heads move with
     their grants, except one whose name the target already holds (it stays with the retired account: `kept`).
     A first-read mark the target already has is dropped (the target's wins); a published output it already
     has leaves the source's where it is. At the platform scope, the merge's."""

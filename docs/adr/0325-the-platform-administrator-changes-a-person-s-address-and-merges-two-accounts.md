@@ -1,4 +1,4 @@
-# 0322 — The platform administrator changes a person's address and merges two accounts
+# 0325 — The platform administrator changes a person's address and merges two accounts
 
 - **Status**: accepted, 2026-12-17 (finding #1679)
 - **Concerns**: `services.user_admin`, `routers.platform_users`, `PATCH /platform/users/{id}`,

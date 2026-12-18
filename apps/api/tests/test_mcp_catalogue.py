@@ -445,7 +445,7 @@ async def test_a_github_entry_refuses_a_setting_it_does_not_take(client: AsyncCl
     assert answer.status_code == 422 and answer.json()["code"] == "mcp_setting_invalid", answer.text
 
 
-# ── a search provider's data handling against the organisation's ceiling (finding #787, ADR 0317) ──
+# ── a search provider's data handling against the organisation's ceiling (finding #787, ADR 0324) ──
 
 CEILING_URL = "/api/v1/orgs/northwind/policy-ceiling"
 KEPT = {
