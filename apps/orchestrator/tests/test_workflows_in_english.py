@@ -87,6 +87,7 @@ RECORDED_WIRE_NAMES = {
 RECORDED_WORKFLOW_TYPES = {
     "AccountCheck",
     "LentTurn",
+    "RenderCheck",
     "ActionWorkflow",
     "AgentSessionPod",
     "AgentTrial",

@@ -41,7 +41,7 @@ class ConversationExtras:
     #: discussion has read nothing restricted.
     web: dict[str, LoopTool] = field(default_factory=dict)
     #: `write_artifact` and `edit_artifact` (S95-03, ADR 0295 §5): the house assistant writes an artifact of
-    #: the person, and changes it.
+    #: the person, and changes it; `write_records` (S97-09f, ADR 0314 §7) where `artifacts.records` is on.
     artifacts: dict[str, LoopTool] = field(default_factory=dict)
 
     @property
@@ -141,6 +141,7 @@ async def conversation_extras(
     from .conversation_launches import offered as offered_launches
 
     extras.launches = await offered_launches(session, record)
+    from .conversation_applications import offered as offered_applications
     from .conversation_decision_drafts import offered as offered_drafts
     from .conversation_documents import offered as offered_artifacts
     from .conversation_platform import offered as offered_platform
@@ -152,6 +153,7 @@ async def conversation_extras(
         **await offered_work_item(session, record),
         **await offered_project_proposals(session, record),
         **await offered_drafts(session, record),
+        **await offered_applications(session, record),
     }
     extras.artifacts = await offered_artifacts(session, record)
     from .conversation_origin import bound_project_id, writes_allowed

@@ -653,9 +653,33 @@ cases:
     rubric: [{ criterion: explains without recommending a purchase, threshold: 0.8 }]   # scored by the judge model
 ```
 
-`tranibor plugin validate` holds the file to the schema and refuses a suite for another agent than the
-assistant's, a duplicate case name, and a tool (in an assertion, a condition or `tool_results`) that is not
-a `<need>__<operation>` of the assistant's tools. `tranibor_core.conversation_evals` evaluates a journal
+A case may also assert on the artifacts the conversation wrote (S97-02): `must_write` lists artifacts, each
+matched by at least one written with `write_artifact` (an empty entry is any artifact), and read as it stands
+once every `edit_artifact` that followed is applied; `must_not_write: true` refuses any document call, a refused
+one included, and a `write_records` too (a turn that could not read its input must not deliver a document). The judge sees the content
+written, so a rubric can score the artifact too:
+
+```yaml
+    assert:
+      must_write:
+        - layout: page                       # document, slides, sheet, page, diagram
+          name: margins                      # a text_match on its name
+          contains: ["1 240", { regex: "var\\(--theme-" }]
+          lacks: [{ regex: "https?://" }]    # a page loads nothing from the network
+```
+
+A case need not script the document tools: when `tool_results` does not name them, the player answers as the
+platform does (`Wrote …`, `Edited …`, or `not created:` / `not edited:` / `not written:` with the reason) and
+keeps the artifacts in the journal; `write_records` (S97-09f, ADR 0314 §7) is checked against the manifest of the
+page the case wrote, its collection and each record's schema, and changes no artifact. The model is offered the
+chat's own definition of the three tools, as in an organisation that turned `artifacts.records` on (a case states
+no organisation): there `write_artifact` also teaches the records manifest and the page library. `tranibor plugin
+validate` holds
+the file to the schema and refuses a suite for another agent than the assistant's, a duplicate case name, and a
+tool (in an assertion, a condition or `tool_results`) that is not a `<need>__<operation>` of the assistant's
+tools, a tool its launches give it, one the platform offers to every conversation, or `write_artifact`,
+`edit_artifact` and `write_records` (offered to the house assistant only, the last where `artifacts.records` is
+on). `tranibor_core.conversation_evals` evaluates a journal
 (`evaluate_case`, `evaluate_suite`) and plays a case through the prompt loop on a scripted model
 (`play_case`, `play_suite`). A release to production of an agent version an assistant wraps carries the
 required check `conversation_suite`. A thumb down on an answer (`POST /orgs/{org}/agent-sessions/{id}/feedback`)
@@ -1604,6 +1628,17 @@ organisation's allowlist. They go through the guarded transport (ADR 0066) under
 index's host, the hosts `egress` lists, the blob storage of `ghcr.io` and Docker Hub, and GitHub or
 GitLab for a git release, all still bounded by the deployment's ceiling (`TRANIBOR_EGRESS_CEILING`) and
 mode. An index that names an artifact on another host reaches it only when that host is in `egress`.
+
+### Turning the second approval off (ADR 0322)
+
+The second administrator is the deployment's choice. `TRANIBOR_PLUGIN_SECOND_APPROVAL` (chart:
+`global.plugins.secondApproval`) is `true` by default: nothing changes. Set to `false`, an install or upgrade by
+any caller allowed to administer plugins (a person's session or an API token) is never held at 202
+`pending_approval`, for any plugin: it brings a server or a `high` skill, `approval.single` lists it or not. The
+signature, trust, digest and every other check stay. Each such install writes `plugin.approval.waived`
+(`approval: deployment`, the reasons, the source) before `plugin.install` / `plugin.upgrade`, which carry
+`approval: deployment`. A request already pending stays listed and can still be approved; turning the switch off
+applies nothing by itself.
 
 ### The supply-chain gate
 

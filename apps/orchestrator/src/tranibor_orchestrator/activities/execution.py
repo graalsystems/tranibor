@@ -36,8 +36,14 @@ from tranibor_core.domain import (
     RUN_CREDENTIAL_ENV,
     RUN_PLACE_ENV,
     RUN_PROVIDER_ENV,
+    SandboxService,
 )
+from tranibor_core.exit_codes import PLATFORM_ERROR, Exit
 from tranibor_core.hosted import agent_container
+from tranibor_core.make import CPU as MAKE_CPU
+from tranibor_core.make import JOB_IMAGE as MAKE_IMAGE
+from tranibor_core.make import MEMORY as MAKE_MEMORY
+from tranibor_core.make import closed_job
 from tranibor_core.placement import (
     LENT_SUBSCRIPTION_WITHDRAWN,
     LENT_SUBSCRIPTIONS_OFF,
@@ -49,6 +55,7 @@ from tranibor_core.production import ENVIRONMENT_VARIABLE
 from tranibor_core.redaction import REDACTED
 from tranibor_core.run_closure import close_run, status_of
 from tranibor_core.runtime_class import pod_runtime_class
+from tranibor_core.sandbox_services import offered, step_environment
 from tranibor_core.subscription_stop import disowned
 
 from ..config import get_settings
@@ -95,6 +102,24 @@ def hosts_to_reach_directly(settings: Any) -> list[str]:
         if host and host not in hosts:
             hosts.append(host)
     return hosts
+
+
+def sandbox_services(settings: Any, config: Any, run_id: str) -> list[SandboxService]:
+    """The services the run's pod starts (ADR 0312 §2): what its project declares and the deployment offers.
+    One the deployment does not offer is not started; the run goes on without it, and its evidence says which
+    tests it could not run (§1)."""
+    declared = list(getattr(getattr(config, "sandbox", None), "services", None) or [])
+    if not declared:
+        return []
+    services, missing = offered(
+        declared,
+        dict(getattr(settings, "sandbox_service_images", None) or {}),
+        cpu=str(getattr(settings, "sandbox_service_cpu", "500m")),
+        memory=str(getattr(settings, "sandbox_service_memory", "512Mi")),
+    )
+    if missing:
+        logger.warning("sandbox.services_not_offered", run_id=run_id, services=missing)
+    return services
 
 
 def runner_environment(settings: Any, namespace: str) -> dict[str, str]:
@@ -365,6 +390,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             raise ApplicationError(
                 str(refusal), type=getattr(refusal, "code", START_REFUSED), non_retryable=True
             ) from refusal
+        services = sandbox_services(settings, bundle.config, stage_input.run_id)
         code_agent_apart = (
             settings.runner_agent_isolation == "container"
             and stage_input.job is None
@@ -391,7 +417,12 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             runtime_class=pod_runtime,
             # What the policy asks of the place, apart from the deployment's class: a runner has no class.
             sandbox_runtime=str(bundle.policy.sandbox.runtime),
-            env=runner_environment(settings, _runner_namespace(settings, bundle.slug)),
+            # Where the step finds its services (ADR 0312 §2): plain values, the runner's and so the agent's.
+            env={
+                **runner_environment(settings, _runner_namespace(settings, bundle.slug)),
+                **step_environment(services),
+            },
+            services=services,
             labels=wire.labels_with_former(
                 {
                     wire.label("project", domain=False): bundle.slug,
@@ -410,6 +441,10 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             environment=settings.env,
             agent_isolation_accepted=settings.agent_isolation == NONE_ACCEPTED,
         )
+        made_by = stage_input.job.image if stage_input.job is not None else None
+        if closed_job(made_by, settings.job_images.get(MAKE_IMAGE)):
+            # A make's pod (ADR 0309 §5): pandas, LibreOffice and a browser want more than a step's default.
+            spec = spec.model_copy(update={"cpu": MAKE_CPU, "memory": MAKE_MEMORY})
         # Whose run, in which mode, how long it waits: as placement decided it (ADR 0262 §7, S89-18).
         queue_bound = int(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES))
         mode = await placed_mode(session, run.id) if run is not None and placed_on_a_runner(run) else None
@@ -728,12 +763,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                         reason="invalid_result",
                     )
                     return await _closed(session, run, "missing_result", without_result)
-                ended = StageResult(
-                    status=StageStatus.FAILED,
-                    summary=status.message or f"run {status.state}",
-                    reason=status.state,
-                )
-                return await _closed(session, run, status.state, ended)
+                return await _closed(session, run, status.state, _ended_without_a_result(status))
         # The executor no longer knows the run: its claim, Job or container is gone. Nothing will
         # bring it back, and `unknown` is not `finished`: the wait went on to the end of the stage
         # budget, then started over on each Temporal retry. On the dev tenant, on 2026-10-18, a
@@ -772,6 +802,25 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
         status=StageStatus.FAILED, summary=f"over {timeout_minutes:g} min", reason="timeout"
     )
     return await _abandon(payload["project_id"], run_id, ref, "timed_out", over_budget)
+
+
+#: What the timeline says of a run the platform failed before its agent started (#3233): the interpreter
+#: gives its attempt back and runs the stage again (`PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK`).
+PLATFORM_ERROR_SUMMARY = (
+    "platform error, retried: the platform did not answer the runner before its agent started"
+)
+
+
+def _ended_without_a_result(status: ExecStatus) -> StageResult:
+    """The result of a run whose pod ended without one: failed, with its state as the reason, or with
+    `PLATFORM_ERROR` where the runner's exit code says the platform never answered its start-up calls
+    (#3233), before any agent started."""
+    if status.state == "failed" and status.exit_code == Exit.PLATFORM_UNAVAILABLE:
+        said = f"{PLATFORM_ERROR_SUMMARY} ({status.message})" if status.message else PLATFORM_ERROR_SUMMARY
+        return StageResult(status=StageStatus.FAILED, summary=said[:4000], reason=PLATFORM_ERROR)
+    return StageResult(
+        status=StageStatus.FAILED, summary=status.message or f"run {status.state}", reason=status.state
+    )
 
 
 async def _lost_run(project_id: str, run_id: str, ref: ExecRef, status: ExecStatus) -> dict[str, Any]:

@@ -617,6 +617,20 @@ travels there), and `offer_run` refuses any other address (`no_run_door`).
 The run doors of the API: `.local` (`tranibor-api.runDoor.hostnames`, a list) and those of personal runners
 (above), each once. `(dict "root" <a context with .Values.global> "local" <list>)`; a JSON list.
 */}}
+{{- /*
+The API's second listener (ADR 0319, #1061): the run's API (`/api/v1/internal/*`) is served on a port of its
+own, which runner pods may reach and the public port never trusts them on. `global.internalApiPort` is that
+port; 0 makes the API listen once, as before. `tranibor.internalApiUrl` is where runs and the platform's own
+proxies call back: `global.internalApiUrl` when it is set, the Service's internal port otherwise.
+*/ -}}
+{{- define "tranibor.internalApiPort" -}}
+{{- int ((.Values.global).internalApiPort | default 0) -}}
+{{- end -}}
+{{- define "tranibor.internalApiUrl" -}}
+{{- $port := int (include "tranibor.internalApiPort" .) -}}
+{{- (.Values.global).internalApiUrl | default (printf "http://tranibor-api:%d" (ternary $port 8000 (gt $port 0))) -}}
+{{- end -}}
+
 {{- define "tranibor.runDoorHostnames" -}}
 {{- toJson (uniq (concat (compact (.local | default list)) (include "tranibor.personalRunnerDoors" .root | fromJsonArray))) -}}
 {{- end -}}

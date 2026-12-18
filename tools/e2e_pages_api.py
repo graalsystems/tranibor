@@ -10,7 +10,10 @@ the API and `127.0.0.1` is the content host, as in a local install. Around it, f
 - every request whose address carries `e2e-canary`, or that a browser says it makes in advance
   (`Sec-Purpose`), is remembered, whichever name it came under: whether it carried a cookie, what it was
   answered, and the route that answered it, if one was reached. `GET /e2e/canaries` gives them and forgets
-  them.
+  them;
+- every request that reaches an artifact's records (`/api/v1/artifacts/{id}/records/...`, S97-09d) is
+  remembered with its method and what it was answered: what a page got through the console's relay.
+  `GET /e2e/records` gives them and forgets them.
 
 Usage: `uv run python tools/e2e_pages_api.py <port> <console URL>`. Never an install's entry point.
 """
@@ -20,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -30,6 +34,8 @@ if TYPE_CHECKING:
     from starlette.types import ASGIApp, Receive, Scope, Send
 
 ADMIN = "admin@northwind.dev"
+#: The routes of an artifact's records, whoever asks them.
+RECORDS = re.compile(r"^/api/v1/artifacts/[^/]+/records(/|$)")
 ORG = "northwind"
 
 
@@ -39,6 +45,7 @@ class Harness:
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
         self.canaries: list[dict[str, Any]] = []
+        self.records: list[dict[str, Any]] = []
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] in {"http", "websocket"}:
@@ -53,6 +60,13 @@ class Harness:
             if scope["path"] == "/e2e/canaries":
                 heard, self.canaries = self.canaries, []
                 await _answer(send, heard)
+                return
+            if scope["path"] == "/e2e/records":
+                asked, self.records = self.records, []
+                await _answer(send, asked)
+                return
+            if scope["type"] == "http" and RECORDS.match(scope["path"]):
+                await self._count(scope, receive, send)
                 return
         await self.app(scope, receive, send)
 
@@ -76,6 +90,17 @@ class Harness:
                 canary["status"] = message["status"]
                 # The router writes it in the scope when a path is its own: absent, no handler ran.
                 canary["route"] = getattr(scope.get("route"), "path", None)
+            await send(message)
+
+        await self.app(scope, receive, answered)
+
+    async def _count(self, scope: Scope, receive: Receive, send: Send) -> None:
+        asked: dict[str, Any] = {"method": scope["method"], "path": scope["path"], "status": None}
+        self.records.append(asked)
+
+        async def answered(message: Any) -> None:
+            if message["type"] == "http.response.start":
+                asked["status"] = message["status"]
             await send(message)
 
         await self.app(scope, receive, answered)

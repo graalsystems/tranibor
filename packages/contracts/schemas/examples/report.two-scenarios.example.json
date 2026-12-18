@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "layout": "slides",
+  "title": "Scenario A and scenario B",
+  "parameters": [
+    { "name": "uplift_b", "value": 0.05, "label": "Scenario B: day rates +5 % for Junior and Confirmed" }
+  ],
+  "datasets": [
+    {
+      "name": "people",
+      "label": "margins-q4.csv",
+      "columns": [
+        { "name": "name", "type": "text" },
+        { "name": "grade", "type": "text", "label": "Grade" },
+        { "name": "day_rate", "type": "number", "unit": "EUR" },
+        { "name": "daily_cost", "type": "number", "unit": "EUR" },
+        { "name": "days_billed", "type": "integer", "unit": "days" }
+      ],
+      "rows": [
+        ["Ada Lund", "Junior", 520, 360, 58],
+        ["Bram Okoro", "Junior", 540, 370, 61],
+        ["Chloe Lindqvist", "Junior", 500, 350, 44],
+        ["Dmitri Sato", "Confirmed", 680, 450, 60],
+        ["Elif Moreau", "Confirmed", 700, 470, 63],
+        ["Femi Ito", "Confirmed", 650, 455, 52],
+        ["Greta Nunes", "Senior", 880, 600, 57],
+        ["Hugo Brandt", "Senior", 920, 640, 62],
+        ["Ines Kowal", "Senior", 860, 610, 49],
+        ["Jonas Weller", "Manager", 1100, 820, 40]
+      ],
+      "computed": [
+        { "name": "margin", "unit": "EUR", "label": "Margin, scenario A", "expression": "(day_rate - daily_cost) * days_billed" },
+        {
+          "name": "day_rate_b",
+          "unit": "EUR",
+          "expression": "if(grade in ('Junior', 'Confirmed'), day_rate * (1 + uplift_b), day_rate)"
+        },
+        { "name": "margin_b", "unit": "EUR", "label": "Margin, scenario B", "expression": "(day_rate_b - daily_cost) * days_billed" },
+        { "name": "difference", "unit": "EUR", "label": "B less A", "expression": "margin_b - margin" }
+      ],
+      "measures": [
+        { "name": "change", "label": "Change", "format": "percent", "expression": "(sum(margin_b) - sum(margin)) / sum(margin)" }
+      ]
+    }
+  ],
+  "blocks": [
+    { "type": "heading", "level": 1, "text": "Scenario A and scenario B" },
+    {
+      "type": "columns",
+      "columns": [
+        [
+          { "type": "figures", "dataset": "people", "items": [{ "label": "Scenario A", "value": { "aggregate": "sum", "column": "margin" } }] }
+        ],
+        [
+          { "type": "figures", "dataset": "people", "items": [{ "label": "Scenario B", "value": { "aggregate": "sum", "column": "margin_b" } }] }
+        ],
+        [
+          {
+            "type": "figures",
+            "dataset": "people",
+            "items": [
+              { "label": "Difference", "value": { "aggregate": "sum", "column": "difference" } },
+              { "label": "Change", "value": { "measure": "change" }, "decimals": 1 }
+            ]
+          }
+        ]
+      ]
+    },
+    { "type": "heading", "level": 1, "text": "By grade" },
+    {
+      "type": "table",
+      "dataset": "people",
+      "group_by": "grade",
+      "values": [
+        { "label": "Scenario A", "value": { "aggregate": "sum", "column": "margin" } },
+        { "label": "Scenario B", "value": { "aggregate": "sum", "column": "margin_b" } },
+        { "label": "Difference", "value": { "aggregate": "sum", "column": "difference" } }
+      ],
+      "totals": true
+    },
+    {
+      "type": "chart",
+      "kind": "bar",
+      "dataset": "people",
+      "x": "grade",
+      "series": [
+        { "label": "Scenario A", "value": { "aggregate": "sum", "column": "margin" } },
+        { "label": "Scenario B", "value": { "aggregate": "sum", "column": "margin_b" } }
+      ]
+    }
+  ]
+}

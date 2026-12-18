@@ -25,6 +25,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import EventType
 from tranibor_contracts.permissions import RuleSyntaxError, read_rule
 from tranibor_core import aware, placement, utcnow
+from tranibor_core.make import JOB_IMAGE as MAKE_IMAGE
+from tranibor_core.make import closed_job
 from tranibor_core.network import EffectiveNetwork, effective_network, repo_host, unsatisfied
 from tranibor_core.policy_ceiling import PolicyCeiling
 
@@ -232,6 +234,13 @@ async def _rules_of_the_run(session: AsyncSession, run: Run, project: Project) -
     return [name for (name,) in rows.all()], closed
 
 
+def made_by_a_script(run: Run) -> bool:
+    """Whether the run is a job step in the `make` image (S97-08): its network is then empty."""
+    job = (run.stage_input or {}).get("job") or {}
+    image = job.get("image") if isinstance(job, dict) else None
+    return closed_job(image if isinstance(image, str) else None, get_settings().job_images.get(MAKE_IMAGE))
+
+
 async def run_network(session: AsyncSession, run: Run) -> RunNetwork:
     project = await session.get(Project, run.project_id)
     assert project is not None
@@ -251,15 +260,18 @@ async def run_network(session: AsyncSession, run: Run) -> RunNetwork:
         provider_hosts=run_provider_hosts(run),
     )
     granted, forbidden = await _rules_of_the_run(session, run, project)
+    # A make's script reads a person's files (ADR 0309 §5): its pod reaches no host, whatever was opened or
+    # granted; the orchestrator wrote the same empty list into its `Permissions` (`activities/job.py`).
+    closed = made_by_a_script(run)
     return RunNetwork(
         run_id=run.id,
-        allow=list(dict.fromkeys([*effective.allow, *granted])),
+        allow=[] if closed else list(dict.fromkeys([*effective.allow, *granted])),
         deny=list(dict.fromkeys([*effective.deny, *forbidden])),
-        implied=effective.implied,
+        implied=[] if closed else effective.implied,
         per_host_per_minute=effective.per_host_per_minute,
         per_run_per_minute=effective.per_run_per_minute,
         org_per_host_per_minute=effective.org_per_host_per_minute,
-        builtin_web_tools=effective.builtin_web_tools,
+        builtin_web_tools=False if closed else effective.builtin_web_tools,
         listed=True,
         org=organisation.slug if organisation else "",
         project=project.slug,

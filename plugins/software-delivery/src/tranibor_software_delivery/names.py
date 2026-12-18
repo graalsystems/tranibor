@@ -59,6 +59,8 @@ class DeliveryKind(StrEnum):
     SCM = "scm"
     CI = "ci"
     CD = "cd"
+    #: A project's verification account (ADR 0312 §3): what its deployment check signs in with.
+    VERIFICATION = "verification"
 
 
 class DeliveryRole(StrEnum):

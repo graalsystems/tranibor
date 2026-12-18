@@ -10,7 +10,7 @@
     "name": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$", "description": "The output's name, as the transition declares it." },
     "type": {
       "type": "string",
-      "enum": ["markdown", "json", "mermaid", "sarif", "text", "csv", "html", "pdf", "docx", "xlsx", "pptx", "png", "jpeg", "gif", "webp", "svg", "mp4", "webm", "file", "diff", "level", "metric", "keyvalue"],
+      "enum": ["markdown", "json", "mermaid", "sarif", "report", "text", "csv", "html", "pdf", "docx", "xlsx", "pptx", "png", "jpeg", "gif", "webp", "svg", "mp4", "webm", "file", "diff", "level", "metric", "keyvalue"],
       "description": "The declared type, or the type of the value or file."
     },
     "kind": { "type": "string", "enum": ["markdown", "json", "diagram", "report", "file", "diff", "value"], "description": "How the platform handles it." },
@@ -54,6 +54,10 @@
       "type": "boolean",
       "default": false,
       "description": "Whether the discussion had made a restricted read (ADR 0114) when a person's revision was written. Always false for a work item's revision: its restriction is its work item's mark."
+    },
+    "checks": {
+      "description": "What the revision showed when the platform opened it before delivering it (ADR 0309 §6, S97-04); null for a revision nothing checks: a work item's, a diagram, one written before S97-04.",
+      "oneOf": [{ "type": "null" }, { "$ref": "render-check.schema.json" }]
     }
   },
   "$defs": {

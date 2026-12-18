@@ -118,10 +118,13 @@ ENV PYTHONUNBUFFERED=1 \
     HF_HOME=/opt/headroom/models
 
 # A developer's working tools: git, gh, jq, ripgrep, make, the usual compilers. Debian's
-# security fixes first: the base image can carry a package already fixed.
+# security fixes first: the base image can carry a package already fixed. git-lfs is installed but its
+# filter is unregistered: Debian's package writes `filter.lfs.*` (required) into /etc/gitconfig, and the
+# agent's own git would then try to download on every checkout. The runner runs `git lfs fetch` itself,
+# only for the files a project's `lfs_fetch` names, and its git runs no filter (#3254).
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends \
-      ca-certificates curl git gnupg jq ripgrep make build-essential tini unzip nginx \
+      ca-certificates curl git git-lfs gnupg jq ripgrep make build-essential tini unzip nginx \
       bzip2 libxcb1 libssl3 libzstd1 \
  && curl -fsSL https://deb.nodesource.com/setup_${NODE_VERSION}.x | bash - \
  && apt-get install -y --no-install-recommends nodejs \
@@ -131,6 +134,7 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
  && echo "deb [signed-by=/usr/share/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" \
       > /etc/apt/sources.list.d/github-cli.list \
  && apt-get update && apt-get install -y --no-install-recommends gh \
+ && (cd / && git lfs uninstall --system) && ! git config --system --get-regexp '^filter\.lfs\.' \
  && rm -rf /var/lib/apt/lists/*
 
 # Security scanners, used by the DoD loop and the projects' CI.

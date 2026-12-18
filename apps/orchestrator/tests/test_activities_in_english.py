@@ -28,6 +28,7 @@ RECORDED_ACTIVITY_NAMES = {
     "charger_l_action",  # lang: fr-ok
     "check_account",
     "serve_lent_turn",
+    "check_render",
     "children_state",
     "claim_hosted_build",
     "close_action",

@@ -242,7 +242,7 @@ def test_the_door_ingress_serves_the_runs_api_and_nothing_else() -> None:
     assert _ingress_paths(door) == {DOOR_HOST: ["/api/v1/internal"]}
     (path,) = door["spec"]["rules"][0]["http"]["paths"]
     assert path["pathType"] == "Prefix"
-    assert path["backend"]["service"] == {"name": "tranibor-api", "port": {"number": 8000}}
+    assert path["backend"]["service"] == {"name": "tranibor-api", "port": {"number": 8001}}
     assert door["spec"]["ingressClassName"] == "nginx"
     # Its annotations are its own: a source-address or rate rule on the door must not land on the API's.
     assert door["metadata"]["annotations"] == {"example.com/of-the-door": "yes"}
@@ -260,7 +260,7 @@ def test_the_door_http_route_serves_the_runs_api_and_nothing_else() -> None:
     assert _route_prefixes(door) == ["/api/v1/internal"]
     (rule,) = door["spec"]["rules"]
     assert rule["matches"][0]["path"]["type"] == "PathPrefix"
-    assert rule["backendRefs"] == [{"name": "tranibor-api", "port": 8000}]
+    assert rule["backendRefs"] == [{"name": "tranibor-api", "port": 8001}]
     assert door["spec"]["parentRefs"] == public["spec"]["parentRefs"]
     assert DOOR_HOST not in public["spec"]["hostnames"]
     assert _route_prefixes(public) == PUBLIC_PATHS

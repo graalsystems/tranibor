@@ -180,6 +180,62 @@ export type AgentExport = {
   autonomy: AgentExportAutonomy;
 };
 
+export type ArtifactRecordsCollection = {
+  /** What the routes of its records name: `/artifacts/{id}/records/{collection}`. */
+  name: string;
+  /** `shared`: one set of records every reader reads. `private`: each reader's own. */
+  scope: "shared" | "private";
+  schema: ArtifactRecordsRecordSchema;
+};
+
+export type ArtifactRecordsRecordSchema = {
+  type: "object";
+  properties: {
+    [key: string]: ArtifactRecordsProperty;
+  };
+  required?: Array<string>;
+  /** A record is always closed: `false`, or left out. */
+  additionalProperties?: false;
+};
+
+export type ArtifactRecordsProperty = ArtifactRecordsStringProperty | ArtifactRecordsDateProperty | ArtifactRecordsEnumProperty | ArtifactRecordsNumberProperty | ArtifactRecordsIntegerProperty | ArtifactRecordsBooleanProperty;
+
+export type ArtifactRecordsStringProperty = {
+  type: "string";
+  maxLength?: number;
+};
+
+export type ArtifactRecordsDateProperty = {
+  type: "string";
+  format: "date";
+};
+
+export type ArtifactRecordsEnumProperty = {
+  type?: "string";
+  enum: Array<string>;
+};
+
+export type ArtifactRecordsNumberProperty = {
+  type: "number";
+  minimum?: number;
+  maximum?: number;
+};
+
+export type ArtifactRecordsIntegerProperty = {
+  type: "integer";
+  minimum?: number;
+  maximum?: number;
+};
+
+export type ArtifactRecordsBooleanProperty = {
+  type: "boolean";
+};
+
+/** The collections of records a page artifact declares (ADR 0314 §1, S97-09a), written as the JSON content of one `<script type="application/tranibor-records+json">` element of the page's HTML, so that the revision's digest covers it (ADR 0049 §5). At most 20 collections, each a name, a scope and a schema in a closed subset of JSON Schema: an object of at most 50 properties, each a string, a date, a closed enum of strings, a number, an integer or a boolean, with `required`. What this schema cannot say the platform checks as well (`tranibor_core.artifact_records.read_manifest`): `required` names declared properties, `minimum` is not above `maximum`, and no collection is named twice. */
+export type ArtifactRecords = {
+  collections: Array<ArtifactRecordsCollection>;
+};
+
 export type ArtifactDisplay = {
   /** The type it is drawn as; null only in a stage's input, when its value will settle it. */
   type?: string | null;
@@ -241,7 +297,7 @@ export type Artifact = {
   /** The output's name, as the transition declares it. */
   name: string;
   /** The declared type, or the type of the value or file. */
-  type: "markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
+  type: "markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
   /** How the platform handles it. */
   kind: "markdown" | "json" | "diagram" | "report" | "file" | "diff" | "value";
   /** The IANA media type the content is served with. */
@@ -274,6 +330,8 @@ export type Artifact = {
   provenance?: null | ArtifactProvenance;
   /** Whether the discussion had made a restricted read (ADR 0114) when a person's revision was written. Always false for a work item's revision: its restriction is its work item's mark. */
   restricted?: boolean;
+  /** What the revision showed when the platform opened it before delivering it (ADR 0309 §6, S97-04); null for a revision nothing checks: a work item's, a diagram, one written before S97-04. */
+  checks?: null | RenderCheck;
 };
 
 /** English snake_case: lower-case letters and digits, single underscores (a double underscore separates a need from its operation) */
@@ -436,7 +494,7 @@ export type ContextPack = {
   generated_at?: string;
 };
 
-/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), and the web tools `web_search` and `web_fetch` (ADR 0238, S63-81) */
+/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), the web tools `web_search` and `web_fetch` (ADR 0238, S63-81), and the house assistant's `write_artifact` and `edit_artifact` (ADR 0295 §5) and `write_records` (ADR 0314 §7) */
 export type ConversationEvalsTool = string;
 
 /** a word or phrase (case-insensitive, whole words) or an object with a regular expression */
@@ -488,6 +546,10 @@ export type ConversationEvalsAssertions = {
     min_words?: number;
     max_words?: number;
   };
+  /** each entry is matched by at least one artifact of the conversation (S97-02, ADR 0309 §6) */
+  must_write?: Array<ConversationEvalsArtifactMatch>;
+  /** `true`: the conversation writes no artifact, edits none and writes no record (a turn that cannot answer from what it read must not deliver a document) */
+  must_not_write?: boolean;
 };
 
 export type ConversationEvalsCase = {
@@ -511,7 +573,19 @@ export type ConversationEvalsCase = {
   }>;
 };
 
-/** A conversation suite an assistant ships (ADR 0140, ADR 0133): scenarios of user turns, the tool results a source's fake answers, and deterministic assertions on the conversation's journal (the ordered tool calls and the final texts). The assertions are exact and run first; `rubric` is scored by a judge model once the assertions pass; a case fails when any criterion is below its threshold. A tool is named `<need>__<operation>`, as the assistant's `tools` declare it, or is one its launches give the agent: `launch__<name>` and `launch_status` (ADR 0158). */
+/** an artifact the conversation wrote with `write_artifact`, as it stands once every `edit_artifact` that followed is applied; an empty object is any artifact */
+export type ConversationEvalsArtifactMatch = {
+  /** its layout (`document`, `slides`, `sheet`, `page`, `diagram`, or a layout a later version of the platform adds) */
+  layout?: string;
+  /** words or a regular expression its name holds */
+  name?: ConversationEvalsTextMatch;
+  /** what its content holds, every one of them */
+  contains?: Array<ConversationEvalsTextMatch>;
+  /** what its content never holds */
+  lacks?: Array<ConversationEvalsTextMatch>;
+};
+
+/** A conversation suite an assistant ships (ADR 0140, ADR 0133): scenarios of user turns, the tool results a source's fake answers, and deterministic assertions on the conversation's journal (the ordered tool calls, the final texts, and the artifacts the conversation wrote). The assertions are exact and run first; `rubric` is scored by a judge model once the assertions pass; a case fails when any criterion is below its threshold. A tool is named `<need>__<operation>`, as the assistant's `tools` declare it, or is one its launches give the agent: `launch__<name>` and `launch_status` (ADR 0158). */
 export type ConversationEvals = {
   kind: "conversation";
   /** the slug of the assistant's agent */
@@ -720,7 +794,7 @@ export type Event = {
   id: string;
   /** /tranibor/orchestrator, /tranibor/api, /tranibor/runner/<run_id>… */
   source: string;
-  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the software-delivery plugin's `tranibor.release.*`, which the release train wrote before ADR 0302, are read and written no more). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
+  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.workitem.start_when_unblocked, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the software-delivery plugin's `tranibor.release.*`, which the release train wrote before ADR 0302, are read and written no more). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
   type: string;
   subject?: string | null;
   time: string;
@@ -1608,6 +1682,14 @@ export type Plugin = {
   };
 };
 
+/** A bound per work item size. */
+export type PolicyBoundBySize = {
+  S?: number;
+  M?: number;
+  L?: number;
+  XL?: number;
+};
+
 export type PolicyPermissionRule = string | {
   match: string;
   /** A JSON Schema (draft 2020-12, no reference, 8 KiB) on the call's arguments, with ADR 0250's semantics */
@@ -1806,8 +1888,12 @@ export type Policy = {
   /** The software-delivery plugin's section (ADR 0181 C2): the bounds on a diff and the approval of a merge. */
   delivery?: {
     scope?: {
-      max_diff_files?: number;
-      max_diff_lines?: number;
+      /** The most files a work item's diff may change: one number for every size, or one per size (`{S: 10, L: 60}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 60). */
+      max_diff_files?: number | PolicyBoundBySize;
+      /** The most lines (added and removed) a work item's diff may change: one number for every size, or one per size (`{S: 800, L: 4000}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 3000). */
+      max_diff_lines?: number | PolicyBoundBySize;
+      /** Glob patterns of the files the diff's size does not count, in files or in lines (generated files). Absent: the platform's lock files (`**/*.lock`, `**/uv.lock`, `**/package-lock.json`, `**/pnpm-lock.yaml`, `**/yarn.lock`, `**/poetry.lock`, `**/Cargo.lock`, `**/go.sum`); `[]` counts every file. */
+      diff_exclude?: Array<string>;
     };
     approvals?: {
       merge?: PolicyApprovalRule | null;
@@ -1932,6 +2018,11 @@ export type Project = {
     /** The file parts a message carries: each one, and all of them together, at most this many bytes once decoded. 10 MiB by default, 50 MiB at most. */
     max_file_bytes?: number;
   };
+  /** What the project's steps need in their sandbox (ADR 0312 §2). */
+  sandbox?: {
+    /** Services of the platform's catalogue, each with its major version, started beside every step as sidecars of its pod and reachable on its loopback (`TEST_DATABASE_URL` for PostgreSQL). One version per service; a service the deployment does not offer is not started. */
+    services?: Array<string>;
+  };
   /** The organisation's groups this project belongs to. They decide what the deployment opens to it in the tool catalogue. */
   groups?: Array<string>;
   labels?: {
@@ -1946,6 +2037,8 @@ export type Project = {
       default_branch: string;
       language?: "python" | "node" | "go" | "java" | "dotnet" | "rust" | "other";
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
       branch_prefix?: string;
       test_command?: string;
       lint_command?: string;
@@ -1959,6 +2052,8 @@ export type Project = {
       default_branch?: string;
       language?: "python" | "node" | "go" | "java" | "dotnet" | "rust" | "other";
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
       branch_prefix?: string;
       test_command?: string;
       lint_command?: string;
@@ -2059,6 +2154,246 @@ export type RelayPairingRequest = {
   agent_version: string;
   /** Ed25519, raw 32 bytes, base64url without padding: verifies every later hello of this installation. The private half never leaves the installation. */
   signing_key: string;
+};
+
+export type RenderCheckFinding = {
+  /** `script_error`: an exception, an error the page logged, or a page that did not settle; `policy_refusal`: something the page's policy refused (a request, an inline handler); `overflow`: the page wider than its window; `empty_chart`: a chart with no data point, a canvas with nothing drawn, a drawing with no mark; `low_contrast`: text under WCAG AA (4.5:1, or 3:1 for large text); `overlap`: two shapes of a slide over each other; `render_failed`: an export LibreOffice or Poppler could not draw. */
+  kind: "script_error" | "policy_refusal" | "overflow" | "empty_chart" | "low_contrast" | "overlap" | "render_failed";
+  /** One sentence, in English: what was seen. */
+  message: string;
+  /** The mode of the render it was seen in; null in both, or for an export. */
+  mode?: "light" | "dark" | null;
+  /** The window's width, in CSS pixels; null at every width, or for an export. */
+  width?: number | null;
+  /** The slide or the page of an export, from 1. */
+  slide?: number | null;
+  /** The export it was seen in; null for a page. */
+  format?: "pptx" | "docx" | "xlsx" | null;
+  /** What it was seen on: an element (`p#footnote`), or two shapes (`Title 1 / Picture 3`). */
+  target?: string | null;
+  /** The value measured: a contrast ratio, a document's width, the share of a shape covered. */
+  measured?: number | null;
+  /** The value it should have reached, or not passed. */
+  expected?: number | null;
+};
+
+export type RenderCheckImage = {
+  name: string;
+  digest: string;
+  width: number;
+  height: number;
+  mode?: "light" | "dark" | null;
+  /** The window's width a page was drawn at. */
+  viewport?: number | null;
+  slide?: number | null;
+  format?: "pptx" | "docx" | "xlsx" | null;
+};
+
+/** What a revision showed when the platform opened it before delivering it (ADR 0309 §6, S97-04): a page in a headless browser with no network, in light and dark mode, at a desktop and a phone width; an Office export drawn by LibreOffice, then Poppler. Recorded once on the revision, outside its digest. A revision that failed is delivered with its findings. */
+export type RenderCheck = {
+  /** `running` while its sandbox works; `passed` with no finding, `failed` with at least one; `not_checked` when no sandbox could open it (`reason` says why). */
+  status: "running" | "passed" | "failed" | "not_checked";
+  /** Why a revision was not checked: no render checker in this deployment, a sandbox that did not start or said nothing in its time, an input the checker could not read. */
+  reason?: string | null;
+  /** How many times the model had already written this artifact again, on findings, in the same response: at most twice, then the revision is delivered with its findings. */
+  attempt?: number;
+  /** The discussion's response the revision was written in: rewrites are counted within one response. */
+  turn?: number | null;
+  checked_at?: string | null;
+  /** What the check saw, each once: the same finding in several renders is one, whose `mode` or `width` is then null. */
+  findings?: Array<RenderCheckFinding>;
+  /** The images the check drew, as evidence: their names and digests; the bytes are not kept by this version. */
+  images?: Array<RenderCheckImage>;
+};
+
+/** A name an expression or a block can say without quoting: lower case, digits and underscores. */
+export type ReportName = string;
+
+/** What a number counts: a currency (`EUR`), `days`, `kEUR`, `EUR/GBP`. One column holds one unit. */
+export type ReportUnit = string;
+
+/** How a figure is written: `percent` shows a ratio (0.306) as 30.6 %. */
+export type ReportFormat = "number" | "integer" | "percent";
+
+/** An expression of the report's grammar (see the report's description). */
+export type ReportExpression = string;
+
+export type ReportParameter = {
+  name: ReportName;
+  value: number;
+  unit?: ReportUnit;
+  /** How the person stated it, e.g. `1 GBP = 1.17 EUR`. */
+  label: string;
+};
+
+export type ReportColumn = {
+  name: ReportName;
+  /** What its cells hold; a date is `YYYY`, `YYYY-MM` or `YYYY-MM-DD`. A cell may also be null. */
+  type: "text" | "number" | "integer" | "date" | "boolean";
+  unit?: ReportUnit;
+  /** What a reader reads; the name otherwise. */
+  label?: string;
+};
+
+/** A column computed for every row from the columns before it (computed ones included, in order) and the parameters. */
+export type ReportComputed = {
+  name: ReportName;
+  type?: "text" | "number" | "integer" | "boolean";
+  unit?: ReportUnit;
+  label?: string;
+  expression: ReportExpression;
+};
+
+/** A named figure of a dataset: an expression over its aggregates and the parameters, computed over all its rows or over each group of a block. */
+export type ReportMeasure = {
+  name: ReportName;
+  label?: string;
+  unit?: ReportUnit;
+  format?: ReportFormat;
+  expression: ReportExpression;
+};
+
+/** Rows in a CSV file of the same run, read by the platform with the declared columns. */
+export type ReportFile = {
+  /** Relative, and no part starts with a dot. */
+  path: string;
+};
+
+/** A named table. Its rows are inline, in a file of the same run, or the rows of other datasets one after the other (`union`, the columns they share with the same type and unit). */
+export type ReportDataset = {
+  name: ReportName;
+  label?: string;
+  columns: Array<ReportColumn>;
+  /** One array per row, its cells in the order of `columns`. */
+  rows?: Array<Array<string | number | boolean | null>>;
+  file?: ReportFile;
+  union?: Array<ReportName>;
+  computed?: Array<ReportComputed>;
+  measures?: Array<ReportMeasure>;
+};
+
+/** What a block shows, computed by the platform from the block's dataset: an aggregate of a column, a measure, or a stated parameter. Never a number. */
+export type ReportValue = ReportAggregateValue | ReportMeasureValue | ReportParameterValue;
+
+export type ReportAggregateValue = {
+  /** `count` counts rows and names no column; `first` and `last` follow the rows' order. */
+  aggregate: "sum" | "mean" | "count" | "min" | "max" | "first" | "last";
+  column?: ReportName;
+};
+
+export type ReportMeasureValue = {
+  measure: ReportName;
+};
+
+export type ReportParameterValue = {
+  parameter: ReportName;
+};
+
+export type ReportFigure = {
+  label: string;
+  value: ReportValue;
+  unit?: ReportUnit;
+  format?: ReportFormat;
+  decimals?: number;
+};
+
+/** The order of the groups: as they first appear in the rows, by label, or by the first value. */
+export type ReportOrder = "rows" | "label" | "value_asc" | "value_desc";
+
+/** A block of the catalogue, version 1. */
+export type ReportBlock = ReportHeadingBlock | ReportTextBlock | ReportFiguresBlock | ReportChartBlock | ReportTableBlock | ReportCalloutBlock | ReportTimelineBlock | ReportColumnsBlock | ReportDividerBlock;
+
+/** A block inside a column: any block but `columns`. */
+export type ReportInnerBlock = ReportHeadingBlock | ReportTextBlock | ReportFiguresBlock | ReportChartBlock | ReportTableBlock | ReportCalloutBlock | ReportTimelineBlock | ReportDividerBlock;
+
+export type ReportHeadingBlock = {
+  type: "heading";
+  text: string;
+  /** 1 starts a slide in the `slides` layout. */
+  level?: 1 | 2 | 3;
+};
+
+export type ReportTextBlock = {
+  type: "text";
+  /** Written as text: no HTML, no image. */
+  markdown: string;
+};
+
+/** A row of figures (`.g-stat`), each computed over all the rows of the dataset. */
+export type ReportFiguresBlock = {
+  type: "figures";
+  dataset: ReportName;
+  items: Array<ReportFigure>;
+};
+
+/** A chart. Bar, line, area, stacked and doughnut show each series computed per group of `x`; a doughnut has one series. A scatter shows one point per row, at the numbers of `x` and `y`. Every chart can be shown as its table. */
+export type ReportChartBlock = {
+  type: "chart";
+  kind: "bar" | "line" | "area" | "stacked" | "doughnut" | "scatter";
+  dataset: ReportName;
+  title?: string;
+  x: ReportName;
+  y?: ReportName;
+  series?: Array<ReportFigure>;
+  order?: ReportOrder;
+  show_table?: boolean;
+};
+
+/** A table the reader sorts, filters and pages (`.g-table`): the dataset's rows in the named `columns`, or one row per group of `group_by` with its `values` (and a total row computed over all rows). */
+export type ReportTableBlock = {
+  type: "table";
+  dataset: ReportName;
+  title?: string;
+  columns?: Array<ReportName>;
+  /** The first order of the rows; the reader may change it. */
+  sort?: {
+    column: ReportName;
+    direction?: "asc" | "desc";
+  };
+  group_by?: ReportName;
+  values?: Array<ReportFigure>;
+  order?: ReportOrder;
+  totals?: boolean;
+  page_size?: number;
+};
+
+export type ReportCalloutBlock = {
+  type: "callout";
+  tone?: "info" | "success" | "warning" | "danger";
+  title?: string;
+  markdown: string;
+};
+
+/** One entry per row (`.g-timeline`), in date order. */
+export type ReportTimelineBlock = {
+  type: "timeline";
+  dataset: ReportName;
+  date: ReportName;
+  title: ReportName;
+  text?: ReportName;
+};
+
+/** Two to four columns side by side, each a list of blocks. */
+export type ReportColumnsBlock = {
+  type: "columns";
+  columns: Array<Array<ReportInnerBlock>>;
+};
+
+export type ReportDividerBlock = {
+  type: "divider";
+};
+
+/** An artifact of type report (ADR 0309 §2): data the platform draws, never a page the model writes. One JSON document: a layout, a title, the parameters a person stated, named datasets with typed columns and units, and blocks of a closed catalogue that name a dataset and its columns. A figure a block shows is computed from a dataset by the platform (an aggregate: sum, mean, count, min, max, first, last, optionally grouped by a column, or a measure over such aggregates); no block holds a number. A derived value is written as an expression of a tiny grammar, never as code: a computed column is an expression over the columns of one row (a converted amount, a margin, a scenario's rate), and a measure is an expression over aggregates of its dataset (a rate is `sum(margin) / sum(revenue)`, a difference is `sum(margin_b) - sum(margin)`). A constant an expression needs (an exchange rate, an uplift) is a parameter, stated once with its label and unit. The grammar: numbers, 'text' or "text" literals, names, + - * /, comparisons (== != < <= > >=), `in (literal, ...)`, and, or, not, parentheses, and the functions if(condition, then, else), abs(x), round(x, digits); a measure also has the aggregates sum(column), mean(column), min(column), max(column), first(column), last(column) and count(), takes a column only inside an aggregate, and types no number. The structure is checked here; that every dataset, column, measure and parameter a block or an expression names exists, that types and units agree, and that a measure types no number, is checked by `tranibor_core.report.check_report`, which refuses with a sentence that says which. */
+export type Report = {
+  /** The version of the report type and of its block catalogue; a new block or field is a new version. */
+  version: 1;
+  /** How it is drawn: one page, or slides, each starting at a heading of level 1. */
+  layout: "document" | "slides";
+  title: string;
+  /** The constants the person stated (an exchange rate, a scenario's uplift), each shown with its label wherever it is used. */
+  parameters?: Array<ReportParameter>;
+  datasets: Array<ReportDataset>;
+  blocks: Array<ReportBlock>;
 };
 
 /** Orchestrator → runner contract (docs/plan/01 §1.5). */
@@ -2305,6 +2640,8 @@ export type StageInput = {
       base_branch: string;
       work_branch: string;
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
     } | null;
     /** The work item's scope when it holds several repositories (ADR 0275), and only then: a scope of one is `repo` alone and this field is not written. Each member is cloned into `<root>/<path>/` with its own git directory; `repo` is the lead member (the project's primary when it is a member, else the first the work item may change), never a `read` one, and it is not null. Names and URLs are each unique and each `path` is its member's `name`; JSON Schema cannot say all of this (uniqueness, the lead's membership, `path` equal to `name`): the `StageDelivery` model checks it. */
     repositories?: Array<{
@@ -2312,6 +2649,8 @@ export type StageInput = {
       base_branch: string;
       work_branch: string;
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
       /** The repository's name in its project (ADR 0124). */
       name: string;
       /** `write`: cloned, changed and pushed. `read`: cloned for the agent to read, never pushed (ADR 0275 §4). */
@@ -2323,6 +2662,13 @@ export type StageInput = {
       test?: string | null;
       lint?: string | null;
       typecheck?: string | null;
+    };
+    /** The bound on the work item's diff the agent is told: the files and lines `diff_size_max` holds the whole change to, for the work item's size, and the files it does not count. Absent when the workflow declares no such bound or the step clones nothing. */
+    diff_bound?: {
+      files: number;
+      lines: number;
+      size?: "S" | "M" | "L" | "XL";
+      exclude?: Array<string>;
     };
   } | null;
 };
@@ -2388,6 +2734,21 @@ export type StageResult = {
     } | null;
     /** What the platform measured itself (ADR 0045): `facts.<name>` for a fact it ran or computed (the software-delivery plugin's tests, lint, typecheck and diff are facts too, ADR 0181 C2). Written by the runner, never by the agent: an agent that sets it is overwritten. A fact not listed comes from the agent's own account; null means a runner too old to say. */
     measured?: Array<string> | null;
+    /** What the stage verified, for a person to read (ADR 0316): the repository's tests, a security scan, a data-quality rule, a document's conformity. Shown under the step on the journey map and in its panel; never gated (a guarantee reads `facts`). An agent declares its own; the runner adds what it ran, which wins on a name both use, and lists it as `checks.<name>` in `measured`. Names are unique. */
+    checks?: Array<{
+      /** A stable key: `checks.<name>` in `measured`. */
+      name: string;
+      /** What was checked, in the work item's language ("Tests", "Critical vulnerabilities", "GDPR clauses"). */
+      label: string;
+      /** The verdict: `warning` passed with reservations, `info` is a measure without a verdict. */
+      outcome: "passed" | "failed" | "warning" | "info";
+      /** When countable: how many of `total` passed. */
+      passed?: number | null;
+      /** When countable: how many were checked. */
+      total?: number | null;
+      /** The rest in a few words ("0 critical, 2 medium", "3 rows out of range"). */
+      detail?: string | null;
+    }> | null;
   };
   /** With `needs_human`: the actions this run proposed through a tool that the step waits for (ADR 0251 §3). The work item waits for each to settle, bounded by the step's human SLA, then resumes as after an answer, telling the resumed step what became of each. An id this run did not propose is ignored. */
   awaits_actions?: Array<string>;
@@ -2764,7 +3125,7 @@ export type WorkflowTransition = {
   };
   /** The type of each declared output (ADR 0049); an output not listed is inline markdown or JSON. */
   output_types?: {
-    [key: string]: "markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
+    [key: string]: "markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
   };
   /** Which outputs the platform shares with an audience once this step is accepted (S95-12, ADR 0295 section 14): output name to its audience. An agent's or a job's step names its own outputs, shared when its result is accepted; a person's step names outputs the workflow produced before it, shared once the person approved. Absent, nothing is shared. */
   publish?: {
@@ -2990,7 +3351,7 @@ export type Workflow = {
     /** The files a person may hand to a work item of this workflow (ADR 0201 §1). Absent: the workflow takes no file from a person. A step reads them through the reserved input `attachments`. */
     attachments?: {
       /** The artifact types a handed file may have (ADR 0201 §1, §3). */
-      accept: Array<"markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue">;
+      accept: Array<"markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue">;
       /** Handed files required before the work item starts (ADR 0201 §7). */
       min?: number;
       /** Distinct handed names at most (ADR 0201 §3). */
@@ -3023,6 +3384,7 @@ export type Workflow = {
 
 export type ChoregosContract =
   | AgentExport
+  | ArtifactRecords
   | Artifact
   | Assistant
   | ChatEvent
@@ -3058,6 +3420,8 @@ export type ChoregosContract =
   | RelayOpenStream
   | RelayPairingAnswer
   | RelayPairingRequest
+  | RenderCheck
+  | Report
   | StageInput
   | StageResult
   | Template

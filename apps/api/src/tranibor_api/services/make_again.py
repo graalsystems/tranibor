@@ -1,0 +1,483 @@
+# SPDX-License-Identifier: Apache-2.0
+"""An artifact a make wrote is made again from its recipe, by its owner's hand or on a schedule (S97-11, ADR
+0309 §5): the next version, checked as any other.
+
+**What runs.** The recipe of the artifact's newest revision a make wrote (`tranibor_core.make.Recipe`): the
+same request and the same script, byte for byte, in the release's CURRENT `make` image (the one
+`TRANIBOR_JOB_IMAGES` maps, which is the only image whose pod the platform closes:
+`tranibor_core.make.closed_job`). The image the recipe names is recorded, never pulled again.
+
+**On which files.** The same input documents as they are NOW: for each file the recipe read, the newest ready
+document of the artifact's discussion that bears its name, so that giving a file again under its name is its
+next version (`discussion_files.documents_now`), read with the owner's rights at that moment. A discussion
+that was erased, a file no longer there, or one the owner no longer reads, refuses the run with a sentence
+(409 or 403, with its `code`): it never runs on fewer files.
+
+**Where it goes.** A make like any other (`make_jobs`): a work item of the task in the owner's personal space,
+started by `assistant_tasks.start_run` with the task's cost cap as its budget, the files handed to it, one job
+step with no network; its delivery writes the ONE file of `out/` the recipe names as the artifact's next
+version, on the same head (the discussion, the owner and the name are the head's), tainted by its inputs,
+render-checked before the discussion is told, with two proposals again for its findings. Nothing is published:
+its readers read the version the owner published until the owner publishes again (ADR 0295 §9).
+
+**By hand.** `make_again`: the owner, in their session (an API token is refused, as for the make itself), and
+nobody else (404, as for every gesture on a person's artifact, `person_artifacts.owned_head`).
+
+**On a schedule.** `put_schedule` stores a cron in an IANA time zone on an artifact that has a recipe, for its
+owner only, at most once an hour (`MIN_GAP`). The API's task loop (`assistant_tasks.task_loop`, the scheduler
+of a person's task subscriptions, ADR 0137) runs `run_due` each minute: a window within `CATCH_UP` is CLAIMED
+by one conditional update of `last_window`, and the work item's key carries the artifact and the window, so a
+window makes one run and one version whatever the passes and the replicas (ADR 0008). Each window runs as the
+owner, with their rights at that moment (`deps.principal_for_user`): an owner who left the organisation, lost
+the assistant, or no longer reads an input, or an input that is gone, STOPS the schedule (`stopped`, said in
+the discussion); a budget spent or an assistant not ready skips that window only (`last_refusal`). The
+schedule is the owner's standing confirmation of a script they confirmed once, so the task's `confirm:
+proposal` is met by it and nobody rewrites the script in between; its run's initiator is `subscriber:<email>`
+(ADR 0273 §12).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Final
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core import utcnow
+from tranibor_core.cron import min_gap, next_fire
+from tranibor_core.make import TASK, Recipe
+
+from ..audit import record as audit
+from ..db.models import (
+    AgentSessionRecord,
+    ArtifactSchedule,
+    AssistantInstallation,
+    Organization,
+    User,
+    WorkItem,
+)
+from ..decision_session import require_person_session
+from ..errors import ApiError, not_found, unprocessable
+from ..logging import get_logger
+from ..rbac import Permission, Principal
+from . import assistants, discussion_files, make_jobs, person_artifacts
+from .assistant_access import holds
+from .assistant_tasks import ON_DEMAND, latest_window, over_budget, start_run, task_declaration
+from .conversation_web import is_tainted
+from .handed_files import HandedFile, slug
+
+logger = get_logger("tranibor.make_again")
+
+#: The shortest gap between two windows of a schedule: a make is a pod, a sandbox and a render check.
+MIN_GAP: Final = timedelta(hours=1)
+#: The trigger a schedule's run carries (its initiator is the person's standing subscription, ADR 0273 §12).
+SCHEDULE: Final = "schedule"
+
+#: The refusals, each with its `code`. Those of `STOPS` stop a schedule; the others skip one window.
+NO_RECIPE: Final = "no_recipe"
+DISCUSSION_GONE: Final = "discussion_gone"
+INPUT_GONE: Final = "input_gone"
+INPUT_UNREADABLE: Final = "input_unreadable"
+ASSISTANT_GONE: Final = "assistant_gone"
+NOT_IN_AUDIENCE: Final = "not_in_audience"
+NOT_READY: Final = "assistant_not_ready"
+OVER_BUDGET: Final = "over_budget"
+#: What an owner who no longer holds the artifact is told by their schedule: a 404 to a request.
+OWNER_GONE: Final = "owner_gone"
+STOPS: Final = frozenset(
+    {NO_RECIPE, DISCUSSION_GONE, INPUT_GONE, INPUT_UNREADABLE, ASSISTANT_GONE, NOT_IN_AUDIENCE, OWNER_GONE}
+)
+
+
+def _refused(code: str, sentence: str, status: int = 409) -> ApiError:
+    return ApiError(status, "Forbidden" if status == 403 else "Conflict", sentence, extra={"code": code})
+
+
+def code_of(error: ApiError) -> str:
+    """The refusal's code; a 404 from the door is an owner who no longer holds the artifact."""
+    if error.status_code == 404:
+        return OWNER_GONE
+    return str(error.extra.get("code") or "")
+
+
+@dataclass(frozen=True, slots=True)
+class Prepared:
+    """What a recipe run again needs, read with the owner's rights now."""
+
+    artifact_id: str
+    name: str
+    recipe: Recipe
+    record: AgentSessionRecord
+    files: list[discussion_files.KeptFile]
+    organisation: Organization
+    row: AssistantInstallation
+    user: User
+
+
+async def prepared(session: AsyncSession, principal: Principal, artifact_id: str) -> Prepared:
+    """The artifact `principal` owns, its recipe and its inputs as they are now; refused with a sentence
+    otherwise (404 for anyone but its owner, as if it did not exist)."""
+    head = await person_artifacts.owned_head(session, principal, artifact_id)
+    made = await person_artifacts.made_revision(session, head)
+    recipe = make_jobs.recipe_of(made) if made is not None else None
+    if recipe is None:
+        raise _refused(NO_RECIPE, "this artifact was not made by a script: it has no recipe to run again")
+    record = await session.get(AgentSessionRecord, head.origin)
+    if record is None or record.user_id != head.owner_user_id or record.org_id != head.org_id:
+        raise _refused(
+            DISCUSSION_GONE,
+            "the discussion this artifact was made in was erased, and its files with it: it cannot be made "
+            "again from them; ask for a new make",
+        )
+    try:
+        files = await discussion_files.documents_now(
+            session, principal, record, [one.filename for one in recipe.inputs]
+        )
+    except discussion_files.InputGoneError as gone:
+        raise _refused(
+            INPUT_GONE,
+            f"the file `{gone}` this artifact was made from is no longer in its discussion: give it there "
+            "again under that name, or ask for a new make; it is never made with fewer files",
+        ) from gone
+    except discussion_files.InputUnreadableError as unreadable:
+        raise _refused(
+            INPUT_UNREADABLE,
+            f"you no longer read the file `{unreadable}` this artifact was made from: it is never made with "
+            "fewer files",
+            403,
+        ) from unreadable
+    row = await session.get(AssistantInstallation, record.installation_id) if record.installation_id else None
+    organisation = await session.get(Organization, head.org_id)
+    user = await session.get(User, head.owner_user_id)
+    if row is None or organisation is None or user is None:
+        raise _refused(ASSISTANT_GONE, "the assistant that made this artifact is no longer installed")
+    return Prepared(head.id, head.name, recipe, record, files, organisation, row, user)
+
+
+async def _declared(session: AsyncSession, principal: Principal, ready: Prepared) -> dict[str, object]:
+    """The task as the assistant declares it now, under the rules every run of it meets: the installation is
+    ready, the owner is in its audience, their month and the installation's are not spent."""
+    document = await assistants.manifest(session, ready.row)
+    declared = task_declaration(document, TASK) if document is not None else None
+    if document is None or declared is None:
+        raise _refused(ASSISTANT_GONE, "the assistant that made this artifact no longer makes anything")
+    if not holds(principal, Permission.ASSISTANT_USE, ready.organisation.slug, ready.row):
+        raise _refused(NOT_IN_AUDIENCE, "its owner is no longer among the people who use this assistant", 403)
+    status, _ = await assistants.refresh(session, ready.row)
+    if status != assistants.READY:
+        raise _refused(NOT_READY, f"the assistant is {status}: nothing it makes runs until it is ready")
+    spent = await over_budget(session, ready.row, document, ready.user.id)
+    if spent:
+        raise _refused(OVER_BUDGET, spent)
+    return declared
+
+
+async def _start(
+    session: AsyncSession,
+    ready: Prepared,
+    declared: dict[str, object],
+    *,
+    again: make_jobs.Again,
+    key_suffix: str,
+    trigger: str,
+) -> tuple[WorkItem, bool]:
+    """The make's work item, its inputs handed: the recipe's request and script, the files as they are now."""
+    fields: dict[str, object] = {
+        "question": ready.recipe.question,
+        "script": ready.recipe.script,
+        # A file of the person's taints whatever is made from it (ADR 0238 §5); so does the discussion's mark.
+        "restricted": bool(ready.files) or is_tainted(ready.record),
+    }
+    if ready.files:
+        fields["files"] = [one.id for one in ready.files]
+    inputs = [
+        {"file_id": one.id, "name": slug(one.filename), "filename": one.filename} for one in ready.files
+    ]
+    return await start_run(
+        session,
+        organisation=ready.organisation,
+        row=ready.row,
+        user=ready.user,
+        declared=dict(declared),
+        key_suffix=key_suffix,
+        trigger=trigger,
+        title_suffix=f" again — {ready.name}"[:120],
+        fields=fields,
+        conversation_id=ready.record.id,
+        handed=[HandedFile(filename=one.filename, data=one.data) for one in ready.files],
+        documents={make_jobs.HANDED: {"inputs": inputs, make_jobs.AGAIN: again.kept()}},
+    )
+
+
+def _stamp(moment: datetime) -> str:
+    return moment.strftime("%Y%m%dT%H%MZ")
+
+
+# -- by hand ------------------------------------------------------------------------------------------------
+
+
+async def make_again(
+    session: AsyncSession, principal: Principal, artifact_id: str, *, now: datetime | None = None
+) -> WorkItem:
+    """The owner's gesture: the artifact's recipe runs again on its inputs as they are now, and makes its next
+    version. Their session only (403 `decision_requires_session` for a token); 404 for anyone else."""
+    require_person_session(principal, "making an artifact again")
+    now = now or utcnow()
+    ready = await prepared(session, principal, artifact_id)
+    declared = await _declared(session, principal, ready)
+    item, _ = await _start(
+        session,
+        ready,
+        declared,
+        again=make_jobs.Again(artifact=ready.artifact_id, output=ready.recipe.output, by=make_jobs.BY_HAND),
+        key_suffix=f"again-{ready.artifact_id[:8]}-{_stamp(now)}-{utcnow().strftime('%S%f')}",
+        trigger=ON_DEMAND,
+    )
+    await audit(
+        session,
+        principal,
+        "artifact.make_again",
+        org_id=ready.organisation.id,
+        target_type="artifact",
+        target_id=ready.artifact_id,
+        work_item=item.id,
+    )
+    return item
+
+
+# -- on a schedule ------------------------------------------------------------------------------------------
+
+
+async def schedule_of(session: AsyncSession, artifact_id: str) -> ArtifactSchedule | None:
+    return (
+        await session.execute(select(ArtifactSchedule).where(ArtifactSchedule.artifact_id == artifact_id))
+    ).scalar_one_or_none()
+
+
+def _checked_cron(cron: str, timezone: str, now: datetime) -> None:
+    try:
+        next_fire(cron, now, timezone)
+        gap = min_gap(cron, timezone)
+    except (ValueError, KeyError) as error:
+        raise unprocessable(f"not a schedule: {error}") from error
+    if gap < MIN_GAP.total_seconds():
+        raise unprocessable(
+            f"an artifact is made again at most once an hour: this cron fires every {gap // 60} minute(s)"
+        )
+
+
+async def put_schedule(
+    session: AsyncSession,
+    principal: Principal,
+    artifact_id: str,
+    *,
+    cron: str,
+    timezone: str = "UTC",
+    enabled: bool = True,
+    now: datetime | None = None,
+) -> ArtifactSchedule:
+    """The owner sets when the artifact is made again: a cron read in `timezone`, at most once an hour. Their
+    session only; refused as running it now would be (no recipe, an input gone or unreadable). A new or
+    changed schedule starts at the window after `now`, and setting it again clears why it stopped."""
+    require_person_session(principal, "scheduling an artifact")
+    now = now or utcnow()
+    cron, timezone = " ".join(cron.split()), timezone.strip() or "UTC"
+    ready = await prepared(session, principal, artifact_id)  # the owner's door first: 404 for anyone else
+    _checked_cron(cron, timezone, now)
+    found = await schedule_of(session, ready.artifact_id)
+    if found is None:
+        found = ArtifactSchedule(
+            org_id=ready.organisation.id,
+            artifact_id=ready.artifact_id,
+            owner_user_id=ready.user.id,
+            cron=cron,
+            timezone=timezone,
+        )
+        session.add(found)
+    found.cron, found.timezone, found.enabled = cron, timezone, enabled
+    found.stopped = found.last_refusal = None
+    window = latest_window(cron, timezone, now)
+    if window is not None:
+        found.last_window = _stamp(window)  # a window that passed before the gesture never runs
+    await session.flush()
+    await audit(
+        session,
+        principal,
+        "artifact.schedule",
+        org_id=ready.organisation.id,
+        target_type="artifact",
+        target_id=ready.artifact_id,
+        cron=cron,
+        timezone=timezone,
+        enabled=enabled,
+    )
+    return found
+
+
+async def get_schedule(session: AsyncSession, principal: Principal, artifact_id: str) -> ArtifactSchedule:
+    """The artifact's schedule, for its owner only; 404 when it has none."""
+    head = await person_artifacts.owned_head(session, principal, artifact_id)
+    found = await schedule_of(session, head.id)
+    if found is None:
+        raise not_found("Artifact schedule", artifact_id)
+    return found
+
+
+async def delete_schedule(session: AsyncSession, principal: Principal, artifact_id: str) -> None:
+    found = await get_schedule(session, principal, artifact_id)
+    await session.delete(found)
+    await session.flush()
+    await audit(
+        session,
+        principal,
+        "artifact.unschedule",
+        org_id=found.org_id,
+        target_type="artifact",
+        target_id=artifact_id,
+    )
+
+
+def next_window(found: ArtifactSchedule, now: datetime | None = None) -> datetime | None:
+    """When the schedule fires next, `None` while it is off."""
+    if not found.enabled:
+        return None
+    try:
+        return next_fire(found.cron, now or utcnow(), found.timezone)
+    except (ValueError, KeyError):
+        return None
+
+
+async def _claim(session: AsyncSession, found: ArtifactSchedule, stamp: str) -> bool:
+    """Takes the window for this pass: one conditional update, so two passes never both run it."""
+    claimed = await session.execute(
+        update(ArtifactSchedule)
+        .where(
+            ArtifactSchedule.id == found.id,
+            (ArtifactSchedule.last_window.is_(None)) | (ArtifactSchedule.last_window != stamp),
+        )
+        .values(last_window=stamp)
+        .execution_options(synchronize_session=False)
+    )
+    await session.refresh(found)
+    return bool(claimed.rowcount)  # type: ignore[attr-defined]
+
+
+async def _say_stopped(session: AsyncSession, found: ArtifactSchedule, reason: str) -> None:
+    """Stops the schedule and says why: on the schedule (`stopped`), and in the discussion the artifact was
+    made in while its owner still holds it and the discussion exists."""
+    found.enabled = False
+    found.stopped = reason[:500]
+    logger.info("artifact.schedule_stopped", artifact=found.artifact_id, reason=reason[:200])
+    held = await _held(session, found)
+    record = await session.get(AgentSessionRecord, held[0]) if held is not None else None
+    if held is not None and record is not None and record.user_id == found.owner_user_id:
+        notice = (
+            f"The schedule that made {held[1]} again stopped: {reason}. Set it again once that is settled."
+        )
+        record.messages = [*(record.messages or []), {"role": "assistant", "content": notice}]
+
+
+async def _held(session: AsyncSession, found: ArtifactSchedule) -> tuple[str, str] | None:
+    """The discussion and the name of the artifact, read through its owner's door: `None` once they no
+    longer hold it."""
+    user = await session.get(User, found.owner_user_id)
+    if user is None:
+        return None
+    from ..deps import principal_for_user  # `deps` imports the services
+
+    principal = await principal_for_user(session, user, narrow=False)
+    try:
+        head = await person_artifacts.owned_head(session, principal, found.artifact_id)
+    except ApiError:
+        return None
+    return str(head.origin), str(head.name)
+
+
+async def _fire(session: AsyncSession, found: ArtifactSchedule, now: datetime) -> str | None:
+    """One schedule's pass: what it started (`again:<window>`), or nothing."""
+    window = latest_window(found.cron, found.timezone, now)
+    if window is None or found.last_window == _stamp(window):
+        return None
+    stamp = _stamp(window)
+    if not await _claim(session, found, stamp):
+        return None
+    user = await session.get(User, found.owner_user_id)
+    if user is None:
+        await _say_stopped(session, found, "its owner is gone")
+        return None
+    from ..deps import principal_for_user  # `deps` imports the services
+
+    principal = await principal_for_user(session, user, narrow=False)
+    try:
+        ready = await prepared(session, principal, found.artifact_id)
+        declared = await _declared(session, principal, ready)
+        item, created = await _start(
+            session,
+            ready,
+            declared,
+            again=make_jobs.Again(
+                artifact=ready.artifact_id, output=ready.recipe.output, by=make_jobs.ON_SCHEDULE, window=stamp
+            ),
+            key_suffix=f"again-{ready.artifact_id[:12]}-{stamp}",
+            trigger=SCHEDULE,
+        )
+    except ApiError as refused:
+        code = code_of(refused)
+        reason = (
+            "its owner no longer holds this artifact in the organisation"
+            if code == OWNER_GONE
+            else refused.detail or refused.title
+        )
+        if code in STOPS:
+            await _say_stopped(session, found, reason)
+        else:
+            found.last_refusal = reason[:500]
+            logger.info("artifact.schedule_refused", artifact=found.artifact_id, reason=reason[:200])
+        return None
+    found.last_run_at, found.last_work_item_id, found.last_refusal = now, item.id, None
+    return f"again:{stamp}" if created else None
+
+
+async def run_due(session: AsyncSession, now: datetime | None = None) -> dict[str, str]:
+    """One pass over every schedule that is on (the platform scope): `{artifact id: what it started}`. A
+    schedule that fails is logged and left for the next pass, never the others."""
+    now = now or utcnow()
+    started: dict[str, str] = {}
+    schedules = (
+        (
+            await session.execute(
+                select(ArtifactSchedule)
+                .where(ArtifactSchedule.enabled.is_(True))
+                .order_by(ArtifactSchedule.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for found in schedules:
+        try:
+            async with session.begin_nested():
+                what = await _fire(session, found, now)
+        except (ApiError, ValueError) as failure:
+            logger.warning("artifact.schedule_failed", artifact=found.artifact_id, error=str(failure)[:200])
+            continue
+        if what:
+            started[found.artifact_id] = what
+    return started
+
+
+__all__ = [
+    "MIN_GAP",
+    "STOPS",
+    "Prepared",
+    "code_of",
+    "delete_schedule",
+    "get_schedule",
+    "make_again",
+    "next_window",
+    "prepared",
+    "put_schedule",
+    "run_due",
+    "schedule_of",
+]

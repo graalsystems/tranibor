@@ -1,6 +1,6 @@
 {
  "workflow_name": "dev-complex",
- "workflow_version": 4,
+ "workflow_version": 5,
  "initial": "inbox",
  "graph": {
   "nodes": [
@@ -1838,7 +1838,7 @@
     {
      "name": "diff_size_max",
      "summary": "the change stays under the size limit",
-     "detail": "at most 60 files and 3000 lines changed",
+     "detail": "at most the policy's files and lines changed, for the work item's size (60 and 3000 by default)",
      "asynchronous": false
     }
    ],
@@ -2205,7 +2205,7 @@
     {
      "name": "diff_size_max",
      "summary": "the change stays under the size limit",
-     "detail": "at most 60 files and 3000 lines changed",
+     "detail": "at most the policy's files and lines changed, for the work item's size (60 and 3000 by default)",
      "asynchronous": false
     },
     {

@@ -15,8 +15,10 @@ import { cn } from "@/lib/cn";
 import { duration, relative, shortDate, usd } from "@/lib/format";
 import { agentPlan } from "@/lib/agent-plan";
 import { useMessages, type MessageKey } from "@/lib/i18n";
+import { checkRows } from "@/lib/checks";
 import { DELIVERY_FACTS, evidenceValue } from "@/lib/neutral-names";
 import { evidenceProvenance } from "@/lib/provenance";
+import type { Translate } from "@/lib/next-step";
 import { useEventStream } from "@/lib/sse";
 import { ModelMark } from "@/components/model-mark";
 import type { JourneyStep, ProcessStep, RunEventDto } from "@/lib/types";
@@ -244,14 +246,34 @@ function Facts({ attempt }: { attempt: JourneyStep }) {
   );
 }
 
+/** The tests' line: ✗ when one failed, ◐ when some could not run here (ADR 0312 §1), ✓ otherwise. */
+function testsLine(evidence: Record<string, unknown>, t: Translate): string {
+  const run = String(evidenceValue(evidence, "tests_run"));
+  const failed = Number(evidenceValue(evidence, "tests_failed") ?? 0);
+  const notRun = Number(evidenceValue(evidence, "tests_not_run") ?? 0);
+  const mark = failed > 0 ? "✗" : notRun > 0 ? "◐" : "✓";
+  const line =
+    notRun > 0
+      ? t("workflow.stepPanel.testsNotRun", {
+          run,
+          failed: String(failed),
+          notRun: String(notRun),
+        })
+      : t("workflow.stepPanel.testsRun", { run, failed: String(failed) });
+  return `${mark} ${line}`;
+}
+
 function EvidenceList({ evidence }: { evidence: Record<string, unknown> }) {
   const { t } = useMessages();
   const factEntries = Object.entries(
     (evidence.facts ?? {}) as Record<string, unknown>,
   ).filter(([k]) => !DELIVERY_FACTS.has(k));
+  // What the step checked comes first (ADR 0316); a runner's check replaces its former fact row.
+  const checks = checkRows(evidence, t);
   // [label, value, contract field]: the field says, through `measured`, who established it (ADR 0045).
   // The software's measures are named facts too (ADR 0181 C2), shown after the trade's own.
   const rows: [string, string, string][] = [
+    ...checks.rows,
     ...factEntries.map(
       ([k, v]) =>
         [
@@ -260,23 +282,18 @@ function EvidenceList({ evidence }: { evidence: Record<string, unknown> }) {
           `facts.${k}`,
         ] as [string, string, string],
     ),
-    ...(typeof evidenceValue(evidence, "tests_run") === "number"
+    ...(typeof evidenceValue(evidence, "tests_run") === "number" &&
+    !checks.shown.has("tests")
       ? [
           [
             t("workflow.stepPanel.tests"),
-            `${Number(evidenceValue(evidence, "tests_failed") ?? 0) > 0 ? "✗" : "✓"} ${t(
-              "workflow.stepPanel.testsRun",
-              {
-                run: String(evidenceValue(evidence, "tests_run")),
-                failed: String(evidenceValue(evidence, "tests_failed") ?? 0),
-              },
-            )}`,
+            testsLine(evidence, t),
             "facts.tests_run",
           ] as [string, string, string],
         ]
       : []),
     ...(["lint", "typecheck", "security_scan"] as const)
-      .filter((k) => evidenceValue(evidence, k))
+      .filter((k) => evidenceValue(evidence, k) && !checks.shown.has(k))
       .map(
         (k) =>
           [
@@ -306,7 +323,7 @@ function EvidenceList({ evidence }: { evidence: Record<string, unknown> }) {
     >
       {rows.map(([name, value, key]) => (
         <li
-          key={name}
+          key={key}
           className="flex items-baseline gap-1.5 border border-line px-1.5 py-0.5"
         >
           <span className="text-ink-muted">{name}</span> {value}

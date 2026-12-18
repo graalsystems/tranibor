@@ -83,3 +83,26 @@ def test_fix_on_a_project_with_one_repository_records_nothing() -> None:
     assert only == target_of(bundle, item)
     fix(bundle, item, only)
     assert item.documents == {}
+
+
+def test_each_member_carries_the_lfs_files_its_repository_fetches() -> None:
+    """`lfs_fetch` (#3254) goes from a repository of the project to the stage input of each member that
+    names it; a repository without it sends none, and the stage input writes no key."""
+    from tranibor_orchestrator.activities.repositories import stage_delivery
+
+    config = ProjectConfig.model_validate(
+        {
+            "slug": "platform",
+            "org": "acme",
+            "delivery": {
+                "repo": {"url": "https://github.com/acme/infra.git", "lfs_fetch": ["models/*.onnx"]},
+                "repositories": [{"name": "diamctl", "url": "https://github.com/acme/diamctl.git"}],
+            },
+        }
+    )
+    bundle = SimpleNamespace(config=config)
+    delivery = stage_delivery(config, "acme/platform#1", scope_of(bundle, _item()), clones=True)
+    assert delivery is not None and delivery.repo is not None and delivery.repositories is not None
+    assert delivery.repo.lfs_fetch == ["models/*.onnx"]
+    assert [m.lfs_fetch for m in delivery.repositories] == [["models/*.onnx"], None]
+    assert "lfs_fetch" not in delivery.repositories[1].model_dump()

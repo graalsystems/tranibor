@@ -74,6 +74,9 @@ spec:
      guard, not a route, closes `/api/v1/internal` on the public hostnames (an Ingress cannot subtract
      a sub-path portably, and the console's relay of `/api/v1` reaches the API as well). */}}
 {{- $door := .Values.runDoor | default dict }}
+{{- /* The run door reaches the run's API on its own listener when the API has one (ADR 0319): the public port refuses it. */}}
+{{- $internalPort := int (include "tranibor.internalApiPort" .) }}
+{{- $doorPort := ternary $internalPort (int .Values.service.port) (gt $internalPort 0) }}
 {{- $doorHosts := include "tranibor.runDoorHostnames" (dict "root" . "local" $door.hostnames) | fromJsonArray }}
 {{- range $doorHosts }}
 {{- if has . ($.Values.ingress.hostnames | default list) }}
@@ -103,7 +106,7 @@ spec:
           - path: /api/v1/internal
             pathType: Prefix
             backend:
-              service: { name: tranibor-api, port: { number: {{ $.Values.service.port }} } }
+              service: { name: tranibor-api, port: { number: {{ $doorPort }} } }
     {{- end }}
 {{- else }}
 apiVersion: gateway.networking.k8s.io/v1
@@ -124,7 +127,7 @@ spec:
         - path: { type: PathPrefix, value: /api/v1/internal }
       backendRefs:
         - name: tranibor-api
-          port: {{ .Values.service.port }}
+          port: {{ $doorPort }}
 {{- end }}
 {{- end }}
 {{- end }}

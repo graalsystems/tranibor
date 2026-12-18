@@ -88,9 +88,10 @@ and a **diagram** ("draw the approval process"). They are artifacts like the oth
    Word or Excel file.
 
 Pages and diagrams use your organisation's colours, in the light or dark mode of your console, and follow them when
-they change. Ask for other colours if you want some ("in green and grey"). A page written before your organisation's
-colours were available keeps its own: ask Ask to use them. The file you download does not hold them: it opens in
-neutral colours.
+they change. They are written in the console's font and with its look: cards, figures, tables, badges and buttons
+as the console draws them, and a page can be built with React. Ask for other colours if you want some ("in green
+and grey"). A page written before your organisation's colours were available keeps its own: ask Ask to use them.
+The file you download does not hold them: it opens in neutral colours and a system font.
 
 A page runs apart from the console. It cannot read your session, open a window, post a form or read
 another site, so it shows the figures it was written with: it does not refresh them. Its content was generated. Check it
@@ -111,6 +112,26 @@ Some pages do not run. The console then says why and shows the source, which you
 | This deployment has no host to run pages from | the people who operate the platform have not declared one |
 | A page over 2 MiB does not run | ask for a smaller one |
 | The page did not open, or was closed | its address lasts five minutes: press **Try again** |
+
+#### Checked before you get it
+
+Before a page, a deck, a document or a sheet that Ask wrote reaches you, the platform opens it apart, with no
+network: a page in light and dark mode, at a desktop and a phone width; a deck, a document or a sheet as the file
+you download, drawn by an office suite. It looks for:
+
+- a script error, or something the page tried that its rules refuse (reaching another site, for instance);
+- a page wider than its window;
+- a chart with nothing in it;
+- text whose contrast with its background is too low to read comfortably (the WCAG AA level: 4.5 to 1, or 3 to 1
+  for large text);
+- shapes that overlap on a slide;
+- a file that could not be drawn at all.
+
+What it finds goes back to Ask, which corrects the artifact and writes it again, at most twice. The preview of each
+version says what was seen: **Opened before delivery** when nothing was, or the list of findings when something
+was. A version is never hidden for its findings: it is delivered with them, and you decide. **Not opened before
+delivery** means the check could not run (your platform may not offer it): read the artifact with care. A diagram
+is the platform's own drawing and is not checked; neither is a ticket's output.
 
 A page or a diagram that a workflow left on a ticket opens the same way, in the ticket's artifacts, when your
 organisation runs pages made from outside sources. It never runs when the ticket is restricted, or when somebody handed

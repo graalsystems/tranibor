@@ -305,7 +305,9 @@ async def test_the_size_bound_holds_over_the_whole_change(setup: Fixture) -> Non
     verdicts = _verdicts(await evaluate_gates(_ids(setup, gates=gates)))
 
     assert (
-        verdicts["diff_size_max"]["detail"] == "3 files changed > 2"
+        verdicts["diff_size_max"]["detail"]
+        == "3 files changed > 2 for size M "
+        "(the workflow's declaration; the policy says 60 files / 3000 lines)"
         and not verdicts["diff_size_max"]["passed"]
     )
     assert verdicts["scope_respected"]["passed"], "every file is within its member's allowed paths"
@@ -406,6 +408,9 @@ async def test_a_project_with_one_repository_reads_the_facts_it_read_before(
             "added_text": {},
             "default_branch_files": None,
             "max_diff": seen[0]["max_diff"],
+            "size": "M",
+            "diff_exclude": seen[0]["diff_exclude"],
+            "file_lines": {"src/orders/total.py": 24, "tests/orders/test_total.py": 30},
             "ci_status": "success",
             "review_state": "approved",
             "scans": {"semgrep": "ok", "trivy": "ok", "gitleaks": "ok"},
@@ -418,7 +423,7 @@ async def test_a_project_with_one_repository_reads_the_facts_it_read_before(
     ]
     assert {name: (v["passed"], v["detail"]) for name, v in verdicts.items()} == {
         "scope_respected": (True, "within the allowed paths"),
-        "diff_size_max": (True, "2 files / 54 lines"),
+        "diff_size_max": (True, "2 files ≤ 60 / 54 lines ≤ 3000 for size M (the policy's bound)"),
         "no_secrets": (True, "no secret detected"),
         "ci_green": (True, "CI success"),
         "review_approved": (True, "review approved"),

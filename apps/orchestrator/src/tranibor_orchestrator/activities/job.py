@@ -5,6 +5,10 @@ What an agent step needs and a job does not is left out on purpose: no model is 
 key is minted (a job that cannot reach a model cannot spend on one), no playbook is rendered, no
 memory is read. What it shares with an agent step is kept: the run row and its token, the declared
 inputs and outputs, the repository, the permissions, the admission check and the `run.queued` event.
+
+The job image `make` (Ask's make task, ADR 0309 §5) runs a script on a person's files: its network is empty,
+whatever the project or the organisation opened (`tranibor_core.make.closed_job`); the API closes the egress
+proxy's view of it the same way (`services.network.run_network`).
 """
 
 from __future__ import annotations
@@ -31,6 +35,9 @@ from tranibor_contracts import (
     WorkItemRef,
 )
 from tranibor_core import telemetry, utcnow
+from tranibor_core.make import JOB_IMAGE as MAKE_IMAGE
+from tranibor_core.make import closed_job
+from tranibor_core.network import EffectiveNetwork
 from tranibor_core.redaction import REDACTED
 
 from ..org_egress import org_runner_hosts
@@ -80,6 +87,16 @@ async def prepare_job(
     if urls := scope_urls(members):
         refuse_unclaimed_owners(await unclaimed_owners(session, bundle.project.org_id, urls))
     budget = engine.budget_for(plan.role, item.size)
+    closed = closed_job(image, dict(getattr(settings, "job_images", {}) or {}).get(MAKE_IMAGE))
+    open_network = run_network(
+        bundle,
+        None,
+        settings,
+        () if closed else await org_runner_hosts(session, bundle.project.org_id),
+        with_repo=not closed,
+        repo_url=members[0].repo.url if members else None,
+        repo_urls=() if closed else scope_urls(members),
+    )
     if plan.max_minutes:
         budget = Budget(usd=budget.usd, max_turns=budget.max_turns, max_minutes=plan.max_minutes)
     # Placement as for an agent step (ADR 0262 §7), recorded below: a job has no model and no credential, so
@@ -142,14 +159,9 @@ async def prepare_job(
         allowed_paths=allowed_paths,
         playbook=PlaybookRef(ref=job_ref(command, image)),
         permissions=network_permissions(
-            run_network(
-                bundle,
-                None,
-                settings,
-                await org_runner_hosts(session, bundle.project.org_id),
-                repo_url=found.repo.url if found is not None else None,
-                repo_urls=scope_urls(members),
-            ),
+            # A make's script reads the person's files (ADR 0309 §5): its pod reaches no host at all, not the
+            # repository's, not one the organisation opened for its runners. Every deny list still holds.
+            EffectiveNetwork(deny=open_network.deny, builtin_web_tools=False) if closed else open_network,
             write_paths=allowed_paths,
             deny_paths=engine.deny_paths(),
             deny_commands=engine.deny_commands(),
