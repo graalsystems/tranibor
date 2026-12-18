@@ -30,7 +30,7 @@ import httpx
 import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_core.conversation_evals import SuiteResult, loop_tools, play_suite, tools_named
+from tranibor_core.conversation_evals import SuiteResult, play_suite
 from tranibor_core.conversation_judge import judge_with
 from tranibor_core.prompt_loop import Complete
 
@@ -38,7 +38,13 @@ from ..config import get_settings
 from ..db.models import Agent, AssistantInstallation, ConversationFeedback
 from . import assistants, plugin_files
 from .conversation_gate import SuiteOutcome
-from .conversation_player import CannotPlayError, ModelRefusedError, default_player, judge_model_of
+from .conversation_player import (
+    CannotPlayError,
+    ModelRefusedError,
+    default_player,
+    judge_model_of,
+    suite_tools,
+)
 
 ACCEPTED = "accepted"
 
@@ -77,11 +83,10 @@ def scripted_player(
         agent: Agent,
         version: int,
     ) -> SuiteResult | None:
-        names = sorted({tool for case in suite.get("cases") or [] for _, tool in tools_named(case)})
         return await play_suite(
             suite,
             instructions=instructions,
-            tools=loop_tools(names),
+            tools=suite_tools(suite),
             complete_for=lambda case: complete_for(version, case),
             judge=judge_with(judge, judge_model_of(get_settings())) if judge is not None else None,
         )

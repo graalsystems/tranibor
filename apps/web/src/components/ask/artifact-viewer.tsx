@@ -114,6 +114,7 @@ export function ArtifactVersionView({
           pageKey={[artifact.id, version]}
           ask={() => assistantsApi.openArtifactPage(artifact.id, version)}
           source={source}
+          head={artifact.id}
         />
       )
     ) : failed || content.error ? (

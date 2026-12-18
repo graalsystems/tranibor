@@ -378,6 +378,13 @@ jobs:
               - 'apps/web/src/lib/unsent.ts'
               - 'apps/web/src/components/page-frame.tsx'
               - 'apps/web/src/components/ticket-page.tsx'
+              # The one door in the wall (S97-09d, ADR 0314 §4): the console's relay, the page's library, the routes.
+              - 'apps/web/src/lib/records-relay.ts'
+              - 'apps/web/src/lib/artifact-records.ts'
+              - 'apps/web/scripts/page-libs/**'
+              - 'apps/api/src/tranibor_api/services/artifact_records.py'
+              - 'apps/api/src/tranibor_api/routers/artifact_records.py'
+              - 'packages/core/src/tranibor_core/artifact_records.py'
               - 'apps/web/src/components/ask/artifact-viewer.tsx'
               - 'apps/web/src/components/ask/composer.tsx'
               - 'apps/api/src/tranibor_api/content/**'
@@ -1913,8 +1920,10 @@ jobs:
         with: { name: playwright-live-report, path: apps/web/test-results, retention-days: 7 }
   web-pages:
     # A hostile page in Chromium, Firefox and WebKit (S95-15, ADR 0301): the real API and its content host, the
-    # console, and servers that count what a page managed to send them. The walls are the browsers' behaviour,
-    # not the specification's, so an engine that changes its mind is seen here and nowhere else.
+    # console, and servers that count what a page managed to send them. Since S97-09d also the records relay
+    # (ADR 0314 §4): a well-behaved page and a hostile one, against what reached the records routes. The walls are
+    # the browsers' behaviour, not the specification's, so an engine that changes its mind is seen here and nowhere
+    # else.
     needs: changes
     if: needs.changes.outputs.web-pages == 'true' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
