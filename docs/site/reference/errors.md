@@ -131,6 +131,10 @@ When a workflow is refused, `errors` lists each problem with its `code`, `line` 
 | `transition.pull_request_without_open_pr` | `pull_request` on a transition that does not open one |
 | `gate.unknown`, `gate.nothing_to_check`, `gate.output_schema`, `gate.already_fixed_not_an_exit` | a gate that does not exist, has nothing to check, or is misused |
 | `gate.scope_over_unknown` | `over` on `scope_respected` takes one value, `work_item` |
+| `parallel.state_unknown`, `parallel.join_is_from`, `parallel.state_twice` | a [`parallel`](workflow-yaml.md#parallel) group's `from` or `join` is not a state, they are the same, or two groups leave one state |
+| `parallel.step_unknown`, `parallel.step_twice`, `parallel.step_route`, `parallel.step_actor` | a step that is no transition id, is in two groups, does not go from `from` to `join`, or is not carried by an agent or a job |
+| `parallel.step_conditional`, `parallel.output_clash` | a step with `when`, `repairs` or `publish`, or two steps that write an output of the same name |
+| `parallel.competing_default`, `parallel.already_fixed_exit` | another transition without `when`, or an "already fixed" exit, leaves the group's state |
 | `action.not_system`, `action.on_fail_missing`, `action.effect_unknown`, `action.date_field_unknown`, `action.date_field_not_date` | a governed action declared on the wrong actor, without a way out, or with an unknown effect or date field |
 | `decision.output_collision`, `decision.threshold_without_human`, `decision.gateway_unsupported`, `decision.model_usage` | a decision step whose outputs collide, without a person behind a threshold, or a gateway or model that cannot decide |
 | `publish.undeclared`, `publish.type`, `publish.group` | `publish` names an output the step does not produce, one whose type is not shared (a level, a metric, a key-value, a diff), or a group without a name |

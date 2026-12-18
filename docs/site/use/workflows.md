@@ -209,6 +209,27 @@ transitions:
   - { id: t-finish, from: checkpoint, to: done, by: platform }
 ```
 
+### Run two steps at the same time
+
+Two checks of the same work that do not depend on each other, such as the code review and the security
+review of a change, can start together: give them the same `from` and `to`, and name them in a
+`parallel` group. The work item moves on once both passed, and the review round takes the time of the
+longer review instead of both:
+
+```yaml
+transitions:
+  - { id: t-review, from: documented, to: secured, by: reviewer, outputs: [review_markdown, verdict] }
+  - { id: t-security-review, from: documented, to: secured, by: security_reviewer, outputs: [security_review_markdown, security_verdict] }
+parallel:
+  - { from: documented, steps: [t-review, t-security-review], join: secured }
+```
+
+Each step keeps its own gates and its own `on_changes_requested`. When one asks for changes, the other is
+let finish, then the work item follows the first step of the group that did not pass, and both review the
+fix. Two steps may not write an output of the same name: rename one (`security_verdict`). While both run,
+the work item's page lists two runs in progress, and the board shows one at a time until both have ended.
+[Every rule](../reference/workflow-yaml.md#parallel).
+
 ### Publish an output when its step ends
 
 `publish` on a step shares one of its outputs, as you would by hand with **Share**, with the project, a group or

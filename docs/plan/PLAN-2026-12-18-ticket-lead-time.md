@@ -71,7 +71,7 @@ be sent back to fixing, not only abandoned (issue #3306). ADR 0322.
 ### S101-05 · contract(schemas), feat(orchestrator): two steps from one state run at the same time
 
 A workflow declares steps that start together from one state and a state they meet in, so the review
-and the security review of a change run side by side. Recorded histories replay unchanged. ADR 0323.
+and the security review of a change run side by side. Recorded histories replay unchanged. ADR 0330 (0323 was taken meanwhile).
 
 ### S101-06 · contract(schemas), feat(orchestrator, web): a transition's `when` reads the work item's values, and the pull request card says its risk
 

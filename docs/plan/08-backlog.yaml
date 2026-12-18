@@ -10086,7 +10086,7 @@ stories:
       - "A workflow declares steps that start together from one state and the state they meet in"
       - "Both steps run at the same time and the work item moves once both passed"
       - "Recorded histories replay unchanged"
-    notes: "ADR 0323."
+    notes: "ADR 0330 (the plan named 0323, taken meanwhile)."
   - id: S101-06
     title: "contract(schemas), feat(orchestrator, web): a transition's when reads the work item's values, and the pull request card says its risk"
     stream: S101
