@@ -500,6 +500,9 @@ export const en = {
   "next.dead.detail": "It will not move again until it is restarted.",
   "next.dead.detailIn":
     "It will not move again until it is restarted (in {activity}).",
+  "next.stopped.title": "Stopped",
+  "next.stopped.detail":
+    "It was stopped in {state}, before the end of its workflow. Starting it again goes on from there.",
   "next.closed.title": "Closed",
   "next.done.title": "Done",
   "next.ended.detail": "It ended in {state}.",
@@ -611,6 +614,9 @@ export const en = {
   "item.start": "Start",
   "item.startQuestion":
     "Start this ticket? Its workflow runs from its first step, and agents may spend from its budget.",
+  "item.restart": "Start again",
+  "item.restartQuestion":
+    "Start this ticket again? Its workflow goes on from the state it was stopped in, and agents may spend from its budget.",
   "item.replay": "Replay the stage",
   "item.replayQuestion":
     "Replay the stage that escalated? An agent runs it again from the start — a new run, billed.",

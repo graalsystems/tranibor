@@ -193,29 +193,34 @@ export default function WorkItemPage({
             costUsd={data.totals?.cost_usd}
             tokensIn={data.totals?.tokens_in}
           />
-          <Button
-            onClick={() =>
-              void control(data.paused ? "resume" : "pause").catch(
-                (cause: unknown) =>
-                  setErreurDeControle(
-                    cause instanceof Error
-                      ? cause.message
-                      : t("project.item.refused"),
-                  ),
-              )
-            }
-          >
-            {data.paused ? t("item.resume") : t("item.pause")}
-          </Button>
+          {/* An ended ticket has nothing to pause or stop: its banner offers what is left to do. */}
+          {!data.closed_at && (
+            <Button
+              onClick={() =>
+                void control(data.paused ? "resume" : "pause").catch(
+                  (cause: unknown) =>
+                    setErreurDeControle(
+                      cause instanceof Error
+                        ? cause.message
+                        : t("project.item.refused"),
+                    ),
+                )
+              }
+            >
+              {data.paused ? t("item.resume") : t("item.pause")}
+            </Button>
+          )}
           {/* The stop asks why (ADR 0142 §3, §5): the reason is audited and cancels the run in flight with it. */}
-          <StopWithReason
-            question={t("project.item.stopQuestion")}
-            confirm={t("project.item.stopConfirm")}
-            action={async (reason) => {
-              await api.stopWorkItem(id, reason);
-              await queryClient.invalidateQueries({ queryKey: ["item", id] });
-            }}
-          />
+          {!data.closed_at && (
+            <StopWithReason
+              question={t("project.item.stopQuestion")}
+              confirm={t("project.item.stopConfirm")}
+              action={async (reason) => {
+                await api.stopWorkItem(id, reason);
+                await queryClient.invalidateQueries({ queryKey: ["item", id] });
+              }}
+            />
+          )}
           <ChangeWorkflow
             slug={slug}
             itemId={id}
@@ -251,6 +256,15 @@ export default function WorkItemPage({
               action={() => control("mark_agent_ready")}
             >
               {t("item.start")}
+            </ConfirmedGesture>
+          ) : next.action?.kind === "restart" ? (
+            <ConfirmedGesture
+              ton="accent"
+              question={t("item.restartQuestion")}
+              confirmer={t("item.restart")}
+              action={() => control("mark_agent_ready")}
+            >
+              {t("item.restart")}
             </ConfirmedGesture>
           ) : next.action?.kind === "replay" ||
             parked(journey.data) ||
