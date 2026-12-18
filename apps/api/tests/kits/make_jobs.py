@@ -134,6 +134,7 @@ async def _job(
     from tranibor_api.object_store import object_store
     from tranibor_api.services.artifacts import record_inline_outputs, store_file
     from tranibor_contracts import artifact_digest
+    from tranibor_core import utcnow
 
     async with session_scope(orgs="*") as session:
         item = await session.get(WorkItem, item_id)
@@ -177,6 +178,10 @@ async def _job(
         await record_inline_outputs(
             session, org_id=project.org_id, item=item, run=run, outputs={"made": made}, types={"made": "json"}
         )
+        # `t-make` passed its gate: the work item ends in `done`, whose outcome is a success. A task's outputs
+        # are delivered only once its work item ended so (#1739), as the interpreter's close-out leaves it.
+        item.state = "done"
+        item.closed_at = utcnow()
         return run.id
 
 
