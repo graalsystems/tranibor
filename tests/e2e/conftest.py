@@ -151,6 +151,9 @@ class BridgedTemporal:
     async def start_knowledge_distill(self, workflow_id: str, payload: dict[str, Any]) -> str:
         return await self._start("KnowledgeDistill", workflow_id, payload)
 
+    async def start_render_check(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("RenderCheck", workflow_id, payload)
+
     async def start_run_cancellation(self, workflow_id: str, payload: dict[str, Any]) -> str:
         return await self._start("RunCancellation", workflow_id, payload)
 
