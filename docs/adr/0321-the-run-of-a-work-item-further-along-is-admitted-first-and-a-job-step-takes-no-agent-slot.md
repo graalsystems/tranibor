@@ -61,6 +61,12 @@ and usually lasts seconds.
    previous release reads them. An object without them (made by a release before this one, during a rolling
    upgrade) is an agent's run of class `other`: it is never ranked before a run that has a class.
 
+   The order is computed in ONE place, `tranibor_adapters.executor.queue_order`: `admission_key` (class rank,
+   queued time), `admission_order`, `next_in_line` and `ranked_before`, which both executors call. A later
+   rule that bounds what may be admitted (a cap per project or organisation, a quota refusal shown on the
+   run) filters the waiting runs before `next_in_line`, under a key of its own; it does not change the
+   priority's key or its labels.
+
 4. **No preemption.** A run admitted keeps its slot: a Job is never suspended again, a claim never
    deleted to make room. A resumed sandbox (ADR 0053, amendment of 2026-12-17) is still not sent through
    admission: a person who answered never waits behind the queue, whatever class waits there.
@@ -84,7 +90,8 @@ and usually lasts seconds.
   it)", "job slots" for a job, where K counts the runs ranked before it in its own slot.
 - The cap stays soft (ADR 0013): two workers may admit in the same window and exceed a slot's cap by one.
 - Not decided here: a priority a project or a person sets by hand; an age that promotes a waiting
-  finding; a cap per project inside a namespace.
+  finding; a cap per project or per organisation inside a namespace (another ADR, layered as Decision 3
+  says).
 
 ## Proof
 

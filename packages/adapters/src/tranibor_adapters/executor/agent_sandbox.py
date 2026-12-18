@@ -97,7 +97,7 @@ from ..errors import ConfigurationError, UpstreamError
 from ..sealing import key_from_log, seal
 from . import egress_gate
 from .isolation import refuse_unless_separate
-from .queue_order import admission_order, queue_labels, slot_label
+from .queue_order import admission_order, next_in_line, queue_labels, slot_label
 from .tekton import (
     CORE_API,
     GATEWAY_KEY_FIELD,
@@ -723,7 +723,7 @@ class _Queue:
     def next_in_line(self, name: str, slot: Slot, cap: int) -> bool:
         """A slot of its kind is free, and no more runs ranked before this one wait than slots are free."""
         free = cap - (self.active_jobs if slot == Slot.JOB else self.active)
-        return free > 0 and name in self.line(slot)[:free]
+        return name in next_in_line([s for s in self.waiting if slot_label(s) == slot], free)
 
     def why(self, name: str, cap: int) -> str:
         """What a waiting run says: the slots taken, the runs before it, the suspended sandboxes."""

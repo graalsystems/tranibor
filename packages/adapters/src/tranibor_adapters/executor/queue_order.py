@@ -37,14 +37,32 @@ def slot_label(obj: Any) -> Slot:
     return slot_of(_labels(obj).get(SLOT))
 
 
-def admission_order(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Waiting runs in the order they are admitted: the first class first, the oldest first within one.
-    Sorting is stable, and the queued time is the object's `creationTimestamp`, which a replayed start keeps
-    (it rewrites the object, it does not make it again)."""
-    return sorted(
-        items,
-        key=lambda item: (
-            admission_rank(_labels(item).get(ADMISSION)),
-            str((item.get("metadata") or {}).get("creationTimestamp", "")),
-        ),
+def admission_key(item: dict[str, Any]) -> tuple[int, str]:
+    """THE key the queue is ordered by (ADR 0321): the rank of the run's class, then its queued time, the
+    object's `creationTimestamp` (which a replayed start keeps: it rewrites the object, it does not make it
+    again). Every ordering of a waiting run goes through it. A rule that bounds what may be admitted (a
+    quota) filters the waiting runs before `next_in_line`; it does not change this key."""
+    return (
+        admission_rank(_labels(item).get(ADMISSION)),
+        str((item.get("metadata") or {}).get("creationTimestamp", "")),
     )
+
+
+def admission_order(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Waiting runs in the order they are admitted: the first class first, the oldest first within one."""
+    return sorted(items, key=admission_key)
+
+
+def next_in_line(waiting: list[dict[str, Any]], free: int) -> set[str]:
+    """The names of the waiting runs a free slot goes to: the first `free` in admission order, none when
+    no slot is free."""
+    return {
+        str((item.get("metadata") or {}).get("name")) for item in admission_order(waiting)[: max(free, 0)]
+    }
+
+
+def ranked_before(waiting: list[dict[str, Any]], spec: StageJobSpec) -> int:
+    """How many waiting runs a run starting NOW would be admitted after: those of a better class, and those of
+    its class (they are all older). A free slot goes to them first."""
+    now = (admission_rank(spec.admission.value), "\uffff")  # later than any queued time
+    return sum(1 for item in waiting if admission_key(item) <= now)

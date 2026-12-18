@@ -29,7 +29,7 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 from tranibor_contracts import ExecutorKind, wire
-from tranibor_core.admission_order import Slot, admission_rank
+from tranibor_core.admission_order import Slot
 from tranibor_core.agent_isolation import SEPARATE_AGENT
 from tranibor_core.domain import AgentContainer, ExecRef, ExecStatus, StageJobSpec
 from tranibor_core.egress_gate import EgressGate
@@ -39,7 +39,7 @@ from tranibor_core.hosted import SHARED_WORKSPACE_AGENT, SHARED_WORKSPACE_RUNNER
 from ..errors import UnsupportedClusterError
 from . import egress_gate, separate_agent
 from .isolation import refuse_unless_separate
-from .queue_order import ADMISSION, admission_order, queue_labels, slot_label
+from .queue_order import admission_order, next_in_line, queue_labels, ranked_before, slot_label
 from .tekton import (
     CORE_API,
     RUNNER_SERVICE_ACCOUNT,
@@ -174,12 +174,7 @@ class KubernetesJobExecutor:
             active, waiting = await self._queue_state(spec.namespace, spec.slot)
             # The runs already waiting that rank before this one (ADR 0321): of a better class, or of
             # its class and older. A free place goes to them first.
-            ahead = [
-                j
-                for j in waiting
-                if admission_rank(_labels(j).get(ADMISSION)) <= admission_rank(spec.admission)
-            ]
-            if active + len(ahead) >= cap:
+            if active + ranked_before(waiting, spec) >= cap:
                 # Suspended: no pod, no image pulled, no place taken in the quota. Its turn will
                 # come at a state poll, in admission order.
                 job["spec"]["suspend"] = True
@@ -266,8 +261,7 @@ class KubernetesJobExecutor:
             places = cap - active
             if places <= 0:
                 return False
-            next_up = {j.get("metadata", {}).get("name") for j in suspended[:places]}
-            if ref.name not in next_up:
+            if ref.name not in next_in_line(suspended, places):
                 return False
         try:
             await self.client.request(
@@ -631,7 +625,3 @@ class KubernetesJobExecutor:
             json={"propagationPolicy": "Background"},
         )
         await self.client.request("DELETE", f"{CORE_API}/namespaces/{ref.namespace}/secrets/{ref.name}")
-
-
-def _labels(obj: Any) -> dict[str, str]:
-    return dict(((obj or {}).get("metadata") or {}).get("labels") or {}) if isinstance(obj, dict) else {}
