@@ -189,7 +189,7 @@ class WorkflowEngine:
     def item_values_needed(
         self, state: str, last_stage: str | None, last_outputs: Mapping[str, Any] | None
     ) -> list[str]:
-        """The names a `when` leaving `state` reads from the work item's values (ADR 0330): those the last
+        """The names a `when` leaving `state` reads from the work item's values (ADR 0331): those the last
         stage's step (`last_stage`, its key) neither declares nor wrote. Empty: the selection reads the last
         stage's answer alone, as ADR 0106 has it."""
         declared = set(self.declared_outputs(last_stage))

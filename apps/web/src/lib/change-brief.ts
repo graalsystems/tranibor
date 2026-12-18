@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * What a pull request approval carries (S101-06, ADR 0330 §5): the platform reads, when it asks a maintainer
+ * What a pull request approval carries (S101-06, ADR 0331 §5): the platform reads, when it asks a maintainer
  * to approve, what the work item's steps already answered — risk, size, each step's verdict and each review's
  * `## Suggestions` — and keeps it in the request's payload under `change_brief`. A payload is free-form: this
  * reads it defensively, and an entry that is not what it should be is left out, never shown half.

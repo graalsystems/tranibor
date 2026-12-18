@@ -13,7 +13,7 @@ import { useMessages } from "@/lib/i18n";
 import { RISK_LEVELS, SIZE_LEVELS } from "@/lib/levels";
 
 /**
- * What a maintainer reads before approving a pull request (S101-06, ADR 0330 §5): the risk and the size the
+ * What a maintainer reads before approving a pull request (S101-06, ADR 0331 §5): the risk and the size the
  * triage gave, each step's verdict, and what the reviews suggest without blocking. Above the decision, so the
  * person decides on it instead of opening each step.
  */

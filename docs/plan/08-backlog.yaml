@@ -10098,4 +10098,4 @@ stories:
       - "when reads the latest value of any output of the work item, not only the last step's"
       - "A project can let a low-risk change skip the maintainer's approval; by default nothing changes"
       - "The approval card shows risk, size, the verdicts and the reviewers' suggestions"
-    notes: "ADR 0330."
+    notes: "ADR 0331."

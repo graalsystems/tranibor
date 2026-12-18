@@ -67,7 +67,7 @@ async def load_context(payload: dict[str, Any]) -> dict[str, Any]:
             # reads none of the pass before (C1).
             "last_outputs": outputs,
             # The step that answered them: a name it declares is its answer alone, never the work
-            # item's older value of the same name (ADR 0330).
+            # item's older value of the same name (ADR 0331).
             "last_stage": stage,
             # The attempts of the passes before this one (C1): run numbers go on past them, the
             # attempts budget does not count them.
@@ -108,7 +108,7 @@ async def last_answer(
 
 @activity.defn(name="work_item_values")
 async def work_item_values(payload: dict[str, Any]) -> dict[str, Any]:
-    """The work item's values a transition's `when` reads (S101-06, ADR 0330): for each name asked, the
+    """The work item's values a transition's `when` reads (S101-06, ADR 0331): for each name asked, the
     latest revision of the output a step of the work item produced in its current pass, when it is a single
     value. A file, a document, a value a caller or an assistant handed, or a revision whose bytes no longer
     hash to its digest is no value: the name is left out, and a `when` on it does not match.

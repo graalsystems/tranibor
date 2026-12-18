@@ -77,7 +77,7 @@ and the security review of a change run side by side. Recorded histories replay 
 
 `when` reads the latest value of any output of the work item (`risk`, `size`), not only the last
 step's, so a workflow can let a low-risk change skip the maintainer's approval when its project
-chooses it; the approval card shows risk, size, the verdicts and the reviewers' suggestions. ADR 0330 (0324 was taken on main).
+chooses it; the approval card shows risk, size, the verdicts and the reviewers' suggestions. ADR 0331 (0324 was taken on main, 0330 by S101-05).
 
 ## Outside this repository
 

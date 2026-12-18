@@ -8,7 +8,7 @@ import { changeBriefOf, verdictPasses, whoSaid } from "@/lib/change-brief";
 import type { WorkflowDef, WorkItemDto } from "@/lib/types";
 
 /**
- * A pull request approval says what the steps answered (S101-06, ADR 0330 §5): on 2026-12-17 a maintainer's
+ * A pull request approval says what the steps answered (S101-06, ADR 0331 §5): on 2026-12-17 a maintainer's
  * approval was the longest wait of a work item, and its card said only "Approve the move to …?".
  */
 vi.mock("next/navigation", () => ({

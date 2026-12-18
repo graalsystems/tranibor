@@ -251,7 +251,7 @@ MERGE_CONFLICT_FOLLOWS_ON_FAIL = "merge-conflict-follows-on-fail"
 #: person approved (S95-12, ADR 0295 §14): one `publish_step_output` each, after the state is written. Asked
 #: only where the transition declares it: the history of a workflow that does not is the one it was.
 PUBLISH_OUTPUTS = "publish-outputs"
-#: A transition's `when` reads the work item's values, not only its last stage's answer (S101-06, ADR 0330): a
+#: A transition's `when` reads the work item's values, not only its last stage's answer (S101-06, ADR 0331): a
 #: name the last stage's step neither declares nor wrote is read from the latest revision of the work item's
 #: output of that name, through the `work_item_values` activity. Asked only where a `when` leaving the state
 #: reads such a name: before this marker it never matched there, and a history that met one replays that way.
@@ -365,7 +365,7 @@ class WorkflowInterpreter(
         self.last_outcome: str | None = None
         #: The outputs of the work item's last stage: a transition's `when` chooses on them (S48-01).
         self.last_outputs: dict[str, Any] | None = None
-        #: The step (its key) whose answer `last_outputs` is: a name it declares is read there (ADR 0330).
+        #: The step (its key) whose answer `last_outputs` is: a name it declares is read there (ADR 0331).
         self.last_stage: str | None = None
         #: The work item's version of each output that the step being played was accepted with, or will be:
         #: what its run produced, or what its person approved. `publish:` publishes these (S95-12).
@@ -656,7 +656,7 @@ class WorkflowInterpreter(
             self.fields = dict(context.get("fields") or {})
 
     async def _when_values(self, params: InterpreterInput, engine: WorkflowEngine) -> dict[str, Any] | None:
-        """What the `when` of the transitions leaving the state read (ADR 0330): the last stage's answer, and
+        """What the `when` of the transitions leaving the state read (ADR 0331): the last stage's answer, and
         under it the work item's values of the names that answer does not hold. The condition first,
         `patched` next: a state whose `when` read only the last stage's answer asks nothing, and selects
         exactly as before (ADR 0106)."""

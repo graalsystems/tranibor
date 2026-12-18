@@ -717,7 +717,7 @@ function EntryDetail({
             {addressedTo(request)}
           </Fact>
         </dl>
-        {/* What the steps answered, for a pull request's approval (S101-06, ADR 0330 §5). */}
+        {/* What the steps answered, for a pull request's approval (S101-06, ADR 0331 §5). */}
         {request.kind === "approval" && brief && <ChangeBrief brief={brief} />}
         {decide && item.imported && (
           <p

@@ -750,7 +750,7 @@ did not write never matches, so an agent that says nothing takes the default. Th
 have a `when` (`when.no_default`).
 
 **`when` reads the work item's values, the last stage's answer first** ([ADR
-0330](adr/0330-a-transition-s-when-reads-the-work-item-s-values.md)). A name the last stage's step declares, or
+0331](adr/0331-a-transition-s-when-reads-the-work-item-s-values.md)). A name the last stage's step declares, or
 wrote, is read from that answer alone (a silent agent still takes the default). Any other name is read from the
 latest version of the output of that name a step of the work item produced in its current pass, when it is a
 single value (a text of at most 200 characters, a number, a boolean): the triage's `risk` and `size` at the pull

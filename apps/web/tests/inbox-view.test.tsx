@@ -153,7 +153,7 @@ describe("an imported request in the inbox (ADR 0216)", () => {
   });
 });
 
-describe("a pull request approval in the inbox (S101-06, ADR 0330)", () => {
+describe("a pull request approval in the inbox (S101-06, ADR 0331)", () => {
   it("shows the risk, the verdicts and the suggestions the steps answered", async () => {
     workItems.mockResolvedValue({
       items: [
