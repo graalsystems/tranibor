@@ -6,7 +6,7 @@ it and when. Under forced row-level security, isolated by organisation. No row i
 The downgrade drops the table, and with it the slugs it kept: an erased project's slug becomes free again.
 
 Revision ID: 7c3e1a9d5f20
-Revises: 5d2f9c40b7e1
+Revises: f1aec240a62d
 Create Date: 2026-12-17 13:00:00+00:00
 """
 
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "7c3e1a9d5f20"
-down_revision: str | None = "5d2f9c40b7e1"
+down_revision: str | None = "f1aec240a62d"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
