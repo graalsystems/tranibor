@@ -127,5 +127,6 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S99](status/S99.md) | A step says which tests it could not run, its sandbox starts the services they need, and a deployment check signs in with a sealed account (ADR 0312) |
 | [S100](status/S100.md) | The MCP door can set up a project and drive its work items (ADR 0311) |
 | [S101](status/S101.md) | A software ticket's lead time: what the platform adds to the agents' work (ADRs 0320-0324) |
+| [S102](status/S102.md) | A person's automation: a recipe that reads through their connectors and proposes its writes as one batch (ADR 0334) |
 | [owner review](status/owner-review.md) | The owner review of 2026-11-03 |
 | [—](status/outside-backlog.md) | Rows that are not backlog stories, named by their pull request |

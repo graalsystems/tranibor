@@ -10099,3 +10099,98 @@ stories:
       - "A project can let a low-risk change skip the maintainer's approval; by default nothing changes"
       - "The approval card shows risk, size, the verdicts and the reviewers' suggestions"
     notes: "ADR 0331."
+  - id: S102-01
+    title: "docs(adr): a person's automation is a recipe that reads through their connectors and proposes its writes as one batch"
+    stream: S102
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0334 is written and proposed, with its index row"
+      - "Stream S102 and its stories are in the backlog and have a status row"
+    notes: "ADR 0334."
+  - id: S102-02
+    title: "feat(runner, make): the make job serves the tool bridge to a recipe's script, never a token"
+    stream: S102
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S102-01]
+    acceptance:
+      - "A recipe's script calls the operations its recipe names through the bridge, and nothing else"
+      - "The script's environment still names no token and no address, and its network stays empty"
+      - "Each call is journaled with origin recipe and the recipe's digest"
+    notes: "ADR 0334."
+  - id: S102-03
+    title: "feat(api): a recipe's calls run as its owner on their gesture, and a scheduled run reaches only what needs no person"
+    stream: S102
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S102-01]
+    acceptance:
+      - "A run started by the owner calls as them, member secrets included"
+      - "A scheduled run's call that needs a person fails identity_unavailable, never falls back, and stops the schedule saying why"
+      - "A confirmed action plays as its confirmer"
+    notes: "ADR 0334."
+  - id: S102-04
+    title: "contract(api), feat(api, orchestrator): a run proposes its writes as one batch, confirmed once, each write played once"
+    stream: S102
+    sprint: 1
+    priority: 3
+    size: L
+    depends_on: [S102-02, S102-03]
+    acceptance:
+      - "A write called by a recipe's script is recorded, answered proposed, and never reaches the server during the run"
+      - "The owner confirms the batch once in a fresh session; a forbidden operation is never offered"
+      - "Each write's action_key comes from the recipe and the source's key: a batch confirmed twice or proposed again is played once"
+      - "Each line has its outcome and a failed line does not stop the others; an unconfirmed batch expires after 7 days"
+    notes: "ADR 0334."
+  - id: S102-05
+    title: "contract(schemas), feat(api, web): a recipe's parameters are a form, a table included"
+    stream: S102
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S102-01]
+    acceptance:
+      - "A recipe declares parameters in the closed subset of ADR 0314 plus a table of at most 8 columns and 200 rows, and the console draws their form, a table as an editable grid"
+      - "Changing a value changes neither the script nor its digest and needs no model"
+      - "A column with options_from offers the values a read of the named operation returns"
+    notes: "ADR 0334."
+  - id: S102-06
+    title: "feat(web): the console's page of an automation"
+    stream: S102
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S102-04, S102-05]
+    acceptance:
+      - "The owner runs it, sets its schedule on a revision, moves the schedule to another revision, edits its parameters and confirms the last batch"
+      - "The page says which operations a scheduled run can reach"
+    notes: "ADR 0334."
+  - id: S102-07
+    title: "feat(plugins/ask): the house assistant writes and revises a recipe with tools"
+    stream: S102
+    sprint: 2
+    priority: 3
+    size: M
+    depends_on: [S102-04]
+    acceptance:
+      - "The assistant proposes a recipe with tools and parameters from operations it called in the discussion, and a change makes a new revision"
+      - "A case of the artifact corpus plays a sync between two fake connectors, proposes the right batch and proposes nothing twice"
+    notes: "ADR 0334."
+  - id: S102-08
+    title: "feat(api, web): the owner of an automation sees its runs, and is told when one fails"
+    stream: S102
+    sprint: 2
+    priority: 4
+    size: M
+    depends_on: [S102-04, S102-06]
+    acceptance:
+      - "The automation's page lists its runs with how each started, its revision and parameters, state, counts and batch state"
+      - "A run's page shows its tool calls (operation, count, identity, outcome, never the data), its batch line by line and the sentence of its failure"
+      - "Only the owner reads them; another member is answered 404"
+      - "A failed run, a stopped schedule and a batch waiting or about to expire send the owner a personal notice"
+    notes: "ADR 0334 point 9."
