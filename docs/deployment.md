@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.32.12 --namespace tranibor --create-namespace \
+  --version 0.32.13 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -951,6 +951,7 @@ global:
     hostedCosignIssuer: ""         #   its OIDC issuer, a regular expression
     hostedCosignTlog: true         # false: skip Rekor, for a key whose signatures were never uploaded
     hostedCosignPolicy: false      # render the Kyverno ClusterPolicy `tranibor-hosted-images`
+    hostedImageMirrors: {}         # registry prefix -> mirror prefix, for the pod's pull only (below)
 ```
 
 Hosted agents need Kubernetes 1.29 or later. The chart renders the cluster's version as
@@ -2442,6 +2443,13 @@ What stays with the operator: the namespace (unless `create`), the registry allo
 for `cilium`, a cluster that runs Cilium with its DNS proxy. Signatures follow `images.hostedCosign`
 and its signer.
 
+**A cluster that admits only its own registry.** `hostedImageMirrors` maps a prefix of
+`hostedRegistries` to its mirror, by the rule of the plugin servers' `imageMirrors` (below): the
+publication checks the declared image (prefix, digest, signature), and the pod the executor creates
+pulls the mirror's reference, **same digest**. The run's record keeps the declared reference. The chart
+renders `TRANIBOR_HOSTED_IMAGE_MIRRORS` on the orchestrator's workers, which create the pods; a mirror
+that is not a prefix stops them at start-up. `hostedCosignPolicy` covers the mirrors' prefixes too.
+
 **A cluster that admits only its mirror** (S80-20). `imageMirrors` maps a registry or repository
 prefix to the mirror's, matched by path segment, the longest first:
 
@@ -2701,7 +2709,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.12 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.13 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3235,7 +3243,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.32.12","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.32.13","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:
