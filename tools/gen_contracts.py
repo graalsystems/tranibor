@@ -39,6 +39,12 @@ HEADER = """// SPDX-License-Identifier: Apache-2.0
 """
 
 
+def _comment(text: str) -> str:
+    """A description inside a `/** ... */` comment: a `*/` of its own (a glob such as `**/*.lock`) would close
+    the comment early and leave the rest as code, so its slash is escaped."""
+    return text.replace("*/", "*\\/")
+
+
 def pascal(name: str) -> str:
     parts = re.split(r"[^A-Za-z0-9]+", name)
     return "".join(p[:1].upper() + p[1:] for p in parts if p)
@@ -117,7 +123,7 @@ class Emitter:
                 # Kept for one release under its former name (ADR 0046): editors strike it through.
                 doc = f"@deprecated {doc}" if doc else "@deprecated"
             if doc:
-                lines.append(f"{pad}/** {doc.strip().splitlines()[0]} */")
+                lines.append(f"{pad}/** {_comment(doc.strip().splitlines()[0])} */")
             key = name if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", name) else json.dumps(name)
             lines.append(f"{pad}{key}{optional}: {self.type_of(sub, indent + 1)};")
         extra = schema.get("additionalProperties")
@@ -146,11 +152,11 @@ def emit_schema_file(path: Path) -> tuple[str, list[str]]:
         ts_name = name + pascal(def_name)
         desc = def_schema.get("description")
         if desc:
-            blocks.append(f"/** {desc} */")
+            blocks.append(f"/** {_comment(desc)} */")
         blocks.append(f"export type {ts_name} = {emitter.type_of(def_schema)};\n")
     desc = schema.get("description")
     if desc:
-        blocks.append(f"/** {desc} */")
+        blocks.append(f"/** {_comment(desc)} */")
     blocks.append(f"export type {name} = {emitter.type_of(schema)};\n")
     return name, blocks
 
@@ -188,7 +194,7 @@ def generate_api_ts() -> str:
             continue
         desc = schema.get("description")
         if desc:
-            out.append(f"/** {desc.strip().splitlines()[0]} */")
+            out.append(f"/** {_comment(desc.strip().splitlines()[0])} */")
         body = emitter.type_of(schema)
         out.append(f"export type {ts_name} = {body};\n")
 
