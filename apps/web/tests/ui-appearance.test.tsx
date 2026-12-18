@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { tokensOfMode } from "./tokens";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   Alert,
   Badge,
@@ -41,9 +42,10 @@ describe("the console's primitives", () => {
       </Heading>,
     );
     const title = screen.getByRole("heading", { level: 1, name: "Projects" });
-    // The weight is the title role of the theme (ADR 0064), 600 (semibold) by default (`theme.css`).
+    // The weight is the title role of the theme (ADR 0064), 600 (semibold) by default (`--g-font-title-weight` of `@graalsystems/tokens`, which the compat layer aliases).
     expect(title).toHaveClass("text-2xl", "font-(--tranibor-font-title-weight)");
-    expect(tokensOfMode("dark").get("--tranibor-font-title-weight")).toBe("600");
+    const tokens = readFileSync(join(__dirname, "..", "node_modules", "@graalsystems", "tokens", "dist", "tokens.css"), "utf8");
+    expect(tokens).toMatch(/--g-font-title-weight:\s*600;/);
     expect(title.className).not.toMatch(/font-bold|font-mono|font-display|text-4xl|text-5xl/);
   });
 
@@ -67,7 +69,7 @@ describe("the console's primitives", () => {
   });
 
   it("the active tab carries the accent, no longer the ink", () => {
-    expect(tabClasses(true)).toMatch(/\bborder-accent\b/);
+    expect(tabClasses(true)).toMatch(/\bborder-primary\b/);
     expect(tabClasses(true)).not.toMatch(/border-ink/);
     expect(tabClasses(false)).toMatch(/\bborder-transparent\b/);
   });
@@ -149,7 +151,7 @@ describe("the console's primitives", () => {
     expect(screen.getByText("mcp:write")).toHaveClass("font-mono", "rounded-sm");
     const boxes = container.querySelectorAll("span[aria-hidden].size-4");
     expect(boxes).toHaveLength(2);
-    expect(boxes[0]).toHaveClass("rounded-sm", "bg-accent");
+    expect(boxes[0]).toHaveClass("rounded-sm", "bg-primary");
     expect(boxes[0]!.querySelector("svg")).not.toBeNull();
     expect(boxes[1]!.querySelector("svg")).toBeNull();
     // A step is numbered `2`, not `02` on a black square.

@@ -27,7 +27,7 @@ from .conftest import APP_ROLE, PG_URL, login, without_postgres
 from .kits import outpost_daemon as daemon_kit
 from .kits import outpost_route as route
 from .kits import outposts as kit
-from .kits.outpost_route import ALIAS, BASE, CONNECTOR, ORG, SLUG, TIMEOUT_S
+from .kits.outpost_route import ALIAS, BASE, CONNECTOR, LOADED_RUNNER_MARGIN_S, ORG, SLUG, TIMEOUT_S
 
 pytestmark = without_postgres
 
@@ -154,7 +154,7 @@ async def test_a_call_that_waits_for_an_outpost_holds_no_connection_and_no_trans
     finally:
         calling.cancel()
     # Nobody claimed it: it ran out of time by itself, at the connector's timeout, and said so.
-    assert TIMEOUT_S - 0.5 <= time.monotonic() - started < TIMEOUT_S + 3
+    assert TIMEOUT_S - 0.5 <= time.monotonic() - started < TIMEOUT_S + LOADED_RUNNER_MARGIN_S
     assert answer.json()["result"]["code"] == "outpost_offline", answer.text
 
 

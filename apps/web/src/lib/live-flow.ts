@@ -137,7 +137,8 @@ function firstLine(text: string): string {
 
 function waitingOf(item: WorkItemDto): Slot["waiting"] {
   const request = item.pending_request;
-  if (!request || request.decided_at) return null;
+  // A paused ticket waits for nobody: nothing moves until it is resumed.
+  if (!request || request.decided_at || item.paused) return null;
   const payload = (request.payload ?? {}) as Record<string, unknown>;
   const text = [payload.title, payload.question, payload.summary].find(
     (v) => typeof v === "string" && v.trim() !== "",
@@ -296,7 +297,7 @@ export function applyItems(
     } else if (slot.run && ended === slot.run.run_id) {
       slot.run = null;
     }
-    if (before.waiting && !waiting) {
+    if (before.waiting && !waiting && !item.paused) {
       slot.stream_failure = null;
       push(next, {
         at,

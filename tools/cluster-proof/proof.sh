@@ -127,9 +127,9 @@ probe() {
   case "$phase" in Succeeded) echo open ;; Failed) echo closed ;; *) echo "undecided ($phase)" ;; esac
 }
 
-step "an agent pod reaches what a run uses, and not the database, Temporal or the object store"
+step "an agent pod reaches what a run uses (the run's API on its own port), and not the API's public port, the database, Temporal or the object store"
 failed=0
-for target in tranibor-api:8000:open tranibor-litellm:4000:open tranibor-ecphoria:8432:open \
+for target in tranibor-api:8001:open tranibor-api:8000:closed tranibor-litellm:4000:open tranibor-ecphoria:8432:open \
   tranibor-egress:3128:open tranibor-postgresql:5432:closed tranibor-temporal:7233:closed \
   tranibor-objectstore:9000:closed; do
   IFS=: read -r host port want <<<"$target"
@@ -181,7 +181,7 @@ if gated and gate is None:
     sys.exit("this deployment does not turn the egress gate on (runner.egressGate.enabled)")
 executor = KubernetesJobExecutor(client=SimpleNamespace(), egress_gate=gate if gated else None)
 spec = StageJobSpec(run_id=name, project_slug="proof", namespace=os.environ.get("POD_NAMESPACE", "tranibor"),
-                    runner_image=image, api_url="http://tranibor-api:8000", run_token="unused",
+                    runner_image=image, api_url="http://tranibor-api:8001", run_token="unused",
                     runtime_class=os.environ.get("TRANIBOR_RUNNER_RUNTIME_CLASS") or None)
 job = executor._job(spec, name)
 pod = job["spec"]["template"]["spec"]

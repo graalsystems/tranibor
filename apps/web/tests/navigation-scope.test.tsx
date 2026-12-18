@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Sidebar } from "@/components/shell/sidebar";
-import { projectGroups, projectTrail, scopeOf } from "@/components/shell/navigation";
+import { projectTrail, scopeOf } from "@/components/shell/navigation";
 
 /**
  * The sidebar switches scope (S30-03, plan item 11): the organisation's pages at its level, a
@@ -57,7 +57,7 @@ describe("the sidebar switches scope", () => {
 
   it("inside a project, lists its sections in three groups, and no organisation entry", async () => {
     const bar = sidebar("/p/billing-api/board");
-    expect(labels(within(bar).getByRole("list", { name: "Work" }))).toEqual(["Overview", "Board", "Flow", "Inbox", "Activity", "Trains", "Findings"]);
+    expect(labels(within(bar).getByRole("list", { name: "Work" }))).toEqual(["Overview", "Board", "Flow", "Inbox", "Activity", "Findings"]);
     expect(labels(within(bar).getByRole("list", { name: "Define" }))).toEqual(["Workflows", "Agents", "Knowledge", "Actions", "Memory"]);
     expect(labels(within(bar).getByRole("list", { name: "Configure" }))).toEqual(["Integrations", "Members", "Settings"]);
     expect(within(bar).queryByRole("link", { name: "Skills" })).toBeNull();
@@ -102,12 +102,6 @@ describe("the sidebar switches scope", () => {
     const list = within(bar).getByRole("list", { name: "Administration" });
     expect(await within(list).findByRole("link", { name: "SCIM" })).toHaveAttribute("href", "/admin/x/scim");
     expect(within(list).getByRole("link", { name: "Members" })).toHaveAttribute("aria-current", "page");
-  });
-
-  it("the trains section can be left out (S30-07 decides when)", () => {
-    const work = projectGroups("billing-api", { trains: false })[0]!.entries.map((e) => e.label);
-    expect(work).not.toContain("Trains");
-    expect(projectGroups("billing-api")[0]!.entries.map((e) => e.label)).toContain("Trains");
   });
 
   it("the trail of a project page: its section, then what is below it", () => {

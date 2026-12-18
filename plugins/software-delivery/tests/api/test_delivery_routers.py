@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The delivery half of `apps/api/tests/test_bare_routers.py`: a run's diff, the release train, the Tekton and
-Argo CD webhooks, the software project's default workflow. These routes are the `software-delivery` plugin's
+"""The delivery half of `apps/api/tests/test_bare_routers.py`: a run's diff, the Tekton
+webhook, the software project's default workflow. These routes are the `software-delivery` plugin's
 since round D of ADR 0181 (S83-05c): without its extension the API serves none of them, so their tests run
 here, with the plugin, on the API suite's fixtures."""
 
@@ -81,80 +81,6 @@ async def test_a_run_without_a_diff_report_has_no_files(client: AsyncClient, pro
     assert (await client.get(f"/api/v1/runs/{run_id}/diff")).json()["files"] == []
 
 
-async def test_the_train_state_comes_from_the_workflow_when_it_answers(
-    client: AsyncClient, project: dict[str, Any]
-) -> None:
-    from tranibor_api.temporal import get_temporal, train_id
-
-    get_temporal().queries[f"{train_id('billing-api', 'prod')}:status_query"] = {
-        "status": "collecting",
-        "batch_size": 2,
-        "pending_items": ["BILLING-API-1", "BILLING-API-2"],
-        "frozen": True,
-        "freeze_reason": "rollback",
-        "window_open": False,
-    }
-    state = (await client.get(f"/api/v1/projects/{project['id']}/trains/prod")).json()
-    assert (
-        state["batch_size"] == 2
-        and state["frozen"]
-        and state["freeze_reason"] == "rollback"
-        and not state["window_open"]
-    )
-    unstarted = (await client.get(f"/api/v1/projects/{project['id']}/trains/staging")).json()
-    assert unstarted["status"] == "collecting" and unstarted["batch_size"] == 0
-
-
-async def test_departures_freezes_and_unfreezes_are_traced_signals(
-    client: AsyncClient, project: dict[str, Any]
-) -> None:
-    from tranibor_api.temporal import get_temporal
-
-    base = f"/api/v1/projects/{project['id']}/trains/prod"
-    assert (await client.post(f"{base}/depart")).status_code == 202
-    assert (await client.post(f"{base}/freeze", json={"reason": "x"})).status_code == 422, (
-        "a reason of less than three characters is not a reason"
-    )
-    assert (await client.post(f"{base}/freeze", json={"reason": "incident in progress"})).status_code == 202
-    assert (await client.post(f"{base}/unfreeze")).status_code == 202
-    names = [name for wf, name, _ in get_temporal().signals if wf == "train-billing-api-prod"]
-    assert names == ["depart_now", "freeze", "unfreeze"]
-    audit = (await client.get("/api/v1/audit", params={"target_type": "train"})).json()
-    assert {e["action"] for e in audit["items"]} == {"train.depart", "train.freeze", "train.unfreeze"}
-
-
-async def test_a_release_is_approved_and_aborted(client: AsyncClient, project: dict[str, Any]) -> None:
-    from tranibor_api.db.models import Release
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.temporal import get_temporal
-
-    async with session_scope(orgs="*") as session:
-        release = Release(
-            project_id=project["id"],
-            env="prod",
-            batch_no=3,
-            status="awaiting_approval",
-            items=[{"work_item_key": "BILLING-API-1", "sha": "abc123"}],
-        )
-        session.add(release)
-        await session.flush()
-        release_id = str(release.id)
-    page = (await client.get(f"/api/v1/projects/{project['id']}/releases", params={"env": "prod"})).json()
-    assert [r["id"] for r in page["items"]] == [release_id]
-    lue = (await client.get(f"/api/v1/releases/{release_id}")).json()
-    assert lue["batch_no"] == 3 and lue["project_slug"] == "billing-api"
-    assert (
-        await client.post(f"/api/v1/releases/{release_id}/approve", json={"note": "ok"})
-    ).status_code == 202
-    assert (await client.get(f"/api/v1/releases/{release_id}")).json()["approved_by"] == "admin@northwind.dev"
-    assert (
-        await client.post(f"/api/v1/releases/{release_id}/abort", json={"reason": "smoke KO"})
-    ).status_code == 202
-    names = [name for wf, name, _ in get_temporal().signals if wf == "train-billing-api-prod"]
-    assert names == ["approve", "abort"]
-    assert (await client.get("/api/v1/releases/missing")).status_code == 404
-
-
 async def test_a_tekton_cloudevent_is_routed_only_once(
     client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -180,39 +106,6 @@ async def test_a_tekton_cloudevent_is_routed_only_once(
     assert first.status_code == 202 and first.json()["duplicate"] is False
     second = await client.post("/api/v1/webhooks/tekton", json=body, headers=headers)
     assert second.json()["duplicate"] is True, "same ce-id: nothing is routed twice"
-
-
-async def test_argocd_requires_the_shared_secret_then_signals(
-    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from tranibor_api.config import get_settings
-    from tranibor_api.temporal import get_temporal
-
-    monkeypatch.setattr(get_settings(), "generic_webhook_secret", "s3cret")
-    refusal = await client.post("/api/v1/webhooks/argocd", json={"app": "billing-prod"})
-    assert refusal.status_code == 401
-    ok = await client.post(
-        "/api/v1/webhooks/argocd",
-        json={
-            "app": "billing-api-prod",
-            "health": "Healthy",
-            "project": "billing-api",
-            "env": "prod",
-            "revision": "abc",
-            "delivery_id": "d-1",
-        },
-        headers={"X-Choregos-Secret": "s3cret"},
-    )
-    assert ok.status_code == 202 and ok.json()["events"] == 1
-    assert any(
-        wf == "train-billing-api-prod" and name == "deploy_event" for wf, name, _ in get_temporal().signals
-    )
-    again = await client.post(
-        "/api/v1/webhooks/argocd",
-        json={"app": "x", "project": "billing-api", "env": "prod", "delivery_id": "d-1"},
-        headers={"X-Choregos-Secret": "s3cret"},
-    )
-    assert again.json()["duplicate"] is True
 
 
 async def test_a_project_with_a_repository_still_receives_default_simple(
@@ -286,39 +179,3 @@ async def test_without_a_secret_the_tekton_webhook_is_refused_outside_developmen
         headers={"ce-type": "dev.tekton.event.pipelinerun.started.v1", "ce-id": "p-1"},
     )
     assert refusal.status_code == 401 and "TRANIBOR_GENERIC_WEBHOOK_SECRET" in refusal.text
-
-
-async def test_a_transient_argocd_health_does_not_signal_a_degradation(
-    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Since S22-18, the train rolls a departure back on `cd.app.degraded`: a `Progressing`
-    notification, sent during a HEALTHY deployment, must not be one (#349)."""
-    from tranibor_api.config import get_settings
-    from tranibor_api.temporal import get_temporal
-
-    monkeypatch.setattr(get_settings(), "generic_webhook_secret", "s3cret")
-    headers = {"X-Choregos-Secret": "s3cret"}
-    base = {"app": "billing-api-prod", "project": "billing-api", "env": "prod"}
-
-    def degradations() -> list[Any]:
-        return [
-            p
-            for wf, name, p in get_temporal().signals
-            if name == "deploy_event" and p["type"] == "cd.app.degraded"
-        ]
-
-    for i, health_value in enumerate(["Progressing", "Suspended", "Missing", "Unknown"]):
-        response = await client.post(
-            "/api/v1/webhooks/argocd",
-            json={**base, "health": health_value, "delivery_id": f"p-{i}"},
-            headers=headers,
-        )
-        assert response.status_code == 202 and response.json()["events"] == 0, health_value
-    assert degradations() == [], "a transient health is not a degradation"
-
-    response = await client.post(
-        "/api/v1/webhooks/argocd", json={**base, "health": "Degraded", "delivery_id": "p-9"}, headers=headers
-    )
-    assert response.json()["events"] == 1
-    (signal_seen,) = degradations()
-    assert signal_seen["payload"]["health"] == "degraded", "the received health travels with the event"

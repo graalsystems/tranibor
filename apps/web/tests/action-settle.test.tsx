@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Suspense } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ActionPage from "@/app/p/[slug]/actions/[id]/page";
-import { SettleInDoubt, Settled, parseResult } from "@/components/actions/settle";
+import { SettleInDoubt, Settled } from "@/components/actions/settle";
 import { Status } from "@/components/actions/status";
 import { ApiError, api } from "@/lib/api";
 import type { Action } from "@/lib/types";
@@ -91,11 +91,11 @@ describe("settling an action in doubt (S65-26)", () => {
     const { button, note } = form();
     fireEvent.click(screen.getByRole("radio", { name: /The write was made/ }));
     fireEvent.change(note, { target: { value: "  OPS-8 is in the tracker " } });
-    const result = screen.getAllByRole("textbox")[1]!;
-    fireEvent.change(result, { target: { value: "[1, 2]" } });
-    expect(screen.getByText("Not a JSON object.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add a row" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Value of 1" }), { target: { value: "OPS-8" } });
+    expect(screen.getByText("Give it a name.")).toBeInTheDocument();
     expect(button).toBeDisabled();
-    fireEvent.change(result, { target: { value: '{"key": "OPS-8"}' } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Name of row 1" }), { target: { value: "key" } });
     expect(button).toBeEnabled();
     await act(async () => fireEvent.click(button));
     expect(api.settleAction).toHaveBeenCalledWith("billing-api", "a1", {
@@ -109,7 +109,8 @@ describe("settling an action in doubt (S65-26)", () => {
     vi.mocked(api.settleAction).mockResolvedValue({ ...inDoubt, status: "approved" } as Action);
     const { button, note } = form();
     fireEvent.click(screen.getByRole("radio", { name: /The write was made/ }));
-    fireEvent.change(screen.getAllByRole("textbox")[1]!, { target: { value: '{"key": "OPS-8"}' } });
+    fireEvent.click(screen.getByRole("button", { name: "Add a row" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Name of row 1" }), { target: { value: "key" } });
     fireEvent.click(screen.getByRole("radio", { name: /The write was not made/ }));
     expect(screen.getAllByRole("textbox")).toHaveLength(1);
     fireEvent.change(note, { target: { value: "nothing in the tracker" } });
@@ -139,7 +140,7 @@ describe("settling an action in doubt (S65-26)", () => {
     const shown = screen.getByTestId("settled");
     expect(shown).toHaveTextContent("Recorded made by ops@northwind.dev");
     expect(shown).toHaveTextContent("OPS-8 is in the tracker");
-    expect(shown).toHaveTextContent('{"key":"OPS-8"}');
+    expect(shown).toHaveTextContent("keyOPS-8");
     const { container } = render(<Settled action={inDoubt} />);
     expect(container).toBeEmptyDOMElement();
   });
@@ -147,13 +148,6 @@ describe("settling an action in doubt (S65-26)", () => {
   it("an effect recorded not made is said in words, with the neutral tone of what did nothing", () => {
     const { container } = render(<Status statut="not_made" />);
     expect(container).toHaveTextContent("not made");
-  });
-
-  it("parses a stated result: an object or nothing", () => {
-    expect(parseResult("")).toEqual({ ok: true, value: null });
-    expect(parseResult('{"a": 1}')).toEqual({ ok: true, value: { a: 1 } });
-    expect(parseResult("null")).toEqual({ ok: false });
-    expect(parseResult("{")).toEqual({ ok: false });
   });
 
   it("the action's page offers the form while in doubt, and shows the record once settled", async () => {

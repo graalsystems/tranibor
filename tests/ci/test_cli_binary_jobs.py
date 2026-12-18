@@ -50,6 +50,28 @@ def _runs(job: dict) -> str:  # type: ignore[type-arg]
     return "\n".join(step.get("run", "") for step in job["steps"])
 
 
+def test_only_the_intel_mac_has_an_advisory_start_up_budget() -> None:
+    for workflow in (RELEASE, WEEKLY):
+        (matrix,) = [
+            job["strategy"]["matrix"]["include"]
+            for job in _jobs(workflow).values()
+            if {entry.get("name") for entry in job.get("strategy", {}).get("matrix", {}).get("include", [])}
+            == NAMES
+        ]
+        advisory = {entry["name"] for entry in matrix if "--warm-start-advisory" in entry["smoke"]}
+        assert advisory == {"tranibor-macos-x86_64"}, workflow.name
+    outposts = [
+        entry
+        for job in _jobs(RELEASE).values()
+        for entry in job.get("strategy", {}).get("matrix", {}).get("include", [])
+        if str(entry.get("name")).startswith("tranibor-outpost-") and "smoke" in entry
+    ]
+    assert len(outposts) == 4
+    assert {entry["name"] for entry in outposts if "--warm-start-advisory" in entry["smoke"]} == {
+        "tranibor-outpost-macos-x86_64"
+    }
+
+
 def test_the_release_builds_the_five_targets_on_native_runners() -> None:
     matrix = _jobs(RELEASE)["cli-binaries"]["strategy"]["matrix"]["include"]
     runners = {entry["name"]: entry["runner"] for entry in matrix}
@@ -227,7 +249,7 @@ def test_the_api_dockerfile_copies_the_binaries_only_when_given() -> None:
 def test_the_ci_builds_and_smoke_tests_the_linux_binary_on_pull_requests() -> None:
     jobs = _jobs(CI)
     job = jobs["cli-binary"]
-    assert job["if"] == "needs.changes.outputs.cli-binary == 'true' || github.ref == 'refs/heads/main'"
+    assert job["if"] == "needs.changes.outputs.cli-binary == 'true' || needs.changes.outputs.full == 'true'"
     runs = _runs(job)
     assert "python3 tools/cli_binary/build.py --manylinux" in runs
     assert "tools/cli_binary/smoke.py dist/cli/tranibor-linux-x86_64" in runs
@@ -237,9 +259,11 @@ def test_the_ci_builds_and_smoke_tests_the_linux_binary_on_pull_requests() -> No
     filters = yaml.safe_load(
         next(s for s in jobs["changes"]["steps"] if s.get("id") == "filter")["with"]["filters"]
     )
-    assert {"packages/cli/**", "packages/core/**", "packages/contracts/**", "tools/cli_binary/**"} <= set(
-        filters["cli-binary"]
-    )
+    paths = set(filters["cli-binary"])
+    assert {"packages/cli/**", "packages/outpost/**", "packages/runner/**", "tools/cli_binary/**"} <= paths
+    assert {"uv.lock", "pyproject.toml", "packages/*/pyproject.toml"} <= paths, "what decides the closure"
+    # About 20 min a run: the libraries' every line sent it on most pull requests; the full run covers them.
+    assert not {"packages/core/**", "packages/contracts/**", "packages/adapters/**"} & paths
     assert "cli-binary" in jobs["ci-ok"]["needs"]
 
 

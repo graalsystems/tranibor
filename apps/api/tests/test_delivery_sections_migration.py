@@ -199,7 +199,8 @@ def _check(stored: dict[str, Any]) -> None:
     policy = parse_policy(block_yaml)
     assert (policy.delivery.scope.max_diff_files, policy.delivery.scope.max_diff_lines) == (40, 1500)
     assert (
-        policy.delivery.approvals.merge is not None and policy.delivery.release_train["prod"].mode == "train"
+        policy.delivery.approvals.merge is not None
+        and policy.delivery.release_train["prod"]["mode"] == "train"
     )
     assert policy.scope.auto_grant_max_files == 2 and policy.review.cross_backend
     assert Policy.model_validate(block_json) == policy, "the JSON and the text say the same"

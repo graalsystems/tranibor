@@ -67,4 +67,5 @@ export const COMMON_GATES = [
   "diff_size_max",
   "docs_updated",
   "tool_called",
+  "applications_healthy",
 ];

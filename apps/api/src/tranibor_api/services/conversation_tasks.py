@@ -36,7 +36,7 @@ from ..db.models import (
 from ..errors import ApiError
 from ..rbac import Principal
 from ..schemas.conversation_actions import Phrase
-from . import assistant_tasks, assistants
+from . import assistant_tasks, assistants, make_jobs
 from .agent_sessions import journal
 from .conversation_web import MARKED_SUMMARY, carry_mark
 from .org_groups import groups_of
@@ -230,6 +230,9 @@ async def _propose(
         return f"task not proposed: the task `{task}` has no `on_demand` trigger"
     try:
         inputs = await assistant_tasks.check_inputs(session, row, declared, inputs)
+        if task == make_jobs.TASK:
+            # A make names only this discussion's ready documents (S97-08): refused before any card is shown.
+            inputs = await make_jobs.check_proposal(session, record, inputs)
     except ApiError as refused:
         return f"task not proposed: {refused.detail}"
     action = ConversationAction(

@@ -106,6 +106,10 @@ async def test_mcp_rows_follow_mcp_oauth_enabled(
     assert on["mcp.oauth.issuer"]["value"] == ISSUER
     assert on["mcp.oauth.audience"]["value"] == "choregos-mcp"
     assert on["mcp.oauth.client.claude-code"]["value"] == "cc-client, callback port 33418"
+    assert on["mcp.oauth.admin_scope"]["value"] == "disabled"
+
+    _oidc(monkeypatch, MCP_OAUTH_ENABLED="true", MCP_OAUTH_ADMIN_SCOPE="true")
+    assert _by_key((await client.get(URL)).json())["mcp.oauth.admin_scope"]["value"] == "enabled"
 
 
 async def test_a_member_who_is_not_a_platform_admin_is_refused(client: AsyncClient, admin: str) -> None:

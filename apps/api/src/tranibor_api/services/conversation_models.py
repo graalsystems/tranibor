@@ -4,7 +4,8 @@
 What may be chosen is what an agent of the organisation may be given (`GET /orgs/{org}/models/usable`,
 ADR 0060): the catalogue's enabled entries for the usage `agent`, plus, in `open` mode, what the gateway
 lists that the catalogue does not mention; less what is not a chat model that calls tools (an embedding, a
-decision or a realtime model would fail the turn), and less what the permission rules of the discussion's
+decision or a realtime model would fail the turn; a decision model is told by `is_decision_model`, as a
+gateway may list it as a chat model), and less what the permission rules of the discussion's
 levels refuse (the organisation's ceiling, the project's policy, the assistant version's `permissions`,
 ADR 0257). A model outside that list is refused `422 model_not_choosable` when it is chosen. The list shows
 neither the `aux` tier's alias (side jobs) nor two names on one upstream model, and a tier alias reads as the
@@ -25,6 +26,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import ProjectConfig
 from tranibor_core import GatewayModel
+from tranibor_core.models import is_decision_model
 from tranibor_core.permissions import model_refusal
 
 from ..db.models import AgentSessionRecord, ModelCatalogueRow, Organization, Project
@@ -96,9 +98,15 @@ def _side_job_only(c: _Candidate) -> bool:
 
 
 def _alias_label(c: _Candidate) -> str:
-    """A tier alias with no display name of its own reads as the model it calls (`platform/standard` on
-    `anthropic/claude-sonnet-5` reads `Claude Sonnet 5`), never as the tier's word."""
-    if not c.named and c.upstream and _tier_word(c) is not None:
+    """What the person reads: the administrator's display name; else the provider's model when the gateway's
+    operator states it (`model_info.provider_model`: the upstream may be another gateway's alias, S63-140),
+    so `platform/standard` and `platform/claude-opus` read `Claude Sonnet 5.5` and `Claude Opus 5.5` alike;
+    else, for a tier alias, the upstream it calls, never the tier's word."""
+    if c.named:
+        return c.label
+    if stated := str(c.facts.get("provider_model") or "").strip():
+        return label_of(stated, None)
+    if c.upstream and _tier_word(c) is not None:
         return label_of(c.upstream, None)
     return c.label
 
@@ -199,6 +207,9 @@ async def _candidates(session: AsyncSession, organisation: Organization) -> list
             continue
         if not _chat_with_tools(facts):
             continue
+        usages = (row.usages or ()) if row is not None else ()
+        if is_decision_model(name, usages=usages, mode=facts.get("mode")):
+            continue  # ADR 0121: it answers a workflow's decision steps, never a discussion
         display = row.display_name if row is not None else None
         out.append(
             _Candidate(
@@ -309,6 +320,11 @@ async def still_choosable(
     policy = await load_policy(session, record.org_id)
     if policy.check(name, upstream, usage="agent") is not None:
         raise not_choosable(name, "the organisation no longer allows it: choose another model")
+    usages = (row.usages or ()) if row is not None else ()
+    if is_decision_model(name, usages=usages, mode=(row.gateway_facts or {}).get("mode") if row else None):
+        raise not_choosable(
+            name, "it is a decision model, which answers workflows only: choose another model"
+        )
     permissions = {"permissions": spec.permissions.model_dump(mode="json")} if spec.permissions else None
     if (refused := model_refusal(await levels_for(session, project, permissions), name)) is not None:
         raise not_choosable(name, refused)

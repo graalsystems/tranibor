@@ -29,6 +29,11 @@ class UpstreamError(AdapterError):
         self.status_code = status_code
 
 
+class NotReachableError(UpstreamError):
+    """The tool works and refuses THIS person (a bot not installed for them, a number that left): trying
+    again changes nothing, so a notice goes to the person's next channel at once (ADR 0294 §1)."""
+
+
 class HeadMovedError(UpstreamError):
     """The pull request's head is not the commit the merge named: nothing was merged (ADR 0171).
 
@@ -45,6 +50,22 @@ class HeadMovedError(UpstreamError):
         )
         self.expected = expected
         self.actual = actual
+
+
+class MergeConflictError(UpstreamError):
+    """The forge will not merge the pull request: its branch conflicts with the base branch. Nothing was
+    merged. The same merge would be refused the same way until the base branch is merged into the work
+    branch and the conflicts are resolved: the caller routes the work item back, it does not retry."""
+
+    def __init__(self, service: str, *, base: str | None = None, detail: str = "") -> None:
+        against = f"the base branch `{base}`" if base else "its base branch"
+        super().__init__(
+            service,
+            f"the pull request conflicts with {against}: nothing was merged"
+            + (f" ({detail})" if detail else ""),
+            status_code=405,
+        )
+        self.base = base
 
 
 class ConfigurationError(AdapterError):

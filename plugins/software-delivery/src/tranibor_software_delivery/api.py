@@ -73,6 +73,8 @@ async def diff(id: str, session: Db, principal: Me) -> DiffSummaryDto:
     )
 
 
+#: How a deployment that did not hold ended: a train took it back, or a `gitops.sync`'s guarantee refused it.
+FAILED_DEPLOYMENTS = frozenset({"rolled_back", "failed"})
 FREQUENCY_LEVELS = ((1.0, "elite"), (1 / 7, "high"), (1 / 30, "medium"))
 LEAD_TIME_LEVELS = ((24.0, "elite"), (24.0 * 7, "high"), (24.0 * 30, "medium"))
 RESTORE_LEVELS = ((1.0, "elite"), (24.0, "high"), (24.0 * 7, "medium"))
@@ -112,8 +114,9 @@ async def project_dora(
 
     Nothing is declared by hand: the frequency comes from the closed `deployments` rows,
     the lead time from the gap between a ticket's merge and the production release
-    of the batch that carried it, the failure rate from the rollbacks, and the recovery time
-    from the gap between a rollback and the successful deployment that followed it.
+    of the batch that carried it, the failure rate from the rollbacks and the deployments that
+    failed, and the recovery time from the gap between one of these and the successful deployment
+    that followed it. A deployment made by `gitops.sync` is one of them (`deployments.py`).
     """
     # Both bounds are timezone-aware: SQLite returns naive timestamps and
     # subtracting them from an aware bound would raise a TypeError in the middle of the request.
@@ -139,7 +142,7 @@ async def project_dora(
         .all()
     )
     succeeded = [(d, r) for d, r in rows if d.status == "succeeded"]
-    failed = [(d, r) for d, r in rows if d.status == "rolled_back"]
+    failed = [(d, r) for d, r in rows if d.status in FAILED_DEPLOYMENTS]
     finished = succeeded + failed
 
     days = max(1.0, ((end - start).total_seconds() / 86400))
@@ -158,7 +161,7 @@ async def project_dora(
     restores: list[float] = []
     ordered = sorted(finished, key=lambda pair: aware(pair[0].started_at) or start)
     for index, (deployment, _release) in enumerate(ordered):
-        if deployment.status != "rolled_back":
+        if deployment.status not in FAILED_DEPLOYMENTS:
             continue
         following = next((d for d, _ in ordered[index + 1 :] if d.status == "succeeded"), None)
         hours = _hours(deployment.ended_at, following.ended_at) if following else None

@@ -137,6 +137,23 @@ describe("the thread", () => {
     await act(async () => finish());
   });
 
+  it("drops what streamed before a tool was called, which is the model's working", async () => {
+    let finish: () => void = () => undefined;
+    mocks.streamTurn.mockImplementation(async (_id: string, _text: string, h: Record<string, (x: unknown) => void>) => {
+      h.onDelta!("The routes themselves must be in app.py.");
+      h.onStep!({ id: "s1", kind: "read", label: "Reading app.py", state: "started" });
+      h.onDelta!("It is in app.py.");
+      await new Promise<void>((resolve) => (finish = resolve));
+      h.onDone!({ status: "completed" });
+    });
+    wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "where?" } });
+    fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
+    expect(await screen.findByText("It is in app.py.")).toBeInTheDocument();
+    expect(screen.queryByText(/routes themselves/)).toBeNull();
+    await act(async () => finish());
+  });
+
   it("puts a thumb on every answer, naming each by its number", async () => {
     const two = { ...said, messages: [...said.messages, { role: "user", content: "And then?" }, { role: "assistant", content: "Flat.", response: 2 }] };
     mocks.conversationFeedback.mockResolvedValue({});
@@ -154,9 +171,29 @@ describe("the thread", () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     wrap(<AskThread id="c1" conversation={said as never} />);
-    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    fireEvent.click(within(screen.getByTestId("answer")).getByRole("button", { name: "Copy" }));
     expect(writeText).toHaveBeenCalledWith("Rates rose [1].");
     expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it("copies a question, without the note about its files (S63-135)", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const asked = { ...said, messages: [{ role: "user", content: "Read this\n\n[Files attached to this message. a.md]" }] };
+    wrap(<AskThread id="c1" conversation={asked as never} />);
+    fireEvent.click(within(screen.getByTestId("question")).getByRole("button", { name: "Copy" }));
+    expect(writeText).toHaveBeenCalledWith("Read this");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["refused", { writeText: () => Promise.reject(new Error("NotAllowedError")) }],
+    ["absent", undefined],
+  ])("says when the clipboard is %s (S63-135)", async (_, clipboard) => {
+    Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    fireEvent.click(within(screen.getByTestId("answer")).getByRole("button", { name: "Copy" }));
+    expect(await screen.findByRole("button", { name: "Could not copy: select the text instead" })).toBeInTheDocument();
   });
 
   it("shows what an answer cost behind its details button, and no button when the turn left no record (S63-87)", () => {
@@ -165,7 +202,9 @@ describe("the thread", () => {
     const { unmount } = wrap(<AskThread id="c1" conversation={costed as never} />);
     fireEvent.click(screen.getByRole("button", { name: "Details of this answer" }));
     const details = screen.getByTestId("answer-details");
-    expect(details).toHaveTextContent("claude-sonnet");
+    expect(details).toHaveTextContent("Claude Sonnet");
+    expect(details).not.toHaveTextContent("cache");
+    expect(screen.queryByTestId("answer-context")).not.toBeInTheDocument();
     expect(details).toHaveTextContent("32,913");
     expect(details).toHaveTextContent("896");
     expect(details).toHaveTextContent("Tools called4");
@@ -174,6 +213,70 @@ describe("the thread", () => {
     unmount();
     wrap(<AskThread id="c1" conversation={said as never} />);
     expect(screen.queryByRole("button", { name: "Details of this answer" })).not.toBeInTheDocument();
+  });
+
+  it("shows the details button once the server has counted the turn, without a reload (S63-144)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const usage = { model: "tranibor-standard", provider_model: "claude-sonnet", input_tokens: 10, output_tokens: 2, tool_calls: 0, cost_usd: 0.01, duration_s: 1 };
+    const at = new Date().toISOString();
+    const early = { ...said, messages: [said.messages[0], { ...said.messages[1], at }] };
+    const counted = { ...said, messages: [said.messages[0], { ...said.messages[1], at, usage }] };
+    mocks.conversation.mockResolvedValueOnce(early).mockResolvedValueOnce(early).mockResolvedValue(counted);
+    wrap(<ConversationView id="c1" />);
+    await screen.findByText(/Rates rose/);
+    expect(screen.queryByRole("button", { name: "Details of this answer" })).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(7000));
+    expect(await screen.findByRole("button", { name: "Details of this answer" })).toBeInTheDocument();
+    const reads = mocks.conversation.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(mocks.conversation).toHaveBeenCalledTimes(reads);
+  });
+
+  it("does not ask again for the details of an old answer that left no record (S63-144)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mocks.conversation.mockResolvedValue({ ...said, messages: [said.messages[0], { ...said.messages[1], at: "2026-11-10T08:01:00Z" }] });
+    wrap(<ConversationView id="c1" />);
+    await screen.findByText(/Rates rose/);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(mocks.conversation).toHaveBeenCalledTimes(1);
+  });
+
+  it("says an answer came from the person's own AI account, and no money for it (S89-97)", () => {
+    const usage = { model: "platform/claude-opus", provider_model: "claude-opus-5-5", input_tokens: 1200, output_tokens: 30, tool_calls: 1, cost_usd: null, credential: "subscription", duration_s: 4 };
+    const mine = { ...said, messages: [said.messages[0], { ...said.messages[1], usage }] };
+    const { unmount } = wrap(<AskThread id="c1" conversation={mine as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details of this answer" }));
+    expect(screen.getByTestId("answer-details")).toHaveTextContent("Answered onyour own AI account");
+    expect(screen.getByTestId("answer-details")).not.toHaveTextContent("Cost");
+    unmount();
+    const paid = { ...said, messages: [said.messages[0], { ...said.messages[1], usage: { ...usage, credential: null } }] };
+    wrap(<AskThread id="c1" conversation={paid as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details of this answer" }));
+    expect(screen.getByTestId("answer-details")).not.toHaveTextContent("Answered on");
+    expect(screen.getByTestId("answer-details")).toHaveTextContent("Costunknown");
+  });
+
+  it("splits the tokens in by what the cache served, and shows what filled the context (S63-140)", () => {
+    const sections = { system: 1650, "tools.platform": 7175, "tools.mcp": 67217, skills: 0, knowledge: 0, memory: 0, messages: 33492, backend: 0 };
+    const usage = {
+      model: "platform/claude-opus", provider_model: "anthropic/claude-opus-5-5", input_tokens: 443665, cache_read_tokens: 334307,
+      cache_write_tokens: 109346, output_tokens: 1132, model_calls: 6, tool_calls: 8, cost_usd: 0.6363, duration_s: 36.8,
+      context: { call: 8, at: "2026-12-13T12:14:22Z", model: "platform/claude-opus", prompt_tokens: 109534, max_input_tokens: 1000000, source: "loop", sections },
+    };
+    const costed = { ...said, messages: [said.messages[0], { ...said.messages[1], usage }] };
+    wrap(<AskThread id="c1" conversation={costed as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details of this answer" }));
+    const details = screen.getByTestId("answer-details");
+    expect(details).toHaveTextContent("Claude Opus 5.5");
+    expect(details).toHaveTextContent("Calls6");
+    expect(details).toHaveTextContent("read from the cache334,307");
+    expect(details).toHaveTextContent("written to the cache109,346");
+    expect(details).toHaveTextContent("not cached12");
+    const context = screen.getByTestId("answer-context");
+    expect(context).toHaveTextContent("109,534 / 1,000,000 (11.0%)");
+    expect(context).toHaveTextContent("MCP tools67,2176.7%");
+    expect(context).toHaveTextContent("Free space890,46689.0%");
+    expect(context).not.toHaveTextContent("Skills");
   });
 
   it("says an answer's details in French when the locale is French (S63-87)", () => {

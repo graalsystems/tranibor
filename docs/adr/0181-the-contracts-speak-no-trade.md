@@ -748,3 +748,8 @@ What the allowlist keeps (57 hits in 5 files), each on purpose, none a former na
   `pull_request: PullRequestSpec` (`draft`), `via: release_train` and its `train:` block (`TrainSpec`), and
   the re-export of `PullRequestSpec`. Moving them means a plugin-declared transition block, a decision of
   its own.
+
+**S58-30c (2026-12-16).** The release train was removed ([ADR 0302](0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)).
+Its eight operations, the fields `has_release_train` and `trains_pending` and the seams it alone used
+(`declare_carrier`, `declare_project_figure`) are gone, and `workflow.schema.json` holds `pull_request` (1) only.
+`workflow.py` keeps `via` and `train` for the stored versions, and `openapi.yaml` the process view's actor type.

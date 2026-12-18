@@ -385,7 +385,7 @@ describe("the demo", () => {
       return (
         <LiveBoardSection
           slug="acme-web"
-          model={{ name: "delivery", version: 1, isDefault: true, columns: [], hidden: 0, total: 0, waiting: 0 }}
+          model={{ name: "delivery", version: 1, isDefault: true, columns: [], hidden: 0, total: 0, waiting: 0, paused: 0 }}
           graph={graph}
           items={[]}
           isDefault

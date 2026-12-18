@@ -33,6 +33,7 @@ import { libelleDeCode, relative, shortDate, tokens, usd } from "@/lib/format";
 import { RISK_LEVELS, SIZE_LEVELS } from "@/lib/levels";
 import type { DecisionDraft, WorkItemJourney } from "@/lib/types";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
+import { ReplayStage } from "@/components/replay-stage";
 import { StopWithReason } from "@/components/activity/stop";
 import { AgentProposal } from "@/components/agent-proposal";
 import { ArtifactFacts } from "@/components/artifact-value";
@@ -253,14 +254,13 @@ export default function WorkItemPage({
           ) : next.action?.kind === "replay" ||
             parked(journey.data) ||
             givesUp ? (
-            <ConfirmedGesture
-              ton="accent"
+            <ReplayStage
+              workItemId={id}
               question={t("item.replayQuestion")}
-              confirmer={t("item.replay")}
-              action={() => control("rerun_stage")}
-            >
-              {t("item.replay")}
-            </ConfirmedGesture>
+              onDone={() =>
+                queryClient.invalidateQueries({ queryKey: ["item", id] })
+              }
+            />
           ) : undefined
         }
       />
@@ -377,6 +377,8 @@ export default function WorkItemPage({
             body={data.body_snapshot}
             fields={data.fields}
             titles={fieldTitles(workflow.data?.json?.metadata?.inputs)}
+            slug={slug}
+            self={data.tracker_key}
           />
         </div>
         <Card
@@ -491,6 +493,7 @@ export default function WorkItemPage({
             slug={slug}
             itemId={id}
             decisionAnchor={data.pending_request ? "decision" : undefined}
+            responsible={data.responsible}
             onDecided={() => {
               void queryClient.invalidateQueries({ queryKey: ["journey", id] });
               void queryClient.invalidateQueries({ queryKey: ["item", id] });
@@ -721,7 +724,7 @@ function RunOutcomeChip({ run }: { run: Parameters<typeof runOutcome>[0] }) {
     tone === "ok"
       ? "border-ok text-ok"
       : tone === "bad"
-        ? "border-danger text-danger"
+        ? "border-danger text-danger-text"
         : "border-line text-ink-muted";
   return (
     <span

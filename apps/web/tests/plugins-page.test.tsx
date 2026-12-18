@@ -305,6 +305,9 @@ describe("Library → Plugins", () => {
             plugin: { ...TRIAGE, version: "1.2.0", latest: null },
             previous_version: "1.0.0",
             offered: [],
+            held: [
+              { agent: "triage-lead", version: 3, reason: "78% of cases pass" },
+            ],
           },
     );
     page();
@@ -334,6 +337,10 @@ describe("Library → Plugins", () => {
     expect(waiting).toHaveTextContent("servicenow 0.2.0");
     expect(waiting).toHaveTextContent("it brings the server `servicenow`");
     expect(waiting).not.toHaveTextContent("triage");
+    // An upgrade whose agent its suites refuse is done, and says which agent still answers as before.
+    const held = screen.getByTestId("plugins-held");
+    expect(held).toHaveTextContent("triage-lead: version 3 is saved");
+    expect(held).toHaveTextContent("78% of cases pass");
   });
 
   it("refuses to upgrade a plugin that has no newer version", async () => {

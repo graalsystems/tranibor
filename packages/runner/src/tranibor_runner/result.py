@@ -23,6 +23,8 @@ from tranibor_contracts import (
     StageResult,
     StageStatus,
     coerce_value,
+    unrecommended_error,
+    unrecommended_questions,
 )
 from tranibor_contracts.open_lists import STORED
 from tranibor_core.subscription_stop import disowned
@@ -43,6 +45,9 @@ class ResultLoad:
     result: StageResult | None
     error: str | None = None
     raw: str | None = None
+    #: What a usable result still lacks (a question's recommended option, LEARNING-49): the runner asks the
+    #: agent for it while it has repairs left, then keeps the result as it is rather than fail the step.
+    nudge: str | None = None
 
     @property
     def ok(self) -> bool:
@@ -127,9 +132,13 @@ def load_result(
             ),
             raw=raw,
         )
+    # A choice laid out without the agent's pick (LEARNING-49) is asked again, never held against the step:
+    # an agent whose instructions predate `recommended` still gets its question to the person.
+    unrecommended = unrecommended_questions(parsed.questions)
+    nudge = unrecommended_error(unrecommended) if unrecommended else None
     # Only the runner says a run's subscription stopped it (ADR 0264 §8): an agent's own result never does,
     # on a gateway run or on a subscription run, for an ACP agent, a hosted agent or a prompt step alike.
-    return ResultLoad(disowned(parsed), raw=raw)
+    return ResultLoad(disowned(parsed), raw=raw, nudge=nudge)
 
 
 def _drop_empty_facts(payload: dict[str, Any]) -> None:
@@ -184,6 +193,16 @@ def _explain(exc: ValidationError) -> str:
 
 def repair_prompt(load: ResultLoad, path: Path) -> str:
     """Message sent to the agent so that it fixes its result."""
+    if load.ok and load.nudge:
+        return "\n".join(
+            [
+                f"Your file `{path.name}` is usable, but one thing is missing:",
+                "",
+                load.nudge,
+                "",
+                "Rewrite the file with it; change nothing else.",
+            ]
+        )
     return "\n".join(
         [
             f"Your file `{path.name}` cannot be used.",
@@ -219,8 +238,12 @@ def complete_result(
     artifacts: Artifacts,
     diagnostics: Diagnostics,
     scope_blocked: list[str] | None = None,
+    read_only: bool = False,
 ) -> StageResult:
     """Complete the agent's result with what the runner observed.
+
+    Red tests fail the step, except a `read_only` one (ADR 0119): it could not change the tree they ran
+    on. The evidence still says they are red, and the transition's guarantees judge it.
 
     Measured evidence overrides declared evidence: this is the mechanism that prevents
     an agent from claiming the tests pass when they fail.
@@ -250,7 +273,11 @@ def complete_result(
             f"{completed.summary} — {len(scope_blocked)} out-of-scope file(s) "
             f"that could not be reverted: {', '.join(scope_blocked[:5])}"
         )
-    elif completed.status is StageStatus.DONE and completed.evidence.value("tests_passed") is False:
+    elif (
+        completed.status is StageStatus.DONE
+        and completed.evidence.value("tests_passed") is False
+        and not read_only
+    ):
         completed.status = StageStatus.FAILED
         completed.reason = "tests"
         completed.summary = f"{completed.summary} — the repository's tests fail"

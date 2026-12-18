@@ -24,15 +24,32 @@ from tranibor_adapters.executor.log_archive import archive_run_logs
 from tranibor_api.db.models import Run, RunEvent, WorkItem
 from tranibor_api.db.session import limit_to_organisations, release_connection
 from tranibor_api.security import mint_run_token
-from tranibor_api.services import persist_event
+from tranibor_api.services import lent_subscriptions, persist_event
 from tranibor_contracts import EventType, StageInput, StageResult, StageStatus, wire
 from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import ExecRef, ExecStatus, StageJobSpec, telemetry, utcnow
 from tranibor_core.agent_isolation import AGENT_ISOLATION_ACCEPT_ENV, NONE_ACCEPTED
-from tranibor_core.domain import QUEUE_TIMEOUT
+from tranibor_core.domain import (
+    LENT_SUBSCRIPTION_ENV,
+    QUEUE_TIMEOUT,
+    RUN_CREDENTIAL_ENV,
+    RUN_PLACE_ENV,
+    RUN_PROVIDER_ENV,
+)
+from tranibor_core.exit_codes import PLATFORM_ERROR, Exit
 from tranibor_core.hosted import agent_container
-from tranibor_core.placement import refusal_at_start
+from tranibor_core.make import CPU as MAKE_CPU
+from tranibor_core.make import JOB_IMAGE as MAKE_IMAGE
+from tranibor_core.make import MEMORY as MAKE_MEMORY
+from tranibor_core.make import closed_job
+from tranibor_core.placement import (
+    LENT_SUBSCRIPTION_WITHDRAWN,
+    LENT_SUBSCRIPTIONS_OFF,
+    PLATFORM,
+    provider_of,
+    refusal_at_start,
+)
 from tranibor_core.production import ENVIRONMENT_VARIABLE
 from tranibor_core.redaction import REDACTED
 from tranibor_core.run_closure import close_run, status_of
@@ -43,9 +60,10 @@ from ..config import get_settings
 from ..gitops import PRIVATE_RANGES
 from .base import db, project_bundle, without_secrets
 from .outcome import close_run_spend
-from .placement import JOB_BACKEND, placed_mode, placed_on_a_runner, start_facts
+from .placement import JOB_BACKEND, on_a_lent_subscription, placed_mode, placed_on_a_runner, start_facts
 from .remote import mint_remote_token
 from .run_key import mint_run_key
+from .stage_backend import pulled_from_mirror
 
 logger = structlog.get_logger("choregos.execution")
 
@@ -236,6 +254,52 @@ def _refuse_another_place(executor: Any, spec: StageJobSpec, run: Run | None) ->
         raise _PlacedElsewhereError(*refusal)
 
 
+class _LentSubscriptionGoneError(ConfigurationError):
+    """A run placed on its work owner's lent subscription has none to start on (ADR 0297 §5)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+async def _lent_subscription(
+    session: Any, bundle: Any, run: Run | None, spec: StageJobSpec
+) -> dict[str, Any]:
+    """What a run on a lent subscription starts with, and nothing for every other run (ADR 0297 §5): the
+    token its work owner lent, opened here and now, for the run's Secret only, and what tells the runner
+    where it is and on which credential. The work owner's as the run's row records them, never the
+    initiator's. Refused, never moved to the organisation's gateway (which would change who pays), when the
+    deployment stopped serving it or the person withdrew it since the run was placed."""
+    if not on_a_lent_subscription(run) or run is None:
+        return {}
+    provider = provider_of(run.backend)
+    if not lent_subscriptions.served():
+        raise _LentSubscriptionGoneError(
+            LENT_SUBSCRIPTIONS_OFF,
+            "the run was placed on a subscription its work owner lent to the platform, and this deployment "
+            "does not serve lent subscriptions (`TRANIBOR_LENT_SUBSCRIPTIONS`): it is not started on the "
+            "organisation's gateway instead",
+        )
+    name = provider.value if provider is not None else None
+    token = await lent_subscriptions.token_for(session, bundle.project.org_id, run.work_owner_user_id, name)
+    if token is None or name not in LENT_SUBSCRIPTION_ENV:
+        raise _LentSubscriptionGoneError(
+            LENT_SUBSCRIPTION_WITHDRAWN,
+            "the run was placed on a subscription its work owner lent to the platform, and none is lent any "
+            "more: they lend it again from their account, then the stage is replayed; it is not started on "
+            "the organisation's gateway instead",
+        )
+    return {
+        "subscription_token": token,
+        "env": {
+            **spec.env,
+            RUN_PLACE_ENV: PLATFORM,
+            RUN_CREDENTIAL_ENV: RunCredential.SUBSCRIPTION.value,
+            RUN_PROVIDER_ENV: name,
+        },
+    }
+
+
 def _capabilities_to_start(executor: Any, spec: StageJobSpec) -> frozenset[str]:
     """What the executor that will take THIS run can do, before it is started: a routing executor asks the one
     it would choose (which may refuse, as its `start` would)."""
@@ -343,7 +407,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
                 }
             ),
             # A hosted agent's container beside the runner (ADR 0080): loopback addresses only.
-            agent_container=agent_container(stage_input),
+            agent_container=pulled_from_mirror(agent_container(stage_input), settings.hosted_image_mirrors),
             # Where the agent runs (ADR 0146): an executor that cannot start its container refuses.
             agent_isolation=settings.runner_agent_isolation,
             # ADR 0222: where the run runs and whether the operator accepted an unisolated agent there;
@@ -351,6 +415,10 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             environment=settings.env,
             agent_isolation_accepted=settings.agent_isolation == NONE_ACCEPTED,
         )
+        made_by = stage_input.job.image if stage_input.job is not None else None
+        if closed_job(made_by, settings.job_images.get(MAKE_IMAGE)):
+            # A make's pod (ADR 0309 §5): pandas, LibreOffice and a browser want more than a step's default.
+            spec = spec.model_copy(update={"cpu": MAKE_CPU, "memory": MAKE_MEMORY})
         # Whose run, in which mode, how long it waits: as placement decided it (ADR 0262 §7, S89-18).
         queue_bound = int(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES))
         mode = await placed_mode(session, run.id) if run is not None and placed_on_a_runner(run) else None
@@ -360,6 +428,9 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             _refuse_another_place(bundle.adapters.executor, spec, run)
             # The executor that takes THIS run claims it at a person's runner (ADR 0262 §4): no token, no key.
             claims = CLAIM in _capabilities_to_start(bundle.adapters.executor, spec)
+            # Its work owner's lent subscription, or no start at all (ADR 0297 §5): read last, once the
+            # run is known to start here, and kept out of everything but the specification handed over.
+            spec = spec.model_copy(update=await _lent_subscription(session, bundle, run, spec))
         except ConfigurationError as refusal:
             await _fail_run_on_configuration(session, bundle, run, payload, stage_input.run_id, refusal)
             raise ApplicationError(
@@ -470,9 +541,15 @@ async def _gateway_key(session: Any, bundle: Any, run: Run | None, stage_input: 
     A job (ADR 0056) calls no model: it gets no key, minted or legacy. Nor does a remote agent
     (ADR 0062): it brings its own model. Nor does a run placed on a person's runner: it runs on that
     person's own subscription, through the vendor's CLI, and no key of the organisation's gateway is minted
-    for it, not even one the offer would then drop (ADR 0264 §3).
+    for it, not even one the offer would then drop (ADR 0264 §3). Nor does a run on a subscription its work
+    owner lent to the platform (ADR 0297 §5), for the same reason: a key beside the token would outrank it.
     """
-    if stage_input.job is not None or stage_input.remote is not None or placed_on_a_runner(run):
+    if (
+        stage_input.job is not None
+        or stage_input.remote is not None
+        or placed_on_a_runner(run)
+        or on_a_lent_subscription(run)
+    ):
         return None
     if run is None:
         return stage_input.gateway_key
@@ -660,12 +737,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                         reason="invalid_result",
                     )
                     return await _closed(session, run, "missing_result", without_result)
-                ended = StageResult(
-                    status=StageStatus.FAILED,
-                    summary=status.message or f"run {status.state}",
-                    reason=status.state,
-                )
-                return await _closed(session, run, status.state, ended)
+                return await _closed(session, run, status.state, _ended_without_a_result(status))
         # The executor no longer knows the run: its claim, Job or container is gone. Nothing will
         # bring it back, and `unknown` is not `finished`: the wait went on to the end of the stage
         # budget, then started over on each Temporal retry. On the dev tenant, on 2026-10-18, a
@@ -704,6 +776,25 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
         status=StageStatus.FAILED, summary=f"over {timeout_minutes:g} min", reason="timeout"
     )
     return await _abandon(payload["project_id"], run_id, ref, "timed_out", over_budget)
+
+
+#: What the timeline says of a run the platform failed before its agent started (#3233): the interpreter
+#: gives its attempt back and runs the stage again (`PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK`).
+PLATFORM_ERROR_SUMMARY = (
+    "platform error, retried: the platform did not answer the runner before its agent started"
+)
+
+
+def _ended_without_a_result(status: ExecStatus) -> StageResult:
+    """The result of a run whose pod ended without one: failed, with its state as the reason, or with
+    `PLATFORM_ERROR` where the runner's exit code says the platform never answered its start-up calls
+    (#3233), before any agent started."""
+    if status.state == "failed" and status.exit_code == Exit.PLATFORM_UNAVAILABLE:
+        said = f"{PLATFORM_ERROR_SUMMARY} ({status.message})" if status.message else PLATFORM_ERROR_SUMMARY
+        return StageResult(status=StageStatus.FAILED, summary=said[:4000], reason=PLATFORM_ERROR)
+    return StageResult(
+        status=StageStatus.FAILED, summary=status.message or f"run {status.state}", reason=status.state
+    )
 
 
 async def _lost_run(project_id: str, run_id: str, ref: ExecRef, status: ExecStatus) -> dict[str, Any]:

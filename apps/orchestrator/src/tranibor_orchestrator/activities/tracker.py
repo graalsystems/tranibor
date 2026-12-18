@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from temporalio import activity
-from tranibor_api.db.models import Deployment, Finding, HumanRequest, Release, Run, WorkItem
+from tranibor_api.db.models import Action, Deployment, Finding, HumanRequest, Release, Run, WorkItem
 from tranibor_api.logging import get_logger
 from tranibor_api.services import (
     ForgeAssignees,
@@ -25,9 +25,17 @@ from tranibor_api.services import (
     restart_payload,
 )
 from tranibor_api.services.initiator import initiator
-from tranibor_contracts import EventType, HumanActor, HumanRequestKind, StageResult, wire
+from tranibor_contracts import ActionStatus, EventType, HumanActor, HumanRequestKind, StageResult, wire
 from tranibor_contracts.open_lists import STORED
-from tranibor_core import Message, TrackerStateMapping, elapsed_seconds, utcnow
+from tranibor_contracts.workflow import is_production_state, transition_effect
+from tranibor_core import (
+    Message,
+    TrackerStateMapping,
+    elapsed_seconds,
+    matches_any,
+    notice_events,
+    utcnow,
+)
 from tranibor_core.domain import TRACKER_FIELD, TRIAL_STATE
 from tranibor_core.gates import ALREADY_FIXED_GATE
 from tranibor_core.restricted import WITHHELD, is_marked
@@ -39,9 +47,8 @@ from .base import (
     console_base,
     db,
     load_work_item,
-    notification_target,
     project_bundle,
-    send_courtesy,
+    tell_project,
     tracker_for,
     tracker_owns_items,
     work_item_workflow,
@@ -335,23 +342,60 @@ async def update_status_comment(payload: dict[str, Any]) -> dict[str, str]:
         return {"markdown": markdown}
 
 
+def outside_the_scope(paths: list[str], allowed_paths: list[str]) -> list[str]:
+    """The asked paths the work item's scope does not cover. A work item without allowed paths has no
+    declared scope to read: every path is still asked, as before."""
+    if not allowed_paths:
+        return list(paths)
+    return [path for path in paths if not matches_any(path, allowed_paths)]
+
+
+def _merge_paths(row: HumanRequest, paths: list[str]) -> None:
+    """The paths the stage's result asks for that the open request does not hold yet join it."""
+    held = list((row.payload or {}).get("paths") or [])
+    if missing := [path for path in paths if path not in held]:
+        row.payload = {**(row.payload or {}), "paths": [*held, *missing]}
+
+
 @activity.defn(name="create_human_request")
 async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
-    """Create the human request, post it on the work item and notify; idempotent by transition."""
+    """Create the human request, post it on the work item and notify; idempotent by transition.
+
+    A `scope_change` asks only for the paths still outside the work item's scope: a path the API granted
+    during the run (`scope.auto_grant_max_files`, or a person's approval) is in it already, and a person
+    was asked to approve what was granted (#3262). Nothing left to ask: no request, `within_scope`."""
     async with db() as session:
         bundle = await project_bundle(session, payload["project_id"])
         item = await load_work_item(session, payload["work_item_id"])
+        if payload["kind"] == HumanRequestKind.SCOPE_CHANGE.value:
+            asked = dict(payload.get("payload") or {})
+            missing = outside_the_scope(list(asked.get("paths") or []), list(item.allowed_paths or []))
+            if not missing:
+                return {"request_id": None, "within_scope": True}
+            payload = {**payload, "payload": {**asked, "paths": missing}}
+        # The oldest open request of this step and kind, never a failure when there are several (#3262):
+        # the API filed one per `request_scope_change` until it merged them, and a work item with two such
+        # rows failed this activity at every retry. The oldest, because it stays the same while rows are
+        # added (a retried activity answers the same id, ADR 0008) and it is the one a person was told of.
         existing = (
-            await session.execute(
-                select(HumanRequest).where(
-                    HumanRequest.work_item_id == item.id,
-                    HumanRequest.transition_id == payload.get("transition_id"),
-                    HumanRequest.kind == payload["kind"],
-                    HumanRequest.decided_at.is_(None),
+            (
+                await session.execute(
+                    select(HumanRequest)
+                    .where(
+                        HumanRequest.work_item_id == item.id,
+                        HumanRequest.transition_id == payload.get("transition_id"),
+                        HumanRequest.kind == payload["kind"],
+                        HumanRequest.decided_at.is_(None),
+                    )
+                    .order_by(HumanRequest.requested_at.asc(), HumanRequest.id.asc())
                 )
             )
-        ).scalar_one_or_none()
+            .scalars()
+            .first()
+        )
         if existing is not None:
+            if payload["kind"] == HumanRequestKind.SCOPE_CHANGE.value:
+                _merge_paths(existing, list(payload["payload"]["paths"]))
             return {"request_id": existing.id, "reused": True}
 
         sla_hours = int(payload.get("sla_hours") or 24)
@@ -373,39 +417,25 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
             else payload.get("payload", {})
         )
         console = await console_base(bundle)
-        markdown = render_human_request(payload["kind"], outward, console, item.tracker_key)
+        # The work item's own page: the console's home left the person to look for the request.
+        page = f"{console}/p/{bundle.slug}/items/{item.id}"
+        markdown = render_human_request(payload["kind"], outward, page, item.tracker_key)
         await tracker_for(bundle, item).comment(item.tracker_key, markdown)
-        channel = notification_target(bundle)
-        # The notification is a COURTESY, not the request. The request exists (in the database)
-        # and can be read (comment on the work item, front-end screen, API) without it.
-        #
-        # Before 2026-09-27 it was in the critical path, and the flaw was brutal: on a deployment
-        # without Slack (the dev tenant) `notify.send` raises, the exception rolls back the
-        # TRANSACTION (hence the request just written), the five attempts fail at the same place,
-        # and the work item dies on "[slack] neither bot_token nor webhook_url configured".
-        # In other words: the human gate was unreachable on any installation without a notifier,
-        # and the message blamed Slack instead of saying "the request is there, nobody was told".
-        #
-        # `notified` goes in the event and in the return value: a silence shows instead of being
-        # guessed. Saying nothing would have replaced a noisy failure with a silent one.
-        notified = True
-        try:
-            await bundle.adapters.notify.send(
-                channel,
-                Message(
-                    title=f"Tranibor — {payload['kind']} on {item.tracker_key}",
-                    body=WITHHELD if is_marked(item) else item.title,
-                    url=f"{console}/p/{bundle.slug}/items/{item.id}",
-                    severity="warning",
-                    # A message carries a link, never a decision (ADR 0246, S89-69).
-                ),
-            )
-        # Deliberately broad: no notifier failure may kill a work item.
-        except Exception as exc:
-            notified = False
-            activity.logger.warning(
-                "human request %s created but NOT notified on %s: %s", row.id, channel, exc
-            )
+        # A courtesy, not the request: the request exists (in the database) and can be read (comment, console,
+        # API) without it. A row of the project's outbox is written beside it; nothing is sent from here.
+        # `notified` goes in the event and in the return value: a silence shows instead of being guessed.
+        notified = await tell_project(
+            session,
+            bundle,
+            notice_events.DECISION_NEEDED,
+            row.id,
+            title=f"Tranibor — {payload['kind']} on {item.tracker_key}",
+            line=item.title,
+            path=f"items/{item.id}",
+            severity="warning",
+            item=item,
+            request_id=row.id,
+        )
         # The person it is addressed to is told in person (ADR 0246): a row of the outbox written beside the
         # request, in a savepoint, never sent from here. Its failure never reaches the act.
         await personal_notices.tell_the_step(session, item=item, row=row)
@@ -505,6 +535,7 @@ async def notify(payload: dict[str, Any]) -> dict[str, Any]:
     a courtesy; the request it reminds of lives on without it."""
     async with db() as session:
         bundle = await project_bundle(session, payload["project_id"])
+        item: WorkItem | None = None
         # The reminder of a request tells the person it waits for, in person, once (ADR 0246 §1).
         if payload.get("request_id"):
             request = await session.get(HumanRequest, payload["request_id"])
@@ -513,9 +544,20 @@ async def notify(payload: dict[str, Any]) -> dict[str, Any]:
                 await personal_notices.tell_the_step(
                     session, item=item, row=request, kind=personal_notices.HUMAN_STEP_REMINDER
                 )
-        channel = payload.get("channel") or notification_target(bundle)
-        sent = await send_courtesy(
-            bundle.adapters.notify, channel, Message.model_validate(payload["message"])
+        message = Message.model_validate(payload["message"])
+        request_id = str(payload.get("request_id") or "")
+        sent = await tell_project(
+            session,
+            bundle,
+            notice_events.DECISION_REMINDER,
+            # A history written before ADR 0246 names no request: its title names the work item.
+            (request_id or message.title)[:200],
+            title=message.title,
+            line=message.body,
+            path=f"items/{item.id}" if item is not None else "",
+            severity="warning",
+            item=item,
+            request_id=request_id or None,
         )
         return {"notified": sent}
 
@@ -531,6 +573,7 @@ async def close_out(payload: dict[str, Any]) -> dict[str, Any]:
         if item.closed_at is None:
             item.closed_at = utcnow()
         await record_terminal_outcome(session, item.id, await _terminal_outcome(session, item))
+        await _close_open_requests(session, item)
         # A child work item (S38-12) tells its parent once it is closed, after the commit below.
         settled = parent_of(item)
         await persist_event(
@@ -583,6 +626,23 @@ async def close_out(payload: dict[str, Any]) -> dict[str, Any]:
     return {"closed": True, "state": state, "tracker_closed": tracker_closed}
 
 
+async def _close_open_requests(session: Any, item: WorkItem) -> None:
+    """An ended work item waits for nobody: the requests still open are closed as superseded (FON-319).
+
+    The escalation's request outlived the abandon step decided after it: an abandoned work item kept
+    an "Approve" on the board that could only answer 409 (its interpreter had completed). Idempotent:
+    a replay finds nothing open. A superseded close judges no decision (`_judge_the_decisions`)."""
+    await session.execute(
+        update(HumanRequest)
+        .where(HumanRequest.work_item_id == item.id, HumanRequest.decided_at.is_(None))
+        .values(
+            decided_at=utcnow(),
+            decided_by="the platform",
+            decision={"approved": False, "superseded": f"the work item ended in `{item.state}`"},
+        )
+    )
+
+
 async def _terminal_outcome(session: Any, item: WorkItem) -> str:
     """How the work item ended, for its decisions (ADR 0121 §6): its terminal state's outcome, or
     `cancelled` when it was stopped outside a terminal state."""
@@ -598,22 +658,30 @@ async def _close_delivered_item(session: Any, bundle: Any, item: WorkItem) -> bo
     Nothing ever closed the issue: `close_out` mirrored the terminal state (the *Done* column) and
     stopped there, and the pull request only says "Work item: ..." since a merge is not a delivery.
     Delivered means a terminal state other than the abandon state, reached by a work item that a
-    release train deployed (`deployed_release`, set by `finish_release`). The tracker is a courtesy
+    release train deployed (`deployed_release`, set by `finish_release`, until ADR 0302 removed it) or that
+    an action of its workflow took to production. A workflow that ends at its merge (S58-29) has nothing
+    left to do either: its issue is closed as merged. The tracker is a courtesy
     here: a failure is logged and never fails the end of the work item."""
     workflow = await work_item_workflow(session, item)
     state = workflow.states.get(item.state)
     defaults = workflow.defaults.needs_human if workflow.defaults else None
     abandon = defaults.on_abandon if defaults else None
-    release_id = (item.documents or {}).get("deployed_release")
-    if state is None or not state.terminal or item.state == abandon or not release_id:
+    if state is None or not state.terminal or item.state == abandon:
         return False
-    release = await session.get(Release, str(release_id))
-    name = await _release_name(session, release) if release is not None else str(release_id)
-    env = f" to `{release.env}`" if release is not None else ""
-    text = (
-        f"{DELIVERED_MARKER}\n### Tranibor — delivered\n"
-        f"Delivered{env} in release `{name}` and closed as **{state.display}**."
-    )
+    title = "delivered"
+    release_id = (item.documents or {}).get("deployed_release")
+    if release_id:
+        release = await session.get(Release, str(release_id))
+        name = await _release_name(session, release) if release is not None else str(release_id)
+        env = f" to `{release.env}`" if release is not None else ""
+        how = f"Delivered{env} in release `{name}`"
+    elif await _deployed_by_an_action(session, item, workflow):
+        how = "Delivered to production"
+    elif item.pr_url and _ends_at_its_merge(item, workflow):
+        title, how = "done", f"{item.pr_url} is merged"
+    else:
+        return False
+    text = f"{DELIVERED_MARKER}\n### Tranibor — {title}\n{how} and closed as **{state.display}**."
     try:
         await tracker_for(bundle, item).upsert_status_comment(item.tracker_key, text, DELIVERED_MARKER)
         await tracker_for(bundle, item).close_item(item.tracker_key)
@@ -622,6 +690,31 @@ async def _close_delivered_item(session: Any, bundle: Any, item: WorkItem) -> bo
         logger.warning("delivered work item NOT closed in the tracker", key=item.tracker_key, error=str(exc))
         return False
     return True
+
+
+def _ends_at_its_merge(item: WorkItem, workflow: Any) -> bool:
+    """Whether the state the work item ended in is the one its workflow merges into."""
+    return any(t.to == item.state and transition_effect(t) == "merge_pr" for t in workflow.transitions)
+
+
+async def _deployed_by_an_action(session: Any, item: WorkItem, workflow: Any) -> bool:
+    """Whether, in this pass, an action of the workflow that leads to production was played to its end."""
+    doors = {
+        t.key
+        for t in workflow.transitions
+        if t.action and is_production_state(t.to, workflow.states.get(t.to))
+    }
+    if not doors:
+        return False
+    query = select(Action.proposed_by).where(
+        Action.work_item_id == item.id, Action.status == ActionStatus.SUCCEEDED.value
+    )
+    if item.recurred_at is not None:
+        query = query.where(Action.created_at >= item.recurred_at)
+    return any(
+        (proposed_by or {}).get("transition") in doors
+        for proposed_by in (await session.execute(query)).scalars()
+    )
 
 
 async def _close_already_fixed_item(session: Any, bundle: Any, item: WorkItem) -> bool:
@@ -753,6 +846,9 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
                             WorkItem.project_id == bundle.project.id,
                             WorkItem.closed_at.is_(None),
                             WorkItem.paused.is_(False),
+                            # Filed with `start: false` and not started since: a person's gesture
+                            # starts it (ADR 0201 §7), not the catch-up.
+                            or_(WorkItem.start_held.is_(False), WorkItem.temporal_wf_id.is_not(None)),
                             # A trial's work item is the platform's own scaffolding for an agent
                             # trial: its workflow is `AgentTrial`, never an interpreter (#1781).
                             WorkItem.state != TRIAL_STATE,

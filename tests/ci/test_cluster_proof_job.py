@@ -65,5 +65,5 @@ def test_the_gate_waits_for_the_job_and_the_filter_covers_what_it_proves() -> No
     filters = yaml.safe_load(workflow["jobs"]["changes"]["steps"][1]["with"]["filters"])["cluster-proof"]
     for path in ("tools/cluster-proof/**", "charts/**", "docker/**", "tests/cluster/test_agent_isolation.py"):
         assert path in filters, path
-    assert "github.ref == 'refs/heads/main'" in _job()["if"]
+    assert "needs.changes.outputs.full == 'true'" in _job()["if"]
     assert _job()["timeout-minutes"] <= 60

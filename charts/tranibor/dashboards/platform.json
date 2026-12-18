@@ -67,6 +67,21 @@
         "x": 18,
         "y": 8
       }
+    },
+    {
+      "type": "stat",
+      "title": "Lead time to production (median)",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5, sum(rate(tranibor_lead_time_seconds_bucket[7d])) by (le))"
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 12,
+        "x": 12,
+        "y": 12
+      }
     }
   ]
 }

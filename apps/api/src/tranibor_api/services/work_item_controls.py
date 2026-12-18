@@ -9,18 +9,23 @@ from __future__ import annotations
 
 from typing import Literal
 
+from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Control
 
 from ..audit import record
 from ..db.models import Project, WorkItem
-from ..errors import conflict, forbidden
+from ..errors import ApiError, forbidden
 from ..rbac import Permission, Principal
 from ..temporal import deliver_control
+from .pending_requests import supersede_parking_requests
 from .run_cancel import cancel_current_runs
 
 #: The reason a run stopped with its work item carries when the stop gave none.
 STOPPED_WITH_ITS_WORK_ITEM = "the work item was stopped"
+
+#: The code of the refusal to replay a work item whose budget is spent.
+BUDGET_SPENT = "budget_spent"
 
 ControlAction = Literal["pause", "resume", "stop"]
 
@@ -73,9 +78,16 @@ async def grant_top_up(
     if top_up_usd is None:
         left = await ticket_left(session, await policy_engine(session, project.id), item)
         if left < DEFAULT_FLOOR_USD:
-            raise conflict(
+            refusal = (
                 f"the work item's budget is spent ({left:.2f} $ left): replaying the stage needs a "
                 "top-up — send `top_up_usd`"
+            )
+            # The code is what the console reads to ask for the amount (S27-17): the sentence is for a person.
+            raise ApiError(
+                status.HTTP_409_CONFLICT,
+                "State conflict",
+                refusal,
+                errors=[{"code": BUDGET_SPENT, "msg": refusal}],
             )
         return
     item.budget_top_up_usd = round(float(item.budget_top_up_usd or 0.0) + top_up_usd, 6)
@@ -98,6 +110,7 @@ async def rerun_stage(
     console's `rerun_stage` action (a spent budget needs a top-up, which only the console grants), the same
     signal and the same audit row. The caller checked `ITEM_CONTROL`."""
     await grant_top_up(session, principal, project, item, None)
+    await supersede_parking_requests(session, item, principal.email)
     await deliver_control(
         project.slug, item.tracker_key, Control(action="rerun_stage", reason=reason, by=principal.email)
     )

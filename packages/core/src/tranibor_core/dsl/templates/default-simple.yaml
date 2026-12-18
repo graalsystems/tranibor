@@ -3,15 +3,14 @@ apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: default-simple
-  version: 2
-  description: Refinement → human approval → implementation → verification → PR → merge → release train.
+  version: 4
+  description: Refinement → human approval → implementation → verification → PR → merge. Add a deployment with Argo CD after the merge if the project needs one.
 actors:
   refiner: { type: agent, role: refine, model: "profile:standard" }
   owner: { type: human, group: product-owners, sla_hours: 24 }
   dev: { type: agent, role: implement, model: "profile:by_size", needs: [scm] }
   checker: { type: agent, role: verify, model: "profile:standard" }
   ci: { type: system }
-  captain: { type: human, group: release-captains, sla_hours: 4 }
 states:
   inbox: { display: To triage, kind: wait, tracker: { status: Todo, label: "tranibor:inbox" } }
   refining: { display: Refining, tracker: { status: Refining } }
@@ -20,8 +19,7 @@ states:
   in_progress: { display: In progress, tracker: { status: In progress } }
   verifying: { display: Verifying, tracker: { status: Verifying } }
   pr_open: { display: PR open, kind: wait, tracker: { status: In review } }
-  merged: { display: Merged, tracker: { status: Merged } }
-  deployed_prod: { display: In production, terminal: true, tracker: { status: Done }, production: true }
+  merged: { display: Merged, terminal: true, tracker: { status: Done } }
   needs_human: { display: Needs a human, kind: wait, tracker: { status: Blocked } }
   abandoned: { display: Abandoned, terminal: true, tracker: { status: Cancelled } }
 transitions:
@@ -47,7 +45,7 @@ transitions:
     to: in_progress
     by: dev
     inputs: [spec_markdown, allowed_paths]
-    gates: [scope_respected, { name: diff_size_max, params: { files: 60 } }, no_secrets]
+    gates: [scope_respected, diff_size_max, no_secrets]
     on_fail: { to: ready, max_attempts: 2, escalate_to: needs_human }
   - id: t-verify
     from: in_progress
@@ -71,16 +69,10 @@ transitions:
     from: pr_open
     to: merged
     by: ci
-    gates: [ci_green, review_approved, scans_ok, no_secrets, { name: diff_size_max, params: { files: 60 } }, { name: scope_respected, params: { over: work_item } }]
+    gates: [ci_green, review_approved, scans_ok, no_secrets, diff_size_max, { name: scope_respected, params: { over: work_item } }]
     timeout_hours: 48
     on_fail: { to: in_progress, max_attempts: 3, escalate_to: needs_human }
     does: merge_pr
-  - id: t-deploy
-    from: merged
-    to: deployed_prod
-    via: release_train
-    train: { env: prod, approval: captain }
-    timeout_hours: 72
   - id: t-abandon
     from: needs_human
     to: abandoned

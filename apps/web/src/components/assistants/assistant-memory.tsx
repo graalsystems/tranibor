@@ -3,7 +3,8 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { AddToMemory, Decide } from "@/components/assistants/memory-add";
+import { AddToMemory, Decide, profileInForce } from "@/components/assistants/memory-add";
+import { ObjectView } from "@/components/object-fields";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import {
   Badge,
@@ -165,6 +166,8 @@ export function MemorySpaceCard({ org, slug, space }: Ref & { space: string }) {
   });
   const act = useMemoryActions({ org, slug }, space);
   const data = memory.data;
+  // Under a subject's key, the form does not know whose profile is written until the key is typed.
+  const mine = data?.scope === "user" ? profileInForce(data.subjects.flatMap((s) => s.profiles ?? [])) : undefined;
   return (
     <Card
       title={space.replaceAll("_", " ")}
@@ -274,9 +277,7 @@ export function MemorySpaceCard({ org, slug, space }: Ref & { space: string }) {
                           />
                         )}
                       </div>
-                      <pre className="overflow-x-auto rounded bg-surface-muted p-2 text-xs">
-                        {JSON.stringify(p.document, null, 2)}
-                      </pre>
+                      <ObjectView value={p.document} />
                     </li>
                   ))}
                 </ul>
@@ -284,7 +285,9 @@ export function MemorySpaceCard({ org, slug, space }: Ref & { space: string }) {
             );
           })}
           <AddToMemory
+            key={mine?.version}
             kind={data.kind}
+            profile={mine?.document}
             askSubject={data.scope === "user_subject"}
             onAdd={act.add}
           />

@@ -104,6 +104,27 @@ async def principal_groups(session: AsyncSession, user_id: str) -> list[str]:
     return [both for org_slug, group_slug in rows for both in wire.group_names(org_slug, group_slug)]
 
 
+async def external_group_ids(session: AsyncSession, user_id: str, org_id: str) -> list[str]:
+    """The directory identifiers (`external_id`, ADR 0160) of the organisation's groups one person belongs to,
+    sorted: what an external knowledge index names a group by (ADR 0291). A group without one (an internal
+    group never pushed by a directory) is left out, as a membership that no longer counts."""
+    rows = (
+        await session.execute(
+            select(OrgGroup.external_id)
+            .select_from(OrgGroupMember)
+            .join(OrgGroup, OrgGroup.id == OrgGroupMember.group_id)
+            .where(
+                OrgGroupMember.user_id == user_id,
+                OrgGroup.org_id == org_id,
+                OrgGroup.external_id.is_not(None),
+                _counted(org_id),
+            )
+            .order_by(OrgGroup.external_id)
+        )
+    ).scalars()
+    return sorted({str(external) for external in rows if external})
+
+
 async def groups_of(session: AsyncSession, user: User) -> list[str]:
     """Everything a person carries: the identity provider's claim as sent, then the table's groups."""
     claimed = [str(g) for g in (user.groups or [])]
@@ -235,7 +256,13 @@ async def update_group(session: AsyncSession, group: OrgGroup, body: OrgGroupUpd
 
 
 async def delete_group(session: AsyncSession, group: OrgGroup) -> None:
+    """Deletes an `internal` group, and the artifact grants that name it (ADR 0295 §7): a group created
+    later under the same name must not inherit what was shared with this one. An edition that deletes a
+    group an identity provider pushed does the same (`artifact_grants.forget_group`)."""
+    from .artifact_grants import forget_group  # it reads `human_groups`, which reads this module
+
     _writable(group)
+    await forget_group(session, group.org_id, group.slug)
     await session.delete(group)
     await session.flush()
 
@@ -400,6 +427,12 @@ async def upsert_external_group(
         session.add(group)
         await session.flush()
     else:
+        if group.slug != slug:
+            # Renamed by the identity provider: what was shared with the former name stays with nobody, so
+            # that the next group to take that name inherits no reading (ADR 0295 §7).
+            from .artifact_grants import forget_group  # it reads `human_groups`, which reads this module
+
+            await forget_group(session, org_id, group.slug)
         group.slug = slug
         group.name = name.strip() or slug
     current = set(

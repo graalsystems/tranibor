@@ -49,6 +49,7 @@ from ..gates import (
     OVER_WORK_ITEM,
     gate_plugin,
     gate_requires,
+    is_async_gate,
     is_run_scoped,
     judged_on_a_run,
     known_gates,
@@ -56,8 +57,9 @@ from ..gates import (
     unavailable,
 )
 from .dates import field_of
-from .groups import is_per_project, placeholder_error
+from .groups import placeholder_error
 from .legacy import legacy_outputs
+from .publications import check_publications
 from .yamlsource import json_pointer, locate
 
 #: Still read for workflows written before #175; a production state is written `production: true`.
@@ -93,8 +95,6 @@ class ValidationReport:
 DEPLOYMENT_CODES = frozenset({"gate.unknown", "gate.provider_missing"})
 #: A step effect a known plugin serves, whose extension this process lacks (`PLUGIN_EFFECTS`).
 EFFECT_UNAVAILABLE = "transition.effect_unavailable"
-#: A `via:` a known plugin carries, whose extension this process lacks (`carriers.PLUGIN_CARRIERS`).
-CARRIER_UNAVAILABLE = "transition.carrier_unavailable"
 
 
 def _gate_at(wf: Workflow, path: str | None) -> str | None:
@@ -116,18 +116,12 @@ def deployment_issues(wf: Workflow, report: ValidationReport) -> tuple[list[Issu
     publication when it lacks the extension; a reader that is not the deployment reports them."""
     elsewhere: list[Issue] = []
     others: list[Issue] = []
-    from ..carriers import PLUGIN_CARRIERS
     from ..step_effects import PLUGIN_EFFECTS
 
     for issue in report.errors:
         name = _gate_at(wf, issue.path)
-        if (
-            (issue.code in DEPLOYMENT_CODES and name is not None and gate_plugin(name) is not None)
-            or (issue.code == EFFECT_UNAVAILABLE and any(f"`{e}`" in issue.message for e in PLUGIN_EFFECTS))
-            or (
-                issue.code == CARRIER_UNAVAILABLE
-                and any(f"`via: {c}`" in issue.message for c in PLUGIN_CARRIERS)
-            )
+        if (issue.code in DEPLOYMENT_CODES and name is not None and gate_plugin(name) is not None) or (
+            issue.code == EFFECT_UNAVAILABLE and any(f"`{e}`" in issue.message for e in PLUGIN_EFFECTS)
         ):
             elsewhere.append(issue)
         else:
@@ -135,8 +129,9 @@ def deployment_issues(wf: Workflow, report: ValidationReport) -> tuple[list[Issu
     return elsewhere, others
 
 
-def validate_workflow(wf: Workflow, source: Any = None) -> ValidationReport:
-    """Apply the DSL's static rules to an already deserialised workflow."""
+def validate_workflow(wf: Workflow, source: Any = None, *, stored: bool = False) -> ValidationReport:
+    """Apply the DSL's static rules to an already deserialised workflow. `stored`: a version the platform
+    stored, which what has been retired since does not make invalid."""
     report = ValidationReport()
     states = set(wf.states)
     gates = set(known_gates())
@@ -164,9 +159,12 @@ def validate_workflow(wf: Workflow, source: Any = None) -> ValidationReport:
     _check_effects(wf, report, source)
     _check_output_types(wf, report, source)
     _check_artifact_declarations(wf, report, source)
+    check_publications(wf, report, source)
     _check_unenforced_review(wf, report, source)
     _check_merge_holds_a_diff_guarantee(wf, report, source)
     _check_scope_readings(wf, report, source)
+    if not stored:
+        _check_retired_carriers(wf, report, source)
     _check_warnings(wf, report, source)
     return report
 
@@ -540,6 +538,17 @@ def _check_actions(wf: Workflow, report: ValidationReport, source: Any) -> None:
                 [*location, "action"],
                 source,
             )
+        for g_index, g in enumerate(t.gates):
+            # Judged once the action has succeeded: left without a timeout, a guarantee still waiting sends
+            # the work item back to its state, which proposes the same action again (ADR 0302).
+            if g.name != "action_succeeded" and is_async_gate(g.name) and not t.timeout_hours:
+                report.error(
+                    "action.wait_without_timeout",
+                    f"guarantee `{g.name}` waits after the action: say for how long with `timeout_hours`, or "
+                    "the action would be proposed again while it waits",
+                    [*location, "gates", g_index],
+                    source,
+                )
         _check_action_approval(t.action, declared_fields, [*location, "action", "approval"], report, source)
         actor = wf.actors.get(t.by) if t.by else None
         if not isinstance(actor, SystemActor):
@@ -979,15 +988,9 @@ def _check_effects(wf: Workflow, report: ValidationReport, source: Any) -> None:
     """What the platform does is WRITTEN (#175): `does` on a system transition, `production`
     on a state. An effect still deduced from a name is read (a published workflow does not change
     behaviour), but it announces itself: a rename would lose it."""
-    from ..carriers import unavailable_carrier
     from ..step_effects import step_effect_of, unavailable_effect
 
     for index, t in enumerate(wf.transitions):
-        carried = unavailable_carrier(t.via) if t.via is not None else None
-        if carried is not None:
-            # A carrier this deployment lacks (the release train, ADR 0181 round D): refused now, naming the
-            # plugin, rather than when a work item boards a train nothing runs.
-            report.error(CARRIER_UNAVAILABLE, carried, ["transitions", index, "via"], source)
         is_system = isinstance(wf.actors.get(t.by or ""), SystemActor)
         effect = transition_effect(t) if is_system else None
         missing = unavailable_effect(str(effect)) if effect is not None else None
@@ -1084,15 +1087,34 @@ def _check_scope_readings(wf: Workflow, report: ValidationReport, source: Any) -
 
 def _check_prod_states(wf: Workflow, report: ValidationReport, source: Any) -> None:
     for index, t in enumerate(wf.transitions):
-        # Production is locked: only a carrier that verifies a deployment reaches it (the `software-delivery`
-        # plugin's `via: release_train`, ADR 0181 round D); the validator refuses a carrier no installed
-        # extension serves on its own.
-        if is_production_state(t.to, wf.states.get(t.to)) and t.via is None:
+        # Production is locked: it is reached by a governed action a person approves, written in the workflow
+        # (ADR 0302). An action without `approval` is not enough: the project's policy could let every
+        # operation it calls through. A stored version may still reach it by the release train (`via`).
+        approved = t.action is not None and t.action.approval is not None
+        if is_production_state(t.to, wf.states.get(t.to)) and t.via is None and not approved:
             report.error(
                 "prod.requires_train",
-                f"the state {t.to} can only be reached through a carrier, `via: release_train` (production "
-                "is locked)",
+                f"the state {t.to} is production: it is reached by a governed action with an `approval` "
+                "(`gitops.sync` deploys through a GitOps provider)",
                 ["transitions", index, "to"],
+                source,
+            )
+
+
+#: What `via:` no workflow is published with. The release train was removed (ADR 0302, S58-30): a version
+#: already stored is still read, and a work item that reaches its train step is handed to a person.
+RETIRED_CARRIERS = frozenset({"release_train"})
+
+
+def _check_retired_carriers(wf: Workflow, report: ValidationReport, source: Any) -> None:
+    """A workflow written now takes no release train, and its author reads what to write instead."""
+    for index, t in enumerate(wf.transitions):
+        if t.via in RETIRED_CARRIERS:
+            report.error(
+                "workflow.release_train_retired",
+                f"`via: {t.via}` was removed: deploy with a system transition whose action carries "
+                "`gitops.sync`, approved on its plan, and the guarantee `applications_healthy`",
+                ["transitions", index, "via"],
                 source,
             )
 
@@ -1348,28 +1370,11 @@ def _check_warnings(wf: Workflow, report: ValidationReport, source: Any) -> None
             ["transitions"],
             source,
         )
-    train_approvers = {str(t.train.approval) for t in wf.transitions if t.train and t.train.approval}
     for actor_id, declared in wf.actors.items():
-        if isinstance(declared, HumanActor) and declared.group is None and actor_id in train_approvers:
-            report.error(
-                "actor.train_approver_group",
-                f"human actor `{actor_id}` approves a train: it names a `group` (a train's departure is "
-                "approved by a group; a `user` alone is for a workflow step, ADR 0153)",
-                ["actors", actor_id],
-                source,
-            )
         if isinstance(declared, HumanActor) and declared.group is not None:
             refused = placeholder_error(declared.group)
             if refused is not None:
                 report.error("actor.group_placeholder", refused, ["actors", actor_id, "group"], source)
-            elif is_per_project(declared.group) and actor_id in train_approvers:
-                report.error(
-                    "actor.group_placeholder",
-                    f"human actor `{actor_id}` approves a train: its group cannot name `{{project}}` "
-                    "(a train's approval group is the release train's, not a project step's)",
-                    ["actors", actor_id, "group"],
-                    source,
-                )
         if isinstance(declared, HumanActor) and declared.user is None and not (declared.group or "").strip():
             report.warn(
                 "actor.group_empty",

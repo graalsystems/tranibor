@@ -64,6 +64,9 @@ Both are gaps of the platform, not of a trade: nothing below names one.
    `start: true` is refused (422, naming the path), and `mark_agent_ready` is refused (409) while
    fewer than `min` handed files exist. A work item is filed with `start: false`, given its files,
    then started. Files that came through the A2A door count toward `min`.
+   (Amendment, 2026-12-16: a work item filed with `start: false` waits for its start whatever its
+   workflow and its tracker. The row says it was held, `work_items.start_held`, and the catch-up of a
+   project whose tracker is internal leaves it alone; it used to start it at its next pass.)
 8. **`attachments` is a reserved input name.** A transition that lists it in `inputs` receives every
    handed file of its work item (producers `person:` and `a2a:`), the latest revision of each name,
    mounted in `.choregos/inputs/` like any declared input, with the same digest check and the same

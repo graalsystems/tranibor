@@ -13,12 +13,20 @@ from __future__ import annotations
 
 from enum import IntEnum
 
+#: The reason of the result the orchestrator records for a run that ended `PLATFORM_UNAVAILABLE` (#3233): a
+#: platform error before the agent started, which gives its step's attempt back.
+PLATFORM_ERROR = "platform_error"
+
 
 class Exit(IntEnum):
     OK = 0
     INPUT_NOT_FOUND = 10
     CLONE_FAILED = 20
     AGENT_UNREACHABLE = 30
+    #: The platform's internal API answered 5xx, or could not be reached, through every try of a start-up
+    #: call (the egress token, the step's input) (#3233): the agent never started, and the orchestrator does
+    #: not count the run as one of its step's attempts (`PLATFORM_ERROR`).
+    PLATFORM_UNAVAILABLE = 35
     INVALID_RESULT = 40
     #: A skill of the agent is missing, or does not have the digest the run expects (ADR 0033).
     SKILLS_INVALID = 50
@@ -28,8 +36,9 @@ class Exit(IntEnum):
     KNOWLEDGE_INVALID = 51
     #: The gateway refused the run's key: its budget is spent (S27-01). The result is posted.
     BUDGET_EXCEEDED = 70
-    #: A run on its person's own subscription reached a runner its person's outpost did not start
-    #: (`TRANIBOR_RUN_PLACE` is not `outpost:<id>`): refused before anything of it starts (ADR 0264 §2).
+    #: A run on its person's own subscription reached a runner that neither its person's outpost started
+    #: (`TRANIBOR_RUN_PLACE=outpost:<id>`) nor the platform's executor for a subscription that person lent to
+    #: it (`platform`, ADR 0297): refused before anything of it starts (ADR 0264 §2).
     SUBSCRIPTION_OFF_RUNNER = 75
     #: The vendor's CLI of a run on its person's own subscription is signed out (ACP `auth_required`, or its
     #: "Please run /login"): the result is posted, `subscription_login_required` (ADR 0264 §8, S89-22).
@@ -65,12 +74,15 @@ class Exit(IntEnum):
             Exit.INPUT_NOT_FOUND: "StageInput not found, or result already posted",
             Exit.CLONE_FAILED: "could not clone the repository",
             Exit.AGENT_UNREACHABLE: "agent backend unreachable",
+            Exit.PLATFORM_UNAVAILABLE: "the platform's internal API did not answer before the agent started",
             Exit.INVALID_RESULT: "invalid result after repair attempts",
             Exit.SKILLS_INVALID: "skill missing, or its digest does not match",
             Exit.INPUTS_INVALID: "an input artifact does not match its digest",
             Exit.KNOWLEDGE_INVALID: "knowledge base missing, or its digest does not match",
             Exit.BUDGET_EXCEEDED: "the gateway refused the run's key: its budget is spent",
-            Exit.SUBSCRIPTION_OFF_RUNNER: "a subscription run runs only at its person's own outpost",
+            Exit.SUBSCRIPTION_OFF_RUNNER: (
+                "a subscription run runs only at its person's own outpost, or on the platform when lent to it"
+            ),
             Exit.SUBSCRIPTION_SIGNED_OUT: "the vendor's CLI is signed out of its person's subscription",
             Exit.SUBSCRIPTION_LIMIT: "its person's subscription is at its usage limit",
             Exit.SUBSCRIPTION_FOREIGN_COMMAND: "a subscription run's agent is its backend's adapter only",

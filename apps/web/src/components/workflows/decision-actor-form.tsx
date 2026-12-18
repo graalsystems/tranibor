@@ -285,7 +285,7 @@ export function DecisionActorFields({
               {s}
               <button
                 type="button"
-                className="text-ink-muted hover:text-danger"
+                className="text-ink-muted hover:text-danger-text"
                 aria-label={t("workflow.decision.removeSource", { source: s })}
                 onClick={() =>
                   set({ state: draft.state.filter((x) => x !== s) })
@@ -363,7 +363,7 @@ export function DecisionActorFields({
               </Select>
               <button
                 type="button"
-                className="text-xs text-ink-muted underline hover:text-danger"
+                className="text-xs text-ink-muted underline hover:text-danger-text"
                 aria-label={t("workflow.decision.removeQuestion", {
                   name: q.name || i + 1,
                 })}

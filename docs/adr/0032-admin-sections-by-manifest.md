@@ -187,3 +187,26 @@ now says which of those keys to draw, in two optional fields of a `form` block:
   (`sp_entity_id`, `acs_url`, `redirect_uri`, `lien_de_connexion`, `secret_client_etat`): the console shows
   each under its declared label, never the raw key. The core declares no section of its own; it only makes the
   edition able to declare these.
+
+## Addendum (S95-18): a section completes a page of the core, and speaks the reader's language
+
+The owner's review of 2026-12-16 found the artifact settings unclear. They were in two places: the core's two
+cards at the foot of the administration's overview, and an extension's section named *Artifacts* that held
+neither. That section was in English for a reader whose console is in French, and its file fields showed the
+browser's own control, which reads as plain text. A section manifest gains two optional fields:
+
+- `page` names the page of the core the section completes, from a closed list (`artifacts`). The console draws
+  the section's blocks there, after the core's own cards, gives it no entry of its own in the navigation, and
+  leads `/admin/x/{id}` to that page. The permissions do not move: a section the caller may not see is not
+  served, so its blocks are not drawn. A new page is a new name in the schema, decided here.
+- `texts` carries the section's words in the console's other languages (`fr`), each a map from the text as the
+  manifest writes it to its translation. The console looks up what a person reads (titles, labels,
+  descriptions, confirmations, help lines, in the blocks and in their JSON Schemas) and nothing a route reads
+  (a key, a path, a constant, a default). A text without an entry is shown as written, so a forgotten one is
+  in English and never blank. What the extension's routes answer, a refusal included, is not translated here.
+- The core keeps its own artifact settings on `/admin/artifacts` with or without an extension.
+- In every form drawn from a schema, a file field is a button of the console (*Choose a file*, *Replace the
+  file*), a reference that is a digest is said as a file in place, and a required choice that is made offers no
+  empty one.
+- `SECTION_FEATURES` announces them as `section_page` and `section_texts`: an extension declares each only when
+  it is present, since an older core refuses the property and stops.

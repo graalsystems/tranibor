@@ -15,6 +15,8 @@ import ast
 import pathlib
 import re
 
+from tranibor_core import lent_turn
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 API = ROOT / "apps" / "api" / "src" / "tranibor_api"
 I18N = ROOT / "apps" / "web" / "src" / "lib" / "i18n"
@@ -74,6 +76,10 @@ RUNNER_CODES = {
     "agent_error",
     "lease_lost",
 }
+
+#: Why a turn on the AI account its person lent did not go through (ADR 0307): the core's constants, which the
+#: API gives the turn in the place of the runner's words.
+LENT_CODES = {lent_turn.LIMITED, lent_turn.SIGNED_OUT, lent_turn.FAILED}
 
 #: Codes `runner_turns.py` raises that never reach the person's thread (a runner's post refused).
 RUNNER_NOT_SHOWN = {"delta_out_of_order"}
@@ -138,7 +144,7 @@ def test_every_conversation_error_code_has_a_message_in_english_and_in_french() 
 
 def test_the_consoles_table_lists_exactly_those_codes_and_the_generic_message_exists() -> None:
     listed = set(re.findall(r'^  "(\w+)",$', ASK_ERRORS.read_text(encoding="utf-8"), re.M))
-    assert listed == _api_codes() | RUNNER_CODES | CLIENT_ONLY
+    assert listed == _api_codes() | RUNNER_CODES | LENT_CODES | CLIENT_ONLY
     for catalogue in ("en.ts", "fr.ts"):
         assert _catalogue_codes(catalogue) == listed | {"unknown"}
 

@@ -22,6 +22,7 @@ from sqlalchemy import select
 from tranibor_api.errors import ApiError
 
 from .kits.conversations import ME, _events, _open, _record
+from .kits.runner_turns import _final, _journal, _principal
 from .test_agent_hosted_sessions import REF, registry  # noqa: F401
 from .test_agent_sessions import ORG, _agent, _key_rows, _ledger, upstream  # noqa: F401
 
@@ -428,16 +429,6 @@ async def runner_http(app: Any) -> Any:
         yield http
 
 
-async def _principal(email: str) -> Any:
-    from tranibor_api.db.models import User
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.rbac import Principal, Role
-
-    async with session_scope(orgs="*") as session:
-        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
-        return Principal(user_id=user.id, email=email, org_roles={"northwind": Role.ORG_ADMIN})
-
-
 async def _on_a_runner(client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch) -> tuple[Any, str]:
     """A machine of the signed-in person, approved, and a conversation of theirs placed on their runner."""
     from .kits import outpost_runs as runs_kit
@@ -468,18 +459,6 @@ async def _claimed(daemon: Any, client: AsyncClient, **poll: Any) -> list[dict[s
 
 def _bearer(offer: dict[str, Any]) -> dict[str, str]:
     return {"Authorization": f"Bearer {offer['run_token']}"}
-
-
-async def _journal(conversation: str, type_: str | None = None) -> list[dict[str, Any]]:
-    from tranibor_api.db.models import AgentSessionEvent
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        query = select(AgentSessionEvent).where(AgentSessionEvent.session_id == conversation)
-        if type_ is not None:
-            query = query.where(AgentSessionEvent.type == type_)
-        rows = (await session.execute(query.order_by(AgentSessionEvent.seq))).scalars()
-        return [{"type": r.type, **dict(r.payload)} for r in rows]
 
 
 async def _delta(http: AsyncClient, offer: dict[str, Any], turn: int, n: int, text: str) -> Any:
@@ -516,18 +495,6 @@ def _data(event: dict[str, str]) -> dict[str, Any]:
     import json
 
     return dict(json.loads(event["data"]))
-
-
-async def _final(run: Any) -> dict[str, Any]:
-    """The last event of a started turn, once it ended."""
-    import asyncio
-
-    assert run.task is not None
-    await asyncio.wait_for(asyncio.shield(run.task), timeout=15)
-    name, data = run.events[-1]
-    import json
-
-    return {"event": name, **json.loads(data)}
 
 
 async def test_a_turn_is_offered_once_streamed_from_its_deltas_and_booked_without_a_gateway(
@@ -627,6 +594,41 @@ async def test_a_turn_is_offered_once_streamed_from_its_deltas_and_booked_withou
 
 def json_delta(event: dict[str, str]) -> str:
     return str(_data(event)["delta"])
+
+
+async def test_a_hosted_deployment_offers_a_turn_at_the_runner_s_run_door_never_at_the_cluster_s_address(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """S89-89 (ADR 0262 §12): on a hosted deployment the platform's pods call the cluster's own address
+    (`TRANIBOR_INTERNAL_API_URL`), which no laptop is told. A turn placed on a person's runner names the run
+    door of `TRANIBOR_RUNNER_API_URL` instead, and is answered there; without that setting the same turn is
+    not offered (`no_run_door`), as before."""
+    from tranibor_api.config import get_settings
+    from tranibor_api.services import runner_turns
+    from tranibor_api.services.turn_follow import start_turn
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    settings = get_settings()
+    monkeypatch.setattr(settings, "internal_api_url", "http://tranibor-api:8000")
+    monkeypatch.setattr(settings, "run_door_hosts", ["runs.northwind.example"])
+    assert runner_turns.api_url() == "http://tranibor-api:8000/api/v1/internal"
+    unoffered = await _final(start_turn(await _principal(admin), conversation, "Hello there"))
+    assert unoffered["event"] == "response.failed" and "no run door" in str(unoffered), unoffered
+
+    monkeypatch.setattr(settings, "runner_api_url", "https://runs.northwind.example/")
+    assert runner_turns.api_url() == "https://runs.northwind.example/api/v1/internal"
+    run = start_turn(await _principal(admin), conversation, "Hello there")
+    (offer,) = await _claimed(daemon, client)
+    assert offer["api_url"] == "https://runs.northwind.example/api/v1/internal"
+    answered = await _result(runner_http, offer, 1, text="Hello", turns=1, tool_calls=0)
+    assert answered.status_code == 200, answered.text
+    assert (await _final(run))["event"] == "response.completed"
 
 
 async def test_the_next_turn_is_told_the_history_the_first_one_booked(

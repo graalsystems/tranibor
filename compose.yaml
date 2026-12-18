@@ -59,6 +59,13 @@ x-platform-env: &platform-env
   # computes the totals. It carries the runner of its own release, so it follows the runner's version.
   TRANIBOR_JOB_IMAGES: '{"procurement": "ghcr.io/graalsystems/tranibor-procurement:${TRANIBOR_RUNNER_VERSION:-0.29.3}"}'
 
+# Where a page written by a model is served from (ADR 0301): the API's own listener under its other name.
+# The console is `localhost`, so a browser keeps its session cookie from `127.0.0.1`, where the API then
+# answers three paths and a 404 to the rest. So: the API is `localhost:8000`, never `127.0.0.1:8000`, the
+# health check below included. The console opened as `127.0.0.1:3000` still answers (that is Next's
+# listener), but a sign-in there ends on `localhost`, as before, and it frames no page.
+x-content-origin: &content-origin http://127.0.0.1:${TRANIBOR_PORT_API:-8000}
+
 # The run-token key is generated once per install (service `keys`) and read from a shared
 # volume: the workers sign run tokens, the API verifies them, so both need the same key.
 x-with-run-token-key: &with-run-token-key
@@ -238,7 +245,9 @@ services:
       - sh
       - -c
       - export TRANIBOR_RUN_TOKEN_PRIVATE_KEY="$$(cat /keys/run-token.pem)" && exec uvicorn tranibor_api.main:app --host 0.0.0.0 --port 8000
-    environment: *platform-env
+    environment:
+      <<: *platform-env
+      TRANIBOR_CONTENT_ORIGIN: *content-origin
     ports: ["127.0.0.1:${TRANIBOR_PORT_API:-8000}:8000"]
     depends_on:
       keys: { condition: service_completed_successfully }
@@ -246,7 +255,7 @@ services:
       temporal: { condition: service_healthy }
       objectstore-bucket: { condition: service_completed_successfully }
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/healthz')"]
       interval: 2s
       retries: 60
 
@@ -316,6 +325,7 @@ services:
         NEXT_PUBLIC_DEV_LOGIN_NEXT: /p/demo
     environment:
       TRANIBOR_API_URL: http://api:8000
+      TRANIBOR_CONTENT_ORIGIN: *content-origin
     ports: ["127.0.0.1:${TRANIBOR_PORT_WEB:-3000}:3000"]
     depends_on:
       api: { condition: service_healthy }

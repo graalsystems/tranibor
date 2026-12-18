@@ -220,6 +220,13 @@ def _set_value(section: str, name: str, cap: float) -> Callable[[Policy], None]:
     return lower
 
 
+def _set_sized(section: str, name: str, size: str, cap: float) -> Callable[[Policy], None]:
+    def lower(p: Policy) -> None:
+        getattr(_section(p, section), name)[size] = int(cap)
+
+    return lower
+
+
 def _budget_excesses(policy: Policy, ceiling: PolicyCeiling) -> Iterator[Excess]:
     engine = PolicyEngine(policy)
     budgets = ceiling.budgets
@@ -275,7 +282,17 @@ def _other_excesses(policy: Policy, ceiling: PolicyCeiling) -> Iterator[Excess]:
         ("findings", "max_per_run", ceiling.findings.max_per_run),
         *_section_bounds("delivery", ceiling.delivery),
     ):
-        if bound is not None and (value := getattr(_section(policy, section), name)) > bound:
+        if bound is None:
+            continue
+        value = getattr(_section(policy, section), name)
+        if isinstance(value, dict):
+            # A bound by size (`delivery.scope.max_diff_lines: {S: 800, L: 4000}`): the cap holds each size.
+            for size, sized in value.items():
+                if sized > bound:
+                    yield Excess(
+                        f"{section}.{name}.{size}", sized, bound, _set_sized(section, name, size, bound)
+                    )
+        elif value > bound:
             yield Excess(f"{section}.{name}", value, bound, _set_value(section, name, bound))
 
 
@@ -466,6 +483,32 @@ def widenings(policy: Policy, ceiling: PolicyCeiling | None) -> list[str]:
     return [excess.message() for excess in _excesses(policy, ceiling)]
 
 
+def requires_masking(ceiling: PolicyCeiling | None) -> bool:
+    """The organisation requires secret masking on the gateway's path: `guardrails.secret_masking`, or
+    `content.secrets: mask`, which `clamp` applies as the same setting."""
+    if ceiling is None:
+        return False
+    return ceiling.guardrails.secret_masking is not None or (
+        ceiling.content is not None and ceiling.content.secrets == "mask"
+    )
+
+
+def guards_model_calls(policy: Policy) -> bool:
+    """The policy has the model gateway change or refuse what a call carries: secrets masked (ADR 0084),
+    personal data masked or blocked (`content.pii`, ADR 0257 §7). A call that does not cross the gateway
+    meets neither."""
+    pii = policy.content.pii if policy.content is not None else None
+    return policy.sandbox.llm_security_analyzer or (pii is not None and pii.mode != "off")
+
+
+def requires_guarded_calls(ceiling: PolicyCeiling | None) -> bool:
+    """The organisation itself requires one of the two, so no project and no person gives it up."""
+    if requires_masking(ceiling):
+        return True
+    pii = ceiling.content.pii if ceiling is not None and ceiling.content is not None else None
+    return pii is not None and pii.mode != "off"
+
+
 def clamp(policy: Policy, ceiling: PolicyCeiling | None) -> tuple[Policy, list[str]]:
     """The policy brought down to the ceiling, and what was brought down."""
     if ceiling is None:
@@ -527,5 +570,8 @@ __all__ = [
     "ceiling_preset",
     "clamp",
     "forbids_tool_scripts",
+    "guards_model_calls",
+    "requires_guarded_calls",
+    "requires_masking",
     "widenings",
 ]

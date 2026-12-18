@@ -1,14 +1,13 @@
 {
   "apiVersion": "tranibor/v1",
   "kind": "Workflow",
-  "metadata": { "name": "default-simple", "version": 1, "description": "Le workflow par défaut : refine → validation humaine → implement → verify → PR → merge → train." },
+  "metadata": { "name": "default-simple", "version": 1, "description": "Le workflow par défaut : refine → validation humaine → implement → verify → PR → merge." },
   "actors": {
     "refiner": { "type": "agent", "role": "refine", "model": "profile:standard" },
     "owner": { "type": "human", "group": "product-owners", "sla_hours": 24 },
     "dev": { "type": "agent", "role": "implement", "model": "profile:by_size" },
     "checker": { "type": "agent", "role": "verify", "model": "profile:standard" },
-    "ci": { "type": "system" },
-    "captain": { "type": "human", "group": "release-captains", "sla_hours": 4 }
+    "ci": { "type": "system" }
   },
   "states": {
     "inbox": { "display": "À trier", "kind": "wait", "tracker": { "status": "Todo" } },
@@ -18,8 +17,7 @@
     "in_progress": { "display": "En cours", "tracker": { "status": "In progress" } },
     "verifying": { "display": "Vérification", "tracker": { "status": "Verifying" } },
     "pr_open": { "display": "PR ouverte", "kind": "wait", "tracker": { "status": "In review" } },
-    "merged": { "display": "Fusionné", "tracker": { "status": "Merged" } },
-    "deployed_prod": { "display": "En production", "terminal": true, "kind": "terminal", "production": true, "tracker": { "status": "Done" } },
+    "merged": { "display": "Fusionné", "terminal": true, "kind": "terminal", "tracker": { "status": "Done" } },
     "needs_human": { "display": "Intervention humaine", "kind": "wait", "tracker": { "status": "Blocked" } },
     "abandoned": { "display": "Abandonné", "terminal": true, "kind": "terminal", "tracker": { "status": "Cancelled" } }
   },
@@ -44,8 +42,6 @@
     { "id": "t-merge", "from": "pr_open", "to": "merged", "by": "ci", "does": "merge_pr",
       "gates": ["ci_green", "review_approved", "scans_ok"], "timeout_hours": 48,
       "on_fail": { "to": "in_progress", "max_attempts": 3, "escalate_to": "needs_human" } },
-    { "id": "t-deploy", "from": "merged", "to": "deployed_prod", "via": "release_train",
-      "train": { "env": "prod", "approval": "captain" }, "timeout_hours": 72 },
     { "id": "t-abandon", "from": "needs_human", "to": "abandoned", "by": "owner", "timeout_hours": 168 }
   ],
   "defaults": {

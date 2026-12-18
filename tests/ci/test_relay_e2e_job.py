@@ -42,10 +42,10 @@ def test_the_gate_waits_for_it() -> None:
     assert "relay-e2e" in _workflow()["jobs"]["ci-ok"]["needs"]
 
 
-def test_it_runs_when_the_relay_or_its_door_change_on_main_and_in_the_merge_queue() -> None:
+def test_it_runs_when_the_relay_or_its_door_change_and_in_every_full_run() -> None:
     condition = _job()["if"]
     assert "needs.changes.outputs.relay-e2e == 'true'" in condition
-    assert "refs/heads/main" in condition and "merge_group" in condition
+    assert "needs.changes.outputs.full == 'true'" in condition and "refs/heads/main" not in condition
     (filter_step,) = [s for s in _workflow()["jobs"]["changes"]["steps"] if s.get("id") == "filter"]
     paths = yaml.safe_load(filter_step["with"]["filters"])["relay-e2e"]
     for path in ("packages/sni-relay/**", "deploy/personal/**", "docker/relay.Dockerfile", "tests/relay/**"):

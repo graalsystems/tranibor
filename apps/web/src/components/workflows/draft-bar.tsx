@@ -20,7 +20,7 @@ export function DraftBar() {
   const { conflict, validation } = draft;
   return (
     <div
-      className="space-y-2 rounded border border-line border-l-2 border-l-accent bg-surface p-3"
+      className="space-y-2 rounded border border-line border-l-2 border-l-primary bg-surface p-3"
       data-testid="draft"
     >
       {draft.pending > 0 && (
@@ -40,7 +40,7 @@ export function DraftBar() {
               </span>
             )}
             {validation.state === "current" && !draft.valid && (
-              <span className="text-danger">
+              <span className="text-danger-text">
                 {t("workflow.draftBar.invalid")}
               </span>
             )}

@@ -113,3 +113,27 @@ async def test_a_multi_org_instance_without_a_claim_refuses_to_build(
                 await load_project(session, setup.project_id)
     finally:
         reset_settings_cache()
+
+
+async def test_a_connector_without_a_repository_is_built_on_its_projects(
+    setup: Fixture, probes: dict[str, dict[str, Any]]
+) -> None:
+    """ADR 0298: the repository is the project's, with the installation claimed on its owner."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import Connector, Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_orchestrator.activities.base import load_project
+
+    await _declare(setup, second_org=False, claimed=True)
+    async with session_scope(orgs="*") as session:
+        project = await session.get(Project, setup.project_id)
+        assert project is not None
+        url = "https://github.com/northwind-inc/ledger.git"
+        project.config = {**project.config, "delivery": {"repo": {"url": url}}}
+        row = (await session.execute(select(Connector).where(Connector.kind == "tracker"))).scalar_one()
+        row.config = {}
+    async with session_scope(orgs="*") as session:
+        bundle = await load_project(session, setup.project_id)
+    assert probes["tracker"]["repo"] == "northwind-inc/ledger"
+    assert probes["tracker"]["installation_id"] == 55
+    assert bundle.stored_connectors["tracker"]["config"] == {"repo": "northwind-inc/ledger"}

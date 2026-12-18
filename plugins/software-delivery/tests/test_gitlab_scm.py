@@ -292,6 +292,26 @@ async def test_a_merge_the_forge_refuses_on_its_sha_is_a_moved_head() -> None:
 
 
 @respx.mock
+async def test_a_merge_request_with_conflicts_is_not_merged() -> None:
+    """GitLab says the merge request conflicts with its target branch (ADR 0315): a conflict, named as
+    one, and nothing is asked of the merge endpoint."""
+    import pytest
+    from tranibor_adapters.errors import MergeConflictError
+
+    respx.get(f"{BASE}/merge_requests/7").mock(
+        return_value=httpx.Response(
+            200,
+            json={"iid": 7, "state": "opened", "sha": JUDGED, "has_conflicts": True, "target_branch": "main"},
+        )
+    )
+    merge = respx.put(f"{BASE}/merge_requests/7/merge").mock(return_value=httpx.Response(200, json={}))
+    with pytest.raises(MergeConflictError) as conflict:
+        await adapter().enqueue_merge(PrRef(repo="northwind/billing-api", number=7), JUDGED)
+    assert conflict.value.base == "main"
+    assert not merge.called
+
+
+@respx.mock
 async def test_another_refusal_of_the_merge_is_not_a_moved_head() -> None:
     import pytest
     from tranibor_adapters.errors import HeadMovedError, UpstreamError
@@ -327,3 +347,27 @@ def test_the_adapter_says_it_merges_at_a_commit() -> None:
 
     assert GitLabScm.capabilities <= SCM_CAPABILITIES
     assert merge_at_commit_refusal(adapter()) is None
+
+
+@respx.mock
+async def test_code_is_read_listed_and_searched_on_the_default_branch() -> None:
+    respx.get(f"{BASE}/repository/files/api%2Fapp.py").mock(
+        return_value=httpx.Response(200, json={"content": base64.b64encode(b"x = 1\n").decode()})
+    )
+    respx.get(f"{BASE}/repository/files/absent.py").mock(return_value=httpx.Response(404, json={}))
+    respx.get(f"{BASE}/repository/tree").mock(
+        return_value=httpx.Response(200, json=[{"path": "api/v1", "type": "tree"}])
+    )
+    respx.get(f"{BASE}/search").mock(
+        return_value=httpx.Response(
+            200, json=[{"path": "api/app.py", "data": "x = 1"}, {"path": "web/x.ts", "data": "x"}]
+        )
+    )
+    forge = adapter()
+    read = await forge.read_code("r", "api/app.py")
+    assert read is not None and read.text == "x = 1\n"
+    assert read.url == "https://gitlab.com/northwind/billing-api/-/blob/HEAD/api/app.py"
+    assert await forge.read_code("r", "absent.py") is None
+    listed = await forge.list_code("r", "api")
+    assert listed is not None and listed[0].directory
+    assert [m.path for m in await forge.search_code("r", "x", "api")] == ["api/app.py"]

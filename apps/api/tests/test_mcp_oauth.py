@@ -105,6 +105,22 @@ async def test_the_metadata_says_where_to_get_a_token(idp: dict[str, Any], clien
     assert 'resource_metadata="' in without.headers["www-authenticate"]
 
 
+async def test_the_metadata_names_the_admin_scope_only_when_the_operator_says_the_idp_grants_it(
+    idp: dict[str, Any], client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A client asks for every scope announced, and an IdP that does not know one of them refuses the whole
+    request: on 2026-12-16 nobody could sign in through a Keycloak that had no `mcp:admin`."""
+    from tranibor_api.config import reset_settings_cache
+
+    async def scopes() -> Any:
+        return (await client.get("/.well-known/oauth-protected-resource/mcp")).json()["scopes_supported"]
+
+    assert await scopes() == ["mcp:read", "mcp:write"]
+    monkeypatch.setenv("TRANIBOR_MCP_OAUTH_ADMIN_SCOPE", "true")
+    reset_settings_cache()
+    assert await scopes() == ["mcp:read", "mcp:write", "mcp:admin"]
+
+
 async def test_an_idp_token_opens_the_door_for_reading(
     idp: dict[str, Any], client: AsyncClient, project: dict[str, Any]
 ) -> None:

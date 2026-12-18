@@ -72,6 +72,7 @@ export const fr: Messages = {
   "ask.modelProfile.fast": "Rapide et léger : des réponses vives, le coût le plus bas.", // lang: fr-ok
   "ask.modelProfile.balanced": "Équilibré : de bonnes réponses à un coût raisonnable.", // lang: fr-ok
   "ask.modelProfile.most_capable": "Le plus capable : les questions les plus difficiles, plus lent et plus cher.", // lang: fr-ok
+  "ask.modelChangeCost": "En changer maintenant fait relire toute la discussion : la prochaine réponse coûte plus cher.", // lang: fr-ok
   "ask.modelRefused": "Celui-ci ne peut pas servir dans cette discussion : choisissez-en un autre, ou celui par défaut.", // lang: fr-ok
   "effort.auto": "Auto", // lang: fr-ok
   "effort.low": "Faible", // lang: fr-ok
@@ -96,12 +97,21 @@ export const fr: Messages = {
   "ask.stopped": "Arrêté.", // lang: fr-ok
   "ask.copy": "Copier", // lang: fr-ok
   "ask.copied": "Copié", // lang: fr-ok
+  "ask.copyFailed": "Copie impossible : sélectionnez le texte", // lang: fr-ok
   "ask.details": "Détails de cette réponse", // lang: fr-ok
   "ask.detailsModel": "Modèle", // lang: fr-ok
+  "ask.detailsCalls": "Appels", // lang: fr-ok
   "ask.detailsTokensIn": "Jetons en entrée", // lang: fr-ok
+  "ask.detailsCacheRead": "lus dans le cache", // lang: fr-ok
+  "ask.detailsCacheWrite": "écrits dans le cache", // lang: fr-ok
+  "ask.detailsUncached": "hors cache", // lang: fr-ok
+  "ask.detailsContext": "Contexte au dernier appel", // lang: fr-ok
+  "ask.detailsContextNote": "Le total est exact ; sa répartition est estimée.", // lang: fr-ok
   "ask.detailsTokensOut": "Jetons en sortie", // lang: fr-ok
   "ask.detailsTools": "Outils appelés", // lang: fr-ok
   "ask.detailsCost": "Coût", // lang: fr-ok
+  "ask.detailsPaidBy": "Répondu sur", // lang: fr-ok
+  "ask.detailsMyAccount": "votre propre compte IA", // lang: fr-ok
   "ask.detailsDuration": "Durée", // lang: fr-ok
   "ask.detailsSeconds": "{n} s", // lang: fr-ok
   "ask.detailsUnknown": "inconnu", // lang: fr-ok
@@ -146,10 +156,21 @@ export const fr: Messages = {
   "ask.source.tickets_waiting": "Tickets qui attendent une personne", // lang: fr-ok
   "ask.source.projects": "Vos projets", // lang: fr-ok
   "ask.source.workflows_found": "Workflows trouvés", // lang: fr-ok
+  "ask.source.tickets_found_in": "Tickets trouvés dans {project}", // lang: fr-ok
+  "ask.source.ticket_found": "Ticket trouvé : {key}", // lang: fr-ok
+  "ask.source.no_ticket_found": "Aucun ticket trouvé", // lang: fr-ok
+  "ask.source.no_ticket_found_in": "Aucun ticket trouvé dans {project}", // lang: fr-ok
+  "ask.source.tickets_waiting_in": "Tickets de {project} qui attendent une personne", // lang: fr-ok
+  "ask.source.workflows_in": "Workflows de {project}", // lang: fr-ok
+  "ask.source.workflow_found": "Workflow {workflow} du projet {project}", // lang: fr-ok
+  "ask.source.no_workflow_found": "Aucun workflow trouvé", // lang: fr-ok
   "ask.source.project": "Projet {project}", // lang: fr-ok
   "ask.source.workflow_of": "Fonctionnement de {project}", // lang: fr-ok
   "ask.source.changes_since": "Ce qui a changé depuis le {since}", // lang: fr-ok
   "ask.source.changes": "Ce qui a changé", // lang: fr-ok
+  "ask.source.code_read": "Fichier {path} de {repository}", // lang: fr-ok
+  "ask.source.code_searched": "Recherche dans le code de {repository}", // lang: fr-ok
+  "ask.source.code_listed": "Fichiers de {repository}", // lang: fr-ok
   "ask.source.run": "Exécution {stage} ({status})", // lang: fr-ok
   "ask.source.run_no_stage": "Exécution ({status})", // lang: fr-ok
   "ask.source.status.queued": "en attente", // lang: fr-ok
@@ -188,6 +209,9 @@ export const fr: Messages = {
   "ask.error.lease_lost": "Cette réponse a été abandonnée parce que la question avait déjà été close avant son arrivée. Renvoyez la question.", // lang: fr-ok
   "ask.error.subscription_limited": "Votre forfait Claude a atteint sa limite d'usage : il n'y a pas eu de réponse. Attendez la réinitialisation de la limite, puis renvoyez la question. Elle n'a été envoyée nulle part ailleurs.", // lang: fr-ok
   "ask.error.subscription_unauthorized": "Votre abonnement Claude est déconnecté sur votre runner. Reconnectez-vous à Claude sur votre ordinateur avec `tranibor-outpost personal login claude`, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.lent_account_limited": "Votre compte Claude a atteint sa limite d'utilisation : il n'y a pas eu de réponse. Attendez la remise à zéro, ou laissez le compte de votre organisation répondre à sa place dans Mon compte, Mes comptes IA, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.lent_account_signed_out": "Claude a refusé votre compte : il n'y a pas eu de réponse. Reconnectez-le dans Mon compte, Mes comptes IA, puis renvoyez la question.", // lang: fr-ok
+  "ask.error.lent_account_failed": "Votre compte Claude n'a pas terminé cette réponse. Renvoyez la question ; si cela continue, décochez la case d'Ask dans Mon compte, Mes comptes IA : le compte de votre organisation répondra alors.", // lang: fr-ok
   "ask.error.no_access": "Vous n'avez pas accès à cette discussion ni à l'une de ses sources. Demandez à son propriétaire ou à un administrateur.", // lang: fr-ok
   "ask.error.not_found": "Cette discussion est introuvable ou n'est plus disponible. Revenez à vos discussions et démarrez-en une nouvelle.", // lang: fr-ok
   "ask.error.unknown": "Un problème est survenu et la réponse n'a pas pu aboutir. Réessayez ; si cela continue, prévenez un administrateur.", // lang: fr-ok
@@ -224,6 +248,12 @@ export const fr: Messages = {
   "ask.step.whats_changed.done": "Ce qui a changé a été vérifié", // lang: fr-ok
   "ask.step.read_artifact.doing": "Lecture : {what}", // lang: fr-ok
   "ask.step.read_artifact.done": "Lu : {what}", // lang: fr-ok
+  "ask.step.search_code.doing": "Recherche dans le code", // lang: fr-ok
+  "ask.step.search_code.done": "Recherche dans le code terminée", // lang: fr-ok
+  "ask.step.list_code.doing": "Consultation des fichiers du code", // lang: fr-ok
+  "ask.step.list_code.done": "Fichiers du code consultés", // lang: fr-ok
+  "ask.step.read_code.doing": "Lecture : {what}", // lang: fr-ok
+  "ask.step.read_code.done": "Lu : {what}", // lang: fr-ok
   "ask.step.summarize_run.doing": "Lecture de l'exécution", // lang: fr-ok
   "ask.step.summarize_run.done": "Exécution lue", // lang: fr-ok
   "ask.step.list_pending_decisions.doing": "Consultation des décisions en attente", // lang: fr-ok
@@ -232,6 +262,12 @@ export const fr: Messages = {
   "ask.step.get_pending_decision.done": "Décision lue", // lang: fr-ok
   "ask.step.draft_decision.doing": "Préparation de votre réponse", // lang: fr-ok
   "ask.step.draft_decision.done": "Votre réponse est préparée", // lang: fr-ok
+  "ask.step.write_artifact.doing": "Rédaction de {what}", // lang: fr-ok
+  "ask.step.write_artifact.done": "{what} : rédigé", // lang: fr-ok
+  "ask.step.edit_artifact.doing": "Modification de {what}", // lang: fr-ok
+  "ask.step.edit_artifact.done": "{what} : modifié", // lang: fr-ok
+  "ask.step.write_records.doing": "Travail sur les enregistrements de {what}", // lang: fr-ok
+  "ask.step.write_records.done": "{what} : enregistrements traités", // lang: fr-ok
   "ask.step.run_task.doing": "Démarrage de la tâche", // lang: fr-ok
   "ask.step.run_task.done": "Tâche lancée", // lang: fr-ok
   "ask.step.launch_status.doing": "Vérification de ce qui a été lancé", // lang: fr-ok
@@ -338,6 +374,95 @@ export const fr: Messages = {
   "ask.imageClose": "Fermer l'image", // lang: fr-ok
   "ask.imagesOfMessage": "{n} images jointes", // lang: fr-ok
   "ask.imageUnnamed": "Image",
+  "ask.artifacts": "Documents rédigés", // lang: fr-ok
+  "ask.artifactPreview": "Aperçu de {name}, version {n}", // lang: fr-ok
+  "ask.artifactPreviewed": "{name}, version {n}, affiché dans l’aperçu", // lang: fr-ok
+  "ask.artifactDownload": "Télécharger {name} en {format}", // lang: fr-ok
+  "ask.artifactPanel": "Aperçu de {name}", // lang: fr-ok
+  "ask.artifactMeta": "{layout} · version {n}", // lang: fr-ok
+  "ask.artifactLayout.slides": "Diapositives", // lang: fr-ok
+  "ask.artifactLayout.document": "Document", // lang: fr-ok
+  "ask.artifactLayout.sheet": "Feuille de calcul", // lang: fr-ok
+  "ask.artifactLayout.page": "Page", // lang: fr-ok
+  "ask.artifactLayout.diagram": "Diagramme", // lang: fr-ok
+  "ask.artifactVersion": "Version", // lang: fr-ok
+  "ask.artifactVersionN": "Version {n}", // lang: fr-ok
+  "ask.artifactVersionLatest": "Version {n} (la dernière)", // lang: fr-ok
+  "ask.artifactRestricted": "Restreint", // lang: fr-ok
+  "ask.artifactRestrictedWhy": "Cette version a été écrite après la lecture de contenu restreint par la discussion.", // lang: fr-ok
+  "ask.renderCheck.passed": "Ouvert avant la livraison", // lang: fr-ok
+  "ask.renderCheck.passedWhy": "La plateforme a ouvert cette version dans un bac à sable avant de la livrer et n'y a rien vu d'anormal.", // lang: fr-ok
+  "ask.renderCheck.running": "Ouverture en cours…", // lang: fr-ok
+  "ask.renderCheck.notChecked": "Non ouvert avant la livraison", // lang: fr-ok
+  "ask.renderCheck.findings": "Ce que l'ouverture a montré", // lang: fr-ok
+  "ask.renderCheck.failed": "Livré avec ce que l'ouverture avant la livraison a montré ({n}) :", // lang: fr-ok
+  "ask.renderCheck.kind.script_error": "Erreur de script", // lang: fr-ok
+  "ask.renderCheck.kind.policy_refusal": "Refusé par la politique de la page", // lang: fr-ok
+  "ask.renderCheck.kind.overflow": "Plus large que la fenêtre", // lang: fr-ok
+  "ask.renderCheck.kind.empty_chart": "Graphique vide", // lang: fr-ok
+  "ask.renderCheck.kind.low_contrast": "Contraste insuffisant", // lang: fr-ok
+  "ask.renderCheck.kind.overlap": "Formes qui se chevauchent", // lang: fr-ok
+  "ask.renderCheck.kind.render_failed": "Non dessiné", // lang: fr-ok
+  "ask.renderCheck.light": "mode clair", // lang: fr-ok
+  "ask.renderCheck.dark": "mode sombre", // lang: fr-ok
+  "ask.renderCheck.width": "{width} px de large", // lang: fr-ok
+  "ask.renderCheck.slide": "diapositive {n}", // lang: fr-ok
+  "ask.artifactTabs": "Ce qui est affiché", // lang: fr-ok
+  "ask.artifactTab.preview": "Aperçu", // lang: fr-ok
+  "ask.artifactTab.source": "Source", // lang: fr-ok
+  "ask.artifactLoading": "Chargement…", // lang: fr-ok
+  "ask.artifactUnavailable": "Lecture impossible : {reason}", // lang: fr-ok
+  "ask.artifactDownloadFile": "Télécharger {name}", // lang: fr-ok
+  "ask.artifactKeep": "Conserver", // lang: fr-ok
+  "ask.artifactKeepHint": "Conservé, il reste après l’effacement de sa discussion ; sinon il est effacé avec elle.", // lang: fr-ok
+  "ask.artifactKeptHint": "Conservé : il reste sur votre page Artefacts après l’effacement de sa discussion.", // lang: fr-ok
+  "ask.artifactUnkeepRefused": "Sa discussion n’existe plus : il ne peut pas cesser d’être conservé. Effacez-le plutôt.", // lang: fr-ok
+  "ask.artifactUnkeepShared": "D’autres le lisent, il reste donc conservé : cessez d’abord de le partager.", // lang: fr-ok
+  "ask.artifactKeptShared": "Conservé tant que d’autres le lisent : cessez de le partager avant de cesser de le conserver.", // lang: fr-ok
+  "ask.artifactKeptTicket": "Une copie d’une sortie de ticket : elle reste sur votre page Artefacts jusqu’à ce que vous l’effaciez.", // lang: fr-ok
+  "ask.artifactKeepFailed": "Modification impossible : {reason}", // lang: fr-ok
+  "ask.artifactShare": "Partager", // lang: fr-ok
+  "ask.artifactShareHint": "Vous seul le lisez.", // lang: fr-ok
+  "ask.artifactSharedThis": "Partagé : ses lecteurs voient cette version.", // lang: fr-ok
+  "ask.artifactSharedOther": "Partagé : ses lecteurs voient la version {n}, pas celle-ci.", // lang: fr-ok
+  "ask.artifactShareOff": "Votre organisation ne laisse pas ses membres partager des artefacts.", // lang: fr-ok
+  "pages.by.assistant": "Un assistant a écrit cette page.", // lang: fr-ok
+  "pages.by.run": "Une étape du workflow de ce ticket a écrit cette page.", // lang: fr-ok
+  "pages.generated": "Son contenu a été généré : vérifiez ses chiffres avant de vous y fier. Elle s’exécute à part de la console et ne peut pas lire votre session. N’y tapez jamais de mot de passe.", // lang: fr-ok
+  "pages.generatedShort": "Contenu généré, exécuté à part de la console. Cliquez sur la page pour l’utiliser, et n’y tapez jamais de mot de passe.", // lang: fr-ok
+  "pages.run": "Exécuter la page", // lang: fr-ok
+  "pages.draw": "Dessiner le diagramme", // lang: fr-ok
+  "pages.drawReport": "Dessiner le rapport", // lang: fr-ok
+  "pages.stop": "Arrêter la page", // lang: fr-ok
+  "pages.hide": "Retirer le diagramme", // lang: fr-ok
+  "pages.hideReport": "Retirer le rapport", // lang: fr-ok
+  "pages.again": "Réessayer", // lang: fr-ok
+  "pages.opening": "Ouverture…", // lang: fr-ok
+  "pages.skip": "Passer après la page", // lang: fr-ok
+  "pages.use": "Utiliser la page", // lang: fr-ok
+  "pages.setting": "Choisir les pages qui s’exécutent", // lang: fr-ok
+  "pages.settingElsewhere": "Un administrateur de votre organisation peut changer ce réglage.", // lang: fr-ok
+  "pages.height": "Hauteur", // lang: fr-ok
+  "pages.frame": "{name}, contenu généré", // lang: fr-ok
+  "pages.refused.not_a_page": "Seuls une page, un diagramme ou un rapport s’exécutent ici. Voici sa source.", // lang: fr-ok
+  "pages.refused.no_content_origin": "Ce déploiement n’a pas d’hôte pour exécuter des pages : voici sa source. Un opérateur peut en déclarer un.", // lang: fr-ok
+  "pages.refused.pages_off": "Votre organisation n’exécute pas de pages : voici sa source.", // lang: fr-ok
+  "pages.refused.restricted": "Elle a été écrite après la lecture de contenu restreint et ne s’exécute donc jamais : une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
+  "pages.refused.tainted": "Elle a été écrite après la lecture d’un fichier et ne s’exécute donc jamais : une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
+  "pages.refused.provenance_unknown": "Ce dont elle est tirée n’est pas entièrement enregistré : elle ne s’exécute pas. Voici sa source.", // lang: fr-ok
+  "pages.refused.handed_file": "Un fichier a été remis à ce ticket et peut se trouver dans chacune de ses sorties : aucune ne s’exécute, car une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
+  "pages.refused.sourced": "Elle est tirée de sources extérieures à la discussion (un connecteur, une base de connaissances, le web, un ticket), et votre organisation n’exécute pas ces pages : une page qui s’exécute peut envoyer ce qu’elle montre. Voici sa source.", // lang: fr-ok
+  "pages.refused.invalid_report": "Ce rapport ne peut pas être dessiné : {reason} Voici sa source.", // lang: fr-ok
+  "pages.refused.too_many": "Vous avez ouvert beaucoup de pages en une minute : réessayez dans un instant. Voici sa source.", // lang: fr-ok
+  "pages.refused.keyboard": "La page prenait sans cesse le clavier à la console : elle a été arrêtée. Voici sa source.", // lang: fr-ok
+  "pages.refused.too_large": "Une page de plus de 2 Mio ne s’exécute pas. Voici sa source.", // lang: fr-ok
+  "pages.refused.no_browser_session": "Votre session ne peut plus ouvrir de pages : reconnectez-vous. Voici sa source.", // lang: fr-ok
+  "pages.refused.altered": "Son contenu stocké n’est pas celui qui a été écrit : elle ne s’exécute pas.", // lang: fr-ok
+  "pages.refused.closed": "La page ne s’est pas ouverte, ou a été fermée : son adresse dure cinq minutes et prend fin avec votre accès. Voici sa source.", // lang: fr-ok
+  "pages.refused.failed": "Elle n’a pas pu être ouverte : {reason}. Voici sa source.", // lang: fr-ok
+  "pages.records.closed.flood": "La page a envoyé trop de messages à la fois : la console a fermé son canal vers les enregistrements. Relancez-la pour le rouvrir.", // lang: fr-ok
+  "pages.records.closed.refused": "La page envoyait sans cesse des messages que la console refuse : elle a fermé son canal vers les enregistrements. Relancez-la pour le rouvrir.", // lang: fr-ok
+  "pages.records.ownerNotOpened": "Le propriétaire n’a pas encore ouvert cette version : ses enregistrements s’ouvriront quand il l’aura fait.", // lang: fr-ok
   "next.dead.title": "Arrêté par une erreur", // lang: fr-ok
   "next.dead.detail": "Il ne bougera plus tant qu'il n'est pas relancé.", // lang: fr-ok
   "next.dead.detailIn":
@@ -376,6 +501,8 @@ export const fr: Messages = {
     "Il est dans l'état {state} ; rien n'est attendu de vous pour l'instant.", // lang: fr-ok
   "decision.answer": "Répondre", // lang: fr-ok
   "decision.answerLabel": "Réponse", // lang: fr-ok
+  "decision.recommended": "Recommandée", // lang: fr-ok
+  "decision.recommendedWhy": "Pourquoi :", // lang: fr-ok
   "decision.answerPlaceholder": "Votre réponse…", // lang: fr-ok
   "decision.approve": "Approuver", // lang: fr-ok
   "decision.sendBackReason": "Motif du renvoi", // lang: fr-ok
@@ -455,6 +582,10 @@ export const fr: Messages = {
   "item.replay": "Rejouer l'étape", // lang: fr-ok
   "item.replayQuestion":
     "Rejouer l'étape escaladée ? Un agent la reprend depuis le début : une nouvelle exécution, facturée.", // lang: fr-ok
+  "item.topUpNeeded":
+    "Ce dossier a dépensé son budget. Dites combien ajouter, et l'étape est rejouée : le journal d'audit garde qui l'a accordé.", // lang: fr-ok
+  "item.topUpAmount": "Montant à ajouter au budget du dossier, en dollars", // lang: fr-ok
+  "item.topUpAndReplay": "Ajouter et rejouer", // lang: fr-ok
   "inbox.eyebrow": "Ce qui attend une personne", // lang: fr-ok
   "inbox.title": "Boîte de réception", // lang: fr-ok
   "inbox.projectIntro":
@@ -692,6 +823,14 @@ export const fr: Messages = {
   "ask.phrase.warning.project_not_yet": "Confirmez d'abord la carte qui crée ce projet.", // lang: fr-ok
   "ask.phrase.receipt.project_created": "Projet {project} créé", // lang: fr-ok
   "ask.phrase.receipt.workflow_copied": "{workflow} copié dans {project}", // lang: fr-ok
+  "ask.phrase.label.why_an_application": "Pourquoi une application", // lang: fr-ok
+  "ask.phrase.label.starter": "Démarrée depuis", // lang: fr-ok
+  "ask.phrase.label.repository": "Dépôt", // lang: fr-ok
+  "ask.phrase.label.requirements": "Exigences", // lang: fr-ok
+  "ask.phrase.value.application_happens":
+    "Un dépôt est démarré depuis le point de départ choisi, un ticket du projet le livre, et vous gardez un lien vers les deux dans vos artefacts. Son code n'est pas conservé ici.", // lang: fr-ok
+  "ask.phrase.title.start_application": "Démarrer l'application {name} dans {project}", // lang: fr-ok
+  "ask.phrase.receipt.application_started": "Application {name} démarrée", // lang: fr-ok
   "ask.phrase.empty.where": "le projet", // lang: fr-ok
   "ask.phrase.empty.work_item": "le ticket", // lang: fr-ok
   "ask.phrase.empty.workflow": "un workflow", // lang: fr-ok
@@ -713,6 +852,8 @@ export const fr: Messages = {
   "ask.sourcesTitle": "Sources que Ask peut utiliser", // lang: fr-ok
   "ask.sourcesIntro": "Ask lit chaque source en votre nom : seulement ce que votre propre compte peut voir.", // lang: fr-ok
   "ask.sourcesTools": "{n} outils", // lang: fr-ok
+  "ask.sourcesOpen": "Ouvrir {name}", // lang: fr-ok
+  "ask.sourcesNewTab": "(s'ouvre dans un nouvel onglet)", // lang: fr-ok
   "ask.sourcesState.ready": "Connecté", // lang: fr-ok
   "ask.sourcesState.connect": "Non connecté", // lang: fr-ok
   "ask.sourcesState.reconnect": "Connexion perdue", // lang: fr-ok

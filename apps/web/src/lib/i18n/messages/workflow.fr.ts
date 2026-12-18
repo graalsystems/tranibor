@@ -37,6 +37,8 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.actor.agentPlaybook": "agent (playbook), rôle {role}", // lang: fr-ok
   "workflow.actor.humanWithin": "membres de @{group}, sous {hours} h", // lang: fr-ok
   "workflow.actor.human": "membres de @{group}", // lang: fr-ok
+  "workflow.actor.humanUserFirst": "{user}, puis les membres de @{group}", // lang: fr-ok
+  "workflow.actor.responsible": "le responsable du dossier", // lang: fr-ok
   "workflow.actor.jobOn": "traitement {role} sur {image}", // lang: fr-ok
   "workflow.actor.job": "traitement {role}", // lang: fr-ok
   "workflow.actor.system": "la plateforme", // lang: fr-ok
@@ -77,6 +79,8 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.board.ticketsOne": "1 dossier", // lang: fr-ok
   "workflow.board.ticketsMany": "{count} dossiers", // lang: fr-ok
   "workflow.board.waiting": " · {count} en attente", // lang: fr-ok
+  "workflow.board.paused": " · {count} en pause", // lang: fr-ok
+  "workflow.board.notStartedTitle": "Rien ne s'exécute tant qu'une personne ne l'a pas démarré.", // lang: fr-ok
   "workflow.board.onlyThis": "Seulement ce workflow", // lang: fr-ok
   "workflow.board.noItem": "Aucun dossier dans ce workflow.", // lang: fr-ok
   "workflow.board.noItemHidden":
@@ -422,7 +426,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.transition.nothing": "Rien", // lang: fr-ok
   "workflow.transition.openPr": "Ouvre une pull request", // lang: fr-ok
   "workflow.transition.mergePr": "Fusionne la pull request", // lang: fr-ok
-  "workflow.transition.goesThroughTrain": "Passe par un train de livraison", // lang: fr-ok
+  "workflow.transition.goesThroughTrain": "Passe par un train de livraison, qui est retiré : un workflow qui en prend un ne se publie plus. Sortez l'étape du train, puis remplissez Déployer avec Argo CD.", // lang: fr-ok
   "workflow.transition.inputsOutputs": "Entrées et sorties", // lang: fr-ok
   "workflow.transition.reads": "Lit (noms, séparés par des virgules)", // lang: fr-ok
   "workflow.transition.writes": "Écrit (noms, séparés par des virgules)", // lang: fr-ok
@@ -433,8 +437,13 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.transition.refusalTo": "Le refus d'une personne mène à", // lang: fr-ok
   "workflow.transition.platformDoes": "Ce que fait la plateforme", // lang: fr-ok
   "workflow.transition.effect": "Effet d'une étape de la plateforme", // lang: fr-ok
-  "workflow.transition.environment": "Environnement", // lang: fr-ok
   "workflow.transition.approvedBy": "Approuvé par", // lang: fr-ok
+  "workflow.deploy.title": "Déployer avec Argo CD", // lang: fr-ok
+  "workflow.deploy.explain": "La plateforme lit ce que la synchronisation changerait, une personne l'approuve, puis la plateforme synchronise exactement ce commit et attend que les applications l'exécutent et soient en bonne santé. Aucun agent. Il faut un connecteur GitOps (le plugin `gitops-argocd`) ouvert à ce projet.", // lang: fr-ok
+  "workflow.deploy.applications": "Applications (séparées par des virgules ; vide : celles du projet)", // lang: fr-ok
+  "workflow.deploy.waits": "Attend la bonne santé, au plus (heures)", // lang: fr-ok
+  "workflow.deploy.failsTo": "En cas d'échec, va vers", // lang: fr-ok
+  "workflow.deploy.save": "Enregistrer le déploiement", // lang: fr-ok
   "workflow.transition.task": "Une tâche faite par une personne", // lang: fr-ok
   "workflow.transition.instructions": "Consignes", // lang: fr-ok
   "workflow.transition.fillIn": "Ce qu'elle remplit (champs du dossier)", // lang: fr-ok
@@ -452,7 +461,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.transition.saveFailure": "Enregistrer le chemin d'échec", // lang: fr-ok
   "workflow.transition.saveRefusal": "Enregistrer le chemin de refus", // lang: fr-ok
   "workflow.transition.saveEffect": "Enregistrer l'effet", // lang: fr-ok
-  "workflow.transition.saveTrain": "Enregistrer le train de livraison", // lang: fr-ok
+  "workflow.transition.leaveTrain": "Sortir du train de livraison", // lang: fr-ok
   "workflow.transition.saveTask": "Enregistrer la tâche", // lang: fr-ok
   "workflow.transition.saveAction": "Enregistrer l'action", // lang: fr-ok
   "workflow.transition.saveFanOut": "Enregistrer le fan-out", // lang: fr-ok
@@ -496,10 +505,8 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.assignee.group": "le groupe {group}", // lang: fr-ok
   "workflow.assignee.assignedTo": "Attribué à", // lang: fr-ok
   "workflow.assignee.reassigned": " (réattribué)", // lang: fr-ok
-  "workflow.assignee.search": "Rechercher des personnes", // lang: fr-ok
   "workflow.assignee.searchPlaceholder": "Rechercher par e-mail", // lang: fr-ok
   "workflow.assignee.person": "Personne", // lang: fr-ok
-  "workflow.assignee.nobody": "personne", // lang: fr-ok
   "workflow.assignee.groupLabel": "Groupe", // lang: fr-ok
   "workflow.assignee.both":
     "Avec les deux, la personne est sollicitée d'abord et le groupe peut répondre une fois le SLA dépassé.", // lang: fr-ok
@@ -542,8 +549,7 @@ export const workflow: Record<keyof typeof english, string> = {
     "La personne qui l'a proposée, ou qui possède l'agent qui l'a fait, ne peut pas décider.", // lang: fr-ok
   "workflow.action.agentReadsReason": "L'agent qui a proposé cet appel lit votre raison, et peut proposer à nouveau.", // lang: fr-ok
   "workflow.action.approveWithChanges": "Approuver avec des modifications", // lang: fr-ok
-  "workflow.action.changedArguments": "Les arguments de l'appel, tels qu'ils seront exécutés (JSON)", // lang: fr-ok
-  "workflow.action.notAnObject": "Écrivez un objet JSON.", // lang: fr-ok
+  "workflow.action.changedArguments": "Les arguments de l'appel, tels qu'ils partiront", // lang: fr-ok
   "workflow.action.secondPerson": "Votre approbation compte une fois : une autre personne doit confirmer l'appel modifié avant qu'il ne s'exécute.", // lang: fr-ok
   "workflow.action.approveChanged": "Approuver l'appel modifié", // lang: fr-ok
   "workflow.action.cancelChanges": "Garder l'appel tel que proposé", // lang: fr-ok
@@ -585,8 +591,7 @@ export const workflow: Record<keyof typeof english, string> = {
     "L'action échoue, et ce qu'elle avait fait avant est annulé.", // lang: fr-ok
   "workflow.settle.note": "Ce que vous avez vérifié, et où (obligatoire)", // lang: fr-ok
   "workflow.settle.result":
-    "Ce que l'écriture a renvoyé, tel que vous l'y avez lu (facultatif, un objet JSON) : les effets suivants peuvent le citer", // lang: fr-ok
-  "workflow.settle.notJson": "Pas un objet JSON.", // lang: fr-ok
+    "Ce que l'écriture a renvoyé, tel que vous l'avez lu (facultatif) : les effets suivants peuvent le citer", // lang: fr-ok
   "workflow.settle.record": "Consigner mon constat", // lang: fr-ok
   "workflow.settle.stepUp":
     "Demande une connexion récente (dans les {minutes} dernières minutes), comme pour approuver.", // lang: fr-ok
@@ -600,6 +605,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.procedure.howTo": "Comment configurer", // lang: fr-ok
   "workflow.procedure.versionReviewed":
     "version {version} · revue le {reviewed}", // lang: fr-ok
+  "workflow.procedure.readOnSite": "Lire sur le site de documentation", // lang: fr-ok
   "workflow.procedure.close": "Fermer", // lang: fr-ok
   "workflow.procedure.values": "Valeurs pour cette plateforme", // lang: fr-ok
   "workflow.procedure.fields": "Ce qui va dans chaque champ", // lang: fr-ok
@@ -664,7 +670,6 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.stepPanel.goToDecision": "Aller à la décision", // lang: fr-ok
   "workflow.stepPanel.decideHere": "Décider ici", // lang: fr-ok
   "workflow.stepPanel.by": " par {who}", // lang: fr-ok
-  "workflow.stepPanel.openTrains": "Ouvrir les trains de livraison →", // lang: fr-ok
   "workflow.stepPanel.openAction": "Ouvrir l'action gouvernée →", // lang: fr-ok
   "workflow.map.kindAgent": "agent", // lang: fr-ok
   "workflow.map.kindHuman": "humain", // lang: fr-ok
@@ -707,6 +712,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.journey.decides": "décide", // lang: fr-ok
   "workflow.journey.opensPr": "ouvre la pull request", // lang: fr-ok
   "workflow.journey.mergesPr": "fusionne la pull request", // lang: fr-ok
+  "workflow.journey.deploysWithArgo": "déploie avec Argo CD", // lang: fr-ok
   "workflow.journey.checks": "vérifie {gates}", // lang: fr-ok
   "workflow.journey.movesOn": "avance → {state}", // lang: fr-ok
   "workflow.journey.releaseTrain": "Train de livraison", // lang: fr-ok
@@ -768,6 +774,9 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.journeyMap.open": "{count} ouverts · {state}", // lang: fr-ok
   "workflow.journeyMap.workItemIn": "Entrée du dossier", // lang: fr-ok
   "workflow.journeyMap.endOfPath": "La fin du chemin", // lang: fr-ok
+  "workflow.checks.tests": "Tests",
+  "workflow.checks.lint": "Lint",
+  "workflow.checks.typecheck": "Typage", // lang: fr-ok
   "workflow.journeyMap.approvedTick": "✓ approuvé", // lang: fr-ok
   "workflow.journeyMap.testsFail": "✗ {failures} tests sur {run} échouent", // lang: fr-ok
   "workflow.journeyMap.testsPass": "✓ {run} tests réussis", // lang: fr-ok

@@ -50,6 +50,12 @@ HUMAN_TASKS = "taches-humaines"  # lang: fr-ok — a patch id is never renamed
 #: 0041, S21-21). Before this marker, the ticket took any `cd.*` event as its own, whatever its
 #: environment: a finished staging counted for prod.
 TRAIN_PER_ENVIRONMENT = "train-par-environnement"  # lang: fr-ok — a patch id is never renamed
+#: The release train is gone (ADR 0302, S58-30c): a work item that reaches a `via: release_train` transition
+#: boards nothing and goes to a person, and one that waited for its train waits `LAST_DEPARTURE` more. Before
+#: this marker, it boarded and waited for its transition's timeout. Never asked bare: `patched` is memoised
+#: for the whole execution, and a work item upgraded while it waits answered `False` in its replay. Each visit
+#: of a train step asks its own id (`<id>-visit-<n>`), each ten minutes of the wait another (`-wait-<n>`).
+RELEASE_TRAIN_REMOVED = "release-train-removed"
 #: A ticket parked by a question or an escalation RESUMES (#313): an answer, or "Replay the stage",
 #: brings it back to the state it left, with a fresh attempts budget. Before this marker,
 #: `on_answer: resume` was declared and nothing played it: only the abandon got out of it.
@@ -76,6 +82,19 @@ BUDGET_NEVER_RETRIES = "budget-never-retries"
 #: their runner; replay once the plan resets). Asked only for such a result: no history before this marker
 #: holds the question, and one recorded before it retried the stage as a failed attempt, as it replays.
 SUBSCRIPTION_NEVER_RETRIES = "subscription-never-retries"
+#: A lent subscription that stopped a run, where its person chose the organisation's gateway then (S89-93,
+#: ADR 0303 §4): the stage runs again, on the gateway, instead of waiting for its person. Asked only when
+#: `collect_spend` answers `on_stop: organisation`: no history before this marker holds that answer.
+SUBSCRIPTION_HANDS_OVER = "subscription-hands-over"
+#: A run that failed on the platform's own error before its agent started (`platform_error`: the internal API
+#: answered 5xx, or nothing, to the runner's start-up calls through every try, #3233) gives its attempt back,
+#: and the stage runs again, at most `PLATFORM_RETRIES` times; the timeline says "platform error, retried".
+#: Asked only for such a result: no history before this marker holds one, and one recorded before it
+#: counted the run as a failed attempt, as it replays.
+PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK = "platform-error-gives-the-attempt-back"
+#: How many runs of one stage a platform error may give back (#3233): past them, the next one counts as
+#: an attempt, so a platform that stays down ends in the stage's own escalation, not in a loop of runs.
+PLATFORM_RETRIES = 3
 #: A run queued at its start (an offer waiting for its person's runner, a Job waiting for a slot) is awaited
 #: for its queue bound (`QUEUE_MAX_MINUTES`) on top of its budget (S89-17, ADR 0262 §6). Before this marker
 #: `await_run` had the budget's time only: an offer to a laptop asleep longer than that ended with the
@@ -202,6 +221,18 @@ FAILED_STEP_HOLDS = "failed-step-holds-where-it-started"
 #: A work item of one repository never meets either, and asks nothing: its history is the one it was.
 CHANGE_SET_MERGE = "change-set-merge"
 
+#: The forge refused a work item's merge because its branch conflicts with the base branch (ADR 0315):
+#: `enqueue_merge` raises a typed `MergeConflict`, judged as a failing `mergeable` guarantee, so the work
+#: item follows its merge transition's `on_fail` (attempts counted, `escalate_to` once spent). Before this
+#: marker the error failed the interpreter: the work item stood "dead" until a person restarted it
+#: (LEARNING-40, 17/12). Asked only when that error is raised: no history before it holds one.
+MERGE_CONFLICT_FOLLOWS_ON_FAIL = "merge-conflict-follows-on-fail"
+
+#: A transition that declares `publish:` publishes its outputs once its result is accepted, or once its
+#: person approved (S95-12, ADR 0295 §14): one `publish_step_output` each, after the state is written. Asked
+#: only where the transition declares it: the history of a workflow that does not is the one it was.
+PUBLISH_OUTPUTS = "publish-outputs"
+
 
 def _attempts_ceiling(context: dict[str, Any], actor: Any) -> int | None:
     """The policy's ceiling on this transition's attempts (`attempts.by_role`, S27-08); `None`
@@ -297,6 +328,9 @@ class WorkflowInterpreter(
         self.last_outcome: str | None = None
         #: The outputs of the work item's last stage: a transition's `when` chooses on them (S48-01).
         self.last_outputs: dict[str, Any] | None = None
+        #: The work item's version of each output that the step being played was accepted with, or will be:
+        #: what its run produced, or what its person approved. `publish:` publishes these (S95-12).
+        self.accepted_versions: dict[str, int] = {}
         self.workflow_override: dict[str, Any] | None = None
         self.state_mapping: dict[str, str] = {}
         #: The whole `migrate` signal: the definition, its identifier, the mapping.
@@ -318,6 +352,8 @@ class WorkflowInterpreter(
         #: The attempts from before the last resumption: a run number is not reused (it makes up
         #: the run's identifier), while the attempts budget starts again from zero.
         self.attempt_resets: Counter[str] = Counter()
+        #: The runs of each stage a platform error gave back (#3233), at most `PLATFORM_RETRIES`.
+        self.platform_retries: Counter[str] = Counter()
         #: "Replay the stage" requested (`rerun_stage`), not yet played.
         self.rerun_requested: bool = False
         #: The policy's `attempts.by_role` ceilings, read with the context: a rerun needs them (S27-13).
@@ -327,6 +363,10 @@ class WorkflowInterpreter(
         #: The actions a parked step waits for (S90-11):
         #: `{request_id, run_id, statuses, deadline, reread_at}`.
         self.awaited: dict[str, Any] | None = None
+        #: How many times this execution met a `via: release_train` step, and how many times it waited ten
+        #: minutes there: they name the marker `RELEASE_TRAIN_REMOVED` asks.
+        self.train_visits: int = 0
+        self.train_waits: int = 0
         #: How many suspended runs were resumed: names each resumption, for idempotence.
         self.resumptions: int = 0
         #: A request to resume (`rerun_stage`, an answer) on a work item this interpreter did not
@@ -520,6 +560,7 @@ class WorkflowInterpreter(
             self.ledger_run = self._recorded_run(kind, transition, decision)
             self.state = decision.next_state
             await self._mirror(params, decision.reason)
+            await self._publish_outputs(params, engine, transition, decision)
             await self._hold_where_it_started(params, kind, transition, decision)
 
             if workflow.info().get_current_history_length() > params.history_threshold:

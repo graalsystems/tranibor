@@ -705,7 +705,6 @@ async def a_run(
         hunt.search_decoded("temporal", name, history)
     for index, spec in enumerate(bench.specs):
         hunt.search("executor-specification", f"run {index}", spec)
-    hunt.search("log", "platform", "\n".join(logs.everything()))
     for key, (data, _media) in object_store().objects.items():  # type: ignore[attr-defined]
         hunt.search("object-store", key, data)
     hunt.search("object-store", "keys", "\n".join(object_store().objects))  # type: ignore[attr-defined]
@@ -714,6 +713,11 @@ async def a_run(
         events = list((await session.execute(select(RunEvent))).scalars().all())
         findings = list((await session.execute(select(Finding))).scalars().all())
         requests = list((await session.execute(select(HumanRequest))).scalars().all())
+    # The log last, once: the platform still writes request lines while the other stores are read (the relay's
+    # log is fetched over HTTP), and the assertion on the size compares with what was searched, not with a
+    # list that kept growing after the search.
+    log_lines = list(logs.everything())
+    hunt.search("log", "platform", "\n".join(log_lines))
     return Played(
         bench=bench,
         hunt=hunt,
@@ -723,7 +727,7 @@ async def a_run(
         requests=requests,
         histories=histories,
         started=started,
-        log_lines=logs.everything(),
+        log_lines=log_lines,
     )
 
 

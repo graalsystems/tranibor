@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ActorsPanel, offeredAgents } from "@/components/workflows/actors-panel";
@@ -152,7 +152,7 @@ describe("editing on the map (ADR 0112)", () => {
   });
 
   it("a person's task declares its fields and is written as lines, in one gesture", async () => {
-    await underDraft(<TransitionFields id="t-accept" states={["inbox", "done"]} actors={["owner", "writer"]} workflows={[]} />);
+    await underDraft(<TransitionFields id="t-accept" states={["inbox", "done"]} workflows={[]} />);
     fireEvent.click(screen.getByText("A task a person does"));
     const task = within(screen.getByText("A task a person does").closest("details")!);
     fireEvent.change(task.getByLabelText("Title"), { target: { value: "Accept the deliverable" } });
@@ -179,7 +179,7 @@ describe("editing on the map (ADR 0112)", () => {
   });
 
   it("clearing a field the transition does not have sends nothing; outputs stay on one line", async () => {
-    await underDraft(<TransitionFields id="t-brief" states={["inbox", "done"]} actors={["owner", "writer"]} workflows={[]} />);
+    await underDraft(<TransitionFields id="t-brief" states={["inbox", "done"]} workflows={[]} />);
     fireEvent.click(screen.getByText("Inputs and outputs"));
     fireEvent.change(screen.getByLabelText("Writes (names, comma-separated)"), { target: { value: "spec_markdown, size" } });
     fireEvent.click(screen.getByRole("button", { name: "Save inputs and outputs" }));
@@ -188,6 +188,21 @@ describe("editing on the map (ADR 0112)", () => {
         { op: "set_transition", id: "t-brief", field: "outputs", value: ["spec_markdown", "size"], style: "flow" },
       ]),
     );
+  });
+
+  it("offers no release train, and lets the transition that takes one leave it (S58-30b)", async () => {
+    await underDraft(<TransitionFields id="t-accept" states={["inbox", "done"]} workflows={[]} />);
+    fireEvent.click(screen.getByText("What the platform does"));
+    expect(screen.queryByText(/release train/i)).toBeNull();
+    cleanup();
+
+    const carried = { ...DOCUMENT, transitions: [{ id: "t-live", from: "inbox", to: "done", via: "release_train", train: { env: "prod" } }] };
+    vi.mocked(api.validateWorkflow).mockResolvedValue({ valid: false, errors: [], warnings: [], graph, process: [], document: carried } as never);
+    await underDraft(<TransitionFields id="t-live" states={["inbox", "done"]} workflows={[]} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Take it off the release train" }));
+    await waitFor(() => expect(api.editWorkflow).toHaveBeenCalled());
+    const [, ops] = vi.mocked(api.editWorkflow).mock.calls[0]!;
+    expect(ops.map((op) => (op as { field?: string }).field ?? op.op)).toEqual(["add_actor", "via", "train", "by"]);
   });
 
   it("the workflow's own fields: where a request starts", async () => {

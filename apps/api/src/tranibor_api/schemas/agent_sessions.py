@@ -6,11 +6,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from tranibor_contracts import Effort
+from tranibor_core.subscription_usage import MAX_COUNT
 
 from .base import Dto, PageMeta, absent
 from .conversation_actions import Phrase
+from .lent_subscriptions import AccountCheckWindow
+from .tickets import ContextBreakdownDto
 
 SLUG = r"^[a-z0-9][a-z0-9-]{0,62}$"
 
@@ -64,15 +67,26 @@ class AgentTurnUsage(Dto):
 
     #: The model the conversation calls (its profile or alias, as the gateway knows it).
     model: str | None = None
-    #: The provider's model the gateway reported for the turn, when it said one.
+    #: The provider's model behind it: the catalogue's `provider_model`, else what the gateway reported.
     provider_model: str | None = None
+    #: The prompt tokens of every call of the turn, added up; of them, the cache's reads and writes (S63-140,
+    #: null on a turn that predates them).
     input_tokens: int = 0
+    cache_read_tokens: int | None = None
+    cache_write_tokens: int | None = None
     output_tokens: int = 0
+    model_calls: int | None = None
     tool_calls: int = 0
     #: The turn's spend as the gateway booked it; null when it could not be read back.
     cost_usd: float | None = None
+    #: `subscription`: the turn was answered on its person's own AI account, theirs to pay for: no money is
+    #: told. Null: the organisation's gateway.
+    credential: Literal["subscription"] | None = None
     #: From the turn's start to its settlement, in seconds.
     duration_s: float | None = None
+    #: What filled the context at the turn's last measured call (ADR 0141): read from the journal's
+    #: `context.breakdown` rows, never written in `turn.usage`.
+    context: ContextBreakdownDto | None = None
 
 
 class AgentCitation(BaseModel):
@@ -186,6 +200,13 @@ class AgentResponse(Dto):
     #: The numbered sources the turn read (S63-52): `[n]` in the text is `sources[n - 1]`. `citations` stays.
     sources: list[AgentSource] = Field(default_factory=list)
     reach: AgentReach = Field(default_factory=AgentReach)
+    #: What the loop summed from its calls' `usage`, cache keys included (ADR 0289): never on the wire, kept
+    #: for the settlement of a turn whose gateway has not written its spend yet.
+    _measured: dict[str, int] = PrivateAttr(default_factory=dict)
+
+    @property
+    def measured(self) -> dict[str, int]:
+        return self._measured
 
 
 class AgentDelta(Dto):
@@ -302,6 +323,22 @@ class ConversationReport(Dto):
     link: str
 
 
+class MessageArtifact(Dto):
+    """A version of an artifact an answer's turn wrote (S95-03, ADR 0295 §5): where to read it, never its
+    content."""
+
+    #: The artifact's id: `GET /artifacts/{id}`.
+    id: str
+    #: The name the discussion knows it by, and the title the person reads.
+    name: str
+    title: str | None = None
+    #: The version this answer wrote; the artifact may have later ones.
+    version: int
+    layout: Literal["document", "slides", "sheet", "page", "diagram"] | None = None
+    #: Whether that version is restricted (S95-05, ADR 0295 §10): written after a restricted read.
+    restricted: bool = False
+
+
 class ConversationMessage(Dto):
     #: `note`: a line the platform wrote (a work item the discussion started moved, S63-65), shown apart.
     role: Literal["user", "assistant", "note"]
@@ -317,6 +354,9 @@ class ConversationMessage(Dto):
     reach: AgentReach | None = None
     #: The requests this answer left a draft for (S63-64): the console shows each under the decision bar.
     decisions: list[AgentDecision] = Field(default_factory=list)
+    #: The artifacts this answer's turn wrote (S95-03, ADR 0295 §5), at the version it wrote, those that still
+    #: exist; `GET /artifacts/{id}` lists the versions, `…/versions/{n}/export` serves each as a file.
+    artifacts: list[MessageArtifact] = Field(default_factory=list)
     #: On the notice a finished task posted (S63-78): its report, read from the quoted message the transcript
     #: itself leaves out. Null on every other message.
     report: ConversationReport | None = None
@@ -404,7 +444,10 @@ class ConversationSource(Dto):
     """One MCP server Ask may use in a discussion, as the person's own (S63-118, ADR 0277)."""
 
     connector: str
+    #: The name people read (ADR 0292): the organisation's own, else its server's title, else `connector`.
     title: str
+    #: Where the person opens the application behind the source (ADR 0292), when there is an address.
+    website_url: str | None = None
     #: How Ask calls it for this person.
     identity: Literal["user_exchange", "user_consent"]
     #: `ready`; `connect` (no account yet, or the sign-in no longer reaches it); `reconnect` (an account whose
@@ -440,12 +483,16 @@ class ConversationFileList(Dto):
 
 
 class ConversationJobCreate(Dto):
-    """The Research switch (S63-77, ADR 0239): `task` is the house assistant's research task."""
+    """The Research switch (S63-77, ADR 0239), or a make (S97-08, ADR 0309 §5): `task` is the house
+    assistant's task. A make runs the `script` it is given (the one the assistant wrote and the person read).
+    """
 
-    task: Literal["research"] = "research"
+    task: Literal["research", "make"] = "research"
     question: str = Field(min_length=1, max_length=2000)
-    #: Ask the person to check the plan before anything is gathered (off by default).
+    #: Ask the person to check the plan before anything is gathered (off by default; research only).
     check_plan: bool = False
+    #: The script a make runs on the discussion's files (required for a make, ignored otherwise).
+    script: str | None = Field(default=None, max_length=60000)
 
 
 class ConversationJobCounts(Dto):
@@ -565,6 +612,21 @@ class AgentSessionTurn(Dto):
     history: list[AgentSessionHistoryMessage] | None = Field(default=None, max_length=200, exclude_if=absent)
     answered_turns: int | None = Field(default=None, ge=0, exclude_if=absent)
     limits: AgentSessionTurnLimits | None = Field(default=None, exclude_if=absent)
+    #: The vendor's own id of the model that answers, and how hard it thinks, for a turn on its person's lent
+    #: account (ADR 0307); absent, the vendor's CLI takes its own.
+    model: str | None = Field(default=None, max_length=200, exclude_if=absent)
+    effort: str | None = Field(default=None, max_length=32, exclude_if=absent)
+    #: Whether the CLI is told the names of the platform's tools and loads the ones it uses.
+    tools_on_demand: bool | None = Field(default=None, exclude_if=absent)
+
+
+class AgentSessionTurnUsed(Dto):
+    """The tokens the vendor's CLI counted for a turn (ADR 0304): `tokens_in` holds the cache's."""
+
+    tokens_in: int = Field(default=0, ge=0, le=MAX_COUNT)
+    tokens_out: int = Field(default=0, ge=0, le=MAX_COUNT)
+    tokens_cached: int = Field(default=0, ge=0, le=MAX_COUNT)
+    tokens_cache_write: int = Field(default=0, ge=0, le=MAX_COUNT)
 
 
 class AgentSessionPodEvent(Dto):
@@ -602,6 +664,10 @@ class AgentSessionTurnResult(Dto):
     continuity: Literal["warm", "loaded", "recap", "new"] | None = None
     #: The version of the ACP adapter that ran the vendor CLI for a personal runner's turn.
     adapter_version: str | None = Field(default=None, max_length=64)
+    #: What a turn on its person's lent account used, and how full the plan is when the vendor said it (ADR
+    #: 0307 §5). Read for such a turn only: a person's own machine is not asked.
+    used: AgentSessionTurnUsed = Field(default_factory=AgentSessionTurnUsed)
+    windows: dict[str, AccountCheckWindow] = Field(default_factory=dict, max_length=8)
 
 
 class AgentSessionTurnDelta(Dto):

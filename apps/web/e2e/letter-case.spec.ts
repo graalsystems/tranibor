@@ -11,7 +11,6 @@ const PAGES = [
   "/projects",
   "/p/billing-api",
   "/p/billing-api/board",
-  "/p/billing-api/trains",
   "/p/billing-api/findings",
   "/p/billing-api/memory",
   "/p/billing-api/workflows",
@@ -43,6 +42,12 @@ const PAGES = [
   "/skills/library",
   "/costs",
   "/activity",
+  // What the person kept of what Ask wrote (S95-04).
+  "/artifacts",
+  // What is shared with them, an artifact's own page as a reader reads it and as its owner does (S95-07).
+  "/artifacts?tab=shared",
+  "/artifacts/a-onboarding-guide",
+  "/artifacts/a-release-notes",
   "/skills/onboarding-procedure",
   "/knowledge",
   "/memories",
@@ -51,6 +56,7 @@ const PAGES = [
   "/integrations/claude-code",
   "/account",
   "/admin",
+  "/admin/artifacts",
   "/connectors/installed",
   "/connectors/mcp-servers",
   "/connectors/types",

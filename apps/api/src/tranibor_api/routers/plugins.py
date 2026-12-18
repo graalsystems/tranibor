@@ -82,7 +82,7 @@ def _may_install(principal: Me, org: str) -> None:
 def _gate_for(gate: PluginGate, principal: Me, settings: Config) -> tuple[PluginGate, str | None]:
     """The gate this caller meets, and what stood for the second person, if anything: `source_policy` when
     the operator's waiver (ADR 0231 option A) does, `deployment` when the deployment turned the second
-    approval off (ADR 0287). The waiver is a person's gesture: an API token or a run keeps the second
+    approval off (ADR 0322). The waiver is a person's gesture: an API token or a run keeps the second
     approval, unless the deployment still lets tokens install (`TRANIBOR_LEGACY_DECISION_ROUTES`)."""
     if not settings.plugin_second_approval:
         if not (gate.reasons or gate.waived):
@@ -225,19 +225,13 @@ async def upgrade_plugin(
                     session, principal, org_id, plugin, gate, action=approvals.UPGRADE,
                     source=row.source, by=waived,
                 )  # fmt: skip
-            previous, offered = await installer.upgrade(
-                session,
-                org_id,
-                row,
-                plugin,
-                settings,
-                principal,
-                approval=waived,
-            )
+            previous, offered, held = await installer.upgrade(
+                session, org_id, row, plugin, settings, principal, approval=waived,
+            )  # fmt: skip
     except SUPPLY_ERRORS as error:
         raise _supply_error(error) from error
     return PluginUpgradeResult(
-        plugin=await installer.to_dto(row, supply), previous_version=previous, offered=offered
+        plugin=await installer.to_dto(row, supply), previous_version=previous, offered=offered, held=held
     )
 
 

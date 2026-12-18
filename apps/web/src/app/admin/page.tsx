@@ -3,6 +3,7 @@
 
 import { OrgLanguageCard } from "@/components/admin/org-language";
 import { OrganisationCard } from "@/components/admin/organisation-card";
+import { OrgPersonalAiAccountsCard } from "@/components/admin/personal-ai-accounts";
 import { PolicyCeilingCard } from "@/components/admin/policy-ceiling";
 import { OrgStartWorkflowsCard } from "@/components/admin/start-workflows";
 import { OrgToolScriptsCard } from "@/components/admin/tool-scripts";
@@ -25,6 +26,7 @@ export default function AdminPage() {
       <PolicyCeilingCard org={org} canEdit={orgAdmin} />
       <OrgToolScriptsCard org={org} canEdit={orgAdmin} />
       <OrgStartWorkflowsCard org={org} canEdit={orgAdmin} />
+      <OrgPersonalAiAccountsCard org={org} canEdit={orgAdmin} />
       <OrgLanguageCard org={org} canEdit={orgAdmin} />
     </div>
   );

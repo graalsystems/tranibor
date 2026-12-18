@@ -49,7 +49,7 @@ from tranibor_core.dns_policy import UPSTREAM, DnsPolicy, cilium_rules, network_
 
 from .executor.tekton import CORE_API, KubernetesClient
 from .mcp.client import McpClient
-from .oci.registry import check_mirrors, parse_ref
+from .oci.registry import check_mirrors, mirrored
 
 APPS_API = "/apis/apps/v1"
 NETWORKING_API = "/apis/networking.k8s.io/v1"
@@ -303,25 +303,6 @@ def _cilium_policy(d: ServerDeployment) -> dict[str, Any]:
             "egress": rules,
         },
     }
-
-
-def mirrored(image: str, mirrors: dict[str, str]) -> str:
-    """The reference the pod pulls for the declared `image`: the longest prefix of `mirrors` it sits
-    under (matched by path segment, as `under_prefix` does) replaced by its mirror, the rest of the
-    reference (repository, digest) unchanged; without a matching prefix, `image` itself.
-
-    Only the pull goes through the mirror. The checks (allowlist, digest, signature) are made on the
-    declared reference, and the digest pins the content the mirror serves to the one that was signed:
-    a mirror that served anything else would fail the pull, not run another image. A reference that
-    does not name its registry (`python@sha256:…`) is never mirrored."""
-    name = parse_ref(image).name
-    bare = {k.strip().rstrip("/"): v.strip().rstrip("/") for k, v in mirrors.items()}
-    for prefix in sorted(bare, key=len, reverse=True):
-        if prefix and (name == prefix or name.startswith(prefix + "/")) and image.startswith(name):
-            pulled = bare[prefix] + name[len(prefix) :] + image[len(name) :]
-            parse_ref(pulled)  # a mirror that does not make a reference is refused, not written
-            return pulled
-    return image
 
 
 def server_manifests(d: ServerDeployment) -> list[dict[str, Any]]:

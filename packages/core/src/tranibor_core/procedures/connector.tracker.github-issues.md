@@ -3,8 +3,8 @@ id: connector.tracker.github-issues
 title: Use GitHub Issues and Projects v2 as the board
 applies_to: {connector: tracker/github-issues}
 audience: project_owner
-version: 3
-reviewed: 2026-11-12
+version: 4
+reviewed: 2026-12-13
 vendor_docs:
   - {title: "Registering a GitHub App", url: "https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app"}
   - {title: "Permissions required for GitHub Apps", url: "https://docs.github.com/en/rest/overview/permissions-required-for-github-apps"}
@@ -13,7 +13,7 @@ vendor_docs:
 egress: [api.github.com]
 values: ["webhook_url:github"]
 fields:
-  repo: "owner/repo, picked from the repositories the App's installations show"
+  repo: "blank for the project's repository; or another owner/repo, picked from the repositories the App's installations show"
   project_number: "the number in the Projects v2 board's address"
   org: "the organisation that owns the Projects v2 board"
   webhook_secret: "not used by the GitHub webhook endpoint: the App's own webhook secret is set on the platform"
@@ -79,7 +79,8 @@ tools its version names, under each tool connector's account, listed on its run.
 ## In Tranibor
 
 1. Project settings, Connectors, **Tracker**, type **GitHub Issues + Projects v2**.
-2. `repo`: pick the repository in the list (what the App's installations claimed by your organisation
+2. `repo`: the project's repository, unless the issues live in another: then *Use another repository*, and
+   pick it in the list (what the App's installations claimed by your organisation
    see), or type `owner/repo` when the list cannot be read.
 3. For a board: `org` and `project_number` (the number in the board's address).
 4. Label a ticket `agent-ready`: the platform starts one workflow per ticket.

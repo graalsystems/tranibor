@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The worker seam (ADR 0181, round D): the durable code an extension adds to the orchestrator's workers.
 
-A trade whose work outlives a request (a release train that waits for a window, a deployment that soaks)
+A trade whose work outlives a request (a deployment that soaks, a build that runs for an hour)
 needs Temporal workflows and activities. Until round D the core's workers carried only the core's, so the
-`software-delivery` plugin's train had to live in the orchestrator. An extension now declares its own from
+`software-delivery` plugin's workflow had to live in the orchestrator. An extension now declares its own from
 its `tranibor.plugins` entry point:
 
     declare_worker_parts("software-delivery", provide)
@@ -63,12 +63,16 @@ class WorkerParts:
       An activity absent from it runs on the queue of the workflow that calls it;
     - `provisioning_steps`: step name -> the step a template's provisioning names, run by the core's
       `run_provision_step` activity. A name the core or another extension runs is refused.
+    - `on_start`: called once with the worker's Temporal client when the workers of the `orchestrator` queue
+      run, for what an upgrade must do to the plugin's running workflows. Every worker calls it at every
+      start, so it does nothing the second time; a failure is logged and the worker goes on.
     """
 
     workflows: Sequence[Any] = ()
     activities: Sequence[Any] = ()
     queues: Mapping[str, str] = field(default_factory=dict)
     provisioning_steps: Mapping[str, ProvisioningStep] = field(default_factory=dict)
+    on_start: Callable[[Any], Awaitable[Any]] | None = None
 
 
 Provide = Callable[[], WorkerParts]

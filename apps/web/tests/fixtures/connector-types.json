@@ -16,6 +16,10 @@
   "type": "slack"
  },
  {
+  "kind": "chat",
+  "type": "teams"
+ },
+ {
   "kind": "chat_account",
   "type": "entra-oidc"
  },
@@ -96,6 +100,10 @@
   "type": "entra"
  },
  {
+  "kind": "knowledge-index",
+  "type": "ecphoria"
+ },
+ {
   "kind": "marketdata",
   "type": "alphavantage"
  },
@@ -154,6 +162,10 @@
  {
   "kind": "notify",
   "type": "teams"
+ },
+ {
+  "kind": "notify",
+  "type": "webhook"
  },
  {
   "kind": "runtime",

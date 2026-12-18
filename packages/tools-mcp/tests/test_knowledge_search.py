@@ -26,6 +26,7 @@ class Client:
         self.reading = reading or {}
         self.asked: list[tuple[str, int, str | None]] = []
         self.read: list[tuple[str, str, str | None]] = []
+        self.unavailable: list[str] = []
 
     async def read_knowledge(
         self, knowledge_base: str, document_id: str, section: str | None = None
@@ -37,7 +38,7 @@ class Client:
         self, query: str, k: int = 5, knowledge_base: str | None = None
     ) -> dict[str, Any]:
         self.asked.append((query, k, knowledge_base))
-        return {"mode": "hybrid", "hits": self.hits}
+        return {"mode": "hybrid", "hits": self.hits, "unavailable": self.unavailable}
 
 
 def test_the_tool_name_is_one_every_model_api_accepts() -> None:
@@ -62,6 +63,21 @@ async def test_a_search_answers_numbered_citations() -> None:
 async def test_nothing_found_is_said() -> None:
     answer = await McpServer(Client([])).call("knowledge_search", {"query": "x"})  # type: ignore[arg-type]
     assert "no passage" in answer["content"][0]["text"]
+
+
+async def test_an_index_that_did_not_answer_is_said_and_a_source_url_is_shown() -> None:
+    client = Client([{**HIT, "source_url": "https://acme.atlassian.net/wiki/1"}])
+    client.unavailable = ["wiki"]
+    text = (await McpServer(client).call("knowledge_search", {"query": "TLS"}))["content"][0]["text"]  # type: ignore[arg-type]
+    assert "Source: https://acme.atlassian.net/wiki/1" in text
+    assert "The index of `wiki` did not answer" in text and "does not prove the knowledge is silent" in text
+    empty = Client([])
+    empty.unavailable = ["wiki"]
+    said = (await McpServer(empty).call("knowledge_search", {"query": "x"}))["content"][0]["text"]  # type: ignore[arg-type]
+    assert (
+        "no passage found, but the index of `wiki` did not answer" in said
+        and "no passage of this" not in said
+    )
 
 
 READING = {

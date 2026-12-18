@@ -41,7 +41,8 @@ jobs:
           - { name: tranibor-linux-x86_64, runner: ubuntu-24.04, build: --manylinux, smoke: --container debian:bookworm-slim }
           - { name: tranibor-linux-arm64, runner: ubuntu-24.04-arm, build: --manylinux, smoke: --container debian:bookworm-slim }
           - { name: tranibor-macos-arm64, runner: macos-15, build: "", smoke: "" }
-          - { name: tranibor-macos-x86_64, runner: macos-15-intel, build: "", smoke: "" }
+          # GitHub's Intel Macs vary sixfold with the hour: their start-up time warns, it does not stop.
+          - { name: tranibor-macos-x86_64, runner: macos-15-intel, build: "", smoke: --warm-start-advisory }
           - { name: tranibor-windows-x86_64.exe, runner: windows-2022, build: "", smoke: "" }
     env:
       # Whether a signing secret exists, never its value: the steps that sign read the secrets
@@ -176,7 +177,7 @@ jobs:
         working-directory: dist/cli
         run: |
           for file in tranibor-* SHA256SUMS manifest.json; do
-            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+            "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
           done
           # What a user runs to check one: the identity is this workflow, on this tag.
           cosign verify-blob --bundle manifest.json.sigstore.json \
@@ -205,7 +206,8 @@ jobs:
           - { name: tranibor-outpost-linux-x86_64, runner: ubuntu-24.04, build: --manylinux, smoke: --container debian:bookworm-slim }
           - { name: tranibor-outpost-linux-arm64, runner: ubuntu-24.04-arm, build: --manylinux, smoke: --container debian:bookworm-slim }
           - { name: tranibor-outpost-macos-arm64, runner: macos-15, build: "", smoke: "" }
-          - { name: tranibor-outpost-macos-x86_64, runner: macos-15-intel, build: "", smoke: "" }
+          # Its start-up budget is a warning, as the CLI's above: on this machine the number is the runner's speed.
+          - { name: tranibor-outpost-macos-x86_64, runner: macos-15-intel, build: "", smoke: --warm-start-advisory }
     env:
       NUITKA_CACHE_DIR: ${{ github.workspace }}/build/cli-binary/cache/nuitka
     defaults:
@@ -283,7 +285,7 @@ jobs:
         working-directory: dist/outpost
         run: |
           for file in tranibor-outpost-* SHA256SUMS manifest.json; do
-            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+            "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -438,6 +440,7 @@ jobs:
           sparse-checkout: |
             trivy-secret.yaml
             .trivyignore
+            tools/sigstore_retry.sh
           sparse-checkout-cone-mode: false
       - name: Trivy scan of the published image (no CRITICAL tolerated)
         # The images of `main` were scanned, those of a release — the ones that go to
@@ -455,7 +458,7 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)
-          cosign sign --yes "${IMAGE}@${digest}"
+          "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign --yes "${IMAGE}@${digest}"
 
   job-image:
     # The `investment-research` plugin's job image (ADR 0181 O4-3, ADR 0056): the runner image this
@@ -559,6 +562,7 @@ jobs:
           sparse-checkout: |
             trivy-secret.yaml
             .trivyignore
+            tools/sigstore_retry.sh
           sparse-checkout-cone-mode: false
       - name: Trivy scan of the published image (no CRITICAL tolerated)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -574,7 +578,7 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)
-          cosign sign --yes "${IMAGE}@${digest}"
+          "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign --yes "${IMAGE}@${digest}"
 
   procurement-job-image:
     # The `procurement` plugin's job image (ADR 0202, ADR 0056): the runner image this release has just
@@ -677,6 +681,7 @@ jobs:
           sparse-checkout: |
             trivy-secret.yaml
             .trivyignore
+            tools/sigstore_retry.sh
           sparse-checkout-cone-mode: false
       - name: Trivy scan of the published image (no CRITICAL tolerated)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -692,7 +697,245 @@ jobs:
           VERSION: ${{ steps.meta.outputs.version }}
         run: |
           digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)
-          cosign sign --yes "${IMAGE}@${digest}"
+          "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign --yes "${IMAGE}@${digest}"
+
+  render-check-job-image:
+    # The `procurement` plugin's job image (ADR 0202, ADR 0056): the runner image this release has just
+    # published and signed, plus the plugin's `tranibor-render-check` in its own environment. Built HERE for
+    # the same reason as the `investment-research` one above: a job image carrying another release's runner
+    # would speak another version of the stage protocol.
+    name: job image (render-check, ${{ matrix.platform }})
+    needs: manifest
+    runs-on: ${{ matrix.platform == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [amd64, arm64]
+    env:
+      IMAGE: ghcr.io/graalsystems/tranibor-render-check
+      RUNNER: ghcr.io/graalsystems/tranibor-runner
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: the runner this release published, by digest
+        id: runner
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          digest=$(docker buildx imagetools inspect "${RUNNER}:${version}" --format '{{json .Manifest}}' | jq -r .digest)
+          test -n "$digest" && test "$digest" != null
+          echo "image=${RUNNER}@${digest}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: build
+        with:
+          context: .
+          file: packages/render-check/Dockerfile
+          platforms: linux/${{ matrix.platform }}
+          build-args: RUNNER_IMAGE=${{ steps.runner.outputs.image }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          sbom: true
+          provenance: mode=max
+      - name: store the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-render-check-${{ matrix.platform }}
+          path: /tmp/digests/*
+          retention-days: 1
+
+  render-check-job-image-manifest:
+    name: manifest and signature (render-check job image)
+    needs: render-check-job-image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless cosign (GitHub OIDC)
+    env:
+      IMAGE: ghcr.io/graalsystems/tranibor-render-check
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-render-check-*
+          merge-multiple: true
+          path: /tmp/digests
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: meta
+        with:
+          # One name: the image is new with S97-04 (ADR 0309), it has no former name to carry.
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+      - name: assemble the manifest list
+        working-directory: /tmp/digests
+        run: |
+          # The word splitting is intended: one `-t` option per tag, one reference per digest.
+          # shellcheck disable=SC2046
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf "${IMAGE}@sha256:%s " *)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            trivy-secret.yaml
+            .trivyignore
+            tools/sigstore_retry.sh
+          sparse-checkout-cone-mode: false
+      - name: Trivy scan of the published image (no CRITICAL tolerated)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_SECRET_CONFIG: trivy-secret.yaml
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
+          exit-code: "1"
+          severity: CRITICAL
+          ignore-unfixed: true
+      - name: sign the manifest
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)
+          "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign --yes "${IMAGE}@${digest}"
+
+  make-job-image:
+    # The `procurement` plugin's job image (ADR 0202, ADR 0056): the runner image this release has just
+    # published and signed, plus the plugin's `tranibor-make` in its own environment. Built HERE for
+    # the same reason as the `investment-research` one above: a job image carrying another release's runner
+    # would speak another version of the stage protocol.
+    name: job image (make, ${{ matrix.platform }})
+    needs: render-check-job-image-manifest
+    runs-on: ${{ matrix.platform == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [amd64, arm64]
+    env:
+      IMAGE: ghcr.io/graalsystems/tranibor-make
+      RENDER_CHECK: ghcr.io/graalsystems/tranibor-render-check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: the render check's image this release published, by digest
+        id: render_check
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          digest=$(docker buildx imagetools inspect "${RENDER_CHECK}:${version}" --format '{{json .Manifest}}' | jq -r .digest)
+          test -n "$digest" && test "$digest" != null
+          echo "image=${RENDER_CHECK}@${digest}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: build
+        with:
+          context: .
+          file: packages/make/Dockerfile
+          platforms: linux/${{ matrix.platform }}
+          build-args: RENDER_CHECK_IMAGE=${{ steps.render_check.outputs.image }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          sbom: true
+          provenance: mode=max
+      - name: store the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p /tmp/digests
+          touch "/tmp/digests/${DIGEST#sha256:}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-make-${{ matrix.platform }}
+          path: /tmp/digests/*
+          retention-days: 1
+
+  make-job-image-manifest:
+    name: manifest and signature (make job image)
+    needs: make-job-image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # keyless cosign (GitHub OIDC)
+    env:
+      IMAGE: ghcr.io/graalsystems/tranibor-make
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.repository_owner }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-make-*
+          merge-multiple: true
+          path: /tmp/digests
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: meta
+        with:
+          # One name: the image is new with S97-08 (ADR 0309), it has no former name to carry.
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+      - name: assemble the manifest list
+        working-directory: /tmp/digests
+        run: |
+          # The word splitting is intended: one `-t` option per tag, one reference per digest.
+          # shellcheck disable=SC2046
+          docker buildx imagetools create \
+            $(jq -cr '.tags | map("-t " + .) | join(" ")' <<< "$DOCKER_METADATA_OUTPUT_JSON") \
+            $(printf "${IMAGE}@sha256:%s " *)
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            trivy-secret.yaml
+            .trivyignore
+            tools/sigstore_retry.sh
+          sparse-checkout-cone-mode: false
+      - name: Trivy scan of the published image (no CRITICAL tolerated)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_SECRET_CONFIG: trivy-secret.yaml
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
+          exit-code: "1"
+          severity: CRITICAL
+          ignore-unfixed: true
+      - name: sign the manifest
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          digest=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)
+          "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign --yes "${IMAGE}@${digest}"
 
   chart:
     # After the images: a published chart must never point at a missing image.
@@ -745,7 +988,14 @@ jobs:
 
   changelog:
     # The release page is written once everything it announces is published, the job image included.
-    needs: [chart, cli-release, outpost-release, job-image-manifest, procurement-job-image-manifest]
+    needs:
+      - chart
+      - cli-release
+      - outpost-release
+      - job-image-manifest
+      - procurement-job-image-manifest
+      - render-check-job-image-manifest
+      - make-job-image-manifest
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -989,7 +1239,7 @@ jobs:
         run: |
           sha256sum Tranibor-* latest.json latest.json.sig > SHA256SUMS
           for file in Tranibor-*.dmg Tranibor-*.deb Tranibor-*.AppImage Tranibor-*-setup.exe Tranibor-*.app.tar.gz latest.json SHA256SUMS; do
-            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+            "$GITHUB_WORKSPACE/tools/sigstore_retry.sh" cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

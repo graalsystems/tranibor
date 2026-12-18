@@ -3,10 +3,10 @@
 round C2).
 
 A stage input's repository and the project's commands, a stage result's branch and commits, a project's
-repositories and GitOps, a policy's diff bounds, merge approval and release trains: they are software
-delivery's, not the core's. Each lives in a `delivery` section that the plugin owns. Every model here
-says so (`__plugin__`), the schemas mark the same sections `x-plugin: software-delivery`, and neither is
-on the core's frozen surfaces: the vocabulary guard does not read this module, as it does not read a
+repositories and GitOps, a policy's diff bounds and merge approval: they are software delivery's, not
+the core's. Each lives in a `delivery` section that the plugin owns. Every model here says so
+(`__plugin__`), the schemas mark the same sections `x-plugin: software-delivery`, and neither is on the
+core's frozen surfaces: the vocabulary guard does not read this module, as it does not read a
 node marked `x-plugin`.
 
 The section is the one place these values live: the former fields beside it left with the window
@@ -19,7 +19,8 @@ spellings of a stage input or a stage result, which recorded Temporal histories 
 from __future__ import annotations
 
 import re
-from typing import Any, Literal
+from collections.abc import Mapping
+from typing import Annotated, Any, Literal, NamedTuple
 
 from pydantic import (
     BaseModel,
@@ -55,6 +56,20 @@ EVIDENCE_FACTS: tuple[str, ...] = (
 )
 
 
+def _is_none(value: Any) -> bool:
+    """A field added later is not written while it holds its default (`exclude_if`), so a document that
+    does not use it is written byte for byte as before it and a reader built before the field still reads
+    it. A field-level rule, not a wrap serializer: the served OpenAPI keeps each section's typed shape."""
+    return value is None
+
+
+#: One path pattern of the Git LFS objects a repository's runner downloads (#3254), as `git lfs fetch
+#: --include` reads it: the runner joins them with commas, so a pattern holds none.
+LfsPattern = Annotated[str, Field(min_length=1, max_length=200, pattern=r"^[^,]+$")]
+#: The patterns of `lfs_fetch`, `*` for every LFS object.
+LfsPatterns = Annotated[list[LfsPattern], Field(min_length=1, max_length=50)]
+
+
 class _Section(BaseModel):
     """Base: unknown fields are refused, like the schemas; each section is the plugin's."""
 
@@ -74,6 +89,9 @@ class Repository(_Section):
     base_branch: str
     work_branch: str
     clone_depth: int = Field(default=50, ge=1)
+    #: The Git LFS objects the runner downloads (#3254), the project's `lfs_fetch`; absent: none, the LFS
+    #: files stay pointers and the agent's task lists them.
+    lfs_fetch: LfsPatterns | None = Field(default=None, exclude_if=_is_none)
 
 
 class Commands(_Section):
@@ -110,6 +128,21 @@ def _is_none(value: Any) -> bool:
     return value is None
 
 
+#: A work item's size, as a policy's tables by size name it (`budgets.ticket_usd`, `max_diff_*`).
+SizeName = Literal["S", "M", "L", "XL"]
+
+
+class DiffBound(_Section):
+    """What a stage input tells the agent of the bound on the work item's diff (`delivery.diff_bound`):
+    the files and lines `diff_size_max` holds the whole change to, for the work item's size, and the
+    files it does not count. Absent when the work item's workflow declares no such bound."""
+
+    files: int = Field(ge=0)
+    lines: int = Field(ge=0)
+    size: SizeName | None = Field(default=None, exclude_if=_is_none)
+    exclude: list[str] = Field(default_factory=list)
+
+
 class StageDelivery(_Section):
     """A stage input's `delivery` section.
 
@@ -126,6 +159,9 @@ class StageDelivery(_Section):
         default=None, min_length=2, max_length=MAX_SCOPE, exclude_if=_is_none
     )
     commands: Commands = Field(default_factory=Commands)
+    #: The bound on the work item's diff the agent is told (`DiffBound`); absent, and not written, when
+    #: the workflow declares none or the step clones nothing.
+    diff_bound: DiffBound | None = Field(default=None, exclude_if=_is_none)
 
     @model_validator(mode="after")
     def _the_scope_is_coherent(self) -> StageDelivery:
@@ -253,6 +289,9 @@ class RepoConfig(_Section):
     default_branch: str = "main"
     language: Literal["python", "node", "go", "java", "dotnet", "rust", "other"] | None = None
     clone_depth: int = Field(default=50, ge=1)
+    #: The Git LFS objects a run downloads into its workspace (#3254): path patterns as `git lfs fetch
+    #: --include` reads them, `*` for every one. Absent: none, the LFS files stay pointers.
+    lfs_fetch: LfsPatterns | None = Field(default=None, exclude_if=_is_none)
     branch_prefix: str = "choregos/"
     test_command: str | None = None
     lint_command: str | None = None
@@ -458,11 +497,104 @@ def stage_section(repo: Repository | None, configured: RepoConfig | None) -> Sta
 # --- The policy -------------------------------------------------------------------------------------
 
 
-class DiffBounds(_Section):
-    """A policy's bounds on a diff."""
+#: A bound on a diff: one number for every size, or one number per size (`{S: 800, M: 1500, L: 3000}`).
+SizedBound = Annotated[int, Field(ge=1)] | dict[SizeName, Annotated[int, Field(ge=1)]]
 
-    max_diff_files: int = Field(default=60, ge=1)
-    max_diff_lines: int = Field(default=3000, ge=1)
+#: The files a diff's size does not count when a policy names none (`delivery.scope.diff_exclude`): what a
+#: tool writes back for the change, not what a person reads. A lock file regenerated by one dependency
+#: can weigh more than the change itself.
+DEFAULT_DIFF_EXCLUDE: tuple[str, ...] = (
+    "**/*.lock",
+    "**/uv.lock",
+    "**/package-lock.json",
+    "**/pnpm-lock.yaml",
+    "**/yarn.lock",
+    "**/poetry.lock",
+    "**/Cargo.lock",
+    "**/go.sum",
+)
+
+#: The platform's diff bounds when a policy writes none: `(files, lines)`.
+DEFAULT_MAX_DIFF = (60, 3000)
+
+
+def bound_for_size(value: SizedBound, size: str | None, default: int) -> int:
+    """The bound `value` sets for a work item of `size`. A number holds for every size. A table by size
+    gives the size's entry; a work item without a size, or one whose size the table leaves out, takes the
+    table's `M`, else `default`: what a budget by size does (`PolicyEngine.budget_ticket`)."""
+    if isinstance(value, int):
+        return value
+    table: dict[str, int] = {str(name): number for name, number in value.items()}
+    key = size or "M"
+    return int(table.get(key, table.get("M", default)))
+
+
+class AppliedBound(NamedTuple):
+    """The bound a `diff_size_max` declaration holds a work item to, and where each number comes from:
+    `workflow` (the declaration's own params) or `policy` (`delivery.scope.max_diff_*`)."""
+
+    files: int
+    lines: int
+    files_from: Literal["workflow", "policy"]
+    lines_from: Literal["workflow", "policy"]
+
+
+def declared_bound(
+    params: Mapping[str, Any], policy: tuple[int, int] | None, size: str | None
+) -> AppliedBound:
+    """The `(files, lines)` a `diff_size_max` declaration holds a work item of `size` to.
+
+    A number the declaration writes wins over the policy's for that declaration: a workflow that holds a
+    hotfix to 300 lines, or an audit step to no change at all (`files: 0`), keeps doing so whatever the
+    project's policy allows. A declaration that names no file count takes the policy's `policy` (already
+    resolved for the size) for the files, and for the lines unless it names them. One that names a file
+    count and no lines holds no bound on lines that matters (100 000), as since the gate exists. Each
+    number may be a table by size, as in the policy. Where each number comes from is said
+    (`AppliedBound`), for the verdict to name it."""
+    if "files" not in params and "n" not in params and policy is not None:
+        files: Any = policy[0]
+        files_from: Literal["workflow", "policy"] = "policy"
+        lines: Any = params.get("lines", policy[1])
+        lines_from: Literal["workflow", "policy"] = "workflow" if "lines" in params else "policy"
+    else:
+        files, files_from = params.get("files", params.get("n", DEFAULT_MAX_DIFF[0])), "workflow"
+        lines, lines_from = params.get("lines", 100_000), "workflow"
+    return AppliedBound(
+        bound_for_size(_sized(files), size, DEFAULT_MAX_DIFF[0]),
+        bound_for_size(_sized(lines), size, DEFAULT_MAX_DIFF[1]),
+        files_from,
+        lines_from,
+    )
+
+
+def _sized(value: Any) -> SizedBound:
+    """A declaration's number, or its table by size, as written in YAML (a string number is read)."""
+    if isinstance(value, Mapping):
+        return {str(k): int(v) for k, v in value.items()}  # type: ignore[misc]
+    return int(value)
+
+
+class DiffBounds(_Section):
+    """A policy's bounds on a diff (`delivery.scope`).
+
+    `max_diff_files` and `max_diff_lines` are a number for every size, or a table by size (`{S: 800,
+    L: 4000}`) read as `budgets.ticket_usd` is (`bound_for_size`). `diff_exclude` names the files the
+    count leaves out; absent, the platform's `DEFAULT_DIFF_EXCLUDE`; `[]` counts every file."""
+
+    max_diff_files: SizedBound = DEFAULT_MAX_DIFF[0]
+    max_diff_lines: SizedBound = DEFAULT_MAX_DIFF[1]
+    diff_exclude: list[Annotated[str, Field(min_length=1)]] | None = Field(default=None, exclude_if=_is_none)
+
+    def for_size(self, size: str | None) -> tuple[int, int]:
+        """`(files, lines)` for a work item of `size`."""
+        return (
+            bound_for_size(self.max_diff_files, size, DEFAULT_MAX_DIFF[0]),
+            bound_for_size(self.max_diff_lines, size, DEFAULT_MAX_DIFF[1]),
+        )
+
+    def excluded(self) -> list[str]:
+        """The patterns of the files a diff's size leaves out."""
+        return list(DEFAULT_DIFF_EXCLUDE if self.diff_exclude is None else self.diff_exclude)
 
 
 class DeliveryApprovals(_Section):
@@ -471,53 +603,15 @@ class DeliveryApprovals(_Section):
     merge: ApprovalRule | None = None
 
 
-class TrainApproval(_Section):
-    group: str | None = None
-    required: bool = False
-    timeout_hours: int = Field(default=4, ge=1)
-
-
-class CanarySpec(_Section):
-    steps: list[int] = Field(default_factory=list)
-    analysis: str | None = None
-    step_minutes: list[int] = Field(default_factory=list)
-
-
-class ExpressLane(_Section):
-    label: str = "hotfix"
-    soak_minutes: int = Field(default=5, ge=0)
-    skip_schedule: bool = True
-    approval: TrainApproval | None = None
-
-
-class TerraformSpec(_Section):
-    via: Literal["atlantis", "none"] = "none"
-    apply_requires_approval: bool = True
-
-
-class TrainEnvPolicy(_Section):
-    mode: Literal["auto_sync", "train"] = "train"
-    schedule: str | None = None
-    timezone: str = "Europe/Paris"
-    windows: list[str] = Field(default_factory=list)
-    batch_min: int = Field(default=1, ge=1)
-    batch_max: int = Field(default=8, ge=1)
-    soak_minutes: int = Field(default=10, ge=0)
-    approval: TrainApproval | None = None
-    canary: CanarySpec | None = None
-    express_lane: ExpressLane | None = None
-    freeze: bool = False
-    auto_rollback: bool = True
-    freeze_on_rollback: bool = True
-    terraform: TerraformSpec | None = None
-
-
 class PolicyDelivery(_Section):
-    """A policy's `delivery` section: its diff bounds, its merge approval and its release trains."""
+    """A policy's `delivery` section: its diff bounds and its merge approval."""
 
     scope: DiffBounds = Field(default_factory=DiffBounds)
     approvals: DeliveryApprovals = Field(default_factory=DeliveryApprovals)
-    release_train: dict[str, TrainEnvPolicy] = Field(default_factory=dict)
+    #: The release train left the contract (ADR 0302, S58-30c): `policy.schema.json` has no such field. A
+    #: policy stored with one still loads, whatever it says, and nothing it says is applied
+    #: (`policy.release_train_ignored`); it is never written back.
+    release_train: dict[str, Any] = Field(default_factory=dict, exclude=True)
 
 
 # --- The organisation's policy ceiling ---------------------------------------------------------------
@@ -566,7 +660,6 @@ POLICY_FIELDS: tuple[tuple[str | None, str], ...] = (
     ("scope", "max_diff_files"),
     ("scope", "max_diff_lines"),
     ("approvals", "merge"),
-    (None, "release_train"),
 )
 
 
@@ -591,19 +684,21 @@ def refuse_former_policy(data: Any) -> Any:
 
 __all__ = [
     "CEILING_FIELDS",
+    "DEFAULT_DIFF_EXCLUDE",
+    "DEFAULT_MAX_DIFF",
     "EVIDENCE_FACTS",
     "MAX_SCOPE",
     "PLUGIN",
     "POLICY_FIELDS",
     "PROJECT_FIELDS",
     "Access",
-    "CanarySpec",
+    "AppliedBound",
     "CeilingDelivery",
     "CeilingDiffBounds",
     "Commands",
     "DeliveryApprovals",
+    "DiffBound",
     "DiffBounds",
-    "ExpressLane",
     "GitopsConfig",
     "MemberBranch",
     "NamedRepository",
@@ -613,13 +708,14 @@ __all__ = [
     "Repository",
     "ResultDelivery",
     "ScopeMember",
+    "SizeName",
+    "SizedBound",
     "StageDelivery",
-    "TerraformSpec",
-    "TrainApproval",
-    "TrainEnvPolicy",
+    "bound_for_size",
     "branch_of",
     "commands_of",
     "commits_of",
+    "declared_bound",
     "name_of_url",
     "refuse_former_ceiling",
     "refuse_former_policy",

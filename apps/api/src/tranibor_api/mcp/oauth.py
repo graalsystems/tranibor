@@ -37,11 +37,15 @@ def issuer_of(settings: Settings) -> str:
 def metadata(settings: Settings, path: str = "/mcp", base: str | None = None) -> dict[str, Any]:
     """The RFC 9728 document. `resource` is EXACTLY the URL the user types: `base` is the door the request
     came in on (the instance's, or a verified tenant host, ADR 0175), the instance's when absent. The
-    authorisation server stays the instance's identity provider."""
+    authorisation server stays the instance's identity provider. `mcp:admin` is named only when the operator
+    says the identity provider grants it: a client asks for every scope named here."""
+    scopes = ["mcp:read", "mcp:write"]
+    if settings.mcp_oauth_admin_scope:
+        scopes.append("mcp:admin")
     return {
         "resource": f"{(base or settings.public_url).rstrip('/')}{path}",
         "authorization_servers": [issuer_of(settings)],
-        "scopes_supported": ["mcp:read", "mcp:write", "mcp:admin"],
+        "scopes_supported": scopes,
         "bearer_methods_supported": ["header"],
         "resource_name": "Tranibor",
     }

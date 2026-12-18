@@ -38,7 +38,7 @@ import { agentPlan } from "@/lib/agent-plan";
 import { declaredEnd } from "@/lib/provenance";
 import { useEventStream } from "@/lib/sse";
 import type { RunEventDto } from "@/lib/types";
-import { ConfirmedGesture } from "@/components/confirmed-gesture";
+import { ReplayStage } from "@/components/replay-stage";
 import { RunIdentity } from "@/components/who-writes";
 import { RunPlacement, SignInStopNotice } from "@/components/runners/run-placement";
 import { useMessages } from "@/lib/i18n";
@@ -204,17 +204,13 @@ export default function RunPage({
             </a>
           )}
           {run.data.work_item_id && (
-            <ConfirmedGesture
-              ton="accent"
+            <ReplayStage
+              workItemId={run.data.work_item_id}
               question={t("project.run.replayQuestion", {
                 cost: usd(run.data.cost_usd),
               })}
-              confirmer={t("project.run.replay")}
-              action={() => api.action(run.data!.work_item_id!, "rerun_stage")}
               onDone={() => setRelance(true)}
-            >
-              {t("project.run.replay")}
-            </ConfirmedGesture>
+            />
           )}
           {relance && (
             <span className="text-xs" role="status">
@@ -389,12 +385,12 @@ export default function RunPage({
                   <tr key={file.path}>
                     <td className="font-mono text-xs">{file.path}</td>
                     <td className="text-right text-ok">+{file.additions}</td>
-                    <td className="text-right text-danger">
+                    <td className="text-right text-danger-text">
                       −{file.deletions}
                     </td>
                     <td>
                       {file.in_scope === false ? (
-                        <span className="text-danger">
+                        <span className="text-danger-text">
                           {t("project.run.outOfScope")}
                         </span>
                       ) : (

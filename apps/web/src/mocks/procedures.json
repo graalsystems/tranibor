@@ -47,7 +47,8 @@
     ],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/external-agents/code"
   },
   {
     "id": "agent.door.chatgpt",
@@ -102,7 +103,8 @@
         "url": "https://platform.openai.com/docs/mcp"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/chatgpt"
   },
   {
     "id": "agent.door.claude-ai",
@@ -157,7 +159,8 @@
         "url": "https://support.anthropic.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/claude-ai"
   },
   {
     "id": "agent.door.claude-code",
@@ -212,7 +215,8 @@
         "url": "https://docs.claude.com/en/docs/claude-code/mcp"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/claude-code"
   },
   {
     "id": "agent.door.claude-desktop",
@@ -267,7 +271,8 @@
         "url": "https://modelcontextprotocol.io/quickstart/user"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/claude-desktop"
   },
   {
     "id": "agent.door.cli",
@@ -317,7 +322,8 @@
     "egress": [],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/cli"
   },
   {
     "id": "agent.door.cursor",
@@ -372,7 +378,8 @@
         "url": "https://docs.cursor.com/context/model-context-protocol"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/cursor"
   },
   {
     "id": "agent.door.other",
@@ -427,7 +434,8 @@
         "url": "https://modelcontextprotocol.io/specification/2025-06-18/basic/transports"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/other"
   },
   {
     "id": "agent.door.rest",
@@ -477,7 +485,8 @@
     "egress": [],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/rest"
   },
   {
     "id": "agent.door.vscode",
@@ -532,7 +541,8 @@
         "url": "https://code.visualstudio.com/docs/copilot/customization/mcp-servers"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp-door-clients/vscode"
   },
   {
     "id": "agent.remote.a2a",
@@ -591,7 +601,8 @@
         "url": "https://a2a-protocol.org/latest/specification/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/external-agents/remote-a2a"
   },
   {
     "id": "agent.remote.a2a.atlassian-rovo",
@@ -654,7 +665,8 @@
         "url": "https://support.atlassian.com/security-and-access-policies/docs/manage-a2a-connections-in-admin-hub/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/external-agents/remote-a2a-atlassian-rovo"
   },
   {
     "id": "connector.access_control.demo",
@@ -705,72 +717,76 @@
       "api_key": "not needed by the demonstration, typed once if you set one"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/access-control/demo"
   },
   {
     "id": "connector.cd.argocd",
-    "title": "Promote through Argo CD",
-    "version": 1,
+    "title": "Read Argo CD while a project is provisioned",
+    "version": 4,
     "audience": "operator",
     "applies_to": {
       "connector": "cd/argocd"
     },
     "link": null,
-    "reviewed": "2026-10-16",
+    "reviewed": "2026-12-16",
     "sections": [
       {
         "key": "before",
         "title": "Before you start",
-        "markdown": "- Argo CD, and a **GitOps repository** it watches. Tranibor never runs `kubectl apply`: a promotion is a\n  pull request on that repository, and Argo CD applies it.\n- The GitHub App of the platform installed on the GitOps repository (see the GitHub procedures): the\n  writes go through it.\n- The platform's shared webhook secret (`TRANIBOR_GENERIC_WEBHOOK_SECRET`)."
+        "markdown": "**Is this the connector you need?** It serves one thing: the provisioning step `argocd.wait_synced`, which some\nproject templates declare. When such a project is created, it reads the health of the project's own Argo CD\napplication and fails if the application is missing or degraded.\n\n| You want | What to set up |\n| :-- | :-- |\n| Deploy with Argo CD once a person approved, from a workflow | the `gitops-argocd` plugin (Library, Plugins), not this connector |\n| Agents that read applications, explain a drift, or sync after an approval | the same plugin |\n| A project template whose provisioning names `argocd.wait_synced` | this connector |\n\nThe release train, which promoted through this connector, was removed. A workflow deploys with the action effect\n`gitops.sync`, through the plugin.\n\n**What you need at hand:**\n\n- The right to edit two ConfigMaps of Argo CD, `argocd-cm` and `argocd-rbac-cm`, or someone who has it.\n- The `argocd` command line, signed in as an administrator: `argocd login argocd.example.com`."
       },
       {
         "key": "at",
         "title": "At Argo CD",
-        "markdown": "1. Create a local account or use a project role for the platform, and generate an **API token** for it\n   (`argocd account generate-token --account <name>`). Give it read access to the applications only.\n2. Send application health events to `https://tranibor.example.com/api/v1/webhooks/argocd` with the header `X-Tranibor-Secret` set to\n   the shared secret (an Argo CD Notifications webhook service does this).\n3. Name applications by one pattern. The connector looks for `{app}-{env}` (for example `billing-prod`)\n   unless `app_pattern` says otherwise."
+        "markdown": "Make an account for Tranibor alone: its rights stay small, and you can revoke it without touching anybody\nelse. These steps were run on Argo CD 3.3. They suppose Argo CD runs in the namespace `argocd` and your\napplications belong to the Argo CD project `shop`: put your own names.\n\n### 1. Create the account\n\n`apiKey` means that the account holds tokens and cannot sign in to the Argo CD screens.\n\n```sh\nkubectl -n argocd patch configmap argocd-cm --type merge \\\n  -p '{\"data\":{\"accounts.tranibor\":\"apiKey\"}}'\n```\n\nCheck: `argocd account list` shows `tranibor`, enabled, with `apiKey`.\n\nIf Argo CD is itself installed from git or by Helm, write the same line there instead (with the Helm chart,\nunder `configs.cm`): a change made by hand would be undone.\n\n### 2. Give it the right to read your applications\n\nOpen the rights, and **add** these two lines at the end of `policy.csv`. Keep what is already there: it holds\neverybody's rights.\n\n```sh\nkubectl -n argocd edit configmap argocd-rbac-cm\n```\n\n```yaml\ndata:\n  policy.csv: |\n    p, role:tranibor, applications, get, shop/*, allow\n    g, tranibor, role:tranibor\n```\n\nThe first line lets a role read every application of the project `shop`; the second gives that role to the\naccount. Repeat the first line for each other project.\n\nCheck: `argocd admin settings rbac can tranibor get applications 'shop/billing' --namespace argocd` answers\n`Yes`.\n\n### 3. Create the token\n\n```sh\nargocd account generate-token \\\n  --account tranibor --id tranibor --expires-in 2160h\n```\n\nIt is shown **once**: copy it, it goes in the **token** field. This one lasts 90 days (`2160h`); note the date.\nTo replace it, generate another with a new `--id`, save it here, press **Test**, then remove the old one:\n`argocd account delete-token --account tranibor tranibor`.\n\n**You may not edit these ConfigMaps?** The owner of the Argo CD project can do without steps 1 to 3, with a role\nof the project that holds its own token:\n\n```sh\nargocd proj role create shop tranibor\nargocd proj role add-policy shop tranibor \\\n  --action get --permission allow --object '*'\nargocd proj role create-token shop tranibor --expires-in 2160h\n```"
       },
       {
         "key": "permissions",
         "title": "Permissions",
-        "markdown": "- The API token: `get` on applications, nothing more. Writes never use it.\n- The GitHub App: `contents` and `pull_requests` write on the GitOps repository."
+        "markdown": "| Who | Right | What for |\n| :-- | :-- | :-- |\n| the Argo CD account | `applications, get` on your project | the test, and the health of the application |\n\nDo not give the account `create`, `update`, `delete` or `*`: nothing here writes to Argo CD."
       },
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **CD**, type **Argo CD**.\n2. `gitops_repo`: `owner/repo`. `base_url`: the Argo CD server's address. `path_prefix` and `app_pattern`\n   if your layout differs from `apps/` and `{app}-{env}`.\n3. `token`: the API token, in the password field."
+        "markdown": "Project settings, **Connections**, **CD**, type **Argo CD**. Two values are enough:\n\n| Field | Example | Where it comes from |\n| :-- | :-- | :-- |\n| **Argo CD address** (`base_url`) | `https://argocd.example.com` | your browser's address bar, without what follows the host |\n| **token** | `eyJhbGciOi…` | step 3 |\n| **GitOps repository**, **Applications directory**, **Application name pattern** | blank | nothing reads them any more |"
       },
       {
         "key": "test",
         "title": "Test it",
-        "markdown": "Press **Test**: it calls Argo CD's `/api/version` and shows the version. A promotion on a test\napplication then proves the GitOps write."
+        "markdown": "Press **Test**. It checks the address, then that the token is accepted and sees at least one application; the\nanswer gives the version of Argo CD and the number of applications.\n\nTo check the token without Tranibor:\n\n```sh\ncurl -H \"Authorization: Bearer <token>\" \\\n  https://argocd.example.com/api/v1/applications/billing\n```"
       },
       {
         "key": "fails",
         "title": "When it fails",
-        "markdown": "- `401` or `403` on the test: the token is wrong, expired, or the account has no `get` right.\n- The pull request is not opened: the GitHub App is not installed on the GitOps repository, or lacks\n  `pull_requests: write`.\n- Health never changes on the work item: Argo CD's events do not reach the webhook, or the application's\n  name does not follow `app_pattern`."
+        "markdown": "| What you see | Why | What to do |\n| :-- | :-- | :-- |\n| `401`, `no session information` | the token is wrong, incomplete, expired or deleted | generate another (step 3) |\n| shows it no application | the account has no right on any application | check the two lines of step 2 and the project's name |\n| `403`, `permission denied` on an application | no right on it, **or no application of that name**: Argo CD answers the same | compare with `argocd app list` |\n| the test did not answer, or a connection error | the platform does not reach Argo CD: a private address, a closed network rule | ask whoever deployed the platform to open it |\n| a certificate error | Argo CD's certificate is signed by an internal authority | serve one the platform trusts |\n| the provisioning says `is not synced: Missing` | Argo CD has no application of that name yet | look at the application in Argo CD, then resume the provisioning |"
       }
     ],
-    "values": {
-      "webhook_url:argocd": "https://tranibor.example.com/api/v1/webhooks/argocd"
-    },
+    "values": {},
     "egress": [],
     "fields": {
-      "gitops_repo": "owner/repo of the GitOps repository the promotions are written to",
-      "base_url": "the Argo CD server's address",
-      "app_pattern": "how an application is named, {app}-{env} by default",
-      "path_prefix": "the directory of the applications in the GitOps repository, apps by default",
-      "token": "an Argo CD API token, read only, typed once"
+      "base_url": "what you type in the browser to open Argo CD, without a path: https://argocd.example.com",
+      "gitops_repo": "leave it blank: only the removed release train wrote to this repository",
+      "path_prefix": "leave it blank: only the removed release train read it",
+      "app_pattern": "leave it blank: not read yet",
+      "token": "the API token of the account made for Tranibor in Argo CD (step 3 of the setup procedure); it starts with eyJ"
     },
     "vendor_docs": [
       {
-        "title": "Argo CD user management (API tokens)",
+        "title": "Argo CD: local accounts and API tokens",
         "url": "https://argo-cd.readthedocs.io/en/stable/operator-manual/user-management/"
       },
       {
-        "title": "Argo CD webhooks and notifications",
-        "url": "https://argo-cd.readthedocs.io/en/stable/operator-manual/notifications/"
+        "title": "Argo CD: RBAC",
+        "url": "https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/"
+      },
+      {
+        "title": "Argo CD: project roles and their tokens",
+        "url": "https://argo-cd.readthedocs.io/en/stable/user-guide/projects/#project-roles"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/cd/argocd"
   },
   {
     "id": "connector.cd.demo",
@@ -821,7 +837,8 @@
       "api_key": "not needed by the demonstration, typed once if you set one"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/cd/demo"
   },
   {
     "id": "connector.chat.slack",
@@ -886,7 +903,81 @@
         "url": "https://docs.slack.dev/apis/events-api/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/chat/slack"
+  },
+  {
+    "id": "connector.chat.teams",
+    "title": "Tell members and channels in Microsoft Teams what waits for them",
+    "version": 3,
+    "audience": "org_admin",
+    "applies_to": {
+      "connector": "chat/teams"
+    },
+    "link": null,
+    "reviewed": "2026-12-17",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- A Microsoft Entra administrator who may register an application and an Azure Bot, and a Teams administrator\n  who may publish an application to your organisation.\n- What it is for: when something waits for a member, the platform sends them a message in Teams, to them alone, with\n  a link to the console; and a project may have its notices posted in a channel of a team the bot is added to. The\n  message holds a project and a key, never the content, and no decision is taken in it.\n- A Teams webhook or Workflows URL is not enough: it posts to one channel only, cannot tell a person, and a Workflows\n  URL stops working when the person who owns its flow leaves.\n- Each member links their Microsoft account once (**My account**, **Linked accounts**); the connector **Sign in with\n  Microsoft Entra ID** makes that possible. It may use the same Entra application as the bot.\n- A personal installation needs no public address for this: the platform only calls Microsoft."
+      },
+      {
+        "key": "at",
+        "title": "At Microsoft",
+        "markdown": "1. **Microsoft Entra admin center**, **App registrations**, **New registration**, for accounts of this directory\n   only. Copy the **Application (client) ID** and the **Directory (tenant) ID**.\n2. **Certificates & secrets**, **New client secret**: copy its **Value** now.\n3. **Azure portal**, **Create a resource**, **Azure Bot**: type **Single Tenant**, with the application of step 1.\n   Leave the messaging endpoint empty: the bot receives nothing.\n4. In the bot, **Channels**, add **Microsoft Teams**.\n\nTeams lets a bot write only to the people its application is installed for. Tranibor writes that application for\nyou: you download it once the channel is saved, below."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "The bot needs no Microsoft Graph permission and no admin consent: it writes to the people it is installed for and\nreads nothing. The client secret is sealed and never shown again."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "1. **Administration**, **Notifications**, **Add a channel**: choose **Microsoft Teams** under **Set up a new connection**.\n2. `app_id`: the Application (client) ID. `tenant_id`: the Directory (tenant) ID. `client_secret`: the secret's Value.\n3. **Save and offer**, and accept to open `login.microsoftonline.com` and `smba.trafficmanager.net`.\n4. If the page says your members cannot link their account yet, follow its link to add the sign-in connector.\n5. On the channel's card, **Download its application**: `tranibor-teams.zip`. It names your bot and holds no secret.\n6. In the **Teams admin center**, **Teams apps**, **Manage apps**, **Upload new app**: choose\n   `tranibor-teams.zip`, and check that its status is **Allowed**. An upgrade of Tranibor does not ask for it again.\n7. Still there, **Setup policies**, the policy of your members, **Installed apps**: add **Tranibor**, so\n   that it is installed without a gesture of theirs. Teams may take a day to apply a policy. To try it alone first,\n   add it to yourself from the **Apps** of Teams, **Built for your org**.\n\nTo have a project's notices posted in a channel:\n\n8. In Teams, a member of the team: **Apps**, **Built for your org**, **Tranibor**, **Add to a team**, and choose the\n   team. An application of version 1.0 (its **About** says so) cannot be added to a team: download it again from the\n   channel's card and upload it over the former one (**Manage apps**, **Tranibor**, **Upload file**).\n9. On the channel, **…**, **Get link to channel**, **Copy**.\n10. In the project's **Settings**, **Connections**, **Notifications**, **Add a destination**: choose\n    **Microsoft Teams** and paste the link in **Channel**. A private channel cannot be reached: Teams lets no bot\n    post in one."
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "Link your own Microsoft account in **My account**, then press **Send me a test** in **Administration**,\n**Notifications**. A card titled **Test notice** arrives in Teams, from the bot.\n\nFor a channel, **Send a test** beside the project's saved destination: a post titled **Test notice** appears in\nthe channel."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- `You have not linked your own account`: link it in **My account**, **Linked accounts**. An account of another\n  directory than `tenant_id` is not enough.\n- `The bot is not installed for you in Teams`: the setup policy has not reached you yet, or the app is not allowed.\n  A member in that case is told on their next channel.\n- `the bot is not installed in this channel's team`: add the application to the team (above), or the channel is\n  private.\n- The channel's link is refused when it is saved: copy it again with **Get link to channel**; a link to a chat or a\n  message names no channel.\n- `signing the bot in: 401 (invalid_client)`: the client secret is wrong or expired.\n- `signing the bot in: 400 (unauthorized_client)`: the application is not of the directory `tenant_id`.\n- `posting to Teams: 401`: the Azure Bot does not use this application, or Teams is not one of its channels.\n- The message names a host that is not open: open it in **Administration**, **Network**."
+      }
+    ],
+    "values": {},
+    "egress": [
+      "login.microsoftonline.com",
+      "smba.trafficmanager.net"
+    ],
+    "fields": {
+      "app_id": "the bot's Application (client) ID, a GUID",
+      "tenant_id": "your Directory (tenant) ID, a GUID",
+      "client_secret": "a client secret of that application, typed once"
+    },
+    "vendor_docs": [
+      {
+        "title": "Send proactive messages",
+        "url": "https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/send-proactive-messages"
+      },
+      {
+        "title": "Register a bot with Azure",
+        "url": "https://learn.microsoft.com/en-us/azure/bot-service/bot-service-quickstart-registration"
+      },
+      {
+        "title": "App setup policies in Teams",
+        "url": "https://learn.microsoft.com/en-us/microsoftteams/teams-app-setup-policies"
+      },
+      {
+        "title": "Add an app to a team",
+        "url": "https://support.microsoft.com/en-us/office/add-an-app-to-microsoft-teams-b2217706-f7ed-4e64-8e96-c413afd02f77"
+      }
+    ],
+    "origin": "shipped",
+    "docs_page": "connectors/chat/teams"
   },
   {
     "id": "connector.chat_account.entra-oidc",
@@ -955,7 +1046,8 @@
         "url": "https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/chat-account/entra-oidc"
   },
   {
     "id": "connector.chat_account.notion-oidc",
@@ -1020,7 +1112,8 @@
         "url": "https://developers.notion.com/reference/create-a-token"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/chat-account/notion-oidc"
   },
   {
     "id": "connector.chat_account.slack-oidc",
@@ -1089,7 +1182,8 @@
         "url": "https://docs.slack.dev/reference/methods/openid.connect.userInfo/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/chat-account/slack-oidc"
   },
   {
     "id": "connector.ci.azure-pipelines",
@@ -1170,18 +1264,19 @@
         "url": "https://learn.microsoft.com/en-us/azure/devops/service-hooks/events"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/ci/azure-pipelines"
   },
   {
     "id": "connector.ci.github-actions",
     "title": "Dispatch and follow GitHub Actions workflows",
-    "version": 1,
+    "version": 2,
     "audience": "project_owner",
     "applies_to": {
       "connector": "ci/github-actions"
     },
     "link": null,
-    "reviewed": "2026-11-20",
+    "reviewed": "2026-12-13",
     "sections": [
       {
         "key": "before",
@@ -1201,7 +1296,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **CI**, type **GitHub Actions**.\n2. `repo`, and `workflow` (the file name, for example `ci.yml`). `inputs`: the dispatch inputs, if the\n   workflow declares any."
+        "markdown": "1. Project settings, Connectors, **CI**, type **GitHub Actions**.\n2. `repo`: nothing to fill, it is the project's unless you name another. `workflow` (the file name, for example `ci.yml`). `inputs`: the dispatch inputs, if the\n   workflow declares any."
       },
       {
         "key": "test",
@@ -1221,7 +1316,7 @@
       "api.github.com"
     ],
     "fields": {
-      "repo": "owner/repo, picked from the repositories the App's installations show",
+      "repo": "blank for the project's repository; or another owner/repo, picked from the repositories the App's installations show",
       "workflow": "the workflow file to dispatch and read, for example ci.yml; empty reads every workflow",
       "inputs": "workflow_dispatch inputs sent with every trigger",
       "api_url": "https://api.github.com, or your GitHub Enterprise Server API"
@@ -1244,7 +1339,8 @@
         "url": "https://docs.github.com/en/webhooks/webhook-events-and-payloads#workflow_run"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/ci/github-actions"
   },
   {
     "id": "connector.ci.gitlab",
@@ -1313,7 +1409,8 @@
         "url": "https://docs.gitlab.com/user/project/integrations/webhooks/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/ci/gitlab"
   },
   {
     "id": "connector.ci.jenkins",
@@ -1389,7 +1486,8 @@
         "url": "https://www.jenkins.io/doc/book/pipeline/multibranch/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/ci/jenkins"
   },
   {
     "id": "connector.ci.tekton",
@@ -1447,7 +1545,8 @@
         "url": "https://tekton.dev/docs/pipelines/events/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/ci/tekton"
   },
   {
     "id": "connector.documents.confluence",
@@ -1517,7 +1616,8 @@
         "url": "https://support.atlassian.com/atlassian-account/docs/manage-api-tokens-for-your-atlassian-account/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/documents/confluence"
   },
   {
     "id": "connector.documents.git",
@@ -1585,7 +1685,8 @@
         "url": "https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/documents/git"
   },
   {
     "id": "connector.documents.sharepoint",
@@ -1655,7 +1756,8 @@
         "url": "https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth-ropc"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/documents/sharepoint"
   },
   {
     "id": "connector.documents.web",
@@ -1717,7 +1819,8 @@
         "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Authentication"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/documents/web"
   },
   {
     "id": "connector.firewall.pfsense",
@@ -1777,7 +1880,8 @@
         "url": "https://pfrest.org/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/firewall/pfsense"
   },
   {
     "id": "connector.forge_account.forgejo-oauth",
@@ -1841,7 +1945,8 @@
         "url": "https://forgejo.org/docs/latest/user/api-usage/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/forge-account/forgejo-oauth"
   },
   {
     "id": "connector.forge_account.github-oauth",
@@ -1916,7 +2021,8 @@
         "url": "https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/forge-account/github-oauth"
   },
   {
     "id": "connector.forge_account.gitlab-oauth",
@@ -1986,7 +2092,8 @@
         "url": "https://docs.gitlab.com/api/users/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/forge-account/gitlab-oauth"
   },
   {
     "id": "connector.gateway.direct",
@@ -2039,7 +2146,8 @@
       "key": "the provider key, typed once"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/gateway/direct"
   },
   {
     "id": "connector.gateway.litellm",
@@ -2098,7 +2206,8 @@
         "url": "https://docs.litellm.ai/docs/proxy/virtual_keys"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/gateway/litellm"
   },
   {
     "id": "connector.gateway.openai-compatible",
@@ -2159,7 +2268,8 @@
         "url": "https://platform.openai.com/docs/api-reference/models/list"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/gateway/openai-compatible"
   },
   {
     "id": "connector.identity.entra",
@@ -2228,7 +2338,61 @@
         "url": "https://learn.microsoft.com/en-us/graph/permissions-reference"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/identity/entra"
+  },
+  {
+    "id": "connector.knowledge-index.ecphoria",
+    "title": "Connect an external knowledge index (Ecphoria)",
+    "version": 1,
+    "audience": "operator",
+    "applies_to": {
+      "connector": "knowledge-index/ecphoria"
+    },
+    "link": null,
+    "reviewed": "2026-12-12",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- A corpus too large for a built-in knowledge base, or one whose permissions differ document by document,\n  lives in an index that another system fills. The platform only **reads** that index: a document\n  pipeline you run extracts, cleans, resolves each document's permissions and loads it.\n- You need a running Ecphoria that already holds the documents, its address as the platform's API sees it,\n  and a key of role `service`.\n- A small corpus does not need any of this: a built-in base with its own sources is enough."
+      },
+      {
+        "key": "at",
+        "title": "At Ecphoria",
+        "markdown": "Create a key of role **`service`** for the tenant that holds the documents. Only that role may state, on each\nrequest, which person the request is made for; the index refuses a search or a read made with a key of\nanother role. Ecphoria's own documentation is the reference for creating keys."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "The key reads documents and nothing else. Because it can read **as any person**, treat it as a high-value\nsecret: give it to this connector alone, rotate it like any service credential, and do not reuse a key that\ncan also write."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "Connectors, **Add**, family **Knowledge indexes**, type **Ecphoria**: `base_url`, `tenant`, and `token` in\nthe password field. Then create a knowledge base whose index is **external**, choose this connector, and\ngive the project of the index the base is a window on."
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "Open the base's page: it shows the index's counts (documents, sections, restricted documents, last load).\nThen search for a phrase you know is in a document you may read, and for one in a document you may not: the\nsecond must return nothing."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- The page says the index cannot be reached: the address does not resolve or is not allowed from the API's\n  namespace, or, with `https` behind a private certificate authority, that authority is not in the API's\n  trust store.\n- `403` from the index: the key is not of role `service`.\n- A search returns only public documents: the person's principals match nothing the pipeline loaded. Check\n  that the person's email and directory groups are the ones the pipeline resolved.\n- A document is missing for everyone: the pipeline could not resolve its permissions, and an unresolved\n  permission matches nobody."
+      }
+    ],
+    "values": {},
+    "egress": [],
+    "fields": {
+      "base_url": "the index's address, reachable from the platform's API, for example http://index.<namespace>.svc:8432",
+      "tenant": "the index's tenant that holds the documents; empty: the key's own",
+      "token": "a key of role service of that tenant, typed once"
+    },
+    "vendor_docs": [],
+    "origin": "shipped",
+    "docs_page": "connectors/knowledge-index/ecphoria"
   },
   {
     "id": "connector.mcp.mcp",
@@ -2298,7 +2462,8 @@
         "url": "https://www.rfc-editor.org/rfc/rfc6749#section-4.4"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp/mcp-setup"
   },
   {
     "id": "connector.mcp.mcp-gateway",
@@ -2356,7 +2521,8 @@
         "url": "https://modelcontextprotocol.io/specification/2025-06-18/basic/transports"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp/mcp-gateway"
   },
   {
     "id": "connector.mcp.mcp-outpost",
@@ -2415,7 +2581,8 @@
         "url": "https://modelcontextprotocol.io/specification/2025-06-18/basic/transports"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp/mcp-outpost"
   },
   {
     "id": "connector.mcp.mcp.atlassian-rovo",
@@ -2485,7 +2652,8 @@
         "url": "https://support.atlassian.com/user-management/docs/manage-api-tokens-for-service-accounts/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mcp/mcp-atlassian-rovo"
   },
   {
     "id": "connector.mdm.demo",
@@ -2536,7 +2704,8 @@
       "api_key": "not needed by the demonstration, typed once if you set one"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/mdm/demo"
   },
   {
     "id": "connector.memory.ecphoria",
@@ -2589,7 +2758,8 @@
       "token": "Ecphoria's token, typed once"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/memory/ecphoria"
   },
   {
     "id": "connector.memory.lexical",
@@ -2637,7 +2807,8 @@
     "egress": [],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/memory/lexical"
   },
   {
     "id": "connector.memory.pgvector",
@@ -2685,7 +2856,8 @@
     "egress": [],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/memory/pgvector"
   },
   {
     "id": "connector.network_policy.cilium",
@@ -2753,7 +2925,8 @@
         "url": "https://docs.cilium.io/en/stable/observability/hubble/setup/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/network-policy/cilium"
   },
   {
     "id": "connector.notify.email",
@@ -2784,12 +2957,12 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **Notify**, type **E-mail (SMTP)**.\n2. `host`, `port` and the TLS mode: keep `starttls` on for port 587, or turn on `use_ssl` for port 465.\n3. `from_address`: the sending address.\n4. `username`, and the `password` in its password field (sealed, shown once).\n5. Recipients come from the project's e-mail addresses (Project settings, Notifications). `to` on the\n   connector is the fallback when the project sets none.\n6. Open the network policy: the platform reaches your SMTP host on the port you chose. SMTP does not go\n   through the HTTP egress guard, so the operator's network policy must allow that host and port."
+        "markdown": "1. Project settings, Connectors, **Notify**, type **E-mail (SMTP)**.\n2. `host`, `port` and the TLS mode: keep `starttls` on for port 587, or turn on `use_ssl` for port 465.\n3. `from_address`: the sending address.\n4. `username`, and the `password` in its password field (sealed, shown once).\n5. Recipients come from the project's e-mail addresses (Project settings, Notifications). `to` on the\n   connector is the fallback when the project sets none.\n6. To tell each member in person at their own address, an organisation administrator sets the relay up in\n   **Administration**, **Notifications**, **Add a channel** instead: same fields, no recipient to type.\n7. Open the network policy: the platform reaches your SMTP host on the port you chose. SMTP does not go\n   through the HTTP egress guard, so the operator's network policy must allow that host and port."
       },
       {
         "key": "test",
         "title": "Test it",
-        "markdown": "Trigger a notification, for example a release train departure, and look in the recipients' inbox. The\nsubject starts with `[Tranibor]`."
+        "markdown": "Trigger a notification, for example a question an agent asks, and look in the recipients' inbox. The\nsubject starts with `[Tranibor]`."
       },
       {
         "key": "fails",
@@ -2815,7 +2988,8 @@
         "url": "https://www.rfc-editor.org/rfc/rfc6409"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/notify/email"
   },
   {
     "id": "connector.notify.slack",
@@ -2846,7 +3020,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **Notify**, type **Slack** (or an organisation connector).\n2. `channel`: for example `#choregos`.\n3. `public_url`: this platform's console address, `https://tranibor.example.com`. Messages carry a button that opens\n   the item here.\n4. Paste **one** of `webhook_url` or `bot_token` in its password field (sealed, shown once)."
+        "markdown": "1. Project settings, Connectors, **Notify**, type **Slack** (or an organisation connector).\n2. `channel`: for example `#tranibor`. A project or a destination that names its own channel uses that one.\n3. `public_url`: this platform's console address, `https://tranibor.example.com`. Messages carry a button that opens\n   the item here.\n4. Paste **one** of `webhook_url` or `bot_token` in its password field (sealed, shown once)."
       },
       {
         "key": "test",
@@ -2867,7 +3041,7 @@
       "hooks.slack.com"
     ],
     "fields": {
-      "channel": "the channel notifications go to, for example #choregos",
+      "channel": "the channel notifications go to, for example #tranibor",
       "public_url": "this platform's console address, used for the buttons' links",
       "webhook_url": "an incoming webhook URL (simple mode)",
       "bot_token": "a bot token (the mode that posts to any channel it is in)"
@@ -2886,7 +3060,8 @@
         "url": "https://api.slack.com/scopes/chat:write"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/notify/slack"
   },
   {
     "id": "connector.notify.teams",
@@ -2945,7 +3120,65 @@
         "url": "https://learn.microsoft.com/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/notify/teams"
+  },
+  {
+    "id": "connector.notify.webhook",
+    "title": "Post notices to a webhook of your own",
+    "version": 1,
+    "audience": "project_owner",
+    "applies_to": {
+      "connector": "notify/webhook"
+    },
+    "link": null,
+    "reviewed": "2026-12-13",
+    "sections": [
+      {
+        "key": "before",
+        "title": "Before you start",
+        "markdown": "- A receiver that answers an `https` `POST` with a 2xx: your own service, or a relay (n8n, a function) that\n  passes the notice on.\n- Its host, open in the organisation's egress list (an administrator opens it in **Administration**,\n  **Network**)."
+      },
+      {
+        "key": "at",
+        "title": "At your receiver",
+        "markdown": "1. Read the raw body, before any parsing, and the header `X-Tranibor-Signature: t=<unix>,v1=<hex>`.\n2. Compute HMAC-SHA256 of `<t>.<body>` with the signing key, compare it with `v1` in constant time, and\n   refuse a `t` older than five minutes.\n3. Keep the `Idempotency-Key` header: a second call with the same one is the same notice.\n4. Answer 2xx within ten seconds. Any other answer, a redirect included, is tried again, five times at most."
+      },
+      {
+        "key": "permissions",
+        "title": "Permissions",
+        "markdown": "- A notice holds references, one title and a link: no evidence, no question, no log. The title reads\n  `Withheld` when the work item is restricted.\n- The receiver decides nothing: a decision is taken in the console."
+      },
+      {
+        "key": "in_choregos",
+        "title": "In Tranibor",
+        "markdown": "1. For the whole organisation, an administrator adds a connector of type **Webhook** in **Connectors**, with\n   its `url` and a `signing_key` they generate. Projects then name it in a destination.\n2. For one project, its owner adds a destination in Project settings, **Notifications**, chooses **A webhook\n   of this project** and gives its URL. Its host must already be open in the egress list, and must not be at a\n   private address: a receiver on the internal network goes through a connector.\n3. Save, then **Create the signing key**: it is shown once. Nothing leaves before it exists.\n\nThe document is `notice-webhook.schema.json`, version 1:\n\n```json\n{\"version\": 1, \"id\": \"01a2...\", \"event\": \"finding.recorded\", \"organisation\": \"northwind\",\n \"project\": \"billing-api\", \"severity\": \"error\", \"finding_severity\": \"critical\",\n \"title\": \"Critical finding recorded\", \"line\": \"A token is written to the log\",\n \"refs\": {\"work_item_id\": \"01a2...\"}, \"url\": \"https://...\", \"created_at\": \"2026-12-13T10:00:00+00:00\"}\n```"
+      },
+      {
+        "key": "test",
+        "title": "Test it",
+        "markdown": "Press **Send a test** beside the destination: the receiver gets a document whose `event` is `notice.test`."
+      },
+      {
+        "key": "fails",
+        "title": "When it fails",
+        "markdown": "- `egress refused`: the host is not open in the egress list.\n- `the host resolves to a private address`: declare the receiver as a connector of the organisation.\n- `this webhook has no signing key`: create it beside the destination.\n- `the receiver answered 401`: the receiver holds another key. Replace the key and copy it there.\n- `unreachable`: the receiver took more than ten seconds, or its certificate is not trusted."
+      }
+    ],
+    "values": {},
+    "egress": [],
+    "fields": {
+      "url": "the https address that receives the notices; whoever reads the connector reads it, so it holds no secret",
+      "signing_key": "the key the receiver checks the signature with, 32 characters or more: `openssl rand -hex 32`"
+    },
+    "vendor_docs": [
+      {
+        "title": "HMAC (RFC 2104)",
+        "url": "https://www.rfc-editor.org/rfc/rfc2104"
+      }
+    ],
+    "origin": "shipped",
+    "docs_page": "connectors/notify/webhook"
   },
   {
     "id": "connector.runtime.aca",
@@ -3013,7 +3246,8 @@
         "url": "https://learn.microsoft.com/en-us/azure/container-apps/jobs"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/runtime/aca"
   },
   {
     "id": "connector.runtime.agent_sandbox",
@@ -3054,7 +3288,7 @@
       {
         "key": "fails",
         "title": "When it fails",
-        "markdown": "- A claim that never binds: the pool is empty and the template cannot cold-start; check the operator.\n- A refusal about a RuntimeClass or an image: the pool was made with another one; recreate it.\n- A run that waits: `max_active` is reached; it is admitted in arrival order."
+        "markdown": "- A claim that never binds: the pool is empty and the template cannot cold-start; check the operator.\n- A refusal about a RuntimeClass or an image: the pool was made with another one; recreate it.\n- A run that waits: `max_active` is reached; it is admitted in arrival order, and its status says how many\n  slots are taken. A sandbox suspended while a person answers its agent's question takes no slot, but keeps\n  its workspace volume: a claim that never binds on a namespace with a PVC quota may be out of volumes."
       }
     ],
     "values": {},
@@ -3071,7 +3305,8 @@
         "url": "https://github.com/kubernetes-sigs/agent-sandbox"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/runtime/agent-sandbox"
   },
   {
     "id": "connector.runtime.k8s_job",
@@ -3119,7 +3354,8 @@
     "egress": [],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/runtime/k8s-job"
   },
   {
     "id": "connector.runtime.local_docker",
@@ -3169,7 +3405,8 @@
       "network": "the Docker network the runner joins, choregos_default by default"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/runtime/local-docker"
   },
   {
     "id": "connector.runtime.tekton",
@@ -3222,7 +3459,8 @@
         "url": "https://tekton.dev/docs/pipelines/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/runtime/tekton"
   },
   {
     "id": "connector.scm.azure-repos",
@@ -3307,18 +3545,19 @@
         "url": "https://learn.microsoft.com/en-us/azure/devops/service-hooks/events"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/scm/azure-repos"
   },
   {
     "id": "connector.scm.github",
     "title": "Use GitHub for branches, pull requests and checks",
-    "version": 2,
+    "version": 3,
     "audience": "project_owner",
     "applies_to": {
       "connector": "scm/github"
     },
     "link": null,
-    "reviewed": "2026-11-12",
+    "reviewed": "2026-12-13",
     "sections": [
       {
         "key": "before",
@@ -3338,7 +3577,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **SCM**, type **GitHub (App)**.\n2. `repo`: pick the repository in the list (what the App's installations claimed by your organisation\n   see), or type `owner/repo` when the list cannot be read.\n3. `merge_queue`: true (the default) enqueues through the merge queue; `merge_method`: `SQUASH` (the\n   default), `MERGE` or `REBASE`."
+        "markdown": "1. Project settings, Connectors, **SCM**, type **GitHub (App)**.\n2. The repositories are the project's (*Settings, General*): the form lists them and says which ones the\n   App sees; there is nothing to pick. *Use another repository* names one for this connector alone, in the\n   list of what the App's installations claimed by your organisation see, or typed as `owner/repo`.\n3. `merge_queue`: true (the default) enqueues through the merge queue; `merge_method`: `SQUASH` (the\n   default), `MERGE` or `REBASE`."
       },
       {
         "key": "test",
@@ -3358,7 +3597,7 @@
       "api.github.com"
     ],
     "fields": {
-      "repo": "owner/repo, picked from the repositories the App's installations show",
+      "repo": "nothing to fill: the project's repositories; or another owner/repo, picked from the repositories the App's installations show",
       "merge_queue": "true to enqueue pull requests in the repository's merge queue",
       "merge_method": "MERGE, SQUASH or REBASE"
     },
@@ -3380,7 +3619,8 @@
         "url": "https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/scm/github"
   },
   {
     "id": "connector.scm.gitlab",
@@ -3454,7 +3694,8 @@
         "url": "https://docs.gitlab.com/user/project/integrations/webhooks/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/scm/gitlab"
   },
   {
     "id": "connector.shipping.demo",
@@ -3505,7 +3746,8 @@
       "api_key": "not needed by the demonstration, typed once if you set one"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/shipping/demo"
   },
   {
     "id": "connector.tracker.azure-boards",
@@ -3588,18 +3830,19 @@
         "url": "https://learn.microsoft.com/en-us/azure/devops/service-hooks/services/webhooks"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/azure-boards"
   },
   {
     "id": "connector.tracker.github-issues",
     "title": "Use GitHub Issues and Projects v2 as the board",
-    "version": 3,
+    "version": 4,
     "audience": "project_owner",
     "applies_to": {
       "connector": "tracker/github-issues"
     },
     "link": null,
-    "reviewed": "2026-11-12",
+    "reviewed": "2026-12-13",
     "sections": [
       {
         "key": "before",
@@ -3619,7 +3862,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "1. Project settings, Connectors, **Tracker**, type **GitHub Issues + Projects v2**.\n2. `repo`: pick the repository in the list (what the App's installations claimed by your organisation\n   see), or type `owner/repo` when the list cannot be read.\n3. For a board: `org` and `project_number` (the number in the board's address).\n4. Label a ticket `agent-ready`: the platform starts one workflow per ticket."
+        "markdown": "1. Project settings, Connectors, **Tracker**, type **GitHub Issues + Projects v2**.\n2. `repo`: the project's repository, unless the issues live in another: then *Use another repository*, and\n   pick it in the list (what the App's installations claimed by your organisation\n   see), or type `owner/repo` when the list cannot be read.\n3. For a board: `org` and `project_number` (the number in the board's address).\n4. Label a ticket `agent-ready`: the platform starts one workflow per ticket."
       },
       {
         "key": "test",
@@ -3639,7 +3882,7 @@
       "api.github.com"
     ],
     "fields": {
-      "repo": "owner/repo, picked from the repositories the App's installations show",
+      "repo": "blank for the project's repository; or another owner/repo, picked from the repositories the App's installations show",
       "project_number": "the number in the Projects v2 board's address",
       "org": "the organisation that owns the Projects v2 board",
       "webhook_secret": "not used by the GitHub webhook endpoint: the App's own webhook secret is set on the platform"
@@ -3662,7 +3905,8 @@
         "url": "https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/github-issues"
   },
   {
     "id": "connector.tracker.gitlab-issues",
@@ -3728,7 +3972,8 @@
         "url": "https://docs.gitlab.com/user/project/integrations/webhooks/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/gitlab-issues"
   },
   {
     "id": "connector.tracker.internal",
@@ -3776,7 +4021,8 @@
     "egress": [],
     "fields": {},
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/internal"
   },
   {
     "id": "connector.tracker.jira",
@@ -3853,7 +4099,8 @@
         "url": "https://support.atlassian.com/cloud-automation/docs/jira-automation-actions/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/jira"
   },
   {
     "id": "connector.tracker.plugin",
@@ -3909,7 +4156,8 @@
         "url": "https://github.com/graalsystems/tranibor/blob/main/docs/plugins.md"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/plugin"
   },
   {
     "id": "connector.tracker.servicenow",
@@ -3988,7 +4236,8 @@
         "url": "https://www.servicenow.com/docs/bundle/zurich-api-reference/page/app-store/dev_portal/API_reference/RESTMessageV2/concept/c_RESTMessageV2API.html"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/tracker/servicenow"
   },
   {
     "id": "connector.web_search.brave",
@@ -4049,7 +4298,8 @@
         "url": "https://api-dashboard.search.brave.com/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/web-search/brave"
   },
   {
     "id": "connector.web_search.firecrawl",
@@ -4115,7 +4365,8 @@
         "url": "https://docs.firecrawl.dev/features/search"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/web-search/firecrawl"
   },
   {
     "id": "connector.web_search.tavily",
@@ -4176,7 +4427,8 @@
         "url": "https://app.tavily.com/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/web-search/tavily"
   },
   {
     "id": "connector.web_server.nginx",
@@ -4237,7 +4489,8 @@
         "url": "https://nginx.org/en/docs/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/web-server/nginx"
   },
   {
     "id": "source.confluence",
@@ -4302,7 +4555,8 @@
         "url": "https://support.atlassian.com/confluence/kb/scoped-api-tokens-in-confluence-cloud/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/knowledge-sources/confluence"
   },
   {
     "id": "source.git",
@@ -4357,7 +4611,8 @@
       "paths": "glob patterns of the files to index, *.md by default"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/knowledge-sources/git"
   },
   {
     "id": "source.mcp",
@@ -4416,7 +4671,8 @@
         "url": "https://modelcontextprotocol.io/specification/2025-06-18/server/resources"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/knowledge-sources/mcp"
   },
   {
     "id": "source.sharepoint",
@@ -4477,7 +4733,8 @@
         "url": "https://devblogs.microsoft.com/microsoft365dev/controlling-app-access-on-specific-sharepoint-site-collections/"
       }
     ],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/knowledge-sources/sharepoint"
   },
   {
     "id": "source.web",
@@ -4535,6 +4792,7 @@
       "headers": "optional plain headers sent with every request, Accept-Language for example; never a credential"
     },
     "vendor_docs": [],
-    "origin": "shipped"
+    "origin": "shipped",
+    "docs_page": "connectors/knowledge-sources/web"
   }
 ]

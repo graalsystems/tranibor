@@ -37,7 +37,7 @@ if TYPE_CHECKING:
 SOURCE_POLICY = "source_policy"
 #: What they carry when the deployment turned the second approval off
 #: (`TRANIBOR_PLUGIN_SECOND_APPROVAL=false`,
-#: ADR 0287): one authorised administrator, person or token, stands for the second person.
+#: ADR 0322): one authorised administrator, person or token, stands for the second person.
 DEPLOYMENT = "deployment"
 
 INSTALL = "install"
@@ -171,7 +171,7 @@ async def record_waiver(
     by: str = SOURCE_POLICY,
 ) -> None:
     """The second person was waived: by the source's `approval.single` (`by` = `source_policy`, ADR 0231) or
-    because the deployment turned the second approval off (`by` = `deployment`, ADR 0287). Written in the
+    because the deployment turned the second approval off (`by` = `deployment`, ADR 0322). Written in the
     install's transaction, before `plugin.install` or `plugin.upgrade`, with what was waived. Nothing is
     waived silently."""
     extra: dict[str, Any]

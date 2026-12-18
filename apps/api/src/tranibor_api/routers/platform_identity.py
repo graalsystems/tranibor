@@ -103,6 +103,14 @@ def _rows(settings: Settings) -> list[PlatformIdentityRow]:
                 src("mcp_oauth_audience"),
             )
         )
+        rows.append(
+            row(
+                "mcp.oauth.admin_scope",
+                "MCP OAuth announces the administration scope",
+                "enabled" if settings.mcp_oauth_admin_scope else "disabled",
+                src("mcp_oauth_admin_scope"),
+            )
+        )
         for name, client in sorted(settings.mcp_oauth_clients.items()):
             port = f", callback port {client.callback_port}" if client.callback_port else ""
             rows.append(

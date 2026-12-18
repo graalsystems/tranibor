@@ -28,9 +28,10 @@ from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
-from tranibor_core.domain import aware
+from tranibor_core.domain import Spend, aware
 
 from ..config import get_settings
 from ..db.models import (
@@ -99,6 +100,7 @@ from .personal_spaces import personal_space
 
 if TYPE_CHECKING:
     from ..rbac import Principal
+    from .lent_turns import Account
 
 log = get_logger(__name__)
 
@@ -220,6 +222,19 @@ async def converse(
             watcher.cancel()
 
 
+async def _project_of(session: AsyncSession, record: AgentSessionRecord) -> Project:
+    """The project of a conversation that still takes a turn."""
+    if record.kind != "conversation" or record.status not in ("open", "idle"):
+        raise conflict(
+            f"conversation {record.id} is {record.status} ({record.reason}): open a new one",
+            extra={"code": "conversation_closed"},
+        )
+    project = await session.get(Project, record.project_id)
+    if project is None:
+        raise not_found("Project", record.project_id)
+    return project
+
+
 async def _turn(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -235,15 +250,9 @@ async def _turn(
     from .agents import resolve_agent
     from .assistant_conversations import assistant_caps
     from .budgets import DEFAULT_FLOOR_USD
+    from .lent_turns import account_for
 
-    if record.kind != "conversation" or record.status not in ("open", "idle"):
-        raise conflict(
-            f"conversation {record.id} is {record.status} ({record.reason}): open a new one",
-            extra={"code": "conversation_closed"},
-        )
-    project = await session.get(Project, record.project_id)
-    if project is None:
-        raise not_found("Project", record.project_id)
+    project = await _project_of(session, record)
     now = utcnow()
     # The installation's state and policy, read again at every turn (an installation that became
     # `incomplete` or `suspended` since the opening refuses the turn), then what is refused first.
@@ -253,16 +262,7 @@ async def _turn(
     # The turn is activity: the deadline `respond` reads moves before it, and again when the turn ends.
     record.expires_at = now + timedelta(minutes=record.idle_close_minutes or DEFAULT_IDLE_CLOSE_MINUTES)
     if on_a_runner(record):  # never the gateway: the turn is offered to its owner's runner (S89-37)
-        return await _runner_turn(session, record, project, text, on_delta, replace_last)
-    cap = record.max_usd if record.max_usd is not None else DEFAULT_SESSION_USD
-    left = round(cap - record.cost_usd, 6)
-    if left < DEFAULT_FLOOR_USD:
-        raise ApiError(
-            409,
-            "Budget exhausted",
-            f"the conversation's cap of ${cap:.2f} is spent (${record.cost_usd:.4f}): no turn is taken",
-            extra={"code": "budget_exhausted"},
-        )
+        return await _runner_turn(session, record, project, text, _Read(on_delta, emit), replace_last, wants)
     # The revision the conversation started with, not whatever the project serves today.
     resolved = await resolve_agent(
         session, record.org_id, project.id, f"{record.agent_slug}@{record.agent_version}"
@@ -273,6 +273,22 @@ async def _turn(
     # S63-92: a chosen model the organisation disabled or a rule forbade since is refused, never called;
     # judged from the database before the installation's lock, which every member's turn waits on.
     await still_choosable(session, record, project, resolved.spec)
+    # S89-97: the person's own AI account answers when they chose so and nothing in the turn needs the
+    # gateway. It costs the organisation nothing, so no budget is asked (ADR 0307).
+    if account := await account_for(session, record, project, resolved.spec, images=bool(images)):
+        read = _Read(on_delta, emit)
+        if own := await _on_their_account(session, record, project, text, read, replace_last, wants, account):
+            return own
+        replace_last = False  # the turn that failed cut the last exchange already
+    cap = record.max_usd if record.max_usd is not None else DEFAULT_SESSION_USD
+    left = round(cap - record.cost_usd, 6)
+    if left < DEFAULT_FLOOR_USD:
+        raise ApiError(
+            409,
+            "Budget exhausted",
+            f"the conversation's cap of ${cap:.2f} is spent (${record.cost_usd:.4f}): no turn is taken",
+            extra={"code": "budget_exhausted"},
+        )
     if record.installation_id is not None:
         # Two turns of one installation read its month and reserve from it one after the other: the lock
         # is held until the turn's key is written (below), so the second sees the first's reservation.
@@ -390,24 +406,68 @@ async def _reopen(session: AsyncSession, record: AgentSessionRecord, now: dateti
     return resumed
 
 
+class _Read:
+    """What the person is sent of a turn as it goes, and whether they were sent anything."""
+
+    def __init__(self, on_delta: OnDelta | None, emit: Emit | None) -> None:
+        self._on_delta, self._emit = on_delta, emit
+        self.anything = False
+
+    async def delta(self, text: str) -> None:
+        self.anything = True
+        if self._on_delta is not None:
+            await self._on_delta(text)
+
+    async def emit(self, name: str, data: str) -> None:
+        self.anything = True
+        if self._emit is not None:
+            await self._emit(name, data)
+
+
+async def _on_their_account(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    text: str,
+    read: _Read,
+    replace_last: bool,
+    wants: frozenset[str],
+    account: Account,
+) -> AgentResponse | None:
+    """The turn on the AI account its person lent (S89-97); None when the organisation's gateway answers the
+    same message instead, as they chose for an account that does not."""
+    from .lent_turns import goes_on
+
+    own = await _runner_turn(session, record, project, text, read, replace_last, wants, account)
+    return None if goes_on(account, record, own, read.anything) else own
+
+
 async def _runner_turn(
     session: AsyncSession,
     record: AgentSessionRecord,
     project: Project,
     text: str,
-    on_delta: OnDelta | None,
+    read: _Read,
     replace_last: bool,
+    wants: frozenset[str],
+    account: Account | None = None,
 ) -> AgentResponse:
-    """A turn of a conversation placed on its owner's runner (S89-37, `runner_turns`): claimed as any turn is,
-    offered to the runner, followed from its deltas, booked by the runner's answer. No budget is reserved, no
-    key is minted, no gateway is asked and no model titles the conversation."""
+    """A turn a runner serves (`runner_turns`): claimed as any turn is, handed over, followed from its deltas,
+    booked by the runner's answer. The runner is its owner's (S89-37), or, with `account`, one of the
+    platform's, on the AI account they lent (S89-97). No budget is reserved, no key is minted, no gateway is
+    asked and no model titles the conversation."""
     from . import runner_turns
+    from .lent_turns import PlatformRunner
 
     number = await claim_turn(session, record)
+    place = "personal_runner" if account is None else runner_turns.LENT_ACCOUNT
     try:
-        record.context = {**(record.context or {}), runner_turns.PENDING: {"turn": number, "message": text}}
+        pending: dict[str, Any] = {"turn": number, "message": text}
+        if account is not None:
+            pending |= {"at": utcnow().isoformat(), "account": account.pending()}
+        record.context = {**(record.context or {}), runner_turns.PENDING: pending}
         cut_last_exchange(record, asked=replace_last)
-        await journal(session, record, "turn.started", {"turn": number, "placement": "personal_runner"})
+        await journal(session, record, "turn.started", {"turn": number, "placement": place})
         await release_connection(session)
     except BaseException:
         await _end_lease(session, record)
@@ -416,14 +476,19 @@ async def _runner_turn(
     began, cancelled = time.monotonic(), False
     answer: AgentResponse | None = None
     try:
-        answer = await runner_turns.run_turn(session, record, project, number, on_delta)
+        carrier: runner_turns.Carrier = (
+            runner_turns.OwnRunner(session, record, project, number)
+            if account is None
+            else PlatformRunner(record, project, number)
+        )
+        answer = await runner_turns.run_turn(session, record, number, carrier, read.delta, read.emit, wants)
     except asyncio.CancelledError:
         cancelled = True
         asyncio.current_task().uncancel()  # type: ignore[union-attr]
     except BaseException:
         await _end_lease(session, record)  # a turn that failed here does not hold the conversation
         raise
-    await runner_turns.settle(session, record, number)
+    used = await runner_turns.settle(session, record, number) or {}
     if cancelled:
         await journal(session, record, "turn.cancelled", {"turn": number})
         answer = AgentResponse(
@@ -438,10 +503,16 @@ async def _runner_turn(
         record.title = derive_title(text)
     usage = AgentTurnUsage(
         model=record.model,
+        provider_model=account.model if account is not None else None,
+        input_tokens=int(used.get("tokens_in") or 0),
+        cache_read_tokens=used.get("tokens_cached"),
+        cache_write_tokens=used.get("tokens_cache_write"),
+        output_tokens=int(used.get("tokens_out") or 0),
         tool_calls=answer.usage.tool_calls,
+        credential="subscription",
         duration_s=round(time.monotonic() - began, 1),
     )
-    await journal(session, record, JOURNAL_USAGE, usage.model_dump())
+    await journal(session, record, JOURNAL_USAGE, usage.model_dump(exclude={"context"}))
     stamped = utcnow()
     record.last_activity_at = stamped
     record.retention_until = retention_until(record, stamped)
@@ -493,12 +564,184 @@ async def _settle_turn(
 ) -> None:
     """The turn's key ends with the turn: its spend booked with `session_id`, the key revoked, and what the
     answer cost journaled as `turn.usage` (S63-87). A failure here is logged, not raised: the key still dies
-    at its TTL, and the turn's answer is not lost."""
-    from .costs import record_cost
-    from .model_catalogue import priced_spend
+    at its TTL, and the turn's answer is not lost.
 
+    LiteLLM writes a call's spend a little after it (batched), so a read right after the turn may find
+    nothing (ADR 0289). When the gateway already shows the turn's calls, the booking is made here; else a
+    task of its own waits for them off the request, and the answer does not."""
     try:
-        spend = await gateway.spend(key_id)
+        spend = await _read_spend(gateway, key_id)
+        if spend is not None and _written(spend, answer):
+            await _book_turn(session, record, gateway, key_id, number, spend, answer, began)
+            return
+        if get_settings().turn_spend_readback_timeout_s <= 0:
+            await _book_turn(session, record, gateway, key_id, number, spend, answer, began)
+            return
+    except Exception as failure:
+        log.warning(
+            "conversation.turn_not_settled", session_id=record.id, turn=number, error=type(failure).__name__
+        )
+        return
+    held = asyncio.ensure_future(
+        _settle_when_written(record.id, gateway, key_id, number, answer=answer, began=began, first=spend)
+    )
+    _SETTLING.add(held)  # a task nobody holds can be collected before it ends
+    held.add_done_callback(_SETTLING.discard)
+
+
+#: The settlements waiting for their gateway (a strong reference each, until it ends).
+_SETTLING: set[asyncio.Future[None]] = set()
+#: The keys a settlement is booking right now in this process (the journal says which turns are booked).
+_BOOKED_KEYS: set[str] = set()
+
+
+async def _read_spend(gateway: Any, key_id: str) -> Any | None:
+    try:
+        return await gateway.spend(key_id)
+    except Exception as failure:  # the gateway does not answer: read again
+        log.warning("conversation.spend_unread", key_id=key_id, error=type(failure).__name__)
+        return None
+
+
+def _written(spend: Any, answer: AgentResponse | None) -> bool:
+    """Whether the gateway shows what the turn did: as many requests as the loop made model calls, with
+    tokens. A turn that made no call (refused, cancelled first) has nothing to wait for."""
+    calls = answer.usage.turns if answer is not None else 0
+    if not calls and not (answer is not None and (answer.usage.input_tokens or answer.usage.output_tokens)):
+        return True
+    return bool(spend.tokens_in or spend.tokens_out) and int(getattr(spend, "requests", 0) or 0) >= calls
+
+
+async def _settle_when_written(
+    conversation_id: str,
+    gateway: Any,
+    key_id: str,
+    number: int,
+    *,
+    answer: AgentResponse | None,
+    began: float | None,
+    first: Any | None,
+) -> None:
+    """Off the request, in a session of its own: reads the key's spend again, with a pause, until it shows
+    the turn's calls or `turn_spend_readback_timeout_s` is out, then books it; at the timeout the loop's own
+    count is booked, marked `estimated`. The key is revoked after, not before. Failures are logged: the key
+    dies at its TTL."""
+    from ..db.session import ALL_ORGS, session_scope
+
+    settings = get_settings()
+    step = max(settings.turn_spend_readback_step_s, 0.01)
+    deadline = time.monotonic() + settings.turn_spend_readback_timeout_s
+    spend, waited = first, 0
+    try:
+        while not (spend is not None and _written(spend, answer)) and time.monotonic() < deadline:
+            await asyncio.sleep(min(step, max(deadline - time.monotonic(), 0.0)))
+            waited += 1
+            spend = await _read_spend(gateway, key_id) or spend
+        for attempt in range(3):  # the journal's number can meet the next turn's: book again, once settled
+            try:
+                async with session_scope(orgs=ALL_ORGS) as session:
+                    record = await session.get(AgentSessionRecord, conversation_id)
+                    if record is None:  # the conversation was erased meanwhile: the key dies at its TTL
+                        return
+                    await _book_turn(
+                        session, record, gateway, key_id, number, spend, answer, began, detached=True
+                    )
+                return
+            except IntegrityError:
+                if attempt == 2:
+                    raise
+    except Exception as failure:
+        log.warning(
+            "conversation.turn_not_settled",
+            session_id=conversation_id,
+            turn=number,
+            error=type(failure).__name__,
+            waited=waited,
+        )
+
+
+def _estimated(spend: Any | None, answer: AgentResponse | None) -> Spend:
+    """What the loop measured, as a `Spend`, for a gateway that never showed the turn's calls."""
+    said = answer.measured if answer is not None else {}
+    cached = int(said.get("cache_read_input_tokens") or said.get("cached_tokens") or 0)
+    return Spend(
+        tokens_in=int(said.get("prompt_tokens", 0)),
+        tokens_out=int(said.get("completion_tokens", 0)),
+        tokens_cached=cached,
+        tokens_cache_write=int(said.get("cache_creation_input_tokens", 0)),
+        cost_usd=float(getattr(spend, "cost_usd", 0.0) or 0.0),
+        requests=answer.usage.turns if answer is not None else 0,
+        models_used=list(getattr(spend, "models_used", []) or []),
+    )
+
+
+async def _estimated_cost(gateway: Any, model: str, spend: Spend) -> float:
+    """The loop's tokens at the gateway's listed prices (a cache read at a tenth, a write at 1.25x); 0 when
+    the gateway does not list the model."""
+    try:
+        listed = next(
+            (m for m in await gateway.list_models() if model in {m.model_name, m.litellm_model}), None
+        )
+    except Exception:
+        return 0.0
+    if listed is None:
+        return 0.0
+    price_in = listed.input_cost_per_1k or 0.0
+    fresh = max(spend.tokens_in - spend.tokens_cached - spend.tokens_cache_write, 0)
+    return round(
+        (fresh + spend.tokens_cached * 0.1 + spend.tokens_cache_write * 1.25) / 1000 * price_in
+        + spend.tokens_out / 1000 * (listed.output_cost_per_1k or 0.0),
+        6,
+    )
+
+
+async def _already_booked(session: AsyncSession, record: AgentSessionRecord, number: int) -> bool:
+    rows = (
+        await session.execute(
+            select(AgentSessionEvent.payload).where(
+                AgentSessionEvent.session_id == record.id, AgentSessionEvent.type == "turn.ended"
+            )
+        )
+    ).scalars()
+    return any((payload or {}).get("turn") == number for payload in rows)
+
+
+async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    gateway: Any,
+    key_id: str,
+    number: int,
+    gateway_spend: Any | None,
+    answer: AgentResponse | None,
+    began: float | None,
+    *,
+    detached: bool = False,
+) -> None:
+    """One turn's ledger line, once: the gateway's spend when it shows the turn, else the loop's count
+    marked `estimated`; then the key is revoked, and `turn.ended` and `turn.usage` are journaled."""
+    from .costs import record_cost
+    from .model_catalogue import priced_spend, provider_model_of
+
+    if key_id in _BOOKED_KEYS or await _already_booked(session, record, number):
+        return  # a retry, or a second settlement: the turn is booked
+    _BOOKED_KEYS.add(key_id)
+    try:
+        estimated = gateway_spend is None or not _written(gateway_spend, answer)
+        spend: Spend = gateway_spend  # type: ignore[assignment]  # None only when estimated, replaced next
+        if estimated:
+            spend = _estimated(gateway_spend, answer)
+            if not spend.cost_usd:
+                spend = spend.model_copy(
+                    update={"cost_usd": await _estimated_cost(gateway, record.model, spend)}
+                )
+            log.warning(
+                "conversation.spend_estimated",
+                session_id=record.id,
+                turn=number,
+                prompt_tokens=spend.tokens_in,
+                completion_tokens=spend.tokens_out,
+            )
         spend, _priced = await priced_spend(
             session,
             record.org_id,
@@ -535,10 +778,17 @@ async def _settle_turn(
         )
         entry.installation_id, entry.user_id = record.installation_id, record.user_id
         entry.agent_slug, entry.agent_version = record.agent_slug, record.agent_version
-        record.cost_usd = round(record.cost_usd + spend.cost_usd, 6)
+        if detached:  # the next turn may be adding its own: add in the database, not on a stale copy
+            await session.execute(
+                update(AgentSessionRecord)
+                .where(AgentSessionRecord.id == record.id)
+                .values(cost_usd=AgentSessionRecord.cost_usd + round(spend.cost_usd, 6))
+            )
+        else:
+            record.cost_usd = round(record.cost_usd + spend.cost_usd, 6)
         revoked = True
         try:
-            await gateway.revoke(key_id)
+            await gateway.revoke(key_id)  # after the readback: the key's TTL is the net if this fails
         except Exception as error:  # a cleanup: the key still dies at its TTL
             log.warning("conversation.key_not_revoked", session_id=record.id, error=str(error)[:300])
             revoked = False
@@ -548,13 +798,23 @@ async def _settle_turn(
         if row is not None:
             row.revoked, row.spend_usd = revoked, spend.cost_usd
         await journal(
-            session, record, "turn.ended", {"turn": number, "cost_usd": spend.cost_usd, "revoked": revoked}
+            session,
+            record,
+            "turn.ended",
+            {
+                "turn": number,
+                "cost_usd": spend.cost_usd,
+                "revoked": revoked,
+                **({"estimated": True} if estimated else {}),
+            },
         )
-        await journal(session, record, JOURNAL_USAGE, _usage_of(record, spend, answer, began).model_dump())
-    except Exception as failure:
-        log.warning(
-            "conversation.turn_not_settled", session_id=record.id, turn=number, error=type(failure).__name__
+        usage = _usage_of(record, spend, answer, began)
+        usage.provider_model = (
+            await provider_model_of(session, record.org_id, record.model) or usage.provider_model
         )
+        await journal(session, record, JOURNAL_USAGE, usage.model_dump(exclude={"context"}))
+    finally:
+        _BOOKED_KEYS.discard(key_id)  # in flight no more: the journal's `turn.ended` says it is booked
 
 
 def _usage_of(
@@ -568,7 +828,10 @@ def _usage_of(
         model=record.model,
         provider_model=str(used[0]) if used else None,
         input_tokens=int(spend.tokens_in or (said.input_tokens if said else 0)),
+        cache_read_tokens=int(spend.tokens_cached),
+        cache_write_tokens=int(spend.tokens_cache_write),
         output_tokens=int(spend.tokens_out or (said.output_tokens if said else 0)),
+        model_calls=said.turns if said else None,
         tool_calls=said.tool_calls if said else 0,
         cost_usd=round(float(spend.cost_usd), 6),
         duration_s=round(time.monotonic() - began, 1) if began is not None else None,
@@ -576,15 +839,27 @@ def _usage_of(
 
 
 async def delete_conversation(
-    session: AsyncSession, record: AgentSessionRecord, principal: Principal | None = None
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    principal: Principal | None = None,
+    *,
+    why: str | None = None,
 ) -> None:
     """Erases the conversation and its transcript, and the files given to it (documents, chunks, rows: one
     audit row per file, S63-69). Its ledger lines stay (the money was spent) and lose their `session_id`, as
     the foreign key's `SET NULL` says; done here too for a database without it. `principal` is `None` when
-    the retention loop erases it."""
+    the retention loop erases it. `why` is what the audit rows say, when it is neither of the two.
+
+    The artifacts it wrote that nobody kept go first (S95-02, ADR 0295 §6), their bytes before their rows:
+    an object store that refuses (`person_artifacts.BytesNotErasedError`, 502) erases nothing, and the
+    conversation stays for the person, or the next pass, to ask again."""
+    from ..object_store import object_store
+    from . import person_artifacts
     from .discussion_files import erase_all
 
-    await erase_all(session, record, principal, why="conversation deleted" if principal else "retention")
+    why = why or ("conversation deleted" if principal else "retention")
+    await person_artifacts.erase_of_conversation(session, object_store(), record, principal, why=why)
+    await erase_all(session, record, principal, why=why)
     await session.execute(
         update(CostLedger).where(CostLedger.session_id == record.id).values(session_id=None)
     )
@@ -631,6 +906,11 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
             said.append(ConversationMessage(role="note", content=text, phrase=note_phrase(text)))
             continue
         if m.get("role") not in ("user", "assistant") or not m.get("content"):
+            continue
+        if m.get("tool_calls"):
+            # What the model wrote before it called a tool is its working, often in English ("The routes
+            # must be in app.py."): the answer is the message that calls nothing (found in production,
+            # 2026-12-17). The model reads it again; the person is not shown it.
             continue
         if is_quoted(m):
             quoted = str(m["content"])

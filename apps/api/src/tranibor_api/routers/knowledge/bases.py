@@ -9,6 +9,7 @@ from typing import Annotated
 
 from fastapi import Query, Response, status
 from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 
 from ...audit import record
@@ -26,8 +27,9 @@ from ...knowledge.access import (
     can_manage,
     visible_to,
 )
+from ...knowledge.backends.configure import check_external, config_dict
 from ...knowledge.conversion import conversions
-from ...knowledge.index import reindex_base
+from ...knowledge.index import refill_language, reindex_base
 from ...knowledge.serving import files_of
 from ...rbac import Permission
 from ...schemas.knowledge import (
@@ -40,7 +42,9 @@ from ...schemas.knowledge import (
 from ...services.organisations import organisation_by_slug
 from ._common import (
     _base,
+    _declared_index,
     _dto,
+    _external_needs_admin,
     _grants_of,
     _known_projects,
     _manage,
@@ -127,6 +131,7 @@ async def create_knowledge_base(
     ).first():
         raise conflict(f"knowledge base `{body.slug}` already exists")
     await _known_projects(session, organisation, body.projects)
+    index_config = await _declared_index(session, organisation.id, body)
     base = KnowledgeBase(
         org_id=organisation.id,
         slug=body.slug,
@@ -136,6 +141,10 @@ async def create_knowledge_base(
         projects=sorted(set(body.projects)) if body.scope == "projects" else [],
         groups=sorted(set(body.groups)) if body.scope == "groups" else [],
         serving_mode=body.serving_mode,
+        index_backend=body.index_backend,
+        index_connector=body.index_connector,
+        index_config=index_config,
+        language=body.language,
         restricted=body.restricted,
         status="active",
         created_by=principal.email,
@@ -164,8 +173,11 @@ async def create_project_knowledge_base(
     ctx: ProjectCtx, body: ProjectKnowledgeBaseCreate, session: Db
 ) -> KnowledgeBaseDto:
     """A base owned by this project (S39-14): served to its runs only, curated by its owners
-    (`project:write`). Its owners, like the administrator, may widen its reach."""
+    (`project:write`). Its owners, like the administrator, may widen its reach. An `external` base
+    (ADR 0291) is the organisation administrator's to declare: its connector holds a key that may read as
+    any person."""
     ctx.require(Permission.PROJECT_WRITE)
+    _external_needs_admin(ctx.principal, ctx.org_slug, body)
     organisation = await organisation_by_slug(session, ctx.org_slug)
     if (
         await session.execute(
@@ -175,6 +187,7 @@ async def create_project_knowledge_base(
         )
     ).first():
         raise conflict(f"knowledge base `{body.slug}` already exists")
+    index_config = await _declared_index(session, organisation.id, body)
     base = KnowledgeBase(
         org_id=organisation.id,
         slug=body.slug,
@@ -185,6 +198,10 @@ async def create_project_knowledge_base(
         groups=[],
         owner_project=ctx.project.slug,
         serving_mode=body.serving_mode,
+        index_backend=body.index_backend,
+        index_connector=body.index_connector,
+        index_config=index_config,
+        language=body.language,
         status="active",
         created_by=ctx.principal.email,
     )
@@ -252,6 +269,33 @@ async def export_knowledge_base(org: str, slug: Slug, session: Db, principal: Me
     )
 
 
+def _change_language(base: KnowledgeBase, language: str | None) -> bool:
+    """Sets the base's search language; whether it changed. A new language re-tokenises the chunks already
+    indexed (`search_tsv_lang`, PostgreSQL only): one UPDATE for the base, no new cut or embedding."""
+    if language is None:
+        return False
+    if base.index_backend == "external" and language != "simple":
+        raise unprocessable(
+            "the search language belongs to a built-in knowledge base: the index decides here"
+        )
+    changed = language != base.language
+    base.language = language
+    return changed
+
+
+async def _after_update(
+    session: AsyncSession, org: str, base: KnowledgeBase, *, reindex: bool, refill: bool
+) -> None:
+    """Switched to `index`: its ready documents are cut and embedded in the background. A new language of an
+    indexed base: its chunks are re-tokenised in the background (no new embedding)."""
+    if reindex:
+        await session.commit()
+        conversions.spawn("reindex", partial(reindex_base, org, base.id))
+    elif refill and base.serving_mode == "index":
+        await session.commit()
+        conversions.spawn("refill-language", partial(refill_language, org, base.id))
+
+
 @router.patch(
     "/orgs/{org}/knowledge/{slug}", response_model=KnowledgeBaseDto, operation_id="updateKnowledgeBase"
 )
@@ -272,6 +316,17 @@ async def update_knowledge_base(
     if changes.get("hidden_from_ask") is not None and not can_manage(principal, org):
         # What Ask may read is the administrators' decision, not the base owners' (ADR 0238).
         raise forbidden("hiding a knowledge base from Ask needs org_admin")
+    reconfigures = any(changes.get(field) is not None for field in ("index_connector", "index_config"))
+    if reconfigures:
+        # Where an external base reads from, and which principal everyone holds there, is part of its reach.
+        _require(principal, org, base, KnowledgeAction.WIDEN)
+        if not can_manage(principal, org):
+            # A project's owners may widen their base; pointing it at another connector or another part of
+            # the index is declaring an external base again, which is the administrator's (ADR 0291).
+            raise forbidden(
+                "changing where an external knowledge base reads from needs the org_admin role: its "
+                "connector holds a key that may read as any person"
+            )
     archives = changes.get("status") is not None
     if archives:
         _require(principal, org, base, KnowledgeAction.ARCHIVE)
@@ -289,10 +344,25 @@ async def update_knowledge_base(
     await _known_projects(
         session, await organisation_by_slug(session, org), projects if scope == "projects" else []
     )
+    new_config = base.index_config
+    if changes.get("index_config") is not None:
+        new_config = config_dict(changes["index_config"])
+    new_connector = changes.get("index_connector") or base.index_connector
+    if reconfigures or changes.get("serving_mode") is not None:
+        await check_external(
+            session,
+            base.org_id,
+            index_backend=base.index_backend,
+            serving_mode=changes.get("serving_mode") or base.serving_mode,
+            index_connector=new_connector,
+            index_config=new_config,
+        )
     reindex = changes.get("serving_mode") == "index" and base.serving_mode != "index"
+    refill = _change_language(base, changes.get("language"))
     for field in ("name", "description", "serving_mode", "status", "restricted", "hidden_from_ask"):
         if field in changes and changes[field] is not None:
             setattr(base, field, changes[field])
+    base.index_connector, base.index_config = new_connector, new_config
     base.scope = scope
     base.projects = sorted(set(projects)) if scope == "projects" else []
     base.groups = sorted(set(groups)) if scope == "groups" else []
@@ -311,8 +381,5 @@ async def update_knowledge_base(
         changes=sorted(changes),
     )
     dto = await _dto(session, principal, org, base, with_documents=True)
-    if reindex:
-        # Switched to `index`: its ready documents are cut and embedded in the background.
-        await session.commit()
-        conversions.spawn("reindex", partial(reindex_base, org, base.id))
+    await _after_update(session, org, base, reindex=reindex, refill=refill)
     return dto

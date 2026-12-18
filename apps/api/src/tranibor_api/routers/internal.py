@@ -26,6 +26,7 @@ from tranibor_contracts import (
     ContextPack,
     EventType,
     Finding,
+    RenderCheck,
     StageInput,
     StageResult,
     artifact_digest,
@@ -34,10 +35,14 @@ from tranibor_contracts.enums import RunCredential
 from tranibor_contracts.permissions import CapabilityDecision, CapabilityRequest
 from tranibor_contracts.wire import ACCESS_KEYS, both_headers, former_header, header, read_header
 from tranibor_core import PolicyEngine, matches_any, telemetry, utcnow
+from tranibor_core.account_check import parse_check_run_id
+from tranibor_core.hosted import parse_turn_run_id
 from tranibor_core.permissions import Decision
+from tranibor_core.render_check import parse_render_run_id
 from tranibor_core.run_closure import run_is_closed
 from tranibor_core.run_journal import platform_written
 from tranibor_core.subscription_stop import disowned
+from tranibor_core.subscription_usage import PLAN_USAGE_EVENT
 from tranibor_core.workspace import is_read_only_scope
 
 from ..catalogue import call as call_catalogue_tool
@@ -82,12 +87,17 @@ from ..schemas.knowledge import (
     KnowledgeSearchRequest,
     KnowledgeSearchResult,
 )
+from ..schemas.lent_subscriptions import AccountCheckResult
 from ..schemas.memory import RunMemoryHit, RunMemorySearch
 from ..schemas.network import EgressToken, NetworkDecisionBatch, RunNetwork
 from ..services import (
     effective_policy,
+    lent_checks,
+    lent_subscriptions,
+    lent_turns,
     new_human_request,
     persist_event,
+    render_checks,
     store_outputs,
     web_fetch,
     web_search,
@@ -124,6 +134,7 @@ from ..services.network import record_decisions, run_network
 from ..services.permission_rules import capability_of, grants_of, judged, levels_for, tool_call
 from ..services.receipts import PRODUCED, PROMPT_DOCUMENTS, READ, record, record_digests
 from ..services.run_cancel import without_a_result
+from ..services.scope_grants import SCOPE_CHANGE_KIND, merge_scope_change, open_scope_change, widen_run
 from ..services.tickets import outputs_to_store
 from ..services.tool_call_cap import take_tool_call_slot
 from ..services.web_caller import WebCaller
@@ -199,20 +210,29 @@ async def post_events(id: str, body: RunEventsBatch, session: Db, claims: RunAut
         (await session.execute(select(RunEvent.seq).where(RunEvent.run_id == run.id))).scalars().all()
     )
     written = 0
+    plan_told: list[Any] = []
     for event in body.events:
         if event.seq in known:
             continue
+        payload = event.payload
+        if event.type == PLAN_USAGE_EVENT:
+            # How full a person's plan is, their own use included, is theirs: the journal, which the project's
+            # members read, keeps that it was said and not what (ADR 0304 §2).
+            plan_told.append(payload)
+            payload = {}
         session.add(
             RunEvent(
                 run_id=run.id,
                 seq=event.seq,
                 type=event.type,
-                payload=event.payload,
+                payload=payload,
                 ts=event.ts or utcnow(),
             )
         )
         known.add(event.seq)
         written += 1
+    if plan_told:  # at once: the person's next run is placed on what is left of their plan (ADR 0304 §2)
+        await lent_subscriptions.note_usage(session, project.org_id, run, plan_told)
     if written:
         await persist_event(
             session,
@@ -261,7 +281,15 @@ async def post_context_breakdown(
 async def get_run_network(id: str, session: Db, claims: OpenNetworkAuth) -> RunNetwork:
     """The network THIS run may use (ADR 0070): the egress proxy reads it with the run's own token.
     A hosted session's pod (S41-11) speaks as `session-{id}` and gets its agent version's network.
+    The check of a person's AI account speaks as `check-{id}` and gets its vendor's hosts (ADR 0306); so does
+    a discussion's turn on that account, as `turn-{conversation}-{n}` (ADR 0307).
     A closed run has none (ADR 0143): the proxy is refused, and refuses."""
+    if parse_check_run_id(id) is not None:
+        return await lent_checks.network(session, id)
+    if parse_render_run_id(id) is not None:
+        return await render_checks.network(session, id)
+    if (turn := parse_turn_run_id(id)) is not None:
+        return await lent_turns.network(session, *turn)
     if id.startswith(SESSION_RUN_PREFIX):
         return await session_network(session, await _session_of(session, id))
     run, _, _ = await _run_and_item(session, id)
@@ -279,12 +307,47 @@ async def post_network_decisions(
     """What the proxy or the runner let through or refused: cumulative totals, replay-safe. It is
     a journal: a closed run's decisions are accepted too (ADR 0143). A session's decisions are not
     stored yet (a `network_decisions` row belongs to a run): the batch is acknowledged, so its proxy
-    does not retry it."""
+    does not retry it. So is an account check's and a discussion's turn's, which are no run (ADR 0306,
+    ADR 0307)."""
+    if any(parse(id) is not None for parse in (parse_check_run_id, parse_turn_run_id, parse_render_run_id)):
+        return {"accepted": len(body.decisions)}
     if id.startswith(SESSION_RUN_PREFIX):
         await _session_of(session, id)
         return {"accepted": len(body.decisions)}
     run, _, project = await _run_and_item(session, id)
     return {"accepted": await record_decisions(session, run, project, body)}
+
+
+@router.post("/account-checks/{id}", operation_id="postAccountCheck")
+async def post_account_check(
+    id: str, body: AccountCheckResult, session: Db, claims: RunAuth
+) -> dict[str, str]:
+    """How a person's AI account answered its check (ADR 0306), from the pod that made it, with its own
+    token. Written once: a second answer, or one that comes after the check was over, changes nothing."""
+    check_id = parse_check_run_id(id)
+    if check_id is None:
+        raise not_found("Account check", id)
+    told = [{"windows": body.model_dump(mode="json")["windows"]}] if body.windows else []
+    kept = await lent_checks.settle(session, check_id, body.verdict, told)
+    return {"status": "recorded" if kept else "already_over"}
+
+
+@router.get("/render-checks/{id}", operation_id="getRenderCheckInput")
+async def get_render_check_input(id: str, session: Db, claims: RunAuth) -> dict[str, Any]:
+    """What the pod of a render check opens (ADR 0309 §6), with its own token: the page as the content host
+    would serve it in each mode, or the Office file a download gives. 409 once the check has ended."""
+    return await render_checks.input_of(session, id)
+
+
+@router.post("/render-checks/{id}", operation_id="postRenderCheck")
+async def post_render_check(id: str, body: RenderCheck, session: Db, claims: RunAuth) -> dict[str, str]:
+    """What a revision showed in its render check (ADR 0309 §6), from the pod that opened it. Written once;
+    `already_over` when the check had ended."""
+    check_id = parse_render_run_id(id)
+    if check_id is None:
+        raise not_found("Render check", id)
+    kept = await render_checks.settle(session, check_id, body)
+    return {"status": "recorded" if kept else "already_over"}
 
 
 @router.post("/runs/{id}/egress-token", response_model=EgressToken, operation_id="postRunEgressToken")
@@ -495,15 +558,22 @@ async def post_scope_change(
         )
     if engine.scope_auto_grant(new_paths):
         granted = [*current, *new_paths]
-        run.allowed_paths = granted
         item.allowed_paths = granted
+        # The run's `StageInput` too: its runner reads it again before the scope check, so the change
+        # it makes under the granted path is kept rather than reverted at the end of the run (#3262).
+        widen_run(run, granted)
         return ScopeChangeDecision(decision="granted", allowed_paths=granted, reason="granted automatically")
 
+    # The same step asking again, before a person answered, joins that request (#3262): two rows of the
+    # same step and kind left the interpreter unable to tell which one it was waiting for.
+    if (open_row := await open_scope_change(session, item.id, run.transition_id)) is not None:
+        merge_scope_change(open_row, new_paths, body.justification, run.id)
+        return ScopeChangeDecision(decision="pending", allowed_paths=current, reason="sent to a person")
     request_row = new_human_request(
         work_item_id=item.id,
         project_id=project.id,
         transition_id=run.transition_id,
-        kind="scope_change",
+        kind=SCOPE_CHANGE_KIND,
         payload={"paths": new_paths, "justification": body.justification, "run_id": run.id},
     )
     session.add(request_row)
@@ -530,7 +600,12 @@ async def post_question(id: str, body: QuestionIn, session: Db, claims: OpenRunA
         project_id=project.id,
         transition_id=run.transition_id,
         kind="question",
-        payload={"question": body.text, "options": body.options, "run_id": run.id},
+        payload={
+            "question": body.text,
+            "options": body.options,
+            **({"recommended": body.recommended, "reason": body.reason} if body.recommended else {}),
+            "run_id": run.id,
+        },
     )
     session.add(request_row)
     await session.flush()
@@ -791,7 +866,7 @@ async def search_knowledge(
     from dataclasses import asdict
 
     from ..db.models import KnowledgeBase
-    from ..knowledge.index import search
+    from ..knowledge.backends.router import search
     from ..knowledge.on_behalf import OnBehalf
 
     run, item, project = await _run_and_item(session, id)
@@ -812,7 +887,8 @@ async def search_knowledge(
         ).scalars()
         if await on_behalf.refusal(base, project.slug) is None
     ]
-    result = await search(session, bases, body.query, k=body.k)
+    # An external base answers for the person the run acts for (ADR 0291): nobody, when none is resolvable.
+    result = await search(session, bases, body.query, k=body.k, reader=await on_behalf.reader())
     # What the run was shown, for the grounding guard (ADR 0257 §7): excerpts only, no broadcast.
     if result.hits:
         session.add(
@@ -826,7 +902,7 @@ async def search_knowledge(
             )
         )
     return KnowledgeSearchResult.model_validate(
-        {"mode": result.mode, "hits": [asdict(h) for h in result.hits]}
+        {"mode": result.mode, "hits": [asdict(h) for h in result.hits], "unavailable": result.unavailable}
     )
 
 
@@ -842,12 +918,10 @@ async def read_knowledge(
     `StageInput` names, whole or one section, under the same reach as `knowledge_search` — served to the
     run's project and, when restricted, readable by the person the run acts for (ADR 0097). Anything else
     is 404, the same answer as a document that does not exist."""
-    from sqlalchemy.orm import undefer
-
-    from ..db.models import KnowledgeBase, KnowledgeDocument
-    from ..knowledge import okf
+    from ..db.models import KnowledgeBase
+    from ..knowledge.backends import router as backends
+    from ..knowledge.backends.base import IndexMisconfiguredError, IndexUnavailableForReadError
     from ..knowledge.on_behalf import OnBehalf
-    from ..knowledge.reading import read
 
     run, item, project = await _run_and_item(session, id)
     named = {
@@ -869,29 +943,24 @@ async def read_knowledge(
     on_behalf = OnBehalf.for_run(session, project.org_id, run, item)
     if base is None or await on_behalf.refusal(base, project.slug) is not None:
         raise not_found("Knowledge base of the run", body.knowledge_base)
-    document = (
-        await session.execute(
-            select(KnowledgeDocument)
-            .options(undefer(KnowledgeDocument.markdown))
-            .where(
-                KnowledgeDocument.id == body.document_id,
-                KnowledgeDocument.knowledge_base_id == base.id,
-                KnowledgeDocument.status == "ready",
-            )
+    try:
+        found = await backends.read(
+            session, base, body.document_id, body.section, reader=await on_behalf.reader()
         )
-    ).scalar_one_or_none()
-    # A document that declares itself withdrawn is neither indexed nor served (ADR 0174): not read either.
-    if document is None or okf.deprecated(document.markdown or ""):
+    except (IndexUnavailableForReadError, IndexMisconfiguredError) as error:
+        # The agent is told the index does not answer, never why: a configuration error is for administrators.
+        raise backends.unavailable_error(error) from error
+    # Absent, withdrawn or (an external index) not visible to the person the run acts for: one answer.
+    if found is None:
         raise not_found("Knowledge document", body.document_id)
-    # Read as it is laid down for a run: with its OKF header (ADR 0174).
-    reading = read(okf.served_document(document), document.filename, body.section)
+    reading = found.reading
     return KnowledgeReading(
         found=reading.found,
-        knowledge_base=base.slug,
-        document_id=document.id,
-        document=document.title,
-        filename=document.filename,
-        version=document.source_version or document.digest,
+        knowledge_base=found.knowledge_base,
+        document_id=found.document_id,
+        document=found.document,
+        filename=found.filename,
+        version=found.version,
         section=reading.section,
         heading_path=reading.heading_path,
         text=reading.text,
@@ -1670,13 +1739,14 @@ async def _read_by_the_broker(
     connector's key resolved HERE, and what the server returns passed to the injection guard: a
     third-party server writes what the agent will read."""
     from ..services.assistant_delegations import DelegationRefused
-    from ..services.broker import ArgumentsRefused, call, check_arguments
+    from ..services.broker import ArgumentsRefused, call, check_arguments, confirmed_for_a_read
     from ..services.task_reads import acting_for_read, journal_run_read
 
     try:
         check_arguments(tool, arguments)
     except ArgumentsRefused as refusal:
         raise _arguments_problem(refusal) from refusal
+    arguments = confirmed_for_a_read(tool, arguments)  # ADR 0290: a read never applies a two-step write
     # A step of a task's work item reads as the person under a standing delegation (S63-14), and its read is
     # a line of the reads journal (S63-16).
     try:

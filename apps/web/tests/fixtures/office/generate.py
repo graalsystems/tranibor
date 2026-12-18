@@ -49,6 +49,8 @@ def deck() -> None:
     table = last.shapes.add_table(2, 2, Inches(3), Inches(2), Inches(4), Inches(1)).table
     table.cell(0, 0).text = "Region"
     table.cell(0, 1).text = "Sales"
+    table.cell(0, 1).fill.solid()
+    table.cell(0, 1).fill.fore_color.rgb = RGBColor(0x0F, 0x76, 0x6E)
     table.cell(1, 0).text = "EMEA"
     table.cell(1, 1).text = "120"
     framed = presentation.slides.add_slide(presentation.slide_layouts[6])

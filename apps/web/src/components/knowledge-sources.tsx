@@ -214,7 +214,7 @@ function SourceConnector({
       )}
       {connector && <span className="text-ink-muted"> ({connector.type})</span>}
       {known && !connector && (
-        <span className="text-danger">
+        <span className="text-danger-text">
           {" "}
           {t("partsA.knowledgeSources.noLongerDeclared")}
         </span>
@@ -1053,7 +1053,7 @@ function WebAccess({
         />
       </Labelled>
       {secretLike.length > 0 && (
-        <p className="text-xs text-danger" data-testid="secret-header">
+        <p className="text-xs text-danger-text" data-testid="secret-header">
           {t("partsA.knowledgeSources.secretHeader", {
             names: secretLike.join(", "),
           })}

@@ -35,6 +35,10 @@ export const ASK_ERROR_CODES = [
   "not_ready",
   "agent_error",
   "lease_lost",
+  // A turn on the AI account its person lent, in a runner of the platform (ADR 0307):
+  "lent_account_limited",
+  "lent_account_signed_out",
+  "lent_account_failed",
   "conversation_closed",
   "nothing_to_replace",
   "model_without_vision",

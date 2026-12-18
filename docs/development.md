@@ -17,7 +17,7 @@ make demo
 ```
 
 A ticket enters, a simulated agent frames it, a human approves, the agent implements, gates
-verify, the PR opens, the train deploys. The output shows the comment written to the ticket,
+verify, the PR opens and is merged. The output shows the comment written to the ticket,
 costs per stage and the finding turned into a linked ticket.
 
 ### The API alone, where a decision advances the item (ADR 0212)
@@ -459,8 +459,8 @@ providers under one name are refused when the second one loads.
 The **DSL validator** decides whether a workflow can be published. It refuses, with a blocking error, a
 gate this deployment cannot judge, so that a work item never reaches it: `gate.unknown` for a gate no
 installed extension registers, naming the plugin when the core knows which one serves it
-(`tranibor_core.gates.PLUGIN_GATES`: the twelve software-delivery gates, which move to the
-`software-delivery` plugin in round C2), and `gate.provider_missing` for a registered gate whose context
+(`tranibor_core.gates.PLUGIN_GATES`: the software-delivery gates, which the
+`software-delivery` plugin serves since round C2), and `gate.provider_missing` for a registered gate whose context
 provider no extension declares, naming the gate's plugin. `packages/core/tests/test_gate_outside_the_tree.py`
 and `packages/core/tests/test_gate_seam.py` prove it, and `apps/orchestrator/tests/test_gate_seam_extension.py`
 installs a test plugin's extension for real and has the gate activity judge its gate on its provider's facts.
@@ -501,33 +501,16 @@ activity is retried, and `request.key` is stable for one crossing.
 `apps/orchestrator/tests/test_step_effect_extension.py` installs a test plugin's extension and has the
 real interpreter play its effect; its history is `tests/replay/histories/wi-step-effect-S83-02c.json`.
 
-## Filling a project's figures and series from an extension
+## Serving an extension's own Prometheus series
 
-A field of `Project` or `ProjectStats` that `openapi.yaml` marks `x-plugin: <plugin>` is the plugin's to
-fill (ADR 0181, round D): `software-delivery` fills `has_release_train` and `trains_pending`. The core keeps
-the field at its default and merges what the extension declares when it loads:
-
-```python
-from tranibor_api.extensions import declare_project_figure
-
-async def open_incidents(session, project) -> int: ...
-
-def register_extension() -> None:
-    declare_project_figure("ProjectStats", "open_incidents", open_incidents, plugin="itsm")
-```
-
-A field the contract does not mark for that plugin is refused, and so is a second owner.
-`plugins/software-delivery/tests/test_delivery_reads.py` proves both.
-
-Its Prometheus series go the same way: `tranibor_api.metrics.declare_series(plugin, names, refresh)`, where
-the async `refresh(project_slugs)` returns the metric families of `names`, computed with the snapshot and
-served on `/metrics`. A name the core emits or another plugin declared is refused. The release train's
-three series are declared so (`plugins/software-delivery/tests/test_train_series.py`); the core lists
-them in `PLUGIN_SERIES` so that the chart's dashboards may cite them.
+Its Prometheus series: `tranibor_api.metric_series.declare_series(plugin, names, refresh)`, where the async
+`refresh(project_slugs)` returns the metric families of `names`, computed with the snapshot and served on
+`/metrics`. A name the core emits or another plugin declared is refused
+(`apps/api/tests/test_emitted_metrics.py`).
 
 ## Shipping durable code from outside this tree
 
-A trade whose work outlives a request (a release train that waits for its window, a deployment that soaks)
+A trade whose work outlives a request (an incident that waits for its window, a review that runs for a week)
 needs Temporal workflows and activities of its own. An extension declares them through the **worker seam**
 (ADR 0181, round D), and the orchestrator's workers carry them beside the core's:
 
@@ -550,7 +533,9 @@ the same extensions, never imports the extension's Temporal code. Workflows run 
 activity runs there too, and on the specialised queue `queues` names for it (`executor`, `tracker`,
 `memory`), where `execute_on_its_queue` schedules it. The names are the history's
 (`@workflow.defn(name=...)`, `@activity.defn(name=...)`): a name the core or another extension already
-registers stops the worker, naming both owners. Two rules: the entry point imports no Temporal code
+registers stops the worker, naming both owners. `on_start` is called with the Temporal client each time a
+worker of `orchestrator` starts, for what an upgrade must do to the extension's running workflows: write it
+so that a second call does nothing; a failure is logged and stops nobody. Two rules: the entry point imports no Temporal code
 (the worker's modules load the extensions when they are imported, so importing them back is a circular
 import), and a workflow module imports the orchestrator's helpers inside
 `workflow.unsafe.imports_passed_through()`, as the core's workflows do.
@@ -598,8 +583,8 @@ Two seams of the API complete it. `extensions.declare_readiness_item(name, funct
 item to a project's readiness, `function(facts) -> list[ReadinessItem]`, evaluated after the connectors'
 items (the `software-delivery` plugin's repository and test command). `extensions.declare_inbound_hook(
 event_type, hook, plugin=)` runs `hook(session, project, item, event)` once a webhook delivered an event of
-that type to its work item, and records the outcome it returns (the plugin boards a merged work item on
-its train: `boarded`). `apps/api/tests/test_readiness_and_inbound_seams.py` proves both.
+that type to its work item, and records the outcome it returns.
+`apps/api/tests/test_readiness_and_inbound_seams.py` proves both.
 
 ## Testing an extension on the core's scene
 
@@ -620,28 +605,25 @@ A directory of tests takes the fixtures with one line in its `conftest.py`
 `software-delivery` plugin's `plugins/software-delivery/tests/api` and `plugins/software-delivery/tests/orchestrator` do. A core test that needs a plugin moves
 to the plugin's suite and leaves `tests/core_alone/need_the_plugins.txt`, whose ceiling only falls.
 
-## Carrying a transition from an extension
+## What a removed release train leaves in the code
 
-`via: release_train` hands a work item to a durable workflow that is not the interpreter: the
-`software-delivery` plugin's train (ADR 0181, round D, the carrier seam, `tranibor_core.carriers`). The
-interpreter boards it by calling an activity **by name**, the one recorded histories carry
-(`carriers.BOARD_ACTIVITY`: `signal_train`), then waits for the deployment events the train relays. The
-plugin's extension registers that activity on the workers (the worker seam) and declares the carrier:
+`via: release_train` handed a work item to a durable workflow that was not the interpreter
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)). It was removed, and no
+extension can declare another such carrier. Four things stay, and each has its reader:
 
-```python
-from tranibor_core.carriers import declare_carrier
+- `Transition.via` and `.train` of the Python contracts, which the JSON schema no longer has: a stored workflow
+  version is read with them (`parse_workflow(stored=True)`), and a publication is refused
+  (`validator.RETIRED_CARRIERS`, `workflow.release_train_retired`). The stored document and its digest are
+  never rewritten.
+- `interpreter_parts/trains.py`: recorded histories hold the boarding and the wait. Past the marker
+  `release-train-removed`, a work item that reaches the step goes to a person, and one that waited for its train goes
+  there two hours later at most (`LAST_DEPARTURE`).
+- `tranibor_software_delivery.train`, the `ReleaseTrain` workflow and its activities: a train that was deploying
+  finishes. `train/retire.py` ends the others when a worker starts (`WorkerParts.on_start`), and nothing starts one.
+- The `releases` and `deployments` tables, which `gitops.sync` writes and the DORA figures read.
 
-def register_extension() -> None:
-    declare_carrier("release_train", plugin="software-delivery")
-```
-
-Without it, a workflow naming `via: release_train` is refused at publication, naming the plugin
-(`transition.carrier_unavailable`). `needs=("cd",)` says what a project needs for a work item to take it:
-its workflows' requirements list it, for the carried transition and the production state it reaches.
-Production is locked to carriers: a production state is reached only `via:` one. What the interpreter does
-once the carrier reports is the core's `WorkflowEngine.after_carrier`, and what it hands the carrier when
-it boards is `carriers.boarding_env` and `boarding_approval`. The DSL's `via` takes one value today: a new carrier is a contract
-change. `plugins/software-delivery/tests/test_carrier.py` proves both sides.
+`plugins/software-delivery/tests/orchestrator/test_train_removed.py` and `test_train_retire.py` prove the second and
+the third.
 
 ## Extending the open lists
 
@@ -676,7 +658,7 @@ test plugin's extension that declares one of each and checks each reader takes i
 
 Software delivery's values (the `scm.*`, `ci.*`, `cd.*` event types, the finding types `bug`, `perf`,
 `tech-debt`, `flaky-test`, the memory kinds `flaky_test` and `hotspot`, the connector kinds `scm`, `ci`,
-`cd` and the release train's `tranibor.release.*`) are not the core's: only the `software-delivery`
+`cd` and the `tranibor.release.*` the release train wrote) are not the core's: only the `software-delivery`
 extension declares them (`tranibor_software_delivery.lists`, its enumerations in `names.py`). The readers
 that load no extension, the runner and its tools in a job's image, read a value that matches a list's
 pattern and leave the platform to judge it; the interpreter reads a recorded result as a stored document,
@@ -769,7 +751,7 @@ section's permission still applies first; `GET /api/v1/ui/admin-sections` then l
 caller lacks, and lists the section only if at least one block remains. Start-up stops on an unknown
 block permission, as on a section's. Nested `row_actions`, `bulk_actions` and `create` have no permission of their own. An extension
 detects the feature without parsing versions: `tranibor_api.extensions.SECTION_FEATURES` is a frozenset,
-currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list", "form_facts", "form_excludes"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
+currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list", "form_facts", "form_excludes", "section_page", "section_texts"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
 
 A `table` block is the console's list ([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md),
 announced as `table_list`): a search box over every column, 25 rows a page, every column sortable, and a
@@ -783,6 +765,12 @@ once for the whole selection. A bulk action never carries `reauth` (the schema r
 would otherwise stand for a gesture on every row. Their paths are checked at start-up like the others. An
 extension declares them only when the core announces `table_list`: an older core refuses the unknown fields. Give a block a `description` ("this organisation", "the whole
 instance") to say which level it edits; every block kind renders it.
+
+A section may complete a page of the core, once the core announces `section_page`
+([ADR 0032](adr/0032-admin-sections-by-manifest.md), addendum S95-18): `"page": "artifacts"` draws its blocks on
+`/admin/artifacts`, after the core's own cards, with no entry of its own. It may carry its words in the
+console's other languages, once the core announces `section_texts`: `"texts": {"fr": {"<text as written>":
+"<its translation>"}}`. A text without an entry is shown as written. An older core refuses both fields.
 
 A `form` block may also declare, once the core announces `form_facts` and `form_excludes`
 ([ADR 0032](adr/0032-admin-sections-by-manifest.md), addendum #2955/#2956), `facts`: read-only values its
@@ -836,6 +824,12 @@ def register_extension() -> None:
 `policy` is what a **workflow** action needs to run this effect: `approval` (a person decides,
 the default), `allowed` (the transition is enough) or `forbidden`. `connector.call` has none of its
 own: the operation it calls carries the policy, in the organisation and in the project.
+
+An effect may be **planned** ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)):
+`planned_effects.declare_planned_effect(name, plan)`. The plan is made when the action is **proposed**: it reads
+what it needs with `call_unattended` (operations the project's policy allows, no other) and returns
+`Plan(effects, summary)`. The action stores those effects, so the approver decides on the calls that will run, and
+the summary joins its justification. `gitops.sync` of the software-delivery plugin is one.
 
 An effect can ask the action to **wait for its proof** — the collector's next report, a delivery
 confirmed elsewhere: it returns `{"attendre_une_preuve": {"jusqu_a": "<iso datetime>"}}`. The action
@@ -984,8 +978,12 @@ Three hooks in `tranibor_api.edition`, next to the group mapper:
 
 ## Refusing a human gesture from an extension
 
-Three routes consult extension checks **after** the core's rights and **before** acting:
-`project.create`, `workitem.decision` and `release.approve`.
+Some gestures consult extension checks **after** the core's rights and **before** acting; their names are
+`tranibor_api.extensions.GESTURES`: `project.create`, `workitem.decision`, `release.approve`,
+`agent.release` and `artifact.share`. The last one is asked each time a person, or a workflow for them,
+shares an artifact, and when a workflow that names a group or the organisation in `publish` is saved; its
+target says whom (`subject_type`: `user`, `group`, `project` or `org`, and `subject`). It does not stop the
+reads of what was shared before.
 
 ```python
 from tranibor_api.extensions import GestureRefused, declare_gesture_check
@@ -1002,6 +1000,67 @@ def register_extension() -> None:
 The nature picks the answer: `forbidden` → 403, `conflict` → 409, `reauth` → 401 pointing at
 `/api/v1/auth/login?reauth=1`. A check can only refuse more than the core; an exception other
 than `GestureRefused` propagates. `apps/api/tests/test_gesture_checks.py` proves the three routes.
+
+## Exporting a report to Office files
+
+A report (ADR 0309 §2, `report.schema.json`) is exported by
+`tranibor_api.documents.report.export_report(report, "pptx" | "docx" | "xlsx", accent=..., template=None,
+load_rows=None)`, or in a child process by `await export_report_in_child(report, format, accent=...,
+timeout_s=..., template=None, files=None)`, where `files` are the rows of the datasets kept in a file of the run,
+read by the caller. Both check and resolve the report first (`tranibor_core.report.resolve_report`), so every
+figure is the one the page draws, and refuse a report that does not check with `DocumentError`, the check's
+sentences, and no file. `template` is the organisation's `.pptx` or `.docx`, as for a Markdown export.
+
+- **pptx**: a slide per section, a section being a heading of level 1 or 2 and the blocks up to the next one (a
+  level-3 heading stays inside), in both layouts; what comes before the first heading is a slide titled by the
+  report. A section that does not fit goes on with the next slide, titled `(2)`: a table or a timeline is cut
+  between rows (the header said again, the total row on the last part), a text between paragraphs, and a chart
+  shrinks to two thirds of its height before it moves; more than 60 slides is refused. Figures are a row of
+  boxes. Charts are native PowerPoint charts whose data is the resolved values, editable in PowerPoint: `bar` is
+  clustered columns, `line` a line with markers, `area` an area, `stacked` stacked columns, `doughnut` a
+  doughnut, `scatter` an XY scatter; `show_table` adds the table of values under the chart. Tables are native,
+  the header in the accent and the total row in bold. A callout is a tinted box, a timeline a dated list beside a
+  line, columns sit side by side, a divider is a thin rule. In a template, its theme colours the charts.
+- **docx**: headings, the Markdown of a text block, figures as a small table (labels above values), a chart as
+  the table of its values (python-docx writes no native chart: the deck and the workbook carry the chart), tables
+  with their total row, a callout as a shaded box, columns one after another.
+- **xlsx**: a first sheet, `Report`, of the stated parameters and every figure as a value with its number format
+  (a percent is a fraction formatted `0.0%`), then one sheet per dataset, computed columns included: numbers as
+  numbers, dates as dates, booleans as booleans, the unit in each header. No cell holds a formula (ADR 0293 §3);
+  a text that starts with `=` stays text.
+
+A value is written `121,450 EUR`, `30.6 %`, `−45 kEUR`, rounded half up, a null as `—`. No route calls these
+functions yet: an artifact's export (`services/artifact_exports.py`) exports a `markdown` revision, and `report` is
+not an artifact type `write_artifact` accepts (S97-05). `apps/api/tests/test_report_export.py` proves them.
+
+## What an extension decides of people's artifacts
+
+Beside the check `artifact.share` above, two providers (ADR 0295 §15); each is declared once, and a second
+declaration stops the start.
+
+- **`declare_export_template_provider(fn)`**: `fn(session_db, org, format) -> bytes | None`, sync or async,
+  for `pptx` and `docx`. The export is written in that file: its text is dropped, its layouts, styles, header
+  and footer are kept, and the theme's accent only fills the header of a table. A deck's text goes in the
+  title and text placeholders of the template's layouts; a designed `.pptx` whose layouts hold none (pictures
+  and free text boxes, as most corporate decks are) has its layouts used as backgrounds, and the title and the
+  text are text boxes where its own slides put them, in their size, face and colour: the first slide gives the
+  cover, the first later slide with a title box (the largest type) and a text box (the largest other box)
+  gives the content, and a layout's own text boxes are read when no slide shows any
+  (`documents/backgrounds.py`, S97-07). A provider that fails, or a file that cannot be used, costs the design
+  and never the export. Before it stores a template, an extension
+  asks `await tranibor_api.documents.template.check_in_child(data, ".pptx", timeout_s=...)`: it raises
+  `DocumentError`, with a sentence to show, for a file that is not a plain `.pptx` or `.docx` (10 MiB at
+  most), that holds a macro or an embedded object, or that links to something outside itself, and for a deck
+  that shows nowhere for a slide's title and text (neither placeholders, nor a slide or a layout with a title
+  box and a text box of at least 3 by 1.5 inches).
+- **`declare_kept_artifact_retention(fn)`**: `fn(session_db, org) -> int | None`, the days an organisation
+  keeps what its people kept, 30 at least. The daily pass erases a kept artifact that nobody wrote,
+  published or kept again for that long, shared or not. `None`, a failure or an answer that is not a number
+  of days erases nothing. Nobody is told before: an extension that sets one says so where it is set.
+
+`apps/api/tests/test_documents_template.py`, `test_documents_designed_template.py`,
+`test_person_artifacts_sharing.py` and
+`test_person_artifacts_erasure.py` prove them.
 
 ## Running the API suite on PostgreSQL
 
@@ -1023,6 +1082,36 @@ In that mode, a test's bare `session_scope()` — a fixture setting up data — 
 Product code never opens an unscoped session, so this hides nothing; `test_rls_postgres.py` keeps the
 real fail-closed behaviour. Three defects only showed there (webhooks routing nothing, `POST /orgs`
 answering 500, a project role becoming an organisation role).
+
+## What the suites read once per process
+
+Each test of the API has its own application and its own database. Two things are the same for all of them
+and are kept, by the test kit only: the API's resolved routes (`tranibor_testkit.kept_routes`) and what a
+YAML text parses to (`tranibor_testkit.kept_yaml`). On PostgreSQL, only the tables a test wrote to are emptied.
+
+## Our own runner for the two long jobs
+
+`python` and `python-postgres` run where the repository variable `PYTHON_RUNNER` says: the label of our own
+runners, or GitHub when it is empty. **Empty it when our machine is off**: a job waits for its label, it does
+not fall back. The repository is public, so a fork's pull request and a dependency bump always run at GitHub.
+That choice lives in the workflow, which a fork's pull request may rewrite: the repository must also require an
+approval for every outside contributor's run (Settings, Actions, General), and each job has a container of its
+own, destroyed after it, with nothing of the host mounted (no home, no key, no Docker socket).
+
+[`tools/ci_runner/`](../tools/ci_runner/) holds the image and the service. On the machine, with `docker` and a
+`gh` signed in as an administrator of the repository:
+
+```sh
+mkdir -p ~/tranibor-runner && cp tools/ci_runner/* ~/tranibor-runner/
+echo "REPOSITORY=$(gh repo view --json nameWithOwner -q .nameWithOwner)" > ~/tranibor-runner/config
+docker build -t tranibor-runner:local ~/tranibor-runner
+cp ~/tranibor-runner/tranibor-runner@.service ~/.config/systemd/user/
+systemctl --user enable --now tranibor-runner@1 tranibor-runner@2
+gh variable set PYTHON_RUNNER --body tranibor-heavy
+```
+
+Our runner has the Docker client and no daemon: the two tests of the suite that need one run in
+`conformance-backends`, at GitHub.
 
 ## A test that hangs
 

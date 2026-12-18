@@ -438,8 +438,7 @@ async def test_a_change_stopped_after_its_first_member_escalates_naming_both_the
     asked_again = _asked(scm)
     async with worker_factory():
         restarted = await start(temporal_env, setup)
-        await _wait_state(restarted, "merged")
-        await restarted.terminate("end of the test")
+        assert (await restarted.result())["state"] == "merged"
     assert asked_again == [PRIMARY], "the client, merged, is skipped"
     assert [ref.repo for ref in scm.merge_queue] == [CLIENT, PRIMARY]
     assert await _set_state(setup) == "merged"
@@ -470,9 +469,7 @@ async def test_a_member_held_by_the_merge_queue_is_polled_until_it_lands(
                 break
             await temporal_env.sleep(timedelta(minutes=5))
             await asyncio.sleep(0.2)
-        await _wait_state(handle, "merged")
-        await handle.signal("control", {"action": "stop"})
-        await handle.result()
+        assert (await handle.result())["state"] == "merged"
         history = await handle.fetch_history()
     assert asked == [CLIENT, CLIENT, PRIMARY, PRIMARY], "each member asked until it landed, in order"
     assert all(scm.prs[(ref.repo, ref.number)].merged for ref in prs.values())
@@ -497,9 +494,7 @@ async def test_a_work_item_of_one_repository_merges_without_the_marker(
         item.pr_url, item.state = ref.url, "pr_open"
     async with worker_factory():
         handle = await start(temporal_env, setup)
-        await _wait_state(handle, "merged")
-        await handle.signal("control", {"action": "stop"})
-        await handle.result()
+        assert (await handle.result())["state"] == "merged"
         history = await handle.fetch_history()
     assert [r.repo for r in scm.merge_queue] == [PRIMARY]
     assert MARKER not in _markers(history)

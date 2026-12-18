@@ -14,7 +14,7 @@ from fastapi import APIRouter, Path, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
-from tranibor_core.models import PLATFORM_PROFILES, TIERS
+from tranibor_core.models import PLATFORM_PROFILES, TIERS, is_decision_model
 
 from ..audit import record
 from ..db.models import ModelCatalogueRow, Organization
@@ -374,6 +374,17 @@ async def curate_preview(org: str, session: Db, principal: Me) -> ModelCuratePre
     return ModelCuratePreview(refused=[ModelCurationRefusal.model_validate(r) for r in refused])
 
 
+def _runs_an_agent(name: str, row: ModelCatalogueRow | None, facts: ModelGatewayFacts | None) -> bool:
+    """A decision model (ADR 0121) answers typed questions and an embedding model returns vectors: neither
+    holds a conversation, so neither is offered to an agent, whatever usages its catalogue entry carries.
+    The catalogue (`GET /orgs/{org}/models`) still lists both, and a workflow's decision step still names
+    the decision model."""
+    mode = facts.mode if facts is not None else None
+    if mode == "embedding":
+        return False
+    return not is_decision_model(name, usages=(row.usages or ()) if row is not None else (), mode=mode)
+
+
 @router.get("/orgs/{org}/models/usable", response_model=UsableModelPage, operation_id="listUsableModels")
 async def usable_models(
     org: str,
@@ -385,7 +396,8 @@ async def usable_models(
     usage: Annotated[str, Query(pattern="^(agent|embed|distill|eval)$")] = "agent",
 ) -> UsableModelPage:
     """The models an agent may be given: what the catalogue enables for this role and usage, plus,
-    in `open` mode, what the gateway lists that the catalogue does not mention.
+    in `open` mode, what the gateway lists that the catalogue does not mention. For the usage `agent`,
+    less the decision and embedding models, which hold no conversation.
 
     By name, one page at a time (ADR 0206). The list merges catalogue rows with the gateway's live list
     and is cut by the organisation's policy: none of that is one SQL table, so it is built whole, then
@@ -410,6 +422,7 @@ async def usable_models(
                     supports_tool_calling=m.supports_tool_calling,
                     supports_vision=m.supports_vision,
                     supports_reasoning=m.supports_reasoning,
+                    mode=m.mode,
                 )
         except Exception:  # the catalogue alone still answers
             live = {}
@@ -424,6 +437,8 @@ async def usable_models(
             if row and row.gateway_facts
             else live.get(name)
         )
+        if usage == "agent" and not _runs_an_agent(name, row, facts):
+            continue
         entry = _dto(row) if row else None
         price = service.price_from(
             row,

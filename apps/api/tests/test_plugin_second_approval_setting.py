@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""ADR 0287: the second approval of a plugin is a deployment's choice (`TRANIBOR_PLUGIN_SECOND_APPROVAL`).
+"""ADR 0322: the second approval of a plugin is a deployment's choice (`TRANIBOR_PLUGIN_SECOND_APPROVAL`).
 
 On (the default) nothing changes. Off, one authorised administrator, an API token included, installs any
 plugin alone, and the install says why: nothing is waived silently."""

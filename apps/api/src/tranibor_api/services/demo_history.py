@@ -69,8 +69,10 @@ from ..db.models import (
     WorkItem,
 )
 from ..errors import conflict, unprocessable
+from ..object_store import object_store
 from ..rbac import Principal
 from ..schemas import DemoHistoryCounts, DemoHistoryImport, DemoHistoryRemoval
+from . import person_artifacts
 from .definitions import workflow_model
 from .human_requests import new_human_request
 from .initiator import initiator
@@ -746,6 +748,9 @@ async def remove_history(session: AsyncSession, principal: Principal, project: P
         cost_usd=round(cost_usd, 6),
         actions=await _count(session, Action, *actions_where),
     )
+    # What people copied from these work items to share it: its rows would go with them, its bytes would not.
+    gone = list((await session.execute(items)).scalars())
+    await person_artifacts.erase_copies(session, object_store(), principal, work_items=gone, why="erased")
     # An action's effects' log goes with it (`CASCADE`); its key to the work item is `SET NULL`, hence first.
     await session.execute(delete(Action).where(*actions_where))
     await session.execute(delete(CostLedger).where(*cost_where))

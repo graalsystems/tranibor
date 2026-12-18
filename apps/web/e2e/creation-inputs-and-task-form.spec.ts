@@ -77,5 +77,10 @@ test("the badge task: its form and its attestation reach the decision", async ({
   await expect(page.getByRole("heading", { name: "decision awaited" })).toHaveCount(0);
   const decisions = await writes(page, /^\/work-items\/hr1\/decisions$/);
   expect(decisions).toHaveLength(1);
-  expect(decisions[0]!.body).toEqual({ kind: "complete", values: { badge_uid: "04A1B2C3D4" }, attested: true });
+  expect(decisions[0]!.body).toEqual({
+    kind: "complete",
+    request_id: "hr1-badge",
+    values: { badge_uid: "04A1B2C3D4" },
+    attested: true,
+  });
 });

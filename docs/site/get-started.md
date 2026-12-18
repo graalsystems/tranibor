@@ -102,8 +102,9 @@ features from an issue to production, with a person deciding at the points that 
   the way (step 4).
 - **Groups from your identity provider** for the people who decide: `product-owners`, `maintainers`,
   `release-captains` and `architects`. A human step is answered only by a member of its group.
-- **A deployment connector** for the release train: Argo CD for real, or the `demo` type for a trial
-  where nothing is deployed.
+- **An Argo CD connector**, for a change that goes to production: the organisation administrator installs the
+  plugin `gitops-argocd` ([Deploy with Argo CD](../usage.md#deploy-with-argo-cd)). Without it, a work item stops
+  at its deployment.
 - **Branch protection** on the repository's default branch: required status checks, but no required
   review. People decide in Tranibor; the platform merges.
 
@@ -188,12 +189,13 @@ to a person.
 The platform then opens the pull request, and the work item waits in **Pull request to approve** for
 the `maintainers`. Read the diff on GitHub or in the run's **Diff**, then press **Approve** in
 Tranibor. When the repository's checks are green, the platform merges the pull request and the work
-item reaches **Merged**.
+item reaches **Merged, to deploy**.
 
 ### 7. Release
 
-The release train takes the change to staging, then waits for a release captain to approve the
-production departure (see [Decisions](use/decisions.md)). After the release, an agent checks
+Once the new version is in the repository Argo CD reads, a release captain presses **Approve** on the work item.
+The platform reads what a deployment would change and asks for an approval on that plan (see
+[Decisions](use/decisions.md)). It then syncs, and waits until the applications are healthy. After the release, an agent checks
 production from measured facts, and the work item ends in **Verified in production**.
 
 ### What you should see

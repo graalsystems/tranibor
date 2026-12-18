@@ -46,7 +46,6 @@ from ..services.conversation_assistant import with_assistant
 from ..services.conversation_feedback import feedback_dto, give_feedback
 from ..services.conversation_follow import append_notes
 from ..services.conversation_models import choosable, choose
-from ..services.conversation_placement import on_a_runner
 from ..services.conversation_scope import scope_filter
 from ..services.conversation_search import matching
 from ..services.conversation_signals import with_signals
@@ -62,6 +61,7 @@ from ..services.discussion_files import attachment_note, own_ready_ids, with_att
 from ..services.discussion_images import image_ids, last_images, reads_images, refused_without_vision
 from ..services.my_conversations import mine
 from ..services.organisations import organisation_by_slug
+from ..services.runner_turns import by_a_runner
 from ..services.turn_follow import (
     TurnRun,
     follow_runner_turn,
@@ -229,7 +229,7 @@ async def get_my_conversation(conversation_id: str, session: Db, principal: Me) 
     record = await mine(session, principal, conversation_id)
     await append_notes(session, principal, record)
     conversation = conversation_of(record)
-    await attach_to_messages(session, conversation)
+    await attach_to_messages(session, conversation, principal)
     return (await with_assistant(session, principal, [record], [conversation]))[0]
 
 
@@ -255,7 +255,7 @@ async def update_my_conversation(
         await choose(session, record, body.model)
     await session.flush()
     conversation = conversation_of(record)
-    await attach_to_messages(session, conversation)
+    await attach_to_messages(session, conversation, principal)
     return (await with_assistant(session, principal, [record], [conversation]))[0]
 
 
@@ -373,7 +373,7 @@ async def follow_my_conversation_turn(
     if run is not None:
         return EventSourceResponse(run.follow(after))
     lease = aware(record.turn_lease_until)
-    if lease is not None and lease > utcnow() and on_a_runner(record):
+    if lease is not None and lease > utcnow() and by_a_runner(record):
         # The runner's deltas are journaled while its turn runs: any replica follows it from there (S89-37).
         return EventSourceResponse(follow_runner_turn(conversation_id, after))
     if lease is not None and lease > utcnow():

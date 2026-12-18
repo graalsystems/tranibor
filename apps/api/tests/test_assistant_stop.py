@@ -26,26 +26,18 @@ from httpx import AsyncClient
 from jsonschema import Draft202012Validator
 from sqlalchemy import select
 
-from .agent_scopes_kit import as_user
 from .conftest import SUITE_ON_POSTGRES
 from .kits.assistant_install import (
-    MARKET,
-    NEWS,
     ORG,
-    _bind,
-    _connector,
-    _install,
     _member,
-    _plugin,
     offline,  # noqa: F401
 )
-from .kits.assistant_rights import ME, OPEN, _as
+from .kits.assistant_rights import ME, _as
+from .kits.assistant_turns import AUDIENCE, PERSON, _opened, _person, _ready, _turn
 from .kits.conversations import _events, _open, _record
 from .test_agent_sessions import Upstream, _agent, upstream  # noqa: F401
 
-AUDIENCE = "investors"
 ASSISTANT = f"{ORG}/assistants/investment-assistant"
-PERSON = "probe@northwind.dev"
 
 
 def _valid(body: Any, schema: str) -> None:
@@ -55,33 +47,6 @@ def _valid(body: Any, schema: str) -> None:
         ).iter_errors(body)
     )
     assert errors == [], errors
-
-
-async def _ready(client: AsyncClient) -> None:
-    await _plugin(client)
-    await _connector("news-feed", NEWS)
-    await _connector("markets", MARKET)
-    installed = await _install(client, audience_groups=[AUDIENCE])
-    assert installed.status_code == 201, installed.text
-    await _bind(client, "news", "news-feed")
-    ready = await _bind(client, "market_data", "markets")
-    assert ready.json()["status"] == "ready", ready.text
-    await as_user(client, "admin@northwind.dev")
-
-
-async def _person(client: AsyncClient, app: Any, email: str = PERSON) -> AsyncClient:
-    await _member(client, email, [AUDIENCE])
-    return await _as(app, email)
-
-
-async def _opened(person: AsyncClient) -> str:
-    opened = await person.post(OPEN, json={})
-    assert opened.status_code == 201, opened.text
-    return str(opened.json()["id"])
-
-
-async def _turn(person: AsyncClient, conversation: str, text: str = "Hello") -> Any:
-    return await person.post(f"{ME}/conversations/{conversation}/messages", json={"input": text})
 
 
 async def _audited(action: str) -> list[dict[str, Any]]:

@@ -242,7 +242,7 @@ export function InboxView({
             {overdue > 0 && (
               <>
                 {" · "}
-                <span className="font-medium text-danger">
+                <span className="font-medium text-danger-text">
                   {t("inbox.overdue", { count: overdue })}
                 </span>
               </>
@@ -578,7 +578,7 @@ function EntryRow({
         className={cn(
           "flex w-full flex-col gap-1 px-4 py-3 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
           current
-            ? "bg-surface-muted shadow-[inset_3px_0_0_var(--color-ink)]"
+            ? "bg-surface-muted shadow-[inset_3px_0_0_var(--g-foreground)]"
             : "hover:bg-surface-muted",
         )}
       >
@@ -591,7 +591,7 @@ function EntryRow({
             <span
               className={cn(
                 "ml-auto whitespace-nowrap",
-                entry.overdue && "font-medium text-danger",
+                entry.overdue && "font-medium text-danger-text",
               )}
             >
               {when}
@@ -701,7 +701,7 @@ function EntryDetail({
             {request.due_at ? (
               <span
                 className={
-                  entry.overdue ? "font-medium text-danger" : undefined
+                  entry.overdue ? "font-medium text-danger-text" : undefined
                 }
               >
                 {entry.overdue ? "overdue" : "due"} {relative(request.due_at)}

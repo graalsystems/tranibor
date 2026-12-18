@@ -5,6 +5,9 @@
 - claude.ai shows the connector as *disconnected*, or never opens a sign-in window;
 - `curl -s -o /dev/null -w '%{http_code}' https://<console-host>/.well-known/oauth-protected-resource/mcp`
   answers `404`: OAuth is off, or the path is not routed to the API (chart ≥ 0.15);
+- Claude Code comes back with `invalid_scope`, or claude.ai cannot register with the sign-in service
+  (`insufficient_scope` at the realm's registration endpoint): the door announces a scope the realm does not
+  have, or does not attach to the client. Compare `scopes_supported` in the document above with the realm;
 - the API logs `jeton refusé` on `/mcp` calls: audience, issuer, expiry or keys.
 
 ## What the door expects
@@ -31,6 +34,15 @@ It needs, in the realm the console already signs in with:
    as the realm's metadata lists it, and Keycloak refuses the whole request (`invalid_scope`) when a
    requested scope is not attached to the client.
 
+5. **`mcp:admin`, only if administrators may administer from their client** (ADR 0271): an optional client
+   scope like `mcp:read`, attached to every client, then `adminScope: true` below. In that order: a client asks
+   for every scope the door announces, and Keycloak refuses the whole request for one it does not know. Every
+   administrator's client then holds the administration tools: leave it off otherwise.
+
+With dynamic client registration (claude.ai given the URL alone), the scopes the door announces must also be
+among the realm's *optional* default client scopes, with *Allow Default Scopes* on in the *Allowed Client
+Scopes* registration policy.
+
 The client's ID lands in the audit log (`mcp.call`, `oauth:<client>:<sub>`): one client per kind
 of client keeps the log readable.
 
@@ -45,6 +57,7 @@ global:
       enabled: true
       audience: choregos-mcp
       # issuer: empty, the console's issuer — set it only for another IdP
+      # adminScope: true   # announces `mcp:admin`; only once the realm has it (point 5)
       clients:
         claude-code: { clientId: choregos-claude-code, callbackPort: 33418 }
         claude-ai: { clientId: choregos-claude-ai }
@@ -57,7 +70,7 @@ would otherwise hide the client without a word. Never put a client secret here: 
 tokens, it exchanges none.
 
 Without the chart, the same settings are `TRANIBOR_MCP_OAUTH_ENABLED`, `TRANIBOR_MCP_OAUTH_AUDIENCE`,
-`TRANIBOR_MCP_OAUTH_ISSUER` and `TRANIBOR_MCP_OAUTH_CLIENTS` (JSON:
+`TRANIBOR_MCP_OAUTH_ISSUER`, `TRANIBOR_MCP_OAUTH_ADMIN_SCOPE` and `TRANIBOR_MCP_OAUTH_CLIENTS` (JSON:
 `{"claude-code": {"client_id": "…", "callback_port": 33418}}`). Do not set them in
 `global.extraEnv` as well: the chart refuses a name set twice.
 

@@ -8,7 +8,7 @@ needs the nginx binary and the whole configuration tree, which the runner has in
 it is the runner-side tool `validate_nginx_config` (`tranibor_tools_mcp`).
 
 A change is `propose_nginx_config` (S33-09): a pull request to the same repository — a governed
-action a person approves —, carried to the servers by the release train once merged.
+action a person approves —, on the servers once merged and synced.
 """
 
 from __future__ import annotations

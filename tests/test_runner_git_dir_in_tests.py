@@ -9,13 +9,16 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
-import pytest
 from tranibor_runner.workspace import DEFAULT_GIT_DIR_ROOT, GIT_DIR_ROOT_VARIABLE, git_dir_for
 
 REPO = Path(__file__).resolve().parents[1]
 THIS = Path(__file__).resolve()
+#: Not collected by itself (its name is no test file's): run by the last test of this file.
+PAIR = REPO / "tests" / "fixtures" / "git_dir_pair.py"
 UNSET = re.compile(
     r"delenv\(\s*[\"']TRANIBOR_RUNNER_GIT_DIR_ROOT|environ\.pop\(\s*[\"']TRANIBOR_RUNNER_GIT_DIR_ROOT"
 )
@@ -44,31 +47,22 @@ def test_no_test_names_the_fixed_root_or_unsets_the_variable() -> None:
     assert not offenders, f"a test would touch the fixed git-dir root: {offenders}"
 
 
-_SEEN: dict[str, str] = {}
-
-
-def test_the_git_dir_root_and_the_git_config_are_recorded(
-    _runner_git_dirs: Path, tmp_path_factory: pytest.TempPathFactory
-) -> None:
-    """First half of the pair below (#2798): note what this test was given."""
-    assert _runner_git_dirs.is_dir()
-    _SEEN["root"] = str(_runner_git_dirs)
-    _SEEN["config"] = os.environ["GIT_CONFIG_GLOBAL"]
-    _SEEN["basetemp"] = str(tmp_path_factory.getbasetemp())
-
-
-def test_a_test_leaves_neither_its_git_dir_nor_a_git_config_of_its_own(
-    _runner_git_dirs: Path, tmp_path_factory: pytest.TempPathFactory
-) -> None:
-    """Pytest's retention policy only knows `tmp_path`: the runner's git directory and the git configuration
-    each test used to get from `mktemp` stayed on disk, two directories per test, and filled a shared
-    machine's /tmp (#2798). The root is removed when its test ends; the configuration is one file per
-    session."""
-    assert _SEEN, "runs after the test that records the first root"
-    assert str(_runner_git_dirs) != _SEEN["root"]
-    assert not Path(_SEEN["root"]).exists()
-    assert os.environ["GIT_CONFIG_GLOBAL"] == _SEEN["config"]
-    assert Path(os.environ["GIT_CONFIG_GLOBAL"]).is_file()
-    base = tmp_path_factory.getbasetemp()
-    configs = [p.name for p in base.glob("git-config*") if not p.is_symlink()]
-    assert configs == [Path(_SEEN["config"]).parent.name]
+def test_a_test_leaves_neither_its_git_dir_nor_a_git_config_of_its_own(tmp_path: Path) -> None:
+    """What a test leaves is only seen by the test after it, so the pair runs in a session of its own: in this
+    one, pytest-xdist may hand its two halves to two workers, and the second then has nothing to compare."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTEST_", "COV_"))}
+    done = subprocess.run(
+        [
+            *(sys.executable, "-m", "pytest", "-p", "no:xdist", "-p", "no:cacheprovider"),
+            f"--basetemp={tmp_path / 'session'}",
+            str(PAIR),
+        ],
+        cwd=REPO,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=300,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "2 passed" in done.stdout, done.stdout

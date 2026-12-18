@@ -199,26 +199,6 @@ async def create_ticket(setup: Fixture, project_id: str, number: int, workflow: 
     return item_id, key
 
 
-async def start_requested_train(env: Any, name: str) -> tuple[Any, dict[str, Any]]:
-    """The train the work item asked for (an in-memory signal under the fakes), started for real."""
-    from tranibor_orchestrator.train_client import fake_signals
-
-    train_id = f"train-dev-{name}"
-    for _ in range(600):
-        if fake_signals(train_id):
-            break
-        await asyncio.sleep(0.1)
-    ((signal, boarding),) = fake_signals(train_id)
-    assert signal == "merged"
-    handle = await env.client.start_workflow(
-        "ReleaseTrain", {"project_slug": "dev", "env": name}, id=train_id, task_queue="test"
-    )
-    payload = {k: v for k, v in boarding.items() if k != "start_payload"}
-    await handle.signal("merged", payload)
-    await handle.signal("depart_now", {"by": "vincent"})
-    return handle, payload
-
-
 def verdict_result(name: str, verdict: str = "approve", **outputs_extra: Any) -> Callable[[], Any]:
     return lambda: stage_result(f"{name}: {verdict}", outputs={"verdict": verdict, **outputs_extra})
 

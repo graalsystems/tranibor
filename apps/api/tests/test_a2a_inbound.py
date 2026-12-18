@@ -340,6 +340,28 @@ async def test_a_file_part_is_an_input_artefact_a_step_reads(
     assert "contract.pdf" not in [a["name"] for a in completed.get("artifacts", [])], "not sent back"
 
 
+async def test_a_file_sent_as_a_report_is_a_file_never_a_report(
+    client: AsyncClient, project: dict[str, Any], store: Any
+) -> None:
+    """S97-06's independent review: a report is drawn by the platform's own page, and is a run's declared
+    output or a person's revision (ADR 0309 §3). A stranger's file that names the report's media type is
+    the type of its extension."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import ArtifactRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_contracts.artifact import ARTIFACT_TYPES
+
+    media_type = ARTIFACT_TYPES["report"].media_type
+    token = await _ready(client, project, modes=["text/plain", media_type])
+    data = b'{"version":1,"layout":"document","title":"t","datasets":[],"blocks":[{"type":"divider"}]}'
+    sent = _with_files(_file("figures.json", data, mime=media_type), _file("figures", data, mime=media_type))
+    answer = (await _rpc(client, token, "message/send", sent)).json()
+    assert "result" in answer, answer
+    async with session_scope() as session:
+        rows = list((await session.execute(select(ArtifactRecord))).scalars())
+    assert sorted((r.name, r.type) for r in rows) == [("figures", "file"), ("figures.json", "json")]
+
+
 async def test_file_parts_are_bounded_by_the_project(
     client: AsyncClient, project: dict[str, Any], store: Any
 ) -> None:

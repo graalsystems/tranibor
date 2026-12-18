@@ -17,6 +17,8 @@ from tranibor_core.mcp import RESULT_CEILING_BYTES, RESULT_MAX_BYTES
 from tranibor_core.production import is_personal, is_production
 from tranibor_core.publishing import PUBLISHING
 
+from .content import origin as content_origins
+
 #: What a Go template engine writes when the variable does not exist: it renders this string
 #: literally instead of failing. Helm and the Infisical operator both do it.
 UNRESOLVED_TEMPLATE = ("<no value>", "<nil>")
@@ -121,6 +123,16 @@ class Settings(BaseSettings):
     # and `choregos-api` exited on "Address already in use" with no way to change it other than
     # editing the code.
     port: int = 8000
+    #: A second listener, for the run's API alone (`/api/v1/internal/*`, ADR 0319): the one runners, the
+    #: platform's own proxies and the workers call. 0 (the code's default, and the compose installs'): one
+    #: listener, which serves everything, as before. A port: `listener_split.py` makes that listener serve
+    #: the run's API and nothing else, and the public one (`port`) refuse it, so that the API's public
+    #: port can be closed to runner pods by a network policy and never needs to trust their addresses.
+    internal_port: int = Field(default=0, ge=0, le=65535)
+    #: Only with `internal_port`: keep serving the run's API on the public port as well (a run that began
+    #: before the upgrade still calls the Service's former port). Logs `internal_api.on_public_port`. The
+    #: transition's switch (`tranibor-api.internalListener.alsoOnPublicPort`): off, it is refused there.
+    internal_also_on_public_port: bool = False
     debug: bool = False
     fakes: bool = Field(default=False, validation_alias="TRANIBOR_FAKES")
     #: Opt-in presentation aid (ADR 0212): the API runs the orchestrator's workers in its own process, on an
@@ -201,6 +213,9 @@ class Settings(BaseSettings):
     #: The MANDATORY audience of a door token: on a shared realm, a token obtained by another
     #: application must not open it.
     mcp_oauth_audience: str = "choregos-mcp"
+    #: The IdP grants `mcp:admin` (ADR 0271): the door announces it in `scopes_supported`. Off by default:
+    #: clients ask for every scope announced, and an IdP that does not know one refuses the whole sign-in.
+    mcp_oauth_admin_scope: bool = False
     #: The OAuth clients that the IdP registered for the door, by client of the Integrations page
     #: (`claude-code`, `claude-ai`...), as JSON: `{"claude-code": {"client_id": "...",
     #: "callback_port": 33418}}`. The page derives the exact command from them; without them, it
@@ -237,7 +252,7 @@ class Settings(BaseSettings):
     #: the rule. Nothing else can be reopened: a governed action and a release never accept a token.
     legacy_decision_routes: str = ""
     #: ADR 0050's second administrator approval of a plugin that brings a server or a high-risk skill.
-    #: True (the default) keeps it; False (`TRANIBOR_PLUGIN_SECOND_APPROVAL=false`, ADR 0287) lets one
+    #: True (the default) keeps it; False (`TRANIBOR_PLUGIN_SECOND_APPROVAL=false`, ADR 0322) lets one
     #: authorised
     #: administrator, person or token, install and upgrade any plugin alone, each time audited as waived.
     plugin_second_approval: bool = True
@@ -317,6 +332,9 @@ class Settings(BaseSettings):
     #: crowd out the others. 200 (owner decision of 2026-12-10, ADR 0282: prod opens 161 operations across
     #: 3 connectors) lets every operation through. The ones left out are named on the administrator's page.
     ask_source_tool_cap: int = Field(default=200, ge=1)
+    #: Above this estimate of their definitions' tokens, or above the cap, those tools are named in an index
+    #: and loaded when the model asks for them, not sent whole with every call (S63-139, ADR 0296). 0: never.
+    ask_direct_tool_tokens: int = Field(default=30_000, ge=0)
     #: What one `tools/list` as a person may take before Ask offers the full set instead (S63-130, ADR 0285).
     ask_person_listing_timeout_s: float = Field(default=3.0, gt=0)
     #: How long what a server lists for a person is kept, in this process (S63-130, ADR 0285). A discovery or
@@ -519,8 +537,16 @@ class Settings(BaseSettings):
     # Knowledge bases (ADR 0051)
     #: The largest file an upload accepts; a bigger one is refused before it is read in full.
     knowledge_max_upload_mib: int = 20
-    #: How many documents one knowledge base holds.
-    knowledge_max_documents: int = 500
+    #: How many documents one built-in knowledge base holds (S93-04). Past it an upload or a sync is refused,
+    #: and the refusal says so: a corpus larger than a few thousand documents belongs in an external index
+    #: (`index_backend: external`, ADR 0291), which has no such ceiling.
+    knowledge_max_documents: int = 5000
+    #: How many pages one Confluence source keeps per sync; past it the source is refused and names a
+    #: `page_id` (S93-04: it was the constant `MAX_PAGES` of the adapter).
+    knowledge_confluence_max_pages: int = 5000
+    #: How many delta pages of a SharePoint or OneDrive drive one sync follows; a larger drive resumes at
+    #: the next sync (S93-04: it was the constant `MAX_PAGES` of the adapter).
+    knowledge_graph_max_delta_pages: int = 200
     #: The largest markdown a conversion may produce; past it the document fails, it is not cut.
     knowledge_max_markdown_mib: int = 8
     #: The most rows a workbook's sheet gives once converted; the rest is counted, not shown (S42-09c).
@@ -557,6 +583,12 @@ class Settings(BaseSettings):
     procedures_extra: str = ""
     public_url: str = "http://localhost:3000"
     api_url: str = "http://localhost:8000"
+    #: The origin pages written by a model are served from (`TRANIBOR_CONTENT_ORIGIN`, ADR 0301 point 3):
+    #: `https://content.example.com`, a host routed to this API that nothing else of the platform is reached
+    #: by. Empty, the default: no page runs, an html artifact is a download and a diagram is text. Refused at
+    #: start-up when it is not an origin, is plain http off this machine, or shares its host with another
+    #: setting (`content/origin.py`).
+    content_origin: str = ""
     #: Where the native `tranibor` binaries, their `SHA256SUMS` and `manifest.json` lie (S62-07 puts
     #: them there in the API image). An absent directory is a build that bundles no CLI: the download
     #: routes answer 404 and say where the GitHub release is (S62-08, `routers/cli_downloads.py`). At this
@@ -626,6 +658,12 @@ class Settings(BaseSettings):
     #: operator may set it either way. Read it through `personal_runners_on`. An enrolment token still
     #: needs outposts on (`TRANIBOR_OUTPOSTS`).
     personal_runners: bool | None = None
+    #: `TRANIBOR_LENT_SUBSCRIPTIONS` (ADR 0297 §4): whether a person may lend their own model subscription
+    #: to the platform's executors, for their own runs, through `/me/lent-subscriptions`, which answers 404
+    #: when it is off. Off by default in every posture: the operator who turns it on has read the vendor's
+    #: terms for their deployment. The workers read the same variable: off, placement reads no lent token
+    #: and a run recorded on one is refused at its start.
+    lent_subscriptions: bool = False
     #: `TRANIBOR_CHAT_SOCKET` (ADR 0273 §6): whether this replica opens a Socket Mode connection for each
     #: `slack` chat connector whose mode is `socket`. Unset, it follows the posture: on in a personal
     #: installation (no public address needed), off everywhere else; an operator may set it either way.
@@ -682,6 +720,11 @@ class Settings(BaseSettings):
     #: `callbacks.api_url` from). The guard reads it so that it never refuses the address runs are sent
     #: to. Empty: `api_url`.
     internal_api_url: str = ""
+    #: Where a person's own runner calls back (`TRANIBOR_RUNNER_API_URL`, ADR 0262 §12): the run door the
+    #: API writes in the offer of a conversation turn, as the workers write it in a run's. A hosted
+    #: deployment that serves personal runners sets it (the chart's `global.outposts.personalRunners`); its
+    #: host is one of `run_door_hosts`, or the offer is refused (`no_run_door`). Empty: `internal_api_url`.
+    runner_api_url: str = ""
     #: Period of the recomputation of the Prometheus metrics from the database (see `metrics.py`).
     metrics_refresh_seconds: float = 15.0
     #: Seconds between two passes of the approved-actions relay, in every replica (ADR 0085).
@@ -739,6 +782,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     log_json: bool = True
     fx_usd_eur: float = 0.92
+    #: How long a discussion turn's settlement waits for the gateway to have written the turn's calls
+    #: (LiteLLM writes its spend logs in batches, a little after the call), in seconds; 0 books what the
+    #: loop measured at once (ADR 0289).
+    turn_spend_readback_timeout_s: float = 30.0
+    #: The pause between two reads of the key's spend while the settlement waits, in seconds.
+    turn_spend_readback_step_s: float = 1.5
 
     @property
     def cookies_secure(self) -> bool:
@@ -893,6 +942,14 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _internal_port_is_its_own(self) -> Settings:
+        if self.internal_port and self.internal_port == self.port:
+            raise ValueError(
+                "TRANIBOR_INTERNAL_PORT must differ from TRANIBOR_PORT: two listeners, two ports"
+            )
+        return self
+
+    @model_validator(mode="after")
     def _trusted_proxies_are_networks(self) -> Settings:
         """A typo in a trusted network would silently key every client on the proxy: refused.
 
@@ -921,6 +978,43 @@ class Settings(BaseSettings):
                         f"{name}: `{entry}` is not a hostname (no scheme, port or path; `*.` may lead)"
                     )
         return self
+
+    @model_validator(mode="after")
+    def _the_content_origin_is_a_host_of_its_own(self) -> Settings:
+        """A content origin that is the console's or the API's would run a model's page on the host that
+        holds the session (ADR 0301 point 3): refused here, naming the setting it collides with."""
+        try:
+            origin = content_origins.parse(self.content_origin)
+            if origin is not None:
+                content_origins.check_a_host_of_its_own(origin, self._hosts_of_the_platform())
+                content_origins.console_origin(self.public_url)
+        except ValueError as error:
+            raise ValueError(f"{content_origins.SETTING}: {error}") from None
+        return self
+
+    def _hosts_of_the_platform(self) -> list[tuple[str, str]]:
+        """Every name this deployment says the platform is reached by, with the setting that says it, and
+        the identity provider's, which holds the session a person signs in with. A
+        custom host the edition verified at run time is not here: `tenant_host.resolve_host` leaves the
+        content host out."""
+        return [
+            ("TRANIBOR_PUBLIC_URL", self.public_url),
+            ("TRANIBOR_API_URL", self.api_url),
+            ("TRANIBOR_LOOPBACK_URL", self.loopback_url),
+            ("TRANIBOR_INTERNAL_API_URL", self.internal_api_url),
+            ("TRANIBOR_OUTPOSTS_DOOR_URL", self.outposts_door_url),
+            ("TRANIBOR_OIDC_ISSUER", self.oidc_issuer),
+            ("TRANIBOR_OIDC_AUTHORIZATION_ENDPOINT", self.oidc_authorization_endpoint),
+            ("TRANIBOR_MCP_OAUTH_ISSUER", self.mcp_oauth_issuer),
+            *(("TRANIBOR_CORS_ORIGINS", entry) for entry in self.cors_list),
+            *(("TRANIBOR_PUBLIC_HOSTS", entry) for entry in self.public_hosts),
+            *(("TRANIBOR_RUN_DOOR_HOSTS", entry) for entry in self.run_door_hosts),
+        ]
+
+    @property
+    def content_origin_declared(self) -> content_origins.ContentOrigin | None:
+        """The content origin, in lower case and without a default port; `None` when none is declared."""
+        return content_origins.parse(self.content_origin)
 
     @model_validator(mode="after")
     def _the_web_push_key_is_a_p256_key(self) -> Settings:

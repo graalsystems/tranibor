@@ -285,8 +285,8 @@ class Policy(Strict):
     tools: ToolsPolicy = Field(default_factory=ToolsPolicy)
     review: ReviewPolicy = Field(default_factory=ReviewPolicy)
     web_search: WebSearchPolicy = Field(default_factory=WebSearchPolicy)
-    #: The `software-delivery` plugin's section (ADR 0181 C2): the bounds on a diff, the approval of a
-    #: merge and the release trains.
+    #: The `software-delivery` plugin's section (ADR 0181 C2): the bounds on a diff and the approval of a
+    #: merge.
     delivery: PolicyDelivery = Field(default_factory=PolicyDelivery)
     #: Rules a person can read (ADR 0257): `deny`, `ask`, `allow` patterns the project adds to its
     #: organisation's and its agents'. `None`: the project writes none, and none is stored.

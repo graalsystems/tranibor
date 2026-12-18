@@ -11,6 +11,7 @@ import { useMessages } from "@/lib/i18n";
 import {
   DEFAULT_DOCS_URL,
   docsBase,
+  docsPageUrl,
   docsSlugFor,
   docsUrl,
   type DocSlug,
@@ -41,6 +42,11 @@ export function DocsProvider({ children }: { children: ReactNode }) {
 /** The URL of one page of the documentation, on this instance's site. */
 export function useDocsUrl(slug: DocSlug): string {
   return docsUrl(useContext(DocsBase), slug);
+}
+
+/** The URL of a page the API names (a procedure's `docs_page`), on this instance's site; `null` without one. */
+export function useDocsPageUrl(page: string | null | undefined): string | null {
+  return docsPageUrl(useContext(DocsBase), page);
 }
 
 /** A link to one page of the documentation, in a new tab, saying so to a screen reader. */

@@ -107,6 +107,8 @@ def _golden() -> str:
     scenes = json.loads(text)
     for scene in scenes.values():
         assert scene["transition"]["artifact_displays"].pop("diff")["type"] == "diff"
+        # The bound `diff_size_max` holds is told only where the plugin judges it (ADR 0317).
+        (scene.get("delivery") or {}).pop("diff_bound", None)
     return json.dumps(scenes, indent=2) + "\n"
 
 
@@ -211,7 +213,8 @@ def unclaimed(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
 
     for module in (stage, job):
         monkeypatch.setattr(module, "unclaimed_owners", owners, raising=False)  # S58-11 imports it
-        monkeypatch.setattr(module, "place_run", placed)
+    monkeypatch.setattr(stage, "place_stage", placed)
+    monkeypatch.setattr(job, "place_run", placed)
     monkeypatch.setattr(stage, "_reserved_budget", placed)
     return asked
 

@@ -12,8 +12,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from tranibor_contracts import Evidence, StageInput
+from tranibor_contracts import Evidence, EvidenceCheck, StageInput
 from tranibor_contracts.delivery import commands_of
+from tranibor_contracts.stage import MAX_CHECKS
 
 from .launcher import Launcher
 from .workspace import CommandResult, run_command
@@ -322,7 +323,60 @@ def merge_evidence(base: Evidence, measured: Evidence) -> Evidence:
             data["facts"] = merged_facts
             measured_fields.update(f"facts.{key}" for key in value)
             continue
+        if field_name == "checks" and isinstance(value, list):
+            # By name, as the facts (ADR 0316): what the runner ran replaces the agent's check of that name.
+            ran = {check["name"]: check for check in value}
+            kept = [check for check in data.get("checks") or [] if check["name"] not in ran]
+            data["checks"] = kept + list(ran.values())
+            measured_fields.update(f"checks.{name}" for name in ran)
+            continue
         data[field_name] = value
         measured_fields.add(field_name)
     data["measured"] = sorted(measured_fields)
+    if data.get("checks") and len(data["checks"]) > MAX_CHECKS:
+        # The runner's own come last and are kept: the agent's first ones give way.
+        data["checks"] = data["checks"][-MAX_CHECKS:]
     return Evidence.model_validate(data)
+
+
+#: The repository commands' checks, by the name `DodReport` gives them, with the label a person reads.
+CODE_CHECKS: dict[str, str] = {"tests": "Tests", "lint": "Lint", "typecheck": "Type check"}
+
+
+def with_code_checks(evidence: Evidence) -> Evidence:
+    """The repository commands' results as checks (ADR 0316 §2), once the diff is measured: only when the
+    work item's code differs from its base branch (`diff_files` > 0). On an unchanged tree the tests
+    measured the base branch, not this work item: their facts stay, for the guarantees that read them
+    (an "already fixed" proof is green tests on an unchanged tree), but nothing says the step checked
+    something. A check an agent declared under one of these names gives way to the runner's."""
+    if not evidence.is_measured("diff_files") or not evidence.value("diff_files"):
+        return evidence
+    ran: list[EvidenceCheck] = []
+    run, failed = evidence.value("tests_run"), evidence.value("tests_failed")
+    if evidence.is_measured("tests_passed") or evidence.is_measured("tests_run"):
+        total = run if isinstance(run, int) and not isinstance(run, bool) else None
+        failures = failed if isinstance(failed, int) and not isinstance(failed, bool) else 0
+        green = evidence.value("tests_passed") is not False and not failures
+        ran.append(
+            EvidenceCheck(
+                name="tests",
+                label=CODE_CHECKS["tests"],
+                outcome="passed" if green else "failed",
+                total=total,
+                passed=max(0, total - failures) if total is not None else None,
+            )
+        )
+    for name in ("lint", "typecheck"):
+        status = evidence.value(name)
+        if evidence.is_measured(name) and status in ("ok", "failed"):
+            ran.append(
+                EvidenceCheck(
+                    name=name, label=CODE_CHECKS[name], outcome="passed" if status == "ok" else "failed"
+                )
+            )
+    if not ran:
+        return evidence
+    merged = merge_evidence(evidence, Evidence(checks=ran))
+    # `merge_evidence` rebuilds `measured` from the measured side only: the facts' entries come back.
+    merged.measured = sorted({*(evidence.measured or []), *(merged.measured or [])})
+    return merged

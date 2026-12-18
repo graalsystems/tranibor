@@ -50,16 +50,25 @@ async def _grant_to(client: AsyncClient, *grants: dict[str, str], slug: str = "a
     assert put.status_code == 200, put.text
 
 
-async def _parent(project: dict[str, Any], key: str, initiated_by: str | None) -> None:
+async def _parent(
+    project: dict[str, Any], key: str, initiated_by: str | None, documents: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """A work item, and the documents a fan-out child of it carries (`spawn_children`)."""
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope
 
     async with session_scope() as session:
-        session.add(
-            WorkItem(
-                project_id=project["id"], tracker_key=key, title="P", state="ready", initiated_by=initiated_by
-            )
+        item = WorkItem(
+            project_id=project["id"],
+            tracker_key=key,
+            title="P",
+            state="ready",
+            initiated_by=initiated_by,
+            documents=documents or {},
         )
+        session.add(item)
+        await session.flush()
+        return {"parent": {"work_item_id": item.id, "key": key}}
 
 
 @pytest.mark.parametrize(
@@ -125,20 +134,52 @@ async def test_an_administrator_reads_every_restricted_base(
 async def test_a_fan_out_child_acts_for_its_parents_initiator(
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
     from tranibor_api.knowledge.serving import KnowledgeRefusedError
 
     await _restricted(client)
     uid = await _uid(client, "reader@northwind.dev", org_role="viewer")
     await _grant_to(client, {"subject_type": "user", "subject": uid, "role": "viewer"})
-    await _parent(project, "BILLING-1", READER)
-    await _parent(project, "BILLING-2", "work_item:BILLING-1")
-    assert await _pinned(project, "work_item:BILLING-2"), "a grandchild follows the chain"
-    await _parent(project, "BILLING-3", "schedule:nightly")
+    of_first = await _parent(project, "BILLING-1", READER)
+    of_second = await _parent(project, "BILLING-2", "work_item:BILLING-1", of_first)
+    assert await _pinned(project, "work_item:BILLING-2", documents=of_second), "a grandchild follows it"
+    of_nightly = await _parent(project, "BILLING-3", "schedule:nightly")
     with pytest.raises(KnowledgeRefusedError, match="acts for nobody"):
-        await _pinned(project, "work_item:BILLING-3")
-    await _parent(project, "LOOP", "work_item:LOOP")
+        await _pinned(project, "work_item:BILLING-3", documents=of_nightly)
+    # A chain that comes back on itself ends.
+    of_loop = await _parent(project, "LOOP", "work_item:LOOP")
+    async with session_scope(orgs="*") as session:
+        loop = await session.get(WorkItem, of_loop["parent"]["work_item_id"])
+        assert loop is not None
+        loop.documents = of_loop
     with pytest.raises(KnowledgeRefusedError, match="acts for nobody"):
-        await _pinned(project, "work_item:LOOP")
+        await _pinned(project, "work_item:LOOP", documents=of_loop)
+
+
+async def test_a_work_item_follows_the_parent_it_records_and_not_a_key_that_looks_like_one(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
+    """Two projects number their work items alike: only the parent recorded when a child was opened, in the
+    child's own project and under the key it names, says whose work it is."""
+    from tranibor_api.knowledge.serving import KnowledgeRefusedError
+
+    await _restricted(client)
+    uid = await _uid(client, "reader@northwind.dev", org_role="viewer")
+    await _grant_to(client, {"subject_type": "user", "subject": uid, "role": "viewer"})
+    of_first = await _parent(project, "BILLING-1", READER)
+    assert await _pinned(project, "work_item:BILLING-1", documents=of_first)
+    created = await client.post(
+        "/api/v1/orgs/northwind/projects",
+        json={"slug": "desk", "name": "Desk", "config": {"slug": "desk", "org": "northwind"}},
+    )
+    assert created.status_code == 201, created.text
+    abroad = await _parent(created.json(), "BILLING-1", READER)
+    for documents in (None, {}, {"parent": "BILLING-1"}, {"parent": {"key": "BILLING-1"}}, abroad):
+        with pytest.raises(KnowledgeRefusedError, match="acts for nobody"):
+            await _pinned(project, "work_item:BILLING-1", documents=documents)
+    with pytest.raises(KnowledgeRefusedError, match="acts for nobody"):
+        await _pinned(project, "work_item:BILLING-9", documents=of_first)
 
 
 async def test_a_grant_revoked_during_the_run_holds_at_its_next_files_read(
@@ -328,6 +369,7 @@ async def _child(item: Any, key: str) -> Any:
             title="C",
             state="ready",
             initiated_by=f"work_item:{item.tracker_key}",
+            documents={"parent": {"work_item_id": item.id, "key": item.tracker_key}},
         )
         session.add(child)
         await session.flush()

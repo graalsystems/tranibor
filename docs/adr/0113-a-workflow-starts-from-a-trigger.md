@@ -115,7 +115,8 @@ Two ways in, chosen by what the project needs:
   rule into a JQL clause ORed with `agent-ready`; GitHub and GitLab search each set of labels a rule
   names (a rule on a type or a state is left to the webhook, their issue search cannot express it); a
   plugin tracker's server returns its own candidates.
-- The console edits `triggers` and `start_rules` as JSON in the triggers card; the API validates them.
+- The console edits `triggers` and `start_rules` as JSON in the triggers card; the API validates them
+  (superseded by the amendment of 2026-12-14: forms).
 
 ## Amendment, 2026-11-15: accepted, and what acceptance does not claim
 
@@ -136,3 +137,13 @@ member ([ADR 0273](0273-a-member-proves-their-chat-accounts-and-an-event-is-addr
 [ADR 0247](0247-a-work-item-has-a-responsible-person.md) §7). The mapping (`title`, `labels`, `fields`, `key`,
 `when`), the idempotency, the refusals and the `received_events` row are the HTTP trigger's; the payload mapped is
 the event's content, never its people. Such a trigger has no token to rotate and no webhook path.
+
+## Amendment, 2026-12-14: the console edits them in forms, not in JSON
+
+The product owner, reading the page of a sales project: "this page is unreadable, one sees raw JSON there". The
+console no longer shows the configuration as text (S56-06). A trigger and a start rule are each said in words and
+edited in a form; saving changes that one entry in the latest configuration, so that someone else's change is kept. The
+contract does not move: the form writes the same `triggers` and `start_rules`, keeps a key it does not know, and
+the API still validates. The JSON pointers stay what a person sees of a message; an example of the sender's message,
+pasted in the page and never sent nor kept, offers them with their values. A trigger's name is fixed once saved: its
+URL and its token are found by it.

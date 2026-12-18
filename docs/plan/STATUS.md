@@ -118,5 +118,14 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S90](status/S90.md) | An agent's definition a person can read, and approvals that follow the call (ADRs 0249-0250) |
 | [S91](status/S91.md) | Agents at work: asking for what they lack, effort, readable permissions, providers, import (ADRs 0255-0260) |
 | [S92](status/S92.md) | A desk where a small team works with agents: batch decisions, approvals that reach the person, delegation (ADRs 0268-0272) |
+| [S93](status/S93.md) | Knowledge at scale: an external index and per-document permissions (ADR 0291) |
+| [S94](status/S94.md) | Notices through open providers, routed by each project (ADR 0294) |
+| [S95](status/S95.md) | Artifacts a person holds, keeps and shares (ADR 0295) |
+| [S96](status/S96.md) | A work item may wait for others, and the board says what to do next (ADR 0308) |
+| [S97](status/S97.md) | Artifacts made at four levels, dressed by the design system, and checked before delivery (ADR 0309) |
+| [S98](status/S98.md) | A step says what it checked (ADR 0316) |
+| [S99](status/S99.md) | A step says which tests it could not run, its sandbox starts the services they need, and a deployment check signs in with a sealed account (ADR 0312) |
+| [S100](status/S100.md) | The MCP door can set up a project and drive its work items (ADR 0311) |
+| [S101](status/S101.md) | A software ticket's lead time: what the platform adds to the agents' work (ADRs 0320-0324) |
 | [owner review](status/owner-review.md) | The owner review of 2026-11-03 |
 | [—](status/outside-backlog.md) | Rows that are not backlog stories, named by their pull request |

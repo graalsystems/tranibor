@@ -415,3 +415,26 @@ async def test_a_section_with_facts_and_forms_that_exclude_each_other_starts_and
     assert served[0]["excludes"] == ["other"]
     assert served[-1]["excludes"] == ["settings"]
     assert served[-1]["facts"][0]["format"] == "state"
+
+
+@pytest.fixture
+def extension_that_completes_a_page() -> Iterator[Any]:
+    from tranibor_api import extensions
+
+    extensions.declare_router(_scim_router())
+    extensions.declare_admin_section(
+        {**SCIM, "page": "artifacts", "texts": {"fr": {"settings": "r\u00e9glages"}}}
+    )
+    yield extensions
+    extensions.reset()
+
+
+async def test_a_section_that_completes_a_page_starts_and_is_served_with_its_texts(
+    extension_that_completes_a_page: Any, client: AsyncClient, admin: str
+) -> None:
+    """S95-18: both fields are announced, pass the start-up check and reach the console as declared."""
+    assert {"section_page", "section_texts"} <= extension_that_completes_a_page.SECTION_FEATURES
+    (section,) = (await client.get("/api/v1/ui/admin-sections")).json()
+    assert section["page"] == "artifacts"
+    assert section["texts"] == {"fr": {"settings": "r\u00e9glages"}}
+    assert section["blocks"][0]["title"] == "settings", "the API translates nothing: the console does"

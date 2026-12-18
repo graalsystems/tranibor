@@ -1,6 +1,6 @@
 # 0271 — An administrator administers through the MCP door, under a scope of its own
 
-- **Status**: accepted, 2026-12-09 (proposed 2026-12-06), as written: agents keep no admin tool, the second administrator and the 0231 boundary stay
+- **Status**: accepted, 2026-12-09 (proposed 2026-12-06), as written: agents keep no admin tool, the second administrator and the 0231 boundary stay; amended 2026-12-16 (point 1, when the door announces the scope)
 - **Concerns**: the MCP door (`mcp/admin_tools.py`, `mcp/tools.py` `announced_tools`, `mcp/caller.py`,
   `mcp/oauth.py`), the `TokenScope` contract (`openapi.yaml`, `mcp:admin`), `docs/integrations.md`,
   `docs/security.md`, `docs/usage.md`; applies [ADR 0030](0030-an-mcp-door-for-external-clients.md) points 3 and 5
@@ -81,3 +81,16 @@ for a team must not also hold the means to widen a ceiling.
 - Proved: announcement and -32602, each write through the service and audited, secrets refused, pending path,
   waiver closed. Not proved here: a real identity provider granting the scope. The web token card names an
   `mcp:admin` token as one that administers the organisation (`shell.tokensCard.scopeMcpAdmin`).
+
+## Amendment, 2026-12-16: the door announces `mcp:admin` only when the operator says the identity provider grants it
+
+Point 1 listed `mcp:admin` in `scopes_supported` on every instance. What "not proved here" left open happened: a
+client asks for every scope announced, and Keycloak refuses the whole request for one the realm does not know. On
+an instance whose realm had `mcp:read` and `mcp:write` only, nobody could sign in any more: `invalid_scope` from
+Claude Code, `insufficient_scope` when claude.ai registered itself.
+
+`scopes_supported` is now `mcp:read` and `mcp:write`; `TRANIBOR_MCP_OAUTH_ADMIN_SCOPE` (chart
+`global.mcp.oauth.adminScope`, off by default) adds `mcp:admin`. Off also suits least privilege: with the scope
+announced, every administrator's client asks for the administration tools, wanted or not. The setting changes the
+announcement only: a token that carries `mcp:admin`, minted here or granted by the identity provider, opens the
+tools as before.

@@ -23,7 +23,8 @@ tranibor workflow show ship-a-change.yaml --process
 
 The `ship-a-change` workflow of a development project: an agent refines the request, the product
 owner approves the specification, an agent implements it under gates, another verifies, the platform
-opens and merges the pull request, and a release train ships it.
+opens and merges the pull request, then deploys it with Argo CD once a release captain says so and a person
+approves the plan.
 
 ```yaml
 apiVersion: tranibor/v1
@@ -53,7 +54,8 @@ states:
   in_progress: { display: In progress, tracker: { status: In progress } }
   verifying: { display: Verifying, tracker: { status: Verifying } }
   pr_open: { display: PR open, kind: wait, tracker: { status: In review } }
-  merged: { display: Merged, tracker: { status: Merged } }
+  merged: { display: "Merged, to deploy", kind: wait, tracker: { status: Merged } }
+  deploying: { display: Deploying, tracker: { status: Merged } }
   deployed_prod: { display: In production, terminal: true, production: true, tracker: { status: Done } }
   needs_human: { display: Needs a human, kind: wait, tracker: { status: Blocked } }
   abandoned: { display: Abandoned, terminal: true, outcome: cancelled, tracker: { status: Cancelled } }
@@ -111,12 +113,25 @@ transitions:
       - { name: scope_respected, params: { over: work_item } }
     timeout_hours: 48
     on_fail: { to: in_progress, max_attempts: 3, escalate_to: needs_human }
-  - id: t-deploy
+  - id: t-ready
     from: merged
-    to: deployed_prod
-    via: release_train
-    train: { env: prod, approval: captain }
+    to: deploying
+    by: captain
     timeout_hours: 72
+  - id: t-deploy
+    from: deploying
+    to: deployed_prod
+    by: ci
+    action:
+      kind: delivery.deploy
+      title: "Deploy {{ work_item.key }}: {{ work_item.title }}"
+      effects:
+        - effect: gitops.sync
+      approval: { approvers: [{ role: approver }] }
+    gates: [applications_healthy]
+    timeout_hours: 24
+    on_reject: merged
+    on_fail: { to: merged, max_attempts: 3, escalate_to: needs_human }
   - id: t-abandon
     from: needs_human
     to: abandoned
@@ -181,7 +196,7 @@ Each actor has a `type`.
 | `type` | Keys | What it is |
 | --- | --- | --- |
 | `agent` | `role` (required), `agent`, `model`, `effort`, `backend`, `playbook`, `max_turns`, `max_minutes`, `fresh_context`, `needs` | an agent run in a sandbox. `agent` names a registry agent (`slug` or `slug@version`) whose version sets the instructions, model, limits and budget ([Build an agent](../build/agents.md)). `model` is `profile:<name>`, `profile:by_size` (the default, by the work item's size) or a model id. `effort` (`auto`, `low`, `medium`, `high` or `max`; ADR 0255) is how hard the model thinks on this step, over the agent version's; absent means the version's, else `auto`. `backend` is the coding agent, the project's default otherwise. `playbook` names the instructions when there is no registry agent (the role's own otherwise). `fresh_context: true` starts without the previous runs' context. `needs` lists the connector kinds the agent works through (`[scm]` for a repository), which the project must connect; a workflow whose agents declare no `needs` (one written before 0.27.17) has them guessed from the role (`implement`, `review`… need an `scm`) |
-| `human` | `group`, `user` (at least one), `sla_hours`, `escalate_to` | a person decides in the console: a member of the identity provider's `group`, or the person `user` names by e-mail. With both, that person is asked first and the group may answer once `sla_hours` (24 by default) has passed. An actor that approves a `train` names a `group` |
+| `human` | `group`, `user` (at least one), `sla_hours`, `escalate_to` | a person decides in the console: a member of the identity provider's `group`, or the person `user` names by e-mail. With both, that person is asked first and the group may answer once `sla_hours` (24 by default) has passed. |
 | `system` | none | the platform itself: opens or merges a pull request (`does`), proposes an action |
 | `job` | `role` and `command` (required), `image`, `max_minutes`, `tools` | a command run in the step's sandbox, without a model: `command` is an argument list, never a shell line; `image` is a job image the operator named; `tools` lists the connector operations it may call with the run's token through the tool broker (ADR 0056 §4), each entry a `connector` and its `tools` patterns (at most 16 connectors, 1 to 32 patterns each). The facts it writes in `.tranibor/facts.json` are measured |
 | `decision` | `role`, `questions`, `state` (required), `model`, `effort`, `timeout_seconds` | a decision model answers typed questions about the work item, without a sandbox. `state` lists what it reads (`title`, `description`, `labels`, `type`, `fields.<name>`, `outputs.<name>`). Each question writes an output `<name>` and `<name>_confidence`, which `when` reads |
@@ -203,12 +218,12 @@ name is yours, and its playbook comes from the deployment (`TRANIBOR_PLAYBOOKS_D
 | `kind` | `work` | `work` (an actor is acting), `wait` (waiting for a person or an event) or `terminal` |
 | `terminal` | `false` | the work item ends here |
 | `outcome` | `success` | how a terminal state ends it: `success`, `declined` or `cancelled` |
-| `production` | `false` | a production state, reachable only `via: release_train` |
+| `production` | `false` | a production state, reachable only by an [action](#action) with an `approval` |
 | `tracker` | | how an external tracker shows it: `status` and `label` |
 
 ## `transitions`
 
-A transition has `from` and `to`, and either `by` (an actor) or `via: release_train` with `train`.
+A transition has `from`, `to` and `by` (an actor).
 
 | Key | What it is |
 | --- | --- |
@@ -216,12 +231,11 @@ A transition has `from` and `to`, and either `by` (an actor) or `via: release_tr
 | `from` | a state, or `*agent` for any state an agent drives |
 | `to` | the state it leads to |
 | `by` | the actor that performs it |
-| `via` | `release_train`: the work item ships with the next departure of a release train |
-| `train` | with `via`: `env` (required), `approval` (a human actor who approves the departure), `auto_sync` |
 | `gates` | the checks that must pass before the work item moves ([gates](#gates)): a name, or `name` and `params` |
 | `inputs` | the documents and files the step receives |
 | `outputs` | the documents the step must produce |
 | `output_types` | the type of each output: `markdown`, `json`, `mermaid`, `sarif`, `text`, `csv`, `html`, `pdf`, `docx`, `xlsx`, `pptx`, `png`, `jpeg`, `gif`, `webp`, `svg`, `mp4`, `webm`, `file`, `diff`, `level`, `metric`, `keyvalue` |
+| `publish` | which outputs are shared with an audience once the step is accepted ([below](#publish)) |
 | `when` | take this transition only when the last step's outputs match ([below](#when)) |
 | `on_fail` | what happens when the step or a gate fails: `to`, `max_attempts`, `escalate_to` (all three required) |
 | `on_reject` | for a human step: the state a rejection sends the work item to |
@@ -242,6 +256,62 @@ leaving a state, the first whose `when` holds is taken, and one without `when` i
 condition is a value (equal), a list (one of), or an object of `equals`, `in`, `not_in`, `gt`, `gte`,
 `lt`, `lte`. A missing output never matches.
 
+### `publish`
+
+An output of a ticket is read by whoever reads its project. `publish` shares it further, by itself, with
+people who do not read the ticket: the key is an output's name, and `to` lists its audiences.
+
+```yaml
+apiVersion: tranibor/v1
+kind: Workflow
+metadata: { name: monthly-report, version: 1, description: "A report a person approves, then shared." }
+actors:
+  writer: { type: agent, role: refine, model: "profile:standard" }
+  reviewer: { type: human, group: report-owners, sla_hours: 24 }
+states:
+  todo: { display: To write }
+  to_approve: { display: To approve, kind: wait }
+  needs_human: { display: Needs a human, kind: wait }
+  done: { display: Done, terminal: true }
+transitions:
+  - id: t-write
+    from: todo
+    to: to_approve
+    by: writer
+    outputs: [report]
+    on_fail: { to: todo, max_attempts: 2, escalate_to: needs_human }
+  - id: t-approve
+    from: to_approve
+    to: done
+    by: reviewer
+    on_reject: todo
+    timeout_hours: 72
+    publish:
+      report: { to: [project, { group: finance-readers }] }
+defaults:
+  from_any_agent_state: { on_question: needs_human, on_budget_exceeded: needs_human, on_timeout: needs_human }
+```
+
+An audience is `project` (the workflow's own), `organisation`, or `{ group: <name> }`, a group of the
+organisation, whose name may hold `{project}` for the project's slug. There is no word for a person, nor for
+anyone outside the organisation.
+
+- **When.** On an agent's or a job's transition, its own outputs, once the result is accepted and its gates
+  pass. On a person's transition, any output produced before it, once they approved. Nothing is published by a
+  step that fails, asks a question, is sent back or is not answered in time.
+- **What.** The version that was accepted: the one the step's run produced, or the one the ticket held when the
+  person approved. A version written after that is not published until a step accepts it, and when the accepted one
+  is gone, no other is published in its place. Readers open a copy from their **Artifacts** page, with nothing of
+  the ticket. A level, a metric, a key-value and a diff are not shared.
+- **In whose name.** A person's, who reads the ticket then: whom the workflow already publishes this output
+  through, else the ticket's responsible person once they accepted it, else the person who started it. When there
+  is none, nothing is published.
+- **What it leaves to a person.** Restricted content is never published: the timeline asks somebody to share it by
+  hand. What its owner stopped sharing stays so until they share it again, and a version they published by hand is
+  shared with nobody else until a step accepts it.
+
+Nothing of this fails the step. The ticket's timeline says what was published and to whom, or why it was not.
+
 ### `action`
 
 `kind`, `title` and `effects` are required. Each effect has an `effect` (an operation of a
@@ -257,6 +327,58 @@ proposed and whoever holds it when it is decided, so a hand-over never opens the
 A human step may be addressed the same way (`user: "{{ work_item.responsible }}"`): the work item's
 accepted responsible person answers it, resolved when the request is listed or answered; an offered person
 answers nothing. Add a `group` to let people answer while nobody has accepted the work item.
+
+#### Deploy with Argo CD
+
+The effect `gitops.sync` deploys applications through a connector of the plugin `gitops-argocd`, without an
+agent. When the action is proposed the platform has Argo CD read git again and reads what a sync would change:
+the approver sees that plan, and what runs is the revision it names.
+
+```yaml
+apiVersion: tranibor/v1
+kind: Workflow
+metadata: { name: deploy-a-change, version: 1 }
+actors:
+  platform: { type: system }
+  captain: { type: human, group: release-captains }
+states:
+  merged: { display: "Merged, to deploy", kind: wait }
+  deploying: { display: Deploying }
+  live: { display: In production, terminal: true, production: true }
+  needs_human: { display: Needs a human, kind: wait }
+  abandoned: { display: Abandoned, terminal: true, outcome: cancelled }
+transitions:
+  - { id: t-ready, from: merged, to: deploying, by: captain }
+  - id: t-deploy
+    from: deploying
+    to: live
+    by: platform
+    action:
+      kind: delivery.deploy
+      title: "Deploy {{ work_item.key }}"
+      effects:
+        - effect: gitops.sync
+          with: { applications: [billing-api] }
+      approval: { approvers: [{ role: approver }] }
+    gates: [applications_healthy]
+    timeout_hours: 4
+    on_reject: merged
+    on_fail: { to: merged, max_attempts: 3, escalate_to: needs_human }
+  - { id: t-abandon, from: needs_human, to: abandoned, by: captain }
+```
+
+A person says *ready* first, because what Argo CD deploys is built after the merge. A refusal and a failure go back
+to that person: the action is proposed again only when they say so.
+
+| `with` | Default | What it is |
+| --- | --- | --- |
+| `applications` | the project's `delivery.gitops.apps`, else its slug | the applications to deploy; `{project}` reads the project's slug |
+| `connector` | the only one this project may sync with | the GitOps connector, when the organisation has several |
+| `prune` | `false` | also delete what git no longer has |
+
+A guarantee that waits after an action needs `timeout_hours`. Nothing is rolled back automatically: a
+deployment that fails takes `on_fail`, to a person. The whole path is in
+[Deploy with Argo CD](../../usage.md#deploy-with-argo-cd).
 
 ### `spawn`
 
@@ -300,7 +422,7 @@ result and the diff; the others wait for an event.
 | Gate | Checks |
 | --- | --- |
 | `scope_respected` | what the step's run wrote stays inside the allowed paths (`params.paths`, else the run's) and out of the paths the policy forbids; with `params.over: work_item`, the work item's whole diff stays out of the forbidden paths and, when `params.paths` is given, inside them — the reading for a transition the platform takes |
-| `diff_size_max` | the change touches at most `params.files` files |
+| `diff_size_max` | the work item's whole change stays within `params.files` files and `params.lines` lines; without `params.files`, within the policy's `delivery.scope.max_diff_*` for the work item's size; generated files (`delivery.scope.diff_exclude`, lock files by default) are not counted ([Budgets and policies](../use/budgets-and-policies.md#how-large-a-change-may-be)) |
 | `no_secrets` | the change adds no secret |
 | `evidence_present` | the step brought its evidence (tests that ran, coverage) |
 | `evidence_facts` | the facts a trade named are there, and comparable if asked |
@@ -318,6 +440,7 @@ result and the diff; the others wait for an event.
 | `ci_green` | the pull request's CI passed (waits) |
 | `review_approved` | the pull request was approved (waits) |
 | `scans_ok` | the security scans passed (waits) |
+| `applications_healthy` | every application the transition's `gitops.sync` deployed runs the approved revision and is healthy; `params.grace_minutes` (10) is how long one that is neither is given (waits) |
 | `provenance_signed` | the build's provenance is signed (waits) |
 | `flag_present` | a high-risk work item names a feature flag that exists (waits) |
 | `action_succeeded` | the transition's governed action succeeded (waits) |
@@ -412,6 +535,8 @@ Each problem has a code, a line and a column. The most frequent:
 | `workflow.no_verify_before_pr` | a pull request opened without a verification step (a warning) |
 | `workflow.no_diff_gate_at_merge` | a transition that merges with no gate read on the diff (a warning) |
 | `workflow.run_scope_on_system_step` | `scope_respected` without `over: work_item` on a transition the platform takes (a warning) |
+| `publish.undeclared`, `publish.type` | `publish` names an output the step does not produce, or one whose type is not shared |
+| `publish.sharing_off`, `publish.author`, `publish.unknown_group`, `publish.refused` | an audience whoever publishes the workflow could not share with by hand |
 | `gate.scope_over_unknown` | an `over` of `scope_respected` that is not `work_item` |
 
 The complete list is in [Error codes](errors.md#workflow-validation).

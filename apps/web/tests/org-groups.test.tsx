@@ -9,6 +9,7 @@ import GroupsPage from "@/app/admin/groups/page";
 import { adminGroups, sectionOf } from "@/components/shell/navigation";
 import { api, ApiError } from "@/lib/api";
 import type { Membership, OrgGroup, OrgGroupMember } from "@/lib/types";
+import { offered, pick } from "./pick";
 
 const push = vi.hoisted(() => vi.fn());
 const session = vi.hoisted(() => ({ memberships: [] as Membership[] }));
@@ -199,8 +200,9 @@ describe("one group's page", () => {
 
     expect(await screen.findByTestId("group-member-cap@acme.dev")).toBeInTheDocument();
     const choice = await screen.findByTestId("member-choice");
-    await waitFor(() => expect(within(choice).getAllByRole("option").map((o) => o.textContent)).toEqual(["Choose a person…", "dev@acme.dev", "view@acme.dev"]));
-    fireEvent.change(choice, { target: { value: "u-dev" } });
+    fireEvent.click(choice);
+    await waitFor(() => expect(offered(choice)).toEqual(["u-dev", "u-view"]));
+    await pick(choice, "u-dev");
     fireEvent.click(screen.getByRole("button", { name: "Add to the group" }));
     await waitFor(() => expect(api.addOrgGroupMember).toHaveBeenCalledWith("acme", "release-captains", { user_id: "u-dev" }));
 
@@ -219,8 +221,7 @@ describe("one group's page", () => {
     await one();
     expect(await screen.findByText("Nobody in this group")).toBeInTheDocument();
     const choice = await screen.findByTestId("member-choice");
-    await waitFor(() => expect(within(choice).getAllByRole("option")).toHaveLength(2));
-    fireEvent.change(choice, { target: { value: "u-dev" } });
+    await pick(choice, "u-dev");
     fireEvent.click(screen.getByRole("button", { name: "Add to the group" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("only its members join its groups");
   });

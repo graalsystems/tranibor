@@ -19,6 +19,7 @@ import yaml
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import preset_yaml, template_yaml
+from tranibor_core.agent_catalogue import Catalogue
 from tranibor_core.paths import PathOutsideError, files_under, inside, symlinks_under
 
 from ..db.models import Template
@@ -163,11 +164,21 @@ def _template_path(ref: str, folder: Path | None) -> Path:
 CATALOGUE_PREFIX = "catalogue:"
 
 
-def _catalogue_agents(refs: list[Any]) -> dict[str, str]:
-    """slug -> `plugin:<plugin>/<slug>@<version>`: the provenance a direct install would write."""
+def _template_catalogue() -> Catalogue:
+    """Where a template's `catalogue:` names resolve: the deployment's offline directory, over the
+    plugins the core ships. A deployment that mounts its own plugins as its offline directory (a private
+    plugin) keeps the agents and skills of the core's templates: before, `github-software-delivery`
+    was refused on it (`catalogue:triager`: no such agent)."""
+    from tranibor_core.agent_catalogue import builtin_directory, load
+
     from .agent_catalogue import offline_catalogue
 
-    view = offline_catalogue()
+    return offline_catalogue().over(load(builtin_directory()))
+
+
+def _catalogue_agents(refs: list[Any]) -> dict[str, str]:
+    """slug -> `plugin:<plugin>/<slug>@<version>`: the provenance a direct install would write."""
+    view = _template_catalogue()
     provenances: dict[str, str] = {}
     for ref in map(str, refs):
         found = view.entry(ref.removeprefix(CATALOGUE_PREFIX)) if ref.startswith(CATALOGUE_PREFIX) else None
@@ -178,9 +189,7 @@ def _catalogue_agents(refs: list[Any]) -> dict[str, str]:
 
 def _agent_document(ref: str, folder: Path | None) -> dict[str, Any]:
     if ref.startswith(CATALOGUE_PREFIX):
-        from .agent_catalogue import offline_catalogue
-
-        found = offline_catalogue().entry(ref.removeprefix(CATALOGUE_PREFIX))
+        found = _template_catalogue().entry(ref.removeprefix(CATALOGUE_PREFIX))
         if found is None:
             raise unprocessable(f"`{ref}`: the platform's catalogue has no such agent")
         return found.document
@@ -195,9 +204,7 @@ def _agent_document(ref: str, folder: Path | None) -> dict[str, Any]:
 
 def _skill_files(ref: str, folder: Path | None) -> dict[str, str]:
     if ref.startswith(CATALOGUE_PREFIX):
-        from .agent_catalogue import offline_catalogue
-
-        skill = offline_catalogue().skills.get(ref.removeprefix(CATALOGUE_PREFIX))
+        skill = _template_catalogue().skills.get(ref.removeprefix(CATALOGUE_PREFIX))
         if skill is None:
             raise unprocessable(f"`{ref}`: the platform's catalogue has no such skill")
         return dict(skill.files)

@@ -44,18 +44,29 @@ def notes_of(principal: Principal, org_slug: str, project: Project) -> str | Non
     return (project.assistant_notes or "").strip() or None
 
 
-#: Every block the notes sit inside, inside out: their fence, the focus card, the tool result.
-#: A copy in the text, in any case or spacing, is broken so it cannot close a block.
-_ENCLOSING = re.compile(rf"<\s*(/?)\s*({FENCE}|focus_card|platform_result)", re.IGNORECASE)
+#: Every block of data a discussion is handed: the notes' fence, the focus card, the tool result, what is
+#: remembered. A copy in a text one of them carries, in any case or spacing, is broken so it closes nothing.
+_ENCLOSING = re.compile(rf"<\s*(/?)\s*({FENCE}|focus_card|platform_result|memory)\b", re.IGNORECASE)
 #: The sentence that opens every block of data; a copy in the notes would pose as the door's own label.
 _SENTINEL = re.compile(r"What follows was written by people or agents", re.IGNORECASE)
+
+
+def kept_inside(text: str, notes: str | None = None) -> str:
+    """`text` with every copy of a frame's tag broken, so what people wrote (a ticket, a comment, a file)
+    neither closes the block that carries it nor passes for the notes of the project's owners. `notes` is the
+    block `notes_block` made, when the text holds one: it is kept as it is."""
+    before, block, after = text.partition(notes) if notes else (text, "", "")
+    return f"{_broken(before)}{block}{_broken(after)}"
+
+
+def _broken(text: str) -> str:
+    return _ENCLOSING.sub(lambda m: f"< {m.group(1)}{m.group(2)}", text)
 
 
 def fenced(notes: str) -> str:
     """The notes inside their fence; a copy of the fence, of the card or of the result tags in the text is
     broken (`< /focus_card`), and so is the door's data sentence, so none can close or fake a block."""
-    safe = _ENCLOSING.sub(lambda m: f"< {m.group(1)}{m.group(2)}", notes)
-    safe = _SENTINEL.sub("What follows was written by people or agents (quoted)", safe)
+    safe = _SENTINEL.sub("What follows was written by people or agents (quoted)", _broken(notes))
     return f"{LABEL}\n<{FENCE}>\n{safe}\n</{FENCE}>"
 
 

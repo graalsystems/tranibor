@@ -38,7 +38,7 @@ export function ThemePicker({ className }: { className?: string }) {
             // The radio button is hidden: its label is what shows the keyboard focus.
             "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus",
             preference === value
-              ? "bg-accent-soft text-accent-strong"
+              ? "bg-primary-subtle text-primary-text"
               : "text-ink-muted hover:text-ink",
           )}
         >

@@ -3,7 +3,8 @@
 > **Amended by [ADR 0277](0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)** (2026-12-09): what the house assistant reads includes the MCP connectors opened to Ask, as the person; a source read does not taint the discussion (to confirm).
 
 - **Status**: accepted, 2026-11-30 (product owner's decisions of 2026-11-30, after the chat redesign
-  review, decision "scope"; story S63-68, built by the S63 stories that follow)
+  review, decision "scope"; story S63-68, built by the S63 stories that follow); §4 amended 2026-12-11
+  (product owner's decision: the page reader of a discussion reads what the organisation's network allows)
 - **Concerns**: the assistant manifest (`knowledge`, a new additive value `reach: person`),
   `readable_bases`, `knowledge/access.visible_to`, a new `hidden_from_ask` flag on a knowledge base,
   an administrator screen "What Ask can read", `web_search`, `web_fetch` (a `WebCaller` that is a run or
@@ -44,6 +45,8 @@ bases a real person reads.
    **each query as a step**. Queries are fingerprinted in the ledger, not stored in clear
    (ADR 0083). `web_fetch` takes a `WebCaller` (a run or a conversation turn); its network is the
    personal space's effective network intersected with the assistant's.
+   *(Amended 2026-12-11, see "Amendment, 2026-12-11" below: in a discussion, the page reader's network is
+   the organisation's ceiling network, not the personal space's.)*
 5. **Taint, per call.** The first **restricted read** (ADR 0114: a restricted base passage or a marked
    work item) or **file read** in a discussion (ADR 0237) sets `record.context.tainted_restricted`.
    The rule is applied **at every tool call** in the booking wrapper (ADR 0235), not once per turn:
@@ -55,6 +58,40 @@ bases a real person reads.
    document pastes is not fetched; this closes the exfiltration path through a crafted URL.
 7. **Web and file results go through the injection guard in `block` mode** (ADR 0235 §1): a page or a
    file that tries to give instructions is blocked, not summarised.
+
+## Amendment, 2026-12-11: the page reader reads what the organisation's network allows (§4)
+
+Decision of the product owner, 2026-12-11. Observed live on dev: `web_search` worked in a discussion and
+`reach.web_pages` counted 4, but no page was ever opened. The personal space's network, which §4 made the
+page reader's bound, is born with package registries only (GitHub, PyPI, npm): every other result came
+back `fetchable: false`, and Ask answered from search snippets alone.
+
+In a discussion, `web_fetch` is now bounded by the **organisation's network ceiling**
+(`PolicyCeiling.network`), not by the personal space's allowlist (`network.discussion_network`):
+
+- **The allowlist is the ceiling's `allow_domains`**, narrowed by the agent's declared network when it
+  declares one. Nothing broader than the ceiling is ever reachable; `["*"]` there means any public host
+  name, as everywhere else (ADR 0070).
+- **Every deny list still wins**: the instance's, the MCP gateway's (ADR 0105), the ceiling's and the
+  personal space's own. The rates are the lowest of the ceiling's and the space's. An IP literal, or a name
+  that resolves to a private address, is refused by `web_fetch` as before.
+- **Closed stays closed.** A ceiling whose `allow_domains` is an empty list offers no page reader. A ceiling
+  that sets no list at all (`None`, "no cap" for projects) is not read as a decision to open the web to
+  discussions: the personal space's own network applies, as before this amendment. Without a ceiling,
+  `web_search` itself is not offered (born closed), so neither is the reader.
+- **Unchanged**: the search is offered only under `PolicyCeiling.web_search` and the backend's declared
+  data handling (ADR 0083); `web_fetch` reads only a link a search of the same discussion returned (point 6);
+  the per-call taint refuses both tools after a restricted read (point 5, ADR 0283); pages go through the
+  guard in `block` mode (point 7); the tool list does not change with the taint (ADR 0283).
+- **Runs are unchanged**: a run's `web_fetch` keeps the run's effective network (agent ∩ project ∩
+  organisation, ADR 0070), including the research workflow's web gatherer, which runs in the personal space.
+
+Consequence: what an organisation lists in its ceiling's `allow_domains` becomes readable from any member's
+discussion, limited to links a web search returned. An organisation that lists internal host names there
+for its projects makes them candidates too when they resolve to public addresses (a SaaS tenant, for
+instance); a name that resolves to a private address is still refused. The platform's own outbound path
+(the API pod's cluster egress, the organisation's outbound proxy, ADR 0087) must let those hosts through:
+that is deployment configuration, not this record.
 
 ## Amendments to earlier records
 

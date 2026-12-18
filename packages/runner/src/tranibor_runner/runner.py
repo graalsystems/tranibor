@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import json
 import os
 import shlex
@@ -21,6 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, cast
 
+import httpx
 from pydantic import ValidationError
 from tranibor_contracts import (
     Artifacts,
@@ -60,9 +62,11 @@ from tranibor_core.production import ENVIRONMENT_VARIABLE, is_production
 from tranibor_core.recap import build_recap, parse_journal
 from tranibor_core.redaction import REDACTED, redact
 from tranibor_core.subscription_stop import SUBSCRIPTION_STOPS, THEN_ITS_AGENTS_WORDS
+from tranibor_core.subscription_usage import PLAN_USAGE_EVENT
+from tranibor_core.workspace import is_read_only_scope
 from tranibor_core.write_roots import write_root_fault
 
-from . import compression, confine, run_dir, safe_files, tool_scripts
+from . import compression, confine, lfs, run_dir, safe_files, tool_scripts
 from .acp import AcpClient, AgentDidNotStartError, AgentExitedError, AgentProtocolError, AgentUnreachableError
 from .acp.client import PromptOutcome, WriteGuard, started_session
 from .acp.guard import TurnGuard
@@ -75,9 +79,9 @@ from .budget import (
     subscription_limit,
     subscription_signed_out,
 )
-from .client import GitGrant, InternalApiError, InternalClient
+from .client import GitGrant, InternalApiError, InternalClient, platform_unavailable
 from .config import RunnerSettings, agent_base_environment, get_settings
-from .dod import CheckOutcome, DodReport, run_checks
+from .dod import CheckOutcome, DodReport, run_checks, with_code_checks
 from .egress import AUTH_VARIABLE as EGRESS_AUTH_VARIABLE
 from .egress import authenticate_proxy_env
 from .exits import Exit
@@ -129,15 +133,17 @@ from .subscription import (
     PUSH_UNREAD_REASON,
     REDACTED_EVENT,
     Scrubber,
-    at_an_outpost,
     limit_summary,
+    placed_for_a_subscription,
     platform_client,
     signed_out_summary,
     token_values,
     vendor_cli_base,
     vendor_environment,
 )
+from .subscription_meter import SubscriptionMeter
 from .workspace import (
+    BaseMerge,
     Member,
     Workspace,
     WorkspaceError,
@@ -148,6 +154,7 @@ from .workspace import (
     inline_outputs,
     is_local_url,
     member_ref,
+    unresolved_conflicts,
     workspace_env,
 )
 
@@ -155,6 +162,8 @@ if TYPE_CHECKING:
     from tranibor_tools_mcp.bridge import Bridge
 
 MAX_RESULT_REPAIRS = 2
+#: The check that fails while a conflict the base merge left still carries a marker (ADR 0315).
+CONFLICTS_CHECK = "conflicts"
 #: What `run.failed` keeps of why the agent did not start: it carries the agent's stderr excerpt (#2821).
 _START_DETAIL = 2600
 
@@ -184,6 +193,8 @@ NO_WAIT = frozenset({"plan"})
 
 
 def _no_wait(type_: str, payload: dict[str, Any]) -> bool:
+    if type_ == PLAN_USAGE_EVENT:
+        return True  # the next runs' placement reads how full the plan is (ADR 0304 §3)
     if type_ != "session/update":
         return False
     update = payload.get("update", payload)
@@ -271,6 +282,15 @@ async def _journal_update(journal: EventJournal, refusals: ShimRefusals, params:
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 
+def _platform_unavailable(call: str, error: BaseException) -> RunOutcome:
+    """A start-up call the platform never answered, through every try (#3233): the agent did not start,
+    and the exit code says so to the orchestrator, which does not count the run as an attempt of its step.
+    The runner's log says which call and what the platform answered."""
+    detail = f"the platform did not answer {call}: {str(error) or type(error).__name__}"[:500]
+    print(f"tranibor-runner: {detail}", file=sys.stderr)
+    return RunOutcome(Exit.PLATFORM_UNAVAILABLE, detail=detail)
+
+
 def with_gateway_key(stage_input: StageInput, gateway_key: str) -> StageInput:
     """The input with the run's gateway key from the run's Secret (#523).
 
@@ -281,6 +301,46 @@ def with_gateway_key(stage_input: StageInput, gateway_key: str) -> StageInput:
     if not gateway_key:
         return stage_input
     return stage_input.model_copy(update={"gateway_key": gateway_key})
+
+
+def guard_rails(
+    client: InternalClient, stage_input: StageInput, workspace: Workspace, scripts_dir: str
+) -> GuardRails:
+    """The run's guard rails, told of every scope the tools server is granted through `client`: a path
+    granted during the run is writable at once (#3262)."""
+    guards = GuardRails(
+        stage_input.permissions,
+        list(stage_input.allowed_paths),
+        workspace=str(workspace.path),
+        scripts_dir=scripts_dir,
+    )
+    client.on_scope_granted(functools.partial(widen_live, guards, workspace))
+    return guards
+
+
+def widen_live(guards: GuardRails, workspace: Workspace, paths: list[str]) -> None:
+    """A scope granted during the run (#3262), applied at once: the guard rails, and the file the Claude
+    Code hook reads at each write. Without it, the granted path stayed refused until the run ended."""
+    if guards.extend_scope(paths):
+        workspace.write_allowed_paths(guards.allowed_paths)
+
+
+async def scope_granted_since_start(
+    client: InternalClient, guards: GuardRails, workspace: Workspace, journal: EventJournal
+) -> None:
+    """The run's scope as the API holds it now, read again before the scope check (#3262).
+
+    A grant made during the run (`request_scope_change`, or `request_capability` for a `scope`) widens
+    the run's `StageInput` in the API. The scope check used to judge the diff against the scope the run
+    started with, and reverted the change the agent had been granted, before any gate read it. A failed
+    read keeps the scope the run already knows: the check is then as strict as it was."""
+    try:
+        latest = await client.fetch_input()
+    except Exception as exc:  # the check goes on with what the run knows
+        await journal.record("scope.refresh_failed", {"error": str(exc)[:300]})
+        return
+    if added := guards.extend_scope(list(latest.allowed_paths)):
+        await journal.record("scope.widened", {"paths": added})
 
 
 def file_system_guard(guards: GuardRails) -> WriteGuard:
@@ -303,6 +363,9 @@ async def _repairable(
     have broken them: they are measured and reported, never handed to it — a triager told to fix a red
     baseline spent its turns on the repository's tooling instead of triaging."""
     if report.ok:
+        return True
+    if any(check.name == CONFLICTS_CHECK for check in report.failures()):
+        # The base merge left the conflicts to this step (ADR 0315): it has them to repair, changed or not.
         return True
     changed = (
         [f for f in await workspace.changed_files(start_ref) if run_relative(f) is None]
@@ -367,6 +430,8 @@ class Runner:
         #: The directories, under the workspace, where the project's checks run for a scope of several
         #: repositories (ADR 0275 §3): its `write` members'. Empty: at the root, as before.
         self.check_members: list[str] = []
+        #: The base branch merged before the agent started (ADR 0315), its conflicts checked after it.
+        self.base_merge: BaseMerge | None = None
         #: The run's compression proxy (ADR 0055), when it runs one.
         self.compressor: compression.Compressor | None = None
         #: The platform's tool server, when the run serves it itself (no sidecar).
@@ -398,8 +463,10 @@ class Runner:
             # token, since the agent inherits these variables.
             try:
                 credential = await self._egress_credential(client)
-            except InternalApiError as exc:
-                if exc.status_code != 409:
+            except (InternalApiError, httpx.TransportError) as exc:
+                if platform_unavailable(exc):
+                    return _platform_unavailable("the egress token", exc)
+                if not isinstance(exc, InternalApiError) or exc.status_code != 409:
                     raise
                 # The run is closed (ADR 0143): the platform has its result, or stopped waiting for
                 # it. As for the input below, there is nothing to do, and that is not a failure.
@@ -409,6 +476,8 @@ class Runner:
             try:
                 stage_input = await client.fetch_input()
             except Exception as exc:
+                if platform_unavailable(exc):
+                    return _platform_unavailable("the step's input", exc)
                 detail = str(exc)
                 if "409" in detail:  # the run is closed (result posted, or abandoned): we exit cleanly
                     return RunOutcome(Exit.OK, detail="result already posted")
@@ -565,12 +634,7 @@ class Runner:
             return refusal
         # A run offered tool scripts may write them with its file-write tool in their directory (#1365).
         scripts_dir = tool_scripts.offered_script_directory(stage_input)
-        guards = GuardRails(
-            stage_input.permissions,
-            list(stage_input.allowed_paths),
-            workspace=str(workspace.path),
-            scripts_dir=scripts_dir,
-        )
+        guards = guard_rails(client, stage_input, workspace, scripts_dir)
         # The client a script imports (ADR 0122 §3), for every shell backend: its environment only.
         env.update(await self._tool_client(client, journal, stage_input, env))
         # The agent reads its repository with its own git: the same `safe.directory` as the
@@ -601,6 +665,7 @@ class Runner:
             await journal.record("session/request_permission", {**decision.to_event(), "params": params})
             return decision.allowed, decision.reason
 
+        meter = SubscriptionMeter(journal.record)
         diagnostics = Diagnostics()
         #: Filled by `_open_session` when a resumed run could not reload its conversation (ADR 0223).
         recap_text: list[str] = []
@@ -620,6 +685,9 @@ class Runner:
                     write_guard=file_system_guard(guards),
                     unset=self._agent_unset(),
                     base=self._agent_base(),
+                    # What a subscription run used is asked of its vendor's CLI (ADR 0304 §1).
+                    session_meta=backend.subscription_session_meta() if self.subscription else None,
+                    on_extension=meter if self.subscription else None,
                     # Enforced, not only prompted (S27-07): past max_turns tool calls, or one call
                     # repeated `loop_threshold` times in a row, the session is cancelled.
                     guard=TurnGuard(
@@ -636,6 +704,7 @@ class Runner:
                     where=(stage_input.transition.id, stage_input.work_item.title),
                 ),
             ) as agent:
+                meter.tally.reloaded = agent.reloaded
                 # 7. premier tour
                 prompt = _under_the_recap(
                     recap_text,
@@ -649,7 +718,14 @@ class Runner:
                 # retry, no reminder, no repair — each would only be refused again (S27-01). So does a
                 # vendor's CLI signed out of its person's subscription (ADR 0264 §8).
                 signed_in = self.settings.run_provider if self.subscription else None
-                refused = await _turn(agent, prompt, budget_seconds, probe, subscription=signed_in)
+                refused = await _turn(
+                    agent,
+                    prompt,
+                    budget_seconds,
+                    probe,
+                    subscription=signed_in,
+                    place=self.settings.run_place,
+                )
 
                 # 8. boucle DoD
                 max_iterations = max(0, stage_input.permissions.dod_iterations)
@@ -675,10 +751,12 @@ class Runner:
                         self._remaining(budget_seconds),
                         probe,
                         subscription=signed_in,
+                        place=self.settings.run_place,
                     )
                     report = await self._checks(stage_input, workspace.path)
 
-                # 9. scope
+                # 9. scope — what was granted during the run included (#3262)
+                await scope_granted_since_start(client, guards, workspace, journal)
                 scope_result = await check_scope(
                     workspace, start_ref, guards.allowed_paths, denied_paths=guards.permissions.deny_paths
                 )
@@ -690,6 +768,7 @@ class Runner:
                         self._remaining(budget_seconds),
                         probe,
                         subscription=signed_in,
+                        place=self.settings.run_place,
                     )
                     scope_result = await check_scope(
                         workspace, start_ref, guards.allowed_paths, denied_paths=guards.permissions.deny_paths
@@ -704,15 +783,18 @@ class Runner:
                 load = load_result(
                     workspace.result_path(), inline_outputs(stage_input), _files(stage_input), displays
                 )
-                while not load.ok and repairs < MAX_RESULT_REPAIRS and not refused:
+                while (not load.ok or load.nudge) and repairs < MAX_RESULT_REPAIRS and not refused:
                     repairs += 1
-                    await journal.record("result.repair", {"attempt": repairs, "error": load.error})
+                    await journal.record(
+                        "result.repair", {"attempt": repairs, "error": load.error or load.nudge}
+                    )
                     refused = await _turn(
                         agent,
                         repair_prompt(load, workspace.result_path()),
                         self._remaining(budget_seconds),
                         probe,
                         subscription=signed_in,
+                        place=self.settings.run_place,
                     )
                     load = load_result(
                         workspace.result_path(), inline_outputs(stage_input), _files(stage_input), displays
@@ -760,6 +842,7 @@ class Runner:
             artifacts=Artifacts(delivery=_work_branch(stage_input)),
             diagnostics=diagnostics,
             scope_blocked=scope_result.remaining if scope_result else None,
+            read_only=is_read_only_scope(stage_input.allowed_paths),
         )
         code, detail = _for_its_person(final, refused)
         final = await self._publish(client, journal, workspace, stage_input, final, base, start_ref)
@@ -794,7 +877,7 @@ class Runner:
         exit_code, summary = Exit.AGENT_UNREACHABLE, f"the agent did not start ({phase}): {detail}"
         if signed_out is not None:
             reason, exit_code = SUBSCRIPTION_LOGIN_REQUIRED, Exit.SUBSCRIPTION_SIGNED_OUT
-            summary = signed_out_summary(signed_out, self.settings.run_provider)
+            summary = signed_out_summary(signed_out, self.settings.run_provider, self.settings.run_place)
         elif isinstance(cause, AgentProtocolError):
             reason = "agent_session_refused"
         elif isinstance(cause, AgentExitedError) or (phase != "start" and code is not None):
@@ -987,6 +1070,8 @@ class Runner:
         measured = report.evidence()
         # The project's `dod.facts` commands win over the job on a fact both name.
         measured.facts = {**(job_evidence.facts or {}), **(measured.facts or {})} or None
+        # What the job checked is measured too: the platform ran the code that says it (ADR 0316 §1).
+        measured.checks = job_evidence.checks
         final = complete_result(
             result,
             measured=measured,
@@ -1034,15 +1119,17 @@ class Runner:
         return GATEWAY_VARIABLES if self.subscription else ALL_TOKEN_VARIABLES
 
     async def _refuse_off_an_outpost(self, journal: EventJournal) -> RunOutcome | None:
-        """ADR 0264 §2: a subscription is used at one place, its person's own outpost, whose daemon starts
-        the runner with `TRANIBOR_RUN_PLACE=outpost:<id>` for a run it claimed. Started by anything else (a
-        platform executor, a hand-made start, a stale template), the run stops before anything of it starts:
-        the orchestrator refuses first (`start_run`), the runner repeats it on its own."""
-        if not self.subscription or at_an_outpost(self.settings.run_place):
+        """ADR 0264 §2: a subscription is used at its person's own outpost, whose daemon starts the runner
+        with `TRANIBOR_RUN_PLACE=outpost:<id>` for a run it claimed, or, lent by that person, on the
+        platform's executor, which says `platform` (ADR 0297 §5). Started by anything else (an executor that
+        names no place, a hand-made start, a stale template), the run stops before anything of it starts: the
+        orchestrator refuses first (`start_run`), the runner repeats it on its own."""
+        if not self.subscription or placed_for_a_subscription(self.settings.run_place):
             return None
         detail = (
             "a run on its person's own subscription runs only at that person's outpost "
-            f"(TRANIBOR_RUN_PLACE=outpost:<id>), not here ({self.settings.run_place or 'no place'})"
+            "(TRANIBOR_RUN_PLACE=outpost:<id>) or, lent by them, on the platform's executor "
+            f"(TRANIBOR_RUN_PLACE=platform), not here ({self.settings.run_place or 'no place'})"
         )
         await journal.record(
             "run.failed",
@@ -1283,15 +1370,31 @@ class Runner:
 
     async def _checks(self, stage_input: StageInput, workspace: Path) -> DodReport:
         """The project's checks: in the agent's container when there is one, since they run the code
-        the agent wrote (ADR 0146 §6)."""
+        the agent wrote (ADR 0146 §6). A step that cloned nothing (`workspace: none`, ADR 0119) runs its
+        fact commands only: the project's test, lint and typecheck commands would fail in an empty folder."""
+        if repository_of(stage_input) is None:
+            stage_input = without_commands(stage_input)
         env = (
             {"HOME": str(agent_home(stage_input)), **self.agent_proxy_env}
             if self.launcher is not None
             else None
         )
-        return await run_checks(
+        report = await run_checks(
             stage_input, workspace, launcher=self.launcher, env=env, members=self.check_members
         )
+        if self.base_merge is not None and self.base_merge.conflicts:
+            # The conflicts the base merge left (ADR 0315) are a check like the tests: red while a marker
+            # is left, handed back to the agent to repair, and the step's evidence says so.
+            left = unresolved_conflicts(workspace, self.base_merge)
+            report.checks.append(
+                CheckOutcome(
+                    name=CONFLICTS_CHECK,
+                    command="",
+                    ok=not left,
+                    output="conflict markers are left in: " + ", ".join(left) if left else "",
+                )
+            )
+        return report
 
     async def _egress_credential(self, client: Any) -> str:
         """What the proxy variables carry (ADR 0115): the run's egress token, which opens the run's
@@ -1628,6 +1731,7 @@ class Runner:
                 "hosted.workspace.imported", {"written": imported.written, "deleted": imported.deleted}
             )
             # The net behind the guard rails, as for an ACP agent: what is out of scope is reverted.
+            await scope_granted_since_start(client, guards, workspace, journal)
             scope = await check_scope(
                 workspace, start_ref, guards.allowed_paths, denied_paths=guards.permissions.deny_paths
             )
@@ -1755,6 +1859,9 @@ class Runner:
             # Deliverables (S31-05) are artifacts, never commits; the task says which files to write.
             workspace.exclude([f"{folder}/" for folder in run_dir.excluded("outputs")])
             safe_files.write_text(workspace.path, task, outputs_markdown(stage_input), append=True)
+            # The Git LFS files whose content is not here (#3254): read as the file, a pointer misleads.
+            if notice := lfs.task_markdown(workspace.lfs):
+                safe_files.write_text(workspace.path, task, notice, append=True)
         except safe_files.LinkRefusedError as exc:
             return await self._refuse_tree_write(journal, "context", exc)
         if not stage_input.transition.inputs:
@@ -2024,6 +2131,18 @@ class Runner:
             await journal.flush()
             return RunOutcome(Exit.CLONE_FAILED, detail=str(exc))
         self.check_members = [member.spec.path for member in workspace.members if member.writable]
+        self.base_merge = workspace.base_merge
+        if self.base_merge is not None:
+            await journal.record(
+                "run.base_merged",
+                {
+                    "merged": self.base_merge.merged,
+                    "conflicts": self.base_merge.conflicts,
+                    **({"detail": self.base_merge.detail} if self.base_merge.detail else {}),
+                },
+            )
+        if workspace.lfs.found:
+            await journal.record(lfs.EVENT, workspace.lfs.journaled())
         return with_read_only_denied(stage_input)
 
     def _member_tokens(self, stage_input: StageInput) -> dict[str, str | None]:
@@ -2101,6 +2220,7 @@ class Runner:
         result.evidence.measured = sorted(
             {*(result.evidence.measured or []), "facts.diff_files", "facts.diff_lines"}
         )
+        result.evidence = with_code_checks(result.evidence)
 
         # We push as soon as there is SOMETHING to push, not only when we are the ones
         # who committed. The agent has git at hand: when it commits itself, the tree
@@ -2192,6 +2312,7 @@ class Runner:
         result.evidence.measured = sorted(
             {*(result.evidence.measured or []), "facts.diff_files", "facts.diff_lines"}
         )
+        result.evidence = with_code_checks(result.evidence)
         if violations:
             result.status = StageStatus.FAILED
             result.reason = "scope"
@@ -2369,13 +2490,17 @@ async def _turn(
     probe: Callable[[], Awaitable[str | None]] | None = None,
     *,
     subscription: SubscriptionProvider | None = None,
+    place: str = "",
 ) -> _Refusal | None:
     """One prompt turn; then the gateway's budget refusal, if the agent met one (S27-01). A turn that
     ended in an error naming none asks the gateway itself (S65-35): an agent may drop the refusal. On its
     person's `subscription` the CLI signed out, then its plan at its limit, come first: the run has no
     gateway (ADR 0264 §3, §8)."""
     await agent.prompt(text, timeout=timeout)
-    if subscription is not None and (stopped := _subscription_stopped(agent, subscription)) is not None:
+    if (
+        subscription is not None
+        and (stopped := _subscription_stopped(agent, subscription, place)) is not None
+    ):
         return stopped
     refused = _budget_refusal(agent)
     if refused is None and probe is not None and agent.outcome.stop_reason == "error":
@@ -2391,13 +2516,15 @@ def _budget_refusal(agent: Any) -> str | None:
     return gateway_budget_refusal(outcome.errors, agent.stderr_tail[-20:], outcome.said)
 
 
-def _subscription_stopped(agent: Any, provider: SubscriptionProvider) -> _Refusal | None:
+def _subscription_stopped(agent: Any, provider: SubscriptionProvider, place: str = "") -> _Refusal | None:
     """What stops a run on its person's `provider` subscription after a turn (ADR 0264 §8): its vendor's CLI
     signed out, then its plan at its usage limit. Either refuses every further turn, and the run ends with
     the reason that sends it to its person."""
     if (said := _signed_out(agent)) is not None:
         return _Refusal(
-            SUBSCRIPTION_LOGIN_REQUIRED, Exit.SUBSCRIPTION_SIGNED_OUT, signed_out_summary(said, provider)
+            SUBSCRIPTION_LOGIN_REQUIRED,
+            Exit.SUBSCRIPTION_SIGNED_OUT,
+            signed_out_summary(said, provider, place),
         )
     if (said := _at_its_limit(agent)) is not None:
         return _Refusal(SUBSCRIPTION_LIMIT, Exit.SUBSCRIPTION_LIMIT, limit_summary(said))

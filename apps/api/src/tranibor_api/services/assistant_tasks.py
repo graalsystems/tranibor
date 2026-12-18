@@ -42,6 +42,7 @@ in `documents.task.delegation_id` holds (`knowledge/on_behalf.py`).
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -71,12 +72,13 @@ from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import SYSTEM, Permission, Principal
 from ..schemas import WorkItemCreate
 from ..schemas.tasks import TaskSubscriptionPut
-from . import assistant_delegations, assistants, personal_notices, plugin_files
+from . import assistant_delegations, assistants, personal_notices, place_notices, plugin_files
 from .assistant_access import caps_of, holds, month_spend
 from .assistant_conversations import audience_installation
 from .assistant_memory import subjects_in
 from .broker import BrokerTool, call
 from .definitions import active_workflow_named, policy_engine, publish_workflow
+from .handed_files import HandedFile, hand_files
 from .initiator import initiator
 from .org_groups import groups_of
 from .personal_spaces import personal_space
@@ -255,7 +257,7 @@ def _user_principal(user: User) -> Principal:
     return Principal(user_id=user.id, email=user.email, display_name=user.display_name or "")
 
 
-async def _over_budget(
+async def over_budget(
     session: AsyncSession, row: AssistantInstallation, document: dict[str, Any], user_id: str
 ) -> str | None:
     """The subscriber's month, then the installation's (ADR 0137 point 1)."""
@@ -372,15 +374,21 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
     delegation_id: str | None = None,
     fields: dict[str, Any] | None = None,
     conversation_id: str | None = None,
+    handed: Sequence[HandedFile] = (),
+    documents: dict[str, Any] | None = None,
 ) -> tuple[WorkItem, bool]:
-    """One work item of the task in the subscriber's personal space; `(item, created)`. The key makes the
-    run idempotent: the same window or the same object finds the work item it opened. Its initiator follows
+    """One work item of the task in the subscriber's personal space; `(item, created)`. The key makes the run
+    idempotent: the same window or the same object finds the work item it opened. Its initiator follows
     `trigger` (`run_initiator`).
 
-    `fields` are the run's inputs (S63-75): the work item's fields, refused (422, with their path) unless
-    the task workflow's `metadata.inputs` accepts them, the way the creation of any work item does.
+    `fields` are the run's inputs (S63-75): the work item's fields, refused (422, with their path) unless the
+    task workflow's `metadata.inputs` accepts them, the way the creation of any work item does.
     `conversation_id` is the discussion the run was started from, for the `conversation` delivery. The run's
-    budget is `run_cap`, tightened to what the workflow and the space's policy allow."""
+    budget is `run_cap`, tightened to what the workflow and the space's policy allow.
+
+    `handed` are files handed to the work item before it starts (ADR 0201), as a person's own hand would: the
+    `make` task's discussion files (S97-08), which its job step reads. `documents` are kept beside `task` in
+    the work item's documents (what the make handed, by discussion file)."""
     inputs = _checked_fields(fields)
     space = await personal_space(session, organisation, user)
     name, workflow = await _publish_task_workflow(session, row, declared, space.id, space)
@@ -423,8 +431,15 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
                     "deliver": list(declared.get("deliver") or ["inbox"]),
                     **({"conversation_id": conversation_id} if conversation_id else {}),
                 },
+                **(documents or {}),
             }
             await session.flush()
+            if handed:
+                from ..object_store import object_store
+
+                await hand_files(
+                    session, object_store(), _user_principal(user), space, item, workflow, list(handed)
+                )
     except IntegrityError:
         raced = (
             await session.execute(
@@ -438,7 +453,7 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
     return item, True
 
 
-async def run_now(
+async def run_now(  # noqa: PLR0913 - one click: who, what, with which inputs, keyword-only
     session: AsyncSession,
     principal: Principal,
     org: str,
@@ -448,6 +463,8 @@ async def run_now(
     now: datetime | None = None,
     fields: dict[str, Any] | None = None,
     conversation_id: str | None = None,
+    handed: Sequence[HandedFile] = (),
+    documents: dict[str, Any] | None = None,
 ) -> tuple[WorkItem, str]:
     """`POST …/tasks/{task}/run`: the caller starts the task, under the session's identity, with no
     delegation. Every click is a run of its own. Returns the work item and the project slug.
@@ -464,7 +481,7 @@ async def run_now(
     status, _ = await assistants.refresh(session, row)
     if status != assistants.READY:
         raise conflict(f"`{slug}` is {status}: its tasks cannot run until its readiness is complete")
-    refused = await _over_budget(session, row, document, principal.user_id)
+    refused = await over_budget(session, row, document, principal.user_id)
     if refused:
         raise conflict(refused)
     user = await session.get(User, principal.user_id)
@@ -481,6 +498,8 @@ async def run_now(
         title_suffix=f" — {now:%Y-%m-%d %H:%M} UTC",
         fields=fields,
         conversation_id=conversation_id,
+        handed=handed,
+        documents=documents,
     )
     sub = await find(session, user.id, row.id, task)
     if sub is not None:
@@ -722,7 +741,7 @@ async def gate(session: AsyncSession, sub: Subscription, now: datetime) -> Gate 
             "the task requires a person's confirmation (`confirm: proposal`): it is not started by a trigger"
         )
     if refusal is None and document is not None and declared is not None:
-        refusal = await _over_budget(session, row, document, user.id)
+        refusal = await over_budget(session, row, document, user.id)
     return Gate(organisation, row, user, declared, delegation, refusal)
 
 
@@ -796,11 +815,13 @@ async def run_due(session: AsyncSession, now: datetime | None = None) -> dict[st
 
 
 async def task_loop(interval_s: float = INTERVAL_S) -> None:
-    """Background task of the API: the scheduler pass, then the delivery pass, each minute. A failed pass
-    does not stop the API."""
+    """Background task of the API: the scheduler pass (the task subscriptions, then the artifacts made again
+    on their owners' schedules, S97-11), then the delivery pass, each minute. A failed pass does not stop
+    the API."""
     import asyncio
 
     from ..db.session import session_scope
+    from . import make_again
     from .task_delivery import deliver_pending
 
     while True:
@@ -808,10 +829,13 @@ async def task_loop(interval_s: float = INTERVAL_S) -> None:
             async with session_scope(orgs="*") as session:
                 await run_due(session)
             async with session_scope(orgs="*") as session:
+                await make_again.run_due(session)
+            async with session_scope(orgs="*") as session:
                 await deliver_pending(session)
             async with session_scope(orgs="*") as session:
                 await assistant_delegations.remind_expiring(session)
             await personal_notices.run_pass()
+            await place_notices.run_pass()
         except asyncio.CancelledError:
             raise
         except Exception as error:

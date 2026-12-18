@@ -38,21 +38,3 @@ def test_only_the_project_placeholder_is_accepted() -> None:
     assert "actor.group_placeholder" not in _codes("{project}-maintainers")
     assert "actor.group_placeholder" in _codes("{team}-maintainers")
     assert "actor.group_placeholder" in _codes("{project-maintainers")
-
-
-def test_a_train_approval_group_does_not_name_the_project() -> None:
-    source = """
-apiVersion: tranibor/v1
-kind: Workflow
-metadata: {name: release, version: 1}
-initial: merged
-actors:
-  captain: {type: human, group: "{project}-captains"}
-states:
-  merged: {display: Merged}
-  live: {display: Live, production: true, terminal: true}
-transitions:
-  - {id: t-release, from: merged, to: live, via: release_train, train: {env: prod, approval: captain}}
-"""
-    _, report = parse_workflow(source, strict=False)
-    assert "actor.group_placeholder" in [issue.code for issue in report.errors]

@@ -554,6 +554,7 @@ async def test_the_administrators_page_names_what_the_cap_leaves_out(
 
     await as_user(client, ADMIN)
     monkeypatch.setenv("TRANIBOR_ASK_SOURCE_TOOL_CAP", "3")
+    monkeypatch.setenv("TRANIBOR_ASK_DIRECT_TOOL_TOKENS", "0")  # no index (ADR 0296): the cap alone
     config.get_settings.cache_clear()
     try:
         await _exchange_connector("alpha", ("a1", "a2", "a3"))
@@ -584,6 +585,7 @@ async def test_the_turn_is_offered_no_more_than_the_cap(
 
     await _house(client)
     monkeypatch.setenv("TRANIBOR_ASK_SOURCE_TOOL_CAP", "3")
+    monkeypatch.setenv("TRANIBOR_ASK_DIRECT_TOOL_TOKENS", "0")  # no index (ADR 0296): the cap alone
     config.get_settings.cache_clear()
     try:
         await _exchange_connector("alpha", ("a1", "a2", "a3"))

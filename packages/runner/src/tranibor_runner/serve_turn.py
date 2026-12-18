@@ -38,7 +38,14 @@ The routes of the turn are the contract's (S89-08, openapi `nextAgentSessionTurn
 and `POST turns/{turn_id}`; `TurnClient` speaks them and the tools routes of S89-35. The models below carry
 the contract's names and fields (`AgentSessionTurn`, `AgentSessionTurnResult`, ...): the contract has no
 generated Python model for them, so the test of the client validates every request against the openapi.
-The platform pins no model: the CLI's default for the person's plan applies.
+The platform pins no model on a person's own machine: the CLI's default for the person's plan applies.
+
+On a runner of the platform (`TRANIBOR_RUN_PLACE=platform`, S89-97, ADR 0307) the same command serves a turn
+on the account its person lent. Five things differ. The turn names the model and the effort. The CLI is given
+the names of the platform's tools, hundreds of them, and loads the ones it uses (`ToolSearch`), and none of
+its own. It reaches its vendor through the runner's loopback tunnel (`vendor_tunnel`). Nothing outlives the
+turn: its directory is a temporary one, its CLI keeps no memory, and every turn tells the model the history.
+The result says the tokens the CLI counted and what the vendor said of the plan (`subscription_meter`).
 """
 
 from __future__ import annotations
@@ -51,8 +58,10 @@ import os
 import re
 import secrets
 import signal
+import tempfile
 import time
-from dataclasses import dataclass
+from collections.abc import AsyncIterator, Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -61,7 +70,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from tranibor_contracts.enums import SubscriptionProvider
 from tranibor_core.hosted import parse_turn_run_id
 from tranibor_core.subscription_credentials import SUBSCRIPTION_SHAPES
-from tranibor_core.subscription_stop import SIGN_IN
+from tranibor_core.subscription_usage import COUNTERS, MAX_COUNT, MODEL_USAGE_EVENT, PLAN_USAGE_EVENT
 
 from .acp.client import (
     AcpClient,
@@ -72,7 +81,7 @@ from .acp.client import (
 )
 from .acp.guard import TurnGuard
 from .backends import backend_version
-from .backends.claude_code import CLAUDE_CODE_QUIET_ENV, CONFIG_DIR_VARIABLE
+from .backends.claude_code import CLAUDE_CODE_QUIET_ENV, CONFIG_DIR_VARIABLE, ClaudeCodeBackend
 from .budget import subscription_limit, subscription_signed_out
 from .config import RunnerSettings
 from .exits import Exit
@@ -81,14 +90,17 @@ from .loopback import Loopback
 from .serve_session import SessionApiError, SessionClient, SessionEndedError, SessionToolsMcp
 from .subscription import (
     GATEWAY_VARIABLES,
+    PLATFORM_PLACE,
     Scrubber,
-    at_an_outpost,
     limit_summary,
+    placed_for_a_subscription,
     signed_out_summary,
     token_values,
     vendor_cli_base,
     vendor_environment,
 )
+from .subscription_meter import SubscriptionMeter
+from .vendor_tunnel import vendor_tunnel
 
 #: The one MCP server the CLI is given: the platform's tools for the turn. Its tools are `mcp__tranibor__*`.
 TURN_MCP = "tranibor"
@@ -120,6 +132,13 @@ BUILTIN_TOOLS = (
 )
 #: The vendor's CLI as the runner starts it: the backend's own adapter, never a command the platform names.
 ADAPTER = ("claude-agent-acp",)
+#: The CLI's own tool that loads another's description, the one it keeps when it loads them on demand; it asks
+#: no permission, and reads nothing but the platform's list.
+TOOL_SEARCH = "ToolSearch"
+#: What the CLI starts with to load tools on demand, which it only does by itself on its vendor's own address.
+ON_DEMAND_ENV = {"ENABLE_TOOL_SEARCH": "true"}
+#: Nothing of a turn is kept where the next one is another person's.
+FORGETFUL_ENV = {"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
 #: A conversation's id as it names a directory: nothing that climbs out of the state directory.
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 #: The reasons a turn's result carries (the web's own messages, S89-41).
@@ -196,6 +215,10 @@ class TurnInput(BaseModel):
     history: list[TurnMessage] = Field(default_factory=list)
     answered_turns: int = Field(default=0, ge=0)
     limits: TurnLimits = Field(default_factory=lambda: TurnLimits(max_tool_calls=25, max_minutes=10))
+    #: The vendor's own id of the model, and the effort, for a turn on a lent account.
+    model: str | None = None
+    effort: str | None = None
+    tools_on_demand: bool = False
 
 
 class TurnChunk(BaseModel):
@@ -215,6 +238,17 @@ class TurnDeltas(BaseModel):
     chunks: list[TurnChunk] = Field(min_length=1, max_length=BATCH_CHUNKS)
 
 
+class TurnUsed(BaseModel):
+    """`AgentSessionTurnUsed`: the tokens the CLI counted, all models together."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tokens_in: int = 0
+    tokens_out: int = 0
+    tokens_cached: int = 0
+    tokens_cache_write: int = 0
+
+
 class TurnResult(BaseModel):
     """`AgentSessionTurnResult`, the fields a runner's turn sets."""
 
@@ -227,6 +261,8 @@ class TurnResult(BaseModel):
     tool_calls: int = Field(default=0, ge=0)
     continuity: Continuity | None = None
     adapter_version: str | None = Field(default=None, max_length=64)
+    used: TurnUsed | None = None
+    windows: dict[str, Any] | None = None
 
 
 def digest_of(messages: list[TurnMessage]) -> str:
@@ -331,7 +367,32 @@ class TurnClient(SessionClient):
         await self.post_turn(turn_id, result.model_dump(exclude_none=True))
 
 
+# ───────────────────────── what the turn used ─────────────────────────
+
+
+@dataclass
+class TurnTold:
+    """What the vendor's CLI said a turn used, and of its person's plan (ADR 0304), numbers only."""
+
+    used: dict[str, int] = field(default_factory=lambda: dict.fromkeys(COUNTERS, 0))
+    windows: dict[str, Any] = field(default_factory=dict)
+
+    async def hear(self, event: str, payload: dict[str, Any]) -> None:
+        if event == MODEL_USAGE_EVENT:
+            for tally in payload["models"].values():
+                for name in COUNTERS:
+                    self.used[name] = min(self.used[name] + tally[name], MAX_COUNT)
+        elif event == PLAN_USAGE_EVENT:
+            self.windows.update(payload["windows"])
+
+
 # ───────────────────────── what the CLI is told ─────────────────────────
+
+
+def on_demand_meta() -> dict[str, Any]:
+    """A subscription run's session, whose one built-in tool loads the platform's."""
+    asked = ClaudeCodeBackend().subscription_session_meta()["claudeCode"]
+    return {"claudeCode": {**asked, "options": {"tools": [TOOL_SEARCH]}}}
 
 
 def cli_settings(model: str | None) -> dict[str, Any]:
@@ -375,6 +436,19 @@ class PlatformToolsOnly:
 
     def decide(self, params: dict[str, Any]) -> Decision:
         return Decision(True, "the platform's tool", "other", "")
+
+
+class TurnToolsMcp(SessionToolsMcp):
+    """The turn's tools, one call at a time: the platform numbers the sources and the steps of a turn in the
+    order of its calls, and keeps that count between two of them (S89-97)."""
+
+    def __init__(self, client: SessionClient) -> None:
+        super().__init__(client, PlatformToolsOnly(), _no_journal, server=TURN_MCP)
+        self._one = asyncio.Lock()
+
+    async def _call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        async with self._one:
+            return await super()._call(tool, arguments)
 
 
 def recap_of(history: list[TurnMessage]) -> str:
@@ -516,6 +590,30 @@ class TurnServer:
 
     # -- where things are --
 
+    @property
+    def on_the_platform(self) -> bool:
+        """In a pod of the platform, on an account its person lent; else on their own machine."""
+        return self.settings.run_place == PLATFORM_PLACE
+
+    @contextlib.asynccontextmanager
+    async def _way_out(self, provider: SubscriptionProvider) -> AsyncIterator[dict[str, str]]:
+        """The proxy variables the CLI needs in a pod; on a person's machine, the daemon's are kept."""
+        if not self.on_the_platform:
+            yield {}
+            return
+        async with vendor_tunnel(self.settings, provider) as proxied:
+            yield proxied
+
+    @contextlib.contextmanager
+    def _root(self) -> Iterator[Path]:
+        """Where the conversation's files live: kept for the next turn on a person's machine, gone with
+        this one in a pod."""
+        if not self.on_the_platform:
+            yield self.state_root()
+            return
+        with tempfile.TemporaryDirectory(prefix="tranibor-turn-") as root:
+            yield Path(root)
+
     def state_root(self) -> Path:
         configured = self.settings.turn_state_dir
         if configured is not None and str(configured) not in ("", "."):
@@ -523,22 +621,32 @@ class TurnServer:
         base = os.environ.get("XDG_STATE_HOME") or str(Path.home() / ".local" / "state")
         return Path(base) / "tranibor" / "turns"
 
-    def _prepare(self, conversation: str, turn: TurnInput) -> tuple[Path, Path, Path, Path]:
+    def _prepare(self, root: Path, conversation: str, turn: TurnInput) -> tuple[Path, Path, Path, Path]:
         """`(directory, config dir, home, workspace)` of the conversation, written for this turn: the CLI's
         settings, and the instructions as its project memory."""
-        directory = self.state_root() / conversation
+        directory = root / conversation
         config, home, workspace = directory / "config", directory / "home", directory / "workspace"
-        for path in (self.state_root(), directory, config, home, workspace):
+        for path in (root, directory, config, home, workspace):
             path.mkdir(parents=True, exist_ok=True, mode=0o700)
-        (config / "settings.json").write_text(json.dumps(cli_settings(None), indent=2), encoding="utf-8")
+        (config / "settings.json").write_text(
+            json.dumps(cli_settings(turn.model), indent=2), encoding="utf-8"
+        )
         (workspace / "CLAUDE.md").write_text(turn.instructions, encoding="utf-8")
         return directory, config, home, workspace
 
-    def _environment(self, config: Path, home: Path) -> dict[str, str]:
+    def _environment(
+        self, config: Path, home: Path, turn: TurnInput, proxied: dict[str, str]
+    ) -> dict[str, str]:
         """What the CLI starts from beyond `vendor_cli_base`: its home, its configuration directory and the
-        token by name, last. No model pin (the platform sends none) and no gateway variable, whatever the
-        runner's own environment holds."""
+        token by name, last; on a runner of the platform, the turn's effort, its tools on demand and the way
+        to the vendor too. No gateway variable, whatever the runner's own environment holds."""
         env: dict[str, str] = {"HOME": str(home), CONFIG_DIR_VARIABLE: str(config), **CLAUDE_CODE_QUIET_ENV}
+        if self.on_the_platform:
+            env |= FORGETFUL_ENV | proxied
+        if turn.tools_on_demand:
+            env |= ON_DEMAND_ENV
+        if turn.effort:
+            env["CLAUDE_CODE_EFFORT_LEVEL"] = turn.effort
         env = {name: value for name, value in env.items() if name not in GATEWAY_VARIABLES}
         env.update(vendor_environment(self.settings.run_provider))
         return env
@@ -552,7 +660,7 @@ class TurnServer:
             return Exit.INPUT_NOT_FOUND
         conversation, number = parsed
         if (
-            not at_an_outpost(settings.run_place)
+            not placed_for_a_subscription(settings.run_place)
             or settings.run_provider is not SubscriptionProvider.ANTHROPIC
         ):
             return Exit.SUBSCRIPTION_OFF_RUNNER
@@ -575,12 +683,24 @@ class TurnServer:
                 return Exit.INPUT_NOT_FOUND
             if turn.turn_id != settings.run_id or turn.number != number:
                 return Exit.INPUT_NOT_FOUND
-            return await self._run(client, scrubber, conversation, turn)
+            async with self._way_out(settings.run_provider) as proxied:
+                with self._root() as root:
+                    return await self._run(
+                        client, scrubber, self._prepare(root, conversation, turn), turn, proxied
+                    )
         finally:
             await client.aclose()
 
-    async def _run(self, client: TurnClient, scrubber: Scrubber, conversation: str, turn: TurnInput) -> Exit:
-        directory, config, home, workspace = self._prepare(conversation, turn)
+    async def _run(
+        self,
+        client: TurnClient,
+        scrubber: Scrubber,
+        places: tuple[Path, Path, Path, Path],
+        turn: TurnInput,
+        proxied: dict[str, str],
+    ) -> Exit:
+        directory, config, home, workspace = places
+        told = TurnTold()
         memory_path = directory / "memory.json"
         lost = asyncio.Event()
         stream = DeltaStream(client, scrubber, turn.turn_id, lost)
@@ -595,7 +715,7 @@ class TurnServer:
                     stream.hear(text)
                     await stream.maybe_flush()
 
-        tools = SessionToolsMcp(client, PlatformToolsOnly(), _no_journal, server=TURN_MCP)
+        tools = TurnToolsMcp(client)
         #: What the CLI must present to the listener: another process on this machine cannot call the
         #: platform's tools with the turn's authority without it.
         bearer = secrets.token_urlsafe(32)
@@ -603,15 +723,15 @@ class TurnServer:
         agent = TurnAcpClient(
             self.command or list(ADAPTER),
             cwd=str(workspace),
-            env=self._environment(config, home),
+            env=self._environment(config, home, turn, proxied),
             on_update=on_update,
             on_permission=only_the_platforms_tools,
             write_guard=_no_writes,
             unset=GATEWAY_VARIABLES,
             base=vendor_cli_base(),
-            guard=TurnGuard(
-                max_turns=turn.limits.max_tool_calls, loop_threshold=self.settings.loop_threshold
-            ),
+            guard=self._guard(turn),
+            session_meta=on_demand_meta() if turn.tools_on_demand else None,
+            on_extension=SubscriptionMeter(told.hear),
         )
         ended: Ended
         outcome: PromptOutcome | None = None
@@ -635,18 +755,15 @@ class TurnServer:
                             running, turn, remembered, str(workspace), mcp_servers
                         )
                         # What a session/load replayed is not this turn's: not its calls, not its words.
-                        running.forget_replay(
-                            TurnGuard(
-                                max_turns=turn.limits.max_tool_calls,
-                                loop_threshold=self.settings.loop_threshold,
-                            )
-                        )
+                        running.forget_replay(self._guard(turn))
                         outcome, ended = await self._prompt(
                             running, turn, continuity == "recap", stream, speaking, lost
                         )
-                        await stream.flush(final=True)
                         answer = stream.text
                         ended = self._judge(running, outcome, ended, answer)
+                        if ended.status not in (STATUS_LIMITED, STATUS_UNAUTHORIZED):
+                            # The CLI says those two as if it answered: held back till now, and dropped.
+                            await stream.flush(final=True)
                 except AgentDidNotStartError as failed:
                     ended = self._did_not_start(agent, failed)
                     answer = ""
@@ -663,9 +780,11 @@ class TurnServer:
             text=answer if ended.status == STATUS_ANSWERED else "",
             error=(ended.error or None) if ended.status != STATUS_ANSWERED else None,
             turns=outcome.turns if outcome else 0,
-            tool_calls=outcome.tool_calls if outcome else 0,
+            tool_calls=tools.calls if self.on_the_platform else outcome.tool_calls if outcome else 0,
             continuity=continuity,
             adapter_version=backend_version("claude-code"),
+            used=TurnUsed(**told.used) if self.on_the_platform else None,
+            windows=told.windows if self.on_the_platform else None,
         )
         try:
             await client.post_result(turn.turn_id, result)
@@ -687,6 +806,12 @@ class TurnServer:
                 ),
             ).write(memory_path)
         return ended.exit
+
+    def _guard(self, turn: TurnInput) -> TurnGuard:
+        """The turn's bound on tool calls. A tool loaded on demand takes a call of its own first; the platform
+        counts its tools' calls itself, and this bounds the CLI's loop. 0 is a policy without a ceiling."""
+        calls = turn.limits.max_tool_calls * (2 if turn.tools_on_demand else 1)
+        return TurnGuard(max_turns=calls or None, loop_threshold=self.settings.loop_threshold)
 
     async def _open_session(
         self,
@@ -750,7 +875,9 @@ class TurnServer:
             signed_out := subscription_signed_out(agent.stderr_tail, outcome.error_messages, [answer], said)
         ):
             how = signed_out_summary(
-                (signed_out if not agent.auth_required else None) or "Authentication required", provider
+                (signed_out if not agent.auth_required else None) or "Authentication required",
+                provider,
+                self.settings.run_place,
             )
             return Ended(STATUS_UNAUTHORIZED, how, Exit.SUBSCRIPTION_SIGNED_OUT)
         if limit := subscription_limit(outcome.error_messages, [outcome.last_message], [answer]):
@@ -772,13 +899,10 @@ class TurnServer:
 
     def _did_not_start(self, agent: AcpClient, failed: AgentDidNotStartError) -> Ended:
         if agent.auth_required or subscription_signed_out(agent.stderr_tail, [str(failed)]):
-            how = SIGN_IN.get(self.settings.run_provider) if self.settings.run_provider else None
-            return Ended(
-                STATUS_UNAUTHORIZED,
-                "the vendor's CLI is signed out of your subscription: sign in again on your runner"
-                + (f", with {how}" if how else ""),
-                Exit.SUBSCRIPTION_SIGNED_OUT,
+            said = signed_out_summary(
+                "Authentication required", self.settings.run_provider, self.settings.run_place
             )
+            return Ended(STATUS_UNAUTHORIZED, said, Exit.SUBSCRIPTION_SIGNED_OUT)
         return Ended(
             STATUS_FAILED,
             f"the agent did not start ({failed.phase}): {str(failed)[:200]}",

@@ -24,7 +24,7 @@ import time
 from collections import Counter
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import Any, Final
 from uuid import NAMESPACE_URL, uuid5
 
 from fastapi import APIRouter, Request
@@ -59,7 +59,7 @@ from tranibor_core.mcp import (
 from .. import __version__
 from ..audit import record
 from ..config import Settings
-from ..db.models import ArtifactRecord, HumanRequest, Organization, Project, WorkflowDef, WorkItem
+from ..db.models import ArtifactRecord, Organization, Project, WorkflowDef, WorkItem
 from ..db.session import session_scope
 from ..deps import Config, Db
 from ..errors import ApiError
@@ -85,6 +85,7 @@ from ..services.artifacts import (
     record_input_file,
     sent_by_caller,
 )
+from ..services.pending_requests import pending_request
 from ..services.personal_spaces import listed
 from ..services.tickets import start_work_item
 from ..temporal import InterpreterNotRunningError, deliver_control
@@ -551,9 +552,18 @@ def _pick_skill(served: list[Skill], metadata: dict[str, Any]) -> Skill:
     return matches[0]
 
 
+#: The types a sent file never takes, whatever media type it says (S97-06's independent review): a `report`
+#: is drawn by the platform's own page, and is a run's declared output or a person's revision (ADR 0309 §3),
+#: never a stranger's file. Such a file is the type of its extension, a `json` most likely.
+_NEVER_SENT: Final = frozenset({"report"})
+
+
 def _type_of(media_type: str, name: str) -> str:
     """The artefact type of a sent file: the one its media type names, else its extension's."""
-    named = next((t for t, entry in ARTIFACT_TYPES.items() if entry.media_type == media_type), None)
+    named = next(
+        (t for t, entry in ARTIFACT_TYPES.items() if entry.media_type == media_type and t not in _NEVER_SENT),
+        None,
+    )
     return named or type_of_filename(name)
 
 
@@ -803,14 +813,7 @@ async def task_of(door: Door, item: WorkItem, project: Project) -> dict[str, Any
     workflow = workflow_model(await work_item_workflow(door.session, item))
     declared = workflow.states.get(item.state)
     terminal = declared is not None and declared.terminal
-    waiting = (
-        await door.session.execute(
-            select(HumanRequest)
-            .where(HumanRequest.work_item_id == item.id, HumanRequest.decided_at.is_(None))
-            .order_by(HumanRequest.requested_at.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
+    waiting = await pending_request(door.session, item, workflow)
     artifacts: list[dict[str, Any]] = []
     parts: list[dict[str, Any]]
     if item.failure:

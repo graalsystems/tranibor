@@ -126,6 +126,9 @@ class InternalApi:
     async def fetch_egress_token(self) -> str:
         return os.environ["TRANIBOR_RUN_S65A_EGRESS"]
 
+    def on_scope_granted(self, listener: Any) -> None:
+        """No scope change is granted here: the runner's listener is never called (#3262)."""
+
     async def relay_tools(self) -> Relayed:
         return Relayed(200, b'{"tools": []}', "application/json")
 
@@ -148,7 +151,7 @@ class InternalApi:
     async def request_scope_change(self, paths: list[str], justification: str) -> dict[str, Any]:
         return {"decision": "refused", "allowed_paths": []}
 
-    async def ask_human(self, text: str, options: list[str] | None = None) -> dict[str, Any]:
+    async def ask_human(self, text: str, options: list[str] | None = None, **_: Any) -> dict[str, Any]:
         return {"status": "accepted"}
 
     async def aclose(self) -> None:

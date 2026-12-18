@@ -5,10 +5,9 @@ import { expect, test } from "@playwright/test";
  * a visible label above every input field; 44 px for a finger; a table that scrolls shows it.
  */
 test("a state reads in words, and an engine sentence has no backticks", async ({ page }) => {
-  await page.goto("/p/billing-api/trains");
-  await expect(page.locator("main")).toContainText("Rolled back");
-  await expect(page.locator("main")).not.toContainText("rolled_back");
-  await expect(page.locator("main")).not.toContainText("awaiting_approval");
+  await page.goto("/p/billing-api/actions");
+  await expect(page.locator("main")).toContainText("pending approval");
+  await expect(page.locator("main")).not.toContainText("pending_approval");
 
   await page.goto("/p/billing-api/workflows/default-simple/steps");
   const step = page.getByRole("list", { name: "Steps of the process" });
@@ -25,7 +24,6 @@ const FIELDS: [string, string][] = [
   ["/p/billing-api/members/new", "Member e-mail"],
   ["/admin/audit", "Actor"],
   ["/p/billing-api/memory", "Search the memory"],
-  ["/p/billing-api/trains", "Freeze reason"],
   ["/p/billing-api/runs/r3", "Filter the journal"],
 ];
 
@@ -47,11 +45,11 @@ test.describe("on a finger", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
   test("a small button is 44 px tall, and a table that scrolls carries its shadow", async ({ page }) => {
-    // A batch's "Abort" is a small button in the trains' history, a table wider than the phone. The members'
-    // lists lost their row buttons in OR-1204-14 and OR-1204A-project-members (read-only tables whose rows
+    // A version's "Restore" is a small button in the workflow's history, a table wider than the phone. The
+    // members' lists lost their row buttons in OR-1204-14 and OR-1204A-project-members (read-only tables whose rows
     // open the member's page), so the gesture is measured where one still is.
-    await page.goto("/p/billing-api/trains");
-    const button = page.getByRole("button", { name: "Abort" }).first();
+    await page.goto("/p/billing-api/workflows/default-simple/history");
+    const button = page.getByRole("table").first().getByRole("button").first();
     expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     const container = page.getByRole("table").first().locator("xpath=..");
     expect(await container.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);

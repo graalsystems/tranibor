@@ -7,9 +7,18 @@
  * chunk, about 5 kB that no reader uses (bundle budget, `scripts/bundle-budget.mjs`).
  */
 export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
+  "shell.nav.notifications",
+  "partsA.knowledgeExternal.sources",
+  "partsA.knowledgeExternal.documents",
+  "partsA.knowledgeExternal.sections",
+  "partsA.picker.suggestions",
   "agents.rules.level.agent",
   "agents.rules.level.ceiling",
   "project.guardrails.permissions",
+  "admin.connectors.condition.argument",
+  "project.triggers.form.body",
+  "project.triggers.form.when",
+  "project.triggers.rules.type",
   "admin.accounts.forge",
   "admin.identity.overview.mcp",
   "admin.instanceIdentity.group.mcp",
@@ -123,6 +132,9 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "assistants.tasks.cron",
   "assistants.workspace.tabSources",
   "partsA.artifacts.sarif.message",
+  "partsA.artifacts.exportFormat.docx",
+  "partsA.artifacts.exportFormat.pptx",
+  "partsA.artifacts.exportFormat.xlsx",
   "partsA.common.agent",
   "partsA.contextReduction.compression",
   "partsA.edition.documentation",
@@ -209,6 +221,8 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "workflow.settings.title",
   "workflow.stepPanel.kindAgent",
   "workflow.stepPanel.tests",
+  "workflow.checks.tests",
+  "workflow.checks.lint",
   "workflow.stepPanel.transition",
   "workflow.transition.justification",
 ]);

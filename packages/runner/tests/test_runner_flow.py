@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from tranibor_contracts import StageInput, StageStatus
-from tranibor_contracts.delivery import commits_of, repository_of
+from tranibor_contracts.delivery import Commands, StageDelivery, commits_of, repository_of
 from tranibor_runner.exits import Exit
 from tranibor_runner.runner import Runner
 
@@ -459,6 +459,24 @@ async def test_a_result_whose_post_fails_is_still_in_the_journal(
     assert outcome.result is not None
     assert (recovered.status, recovered.summary) == (outcome.result.status, outcome.result.summary)
     assert any(e["type"] == "result.post_failed" for e in client.events), "the failed post is journaled too"
+
+
+async def test_a_step_that_cloned_nothing_does_not_run_the_repository_checks(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    """S59-24: an agent with `workspace: none` (it plans a release, it deploys) gets the project's commands
+    and an empty folder. They failed there, so the step failed after its work was done."""
+    stage_input.delivery = StageDelivery(
+        repo=None, commands=Commands(test="test -f pyproject.toml", lint="test -f pyproject.toml")
+    )
+    stage_input.project.fact_commands = {"planned": "true"}
+    script = {"turns": [{"messages": ["planned"], "result": valid_result("planned")}]}
+    outcome, client = await execute(stage_input, runner_settings, script)
+    assert outcome.result.status == "done", outcome.result.summary
+    evidence = outcome.result.evidence
+    assert "facts.tests_passed" not in evidence.measured, "not measured, so neither green nor red"
+    assert evidence.facts["planned"] is True, "the project's fact commands still run"
+    assert "dod.not_repaired" not in [event["type"] for event in client.events]
 
 
 async def test_a_step_that_changed_nothing_is_not_asked_to_repair_red_checks(

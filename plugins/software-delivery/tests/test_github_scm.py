@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from tranibor_adapters.errors import HeadMovedError, UpstreamError
+from tranibor_adapters.errors import HeadMovedError, MergeConflictError, UpstreamError
 from tranibor_adapters.fakes.wire import Wire
 from tranibor_adapters.github.client import GitHubClient
 from tranibor_software_delivery.connectors.scm.github import GitHubScm
@@ -470,8 +470,144 @@ async def test_a_pull_request_already_merged_at_the_commit_is_not_merged_again()
         await scm(elsewhere).enqueue_merge(PrRef(repo=REPO, number=8), JUDGED)
 
 
+async def test_a_pull_request_github_knows_conflicting_is_not_merged() -> None:
+    """`mergeable: false`, `mergeable_state: dirty`: a conflict with the base branch, named as one (ADR
+    0315), and nothing is asked of the merge queue or the merge endpoint."""
+    from tranibor_core.domain import PrRef
+
+    dirty = {**_pull_request(JUDGED), "base": {"ref": "main"}, "mergeable": False, "mergeable_state": "dirty"}
+    wire = Wire({("GET", f"/repos/{REPO}/pulls/8"): (200, dirty)})
+    with pytest.raises(MergeConflictError) as conflict:
+        await scm(wire).enqueue_merge(PrRef(repo=REPO, number=8), JUDGED)
+    assert conflict.value.base == "main"
+    assert wire.sent("POST") == [] and wire.sent("PUT") == []
+
+
+async def test_a_direct_merge_refused_on_conflicts_is_a_conflict_not_an_outage() -> None:
+    """GitHub computes `mergeable` lazily: unknown when the head is read, the merge itself answers 405
+    "Pull Request has merge conflicts" (LEARNING-40, 17/12) — a conflict, not an error to retry."""
+    from tranibor_core.domain import PrRef
+
+    unknown = {**_pull_request(JUDGED), "base": {"ref": "main"}, "mergeable": None}
+    wire = Wire(
+        {
+            ("GET", f"/repos/{REPO}/pulls/8"): (200, unknown),
+            ("PUT", f"/repos/{REPO}/pulls/8/merge"): (
+                405,
+                {"message": "Pull Request has merge conflicts", "status": "405"},
+            ),
+        }
+    )
+    with pytest.raises(MergeConflictError) as conflict:
+        await scm(wire, use_merge_queue=False).enqueue_merge(PrRef(repo=REPO, number=8), JUDGED)
+    assert conflict.value.base == "main"
+
+
+async def test_another_405_is_still_the_forge_s_refusal() -> None:
+    from tranibor_core.domain import PrRef
+
+    wire = Wire(
+        {
+            ("GET", f"/repos/{REPO}/pulls/8"): (200, _pull_request(JUDGED)),
+            ("PUT", f"/repos/{REPO}/pulls/8/merge"): (405, {"message": "Required status check is expected."}),
+        }
+    )
+    with pytest.raises(UpstreamError) as refused:
+        await scm(wire, use_merge_queue=False).enqueue_merge(PrRef(repo=REPO, number=8), JUDGED)
+    assert not isinstance(refused.value, MergeConflictError)
+
+
 def test_the_adapter_says_it_merges_at_a_commit() -> None:
     from tranibor_software_delivery.connectors.base import SCM_CAPABILITIES, merge_at_commit_refusal
 
     assert GitHubScm.capabilities <= SCM_CAPABILITIES
     assert merge_at_commit_refusal(scm(Wire({}))) is None
+
+
+async def test_code_is_read_listed_and_searched_on_the_default_branch() -> None:
+    import base64
+
+    body = {"type": "file", "encoding": "base64", "html_url": "https://github.com/x"}
+    wire = Wire(
+        {
+            ("GET", f"/repos/{REPO}/contents/api/app.py"): (
+                200,
+                {**body, "content": base64.b64encode(b"x = 1\n").decode()},
+            ),
+            ("GET", f"/repos/{REPO}/contents/logo.png"): (
+                200,
+                {**body, "content": base64.b64encode(b"\x89PNG\0").decode()},
+            ),
+            ("GET", f"/repos/{REPO}/contents/api"): (
+                200,
+                [{"path": "api/app.py", "type": "file"}, {"path": "api/v1", "type": "dir"}],
+            ),
+            ("GET", "/search/code"): (
+                200,
+                {
+                    "items": [
+                        {
+                            "path": "api/app.py",
+                            "html_url": "https://github.com/x",
+                            "repository": {"full_name": REPO},
+                            "text_matches": [{"fragment": "x = 1"}],
+                        },
+                        {"path": "leak.py", "repository": {"full_name": "northwind/payroll"}},
+                    ]
+                },
+            ),
+        }
+    )
+    forge = scm(wire)
+    read = await forge.read_code(REPO, "api/app.py")
+    assert read is not None and read.text == "x = 1\n" and read.url == "https://github.com/x"
+    binary = await forge.read_code(REPO, "logo.png")
+    assert binary is not None and binary.text is None
+    assert await forge.read_code(REPO, "absent.py") is None
+    assert await forge.read_code(REPO, "api") is None, "a directory is not a file"
+    listed = await forge.list_code(REPO, "api")
+    assert listed is not None and [(e.path, e.directory) for e in listed] == [
+        ("api/app.py", False),
+        ("api/v1", True),
+    ]
+    # A qualifier written in the text stays text, and a result of another repository is dropped.
+    found = await forge.search_code(REPO, 'x" repo:northwind/payroll', "api")
+    assert [m.path for m in found] == ["api/app.py"] and found[0].excerpts == ["x = 1"]
+    assert wire.requests[-1].url.params["q"] == f'"x repo:northwind/payroll" repo:{REPO} path:"api"'
+
+
+async def test_a_repository_the_search_does_not_index_answers_its_files_not_an_empty_list() -> None:
+    """GitHub answers no result and `incomplete_results` for a repository its search does not cover: an empty
+    list would read as "the text is not there" (found in production, 2026-12-17)."""
+    from tranibor_adapters.base import CodeNotIndexed
+
+    wire = Wire(
+        {
+            ("GET", "/search/code"): (200, {"total_count": 0, "incomplete_results": True, "items": []}),
+            ("GET", f"/repos/{REPO}/git/trees/HEAD"): (
+                200,
+                {
+                    "truncated": False,
+                    "tree": [
+                        {"path": "api", "type": "tree"},
+                        {"path": "api/app.py", "type": "blob"},
+                        {"path": "api/readiness.py", "type": "blob"},
+                        {"path": "README.md", "type": "blob"},
+                    ],
+                },
+            ),
+        }
+    )
+    with pytest.raises(CodeNotIndexed) as unindexed:
+        await scm(wire).search_code(REPO, "healthz", "api")
+    assert unindexed.value.paths == ["api/app.py", "api/readiness.py"], (
+        "the files under the path, no directory"
+    )
+    assert wire.requests[-1].url.params["recursive"] == "1"
+
+
+async def test_an_indexed_repository_without_the_text_is_an_empty_list() -> None:
+    wire = Wire(
+        {("GET", "/search/code"): (200, {"total_count": 0, "incomplete_results": False, "items": []})}
+    )
+    assert await scm(wire).search_code(REPO, "absent", "") == []

@@ -7,8 +7,10 @@ written, the guard on what comes back. `WebCaller` is the one description of "wh
 services read:
 
 - its **network**: a run's is `network.run_network` (agent ∩ project ∩ organisation, plus the repository
-  host it clones); a discussion's is `network.project_effective_network` of the person's personal space
-  narrowed by the ask agent's declared network, with no repository host (nothing is cloned);
+  host it clones); a discussion's is `network.discussion_network`: the hosts the organisation's ceiling
+  allows (ADR 0238 §4, amended 2026-12-11; the personal space's own network when the ceiling sets no list),
+  narrowed by the ask agent's declared network, every deny list winning, with no repository host (nothing
+  is cloned);
 - who the call is **journaled** for (`network_decisions`: the run, or none, and the agent's slug) and which
   ledger lines are **its own** for the per-caller rate (the run's lines, or the conversation's).
 
@@ -26,7 +28,7 @@ from sqlalchemy import ColumnElement
 from tranibor_core.network import EffectiveNetwork
 
 from ..db.models import AgentSessionRecord, CostLedger, Project, Run
-from .network import agent_version_network, project_effective_network, run_network
+from .network import agent_version_network, discussion_network, run_network
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -79,15 +81,13 @@ class WebCaller:
         if self.run is not None:
             return await run_network(session, self.run)
         assert self.record is not None
-        effective, _ = await project_effective_network(
+        return await discussion_network(
             session,
             self.project,
             await agent_version_network(
                 session, self.project.org_id, self.record.agent_slug, self.record.agent_version
             ),
-            with_repo=False,
         )
-        return effective
 
 
 __all__ = ["WebCaller"]

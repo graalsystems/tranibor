@@ -40,6 +40,9 @@ class ConversationExtras:
     #: `web_search` (S63-72), when the version names it, the space's policy lets it through and the
     #: discussion has read nothing restricted.
     web: dict[str, LoopTool] = field(default_factory=dict)
+    #: `write_artifact` and `edit_artifact` (S95-03, ADR 0295 §5): the house assistant writes an artifact of
+    #: the person, and changes it; `write_records` (S97-09f, ADR 0314 §7) where `artifacts.records` is on.
+    artifacts: dict[str, LoopTool] = field(default_factory=dict)
 
     @property
     def loop_tools(self) -> list[LoopTool]:
@@ -54,6 +57,7 @@ class ConversationExtras:
             + list(self.platform.values())
             + list(self.reads.values())
             + list(self.web.values())
+            + list(self.artifacts.values())
         )
 
     def serves(self, name: str) -> bool:
@@ -68,6 +72,7 @@ class ConversationExtras:
             or name in self.platform
             or name in self.reads
             or name in self.web
+            or name in self.artifacts
         )
 
     async def call(self, session: AsyncSession, name: str, arguments: dict[str, Any]) -> str:
@@ -83,6 +88,10 @@ class ConversationExtras:
             from .conversation_platform import call as platform_call
 
             return await platform_call(session, self.record, name, arguments)
+        if name in self.artifacts:
+            from .conversation_documents import call as write_artifact
+
+            return await write_artifact(session, self.record, name, arguments)
         if name in self.tasks:
             from .conversation_tasks import call as run_task
 
@@ -95,15 +104,25 @@ class ConversationExtras:
             from .assistant_memory import call_tool as call_memory_tool
 
             return await call_memory_tool(session, self.record, name, arguments)
-        from .conversation_knowledge import serve
+        from ..knowledge.backends.base import is_external
+        from .conversation_knowledge import LIST_TOOL, listed_bases, serve
         from .conversation_signals import note_citations
 
         cited: list[dict[str, str]] = []
-        text = await serve(session, self.knowledge, name, arguments, cited, self.restrict)
+        reader = None
+        if any(is_external(b) for b in self.knowledge):
+            from ..knowledge.principals import reader_of_user
+
+            # An external index shows a person the documents their permissions allow (ADR 0291).
+            reader = await reader_of_user(session, self.record.org_id, self.record.user_id)
+        text = await serve(session, self.knowledge, name, arguments, cited, self.restrict, reader)
         await note_citations(session, self.record, cited)
-        from .conversation_web import taint_from_reads
+        from .conversation_web import note_bases_read, taint_from_reads
 
         taint_from_reads(self.record, self.knowledge, cited)
+        if name == LIST_TOOL:
+            # A listing cites nothing, but a restricted base's titles and paths are its content (ADR 0114).
+            note_bases_read(self.record, listed_bases(text, [b for b in self.knowledge if b.restricted]))
         return text
 
 
@@ -122,7 +141,9 @@ async def conversation_extras(
     from .conversation_launches import offered as offered_launches
 
     extras.launches = await offered_launches(session, record)
+    from .conversation_applications import offered as offered_applications
     from .conversation_decision_drafts import offered as offered_drafts
+    from .conversation_documents import offered as offered_artifacts
     from .conversation_platform import offered as offered_platform
     from .conversation_project_proposals import offered as offered_project_proposals
     from .conversation_work_items import offered as offered_work_item
@@ -132,7 +153,9 @@ async def conversation_extras(
         **await offered_work_item(session, record),
         **await offered_project_proposals(session, record),
         **await offered_drafts(session, record),
+        **await offered_applications(session, record),
     }
+    extras.artifacts = await offered_artifacts(session, record)
     from .conversation_origin import bound_project_id, writes_allowed
 
     if not writes_allowed(record) or bound_project_id(record) is not None:

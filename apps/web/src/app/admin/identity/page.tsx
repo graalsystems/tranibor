@@ -6,6 +6,7 @@ import { InstanceIdentityCard } from "@/components/admin/instance-identity";
 import { IdentityOverview } from "@/components/admin/identity-overview";
 import { IdentitySection } from "@/components/admin/identity-section";
 import { isIdentitySection } from "@/components/shell/navigation";
+import { useAdminSections } from "@/lib/admin-sections";
 import { ApiError, api } from "@/lib/api";
 import { Empty, ReadState, Heading, Lead } from "@/components/ui";
 import { useMessages } from "@/lib/i18n";
@@ -21,10 +22,7 @@ import { keptBlocks } from "@/lib/identity";
 export default function IdentityPage() {
   const { org } = useSession();
   const { t } = useMessages();
-  const sections = useQuery({
-    queryKey: ["admin-sections", org],
-    queryFn: () => api.adminSections(org),
-  });
+  const sections = useAdminSections(org);
   const instance = useQuery({
     queryKey: ["platform-identity"],
     queryFn: () => api.platformIdentity(),

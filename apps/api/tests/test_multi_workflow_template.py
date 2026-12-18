@@ -212,7 +212,9 @@ async def test_a_template_s_policy_written_the_former_way_is_read_into_its_secti
     assert created.status_code == 201, created.text
     policy = (await client.get(f"/api/v1/projects/{created.json()['id']}/policy")).json()
     assert policy["json"]["delivery"]["scope"]["max_diff_files"] == 30
-    assert policy["json"]["delivery"]["release_train"]["prod"]["mode"] == "train"
+    assert policy["json"]["delivery"].get("release_train") is None, (
+        "read, and answered no more: the release train was removed (ADR 0302)"
+    )
     stored = yaml.safe_load(policy["yaml"])
     assert "release_train" not in stored and stored["delivery"]["scope"]["max_diff_files"] == 30
     assert "# a reviewer's reading" in policy["yaml"]

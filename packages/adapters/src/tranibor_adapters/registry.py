@@ -25,6 +25,7 @@ from .base import (
     TrackerAdapter,
 )
 from .errors import ConfigurationError
+from .notices import NoticeSpec
 
 Factory = Callable[[dict[str, Any]], Any]
 
@@ -122,6 +123,11 @@ class ConnectorTypeSpec:
     #: deployment's GitHub App (ADR 0073): the API pins its connectors to the installation the
     #: organisation claimed on that owner. `None` for a type the App does not serve.
     github_repository: str | None = None
+    #: How its connectors carry a notice to people (ADR 0294 §1); `None` for a type that carries none.
+    notifies: NoticeSpec | None = None
+    #: A new project gets this connector without asking (ADR 0298): its repository comes from the project and
+    #: the type needs no secret. Created only when the App is installed on the repository's owner.
+    from_the_start: bool = False
 
 
 #: A slot of a pooled field: `api_key.2` … `api_key.10` (ADR 0089). The first slot is the field.
@@ -143,7 +149,6 @@ DEFAULT_TYPES: dict[str, str] = {
     # A project without a tracker connector files its requests in Tranibor, as
     # `tracker_is_internal` says (#704): `github-issues` with no `repo` could only crash.
     "tracker": "internal",
-    "memory": "ecphoria",
     "gateway": "litellm",
     "notify": "slack",
 }
@@ -396,11 +401,26 @@ def default_gateway_type() -> str:
     return os.environ.get("TRANIBOR_GATEWAY_TYPE", "") or DEFAULT_TYPES["gateway"]
 
 
+#: The organisations a platform process reads the default memory for: all of them, as the database's
+#: `ALL_ORGS` says it (`tranibor_api.db.session`). The lexical memory refuses to build without one.
+EVERY_ORG = "*"
+
+
+def default_memory_type() -> str:
+    """The memory of a project and an organisation that declare none: the deployment's Ecphoria at
+    `TRANIBOR_MEMORY_URL` (the chart always renders it), the lexical memory without one. A deployment with no
+    Ecphoria (the personal bundle) built an Ecphoria client of a cluster's host, which every write refused
+    (#3011), while the console said `lexical`."""
+    return "ecphoria" if os.environ.get("TRANIBOR_MEMORY_URL", "") else "lexical"
+
+
 def default_type(kind: str) -> str | None:
     if kind == "runtime":
         return default_executor_kind()
     if kind == "gateway":
         return default_gateway_type()
+    if kind == "memory":
+        return default_memory_type()
     slot = _SLOTS.get(kind)
     return DEFAULT_TYPES.get(kind) or (slot.default_type if slot is not None else None)
 
@@ -419,7 +439,7 @@ def deployment_default_type(kind: str) -> str | None:
     if kind == "gateway":
         return default_gateway_type()
     if kind == "memory":
-        return "ecphoria" if os.environ.get("TRANIBOR_MEMORY_URL", "") else "lexical"
+        return default_memory_type()
     return None
 
 
@@ -492,6 +512,27 @@ def with_custom_image_executor(executor: Any) -> Any:
     return RoutingExecutor(executor, build("runtime", secondary, {}), pool_image)
 
 
+def personal_runners_served() -> bool:
+    """True when the deployment says it serves personal runners (`TRANIBOR_PERSONAL_RUNNERS`, the chart's
+    `global.outposts.personalRunners.enabled`). Unset, a personal installation serves them too (ADR 0242),
+    but its executor is the outpost's alone and nothing stands beside it: only the written switch counts
+    here."""
+    return os.environ.get("TRANIBOR_PERSONAL_RUNNERS", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def with_personal_runner_executor(executor: Any) -> Any:
+    """Puts the outpost executor beside the platform's on a deployment that serves personal runners
+    (ADR 0262 §6): a run placed on its work owner's runner is offered there, every other run starts where it
+    did. Off (`TRANIBOR_PERSONAL_RUNNERS` unset or false), or when the executor is the outpost's already (a
+    personal installation, a project's `runtime: outpost`), the executor is left as it is, and a run placed
+    on a runner is still refused at its start (`subscription_needs_personal_runner`)."""
+    if not personal_runners_served() or str(getattr(executor, "kind", "")) == "outpost":
+        return executor
+    from .executor.placed import PlacedRunExecutor
+
+    return PlacedRunExecutor(executor, build("runtime", "outpost", {}))
+
+
 def available(kind: ConnectorKind | str) -> list[str]:
     return sorted(type_name for (k, type_name) in _REGISTRY if k == str(kind))
 
@@ -500,13 +541,14 @@ def available(kind: ConnectorKind | str) -> list[str]:
 #: plugin tracker (S43-07) under fakes talks to the in-memory server of the tracker profile
 #: (`FakePluginTrackerServer`, the transport the API injects), so the profile mapping is what runs.
 #: The Teams notifier (S63-25) stays itself too: under fakes it posts its real card to `FakeTeamsWebhook`,
-#: so the guarded transport and the egress allowlist are what run.
+#: so the guarded transport and the egress allowlist are what run. The Teams bot (`chat/teams`) does the
+#: same over `FakeTeamsBot`.
 #: A connector at an outpost (S65-13, ADR 0149) stays itself as well: its client opens no connection, it
 #: places a call at a rendezvous only the platform supplies, and it is the platform that hands it the
 #: scriptable `FakeOutpost` where it has no door to meet an outpost at. Built as the fake `mcp` client,
 #: it would call the fake MCP server directly, as if the outpost were not there.
 BUILT_UNDER_FAKES: frozenset[tuple[str, str]] = frozenset(
-    {("tracker", "plugin"), ("notify", "teams"), ("mcp", "mcp-outpost")}
+    {("tracker", "plugin"), ("notify", "teams"), ("chat", "teams"), ("mcp", "mcp-outpost")}
 )
 
 
@@ -614,6 +656,9 @@ class AdapterSet:
 
         def get(kind: str, default_type: str) -> Any:
             spec = connectors.get(kind, {})
+            if kind == "memory" and not spec:
+                # The deployment's memory, seen by the platform process building it (`default_memory_type`).
+                spec = {"config": {"org": EVERY_ORG}}
             type_name = spec.get("type", default_type)
             # The secrets are resolved HERE, in the process that builds the adapter (ADR 0034).
             config = resolved_configuration(
@@ -628,8 +673,10 @@ class AdapterSet:
 
         return cls(
             tracker=get("tracker", DEFAULT_TYPES["tracker"]),
-            executor=with_custom_image_executor(get("runtime", default_executor_kind())),
-            memory=get("memory", DEFAULT_TYPES["memory"]),
+            executor=with_personal_runner_executor(
+                with_custom_image_executor(get("runtime", default_executor_kind()))
+            ),
+            memory=get("memory", default_memory_type()),
             gateway=get("gateway", default_gateway_type()),
             notify=get("notify", DEFAULT_TYPES["notify"]),
             extra={kind: get(kind, slot.default_type) for kind, slot in slots.items()},

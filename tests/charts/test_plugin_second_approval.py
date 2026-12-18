@@ -1,4 +1,4 @@
-"""The chart renders the deployment's choice on the plugins' second approval (ADR 0287)."""
+"""The chart renders the deployment's choice on the plugins' second approval (ADR 0322)."""
 
 from __future__ import annotations
 

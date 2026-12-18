@@ -29,13 +29,14 @@ placed on the platform is never offered to a runner.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Any
 
 import structlog
 from sqlalchemy import select
 from temporalio.exceptions import ApplicationError
 from tranibor_api.db.models import WorkItem
+from tranibor_api.services import lent_subscriptions
 from tranibor_api.services.run_placement import (
     accepted_holder,
     acting_for,
@@ -47,12 +48,14 @@ from tranibor_api.services.run_placement import (
     work_owner_of,
 )
 from tranibor_contracts.enums import RunCredential, SubscriptionProvider
+from tranibor_core.lent_choice import LentAccounts
 from tranibor_core.models import ModelPolicy, SubscriptionResolver
 from tranibor_core.placement import (
     ISOLATION_OF_MODE,
     NATIVE,
     NATIVE_ACCEPTED,
     NEVER,
+    PLATFORM,
     PREFERRED,
     Placement,
     PlacementRefused,
@@ -62,6 +65,7 @@ from tranibor_core.placement import (
     outpost_of,
     provider_of,
 )
+from tranibor_core.policy_ceiling import guards_model_calls, requires_guarded_calls
 
 logger = structlog.get_logger("tranibor.placement")
 
@@ -72,6 +76,23 @@ REFUSED_TYPE = "AgentUnavailable"
 JOB_BACKEND = "job"
 #: The item changed hands while its run was being placed; retried, the run is placed for the new holder.
 HOLDER_CHANGED_TYPE = "WorkItemChangedHands"
+
+
+@dataclass(frozen=True, slots=True)
+class StepAsks:
+    """What the step asks of its place. `model_refusal` and `reviews_its_own` are what a lent subscription
+    cannot give it (`stage_backend.step_asks`): the run then stays on the gateway, which gives both."""
+
+    #: A remote agent's step (A2A).
+    remote: bool = False
+    #: A hosted agent's container.
+    hosted: bool = False
+    model_refusal: str | None = None
+    reviews_its_own: bool = False
+
+
+#: A step that asks nothing of its place: a job's, an ordinary agent's.
+NOTHING_ASKED = StepAsks()
 
 
 def work_owner(project: Any) -> str | None:
@@ -107,16 +128,17 @@ async def place_run(
     item: Any,
     *,
     backend: str,
-    remote: bool,
-    hosted: bool,
     environment: str,
     deny: Iterable[str],
+    step: StepAsks = NOTHING_ASKED,
+    asking: bool = False,
 ) -> Placement:
     """Where the run executes, or a non-retryable refusal a person reads; see the module. `deny`: the run's
     deny list (`run_network(...).deny`: the instance's, the organisation's ceiling and the project's), which
     wins over its provider's hosts (ADR 0264 §9). It has no default: every caller states it, `()` for a run
     that has none, so that none skips the rule by leaving it out. A deterministic job step (`backend` is
-    `JOB_BACKEND`) uses no credential and is placed on the platform under every policy (ADR 0262 §7)."""
+    `JOB_BACKEND`) uses no credential and is placed on the platform under every policy (ADR 0262 §7).
+    `asking`: where the run would go on this backend, to choose one (ADR 0305); nothing is logged of it."""
     policy = effective_runner_policy(bundle.policy.sandbox.personal_runner, environment)
     # One reading of the holder for the run's owner, its subject and its runner, so the three name the same
     # person (ADR 0248 §1). The runner is the work owner's: never the initiator's, never a teammate's.
@@ -128,9 +150,13 @@ async def place_run(
     facts = RunFacts(
         backend=backend,
         runtime=str(bundle.policy.sandbox.runtime),
-        remote=remote,
-        hosted=hosted,
+        remote=step.remote,
+        hosted=step.hosted,
         llm_guard=bool(bundle.policy.sandbox.llm_security_analyzer),
+        guarded_calls=guards_model_calls(bundle.policy),
+        guard_required=requires_guarded_calls(getattr(bundle, "ceiling", None)),
+        lent_model_refusal=step.model_refusal,
+        reviews_its_own=step.reviews_its_own,
         denied_hosts=tuple(deny),
         job=backend == JOB_BACKEND,
     )
@@ -142,15 +168,21 @@ async def place_run(
             runner=runner,
             facts=facts,
             shared=shared,
-            project_subscriptions=bool(getattr(bundle, "org_project_subscriptions", False)),
+            project_subscriptions=getattr(bundle, "org_project_subscriptions", None),
+            # What the work owner lent to the platform's executors and chose for it (ADR 0297, ADR 0303
+            # §2): theirs, never the initiator's; no value. None where the deployment serves none.
+            lent=await _lent(session, bundle.project, owner),
         )
     except PlacementRefused as refusal:
-        logger.info(
-            "run.placement_refused", project=bundle.slug, work_item=item.tracker_key, code=refusal.code
-        )
+        if not asking:
+            logger.info(
+                "run.placement_refused", project=bundle.slug, work_item=item.tracker_key, code=refusal.code
+            )
         raise ApplicationError(
             f"run refused at placement (`{refusal.code}`): {refusal}", type=REFUSED_TYPE, non_retryable=True
         ) from refusal
+    if asking:
+        return placed
     if placed.mode == NATIVE:
         # The organisation's named opt-out of ADR 0222 is used: logged here and journaled with the run's
         # placement (`placement.decided`'s `agent_isolation`), for each native run (ADR 0262 §10).
@@ -179,6 +211,15 @@ async def place_run(
         placement=placed.policy,
     )
     return placed
+
+
+async def _lent(session: Any, project: Any, owner: str | None) -> LentAccounts | None:
+    """What the run's work owner lent to the platform's executors, by provider, and what they chose for each
+    (ADR 0297, ADR 0303 §2): theirs alone, no value. None where the deployment serves none, and placement then
+    reads and says nothing of a lent subscription."""
+    if not lent_subscriptions.served():
+        return None
+    return LentAccounts(await lent_subscriptions.lent_choices(session, project.org_id, owner), project.id)
 
 
 async def hold_the_holder(session: Any, bundle: Any, item: Any, placement: Placement) -> None:
@@ -217,9 +258,20 @@ async def record_placement(session: Any, run: Any, placement: Placement) -> None
 
 
 def placed_on_a_runner(run: Any) -> bool:
-    """The run was placed on a person's runner, on their subscription."""
+    """The run was placed on a person's runner, on their subscription. A subscription run recorded with no
+    place was placed before places were recorded, on a runner; one recorded on the platform is on a
+    subscription its work owner lent (`on_a_lent_subscription`), and is not."""
     return run is not None and (
-        outpost_of(run.executed_at) is not None or run.credential == RunCredential.SUBSCRIPTION.value
+        outpost_of(run.executed_at) is not None
+        or (run.credential == RunCredential.SUBSCRIPTION.value and run.executed_at != PLATFORM)
+    )
+
+
+def on_a_lent_subscription(run: Any) -> bool:
+    """The run was placed on the platform's executor, on the subscription its work owner lent to it
+    (ADR 0297 §1), as its row records it."""
+    return (
+        run is not None and run.executed_at == PLATFORM and run.credential == RunCredential.SUBSCRIPTION.value
     )
 
 
@@ -243,17 +295,28 @@ def start_facts(
         native = mode == NATIVE and policy.native == NATIVE_ACCEPTED
         facts["agent_isolation"] = ISOLATION_OF_MODE[NATIVE] if native else ISOLATION_OF_MODE["docker"]
         facts["native_accepted"] = native
+        # What sends the run to the outpost executor where the platform's stands beside it (a hosted
+        # deployment that serves personal runners, `PlacedRunExecutor`).
+        facts["placed_on_a_runner"] = True
         facts["subscription_provider"] = provider.value if provider is not None else None
         if policy.placement == PREFERRED:
             facts["queue_timeout_minutes"] = min(queue_minutes, policy.prefer_wait_minutes)
+    elif on_a_lent_subscription(run):
+        # The platform's executor takes it, under the deployment's own isolation; only the vendor is said
+        # here. The token itself is opened by `start_run`, never carried by a fact (ADR 0297 §5).
+        provider = provider_of(run.backend)
+        facts["subscription_provider"] = provider.value if provider is not None else None
     return facts
 
 
 __all__ = [
     "HOLDER_CHANGED_TYPE",
     "JOB_BACKEND",
+    "NOTHING_ASKED",
     "REFUSED_TYPE",
+    "StepAsks",
     "hold_the_holder",
+    "on_a_lent_subscription",
     "place_run",
     "placed_mode",
     "placed_on_a_runner",

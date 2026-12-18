@@ -1,0 +1,17 @@
+{
+  "name": "extends-graal-night",
+  "description": "extends a shipped theme: its radii come along",
+  "op": "resolve",
+  "layers": [
+    {
+      "theme": {
+        "schema_version": 1,
+        "id": "night-client",
+        "extends": "graal-night",
+        "radius": {
+          "pill": 12
+        }
+      }
+    }
+  ]
+}

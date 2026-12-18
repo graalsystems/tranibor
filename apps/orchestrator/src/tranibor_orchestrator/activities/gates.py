@@ -7,7 +7,7 @@ from dataclasses import replace
 from typing import Any
 
 from temporalio import activity
-from tranibor_api.db.models import CostLedger, Run
+from tranibor_api.db.models import CostLedger, Run, RunEvent
 from tranibor_contracts import StageResult
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import GateContext, GateOutcome, evaluate
@@ -98,8 +98,9 @@ async def evaluate_gates(payload: dict[str, Any]) -> list[dict[str, Any]]:
 async def _parent_documents(session: Any, item: Any) -> dict[str, Any] | None:
     """The documents of the work item that opened this one by a fan-out, read from the parent's own
     row; `None` for a work item nobody spawned. `documents.parent` is written by the platform
-    only (the API never accepts documents from a person), so a hand-made child has none (S38-17)."""
-    from .children import PARENT
+    only (the API never accepts documents from a person, and an output is not stored under it), so a
+    hand-made child has none (S38-17)."""
+    from tranibor_core.domain import PARENT
 
     link = (item.documents or {}).get(PARENT)
     if not isinstance(link, dict) or not link.get("work_item_id"):
@@ -126,7 +127,6 @@ async def _journal(session: Any, run: Run, outcomes: list[GateOutcome], head: st
     pull a verdict down to 0, a number a run may still send.
     """
     from sqlalchemy import func, select
-    from tranibor_api.db.models import RunEvent
     from tranibor_core import utcnow
 
     last = (await session.execute(select(func.max(RunEvent.seq)).where(RunEvent.run_id == run.id))).scalar()

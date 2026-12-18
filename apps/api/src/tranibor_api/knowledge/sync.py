@@ -40,6 +40,7 @@ from ..services.platform_network import (
     host_of,
     user_agent,
 )
+from .ceilings import BEYOND, too_large, too_many_documents
 from .conversion import PENDING, convert_document
 from .formats import FORMATS, DocumentRefusedError, accept
 
@@ -68,6 +69,18 @@ class SourceUnavailableError(RuntimeError):
     """The source cannot be opened (its connector is gone, its configuration refused)."""
 
 
+def _with_ceilings(resolved: dict[str, Any]) -> dict[str, Any]:
+    """The connector's configuration plus the deployment's ceilings, which the adapters take as arguments
+    (they know no settings). A refusal says which setting raises it and where a larger corpus goes."""
+    settings = get_settings()
+    return {
+        **resolved,
+        "max_pages": settings.knowledge_confluence_max_pages,
+        "max_delta_pages": settings.knowledge_graph_max_delta_pages,
+        "ceiling_advice": ("raise `TRANIBOR_KNOWLEDGE_CONFLUENCE_MAX_PAGES`, or " + BEYOND),
+    }
+
+
 async def open_source(session: Any, source: KnowledgeSource) -> DocumentSource:
     """The adapter of a source: under `TRANIBOR_FAKES`, its scripted fake."""
     config = source.config or {}
@@ -81,7 +94,7 @@ async def open_source(session: Any, source: KnowledgeSource) -> DocumentSource:
         resolved = await resolved_configuration(
             session, source.org_id, connector.kind, connector.type, connector.config, connector.secret_refs
         )
-        return build("documents", connector.type, resolved).source(  # type: ignore[no-any-return]
+        return build("documents", connector.type, _with_ceilings(resolved)).source(  # type: ignore[no-any-return]
             dict(config), key=source.id
         )
     agent, per_host = "", None
@@ -328,7 +341,7 @@ async def _apply_item(
         summary["unchanged"] += 1
         return None
     if item.size is not None and item.size > cap:
-        _skip(summary, item, f"larger than {cap // (1024 * 1024)} MiB")
+        _skip(summary, item, too_large(cap // (1024 * 1024), what="a file"))
         return None
     try:
         data = await adapter.fetch(item)
@@ -336,7 +349,7 @@ async def _apply_item(
         _skip(summary, item, f"unreadable: {unreadable}")
         return None
     if len(data) > cap:
-        _skip(summary, item, f"larger than {cap // (1024 * 1024)} MiB")
+        _skip(summary, item, too_large(cap // (1024 * 1024), what="a file"))
         return None
     try:
         accepted = accept(item.name, data)
@@ -461,7 +474,11 @@ async def sync_source(
             ).scalar_one()
             for item in changes.items:
                 if item.ref not in known and count >= settings.knowledge_max_documents:
-                    _skip(summary, item, "the knowledge base holds its maximum of documents")
+                    _skip(
+                        summary,
+                        item,
+                        too_many_documents(None, count, settings.knowledge_max_documents),
+                    )
                     continue
                 converted = await _apply_item(
                     session, source, base, adapter, item, known.get(item.ref), summary, cap
