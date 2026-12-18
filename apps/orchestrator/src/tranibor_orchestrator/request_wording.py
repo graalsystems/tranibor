@@ -46,6 +46,37 @@ def approval_payload(wf: Workflow, transition: Transition) -> dict[str, object]:
     return payload
 
 
+#: The `reason` of a request asked after a review that requested changes too often (#3306, ADR 0329 §3).
+CHANGES_REQUESTED_SPENT = "changes_requested_spent"
+
+
+def send_back_payload(
+    wf: Workflow, transition: Transition, review: Transition, times: int
+) -> dict[str, object]:
+    """The payload of the request a work item waits on after `review` asked for changes `times` times and
+    escalated (#3306, ADR 0329 §3). It says why the work item waits and what each gesture does: sending
+    back goes to the review's retry state with the person's words; approving makes `transition`'s move.
+
+    It used to read "Approve the move to Abandoned?" alone, and sending back left the work item where it
+    was: a maintainer who agreed with the review could not say "go and fix it"."""
+    retry = review.on_changes_requested
+    assert retry is not None, "a review without `on_changes_requested`"
+    payload = approval_payload(wf, transition)
+    payload.update(
+        {
+            "summary": (
+                f"`{review.key}` asked for changes {times} time{'s' if times != 1 else ''}. Send the work "
+                f"item back to {state_name(wf, retry.to)} with what to fix, or approve the move to "
+                f"{state_name(wf, transition.to)}."
+            ),
+            "reason": CHANGES_REQUESTED_SPENT,
+            "send_back_to": retry.to,
+            "review": review.key,
+        }
+    )
+    return payload
+
+
 def task_summary(wf: Workflow, transition: Transition) -> str:
     """The summary of a task with no title: the state it leads to, by its `display` name."""
     return f"Task before {state_name(wf, transition.to)}"

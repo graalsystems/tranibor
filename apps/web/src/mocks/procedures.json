@@ -3288,7 +3288,7 @@
       {
         "key": "fails",
         "title": "When it fails",
-        "markdown": "- A claim that never binds: the pool is empty and the template cannot cold-start; check the operator.\n- A refusal about a RuntimeClass or an image: the pool was made with another one; recreate it.\n- A run that waits: `max_active` is reached; it is admitted in arrival order, and its status says how many\n  slots are taken. A sandbox suspended while a person answers its agent's question takes no slot, but keeps\n  its workspace volume: a claim that never binds on a namespace with a PVC quota may be out of volumes."
+        "markdown": "- A claim that never binds: the pool is empty and the template cannot cold-start; check the operator.\n- A refusal about a RuntimeClass or an image: the pool was made with another one; recreate it.\n- A run that waits: `max_active` is reached (`maxActiveJobs` for a `job` step); it is admitted by class\n  (a work item further along first, a finding an agent opened last), then in arrival order, and its status\n  says how many slots are taken. A sandbox suspended while a person answers its agent's question takes no slot, but keeps\n  its workspace volume: a claim that never binds on a namespace with a PVC quota may be out of volumes."
       }
     ],
     "values": {},
@@ -3337,7 +3337,7 @@
       {
         "key": "in_choregos",
         "title": "In Tranibor",
-        "markdown": "Nothing to type: the executor is chosen by the chart. `maxActive` caps concurrent runs per namespace;\nbeyond it a Job is created suspended (no pod, no image pull, no quota) and admitted in arrival order."
+        "markdown": "Nothing to type: the executor is chosen by the chart. `maxActive` caps concurrent agent runs per namespace,\n`maxActiveJobs` the `job` steps apart from them; beyond it a Job is created suspended (no pod, no image pull,\nno quota) and admitted by class (a work item further along first, a finding an agent opened last), then in\narrival order."
       },
       {
         "key": "test",

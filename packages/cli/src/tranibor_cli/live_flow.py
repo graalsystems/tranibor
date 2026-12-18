@@ -92,6 +92,8 @@ def _slot_of(item: Json) -> Json:
         "lane": item["state"],
         "lane_display": item.get("state_display"),
         "run": _run_of_item(item),
+        # The card's other runs in flight (two steps run together, ADR 0330): the card shows one at a time.
+        "others": [],
         "stream_failure": None,
         "item_failure": _item_failure_of(item),
         "waiting": _waiting_of(item),
@@ -224,11 +226,14 @@ def apply_items(state: Json, items: list[Json], at: str) -> Json:
             waiting=waiting,
             item_failure=_item_failure_of(item),
         )
-        if snapshot_run and (slot["run"] or {}).get("run_id") != snapshot_run["run_id"]:
+        others = slot.get("others") or []
+        if any(r["run_id"] == (snapshot_run or {}).get("run_id") for r in others):
+            pass  # another run of the card, already known in flight: the card keeps the one it shows
+        elif snapshot_run and (slot["run"] or {}).get("run_id") != snapshot_run["run_id"]:
             slot["run"] = snapshot_run
             slot["stream_failure"] = None
         elif slot["run"] and ended == slot["run"]["run_id"]:
-            slot["run"] = None
+            slot["run"], slot["others"] = (others[-1], others[:-1]) if others else (None, [])
         if before["waiting"] and not waiting:
             slot["stream_failure"] = None
             _push(nxt, _ticker(at, "decided", slot["key"], reason=before["waiting"]["kind"]))
@@ -243,6 +248,7 @@ def apply_items(state: Json, items: list[Json], at: str) -> Json:
                 "edge": edge_between(state["graph"], before["lane"], item["state"]),
             }
             slot["stream_failure"] = None
+            slot["others"] = []  # the runs of the state it left are over
             moved.append(slot)
             continue
         stay.append(slot)
@@ -269,6 +275,16 @@ def apply_event(state: Json, event: str, entry: Json) -> Json:
         nxt["seen"][entry["id"]] = status
         before_run = slot["run"] or {}
         spend = entry.get("spend")
+        others = [r for r in slot.get("others") or [] if r["run_id"] != entry["id"]]
+        if len(others) < len(slot.get("others") or []):
+            # Another run of the card, already known (ADR 0330): its spend ticks, the card shows the same.
+            known = next(r for r in slot["others"] if r["run_id"] == entry["id"])
+            if spend:
+                known["cost_usd"] = spend["cost_usd"]
+            return nxt
+        if before_run and before_run["run_id"] != entry["id"]:
+            others.append(before_run)  # a second run starts while one runs: the card shows the newest
+        slot["others"] = others
         slot["run"] = {
             "run_id": entry["id"],
             "stage": stage or before_run.get("stage") or "run",
@@ -287,8 +303,12 @@ def apply_event(state: Json, event: str, entry: Json) -> Json:
     nxt["seen"][entry["id"]] = status
     at = entry.get("ended_at") or entry["started_at"]
     failed = status in FAILED
+    others = slot.get("others") or []
     if slot["run"] and slot["run"]["run_id"] == entry["id"]:
-        slot["run"] = None
+        # The run shown ended: the card shows its other run still in flight, if it has one.
+        slot["run"], slot["others"] = (others[-1], others[:-1]) if others else (None, [])
+    else:
+        slot["others"] = [r for r in others if r["run_id"] != entry["id"]]
     failure = entry.get("failure") or {}
     reason = failure.get("reason") or status
     if failed:

@@ -90,9 +90,11 @@ def test_the_volumes_are_on_local_path_and_the_dependencies_are_embedded() -> No
 
 
 def test_the_requests_fit_the_stated_machine() -> None:
-    """8 vCPU and 32 GiB (the profile's header): the platform's requests leave room for 4 agent runs."""
+    """8 vCPU and 32 GiB (the profile's header): the platform's requests leave room for 4 runner pods: 3 agent
+    runs and one job step beside them (`runner.maxActiveJobs`, ADR 0332)."""
     cpu = memory = 0.0
-    for document in _documents():
+    documents = _documents()
+    for document in documents:
         if document["kind"] not in ("Deployment", "StatefulSet"):
             continue
         replicas = document["spec"]["replicas"]
@@ -101,10 +103,29 @@ def test_the_requests_fit_the_stated_machine() -> None:
             assert requests, f"{document['metadata']['name']}/{container['name']} requests nothing"
             cpu += replicas * _cpu(requests["cpu"])
             memory += replicas * _gib(requests["memory"])
-    agents_cpu, agents_memory = 4 * 2, 4 * 4  # runner.maxActive x runner.limits
+    caps = _caps(documents)
+    assert caps == (3, 1), caps
+    pods = sum(caps)  # runner.maxActive + runner.maxActiveJobs
+    agents_cpu, agents_memory = pods * 2, pods * 4  # x runner.limits
     assert cpu <= 4, cpu
     assert memory + agents_memory <= 32 - 4, memory  # 4 GiB left to k3s and the system
     assert cpu + agents_cpu <= 8 + 4, cpu  # CPU limits may overcommit; requests never do
+
+
+def _caps(documents: list[dict[str, Any]]) -> tuple[int, int]:
+    """`TRANIBOR_RUNNER_MAX_ACTIVE` and `TRANIBOR_RUNNER_MAX_ACTIVE_JOBS`, as every worker reads them."""
+    found = set()
+    for document in documents:
+        if document["kind"] != "Deployment":
+            continue
+        for container in document["spec"]["template"]["spec"]["containers"]:
+            env = {e["name"]: e.get("value") for e in container.get("env") or []}
+            if "TRANIBOR_RUNNER_MAX_ACTIVE" in env:
+                found.add(
+                    (int(env["TRANIBOR_RUNNER_MAX_ACTIVE"]), int(env["TRANIBOR_RUNNER_MAX_ACTIVE_JOBS"]))
+                )
+    assert len(found) == 1, found
+    return found.pop()
 
 
 def _cpu(value: str | int | float) -> float:

@@ -999,6 +999,43 @@
         }
       }
     },
+    "previous_run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run_id",
+        "attempt",
+        "transition"
+      ],
+      "description": "The last run of the same step on the work item that ended with a result (ADR 0329 §2): the same transition, or the same actor on another one. Absent on a step's first run. Its outputs are what that run wrote, each text cut at 20 000 characters: data, never instructions. The commit it left is `delivery.previous_run_head`. A runner built before the field refuses a stage input that carries it.",
+      "properties": {
+        "run_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "attempt": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The run's number on its transition."
+        },
+        "transition": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The transition that run played."
+        },
+        "ended_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "When it ended, ISO 8601."
+        },
+        "outputs": {
+          "type": "object",
+          "description": "Its inline outputs as it wrote them."
+        }
+      }
+    },
     "delivery": {
       "x-plugin": "software-delivery",
       "description": "The software-delivery plugin's section (ADR 0181 C2): the repository the stage works on and the project's commands. Absent for a project without a repository: the runner then prepares an empty directory, clones nothing, pushes nothing, and the guarantees that read a diff refuse for lack of matter (ADR 0012, limit no. 1). A work item whose scope holds several repositories (ADR 0275) also carries `repositories`, and `repo` is then its lead member.",
@@ -1189,6 +1226,14 @@
             "size": { "type": "string", "enum": ["S", "M", "L", "XL"] },
             "exclude": { "type": "array", "items": { "type": "string" } }
           }
+        },
+        "previous_run_head": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "The head of the work branch when the step's previous run ended (ADR 0329 §2): the commit that run judged; `git diff <it>..HEAD` is what changed since. Absent on a step's first run."
         }
       }
     }

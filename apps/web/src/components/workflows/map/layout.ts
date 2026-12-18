@@ -37,6 +37,8 @@ export type GraphEdge = {
   gates?: string[];
   via?: string | null;
   timeout_hours?: number | null;
+  /** A step its state starts together with the others so marked (a `parallel:` group, ADR 0330). */
+  parallel?: boolean;
 };
 
 export type Graph = { nodes: unknown[]; edges: unknown[] };

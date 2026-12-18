@@ -5024,6 +5024,8 @@ export type WorkflowGraph = {
     gates?: Array<string>;
     via?: string | null;
     timeout_hours?: number | null;
+    /** True on a step its state starts together with the other steps of its `parallel:` group (ADR 0330); absent otherwise. */
+    parallel?: boolean;
   }>;
   /** The artifact flow (S39-13), one entry per document the workflow produces or reads. */
   artifacts?: Array<ArtifactFlow>;

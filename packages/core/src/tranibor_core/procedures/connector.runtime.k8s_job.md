@@ -29,8 +29,10 @@ saying why.
 
 ## In Tranibor
 
-Nothing to type: the executor is chosen by the chart. `maxActive` caps concurrent runs per namespace;
-beyond it a Job is created suspended (no pod, no image pull, no quota) and admitted in arrival order.
+Nothing to type: the executor is chosen by the chart. `maxActive` caps concurrent agent runs per namespace,
+`maxActiveJobs` the `job` steps apart from them; beyond it a Job is created suspended (no pod, no image pull,
+no quota) and admitted by class (a work item further along first, a finding an agent opened last), then in
+arrival order.
 
 ## Test it
 

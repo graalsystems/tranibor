@@ -128,8 +128,10 @@ tranibor-orchestrator:
     namespacePattern: choregos
     # The release's per-run egress proxy (`global.egress`), in the agents' namespace.
     egressProxy: "http://tranibor-egress.{namespace}.svc:3128"
-    # At most four agent runs at once; the next ones wait without a pod.
-    maxActive: 4
+    # At most four runner pods at once, as the machine is sized: three agent runs and one `job` step
+    # (ADR 0332: a job has its own slot, and never waits behind the agents). The next ones wait without a pod.
+    maxActive: 3
+    maxActiveJobs: 1
     limits: { cpu: "2", memory: 4Gi }
     # k3s's kube-router applies a new agent pod's egress policy only seconds after it starts (#1854):
     # the gate holds every agent pod until a direct connection out is refused (S80-07f). Measured on

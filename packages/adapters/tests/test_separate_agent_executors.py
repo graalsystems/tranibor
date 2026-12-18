@@ -13,6 +13,7 @@ from tranibor_adapters.errors import UnsupportedClusterError
 from tranibor_adapters.executor import separate_agent
 from tranibor_adapters.executor.k8s_job import KubernetesJobExecutor
 from tranibor_adapters.executor.local_docker import LocalDockerExecutor
+from tranibor_adapters.executor.queue_order import ADMISSION, SLOT
 from tranibor_adapters.executor.tekton import FORMER_RUNNER_SERVICE_ACCOUNT
 from tranibor_core.agent_isolation import SEPARATE_AGENT
 from tranibor_core.domain import AgentContainer, StageJobSpec
@@ -82,12 +83,18 @@ async def _render() -> dict[str, Any]:
     return out
 
 
+#: The labels born after ADR 0226 (ADR 0332: the queue's class and slot): no former twin, set aside too.
+_NEW_ONLY = {ADMISSION, SLOT}
+
+
 def _without_the_new_label_family(value: Any) -> Any:
     """The rendering as it was before ADR 0226: each `tranibor/*` label it now writes beside its former
-    `choregos/*` twin (same value, checked here) is set aside."""
+    `choregos/*` twin (same value, checked here) is set aside, and so are the labels that never had one."""
     if isinstance(value, dict):
         kept = {}
         for key, item in value.items():
+            if key in _NEW_ONLY:
+                continue
             if isinstance(key, str) and key.startswith("tranibor/"):
                 assert value.get("choregos/" + key.removeprefix("tranibor/")) == item, key
                 continue

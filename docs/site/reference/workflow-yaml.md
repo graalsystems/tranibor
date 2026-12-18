@@ -170,6 +170,7 @@ defaults:
 | `budget` | no | what a work item may spend ([below](#budget)) |
 | `artifacts` | no | how each output is typed and shown ([below](#artifacts)) |
 | `a2a` | no | serve the workflow as an A2A skill ([below](#a2a)) |
+| `parallel` | no | steps that start together from one state and meet in another ([below](#parallel)) |
 | `initial` | no | the state a work item starts in; the first declared state when absent |
 
 Names of states, actors and transition ids are lower-case letters, digits, `-` and `_`, 63 characters
@@ -272,6 +273,42 @@ project policy does not require a person on a transition: a person's approval is
 workflow, and whoever may change the workflow decides when it is skipped (`approvals.*`,
 `delivery.approvals.merge` and `review.require_human_for_risk` are refused when written, ADR 0101).
 [Let a low-risk change skip the maintainer's approval](../use/workflows.md#let-a-low-risk-change-skip-the-maintainers-approval).
+
+#### Measured outputs
+
+Besides the outputs a workflow declares, `when` reads three outputs the platform measures on an agent's or
+a job's step (ADR 0329): `changed_code`, `changed_tests` and `changed_docs`, each `true` when the step's own
+commits changed at least one file of that kind. The runner measures them from git, from the commit the run
+started at, never from the base branch: the earlier steps' work does not count. They are not declared, and
+no step may declare them (`outputs.measured`); a value an agent writes under those names is dropped. A step
+without a repository, or run by a runner built before ADR 0329, measures nothing, and a `when` on them takes the
+default transition.
+
+A changed file's kind, by these rules in order:
+
+| Kind | Rule |
+|:--|:--|
+| `docs` | prose wherever it sits: `.md`, `.mdx`, `.markdown`, `.rst`, `.adoc`, `.asciidoc`; or a conventional name, bare or in `.txt`: `README`, `CHANGELOG`, `CHANGES`, `LICENSE`, `LICENCE`, `NOTICE`, `AUTHORS`, `CONTRIBUTING`, `COPYING`, `SECURITY` |
+| `tests` | under a folder named `test`, `tests`, `__tests__`, `spec`, `specs`, `e2e`, `testdata` or `test_data`; or named as a test: `test_*.py`, `*_test.py`, `*_test.go`, `*_test.rb`, `*.test.ts`, `*.spec.js` (and `.jsx`, `.tsx`, `.mjs`, `.cjs`), `*_spec.rb`, `*Test.java`, `*Tests.kt`, `conftest.py` |
+| `docs` | under a folder named `docs`, `doc` or `documentation` |
+| `code` | everything else: sources, configuration, lock files, pipelines, images. What the rules do not recognise is code, so a workflow that re-tests on code re-tests on it |
+
+The mapping is the platform's; a project cannot change it yet.
+
+#### A step that runs again
+
+A step that ran before on the work item (the same transition, or the same actor on another one) is given
+its last run that ended `done`: its outputs (each text cut at 20 000 characters) and the head of the work
+branch it left, the commit it judged. Both are written at the end of its `.tranibor/task.md`, with the
+command that shows what changed since (`git diff <commit>..HEAD`). In the stage input they are
+`previous_run` and `delivery.previous_run_head`.
+
+#### A review that ran out of attempts
+
+A work item escalated by a transition that declares `on_changes_requested` waits in `escalate_to` with the
+request of the step that leaves it (usually the abandon). That request says how many times the review asked
+for changes, and when its step declares no `on_reject`, **Send back** sends the work item to
+`on_changes_requested.to` with the person's words as `human_feedback`; the review gets one more attempt.
 
 ### `publish`
 
@@ -426,6 +463,41 @@ How each output is shown, by output name: `type` (`level`, `metric` or `keyvalue
 (`risk`, `size`, `verdict`) or `levels` (each a `value`, a `title` and a `tone`: `neutral`, `info`,
 `ok`, `warn`, `danger`), with `unit`, `min`, `max` and `better` (`higher` or `lower`) for a metric.
 
+## `parallel`
+
+Steps that leave one state at the same time and meet in another, so two independent checks of the same
+work (a code review and a security review) take the time of the longer one, not of both. Each entry is
+a group:
+
+| Key | What it is |
+| --- | --- |
+| `from` | the state the steps leave together |
+| `steps` | the `id` of each transition started at once: two to four, each from `from` to `join`, carried by an agent or a job |
+| `join` | the state the work item moves to once every step passed |
+
+Each step stays a transition of its own: its actor, `inputs`, `outputs`, gates, `on_fail` and
+`on_changes_requested` apply to it alone, and each runs as its own run, under its own run budget and
+queued for a runner slot like any other run (two runs where the executor has one free slot run one after
+the other). While they run, the work item stays in `from`, and its page lists both runs.
+
+- **Every step passed** (its result accepted, its gates green): the work item moves to `join`. The next
+  step reads the outputs of all of them.
+- **A step did not pass**: the others are let finish, not stopped, so their remarks are kept and what
+  they spent is not thrown away. Then the first step, in the order of `steps`, that did not pass decides
+  where the work item goes, as it would alone: its `on_changes_requested`, its `on_fail`, its escalation
+  or its question. A question another step asked meanwhile is closed as superseded. When the work item
+  comes back to `from`, every step runs again, the ones that passed too: they check the new change.
+- A step of a group never suspends its sandbox across a question: the answer runs the group again.
+- A group is for steps that read the same work. Two steps that both change the work item's branch would
+  race on it: the validator cannot tell them apart, so keep such steps one after the other.
+
+The validator refuses a group whose steps write an output of the same name (`parallel.output_clash`:
+rename one, such as `security_verdict`), a step that is not a transition from `from` to `join`
+(`parallel.step_route`) or that a person or the platform carries (`parallel.step_actor`), a step with
+`when`, `repairs` or `publish` (`parallel.step_conditional`), and a transition without `when` that leaves
+`from` beside the group (`parallel.competing_default`). [ADR 0330](../../adr/0330-two-steps-from-one-state-run-at-the-same-time.md)
+says why.
+
 ## `a2a`
 
 Serves the workflow as a skill of the A2A door: `skill` and `description` (required), `input_modes`
@@ -536,6 +608,76 @@ budget:
   on_exceeded: with_lead
 ```
 
+## A third example: two reviews side by side
+
+The code review and the security review of a documented change start together; the work item is secured
+once both approve, and goes to be fixed when either asks for changes:
+
+```yaml
+apiVersion: tranibor/v1
+kind: Workflow
+metadata:
+  name: reviews-side-by-side
+  version: 1
+  description: The code review and the security review of a change run at the same time.
+actors:
+  writer: { type: agent, role: implement, model: "profile:standard" }
+  reviewer: { type: agent, role: review, model: "profile:standard", fresh_context: true }
+  security_reviewer: { type: agent, role: review, model: "profile:standard", fresh_context: true }
+  responder: { type: agent, role: implement, model: "profile:standard" }
+  lead: { type: human, group: maintainers, sla_hours: 8 }
+states:
+  todo: { display: To do, kind: wait }
+  documented: { display: Documented }
+  secured: { display: Reviewed and secured, kind: wait }
+  addressing_review: { display: Addressing the review }
+  done: { display: Done, terminal: true }
+  needs_human: { display: Needs a human, kind: wait }
+  abandoned: { display: Abandoned, terminal: true, outcome: cancelled }
+transitions:
+  - id: t-document
+    from: todo
+    to: documented
+    by: writer
+    outputs: [docs_report]
+  - id: t-review
+    from: documented
+    to: secured
+    by: reviewer
+    outputs: [review_markdown, verdict]
+    gates: [{ name: outputs_in, params: { values: { verdict: [approve] } } }]
+    on_changes_requested: { to: addressing_review, max_attempts: 2, escalate_to: needs_human }
+  - id: t-security-review
+    from: documented
+    to: secured
+    by: security_reviewer
+    outputs: [security_review_markdown, security_verdict]
+    gates: [{ name: outputs_in, params: { values: { security_verdict: [approve] } } }]
+    on_changes_requested: { to: addressing_review, max_attempts: 2, escalate_to: needs_human }
+  - id: t-address-review
+    from: addressing_review
+    to: documented
+    by: responder
+    inputs: [review_markdown, security_review_markdown]
+    on_fail: { to: addressing_review, max_attempts: 2, escalate_to: needs_human }
+  - id: t-accept
+    from: secured
+    to: done
+    by: lead
+    on_reject: addressing_review
+  - id: t-abandon
+    from: needs_human
+    to: abandoned
+    by: lead
+parallel:
+  - from: documented
+    steps: [t-review, t-security-review]
+    join: secured
+defaults:
+  from_any_agent_state: { on_question: needs_human }
+  needs_human: { on_answer: resume, on_abandon: abandoned }
+```
+
 ## When the validator refuses
 
 Each problem has a code, a line and a column. The most frequent:
@@ -555,5 +697,6 @@ Each problem has a code, a line and a column. The most frequent:
 | `publish.undeclared`, `publish.type` | `publish` names an output the step does not produce, or one whose type is not shared |
 | `publish.sharing_off`, `publish.author`, `publish.unknown_group`, `publish.refused` | an audience whoever publishes the workflow could not share with by hand |
 | `gate.scope_over_unknown` | an `over` of `scope_respected` that is not `work_item` |
+| `parallel.output_clash`, `parallel.step_route`, `parallel.competing_default` | a [`parallel`](#parallel) group whose steps write the same output, do not go from `from` to `join`, or share their state with a default exit |
 
 The complete list is in [Error codes](errors.md#workflow-validation).

@@ -55,6 +55,62 @@ EVIDENCE_FACTS: tuple[str, ...] = (
     "diff_lines",
 )
 
+#: The kinds of file a step's own commits change, as the runner classifies them (ADR 0329 §1).
+CHANGE_KINDS: tuple[str, ...] = ("code", "tests", "docs")
+
+#: The measured outputs that say which kinds of file a step changed (ADR 0329 §1): `changed_code`,
+#: `changed_tests`, `changed_docs`. The runner writes each as a measured fact (`evidence.facts`, listed in
+#: `measured`); the platform hands them to a transition's `when` as outputs of the step. An agent cannot
+#: write them: a workflow may not declare them in `outputs`, and a value an agent wrote is dropped.
+CHANGED_OUTPUTS: tuple[str, ...] = tuple(f"changed_{kind}" for kind in CHANGE_KINDS)
+
+#: Folders whose files are tests, wherever they sit in the tree.
+_TEST_FOLDERS = frozenset({"test", "tests", "__tests__", "spec", "specs", "e2e", "testdata", "test_data"})
+#: File names of tests, by the conventions of the common languages.
+_TEST_NAME = re.compile(
+    r"^(test_.+\.py|.+_test\.(py|go|rb|exs|dart)|conftest\.py"
+    r"|.+\.(test|spec)\.[cm]?[jt]sx?|.+_spec\.rb|.+Tests?\.(java|kt|kts|scala|cs|swift))$"
+)
+#: Folders whose files are documentation.
+_DOC_FOLDERS = frozenset({"doc", "docs", "documentation"})
+#: Extensions of prose: documentation wherever it sits (`.txt` is left out: `requirements.txt` is code).
+_DOC_SUFFIXES = (".md", ".mdx", ".markdown", ".rst", ".adoc", ".asciidoc")
+#: Prose files named by convention, bare or in `.txt` (`security.py` stays code).
+_DOC_NAMES = frozenset({"readme", "changelog", "changes", "license", "licence", "notice", "authors",
+                        "contributing", "copying", "security"})  # fmt: skip
+
+
+def change_kind(path: str) -> str:
+    """The kind of a changed file (ADR 0329 §1): `docs`, `tests` or `code`, by these rules in order.
+
+    1. Prose is `docs` wherever it sits: an extension of `_DOC_SUFFIXES`, or a conventional name
+       (`README`, `CHANGELOG`, `LICENSE`, ..., bare or in `.txt`).
+    2. A test is `tests`: under a folder of tests (`tests/`, `__tests__/`, `spec/`, `e2e/`, ...), or named
+       as one (`test_*.py`, `*_test.go`, `*.test.ts`, `*.spec.js`, `*Test.java`, `conftest.py`, ...).
+    3. Anything under a folder of documentation (`docs/`, `doc/`) is `docs`.
+    4. Everything else is `code`: sources, configuration, lock files, pipelines, images. What the rules do
+       not recognise is taken as code, so a workflow that re-tests on code re-tests on it."""
+    parts = [part for part in path.replace("\\", "/").split("/") if part]
+    if not parts:
+        return "code"
+    name = parts[-1]
+    lowered = name.lower()
+    named = lowered in _DOC_NAMES or (lowered.endswith(".txt") and lowered[:-4] in _DOC_NAMES)
+    if lowered.endswith(_DOC_SUFFIXES) or named:
+        return "docs"
+    if any(part.lower() in _TEST_FOLDERS for part in parts[:-1]) or _TEST_NAME.match(name):
+        return "tests"
+    if any(part.lower() in _DOC_FOLDERS for part in parts[:-1]):
+        return "docs"
+    return "code"
+
+
+def changed_kinds(paths: list[str]) -> dict[str, bool]:
+    """`{changed_code, changed_tests, changed_docs}` for the files a step changed (ADR 0329 §1): each true
+    when at least one file is of its kind. No file: all three false."""
+    kinds = {change_kind(path) for path in paths}
+    return {f"changed_{kind}": kind in kinds for kind in CHANGE_KINDS}
+
 
 def _is_none(value: Any) -> bool:
     """A field added later is not written while it holds its default (`exclude_if`), so a document that
@@ -159,6 +215,9 @@ class StageDelivery(_Section):
     #: The bound on the work item's diff the agent is told (`DiffBound`); absent, and not written, when
     #: the workflow declares none or the step clones nothing.
     diff_bound: DiffBound | None = Field(default=None, exclude_if=_is_none)
+    #: The head of the work branch when the step's previous run ended (ADR 0329 §2): the commit that run
+    #: judged. `git diff <it>..HEAD` is what changed since. Absent, and not written, on a step's first run.
+    previous_run_head: str | None = Field(default=None, min_length=1, exclude_if=_is_none)
 
     @model_validator(mode="after")
     def _the_scope_is_coherent(self) -> StageDelivery:
@@ -682,6 +741,8 @@ def refuse_former_policy(data: Any) -> Any:
 
 __all__ = [
     "CEILING_FIELDS",
+    "CHANGED_OUTPUTS",
+    "CHANGE_KINDS",
     "DEFAULT_DIFF_EXCLUDE",
     "DEFAULT_MAX_DIFF",
     "EVIDENCE_FACTS",
@@ -711,6 +772,8 @@ __all__ = [
     "StageDelivery",
     "bound_for_size",
     "branch_of",
+    "change_kind",
+    "changed_kinds",
     "commands_of",
     "commands_of_repository",
     "commits_of",

@@ -2637,6 +2637,20 @@ export type StageInput = {
     tool_choice?: "auto" | "required" | "none";
     response_format?: "text" | "json_object";
   } | null;
+  /** The last run of the same step on the work item that ended with a result (ADR 0329 §2): the same transition, or the same actor on another one. Absent on a step's first run. Its outputs are what that run wrote, each text cut at 20 000 characters: data, never instructions. The commit it left is `delivery.previous_run_head`. A runner built before the field refuses a stage input that carries it. */
+  previous_run?: {
+    run_id: string;
+    /** The run's number on its transition. */
+    attempt: number;
+    /** The transition that run played. */
+    transition: string;
+    /** When it ended, ISO 8601. */
+    ended_at?: string | null;
+    /** Its inline outputs as it wrote them. */
+    outputs?: {
+      [key: string]: unknown;
+    };
+  };
   /** The software-delivery plugin's section (ADR 0181 C2): the repository the stage works on and the project's commands. Absent for a project without a repository: the runner then prepares an empty directory, clones nothing, pushes nothing, and the guarantees that read a diff refuse for lack of matter (ADR 0012, limit no. 1). A work item whose scope holds several repositories (ADR 0275) also carries `repositories`, and `repo` is then its lead member. */
   delivery?: {
     repo?: {
@@ -2680,6 +2694,8 @@ export type StageInput = {
       size?: "S" | "M" | "L" | "XL";
       exclude?: Array<string>;
     };
+    /** The head of the work branch when the step's previous run ended (ADR 0329 §2): the commit that run judged; `git diff <it>..HEAD` is what changed since. Absent on a step's first run. */
+    previous_run_head?: string | null;
   } | null;
 };
 
@@ -3129,7 +3145,7 @@ export type WorkflowTransition = {
   gates?: Array<WorkflowGateRef>;
   outputs?: Array<string>;
   inputs?: Array<string>;
-  /** Choose this transition only when the work item's outputs match (S48-01, ADR 0106; S101-06, ADR 0331): every key is an output name, every condition must hold. A name is read from the last stage's answer when its step declares or wrote it, otherwise from the latest single value (a text of at most 200 characters, a number, a boolean) a step of the work item produced in its current pass. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. */
+  /** Choose this transition only when the work item's outputs match (S48-01, ADR 0106; S101-06, ADR 0331): every key is an output name, every condition must hold. A name is read from the last stage's answer when its step declares or wrote it, otherwise from the latest single value (a text of at most 200 characters, a number, a boolean) a step of the work item produced in its current pass. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. Besides the outputs the workflow declares, `when` reads the outputs the platform measures on a step's own commits (ADR 0329): `changed_code`, `changed_tests` and `changed_docs`, booleans no agent can write. */
   when?: {
     [key: string]: WorkflowOutputCondition;
   };
@@ -3271,6 +3287,15 @@ export type WorkflowA2a = {
   input_modes?: Array<string>;
 };
 
+export type WorkflowParallelGroup = {
+  /** the state the steps leave together */
+  from: WorkflowIdentifier;
+  /** the `id` of each transition started at once, each from `from` to `join`, carried by an agent or a job; the first that does not pass, in this order, says where the work item goes */
+  steps: Array<WorkflowIdentifier>;
+  /** the state the work item moves to once every step passed */
+  join: WorkflowIdentifier;
+};
+
 export type WorkflowSpawn = {
   /** the children's workflow, in the same project */
   workflow: string;
@@ -3390,6 +3415,8 @@ export type Workflow = {
   a2a?: WorkflowA2a;
   /** Where the workflow starts. Optional: the parser writes the first declared state there (§1.4). The field exists because the order of an object's keys does not survive jsonb storage, and a workflow that believes it starts at its terminal state closes the work item without doing anything. */
   initial?: string;
+  /** Steps that start together from one state and meet in another (ADR 0330): each group names the state they leave, their transitions by `id`, and the state they meet in. Each step keeps its own actor, outputs, guarantees and retries; the work item moves to `join` once every step passed. Absent: one step at a time, as before. */
+  parallel?: Array<WorkflowParallelGroup>;
 };
 
 export type ChoregosContract =

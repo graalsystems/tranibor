@@ -858,9 +858,12 @@ tranibor-orchestrator:
     # Empty follows the executor: the release namespace for agent_sandbox,
     # `proj-{slug}-runners` for the others.
     namespacePattern: "proj-{slug}-runners"
-    # Concurrent runs per namespace. Beyond it, the Job is created SUSPENDED: no pod,
-    # no image pull, no quota taken, and it is admitted in arrival order. 0 = no cap.
+    # Concurrent agent runs per namespace. Beyond it, the Job is created SUSPENDED: no pod,
+    # no image pull, no quota taken, and it is admitted by class, then in arrival order
+    # (ADR 0332). 0 = no cap.
     maxActive: 0
+    # Concurrent `job` steps per namespace, apart from `maxActive` (ADR 0332). 0 = no cap.
+    maxActiveJobs: 0
     limits: { cpu: "2", memory: 4Gi }
     envFromSecrets: [agent-credentials]   # mounted by reference into each agent pod
 ```
@@ -869,6 +872,25 @@ tranibor-orchestrator:
 **soft** cap: two runs can admit themselves in the same window and exceed it by one. See
 [ADR 0013](adr/0013-agent-task-density.md) for the density reasoning (its "no warm pool" is
 superseded by [ADR 0072](adr/0072-agent-sandbox-is-the-runtime-of-a-real-deployment.md)).
+
+**The order of the queue** ([ADR 0332](adr/0332-the-run-of-a-work-item-further-along-is-admitted-first-and-a-job-step-takes-no-agent-slot.md)).
+The orchestrator gives each run a class when it starts it, and the executor admits the first class
+first, first come first served within a class: `further-along` (a person approved something of the work
+item, an `approval` or a `task` in its current pass, or a run of it already succeeded), then `other` (a work
+item's first step), then `finding` (a work item an agent opened as a finding that no person approved
+anything of yet). A run admitted keeps its slot: nothing is preempted, and a resumed sandbox still comes
+back at once. The class is a label on the run's objects (`tranibor/admission` on the run's Secret and its
+claim, or on its Job), so `kubectl get secrets -l tranibor/admission=finding` lists the findings waiting.
+
+**The jobs' own cap.** A `job` step ([ADR 0056](adr/0056-a-deterministic-step.md): a command, no model)
+counts against `runner.maxActiveJobs` (`TRANIBOR_RUNNER_MAX_ACTIVE_JOBS` on every worker), never against
+`maxActive`: it never waits behind the agents and never takes one of their slots (label `tranibor/slot:
+job`). The default, `0`, is no ceiling: a job is short and holds no model session. Bound it when jobs are
+heavy (a make's pod asks for more than a step's default), and size the namespace's quota for
+`maxActive + maxActiveJobs` pods of `runner.limits`. The `single-node` and `all-in-one` profiles keep their
+four runner pods: `maxActive: 3` and `maxActiveJobs: 1` (before ADR 0332 they ran `maxActive: 4`, jobs included).
+Both caps are the deployment's: a `runtime` connector's `max_active` overrides the agents' cap for its
+project, nothing overrides the jobs'.
 
 **What a project may pick.** The API knows the executor (`TRANIBOR_EXECUTOR_KIND`) and the
 allowed list (`TRANIBOR_EXECUTORS_ALLOWED`, from `global.runner.allowedExecutors`). `GET
@@ -1106,7 +1128,8 @@ the claim (or cold-starts one from the template when the pool is empty); once it
 executor reads the public key the pod printed at boot (through the API server, `pods/log`), seals
 the token and the run's environment to it, and pushes only that ciphertext; the pod opens it,
 drops its key, and serves that one run for its whole life. Beyond `maxActive`, a run waits as its Secret alone, with no claim and no pod, and
-is admitted in arrival order. A policy that asks for a RuntimeClass the pool was not made with
+is admitted by class, then in arrival order (ADR 0332, above); a `job` step in the pool's image waits for
+`maxActiveJobs` instead. A policy that asks for a RuntimeClass the pool was not made with
 is refused, never run without it. The same goes for the image: a pool's pods are made from one
 image (`TRANIBOR_RUNNER_IMAGE`, or `pool_image` in the connector), so a step that names its own
 image (a `job` with `image:`) is refused with a `ConfigurationError` instead of running in the

@@ -53,7 +53,7 @@ records the requests and tokens its agent reports. ADR 0320.
 
 The executor admits queued runs by a priority the orchestrator sets: a work item past a human approval
 before one being triaged, a work item an agent opened as a finding last, first come first served
-within a class. A `job` step (ADR 0056) has its own cap and never waits behind agents. ADR 0321.
+within a class. A `job` step (ADR 0056) has its own cap and never waits behind agents. ADR 0332 (the numbers 0321 to 0331 were taken meanwhile).
 
 ### S101-03 · fix(orchestrator): a run's outcome reaches the work item within seconds
 
@@ -66,12 +66,12 @@ remedy changes a guarantee.
 The platform measures which kinds of files a step changed (code, tests, docs) and a workflow's `when`
 can read it, so a fix that touches no code goes straight back to its reviewer; a reviewer run again is
 given the commit it last reviewed and its own remarks; a work item escalated after too many rounds can
-be sent back to fixing, not only abandoned (issue #3306). ADR 0322.
+be sent back to fixing, not only abandoned (issue #3306). ADR 0329 (0322, 0325 and 0326 went to other work).
 
 ### S101-05 · contract(schemas), feat(orchestrator): two steps from one state run at the same time
 
 A workflow declares steps that start together from one state and a state they meet in, so the review
-and the security review of a change run side by side. Recorded histories replay unchanged. ADR 0323.
+and the security review of a change run side by side. Recorded histories replay unchanged. ADR 0330 (0323 was taken meanwhile).
 
 ### S101-06 · contract(schemas), feat(orchestrator, web): a transition's `when` reads the work item's values, and the pull request card says its risk
 

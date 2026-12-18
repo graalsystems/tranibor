@@ -2,6 +2,7 @@
 
 - **Status**: accepted, 2026-09-24 — Decisions 2 and 3 are revisited by [ADR 0016](0016-agent-sandbox-executor.md) (accepted 2026-10-12, not implemented)
 - **Superseded in part by [0072](0072-agent-sandbox-is-the-runtime-of-a-real-deployment.md)**: the default executor is `agent_sandbox`, which has a warm pool.
+- **Amended by [0332](0332-the-run-of-a-work-item-further-along-is-admitted-first-and-a-job-step-takes-no-agent-slot.md)** (proposed): Decision 1's arrival order becomes class then arrival, and a `job` step counts against a cap of its own.
 - **Concerns**: the execution of agent stages (`Executor`), the chart, operations
 
 ## Context

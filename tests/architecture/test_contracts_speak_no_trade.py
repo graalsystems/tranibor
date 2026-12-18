@@ -286,6 +286,9 @@ def test_the_excluded_delivery_module_holds_only_the_plugin_s_sections() -> None
         "bound_for_size",
         "declared_bound",
         "_sized",
+        # The kinds of file a step changed, measured by the runner (ADR 0329 §1): software delivery's.
+        "change_kind",
+        "changed_kinds",
     }
 
 

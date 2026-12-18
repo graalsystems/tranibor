@@ -20,6 +20,7 @@ from tranibor_api.services.budgets import ticket_budget, ticket_spent
 from tranibor_contracts import EventType, artifact_digest, inline_bytes, wire
 from tranibor_core import utcnow
 from tranibor_core.domain import TRIAL_STATE
+from tranibor_core.dsl.measured import stored_outputs
 from tranibor_core.dsl.when_values import is_a_when_value
 
 from ..wire_names import read_key, require_key
@@ -103,7 +104,9 @@ async def last_answer(
     outputs = result.get("outputs") if isinstance(result, dict) else None
     if not isinstance(outputs, dict):
         return stage, None
-    return stage, {k: v for k, v in outputs.items() if v is not None} or None
+    # The outputs the runner measured on the run's commits too, never an agent's value under their names
+    # (ADR 0329 §1): what the interpreter read when it took the result.
+    return stage, stored_outputs(result)
 
 
 @activity.defn(name="work_item_values")

@@ -152,17 +152,27 @@ async def _age_the_key(key_id: str, minutes_left: int) -> None:
         row.expires_at = utcnow() + timedelta(minutes=minutes_left)
 
 
-async def _renew(run_id: str, setup: Fixture) -> str | None:
+async def _renew(run_id: str, setup: Fixture, *, written: bool = True) -> str | None:
+    """What `await_run` does for a queued run: a new key when the old one would die in the step, adopted
+    once the executor wrote it (`written`), dropped otherwise. Returns the new key, if any."""
     from tranibor_api.db.models import Run
     from tranibor_api.db.session import session_scope
     from tranibor_orchestrator.activities.base import project_bundle
-    from tranibor_orchestrator.activities.run_key import renew_queued_run_key
+    from tranibor_orchestrator.activities.run_key import adopt_queued_run_key, renew_queued_run_key, revoke
 
     async with session_scope() as session:
         bundle = await project_bundle(session, setup.project_id)
         run = await session.get(Run, run_id)
         assert run is not None
-        return await renew_queued_run_key(session, bundle, run)
+        queued = await renew_queued_run_key(session, bundle, run)
+        if queued is None:
+            return None
+        assert setup.adapters.gateway.revoked == [], "nothing is revoked before the Secret holds the new key"
+        if written:
+            await adopt_queued_run_key(bundle, run, queued)
+        else:
+            await revoke(bundle, queued.key.key_id)
+        return str(queued.key.key)
 
 
 async def test_a_queued_runs_key_is_minted_again_before_it_would_die_in_its_step(setup: Fixture) -> None:
@@ -187,6 +197,22 @@ async def test_a_queued_runs_key_is_minted_again_before_it_would_die_in_its_step
     assert rows == {second: (False, pytest.approx(budget))}, "the row moved to the new key"
     assert await _open_reservations(setup) == pytest.approx(budget)
     assert await _renew(run_id, setup) is None, "the new key outlives the step"
+
+
+async def test_a_queued_runs_old_key_stays_alive_when_the_new_one_could_not_be_written(
+    setup: Fixture,
+) -> None:
+    """The executor failed to rewrite the Secret: it still holds the old key. That key must stay alive
+    and stay the run's; the new one, which nothing holds, is revoked. Revoking the old key first (#3343
+    as merged) admitted the run with a revoked key: the very 401 the renewal prevents."""
+    run_id = await _prepare_and_start(setup)
+    [first] = setup.adapters.gateway.keys
+    await _age_the_key(first, minutes_left=5)
+
+    assert await _renew(run_id, setup, written=False) is not None
+    [revoked] = setup.adapters.gateway.revoked
+    assert revoked != first, "only the key nothing holds dies"
+    assert (await _run(run_id)).gateway_key_id == first, "the row stays on the key the Secret holds"
 
 
 # ─────────────────────── the key dies however the run ends ───────────────────────

@@ -23,6 +23,8 @@ from tranibor_contracts import (
     StageResult,
 )
 
+from .admission_order import AdmissionClass, Slot
+
 #: The document a fan-out child keeps of its parent, written when it is opened: whose initiator it acts for
 #: (ADR 0097) and which interpreter it answers. No output is ever stored under it.
 PARENT = "parent"
@@ -432,6 +434,12 @@ class StageJobSpec(Model):
     #: under. Only the outpost executor reads it: a person's machine has no runtime class, and a run whose
     #: policy requires one is offered nowhere (ADR 0262 §10).
     sandbox_runtime: str = "default"
+    #: The class the executor admits the run by when it has to wait for a slot (ADR 0332,
+    #: `tranibor_core.admission_order`): set by `start_run` from the work item's current pass.
+    admission: AdmissionClass = AdmissionClass.OTHER
+    #: Which cap the run counts against (ADR 0332): `job` for a `job` step (ADR 0056), which never takes an
+    #: agent's slot, `agent` for every other run.
+    slot: Slot = Slot.AGENT
 
     @property
     def lent_subscription(self) -> tuple[str, str] | None:

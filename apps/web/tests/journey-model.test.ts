@@ -215,3 +215,61 @@ describe("the step cards never touch (S91-24)", () => {
     }
   });
 });
+
+describe("two steps of one state run together (S101-05, ADR 0330)", () => {
+  const edge = (id: string, actor: string) => ({
+    id,
+    from: "documented",
+    to: "secured",
+    kind: "nominal",
+    label: actor,
+    wildcard: false,
+    actor,
+    actor_type: "agent",
+    role: "review",
+    gates: [],
+    parallel: true,
+  });
+  const journey = {
+    initial: "documented",
+    process: [],
+    graph: {
+      nodes: [
+        { id: "documented", display: "Documented", kind: "work", lane: "agent" },
+        { id: "secured", display: "Secured", kind: "terminal", terminal: true, lane: "terminal" },
+      ],
+      edges: [edge("t-review", "reviewer"), edge("t-security-review", "security_reviewer")],
+    },
+    moves: [],
+    steps: [
+      {
+        id: "r1",
+        kind: "agent" as const,
+        transition_id: "t-review",
+        attempt: 1,
+        status: "succeeded",
+        started_at: "2026-10-08T11:00:00Z",
+        ended_at: "2026-10-08T11:03:00Z",
+      },
+      {
+        id: "r2",
+        kind: "agent" as const,
+        transition_id: "t-security-review",
+        attempt: 1,
+        status: "running",
+        started_at: "2026-10-08T11:00:01Z",
+      },
+    ],
+  };
+
+  it("one box carries both, and counts the runs of each", () => {
+    const together = buildModel(journey as never);
+    expect(together.steps.map((s) => s.id)).toEqual(["t-review"]);
+    const box = together.byId.get("t-review")!;
+    expect(box.together).toEqual(["t-security-review"]);
+    expect(box.label).toBe("Reviewer + Security reviewer");
+    const now = atInstant(journey as never, together, NOW).steps.get("t-review")!;
+    expect(now.attempts.map((a) => a.id)).toEqual(["r1", "r2"]);
+    expect(now.status).toBe("running");
+  });
+});
