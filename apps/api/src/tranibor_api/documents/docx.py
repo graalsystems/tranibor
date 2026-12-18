@@ -75,14 +75,16 @@ def write(blocks: list[Block], title: str, accent: str, template: bytes | None =
     document.core_properties.author = ""
     document.core_properties.last_modified_by = ""
     document.core_properties.comments = ""
-    add_blocks(document, blocks)
+    # A template's table style is its design: only the plain document draws the header in the accent.
+    add_blocks(document, blocks, None if template is not None else accent)
     out = io.BytesIO()
     document.save(out)
     return out.getvalue()
 
 
-def add_blocks(document: Any, blocks: list[Block]) -> None:
-    """The blocks, at the end of the document (a report's text is written by the same hand, S97-07)."""
+def add_blocks(document: Any, blocks: list[Block], table_accent: str | None) -> None:
+    """The blocks, at the end of the document (a report's text is written by the same hand, S97-07); a table's
+    header is drawn in `table_accent`, or left to the document's table style when it is `None`."""
     for block in blocks:
         if block.kind == "heading":
             style = _styled(document, f"Heading {block.level}")
@@ -96,8 +98,7 @@ def add_blocks(document: Any, blocks: list[Block]) -> None:
         elif block.kind == "quote":
             _write(document.add_paragraph(style=_styled(document, "Intense Quote")), block.runs)
         elif block.kind == "table":
-            # A template's table style is its design: only the plain document draws the header in the accent.
-            _table(document, block, None if template is not None else accent)
+            _table(document, block, table_accent)
         else:
             _write(document.add_paragraph(), block.runs)
 

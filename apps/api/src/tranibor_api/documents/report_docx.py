@@ -143,17 +143,18 @@ def _block(document: Any, report: ResolvedReport, block: ResolvedBlock, accent: 
             for inner in column:
                 _block(document, report, inner, accent)
     else:
-        _text(document, block)
+        _text(document, block, accent)
 
 
-def _text(document: Any, resolved: ResolvedText) -> None:
+def _text(document: Any, resolved: ResolvedText, accent: str) -> None:
     block = resolved.block
     if block.type == "heading":
         style = _styled(document, f"Heading {block.level}")
         paragraph = document.add_paragraph(style=style)
         _run(paragraph, block.text, bold=style is None)
     elif block.type == "text":
-        add_blocks(document, parse(block.markdown))
+        # The report's own grids are drawn in the accent, so are the tables its text writes.
+        add_blocks(document, parse(block.markdown), accent)
     elif block.type == "callout":
         _callout(document, block.tone, block.title, block.markdown)
     else:
