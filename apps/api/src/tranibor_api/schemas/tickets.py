@@ -11,6 +11,9 @@ from tranibor_contracts import Artifact, Effort, StageResult
 
 from .base import Dto, PageMeta, absent
 
+#: The most work items one may wait for (ADR 0308 §1): a plan's order, not a graph of the project.
+MAX_BLOCKERS = 50
+
 
 class WorkItemCreate(Dto):
     """A request made INSIDE Tranibor, when the tracker is internal (`tracker: internal`)."""
@@ -33,14 +36,25 @@ class WorkItemCreate(Dto):
     #: Who holds the work item at birth (ADR 0247 §7): `me` or a member's e-mail; `None` names nobody.
     #: Declared by the contract before it is served: `create_work_item` refuses one until S89-77 sets it.
     responsible: str | None = Field(default=None, min_length=1, max_length=320)
+    #: The work items it waits for (ADR 0308 §1): keys or ids of the same project; another project's, an
+    #: unknown one or a cycle is 422 and nothing is created.
+    blocked_by: list[str] = Field(default_factory=list, max_length=MAX_BLOCKERS)
 
 
 class WorkItemUpdate(Dto):
-    """The fields that change (S20-05): they replace its own, `null` removes one."""
+    """What changes (S20-05, ADR 0308 §1): `fields` replace its own, `null` removes one; `blocked_by`
+    replaces the work items it waits for, `[]` clears them. At least one of the two."""
 
     model_config = ConfigDict(extra="forbid")
 
-    fields: dict[str, Any]
+    fields: dict[str, Any] | None = None
+    blocked_by: list[str] | None = Field(default=None, max_length=MAX_BLOCKERS)
+
+    @model_validator(mode="after")
+    def _something_changes(self) -> WorkItemUpdate:
+        if self.fields is None and self.blocked_by is None:
+            raise ValueError("nothing to change: give `fields`, `blocked_by` or both")
+        return self
 
 
 class Totals(Dto):
@@ -190,6 +204,16 @@ class ChangeSetMemberDto(Dto):
     state: Literal["open", "merged", "closed"]
 
 
+class WorkItemBlocker(Dto):
+    """A work item another one waits for (ADR 0308 §1): its key and title, and whether it is closed."""
+
+    id: str
+    tracker_key: str
+    title: str
+    #: Closed (`closed_at` is set), however it ended: done, declined or abandoned.
+    closed: bool
+
+
 class WorkItemDto(Dto):
     id: str
     fields: dict[str, Any] = Field(default_factory=dict)
@@ -252,6 +276,10 @@ class WorkItemDto(Dto):
     closed_at: datetime | None = None
     #: True for a work item a demonstration history import wrote (ADR 0216): no workflow ran it.
     imported: bool = False
+    #: The work items it waits for (ADR 0308 §1), in the project's order (by key number).
+    blocked_by: list[WorkItemBlocker] = Field(default_factory=list)
+    #: One of them is still open.
+    blocked: bool = False
 
 
 class WorkItemPage(Dto):
