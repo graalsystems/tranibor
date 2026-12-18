@@ -21,7 +21,7 @@ On PostgreSQL, the organisation's isolation as every table has it, and one restr
 The downgrade drops the table: the records go.
 
 Revision ID: 8e3a6c1d9f27
-Revises: 5d2f9c40b7e1
+Revises: f1aec240a62d
 Create Date: 2026-12-17 10:00:00+00:00
 """
 
@@ -33,7 +33,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "8e3a6c1d9f27"
-down_revision: str | Sequence[str] | None = "5d2f9c40b7e1"
+down_revision: str | Sequence[str] | None = "f1aec240a62d"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
