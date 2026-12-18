@@ -10,7 +10,7 @@
 ## Context
 
 `DELETE /projects/{id}` archives: the project stops, leaves the lists, and keeps everything. No gesture removes a
-project. On the Diametral instance, 4 of 12 projects were probes and smoke tests, archived and in the way: the
+project. On one instance, 4 of 12 projects were probes and smoke tests, archived and in the way: the
 product owner asked to be able to delete them.
 
 A survey of what a project owns gave the shape of the problem:
