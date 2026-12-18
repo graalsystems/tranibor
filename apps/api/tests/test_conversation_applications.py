@@ -365,9 +365,10 @@ async def test_without_a_forge_the_work_item_says_the_repository_is_to_be_starte
 ) -> None:
     from tranibor_api.services import conversation_applications
 
-    monkeypatch.setattr(
-        conversation_applications, "repository_starter", lambda: None
-    )  # a forge with no starter
+    async def no_starter(*_: Any) -> None:  # a forge with no starter
+        return None
+
+    monkeypatch.setattr(conversation_applications, "repository_starter", no_starter)
     await _ready(client, project)
     conversation = await _conversation(client)
     await _propose(conversation, SLOTS)
@@ -381,3 +382,166 @@ async def test_without_a_forge_the_work_item_says_the_repository_is_to_be_starte
     )
     _, revision = (await _kept(conversation))["application-supplier-slots"]
     assert "to be started from the starter" in str(revision.content)
+
+
+# ───────────────────────── the forge's starter and its credential ─────────────────────────
+
+APP_KEY = "-----BEGIN RSA PRIVATE KEY-----\nx\n-----END RSA PRIVATE KEY-----"  # gitleaks:allow - invented
+
+
+@pytest.fixture
+def real_adapters(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The repository starter chosen as outside the fakes, on a deployment with a GitHub App. The rest of the
+    platform keeps its fakes: only `repository_starter` reads the switch here."""
+    from tranibor_api.config import get_settings, reset_settings_cache
+    from tranibor_api.services import conversation_applications
+
+    monkeypatch.setenv("TRANIBOR_GITHUB_APP_ID", "5242171")
+    monkeypatch.setenv("TRANIBOR_GITHUB_APP_PRIVATE_KEY", APP_KEY)
+    reset_settings_cache()
+    real = get_settings().model_copy(update={"fakes": False})
+    monkeypatch.setattr(conversation_applications, "get_settings", lambda: real)
+    yield
+    monkeypatch.delenv("TRANIBOR_GITHUB_APP_ID")
+    monkeypatch.delenv("TRANIBOR_GITHUB_APP_PRIVATE_KEY")
+    reset_settings_cache()
+
+
+async def _scm(project: dict[str, Any], type_: str | None) -> None:
+    """The project's source control: GitHub's App (`github`), another forge, or none."""
+    from tranibor_api.db.models import Connector
+    from tranibor_api.db.session import session_scope
+
+    if type_ is None:
+        return
+    async with session_scope(orgs="*") as session:
+        config = {"repo": "northwind/billing-api"} if type_ == "github" else {"project": "northwind/billing"}
+        session.add(Connector(project_id=project["id"], kind="scm", type=type_, config=config))
+
+
+async def _org_of(project: dict[str, Any]) -> str:
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        row = await session.get(Project, project["id"])
+        assert row is not None
+        return str(row.org_id)
+
+
+async def _starter_for(project: dict[str, Any], starter: str) -> Any:
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.conversation_applications import repository_starter
+
+    async with session_scope(orgs="*") as session:
+        row = await session.get(Project, project["id"])
+        assert row is not None
+        return await repository_starter(session, row.org_id, row, starter)
+
+
+async def test_outside_the_fakes_a_github_starter_uses_the_installation_the_organisation_claimed(
+    client: AsyncClient, org: str, project: dict[str, Any], real_adapters: None
+) -> None:
+    from tranibor_adapters.github.repository_starter import GitHubRepositoryStarter
+    from tranibor_api.errors import ApiError
+
+    from .github_app_kit import add_organisation, claim_for
+
+    assert await _starter_for(project, "https://gitlab.example.org/northwind/app-starter") is None, (
+        "no forge implements a starter elsewhere: a person starts the repository"
+    )
+    with pytest.raises(ApiError) as unconnected:
+        await _starter_for(project, STARTER)
+    assert (unconnected.value.status_code, unconnected.value.extra["code"]) == (
+        502,
+        "starter_forge_not_connected",
+    ), "a project whose code is not reached through the App cannot deliver in the repository it would start"
+
+    await _scm(project, "github")
+    with pytest.raises(ApiError) as unclaimed:
+        await _starter_for(project, STARTER)
+    assert unclaimed.value.extra["code"] == "starter_owner_unclaimed"
+    assert "not installed on `northwind`" in unclaimed.value.detail
+
+    globex = await add_organisation("globex")
+    await claim_for(77, "northwind", globex)
+    with pytest.raises(ApiError):
+        await _starter_for(project, STARTER)  # another organisation's installation is never borrowed
+
+    await claim_for(5, "northwind", await _org_of(project))
+    starting = await _starter_for(project, STARTER)
+    assert isinstance(starting, GitHubRepositoryStarter) and starting.private
+    assert (starting.auth.app_id, starting.auth.pinned_installation, starting.auth.pinned_account) == (
+        "5242171",
+        5,
+        "northwind",
+    )
+
+
+async def test_outside_the_fakes_another_forge_as_the_projects_source_control_is_refused(
+    client: AsyncClient, org: str, project: dict[str, Any], real_adapters: None
+) -> None:
+    from tranibor_api.errors import ApiError
+
+    await _scm(project, "gitlab")
+    with pytest.raises(ApiError) as refused:
+        await _starter_for(project, STARTER)
+    assert refused.value.extra["code"] == "starter_forge_not_connected"
+
+
+async def test_a_confirmation_through_github_starts_the_repository_it_answers_and_its_refusal_carries_a_code(
+    client: AsyncClient,
+    org: str,
+    project: dict[str, Any],
+    plugins: Path,
+    upstream: Upstream,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from tranibor_adapters.fakes.wire import Wire
+    from tranibor_adapters.github import GitHubAppAuth
+    from tranibor_adapters.github.repository_starter import GitHubRepositoryStarter
+    from tranibor_api.services import conversation_applications
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048).private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    mint = ("POST", "/app/installations/5/access_tokens")
+    wire = Wire({mint: (422, {"message": "The permissions requested are not granted to this installation."})})
+    auth = GitHubAppAuth("1", key.decode(), "https://api.github.test", 5, "northwind")
+    github = GitHubRepositoryStarter(auth, api_url="https://api.github.test", client=wire.client())
+
+    async def through_github(*_: Any) -> GitHubRepositoryStarter:
+        return github
+
+    monkeypatch.setattr(conversation_applications, "repository_starter", through_github)
+    await _ready(client, project)
+    conversation = await _conversation(client)
+    await _propose(conversation, SLOTS)
+    (action,) = await _actions(conversation)
+
+    refused = await client.post(f"{ME}/{conversation}/actions/{action.id}/confirm")
+    assert refused.status_code == 502 and refused.json()["code"] == "starter_not_permitted", refused.text
+    assert "Administration (write)" in refused.json()["detail"]
+    assert await _applications() == [] and await _kept(conversation) == {}, "nothing is started"
+
+    started = {
+        "html_url": "https://github.com/northwind/supplier-slots",
+        "template_repository": {"full_name": "northwind/app-starter"},
+    }
+    wire.routes.update(
+        {
+            mint: (201, {"token": "ghs_invented"}),  # gitleaks:allow - an invented token
+            ("POST", "/repos/northwind/app-starter/generate"): (201, started),
+            ("DELETE", "/installation/token"): (204, None),
+        }
+    )
+    confirmed = await client.post(f"{ME}/{conversation}/actions/{action.id}/confirm")
+    assert confirmed.status_code == 200, confirmed.text
+    assert ("POST", "/repos/northwind/app-starter/generate") in wire.sent()
+    assert wire.body(-2)["name"] == "supplier-slots" and wire.body(-2)["private"] is True
+    (item,) = await _applications()
+    assert item.documents["application"]["started"] is True
+    assert item.documents["application"]["repository"] == "https://github.com/northwind/supplier-slots"

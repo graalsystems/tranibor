@@ -383,6 +383,32 @@ async def test_the_tokens_the_vendor_s_cli_counted_are_booked_and_cost_nothing(
     assert (item.totals["tokens_in"], item.totals["tokens_out"]) == (1610, 101), "added, once"
 
 
+async def test_the_round_trips_the_vendor_s_cli_counted_are_the_run_s_requests(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0326: runs on a lent subscription recorded `requests: 0` and no tokens on 2026-12-17. The runner
+    now journals each turn's round trips (`num_turns`): the run says them, and the work item keeps counting
+    its own."""
+    _a_fixed_clock(monkeypatch)
+    await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
+    run = await _prepared(setup)
+    _offered_on(setup)
+    await _start(setup, run)
+    await _work_item_totals(setup, {"requests": 7, "runs": 1, "tokens_in": 10, "tokens_out": 1})
+    sonnet = {"tokens_in": 1500, "tokens_out": 90}
+    await _journaled(
+        run.id, {"models": {"claude-sonnet-5-5": sonnet}, "requests": 30}, {"models": {}, "requests": 7}
+    )
+
+    booked = await _collect(setup, run.id)
+
+    spent = await _run(run.id)
+    assert spent.tokens["requests"] == 37 and booked["requests"] == 37
+    assert spent.tokens["tokens_in"] == 1500 and spent.cost_usd == 0, "counted, and still no money"
+    item = await _work_item(setup)
+    assert item.totals["requests"] == 44, "every run of the work item told its calls"
+
+
 async def test_a_subscription_line_suspends_no_agent(setup: Fixture) -> None:
     """The registry agent's gateway runs spent 5 USD this month, and its monthly cap was lowered to 4 (or a
     person resumed it after its 100 % stop). Its run on Ada's subscription is prepared, started and booked:

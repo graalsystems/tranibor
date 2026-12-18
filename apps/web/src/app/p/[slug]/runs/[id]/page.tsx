@@ -3,6 +3,7 @@
 
 import { EffortGauge } from "@/components/effort-gauge";
 import { ImportedBadge } from "@/components/imported-badge";
+import { RunPhases } from "@/components/run-phases";
 import { useQuery } from "@tanstack/react-query";
 import { use, useState } from "react";
 import { RunActivityView } from "@/components/run-activity";
@@ -251,6 +252,7 @@ export default function RunPage({
               count: run.data.result?.diagnostics?.turns ?? 0,
             })}
           </p>
+          <RunPhases phases={run.data.phases} className="mt-1" />
         </Card>
         <EvidencePanel evidence={evidence} />
         <Card

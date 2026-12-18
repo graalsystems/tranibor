@@ -43,6 +43,7 @@ from tranibor_core.redaction import REDACTED
 from ..org_egress import org_runner_hosts
 from .base import declared_artifact_displays, without_secrets
 from .images import named_image
+from .interpretation import settle_finished_runs
 from .placement import JOB_BACKEND, place_run, record_placement
 from .plan import StagePlan
 from .repositories import fix, refuse_unclaimed_owners, scope_of, scope_urls, stage_delivery
@@ -192,7 +193,11 @@ async def prepare_job(
     run.gateway_key_id = None
     run.playbook_checksum = stage_input.playbook.ref
     run.allowed_paths = allowed_paths
+    # Queued now (ADR 0326): its admission, its runner's first call and its settling are this run's own.
     run.started_at = utcnow()
+    run.admitted_at = run.ready_at = run.settled_at = None
+    # This run takes the place of the work item's runs that are over: their outcome was applied.
+    await settle_finished_runs(session, item.id, but=run_id)
     # The run's chain (ADR 0077 §2): a job has no prompt, it reads only its declared inputs.
     run.initiated_by = item.initiated_by
     run.inputs_from = await producing_runs(session, item.id, list(plan.inputs or []), {}, reader=run_id)

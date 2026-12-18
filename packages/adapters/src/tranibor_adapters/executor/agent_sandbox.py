@@ -401,8 +401,15 @@ class AgentSandboxExecutor:
                 return ExecStatus(state="pending", message="waiting for a slot")
             queue = await self._queue(namespace)
             if await self._admit(ref, queue):
-                return ExecStatus(state="pending")
+                return ExecStatus(state="pending", admitted_at=utcnow())  # its claim was made just now
             return ExecStatus(state="pending", message=queue.why(ref.name, self.max_active))
+        # The claim is the slot (ADR 0326): it exists from the run's admission on.
+        admitted = _parse_time((claim.get("metadata") or {}).get("creationTimestamp"))
+        return (await self._claimed(ref, claim)).model_copy(update={"admitted_at": admitted})
+
+    async def _claimed(self, ref: ExecRef, claim: dict[str, Any]) -> ExecStatus:
+        """The status of a run that holds its claim, read from the sandbox bound to it."""
+        namespace = ref.namespace or ""
         sandbox_name = ((claim.get("status") or {}).get("sandbox") or {}).get("name")
         if not sandbox_name:
             return ExecStatus(state="pending")

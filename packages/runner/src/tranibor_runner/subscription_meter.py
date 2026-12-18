@@ -3,10 +3,10 @@
 
 The pinned `claude-agent-acp` relays, for a session opened with `emitRawSDKMessages`, the CLI's own messages
 of the types it was asked for, in the notification `_claude/sdkMessage`. Two are read: `result`, which ends a
-turn and holds the session's tokens by model, a turn that failed included; `rate_limit_event`, what the vendor
-said of the plan. ACP's `usage_update` carries the second too, but drops it before the turn's first answer,
-and counts no failed turn. Nothing of a message is journaled but the numbers
-`tranibor_core.subscription_usage` reads out of it.
+turn and holds the session's tokens by model and the turn's model round trips (`num_turns`, ADR 0326), a turn
+that failed included; `rate_limit_event`, what the vendor said of the plan. ACP's `usage_update` carries the
+second too, but drops it before the turn's first answer, and counts no failed turn. Nothing of a message is
+journaled but the numbers `tranibor_core.subscription_usage` reads out of it.
 """
 
 from __future__ import annotations
@@ -14,7 +14,13 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 from typing import Any, Final
 
-from tranibor_core.subscription_usage import MODEL_USAGE_EVENT, PLAN_USAGE_EVENT, TurnTally, plan_usage
+from tranibor_core.subscription_usage import (
+    MODEL_USAGE_EVENT,
+    PLAN_USAGE_EVENT,
+    TurnTally,
+    plan_usage,
+    turn_requests,
+)
 
 #: The adapter's notification.
 SDK_MESSAGE: Final = "_claude/sdkMessage"
@@ -38,8 +44,14 @@ class SubscriptionMeter:
         if not isinstance(message, dict):
             return
         if message.get("type") == RESULT:
-            if models := self.tally.turn(message):
-                await self._record(MODEL_USAGE_EVENT, {"models": models})
+            models, requests = self.tally.turn(message), turn_requests(message)
+            if models or requests:
+                # The round trips the CLI counted for the turn (`num_turns`, ADR 0326) beside its tokens: a
+                # subscription run has no gateway to count its model calls.
+                said: dict[str, Any] = {"models": models}
+                if requests is not None:
+                    said["requests"] = requests
+                await self._record(MODEL_USAGE_EVENT, said)
         elif message.get("type") == RATE_LIMIT:
             windows = plan_usage(message.get("rate_limit_info"))
             if windows and windows != self._told:  # the same thing again says nothing

@@ -218,6 +218,43 @@ class GitHubAppAuth:
         self._cache[cache_key] = token
         return token
 
+    async def token_for_account(
+        self, client: httpx.AsyncClient, account: str, *, permissions: dict[str, str]
+    ) -> InstallationToken:
+        """A token of the pinned installation on `account` for an act on the account itself, never cached.
+
+        Starting a repository from a template (ADR 0309 §8) creates a repository that does not exist yet, so
+        no list of repositories can name it, and then reads it: the token is the installation's, narrowed to
+        `permissions` only. It is issued through the installation the organisation claimed (ADR 0073) and no
+        other, never by discovery; the caller revokes it once done (`revoke`)."""
+        if self.pinned_installation is None:
+            raise ConfigurationError(
+                f"no GitHub installation was claimed on `{account}`: no token is issued for it"
+            )
+        if self.pinned_account and account.lower() != self.pinned_account.lower():
+            raise ConfigurationError(
+                f"the GitHub installation of this connector belongs to `{self.pinned_account}`, "
+                f"not to `{account}`: no token is issued for it"
+            )
+        response = await client.post(
+            f"{self.base_url}/app/installations/{self.pinned_installation}/access_tokens",
+            headers=self._headers(),
+            json={"permissions": permissions},
+        )
+        response.raise_for_status()
+        return InstallationToken(token=response.json()["token"], expires_at=time.time() + 3600)
+
+    async def revoke(self, client: httpx.AsyncClient, token: InstallationToken) -> None:
+        """Ends an installation token before its hour (`DELETE /installation/token`). A failure is
+        swallowed: the token expires on its own."""
+        try:
+            await client.delete(
+                f"{self.base_url}/installation/token",
+                headers={"Authorization": f"Bearer {token.token}", "Accept": "application/vnd.github+json"},
+            )
+        except httpx.HTTPError:
+            return
+
 
 DEFAULT_PERMISSIONS = {
     "contents": "write",
@@ -263,3 +300,9 @@ APP_EVENTS = (
 )
 
 RUNNER_PERMISSIONS = {"contents": "write", "metadata": "read"}
+
+#: What starting a repository from a template asks of the installation (ADR 0309 §8): create a repository
+#: (`administration: write`) from a template it reads (`contents: read`). Not in `APP_PERMISSIONS`: an
+#: administrator grants it to the App only where Ask's applications are started; without it the starter
+#: refuses with a sentence that names it.
+STARTER_PERMISSIONS = {"administration": "write", "contents": "read", "metadata": "read"}

@@ -174,3 +174,27 @@ async def test_what_the_meter_cannot_read_it_ignores(method: str, params: dict[s
         raise AssertionError(f"{type_} {payload}")
 
     await SubscriptionMeter(record)(method, params)
+
+
+async def test_a_turn_s_model_round_trips_are_journaled_beside_its_tokens(
+    stage: StageInput, runner_settings: Any
+) -> None:
+    """ADR 0326: a subscription run has no gateway to count its model calls, and recorded `requests: 0` on
+    2026-12-17. The CLI counts each turn's round trips (`num_turns`): the line says them."""
+    turn = _turn(_result(12, 34, 500, num_turns=5))
+    outcome, client = await _execute(stage, _subscription(runner_settings), {"turns": [turn]})
+    assert outcome.exit_code.name == "OK", outcome.detail
+    [line] = _said(client, MODEL_USAGE_EVENT)
+    assert line["requests"] == 5 and line["models"]["claude-sonnet-5-5"]["tokens_out"] == 34
+
+
+async def test_a_turn_that_says_only_its_round_trips_is_journaled() -> None:
+    said: list[tuple[str, dict[str, Any]]] = []
+
+    async def record(type_: str, payload: dict[str, Any]) -> None:
+        said.append((type_, payload))
+
+    meter = SubscriptionMeter(record)
+    await meter(SDK_MESSAGE, {"message": {"type": "result", "num_turns": 2}})
+    await meter(SDK_MESSAGE, {"message": {"type": "result", "num_turns": "2"}})
+    assert said == [(MODEL_USAGE_EVENT, {"models": {}, "requests": 2})]
