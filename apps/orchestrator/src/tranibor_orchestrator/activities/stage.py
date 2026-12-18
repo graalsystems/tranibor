@@ -88,6 +88,7 @@ from .job import NO_MODEL, prepare_job
 from .outcome import collect_spend, record_run_outcome
 from .placement import StepAsks, hold_the_holder, record_placement, subscription_resolver
 from .plan import StagePlan
+from .previous_run import with_previous_run
 from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget, remote_call
 from .repositories import refuse_unclaimed_owners, scope_urls
 from .run_key import reserve_key
@@ -355,6 +356,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         delivery, repo = _scope_section(
             bundle, item, plan, workspace, members, remote=remote_runtime is not None, hosted=hosted
         )
+        # A step that runs again starts from what its previous run said and the commit it judged (ADR 0322).
+        earlier, delivery = await with_previous_run(session, item, run_id, plan, delivery)
         stage_input = StageInput(
             run_id=run_id,
             # The stage span's context, derived from the run id (ADR 0018): the runner's span hangs off it.
@@ -406,6 +409,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             else None,
             prompt=_prompt_call(agent),
             hosted=hosted,
+            previous_run=earlier,
             # In the run's Secret, never here (#523): see `start_run`.
             gateway_key=None,
             budget=budget,

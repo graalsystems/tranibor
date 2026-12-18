@@ -10,15 +10,20 @@ from typing import Any
 
 from temporalio import workflow
 
-from ...request_wording import approval_payload, task_summary
+from ...request_wording import approval_payload, send_back_payload, task_summary
 from ..scheduling import execute_on_its_queue
 
 with workflow.unsafe.imports_passed_through():
-    from tranibor_core import WorkflowEngine
+    from tranibor_core import Decision, WorkflowEngine
 
     from ...activities import tracker as tracker_activities
 
-from ..interpreter import DECISION_NAMES_ITS_REQUEST, HUMAN_TASKS, HUMAN_WAIT_YIELDS_TO_MIGRATION
+from ..interpreter import (
+    DECISION_NAMES_ITS_REQUEST,
+    HUMAN_TASKS,
+    HUMAN_WAIT_YIELDS_TO_MIGRATION,
+    SEND_BACK_AFTER_CHANGES_REQUESTED,
+)
 from .base import InterpreterBase
 from .helpers import DEFAULT_RETRY, NO_RETRY, InterpreterInput, _decision, wait_signal
 
@@ -74,6 +79,13 @@ class HumansMixin(InterpreterBase):
             )
         else:
             kind, payload = "approval", approval_payload(engine.wf, transition)
+        # Parked after a review that asked for changes too often (#3306): the request says why, and sending
+        # it back sends the work item back to fixing. The condition first, `patched` next.
+        review = None if is_task else self._review_sent_back_from(engine, transition)
+        if review is not None and workflow.patched(SEND_BACK_AFTER_CHANGES_REQUESTED):
+            payload = send_back_payload(engine.wf, transition, review, self._counted_attempts(review.key))
+        else:
+            review = None
         request = await self._create_request(
             params,
             transition,
@@ -140,6 +152,8 @@ class HumansMixin(InterpreterBase):
                     # date that depends on them is recomputed here.
                     self.fields = {**self.fields, **dict(decision["values"])}
                     self.fields_version += 1
+                if review is not None and not approved:
+                    return self._sent_back_to_fixing(engine, review, decision)
                 return engine.after_human(transition, approved, decision.get("reason") or "")
             waited += step
             if not got and not reminder_sent and waited >= timedelta(hours=sla_hours):
@@ -150,6 +164,35 @@ class HumansMixin(InterpreterBase):
             engine.after_human(transition, approved=False, reason="no human decision in time")
             if transition.on_reject
             else _decision(escalate, "no human decision in time")
+        )
+
+    def _review_sent_back_from(self, engine: WorkflowEngine, transition: Any) -> Any:
+        """The step that parked the work item, when a person sending back `transition`'s request should send
+        the work item back to fixing (#3306, ADR 0322 §3): the work item is parked by an escalation of a step
+        that declares `on_changes_requested` (its reviews ran out), and `transition` declares no `on_reject`
+        of its own. `None` otherwise: sending back keeps its meaning."""
+        if transition.on_reject or self.resume_point is None or not self._is_parked():
+            return None
+        key = self.resume_point[2]
+        step = next((t for t in engine.wf.transitions if t.key == key), None)
+        if step is None or step.on_changes_requested is None or step.on_fail is not None:
+            return None
+        return step
+
+    def _sent_back_to_fixing(self, engine: WorkflowEngine, review: Any, decision: dict[str, Any]) -> Decision:
+        """A person sent the work item back to fixing (#3306): it goes to the review's retry state, the review
+        gets ONE more attempt (as a replay does, S27-13), and the person's words, already kept as
+        `human_feedback` when the request closed, are what the fixing step reads."""
+        self.resume_point = None
+        self.awaited = None
+        self.failure_signatures.pop(review.key, None)
+        self._rerun_allowance(engine, review.key)
+        target = review.on_changes_requested.to
+        who = str(decision.get("decided_by") or "a person")
+        words = str(decision.get("reason") or "").strip()
+        return Decision(
+            next_state=target,
+            reason=(f"sent back to fixing by {who}" + (f": {words}" if words else ""))[:300],
         )
 
     async def _yield_to_migration(self) -> None:

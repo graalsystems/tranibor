@@ -38,6 +38,7 @@ from tranibor_contracts.delivery import (
     MemberBranch,
     ResultDelivery,
     branch_of,
+    changed_kinds,
     commits_of,
     repository_of,
     without_commands,
@@ -105,6 +106,7 @@ from .loopback.mcp import McpProxy
 from .loopback.model import ModelProxy
 from .mcp_probe import HANDSHAKE, UNAUTHORIZED, without_unanswering_servers
 from .outputs import expected_files, outputs_markdown, store_outputs
+from .previous_run import previous_run_markdown
 from .prompt import run_prompt
 from .refusal_shims import EVENT as SHIM_REFUSED
 from .refusal_shims import ShimRefusals
@@ -171,6 +173,9 @@ MAX_SCOPE_REMINDERS = 1
 
 #: The key, in `artifacts.reports`, of the commit where the run starts (S22-11).
 REPORT_START_COMMIT = "start_commit"
+#: The key, in `artifacts.reports`, of the head of the work branch once the run committed (ADR 0322 §2): the
+#: commit the run judged, which the step's next run diffs from.
+REPORT_END_COMMIT = "end_commit"
 
 
 @dataclass
@@ -1805,6 +1810,8 @@ class Runner:
             # Deliverables (S31-05) are artifacts, never commits; the task says which files to write.
             workspace.exclude([f"{folder}/" for folder in run_dir.excluded("outputs")])
             safe_files.write_text(workspace.path, task, outputs_markdown(stage_input), append=True)
+            # A step that runs again starts from what its previous run said and judged (ADR 0322 §2).
+            safe_files.write_text(workspace.path, task, previous_run_markdown(stage_input), append=True)
         except safe_files.LinkRefusedError as exc:
             return await self._refuse_tree_write(journal, "context", exc)
         if not stage_input.transition.inputs:
@@ -2161,6 +2168,9 @@ class Runner:
         result.evidence.measured = sorted(
             {*(result.evidence.measured or []), "facts.diff_files", "facts.diff_lines"}
         )
+        await _measure_changed_kinds(workspace, start_ref or base, result)
+        if repository and start_ref:
+            result.artifacts.reports[REPORT_END_COMMIT] = await workspace.head_sha()
 
         # We push as soon as there is SOMETHING to push, not only when we are the ones
         # who committed. The agent has git at hand: when it commits itself, the tree
@@ -2252,6 +2262,10 @@ class Runner:
         result.evidence.measured = sorted(
             {*(result.evidence.measured or []), "facts.diff_files", "facts.diff_lines"}
         )
+        await _measure_changed_kinds(workspace, since, result)
+        if start_ref:
+            judged = next(m for m in workspace.members if m.name == workspace.lead)
+            result.artifacts.reports[REPORT_END_COMMIT] = await judged.workspace.head_sha()
         if violations:
             result.status = StageStatus.FAILED
             result.reason = "scope"
@@ -2371,6 +2385,18 @@ def _texts_of(workspace: Path, paths: list[str]) -> list[str]:
 def _files(stage_input: StageInput) -> list[str]:
     """The files a `done` result must leave in `.tranibor/outputs/` (ADR 0049)."""
     return list(expected_files(stage_input).values())
+
+
+async def _measure_changed_kinds(workspace: Workspace, since: Any, result: StageResult) -> None:
+    """Which kinds of file THIS run's commits changed — code, tests, docs — as measured facts (ADR 0322 §1):
+    `changed_code`, `changed_tests`, `changed_docs`, from git, from the commit where the run started (not
+    the base, which would count the earlier steps' work). They overwrite whatever the agent wrote under
+    those names, and a transition's `when` reads them, so a fix that touched no code can skip the tests."""
+    changed = [path for path in await workspace.changed_files(since) if run_relative(path) is None]
+    kinds = changed_kinds(changed)
+    result.evidence.facts = {**(result.evidence.facts or {}), **kinds}
+    measured = {*(result.evidence.measured or []), *(f"facts.{name}" for name in kinds)}
+    result.evidence.measured = sorted(measured)
 
 
 def _commit_message(stage_input: StageInput, result: StageResult) -> str:

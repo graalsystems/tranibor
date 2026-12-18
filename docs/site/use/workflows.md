@@ -209,6 +209,29 @@ transitions:
   - { id: t-finish, from: checkpoint, to: done, by: platform }
 ```
 
+### Send a fix that changed no code straight back to its reviewer
+
+After a review asks for changes, a workflow usually tests and documents the fix again before the next
+review. When the fix changed only documentation, that is time spent for nothing. The platform measures,
+from git, which kinds of file a step's own commits changed, and `when` reads them without your declaring
+them: `changed_code`, `changed_tests`, `changed_docs` (booleans; [the rules](../reference/workflow-yaml.md#measured-outputs)).
+An agent cannot write them.
+
+```yaml
+transitions:
+  - id: t-address-review
+    from: addressing_review
+    to: review_addressed
+    by: responder
+    inputs: [review_markdown, human_feedback]
+  - { id: t-back-to-review, from: review_addressed, to: documented, by: platform, when: { changed_code: false } }
+  - { id: t-retest, from: review_addressed, to: implemented, by: platform }
+```
+
+A step that runs again (the review after the fix) is told its previous run: what it answered (its verdict,
+its remarks) and the commit it judged, so its task can say "check your remarks and review
+`git diff <commit>..HEAD`". Nothing to declare: it is at the end of the step's `.tranibor/task.md`.
+
 ### Publish an output when its step ends
 
 `publish` on a step shares one of its outputs, as you would by hand with **Share**, with the project, a group or
