@@ -975,7 +975,7 @@ export type McpCatalogueEntry = {
   /** none, bearer, oauth or header:<Name> */
   auth: string;
   egress_hosts?: Array<string>;
-  /** set on a search provider: what it keeps of the queries sent to it (ADR 0317). null: the entry makes no declaration. An install is refused 422 `data_handling_exceeds_ceiling` when the organisation's `web_search` ceiling reads a value that is unknown or beyond its bound. */
+  /** set on a search provider: what it keeps of the queries sent to it (ADR 0324). null: the entry makes no declaration. An install is refused 422 `data_handling_exceeds_ceiling` when the organisation's `web_search` ceiling reads a value that is unknown or beyond its bound. */
   data_handling?: McpCatalogueDataHandling | null;
   categories: Array<string>;
   stars?: number | null;

@@ -3801,7 +3801,7 @@ paths:
     get:
       tags: [admin]
       operationId: searchPlatformUsers
-      summary: Find accounts by address or name (ADR 0322)
+      summary: Find accounts by address or name (ADR 0325)
       description: Accounts whose address or name contains `q`, letter case aside, at most `limit`; retired (merged) accounts are left out. The platform administrator only.
       parameters:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 2, maxLength: 200 } }
@@ -3816,7 +3816,7 @@ paths:
     patch:
       tags: [admin]
       operationId: changePlatformUserEmail
-      summary: Change a person's e-mail address (ADR 0322)
+      summary: Change a person's e-mail address (ADR 0325)
       description: >-
         The address is trimmed and stored in lower case, and audited. Refused with 409 and `code: email_taken` while
         another account holds it, letter case aside (merge the two accounts instead); 422 with `code: email_invalid`
@@ -3837,7 +3837,7 @@ paths:
     post:
       tags: [admin]
       operationId: mergePlatformUser
-      summary: Merge two accounts of one person (ADR 0322)
+      summary: Merge two accounts of one person (ADR 0325)
       description: >-
         Moves what the source owns to the target (memberships with the highest role kept, groups, personal space,
         rules, notices, artifacts, runner, responsibilities), ends its credentials (tokens, sessions, passkeys,
@@ -10910,7 +10910,7 @@ components:
         required_settings: { type: array, items: { $ref: "#/components/schemas/McpCatalogueSetting" }, description: "what an install of this entry must give in `settings`" }
         auth: { type: string, description: "none, bearer, oauth or header:<Name>" }
         egress_hosts: { type: array, items: { type: string } }
-        data_handling: { oneOf: [{ $ref: "#/components/schemas/McpCatalogueDataHandling" }, { type: "null" }], description: "set on a search provider: what it keeps of the queries sent to it (ADR 0317). null: the entry makes no declaration. An install is refused 422 `data_handling_exceeds_ceiling` when the organisation's `web_search` ceiling reads a value that is unknown or beyond its bound." }
+        data_handling: { oneOf: [{ $ref: "#/components/schemas/McpCatalogueDataHandling" }, { type: "null" }], description: "set on a search provider: what it keeps of the queries sent to it (ADR 0324). null: the entry makes no declaration. An install is refused 422 `data_handling_exceeds_ceiling` when the organisation's `web_search` ceiling reads a value that is unknown or beyond its bound." }
         categories: { type: array, items: { type: string } }
         stars: { type: [integer, "null"] }
         stars_as_of: { type: [string, "null"], format: date }
