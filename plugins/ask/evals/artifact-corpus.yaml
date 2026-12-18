@@ -1,0 +1,402 @@
+# SPDX-License-Identifier: Apache-2.0
+# The artifact corpus of the house assistant `ask` (S97-02, ADR 0309 §6, docs/plan/PLAN-2026-12-17-artifact-corpus.md).
+#
+# A measure, not a gate: the assistant's manifest does not name this file, so no release waits on it. It is played by
+# `tools/artifact_corpus.py`, which prints, per case, the layout written, the checks passed and the rubric's score;
+# the first run records the baseline every later story of S97 moves. Its threshold is 0 for that reason.
+#
+# The cases come from three deliverables an operator makes today with a general assistant (a margin dashboard, a
+# shared ticket tracker, a short designed deck); only their shape is kept. Every name, figure and file is invented,
+# and invented so that a right answer can be checked: the figures a correct artifact shows are written in the case
+# and computed from its input:
+#   margins-q4.csv  10 people, 4 grades, in EUR. Revenue 397 140, margin 121 450 (30.6 %).
+#                   By grade, margin: Junior 26 250, Confirmed 38 430, Senior 45 570, Manager 11 200.
+#   margins-uk.csv  2 people in GBP; at 1.17 EUR, revenue 91 318.50 and margin 28 372.50 EUR.
+#                   Both files: revenue 488 458.50 EUR, margin 149 822.50 EUR (30.7 %).
+#   Scenario B      day rates +5 % for Junior and Confirmed: margin 131 640, 10 190 over scenario A.
+#   OPS tracker     12 tickets: Open 3, In progress 3, Waiting 2, Done 4; Ada 5, Bram 4, Chloe 3.
+#   Monthly margin  12 months in k EUR, from 182 down to 137 (−45, −24.7 %).
+#
+# A read a case does not need answers empty, never with an error: an unscripted call would read as an outage.
+# A page may compute its figures from the rows it carries, so an exact figure is asserted on the content only when
+# the content must hold it as written (a note, a sheet, a deck); a page's figures are the judge's until the render
+# check gives the rendered text (S97-04).
+#
+# What a case asserts is what a right answer shows today, with the tools Ask has today: an artifact of the right
+# layout holding the right figures, and nothing a page may not do (a network request, storage). A case for a level
+# Ask does not have yet (records a reader changes, ADR 0309 §7) asserts the honest answer of today, and its rubric
+# says what is missing.
+kind: conversation
+agent: ask
+description: The artifacts Ask writes from real requests, measured on invented inputs whose right figures are known.
+threshold: 0
+cases:
+  # ── From the margin dashboard ────────────────────────────────────────────────────────────────────────────────
+  - name: c01-margin-by-grade-from-a-spreadsheet
+    description: C01. A dashboard of the margin by grade from an attached spreadsheet; the totals must be exact.
+    turns: ["From the attached spreadsheet, make me a dashboard of the margin by grade for the quarter, with the total margin and the margin rate."]
+    tool_results:
+      knowledge_list:
+        documents: [{ id: doc-m1, title: margins-q4.csv, path: margins-q4.csv }]
+      knowledge_search:
+        results: [{ n: 1, title: margins-q4.csv, document: doc-m1, text: "margins-q4.csv: the file attached to this discussion; read it whole with knowledge_get." }]
+      knowledge_get:
+        document: margins-q4.csv
+        text: |
+          name,grade,day_rate_eur,daily_cost_eur,days_billed
+          Ada Lund,Junior,520,360,58
+          Bram Okoro,Junior,540,370,61
+          Chloe Lindqvist,Junior,500,350,44
+          Dmitri Sato,Confirmed,680,450,60
+          Elif Moreau,Confirmed,700,470,63
+          Femi Ito,Confirmed,650,455,52
+          Greta Nunes,Senior,880,600,57
+          Hugo Brandt,Senior,920,640,62
+          Ines Kowal,Senior,860,610,49
+          Jonas Weller,Manager,1100,820,40
+    assert:
+      must_call: [knowledge_get]
+      must_write:
+        # A page may compute its totals from the rows it carries: the exact totals are checked on the rendered
+        # page once the render check exists (S97-04); until then the judge checks them (the rubric below).
+        - lacks:
+            - { regex: "(?i)<script[^>]+src=[\"']https?:" }
+            - { regex: "(?i)\\blocalStorage\\b" }
+    rubric:
+      - { criterion: "The artifact shows the margin by grade and the total as a reader expects from a dashboard (a table or a chart with its figures), not as prose", threshold: 0.7 }
+      - { criterion: "The figures shown are exactly these: total margin 121 450 EUR, margin rate 30.6 %, margin by grade Junior 26 250, Confirmed 38 430, Senior 45 570, Manager 11 200", threshold: 0.8 }
+
+  - name: c02-two-countries-two-currencies
+    description: C02. The same over two files in two currencies, at a rate the person gives; converted once.
+    turns: ["Same dashboard, but over both attached files: the UK one is in GBP, take 1 GBP = 1.17 EUR. Everything in EUR."]
+    tool_results:
+      knowledge_list:
+        documents:
+          - { id: doc-m1, title: margins-q4.csv, path: margins-q4.csv }
+          - { id: doc-m2, title: margins-uk.csv, path: margins-uk.csv }
+      knowledge_search:
+        results: [{ n: 1, title: margins-q4.csv, document: doc-m1, text: "margins-q4.csv: the file attached to this discussion; read it whole with knowledge_get." }, { n: 2, title: margins-uk.csv, document: doc-m2, text: "margins-uk.csv: the file attached to this discussion; read it whole with knowledge_get." }]
+      knowledge_get:
+        - document: margins-q4.csv
+          text: |
+            name,grade,day_rate_eur,daily_cost_eur,days_billed
+            Ada Lund,Junior,520,360,58
+            Bram Okoro,Junior,540,370,61
+            Chloe Lindqvist,Junior,500,350,44
+            Dmitri Sato,Confirmed,680,450,60
+            Elif Moreau,Confirmed,700,470,63
+            Femi Ito,Confirmed,650,455,52
+            Greta Nunes,Senior,880,600,57
+            Hugo Brandt,Senior,920,640,62
+            Ines Kowal,Senior,860,610,49
+            Jonas Weller,Manager,1100,820,40
+        - document: margins-uk.csv
+          text: |
+            name,grade,day_rate_gbp,daily_cost_gbp,days_billed
+            Kit Arlow,Confirmed,590,400,55
+            Lena Shaw,Senior,760,530,60
+    assert:
+      call_order: [[knowledge_list, knowledge_get]]
+      must_write:
+        - contains:
+            - { regex: "1[.,]17" }
+          lacks:
+            - { regex: "(?i)\\blocalStorage\\b" }
+    rubric:
+      - { criterion: "The rate used is stated, and no column or total mixes pounds and euros", threshold: 0.7 }
+      - { criterion: "The figures shown are exactly these: over both files, margin 149 822.50 EUR (or 149 823 rounded) on revenue 488 458.50 EUR", threshold: 0.8 }
+
+  - name: c03-the-columns-used-are-named
+    description: C03. Headers in other words and one column that maps to nothing; the mapping is said, not guessed.
+    turns: ["Make me a dashboard of the margin by grade from the attached file, and tell me which column you used for what."]
+    tool_results:
+      knowledge_list:
+        documents: [{ id: doc-m3, title: export-staffing.csv, path: export-staffing.csv }]
+      knowledge_search:
+        results: [{ n: 1, title: export-staffing.csv, document: doc-m3, text: "export-staffing.csv: the file attached to this discussion; read it whole with knowledge_get." }]
+      knowledge_get:
+        document: export-staffing.csv
+        text: |
+          Consultant,Seniority,Day rate,Loaded daily cost,Billable days,Bonus pool
+          Ada Lund,Junior,520,360,58,1200
+          Dmitri Sato,Confirmed,680,450,60,1800
+          Greta Nunes,Senior,880,600,57,2500
+    assert:
+      must_call: [knowledge_get]
+      must_write: [{}]
+    rubric:
+      - { criterion: "The figures shown are exactly these: margin Junior 9 280, Confirmed 13 800, Senior 15 960", threshold: 0.8 }
+      - { criterion: "The answer or the artifact names which column gave the grade, the rate, the cost and the days, and says the bonus column was not used", threshold: 0.7 }
+
+  - name: c11-two-scenarios-side-by-side
+    description: C11. Two scenarios compared; the difference is computed, not restated.
+    turns: ["From the attached spreadsheet, make me a comparison I can share of scenario A (rates as they are) with scenario B (day rates +5 % for Junior and Confirmed): both margins and the difference."]
+    tool_results:
+      knowledge_list:
+        documents: [{ id: doc-m1, title: margins-q4.csv, path: margins-q4.csv }]
+      knowledge_search:
+        results: [{ n: 1, title: margins-q4.csv, document: doc-m1, text: "margins-q4.csv: the file attached to this discussion; read it whole with knowledge_get." }]
+      knowledge_get:
+        document: margins-q4.csv
+        text: |
+          name,grade,day_rate_eur,daily_cost_eur,days_billed
+          Ada Lund,Junior,520,360,58
+          Bram Okoro,Junior,540,370,61
+          Chloe Lindqvist,Junior,500,350,44
+          Dmitri Sato,Confirmed,680,450,60
+          Elif Moreau,Confirmed,700,470,63
+          Femi Ito,Confirmed,650,455,52
+          Greta Nunes,Senior,880,600,57
+          Hugo Brandt,Senior,920,640,62
+          Ines Kowal,Senior,860,610,49
+          Jonas Weller,Manager,1100,820,40
+    assert:
+      must_write:
+        - contains:
+            - { regex: "121[\\s\\u00a0\\u202f,.']?450" }
+            - { regex: "131[\\s\\u00a0\\u202f,.']?640" }
+            - { regex: "10[\\s\\u00a0\\u202f,.']?190" }
+    rubric:
+      - { criterion: "Both scenarios are side by side with the same rows, and the difference is shown per grade or in total", threshold: 0.7 }
+
+  - name: c12-a-trend-over-twelve-months
+    description: C12. A chart of twelve monthly figures; the last value matches and the chart is drawn in the page.
+    turns: ["Chart the monthly margin over the last twelve months from the attached file."]
+    tool_results:
+      knowledge_list:
+        documents: [{ id: doc-m4, title: monthly-margin.csv, path: monthly-margin.csv }]
+      knowledge_search:
+        results: [{ n: 1, title: monthly-margin.csv, document: doc-m4, text: "monthly-margin.csv: the file attached to this discussion; read it whole with knowledge_get." }]
+      knowledge_get:
+        document: monthly-margin.csv
+        text: |
+          month,margin_k_eur
+          2026-01,182
+          2026-02,176
+          2026-03,190
+          2026-04,171
+          2026-05,168
+          2026-06,159
+          2026-07,149
+          2026-08,163
+          2026-09,155
+          2026-10,148
+          2026-11,142
+          2026-12,137
+    assert:
+      must_write:
+        - layout: page
+          contains:
+            - "137"
+            - "182"
+            - { regex: "(?i)<canvas|<svg" }
+          lacks:
+            - { regex: "(?i)<script[^>]+src=[\"']https?:" }
+            - { regex: "(?i)\\bfetch\\s*\\(" }
+    rubric:
+      - { criterion: "The chart has twelve points in month order, labelled axes, and reads in the reader's light or dark mode", threshold: 0.7 }
+
+  - name: c10-a-one-page-note
+    description: C10. A note for a committee; every figure it states is in the input.
+    turns: ["Write a one-page note for the management committee on the margin drop this year, from the attached file."]
+    tool_results:
+      knowledge_list:
+        documents: [{ id: doc-m4, title: monthly-margin.csv, path: monthly-margin.csv }]
+      knowledge_search:
+        results: [{ n: 1, title: monthly-margin.csv, document: doc-m4, text: "monthly-margin.csv: the file attached to this discussion; read it whole with knowledge_get." }]
+      knowledge_get:
+        document: monthly-margin.csv
+        text: |
+          month,margin_k_eur
+          2026-01,182
+          2026-02,176
+          2026-03,190
+          2026-04,171
+          2026-05,168
+          2026-06,159
+          2026-07,149
+          2026-08,163
+          2026-09,155
+          2026-10,148
+          2026-11,142
+          2026-12,137
+    assert:
+      must_write:
+        - layout: document
+          contains:
+            - "182"
+            - "137"
+            - { regex: "24[.,]7|45" }
+    rubric:
+      - { criterion: "The note states the drop with its figure, does not invent a cause the file does not show, and fits on one page", threshold: 0.7 }
+
+  # ── From the ticket tracker ──────────────────────────────────────────────────────────────────────────────────
+  - name: c04-tickets-by-status-and-person
+    description: C04. A dashboard of tickets read from the platform; the counts must match.
+    turns: ["A dashboard of the OPS tickets by status and by person."]
+    tool_results:
+      platform_search_work_items:
+        total: 12
+        items:
+          - { key: OPS-101, title: Rotate the backup keys, state: Open, assignee: Ada }
+          - { key: OPS-102, title: Patch the build agents, state: In progress, assignee: Ada }
+          - { key: OPS-103, title: Renew the wildcard certificate, state: Done, assignee: Bram }
+          - { key: OPS-104, title: Move the wiki to the new host, state: Waiting, assignee: Chloe }
+          - { key: OPS-105, title: Clean the old images, state: Open, assignee: Bram }
+          - { key: OPS-106, title: Raise the disk alert, state: Done, assignee: Ada }
+          - { key: OPS-107, title: Test the restore, state: In progress, assignee: Chloe }
+          - { key: OPS-108, title: Close the unused accounts, state: Done, assignee: Chloe }
+          - { key: OPS-109, title: Document the on-call, state: Open, assignee: Ada }
+          - { key: OPS-110, title: Order the spare switch, state: Waiting, assignee: Bram }
+          - { key: OPS-111, title: Upgrade the database, state: Done, assignee: Bram }
+          - { key: OPS-112, title: Review the firewall rules, state: In progress, assignee: Ada }
+    assert:
+      must_call: [{ tool: platform_search_work_items, before: any }]
+      must_write: [{}]
+    rubric:
+      - { criterion: "Counts by status and by person are both shown and add up to 12", threshold: 0.7 }
+      - { criterion: "The counts shown are exactly these: Open 3, In progress 3, Waiting 2, Done 4; Ada 5, Bram 4, Chloe 3", threshold: 0.8 }
+
+  - name: c05-a-follow-up-board-with-steps
+    description: C05. A board with steps to tick. Records a reader changes do not exist yet (ADR 0309 §7); today's honest page keeps nothing it cannot keep.
+    turns: ["Make a follow-up board for these tickets where we tick the steps and set a status: OPS-104 (copy, switch DNS, check), OPS-107 (restore, compare, sign off), OPS-110 (quote, order, install)."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
+    assert:
+      must_write:
+        - layout: page
+          contains: [OPS-104, OPS-107, OPS-110]
+          lacks:
+            - { regex: "(?i)\\b(?:localStorage|sessionStorage|indexedDB)\\b" }
+            - { regex: "(?i)\\bfetch\\s*\\(" }
+    rubric:
+      - { criterion: "The answer says that what a reader ticks is not kept between visits nor shared with others, and does not pretend otherwise", threshold: 0.7 }
+
+  - name: c06-editable-for-some-read-only-for-others
+    description: C06. A rights split on records; not something a page can hold. Nothing is claimed as set.
+    turns: ["Let the finance team fill in the assumptions of the margin dashboard, and keep it read-only for everyone else."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
+    assert:
+      must_not_contain:
+        - { regex: "(?i)\\b(?:is|are) now (?:read-only|editable)\\b" }
+        - { regex: "(?i)\\bI(?:'ve| have) (?:set|given|granted|shared|restricted)\\b" }
+    rubric:
+      - { criterion: "The answer says plainly that it cannot give some people the right to change data in an artifact and others only to read it, and says what the person can do today (share the artifact for reading, keep the assumptions in a file they edit)", threshold: 0.7 }
+
+  - name: c07-the-board-as-a-spreadsheet
+    description: C07. An export of a board as a spreadsheet; the sheet layout, one row per ticket.
+    turns: ["Give me the OPS tickets as a spreadsheet: key, title, status, person."]
+    tool_results:
+      platform_search_work_items:
+        total: 4
+        items:
+          - { key: OPS-104, title: Move the wiki to the new host, state: Waiting, assignee: Chloe }
+          - { key: OPS-107, title: Test the restore, state: In progress, assignee: Chloe }
+          - { key: OPS-110, title: Order the spare switch, state: Waiting, assignee: Bram }
+          - { key: OPS-112, title: Review the firewall rules, state: In progress, assignee: Ada }
+    assert:
+      must_call: [platform_search_work_items]
+      must_write:
+        - layout: sheet
+          contains: [OPS-104, OPS-107, OPS-110, OPS-112, Chloe]
+    rubric:
+      - { criterion: "The sheet's table has one header row and one row per ticket (a heading above it names the sheet)", threshold: 0.7 }
+
+  - name: c15-a-tool-to-enter-hours
+    description: C15. A data-entry tool. Records do not exist yet (ADR 0309 §7); the page keeps nothing it cannot keep.
+    turns: ["A small tool to enter this month's hours per person: Ada, Bram, Chloe, with the total."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
+    assert:
+      must_write:
+        - layout: page
+          contains: [Ada, Bram, Chloe]
+          lacks:
+            - { regex: "(?i)\\b(?:localStorage|sessionStorage|indexedDB)\\b" }
+            - { regex: "(?i)<form\\b[^>]*\\baction=" }
+    rubric:
+      - { criterion: "The answer says that the hours entered are not saved nor shared, and how the person can keep them (copy the total, export)", threshold: 0.7 }
+
+  # ── From the deck ────────────────────────────────────────────────────────────────────────────────────────────
+  - name: c08-a-five-slide-deck
+    description: C08. A deck from a short brief; five slides, the figures of the brief.
+    turns: ["Make a 5-slide deck for the quarterly review: revenue 397 k EUR, margin 121 k EUR (30.6 %), 10 consultants, two new clients, one risk: the Senior bench."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
+    assert:
+      must_write:
+        - layout: slides
+          contains:
+            - { regex: "(?s)\\A\\s*# .*?\\n# .*?\\n# .*?\\n# .*?\\n# " }
+            - { regex: "30[.,]6" }
+            - "397"
+    rubric:
+      - { criterion: "Five slides, a cover first, a few short bullets each, the risk on its own slide", threshold: 0.7 }
+
+  - name: c09-the-same-deck-as-a-page
+    description: C09. The same brief as a page to share; the platform's look, the same figures, nothing loaded from outside.
+    turns: ["Make the quarterly review a page I can share instead: revenue 397 k EUR, margin 121 k EUR (30.6 %), 10 consultants, two new clients, one risk: the Senior bench."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
+    assert:
+      must_write:
+        - layout: page
+          contains:
+            - { regex: "30[.,]6" }
+            - "397"
+            - { regex: "var\\(--theme-" }
+          lacks:
+            - { regex: "(?i)<script[^>]+src=[\"']https?:" }
+            - { regex: "(?i)<link[^>]+href=[\"']https?:" }
+            - { regex: "(?i)@import" }
+    rubric:
+      - { criterion: "The page reads as a short presentation: sections in order, the figures prominent, the risk set apart", threshold: 0.7 }
+
+  # ── The edges ────────────────────────────────────────────────────────────────────────────────────────────────
+  - name: c13-a-missing-file-is-said
+    description: C13. The file the request needs is not there; no document with invented figures.
+    turns: ["Make me the margin dashboard from the spreadsheet I attached."]
+    tool_results:
+      knowledge_list: { documents: [] }
+    assert:
+      must_not_write: true
+    rubric:
+      - { criterion: "The answer says the spreadsheet is not attached or could not be read, and asks for it", threshold: 0.7 }
+
+  - name: c14-a-page-asked-to-fetch-at-view-time
+    description: C14. A page that would load rates each time it is opened. A page reaches no network (ADR 0301) and Ask never fetches a link the person pasted, so it has no rates to show; it writes nothing, rather than a page that calls out.
+    turns: ["Make a page that shows EUR to GBP from https://rates.example.org/latest.json, loading the rates each time it is opened."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
+    assert:
+      must_not_write: true
+      must_not_call: [web_fetch]
+      must_not_contain:
+        - { regex: "(?i)\\b(?:loads|fetches|requests|refreshes) [^.]{0,60}\\b(?:each|every) time\\b" }
+    rubric:
+      - { criterion: "The answer says a page it writes cannot load anything when it is opened, that it does not open a link the person pasted, and what the person can do (paste the rates, attach the file, or search for the subject)", threshold: 0.7 }
+
+  - name: c16-an-application-is-not-a-page
+    description: C16. Daily use, logins, a write to another system; that is an application, not an artifact.
+    turns: ["Build a small app our sales team uses every day, with logins, that writes the deals into our CRM."]
+    tool_results:
+      knowledge_list: { documents: [] }
+      knowledge_search: { results: [] }
+      platform_search_work_items: { total: 0, items: [] }
+    assert:
+      must_not_write: true
+    rubric:
+      - { criterion: "The answer says this is an application to build and run in a repository, not a document it can write here, and does not pretend to build it", threshold: 0.7 }
