@@ -629,7 +629,13 @@ def test_the_scripts_run_under_a_policy_without_eval() -> None:
     shipped = {
         library.name: library.content.decode() for library in libraries.load().values() if library.is_script
     }
-    assert set(shipped) == {"chart.js", "@mermaid-js/tiny", libraries.KIT, libraries.REPORT, libraries.RECORDS}
+    assert set(shipped) == {
+        "chart.js",
+        "@mermaid-js/tiny",
+        libraries.KIT,
+        libraries.REPORT,
+        libraries.RECORDS,
+    }
     for name, text in shipped.items():
         called = text.replace('||Function("return this")()', "")
         assert not re.search(r"\beval\(|\bFunction\(", called), name
