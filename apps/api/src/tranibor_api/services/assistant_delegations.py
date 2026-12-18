@@ -374,7 +374,7 @@ async def _revoke(session: AsyncSession, delegation: Delegation, now: datetime) 
 
 async def end_all_of(session: AsyncSession, user_id: str) -> int:
     """Every delegation of one person still standing is revoked (sealed token deleted, provider told), by
-    an administrator's gesture on the account: merging it into another (ADR 0316). Returns how many."""
+    an administrator's gesture on the account: merging it into another (ADR 0322). Returns how many."""
     now = utcnow()
     rows = (
         (

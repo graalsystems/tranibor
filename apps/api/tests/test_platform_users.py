@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A platform administrator changes an address and merges two accounts of one person (#1679, ADR 0316)."""
+"""A platform administrator changes an address and merges two accounts of one person (#1679, ADR 0322)."""
 
 from __future__ import annotations
 

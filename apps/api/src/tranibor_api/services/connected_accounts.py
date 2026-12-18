@@ -447,7 +447,7 @@ async def disconnect(session: AsyncSession, principal: Principal, org: str, conn
 async def forget_account(session: AsyncSession, org_id: str, user_id: str, row: ConnectedAccount) -> None:
     """End one person's connection: the sealed secret and the row go at once, and the token is revoked at its
     source when the source offers it. What `disconnect` does for its caller, and what merging two accounts
-    does for the one it retires (ADR 0316): a credential is never moved to another person."""
+    does for the one it retires (ADR 0322): a credential is never moved to another person."""
     connector_name = row.connector
     name = refresh_secret_name(user_id, connector_name)
     store = get_secret_store()

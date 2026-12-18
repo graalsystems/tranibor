@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The platform administrator's gestures on a person's account (#1679, ADR 0316)."""
+"""The platform administrator's gestures on a person's account (#1679, ADR 0322)."""
 
 from __future__ import annotations
 

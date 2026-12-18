@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Re-pointing the rows that name one person to another, with a tally (ADR 0316).
+"""Re-pointing the rows that name one person to another, with a tally (ADR 0322).
 
 Used when two accounts of one person are merged: each table's module decides what moves and calls `transfer`.
 """

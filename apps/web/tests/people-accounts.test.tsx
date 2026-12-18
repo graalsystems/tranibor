@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PeopleAccountsCard } from "@/components/admin/people-accounts";
 import { ApiError, api } from "@/lib/api";
 
-/** #1679, ADR 0316: the platform administrator's form on the Identity page. */
+/** #1679, ADR 0322: the platform administrator's form on the Identity page. */
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
