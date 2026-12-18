@@ -4,6 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { EvalMatrixTable } from "@/components/eval-matrix";
+import { Combobox, type ComboboxOption } from "@/components/pickers/combobox";
 import {
   SettingsSection,
   useSectionWrites,
@@ -16,7 +17,6 @@ import {
   ErrorNote,
   ReadState,
   Field,
-  Input,
   Select,
 } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -66,7 +66,14 @@ export function AgentsModelsSection({ slug }: { slug: string }) {
       <Card title={t("project.agentsModels.profilesCard")}>
         <ModelsEditor
           models={models.data}
-          disponibles={(platformModels.data ?? []).map((m) => m.model_name)}
+          disponibles={(platformModels.data ?? []).map((m) => ({
+            value: m.model_name,
+            label: m.model_name,
+            detail:
+              m.display_name && m.display_name !== m.model_name
+                ? m.display_name
+                : undefined,
+          }))}
           onSave={(body) =>
             faire(
               () => api.putModels(slug, body),
@@ -100,13 +107,13 @@ export function AgentsModelsSection({ slug }: { slug: string }) {
   );
 }
 
-function ModelsEditor({
+export function ModelsEditor({
   models,
   disponibles,
   onSave,
 }: {
   models?: ProjectModels;
-  disponibles: string[];
+  disponibles: ComboboxOption[];
   onSave: (body: ProjectModels) => Promise<void>;
 }) {
   const { t } = useMessages();
@@ -125,17 +132,24 @@ function ModelsEditor({
     );
     setAllowUnvalidated(models.allow_unvalidated ?? false);
   }
-  const options = Array.from(
-    new Set([...disponibles, ...Object.values(profils)]),
-  ).filter(Boolean);
+  // A model the project already names stays offered even when the catalogue no longer lists it.
+  const options: ComboboxOption[] = [
+    ...disponibles,
+    ...Object.values(profils)
+      .filter((m) => m && !disponibles.some((o) => o.value === m))
+      .map((m) => ({ value: m, label: m })),
+  ];
   return (
     <div className="space-y-2 text-sm">
       {PROFILES.map((profil) => (
-        <label key={profil} className="flex items-center justify-between gap-3">
+        <div key={profil} className="flex items-center justify-between gap-3">
           <span className="font-mono text-xs">profile:{profil}</span>
-          <Input
-            list="modeles-disponibles"
+          {/* A combobox, not an <input list>: a datalist only offers what starts with the value already there. */}
+          <Combobox
+            free
+            aria-label={`profile:${profil}`}
             value={profils[profil] ?? ""}
+            options={options}
             placeholder={
               models?.inherited?.[profil]
                 ? t("project.agentsModels.inherited", {
@@ -143,18 +157,13 @@ function ModelsEditor({
                   })
                 : "platform/standard"
             }
-            onChange={(event) =>
-              setProfils((p) => ({ ...p, [profil]: event.target.value }))
+            onChange={(model) =>
+              setProfils((p) => ({ ...p, [profil]: model }))
             }
-            className="w-64 min-w-0 font-mono"
+            className="w-64 font-mono"
           />
-        </label>
+        </div>
       ))}
-      <datalist id="modeles-disponibles">
-        {options.map((m) => (
-          <option key={m} value={m} />
-        ))}
-      </datalist>
       <label className="flex items-center gap-2 text-xs text-ink-muted">
         <input
           type="checkbox"

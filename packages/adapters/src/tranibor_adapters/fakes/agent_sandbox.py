@@ -12,6 +12,8 @@ operator's part when told to:
   the volume; Running brings a NEW pod back);
 - `finish(run_id, exit_code)` ends the pod serving a run.
 
+A claim reports its sandbox's `Ready` condition, as the controller's does.
+
 Its `transport` stands for the pod network: the executor's push to `http://<pod ip>:<port>/assign`
 lands in the pod's `wire` as sent, and in its `assignments` once opened with the pod's key, so a
 test can say what crossed the network and which pod could read which token. Each pod prints its
@@ -217,11 +219,17 @@ class FakeSandboxCluster:
         raise AssertionError(f"unexpected {method} {path}")
 
     def _claim_json(self, name: str) -> dict[str, Any]:
-        """The claim as the controller reports it: `Finished` mirrored from its sandbox's pod."""
+        """The claim as the controller reports it: its sandbox's `Ready` condition mirrored (a
+        suspended sandbox's claim reads `SandboxSuspended`, as on a production instance, #3298),
+        and `Finished` from its sandbox's pod."""
         claim = copy.deepcopy(self.claims[name])
         sandbox = next((s for s in self.sandboxes.values() if s.claim == name), None)
-        if sandbox is not None and sandbox.pod is not None and sandbox.pod.phase != "Running":
-            claim.setdefault("status", {})["conditions"] = [{"type": "Finished", "status": "True"}]
+        if sandbox is None:
+            return claim
+        conditions = [c for c in self._sandbox_json(sandbox)["status"]["conditions"] if c["type"] == "Ready"]
+        if sandbox.pod is not None and sandbox.pod.phase != "Running":
+            conditions.append({"type": "Finished", "status": "True"})
+        claim.setdefault("status", {})["conditions"] = conditions
         return claim
 
     def _sandboxes(self, method: str, path: str, body: Any) -> Any:

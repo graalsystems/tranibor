@@ -28,7 +28,7 @@ def _gitleaks(job: dict[str, Any]) -> str:
 
 
 def test_a_pull_requests_scan_reads_only_the_history_it_checks_out() -> None:
-    assert "--log-opts=HEAD" in _gitleaks(_jobs("ci.yml")["secrets"])
+    assert "--log-opts=HEAD" in _gitleaks(_jobs("ci.yml")["hygiene"])
 
 
 def test_the_nightly_scans_every_branch_and_alerts_on_a_finding() -> None:

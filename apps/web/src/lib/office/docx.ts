@@ -23,10 +23,13 @@ export type WordParagraph = {
   marker?: string;
   level: number;
 };
-export type WordTable = { type: "table"; rows: WordParagraph[][][] };
+/** `fills`: each cell's background, when the file gives one (a header in an accent). */
+export type WordTable = { type: "table"; rows: WordParagraph[][][]; fills: (string | undefined)[][] };
 export type WordDocument = { kind: "docx"; blocks: (WordParagraph | WordTable)[]; urls: string[]; truncated: boolean };
 
 type Numbering = { format(id: string, level: number): string };
+
+const HEX = /^[0-9A-Fa-f]{6}$/;
 
 async function readNumbering(zip: Zip): Promise<Numbering> {
   const root = await part(zip, "word/numbering.xml");
@@ -41,11 +44,17 @@ async function readNumbering(zip: Zip): Promise<Numbering> {
   };
 }
 
-type Styles = { headings: Map<string, number>; lists: Map<string, { id: string; level: number }> };
+type Styles = {
+  headings: Map<string, number>;
+  lists: Map<string, { id: string; level: number }>;
+  /** The text colour a paragraph style gives its runs, through the styles it is based on. */
+  colors: Map<string, string>;
+};
 
 async function readStyles(zip: Zip): Promise<Styles> {
   const root = await part(zip, "word/styles.xml");
-  const styles: Styles = { headings: new Map(), lists: new Map() };
+  const styles: Styles = { headings: new Map(), lists: new Map(), colors: new Map() };
+  const own = new Map<string, { color?: string; basedOn?: string }>();
   for (const style of children(root, "style")) {
     const id = attribute(style, "styleId") ?? "";
     const name = (attribute(child(style, "name"), "val") ?? "").toLowerCase();
@@ -56,12 +65,25 @@ async function readStyles(zip: Zip): Promise<Styles> {
     const numbered = child(style, "pPr", "numPr");
     const numId = attribute(child(numbered, "numId"), "val");
     if (numId) styles.lists.set(id, { id: numId, level: numberOf(child(numbered, "ilvl"), "val") ?? 0 });
+    const color = attribute(child(style, "rPr", "color"), "val") ?? "";
+    own.set(id, { color: HEX.test(color) ? `#${color}` : undefined, basedOn: attribute(child(style, "basedOn"), "val") ?? undefined });
+  }
+  // A heading's colour is often in its style, not on its text: Word's own headings, and the ones the platform writes.
+  for (const id of own.keys()) {
+    const seen = new Set<string>();
+    for (let at: string | undefined = id; at && !seen.has(at); at = own.get(at)?.basedOn) {
+      seen.add(at);
+      const color = own.get(at)?.color;
+      if (color) {
+        styles.colors.set(id, color);
+        break;
+      }
+    }
   }
   return styles;
 }
 
 const ALIGN: Record<string, WordParagraph["align"]> = { left: "left", start: "left", center: "center", right: "right", end: "right", both: "justify" };
-const HEX = /^[0-9A-Fa-f]{6}$/;
 
 class Reader {
   private readonly counters = new Map<string, number[]>();
@@ -83,7 +105,7 @@ class Reader {
     return `${counts[level]}.`;
   }
 
-  private async run(element: Element): Promise<WordRun[]> {
+  private async run(element: Element, inherited?: string): Promise<WordRun[]> {
     const props = child(element, "rPr");
     const on = (name: string) => {
       const flag = child(props, name);
@@ -95,7 +117,7 @@ class Reader {
       bold: on("b"),
       italic: on("i"),
       underline: isOn(attribute(child(props, "u"), "val")),
-      color: HEX.test(color) ? `#${color}` : undefined,
+      color: HEX.test(color) ? `#${color}` : inherited,
       sizePt: half === null ? undefined : half / 2,
     };
     const runs: WordRun[] = [];
@@ -129,10 +151,11 @@ class Reader {
     const fromStyle = this.styles.lists.get(styleName);
     const level = numberOf(child(numbered, "ilvl"), "val") ?? fromStyle?.level ?? 0;
     const id = attribute(child(numbered, "numId"), "val") ?? fromStyle?.id;
+    const color = this.styles.colors.get(styleName);
     const runs: WordRun[] = [];
     for (const item of children(element)) {
-      if (item.localName === "r") runs.push(...(await this.run(item)));
-      else if (item.localName === "hyperlink") for (const run of children(item, "r")) runs.push(...(await this.run(run)));
+      if (item.localName === "r") runs.push(...(await this.run(item, color)));
+      else if (item.localName === "hyperlink") for (const run of children(item, "r")) runs.push(...(await this.run(run, color)));
     }
     return {
       type: "paragraph",
@@ -146,16 +169,21 @@ class Reader {
 
   async table(element: Element): Promise<WordTable> {
     const rows: WordParagraph[][][] = [];
+    const fills: (string | undefined)[][] = [];
     for (const row of children(element, "tr")) {
       const cells: WordParagraph[][] = [];
+      const shades: (string | undefined)[] = [];
       for (const cell of children(row, "tc")) {
         const paragraphs: WordParagraph[] = [];
         for (const item of children(cell, "p")) paragraphs.push(await this.paragraph(item));
         cells.push(paragraphs);
+        const fill = attribute(child(cell, "tcPr", "shd"), "fill") ?? "";
+        shades.push(HEX.test(fill) ? `#${fill}` : undefined);
       }
       rows.push(cells);
+      fills.push(shades);
     }
-    return { type: "table", rows };
+    return { type: "table", rows, fills };
   }
 }
 

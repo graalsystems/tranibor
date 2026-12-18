@@ -65,6 +65,11 @@ class OrchestratorSettings(BaseSettings):
     #: The images an agent written in code may name (ADR 0063), as JSON in `TRANIBOR_AGENT_IMAGES`:
     #: same rules as `job_images`, and the same variable the API validates a version against.
     agent_images: dict[str, str] = {}
+    #: Where a hosted agent's pod pulls its image from (ADR 0080), as JSON in `TRANIBOR_HOSTED_IMAGE_MIRRORS`:
+    #: registry or repository prefix -> its mirror, the plugin servers' rule (S80-20). The publication's
+    #: checks (allowlist, digest, signature) stay on the declared reference; only the pull is mirrored,
+    #: and the digest pins it. For a cluster that admits only its own registry.
+    hosted_image_mirrors: dict[str, str] = {}
     #: A reference without `@sha256:` stops the worker at start-up (`TRANIBOR_REQUIRE_IMAGE_DIGEST`).
     require_image_digest: bool = False
     executor_kind: str = "agent_sandbox"
@@ -133,6 +138,17 @@ class OrchestratorSettings(BaseSettings):
     def _images_named_by_the_operator(self) -> OrchestratorSettings:
         check_image_map("TRANIBOR_JOB_IMAGES", self.job_images, require_digest=self.require_image_digest)
         check_image_map("TRANIBOR_AGENT_IMAGES", self.agent_images, require_digest=self.require_image_digest)
+        return self
+
+    @model_validator(mode="after")
+    def _hosted_image_mirrors_are_prefixes(self) -> OrchestratorSettings:
+        """A mirror that is not a prefix would lose the digest: refused at start-up, not at the first step."""
+        from tranibor_adapters.oci.registry import RegistryError, check_mirrors
+
+        try:
+            check_mirrors(self.hosted_image_mirrors)
+        except RegistryError as exc:
+            raise ValueError(f"TRANIBOR_HOSTED_IMAGE_MIRRORS: {exc}") from exc
         return self
 
     def refuse_fakes_in_production(self) -> None:

@@ -115,6 +115,29 @@ sum of its two segments and the work item counts one run.
   (`session/load.unsupported`) and starts a new conversation in the kept workspace; a refused
   load is journaled too (`session/load.failed`) and the run goes on the same way.
 
+## Amendment, 2026-12-17 — a suspended sandbox takes no slot; a resumed one is not queued
+
+Found on a production instance (#3298): the queue of Decision 2 counted every claim that had not
+finished, a suspended one included. Three runs waiting for their answers held the three slots
+(`maxActive: 3`) for 4 h 30, and six runs, a verification step among them, queued behind them while two
+warm sandboxes sat idle.
+
+- **The cap counts pods.** A claim whose `Ready` reason is `SandboxSuspended` has none and takes no slot;
+  ADR 0013's discipline was always about pods, image pulls and CPU, and a suspended sandbox spends none.
+- **A resumed sandbox is not sent through admission.** `resume` brings its pod back at once, even with
+  every slot taken: the soft cap is exceeded until a run ends, and the queue admits nothing more until the
+  running pods are back under it. Making it wait for a slot was discarded: it would put a person who
+  already answered behind every run that arrived since, for as long as new ones keep coming, with the
+  bound of `suspend_max_hours` still running; its sandbox, workspace and run already exist, so there is
+  nothing to order. The overshoot is bounded by the answers that land at once. For the few seconds before
+  the controller reports the resumed claim as no longer suspended, the queue may admit one more run: the
+  cap is soft.
+- **What it still holds is its volume.** A suspended sandbox keeps its workspace PVC until it is resumed
+  and ends or the bound passes. On a namespace with a PVC or storage quota the volume quota, not
+  `maxActive`, may become the limit; `docs/deployment.md` sizes it. That behaviour is unchanged.
+- **A waiting run says why** in its status (and in the `run.queued` event's `reason`): the slots taken,
+  the runs before it, and the suspended sandboxes that take none.
+
 ## Conditions
 
 - The template and the pool live in the release namespace; a per-project `namespacePattern` is

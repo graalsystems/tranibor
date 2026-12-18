@@ -35,7 +35,20 @@ removed). On a connector with an identity of its own, *Discover* removes it. On 
 operation stays, and the administrator sets it `forbidden`, which is what keeps it out of every agent and of
 Ask. Removing the row means declaring a `service` identity on the connector for one discovery, or deleting and
 recreating the connector (which loses its policies). A route to forget one operation is a contract change and a
-follow-up finding.
+follow-up finding; §4 answers it for a server that lists the same tools for everyone.
+
+## 4. Addendum (2026-12-17, S63-146): the administrator may say the listing is the server's whole list
+
+Found in production: a server retired 25 tool names on 2026-12-14. Its connector answers a person only,
+so every *Discover* kept the 25 operations: Ask kept naming them in its index (ADR 0296) and a call to one fails.
+Nothing removed them short of the workarounds above.
+
+`POST /orgs/{org}/connectors/{name}/discover?remove_unlisted=true` makes a discovery made as a person delete what
+its listing does not show, as a discovery under the connector's own identity does. The person who asks says the
+server lists the same tools for everyone; the audit line carries `removed_on_request: true` with the names in
+`removed`. A connector that declares `lists_per_person` (ADR 0285) is refused (422): one person's view of such a
+server cannot say what is gone. Without the parameter nothing changes (§1). The console has no button yet: the
+API, the CLI's caller or an operator sends it.
 
 ## Consequences
 
