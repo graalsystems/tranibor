@@ -76,6 +76,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.sidebar.collapse": "Replier la barre latérale", // lang: fr-ok
   "shell.topNav.currentOrg": "Organisation actuelle", // lang: fr-ok
   "shell.topNav.org": "Org. {org}", // lang: fr-ok
+  "shell.topNav.noOrg": "Aucune organisation", // lang: fr-ok
   "shell.topNav.signIn": "Se connecter", // lang: fr-ok
   "shell.topNav.demo": "Démo · données fictives", // lang: fr-ok
   "shell.topNav.menu": "Menu", // lang: fr-ok
@@ -345,11 +346,15 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.scope.wholeOrg": "Toute l'organisation", // lang: fr-ok
   "shell.activityPage.reading": "Lecture de ce qui tourne…", // lang: fr-ok
   "shell.login.title": "Connexion", // lang: fr-ok
-  "shell.login.lead":
-    "Un dossier entre, une mise en production maîtrisée en sort. Mais d'abord, qui êtes-vous ?", // lang: fr-ok
+  "shell.login.subtitle": "Connectez-vous à l'espace de votre organisation.", // lang: fr-ok
+  "shell.login.tagline":
+    "Un dossier entre, une mise en production maîtrisée en sort.", // lang: fr-ok
   "shell.login.demo": "Mode démo : la session est simulée, rien à faire ici.", // lang: fr-ok
-  "shell.login.workEmail": "Adresse e-mail professionnelle", // lang: fr-ok
-  "shell.login.workEmailPlaceholder": "vous@entreprise.com", // lang: fr-ok
+  "shell.login.organization": "Organisation", // lang: fr-ok
+  "shell.login.organizationPlaceholder": "ex. acme", // lang: fr-ok
+  "shell.login.organizationHint": "Identifiant fourni par votre administrateur.", // lang: fr-ok
+  "shell.login.sso":
+    "Authentification unique (SSO) auprès du fournisseur d'identité de votre organisation.", // lang: fr-ok
   "shell.login.continue": "Continuer", // lang: fr-ok
   "shell.login.withIdp": "Continuer avec le fournisseur d'identité", // lang: fr-ok
   "shell.login.devTitle": "Connexion de développement : ce banc n'a pas d'IdP", // lang: fr-ok

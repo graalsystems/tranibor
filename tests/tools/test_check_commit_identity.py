@@ -3,7 +3,7 @@
 
 The check refuses a `Claude-Session:` trailer, a known person under another address or another name,
 and a placeholder identity; it lets any other contributor and GitHub's web-merge committer through,
-because the project is open source. The `dco` job of CI runs it: without that step the rule would be
+because the project is open source. The `hygiene` job of CI runs it: without that step the rule would be
 one nobody checks.
 """
 
@@ -13,6 +13,7 @@ import pathlib
 import subprocess
 
 import pytest
+import yaml
 
 from tools import check_commit_identity as cci
 
@@ -119,7 +120,7 @@ def test_the_command_reads_a_range_of_commits(tmp_path: pathlib.Path) -> None:
     assert refused.returncode == 1 and "a session link" in refused.stdout
 
 
-def test_the_dco_job_runs_the_check() -> None:
-    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    job = workflow.split("\n  dco:\n", 1)[1].split("\n  english:\n", 1)[0]
-    assert "python3 tools/check_commit_identity.py" in job, "the dco job no longer runs the identity check"
+def test_the_hygiene_job_runs_the_check() -> None:
+    workflow = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))
+    runs = [str(step.get("run", "")) for step in workflow["jobs"]["hygiene"]["steps"]]
+    assert any("python3 tools/check_commit_identity.py" in run for run in runs), "the identity check is gone"

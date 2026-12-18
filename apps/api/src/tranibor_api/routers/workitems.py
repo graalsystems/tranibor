@@ -89,6 +89,7 @@ from ..services.shared_outputs import shares_of
 from ..services.work_item_access import load as _load
 from ..services.work_item_access import readable_item as _readable
 from ..services.work_item_controls import apply_control, grant_top_up
+from ..services.work_item_dependencies import set_blockers
 from ..services.work_item_repository import apply_repository_change
 from ..services.workflow_publications import approved_versions
 from ..temporal import (
@@ -202,18 +203,39 @@ async def get_work_item(id: str, session: Db, principal: Me) -> WorkItemDto:
 @router.patch("/work-items/{id}", response_model=WorkItemDto, operation_id="updateWorkItem")
 async def update_work_item(id: str, body: WorkItemUpdate, session: Db, principal: Me) -> WorkItemDto:
     """The fields of a ticket change (ADR 0031, S20-05): validated by ITS workflow, the one it is
-    pinned to, and the interpreter learns of it — a moved arrival date re-arms the action waiting on it."""
+    pinned to, and the interpreter learns of it — a moved arrival date re-arms the action waiting on it.
+    `blocked_by` replaces the work items it waits for (ADR 0308 §1)."""
     item, project = await _load(session, id, principal)
     _, org_slug = await resolve_project(session, project.id)
     if not principal.can(Permission.ITEM_CONTROL, org_slug, project.slug):
         raise forbidden("changing the fields of a work item needs at least the developer role")
+    if body.blocked_by is not None:
+        waits_for = await set_blockers(session, project, item, body.blocked_by, by=principal.email)
+        await record(
+            session,
+            principal,
+            "workitem.blocked_by",
+            org_id=project.org_id,
+            target_type="work_item",
+            target_id=item.id,
+            blocked_by=[blocker.tracker_key for blocker in waits_for],
+        )
+    if body.fields is not None:
+        await _change_fields(session, principal, project, item, body.fields)
+    return await work_item_dto(session, item, project, with_temporal=True)
+
+
+async def _change_fields(
+    session: Db, principal: Me, project: Project, item: WorkItem, fields: dict[str, Any]
+) -> None:
+    """The fields that change, validated by the work item's workflow, then told to its interpreter."""
     # What the tracker says about the ticket stays the tracker's (S51-04): kept, never written here.
-    refuse_reserved_fields(body.fields)
+    refuse_reserved_fields(fields)
     # The repositories it works on (ADR 0124, ADR 0275): ones the project holds, and a fixed scope widens
     # or drops only what it has not changed.
-    await apply_repository_change(session, project, item, body.fields)
+    await apply_repository_change(session, project, item, fields)
     workflow = workflow_model(await work_item_workflow(session, item))
-    field_values = {k: v for k, v in {**(item.fields or {}), **body.fields}.items() if v is not None}
+    field_values = {k: v for k, v in {**(item.fields or {}), **fields}.items() if v is not None}
     validate_fields(workflow.metadata.inputs, field_values, workflow.metadata.name)
     item.fields = field_values
     await record(
@@ -223,7 +245,7 @@ async def update_work_item(id: str, body: WorkItemUpdate, session: Db, principal
         org_id=project.org_id,
         target_type="work_item",
         target_id=item.id,
-        fields=sorted(body.fields),
+        fields=sorted(fields),
     )
     if item.temporal_wf_id:
         try:
@@ -232,7 +254,6 @@ async def update_work_item(id: str, body: WorkItemUpdate, session: Db, principal
             )
         except Exception as error:  # a finished ticket has no interpreter any more: the fields stay
             logger.warning("fields not sent to the interpreter", work_item=item.id, error=str(error))
-    return await work_item_dto(session, item, project, with_temporal=True)
 
 
 @router.get("/work-items/{id}/timeline", response_model=TimelinePage, operation_id="getWorkItemTimeline")
