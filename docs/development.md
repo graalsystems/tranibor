@@ -1008,17 +1008,26 @@ declaration stops the start.
 
 - **`declare_export_template_provider(fn)`**: `fn(session_db, org, format) -> bytes | None`, sync or async,
   for `pptx` and `docx`. The export is written in that file: its text is dropped, its layouts, styles, header
-  and footer are kept, and the theme's accent only fills the header of a table. A provider that fails, or a
-  file that cannot be used, costs the design and never the export. Before it stores a template, an extension
+  and footer are kept, and the theme's accent only fills the header of a table. A deck's text goes in the
+  title and text placeholders of the template's layouts; a designed `.pptx` whose layouts hold none (pictures
+  and free text boxes, as most corporate decks are) has its layouts used as backgrounds, and the title and the
+  text are text boxes where its own slides put them, in their size, face and colour: the first slide gives the
+  cover, the first later slide with a title box (the largest type) and a text box (the largest other box)
+  gives the content, and a layout's own text boxes are read when no slide shows any
+  (`documents/backgrounds.py`, S97-07). A provider that fails, or a file that cannot be used, costs the design
+  and never the export. Before it stores a template, an extension
   asks `await tranibor_api.documents.template.check_in_child(data, ".pptx", timeout_s=...)`: it raises
   `DocumentError`, with a sentence to show, for a file that is not a plain `.pptx` or `.docx` (10 MiB at
-  most), that holds a macro or an embedded object, or that links to something outside itself.
+  most), that holds a macro or an embedded object, or that links to something outside itself, and for a deck
+  that shows nowhere for a slide's title and text (neither placeholders, nor a slide or a layout with a title
+  box and a text box of at least 3 by 1.5 inches).
 - **`declare_kept_artifact_retention(fn)`**: `fn(session_db, org) -> int | None`, the days an organisation
   keeps what its people kept, 30 at least. The daily pass erases a kept artifact that nobody wrote,
   published or kept again for that long, shared or not. `None`, a failure or an answer that is not a number
   of days erases nothing. Nobody is told before: an extension that sets one says so where it is set.
 
-`apps/api/tests/test_documents_template.py`, `test_person_artifacts_sharing.py` and
+`apps/api/tests/test_documents_template.py`, `test_documents_designed_template.py`,
+`test_person_artifacts_sharing.py` and
 `test_person_artifacts_erasure.py` prove them.
 
 ## Running the API suite on PostgreSQL

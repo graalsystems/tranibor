@@ -421,31 +421,59 @@ def bundled_tree(bundles: dict[str, dict[str, Any]]) -> dict[Path, bytes]:
 PAGE_LIBRARIES = ROOT / "apps/api/src/tranibor_api/content/libs"
 PAGE_LIBRARY_NOTES = {
     "chart.js": (
-        "dist/chart.umd.min.js",
+        "`dist/chart.umd.min.js` of the npm package",
         "Copyright (c) Chart.js Contributors",
         "Carries `@kurkle/color` (MIT, Copyright (c) Jukka Kurkela).",
     ),
     "@mermaid-js/tiny": (
-        "dist/mermaid.tiny.js",
+        "`dist/mermaid.tiny.js` of the npm package",
         "Copyright (c) Knut Sveidqvist",
         "Carries DOMPurify (Apache-2.0 at our choice, Copyright (c) Cure53), Chevrotain (Apache-2.0), "
         "D3 and its modules (ISC, Copyright Mike Bostock), and under MIT: dagre-d3-es, Day.js, es-toolkit, "
         "khroma, Langium, Lodash, marked, Pele, Rough.js, sanitize-url, Stylis, ts-dedent, venn.js and "
         "Iconify's utilities.",
     ),
+    "kit": (
+        "the bundle `apps/web/scripts/page-kit.mts` makes with esbuild of `react`, `react-dom/client` "
+        "and `htm`",
+        "Copyright (c) Meta Platforms, Inc. and affiliates (React, ReactDOM, scheduler); "
+        "Copyright 2018 Google Inc. (htm)",
+        "React, ReactDOM and scheduler are under MIT, htm under Apache-2.0; both texts are in its licence "
+        "file.",
+    ),
+    "@fontsource-variable/geist": (
+        "`files/geist-latin-wght-normal.woff2` of the npm package",
+        "Copyright 2024 The Geist Project Authors",
+        "Geist, the variable latin file, as `@graalsystems/fonts` ships it.",
+    ),
+    "@fontsource-variable/geist-mono": (
+        "`files/geist-mono-latin-wght-normal.woff2` of the npm package",
+        "Copyright 2024 The Geist Project Authors",
+        "Geist Mono, the variable latin file, as `@graalsystems/fonts` ships it.",
+    ),
+    "@graalsystems/outputs": (
+        "`dist/standalone.css` of the npm package",
+        "Copyright 2026 GRAAL.SYSTEMS SAS",
+        "The design system's standalone stylesheet: written in the pages the content host serves, not "
+        "served itself.",
+    ),
 }
 
 
 def page_libraries_notice() -> list[str]:
-    """The scripts a page shown by the console may load, from their manifest (S95-15, ADR 0301 point 7)."""
-    listed = json.loads((PAGE_LIBRARIES / "manifest.json").read_text("utf-8"))["libraries"]
+    """The scripts, fonts and stylesheet a page shown by the console receives, from their manifest (S95-15,
+    ADR 0301 point 7; S97-03, ADR 0309 §4)."""
+    manifest = json.loads((PAGE_LIBRARIES / "manifest.json").read_text("utf-8"))
+    listed = [*manifest["libraries"], *manifest.get("stylesheets", [])]
     lines = [
         "## Libraries of the pages an assistant writes",
         "",
-        "The API serves these scripts to the pages shown in the console's frame",
-        "([ADR 0301](docs/adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)). Each is",  # noqa: E501
-        "the unmodified file of its npm package, with its licence's text beside it in",
-        "`apps/api/src/tranibor_api/content/libs/`.",
+        "The API serves these scripts and fonts to the pages shown in the console's frame, and writes the",
+        "stylesheet in them",
+        "([ADR 0301](docs/adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md),",  # noqa: E501
+        "[ADR 0309](docs/adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)).",  # noqa: E501
+        "Each is the unmodified file of its npm package, but the page kit, a bundle of unmodified packages;",
+        "the text of each licence is beside it in `apps/api/src/tranibor_api/content/libs/`.",
         "",
     ]
     for library in listed:
@@ -453,7 +481,7 @@ def page_libraries_notice() -> list[str]:
         lines += [
             f"### {library['name']} {library['version']}",
             "",
-            f"- Source: `{source}` of the npm package, kept as `{library['file']}`",
+            f"- Source: {source}, kept as `{library['file']}`",
             f"- sha256: `{library['sha256']}`",
             f"- Licence: {library['licence']}, {copyright_}",
             f"- {carries}",
