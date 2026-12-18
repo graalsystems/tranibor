@@ -983,9 +983,14 @@ async def _stopped_before_start(
     return True
 
 
-async def _start_interpreter(session: Any, project: Project, item: WorkItem) -> None:
+async def _start_interpreter(
+    session: Any, principal: Any, project: Project, item: WorkItem, body: WorkItemAction
+) -> None:
     """`mark_agent_ready`: the work item's interpreter, started once its workflow's required files are
-    there (ADR 0201 §7)."""
+    there (ADR 0201 §7); an ended work item's next pass (`_start_again`)."""
+    if item.closed_at is not None:
+        await _start_again(session, principal, project, item, body)
+        return
     await refuse_start_below_min(session, workflow_model(await work_item_workflow(session, item)), item)
     payload = {
         "project_id": project.id,
@@ -997,6 +1002,30 @@ async def _start_interpreter(session: Any, project: Project, item: WorkItem) -> 
     with organisation_scope(project.org_id):
         await get_temporal().start_interpreter(workflow_id, payload)
     item.temporal_wf_id = workflow_id
+
+
+async def _start_again(
+    session: Any, principal: Any, project: Project, item: WorkItem, body: WorkItemAction
+) -> None:
+    """A person starts an ended work item: a new pass of it (C1), where it stopped when a person had
+    stopped it, at the start when it had reached its end.
+
+    Before, the start went to `start_interpreter` under the id of the interpreter that had ended.
+    Temporal refuses a second run of a COMPLETED id (`ALLOW_DUPLICATE_FAILED_ONLY`), the client reads
+    the refusal as "already started", and the action answered 202 with nothing started: on 2026-12-18,
+    twenty work items stopped to free runner slots showed "Start" and never started."""
+    from ..services.recurrence import restart_work_item
+
+    if item.created_by == "eval":
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "Driven by an eval matrix",
+            EVAL_ITEM_HAS_NO_INTERPRETER,
+            errors=[{"code": "driven_by_eval_matrix", "msg": EVAL_ITEM_HAS_NO_INTERPRETER}],
+        )
+    why = (body.reason or "").strip() or f"started again by {principal.email}"
+    # `None`: another door claimed this pass first, and its interpreter is the one that runs.
+    await restart_work_item(session, project, item, door="console", reason=why, where_it_stopped=True)
 
 
 @router.post(
@@ -1022,7 +1051,7 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
     if body.action in (START, RESUME):
         await _refuse_while_blocked(session, principal, project, item, body)
     if body.action == "mark_agent_ready":
-        await _start_interpreter(session, project, item)
+        await _start_interpreter(session, principal, project, item, body)
     else:
         if body.action == "stop" and await _stopped_before_start(session, principal, project, item, body):
             return {"status": "accepted", "action": body.action}
