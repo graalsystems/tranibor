@@ -38,6 +38,10 @@ form (`12500.50`). Dates, times, phone numbers, identifiers (more than 15 digits
 letters, an IBAN-shaped block) and clause numbers at the start of a line are left alone. Known limit: a
 space-grouped integer (`10 500`) of a decimal-comma file is read as 10500.
 
+A CSV (or TSV) is read cell by cell and written as a Markdown table, as a workbook's sheets are: left
+as written, `Steel frame,100,400.00` put a quantity and a unit price side by side with only a comma
+between them, which `numbers_measured` reads as one number (100400).
+
 Extraction does not judge: an instruction written in an offer is text like any other, kept unchanged.
 
 ## Tests

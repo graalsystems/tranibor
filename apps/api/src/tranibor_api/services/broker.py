@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role
 from tranibor_core import telemetry
 from tranibor_core.argument_grants import conditional_policy, interpolate, narrowed, violation
+from tranibor_core.gates import INSTANCE_TOOL_SEPARATOR
 from tranibor_core.mcp import data_once, serializes
 from tranibor_core.temporal_connection import organisation_scope
 from tranibor_core.tool_schemas import concise
@@ -103,7 +104,8 @@ __all__ = [
     "write_through_action",
 ]
 
-SEPARATOR = "__"
+#: `<instance>__<tool>`: the core's name for it, which `tool_called` reads too (#2502).
+SEPARATOR = INSTANCE_TOOL_SEPARATOR
 #: The namespace of the ids of a write a run calls: the same call (run, tool, arguments) is the same
 #: action — an agent that repeats it does not make the write twice.
 _CALL_NAMESPACE = uuid.UUID("6b3f0f3e-6c0e-4f0a-9a52-0e3c8f1d2b41")

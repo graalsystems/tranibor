@@ -348,6 +348,17 @@ class AgentContainer(Model):
     memory: str = "2Gi"
 
 
+class SandboxService(Model):
+    """A service started beside a step, as a sidecar of its pod (ADR 0312 §2): a name of the catalogue
+    (`tranibor_core.sandbox_services`), the image the deployment offers it from, with the declared version as
+    its tag, and its resources (requests equal limits). It holds nothing of the run."""
+
+    name: str
+    image: str
+    cpu: str = "500m"
+    memory: str = "512Mi"
+
+
 class StageJobSpec(Model):
     """What an `Executor` must launch for a stage."""
 
@@ -378,6 +389,9 @@ class StageJobSpec(Model):
     memory: str = "2Gi"
     #: Set for a step a hosted agent carries (ADR 0080): the agent's container beside the runner.
     agent_container: AgentContainer | None = None
+    #: The services the project's steps need, started beside the runner (ADR 0312 §2): only an executor that
+    #: builds the pod per run can (`k8s_job`); a warm pool's sandbox refuses them.
+    services: list[SandboxService] = Field(default_factory=list)
     #: The runner's arguments: `run` for a step, `serve-session` for a hosted session's pod (S41-11).
     runner_command: list[str] = Field(default_factory=lambda: ["run"])
     #: Where the step's agent runs (ADR 0146, `tranibor_core.agent_isolation`): `container` asks the
@@ -420,10 +434,10 @@ class StageJobSpec(Model):
     #: under. Only the outpost executor reads it: a person's machine has no runtime class, and a run whose
     #: policy requires one is offered nowhere (ADR 0262 §10).
     sandbox_runtime: str = "default"
-    #: The class the executor admits the run by when it has to wait for a slot (ADR 0321,
+    #: The class the executor admits the run by when it has to wait for a slot (ADR 0326,
     #: `tranibor_core.admission_order`): set by `start_run` from the work item's current pass.
     admission: AdmissionClass = AdmissionClass.OTHER
-    #: Which cap the run counts against (ADR 0321): `job` for a `job` step (ADR 0056), which never takes an
+    #: Which cap the run counts against (ADR 0326): `job` for a `job` step (ADR 0056), which never takes an
     #: agent's slot, `agent` for every other run.
     slot: Slot = Slot.AGENT
 

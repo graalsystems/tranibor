@@ -11,10 +11,13 @@ set -eu
 : "${TRANIBOR_DB_TEMPORAL_PASSWORD:?Temporal's password, from secrets.env}"
 : "${TRANIBOR_DB_LITELLM_PASSWORD:?the gateway's password, from secrets.env}"
 
-psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
-  -v app_password="$TRANIBOR_DB_APP_PASSWORD" \
-  -v temporal_password="$TRANIBOR_DB_TEMPORAL_PASSWORD" \
-  -v litellm_password="$TRANIBOR_DB_LITELLM_PASSWORD" <<'SQL'
+# The passwords are read by psql from its environment (`\getenv`, PostgreSQL 15 and later), never passed on
+# its command line: a container's process is a process of the host, and any local account reads its argv
+# in `/proc/<pid>/cmdline`, where only its own user reads its environment.
+psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
+\getenv app_password TRANIBOR_DB_APP_PASSWORD
+\getenv temporal_password TRANIBOR_DB_TEMPORAL_PASSWORD
+\getenv litellm_password TRANIBOR_DB_LITELLM_PASSWORD
 -- The platform connects as a role that is no superuser: a superuser ignores row-level security, and the API
 -- refuses to start as one in production (`main.py`). The migrations run under it too, so it owns the
 -- tables and `FORCE ROW LEVEL SECURITY` applies to it.

@@ -131,12 +131,12 @@ class Proposable:
         )
         if self.reached_as:
             description = f"[{announced_name(self.tool.connector)}] {description}"
-            if "exports_data" in effects_of(self.tool):
-                # Static (ADR 0283): the refusal is at the proposal, and the list never changes with it.
-                description += (
-                    "; it sends data out of the organisation: it is refused once this discussion has read "
-                    "restricted content"
-                )
+        if not self.governed and "exports_data" in effects_of(self.tool):
+            # Static (ADR 0283): the refusal is at the proposal, and the list never changes with it.
+            description += (
+                "; it sends data out of the organisation: it is refused once this discussion has read "
+                "restricted content"
+            )
         schema = tool_parameters(self.tool)
         if self.confirm_argument:
             description += "; the platform previews it at the source and applies it when the person confirms"
@@ -461,9 +461,11 @@ async def propose(
     except (ArgumentsRefused, ArgumentsOutsideGrant) as refusal:
         return f"action not proposed: {refusal}"
     operation = entry.tool.operation.name
+    # ADR 0253 §1: after a restricted read no write that exports data is proposed for the person to confirm,
+    # a source's or a bound need's alike (#2986). A governed one goes to the console marked (`carry_mark`).
+    if not entry.governed and "exports_data" in effects_of(entry.tool) and is_tainted(record):
+        return EXPORT_REFUSED
     if entry.reached_as:
-        if "exports_data" in effects_of(entry.tool) and is_tainted(record):
-            return EXPORT_REFUSED
         same = await _same_proposal(session, record, entry, arguments)
         if same is not None:
             return (
@@ -699,18 +701,11 @@ async def confirm(
         )
     acting = await _acting(session, record, entry.tool.connector.name)
     _still_two_step(action, entry.tool)
-    stored = {
-        k: v for k, v in dict(action.arguments).items() if k != (action.target or {}).get("confirm_argument")
-    }
+    # Sent once, as a source write is (#2986): a double click or a retry after an answer in doubt does not
+    # write twice.
+    arguments = _sent_once(action, entry.tool)
     return await _execute(
-        session,
-        record,
-        project,
-        action,
-        entry.tool,
-        acting,
-        principal,
-        arguments=_confirmed_with(action, stored),
+        session, record, project, action, entry.tool, acting, principal, arguments=arguments
     )
 
 
@@ -774,6 +769,30 @@ def _sent_nothing(result: dict[str, Any] | None) -> bool:
     return isinstance(body, dict) and body.get("type") in _SENT_NOTHING
 
 
+def _sent_once(action: ConversationAction, tool: BrokerTool) -> dict[str, Any]:
+    """The arguments a confirmed write is sent with, or a refusal: once confirmed, it is sent again only when
+    nothing reached the source or the operation takes the platform's `action_key` (S63-121), whether the
+    write is a source's opened to Ask or a need's bound to the assistant (#2986)."""
+    names = platform_arguments_of(tool.connector, action.operation, tool.operation.platform_arguments)
+    takes_key = IDEMPOTENCY_KEY in names
+    if action.status == "confirmed" and not (
+        action.result is not None and (_sent_nothing(action.result) or takes_key)
+    ):
+        raise _typed(
+            f"action {action.id} was already confirmed and the source may have received it: "
+            "it is not sent again",
+            "action_confirmed",
+        )
+    arguments = dict(action.arguments)
+    for name in (*names, str((action.target or {}).get("confirm_argument") or "")):
+        arguments.pop(name, None)  # the platform's, never the model's
+    if takes_key:
+        arguments[IDEMPOTENCY_KEY] = hashlib.sha256(
+            f"{action.id}:{action.operation}:{_canonical(arguments)}".encode()
+        ).hexdigest()[:24]
+    return _confirmed_with(action, arguments)  # after the key: the key is the same with and without it
+
+
 async def _confirm_reached(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -796,24 +815,7 @@ async def _confirm_reached(
         )
     tool, mode = reached
     _still_two_step(action, tool)
-    names = platform_arguments_of(tool.connector, action.operation, tool.operation.platform_arguments)
-    takes_key = IDEMPOTENCY_KEY in names
-    if action.status == "confirmed" and not (
-        action.result is not None and (_sent_nothing(action.result) or takes_key)
-    ):
-        raise _typed(
-            f"action {action.id} was already confirmed and the source may have received it: "
-            "it is not sent again",
-            "action_confirmed",
-        )
-    arguments = dict(action.arguments)
-    for name in (*names, str((action.target or {}).get("confirm_argument") or "")):
-        arguments.pop(name, None)  # the platform's, never the model's
-    if takes_key:
-        arguments[IDEMPOTENCY_KEY] = hashlib.sha256(
-            f"{action.id}:{action.operation}:{_canonical(arguments)}".encode()
-        ).hexdigest()[:24]
-    arguments = _confirmed_with(action, arguments)  # after the key: the key is the same with and without it
+    arguments = _sent_once(action, tool)
     acting = await _acting(session, record, source, mode)
     return await _execute(session, record, project, action, tool, acting, principal, arguments=arguments)
 

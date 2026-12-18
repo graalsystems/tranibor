@@ -378,10 +378,9 @@ class KnowledgeDistillationPart(Base, PkMixin, TimestampMixin):
 class KnowledgeChunk(Base, PkMixin, TimestampMixin):
     """A contextual chunk of a document of an `index` knowledge base (S33-03, ADR 0051).
 
-    `text` is what is ranked: the document title and heading path, then the chunk. On PostgreSQL the
-    migration adds what the ORM does not describe: a generated `search_tsv` (full-text, GIN) and,
-    when pgvector is installed, `embedding_vec`. `embedding` (JSON) holds the vector only where
-    there is no pgvector column to hold it (SQLite, development and tests).
+    `text` is what is ranked: title, heading path, then the chunk. PostgreSQL's migration adds a generated
+    `search_tsv` (GIN) and, with pgvector, `embedding_vec`; elsewhere `embedding` (JSON) holds the vector.
+    `embedding_model` names the model of either: a query's vector meets only its own model's (#2854).
     """
 
     __tablename__ = "knowledge_chunks"
@@ -398,3 +397,4 @@ class KnowledgeChunk(Base, PkMixin, TimestampMixin):
     body: Mapped[str] = mapped_column(Text)
     text: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float] | None] = mapped_column(Json, nullable=True, deferred=True)
+    embedding_model: Mapped[str | None] = mapped_column(String(200), nullable=True)

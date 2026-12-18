@@ -1003,11 +1003,15 @@ function detailOf(
   t: Translate,
 ): string | null {
   const last = state.attempts.at(-1);
+  const evidence = (last?.evidence ?? {}) as Record<string, unknown>;
+  // Tests the declared command found and could not run here (ADR 0312 §1): the step is partial, not ✓.
+  const notRun = Number(evidenceValue(evidence, "tests_not_run") ?? 0);
   if (state.verdict)
     return state.verdict === "approve"
-      ? t("workflow.journeyMap.approvedTick")
+      ? notRun > 0
+        ? t("workflow.journeyMap.approvedPartial", { notRun })
+        : t("workflow.journeyMap.approvedTick")
       : state.verdict.replace(/_/g, " ");
-  const evidence = (last?.evidence ?? {}) as Record<string, unknown>;
   // What the step checked (ADR 0316), whoever checked it: the worst first.
   const checks = checksDetail(evidence, t);
   if (checks) return checks;
@@ -1020,8 +1024,10 @@ function detailOf(
     saysItsTests(last?.role, evidence)
   ) {
     const failures = Number(evidenceValue(evidence, "tests_failed") ?? 0);
-    return failures > 0
-      ? t("workflow.journeyMap.testsFail", { failures, run: testsRun })
+    if (failures > 0)
+      return t("workflow.journeyMap.testsFail", { failures, run: testsRun });
+    return notRun > 0
+      ? t("workflow.journeyMap.testsPartial", { run: testsRun, notRun })
       : t("workflow.journeyMap.testsPass", { run: testsRun });
   }
   if (step.kind === "human") {

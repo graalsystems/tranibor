@@ -221,8 +221,10 @@ vscode-ci: vscode-install  ## Editor extension CI: lint + typecheck + test (cove
 
 # ───────────────────────── charts ─────────────────────────
 .PHONY: charts-lint
-charts-lint:  ## helm lint + kubeconform (skipped if helm is missing)
-	@command -v helm >/dev/null 2>&1 || { echo "helm is missing — step skipped"; exit 0; }
+charts-lint:  ## helm lint + kubeconform (refused if helm is missing: no green without the charts linted)
+	@# Each recipe line runs in its own shell: an `exit 0` here ended only this line and `helm lint`
+	@# then failed with 127 (#1054). Like charts-test, the target refuses rather than give a false verdict.
+	@command -v helm >/dev/null 2>&1 || { echo "helm is missing — install Helm >= 3.18 to lint the charts"; exit 1; }
 	helm lint charts/tranibor --set tranibor-orchestrator.runner.skipOperatorCheck=true
 	@command -v kubeconform >/dev/null 2>&1 \
 		&& helm template tranibor charts/tranibor --set tranibor-orchestrator.runner.skipOperatorCheck=true | kubeconform -strict -ignore-missing-schemas -summary \

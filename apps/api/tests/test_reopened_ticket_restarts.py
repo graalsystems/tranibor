@@ -388,3 +388,49 @@ async def test_a_door_that_read_the_work_item_before_another_pass_claims_nothing
             again.state, again.closed_at = "deployed_prod", datetime.now(UTC)
         assert await reopen_work_item(late, owner, stale, door="tracker:sync", reason="stale read") is None
     assert (await _row(item_id)).recurrence == 1
+
+
+async def test_a_person_starts_a_stopped_work_item_again_where_it_stopped(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """A work item a person stopped ends in a state that is not terminal: its page offered "Start", and
+    the start went to an interpreter id Temporal had already completed. It answered 202 and nothing
+    ran (2026-12-18, twenty work items). Starting it now begins a new pass, in the state it stopped in,
+    its pull request kept."""
+    item_id = await _ended(project["id"], KEY, state="in_progress")
+    restarted = len(_temporal().restarted)
+
+    answer = await client.post(
+        f"/api/v1/work-items/{item_id}/actions", json={"action": "mark_agent_ready", "reason": "go on"}
+    )
+
+    assert answer.status_code == 202, answer.text
+    item = await _row(item_id)
+    assert (item.recurrence, item.state, item.closed_at) == (1, "in_progress", None)
+    assert item.pr_url is not None and item.pr_url.endswith("/pull/3")
+    workflow_id = "wi-billing-api-northwind_billing-api-7"
+    assert _temporal().restarted[restarted:] == [workflow_id]
+    assert _temporal().started[workflow_id]["resume_from"] == "in_progress"
+    (event,) = await _reopenings(item_id)
+    assert event["door"] == "console" and event["why"] == "go on"
+
+    # Started again while it runs: nothing more.
+    again = await client.post(f"/api/v1/work-items/{item_id}/actions", json={"action": "mark_agent_ready"})
+    assert again.status_code == 202, again.text
+    assert _temporal().restarted[restarted:] == [workflow_id]
+
+
+async def test_a_person_starts_a_finished_work_item_again_from_the_start(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    item_id = await _ended(project["id"], KEY)
+    restarted = len(_temporal().restarted)
+
+    answer = await client.post(f"/api/v1/work-items/{item_id}/actions", json={"action": "mark_agent_ready"})
+
+    assert answer.status_code == 202, answer.text
+    item = await _row(item_id)
+    assert (item.recurrence, item.state, item.closed_at, item.pr_url) == (1, "inbox", None, None)
+    assert len(_temporal().restarted) == restarted + 1
+    (event,) = await _reopenings(item_id)
+    assert event["door"] == "console" and event["why"].startswith("started again by ")

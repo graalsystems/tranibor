@@ -19,6 +19,7 @@ from tranibor_contracts import (
     JobActor,
     StageResult,
     StageStatus,
+    StateOutcome,
     SystemActor,
     Transition,
     Workflow,
@@ -95,6 +96,26 @@ class WorkflowEngine:
             return self.wf.states[state].terminal
         except KeyError:
             raise UnknownStateError(state, self.wf.metadata.name) from None
+
+    def stopped_state(self) -> str | None:
+        """The terminal state a stopped work item takes (ADR 0308 §6), or `None` when the workflow has none.
+
+        The workflow's own abandon state first (`defaults.needs_human.on_abandon`), when it is terminal: it is
+        where the workflow itself ends a work item nobody carries on. Otherwise the first terminal state, in
+        declaration order, whose outcome is `cancelled`. A workflow that declares neither keeps the state the
+        work item stopped in; the work item is closed all the same, and read as stopped."""
+        defaults = self.wf.defaults.needs_human if self.wf.defaults else None
+        abandon = defaults.on_abandon if defaults else None
+        if abandon is not None and (state := self.wf.states.get(abandon)) is not None and state.terminal:
+            return abandon
+        return next(
+            (
+                name
+                for name, state in self.wf.states.items()
+                if state.terminal and state.outcome is StateOutcome.CANCELLED
+            ),
+            None,
+        )
 
     @property
     def declares_repairs(self) -> bool:
@@ -249,6 +270,21 @@ class WorkflowEngine:
         actor = self.wf.actor_of(transition)
         return actor if isinstance(actor, HumanActor) else None
 
+    def human_choices(
+        self, state: str, transition: Transition, outputs: Mapping[str, Any] | None = None
+    ) -> list[Transition]:
+        """Every transition a person may take out of `state` (#2110, ADR 0320): the transitions declared from
+        it that the same human actor as `transition` carries and whose `when` holds on `outputs`, in their
+        declared order. One addressed to another actor is that actor's to decide, never offered here.
+        `transition`, the one `select_transition` chose, is among them; a state with one such transition
+        offers that one alone."""
+        found = [
+            t
+            for t in self.wf.transitions_from(state)
+            if t.by == transition.by and self.human_of(t) is not None and when_holds(t.when, outputs)
+        ]
+        return found if transition in found else [transition, *found]
+
     # ───────────────────────── what follows a stage ─────────────────────────
 
     def max_attempts(self, transition: Transition) -> int:
@@ -383,6 +419,17 @@ class WorkflowEngine:
         """A run its person's lent subscription stopped, where that person chose the organisation's gateway
         then (ADR 0303 §4): the stage runs again from where it started, not as a failed attempt. Placement
         reads the stop on the person's account and puts that run on the gateway."""
+        return Decision(transition.from_, retried=True, reason=reason)
+
+    def after_runner_unclaimed(self, transition: Transition, reason: str) -> Decision:
+        """A `preferred` run that no machine of its work owner's runner claimed within `prefer_wait_minutes`,
+        withdrawn unclaimed (#2664, ADR 0262 §9): the stage runs again from where it started, not as a failed
+        attempt, and placement puts that run on the platform."""
+        return Decision(transition.from_, retried=True, reason=reason)
+
+    def after_platform_error(self, transition: Transition, reason: str) -> Decision:
+        """A run the platform failed before its agent started (#3233): the stage runs again from where it
+        started, not as a failed attempt. The interpreter bounds how many times."""
         return Decision(transition.from_, retried=True, reason=reason)
 
     def _runs_by_itself(self, state: str) -> bool:

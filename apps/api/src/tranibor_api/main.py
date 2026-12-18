@@ -131,6 +131,7 @@ from .routers import (
     permissions,
     person_artifacts,
     platform_identity,
+    platform_users,
     plugin_sources,
     plugins,
     procedures,
@@ -643,6 +644,7 @@ def create_app() -> FastAPI:
         integrations.router,
         procedures.router,
         platform_identity.router,
+        platform_users.router,
         projects.router,
         readiness.router,
         connectors.router,
@@ -847,6 +849,12 @@ def main() -> None:
     import uvicorn
 
     settings = get_settings()
+    if settings.internal_port:
+        # Two listeners (ADR 0319): no reload, one process.
+        from .serve import main as serve
+
+        serve()
+        return
     uvicorn.run(
         "tranibor_api.main:app",
         host="0.0.0.0",  # noqa: S104 - container

@@ -450,7 +450,8 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.composition.noReasoning": "sans raisonnement", // lang: fr-ok
   "agents.composition.turnLimit": "{size} : limite de tours × {factor}", // lang: fr-ok
   "agents.composition.requested": "Demandé ", // lang: fr-ok
-  "agents.composition.bySize": " — le modèle suit la taille de la tâche", // lang: fr-ok
+  "agents.composition.bySize":
+    " — le modèle que nomme l'étape du workflow, sinon celui de la taille de la tâche", // lang: fr-ok
   "agents.composition.notLoaded":
     "Le modèle auquel il correspond dans cette organisation n'est pas chargé.", // lang: fr-ok
   "agents.composition.carriedBy": "Porté par l'agent de code {backend}.", // lang: fr-ok
@@ -708,6 +709,13 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.page.external": "Externe", // lang: fr-ok
   "agents.page.internal": "Interne", // lang: fr-ok
   "agents.page.kind": "Type", // lang: fr-ok
+  "agents.page.runtime": "Exécution", // lang: fr-ok
+  "agents.page.runtimeKind.acp": "Agent de code",
+  "agents.page.runtimeKind.code": "Code",
+  "agents.page.runtimeKind.a2a": "Distant (A2A)",
+  "agents.page.runtimeKind.prompt": "Prompt",
+  "agents.page.runtimeKind.voice": "Voix",
+  "agents.page.runtimeKind.hosted": "Hébergé", // lang: fr-ok
   "agents.page.created": "Créé", // lang: fr-ok
   "agents.page.lastRun": "Dernière exécution", // lang: fr-ok
   "agents.page.never": "jamais", // lang: fr-ok

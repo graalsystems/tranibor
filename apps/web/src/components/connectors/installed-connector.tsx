@@ -178,9 +178,10 @@ export function InstalledConnectorView({
         asked={asked}
       />
       {/* The secrets a plugin's server asks of each member: who has set one, for the administrator (ADR 0278). */}
-      {canAdminister && (instance.server?.member_secret_fields?.length ?? 0) > 0 && (
-        <MemberSecretsAdmin org={org} name={instance.name} />
-      )}
+      {canAdminister &&
+        (instance.server?.member_secret_fields?.length ?? 0) > 0 && (
+          <MemberSecretsAdmin org={org} name={instance.name} />
+        )}
       <Tools org={org} instance={instance} />
     </div>
   );
@@ -275,7 +276,11 @@ function About({
                         : "neutral"
                 }
               >
-                {instance.status}
+                {instance.status === "needs_person"
+                  ? t("admin.connectors.detail.status.needsPerson")
+                  : instance.status === "via_outpost"
+                    ? t("admin.connectors.detail.status.viaOutpost")
+                    : instance.status}
               </Badge>
               {instance.last_check_at && (
                 <span className="text-xs text-ink-muted">
@@ -376,9 +381,11 @@ function Naming({ org, instance }: { org: string; instance: OrgConnector }) {
         website_url: link.trim(),
       });
       await Promise.all(
-        [["org-connectors", org], ["ask-connectors", org], ["conversation-sources"]].map(
-          (queryKey) => client.invalidateQueries({ queryKey }),
-        ),
+        [
+          ["org-connectors", org],
+          ["ask-connectors", org],
+          ["conversation-sources"],
+        ].map((queryKey) => client.invalidateQueries({ queryKey })),
       );
       setEditing(false);
     } catch (cause) {

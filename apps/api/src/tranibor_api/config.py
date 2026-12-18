@@ -123,6 +123,16 @@ class Settings(BaseSettings):
     # and `choregos-api` exited on "Address already in use" with no way to change it other than
     # editing the code.
     port: int = 8000
+    #: A second listener, for the run's API alone (`/api/v1/internal/*`, ADR 0319): the one runners, the
+    #: platform's own proxies and the workers call. 0 (the code's default, and the compose installs'): one
+    #: listener, which serves everything, as before. A port: `listener_split.py` makes that listener serve
+    #: the run's API and nothing else, and the public one (`port`) refuse it, so that the API's public
+    #: port can be closed to runner pods by a network policy and never needs to trust their addresses.
+    internal_port: int = Field(default=0, ge=0, le=65535)
+    #: Only with `internal_port`: keep serving the run's API on the public port as well (a run that began
+    #: before the upgrade still calls the Service's former port). Logs `internal_api.on_public_port`. The
+    #: transition's switch (`tranibor-api.internalListener.alsoOnPublicPort`): off, it is refused there.
+    internal_also_on_public_port: bool = False
     debug: bool = False
     fakes: bool = Field(default=False, validation_alias="TRANIBOR_FAKES")
     #: Opt-in presentation aid (ADR 0212): the API runs the orchestrator's workers in its own process, on an
@@ -219,6 +229,15 @@ class Settings(BaseSettings):
     #: `former_cookies`). A name set here is the operator's and is never renamed.
     session_cookie: str = "tranibor_session"
     session_max_age_s: int = 8 * 3600
+    #: How long the identity provider's word on a person holds (ADR 0321, #1146). Each sign-in through the
+    #: IdP re-reads the person and their groups and stamps `users.idp_checked_at`; a session of a person the
+    #: IdP vouched for (a browser, a CLI or editor session, a paired phone) is refused with 401
+    #: `idp_sign_in_required` once that stamp is older than `session_idp_max_age_s`, and their personal API
+    #: tokens once it is older than `api_token_idp_max_age_days`: signing in at the IdP again makes both hold
+    #: again. 0 turns a limit off. A machine account and a person never signed in through an IdP (a personal
+    #: installation's owner) are not concerned.
+    session_idp_max_age_s: int = Field(default=7 * 24 * 3600, ge=0)
+    api_token_idp_max_age_days: int = Field(default=30, ge=0)
     #: A personal installation's owner key (ADR 0242 §4, `TRANIBOR_OWNER_PUBLIC_KEY_FILE`): the file holding
     #: the PEM public half of the Ed25519 key `tranibor local init` generated; the private half never leaves
     #: the installation's data directory. Read in the personal posture only, where `POST /auth/owner` checks
@@ -241,6 +260,11 @@ class Settings(BaseSettings):
     #: (confirming or refusing an assistant's proposed write). Comma-separated; empty (the default) enforces
     #: the rule. Nothing else can be reopened: a governed action and a release never accept a token.
     legacy_decision_routes: str = ""
+    #: ADR 0050's second administrator approval of a plugin that brings a server or a high-risk skill.
+    #: True (the default) keeps it; False (`TRANIBOR_PLUGIN_SECOND_APPROVAL=false`, ADR 0322) lets one
+    #: authorised
+    #: administrator, person or token, install and upgrade any plugin alone, each time audited as waived.
+    plugin_second_approval: bool = True
     #: Development sign-in (`/auth/login?as=<email>`): OFF by default. It used to be on by default
     #: and never set by the chart: a production installation accepted `?code=dev:admin@x` and
     #: returned ORG_ADMIN on all organisations (inventory of 2026-09-24). The validator below
@@ -923,6 +947,14 @@ class Settings(BaseSettings):
             raise ValueError(
                 "set TRANIBOR_OIDC_AUTHORIZATION_ENDPOINT, TRANIBOR_OIDC_TOKEN_ENDPOINT and "
                 "TRANIBOR_OIDC_USERINFO_ENDPOINT together, or none"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _internal_port_is_its_own(self) -> Settings:
+        if self.internal_port and self.internal_port == self.port:
+            raise ValueError(
+                "TRANIBOR_INTERNAL_PORT must differ from TRANIBOR_PORT: two listeners, two ports"
             )
         return self
 

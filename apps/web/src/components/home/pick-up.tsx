@@ -19,6 +19,7 @@ import { useMessages } from "@/lib/i18n";
 import { KIND_ICONS } from "@/components/shell/recent-icons";
 import { STORED_MAX, type Recent, type RecentKind } from "@/lib/recents";
 import { useRecents } from "@/lib/use-recents";
+import { useWithoutArchivedProjects } from "@/lib/archived-projects";
 import type { Hue } from "@/lib/workflow-hue";
 import type { ConversationSummary } from "@tranibor/contracts/api";
 
@@ -106,7 +107,7 @@ function timeOf(item: PickUpItem): number {
 export function PickUp() {
   const { t } = useMessages();
   const [filter, setFilter] = useState<PickUpFilter>("all");
-  const visits = useRecents(STORED_MAX);
+  const visits = useWithoutArchivedProjects(useRecents(STORED_MAX));
   const discussions = useQuery({
     queryKey: ["my-conversations", "home"],
     queryFn: () => assistantsApi.myConversations({ limit: 12 }),

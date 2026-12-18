@@ -121,7 +121,7 @@ from .stage_refusals import (
     _run_id,
     _stage_cap,
 )
-from .stage_scope import _clones, _scope_section, _workspace_and_scope
+from .stage_scope import _clones, _scope_section, _workspace_and_scope, with_diff_bound
 from .stage_tools import (
     MEMORY_DISABLED,
     ResolvedMemories,
@@ -251,6 +251,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             session,
             bundle,
             remote_runtime,
+            agent_net=agent.spec.network if agent is not None else None,
             deny=run_network(bundle, None, settings).deny,
             org_hosts=org_hosts,
         )
@@ -355,6 +356,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         delivery, repo = _scope_section(
             bundle, item, plan, workspace, members, remote=remote_runtime is not None, hosted=hosted
         )
+        # The bound `diff_size_max` will hold the change to, for the work item's size, told to the agent.
+        delivery = await with_diff_bound(session, bundle, item, plan, delivery)
         stage_input = StageInput(
             run_id=run_id,
             # The stage span's context, derived from the run id (ADR 0018): the runner's span hangs off it.

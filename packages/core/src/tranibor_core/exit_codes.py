@@ -13,12 +13,23 @@ from __future__ import annotations
 
 from enum import IntEnum
 
+#: The reason of the result the orchestrator records for a run that ended `PLATFORM_UNAVAILABLE` (#3233): a
+#: platform error before the agent started, which gives its step's attempt back.
+PLATFORM_ERROR = "platform_error"
+
 
 class Exit(IntEnum):
     OK = 0
     INPUT_NOT_FOUND = 10
+    #: The `StageInput` the API served does not validate against the runner's contract: most often a runner
+    #: older than the API, which forbids a key it does not know (#1431). Not a missing input.
+    INPUT_INVALID = 11
     CLONE_FAILED = 20
     AGENT_UNREACHABLE = 30
+    #: The platform's internal API answered 5xx, or could not be reached, through every try of a start-up
+    #: call (the egress token, the step's input) (#3233): the agent never started, and the orchestrator does
+    #: not count the run as one of its step's attempts (`PLATFORM_ERROR`).
+    PLATFORM_UNAVAILABLE = 35
     INVALID_RESULT = 40
     #: A skill of the agent is missing, or does not have the digest the run expects (ADR 0033).
     SKILLS_INVALID = 50
@@ -64,8 +75,13 @@ class Exit(IntEnum):
         return {
             Exit.OK: "result posted",
             Exit.INPUT_NOT_FOUND: "StageInput not found, or result already posted",
+            Exit.INPUT_INVALID: (
+                "the StageInput does not validate against this runner's contract: is the runner (or the job "
+                "image built FROM it) older than the API?"
+            ),
             Exit.CLONE_FAILED: "could not clone the repository",
             Exit.AGENT_UNREACHABLE: "agent backend unreachable",
+            Exit.PLATFORM_UNAVAILABLE: "the platform's internal API did not answer before the agent started",
             Exit.INVALID_RESULT: "invalid result after repair attempts",
             Exit.SKILLS_INVALID: "skill missing, or its digest does not match",
             Exit.INPUTS_INVALID: "an input artifact does not match its digest",

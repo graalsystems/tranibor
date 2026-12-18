@@ -7,6 +7,7 @@ renaming the state from the console removed the effect without saying so. Here `
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -85,4 +86,7 @@ async def test_renamed_states_still_open_and_merge_the_pr(
         assert [(r.repo, r.number) for r in setup.adapters.scm.merge_queue] == [(pr.repo, pr.number)], (
             "`does: merge_pr` put the PR in the merge queue — the state is no longer called `merged…`"
         )
-        await handle.terminate("end of the test")
+        # `merged_ok` is terminal: the interpreter ends there on its own. Terminating it raced that end
+        # ("Completed workflow", #3312); its result says it ended, and ended in that state.
+        await asyncio.wait_for(handle.result(), timeout=60)
+        assert (await handle.query("status"))["state"] == "merged_ok"

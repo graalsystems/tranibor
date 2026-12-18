@@ -221,6 +221,10 @@ async def test_internal_run_api(client: AsyncClient, project: dict[str, Any]) ->
     fetched = await client.get(f"/api/v1/internal/runs/{run_id}/input", headers=headers)
     assert fetched.status_code == 200
     assert fetched.json()["run_id"] == run_id
+    # Served without the optional fields it leaves unused (#1431): a runner one minor behind, which forbids a
+    # key it does not know, reads it; this one reads it back to the same input.
+    assert "null" not in fetched.text and '"scope_arguments"' not in fetched.text
+    assert StageInput.model_validate(fetched.json()) == stage_input
 
     other = await client.get("/api/v1/internal/runs/other-run/input", headers=headers)
     assert other.status_code == 403

@@ -57,8 +57,32 @@ Work can also start on a schedule, from a webhook or from another system: see
 
 ### On the board
 
+The board opens on **What to do next**, a band above the workflows, for the person reading it:
+
+- the requests that wait for you, in every workflow of the project (whichever workflow the board shows), the
+  oldest first, as the inbox lists them; the count names the workflows they sit in ("1 request waits for
+  you, in review"), since each workflow's own *Waiting for a person* counts that workflow alone;
+- the tickets ready to start (never started, nothing open blocks them), in the project's order: the first is
+  where to start;
+- the tickets that failed and are still open.
+
+Each line opens its work item; a long group shows its first five and says how many more there are. With nothing
+to do, the band says so. **Mine** and **Unheld** narrow the ready and failed tickets as they narrow the columns;
+the requests are always yours.
+
 The **Board**'s columns are the workflow's states. A card shows the work item's key and title; open it for the rest. Columns with no work item are hidden; press **Show empty columns** to see
 them.
+
+A column lists its cards in the project's order: by the number the key ends with, ascending (`PROJ-9` before
+`PROJ-16`), then by creation; paused cards come after the moving ones. A card says where its ticket stands:
+
+- **Blocked by PROJ-12, PROJ-15**: the work items it still waits for, each a link to its page. When a start
+  was asked while it was blocked, the card adds that it starts (or resumes) when they close.
+- **Ready to start**, with a **Start** button, on a work item that never started and waits for nothing.
+- A paused card says who paused it, when, and the reason given, with a **Resume** button.
+
+A start or a resume the platform refuses (a blocker still open) shows its reason on the card. A card shows what
+its work item cost only once a run has started.
 
 The board on your tracker (GitHub Projects, Jira) follows Tranibor, not the reverse: moving a card
 there does not move the work item. Move it from the console.

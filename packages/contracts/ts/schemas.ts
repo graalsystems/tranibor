@@ -794,7 +794,7 @@ export type Event = {
   id: string;
   /** /tranibor/orchestrator, /tranibor/api, /tranibor/runner/<run_id>… */
   source: string;
-  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the software-delivery plugin's `tranibor.release.*`, which the release train wrote before ADR 0302, are read and written no more). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
+  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.workitem.start_when_unblocked, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the software-delivery plugin's `tranibor.release.*`, which the release train wrote before ADR 0302, are read and written no more). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
   type: string;
   subject?: string | null;
   time: string;
@@ -821,6 +821,8 @@ export type Finding = {
 /** A person's decision, routed to a WorkflowInterpreter (console, board, comment, Slack, CLI). */
 export type HumanDecision = {
   request_id?: string | null;
+  /** The transition the person takes among those the request offers (`payload.choices`, ADR 0320). Null: the request's own transition, the first offered. */
+  transition_id?: string | null;
   kind: "approval" | "question" | "scope_change" | "task" | "capability";
   approved?: boolean | null;
   answer?: string | null;
@@ -1410,6 +1412,8 @@ export type PluginServerOperation = {
   output_schema?: {
     [key: string]: unknown;
   };
+  /** the seconds the platform waits for one call of this operation before it cuts it (#2501): for a tool that is slow on purpose, such as a verification that measures again. Bounded to 300; left out, 30. Only this operation's calls wait longer: listing the tools and every other operation keep 30 */
+  timeout_s?: number;
   /** arguments the PLATFORM fills, never the agent: `action_key` (an idempotency key stable for one governed action and call), `work_item_key` (the work item the action belongs to) */
   platform_arguments?: Array<"action_key" | "work_item_key">;
 };
@@ -1682,6 +1686,14 @@ export type Plugin = {
   };
 };
 
+/** A bound per work item size. */
+export type PolicyBoundBySize = {
+  S?: number;
+  M?: number;
+  L?: number;
+  XL?: number;
+};
+
 export type PolicyPermissionRule = string | {
   match: string;
   /** A JSON Schema (draft 2020-12, no reference, 8 KiB) on the call's arguments, with ADR 0250's semantics */
@@ -1880,8 +1892,12 @@ export type Policy = {
   /** The software-delivery plugin's section (ADR 0181 C2): the bounds on a diff and the approval of a merge. */
   delivery?: {
     scope?: {
-      max_diff_files?: number;
-      max_diff_lines?: number;
+      /** The most files a work item's diff may change: one number for every size, or one per size (`{S: 10, L: 60}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 60). */
+      max_diff_files?: number | PolicyBoundBySize;
+      /** The most lines (added and removed) a work item's diff may change: one number for every size, or one per size (`{S: 800, L: 4000}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 3000). */
+      max_diff_lines?: number | PolicyBoundBySize;
+      /** Glob patterns of the files the diff's size does not count, in files or in lines (generated files). Absent: the platform's lock files (`**\/*.lock`, `**\/uv.lock`, `**\/package-lock.json`, `**\/pnpm-lock.yaml`, `**\/yarn.lock`, `**\/poetry.lock`, `**\/Cargo.lock`, `**\/go.sum`); `[]` counts every file. */
+      diff_exclude?: Array<string>;
     };
     approvals?: {
       merge?: PolicyApprovalRule | null;
@@ -2006,6 +2022,11 @@ export type Project = {
     /** The file parts a message carries: each one, and all of them together, at most this many bytes once decoded. 10 MiB by default, 50 MiB at most. */
     max_file_bytes?: number;
   };
+  /** What the project's steps need in their sandbox (ADR 0312 §2). */
+  sandbox?: {
+    /** Services of the platform's catalogue, each with its major version, started beside every step as sidecars of its pod and reachable on its loopback (`TEST_DATABASE_URL` for PostgreSQL). One version per service; a service the deployment does not offer is not started. */
+    services?: Array<string>;
+  };
   /** The organisation's groups this project belongs to. They decide what the deployment opens to it in the tool catalogue. */
   groups?: Array<string>;
   labels?: {
@@ -2020,6 +2041,8 @@ export type Project = {
       default_branch: string;
       language?: "python" | "node" | "go" | "java" | "dotnet" | "rust" | "other";
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
       branch_prefix?: string;
       test_command?: string;
       lint_command?: string;
@@ -2033,6 +2056,8 @@ export type Project = {
       default_branch?: string;
       language?: "python" | "node" | "go" | "java" | "dotnet" | "rust" | "other";
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
       branch_prefix?: string;
       test_command?: string;
       lint_command?: string;
@@ -2619,6 +2644,8 @@ export type StageInput = {
       base_branch: string;
       work_branch: string;
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
     } | null;
     /** The work item's scope when it holds several repositories (ADR 0275), and only then: a scope of one is `repo` alone and this field is not written. Each member is cloned into `<root>/<path>/` with its own git directory; `repo` is the lead member (the project's primary when it is a member, else the first the work item may change), never a `read` one, and it is not null. Names and URLs are each unique and each `path` is its member's `name`; JSON Schema cannot say all of this (uniqueness, the lead's membership, `path` equal to `name`): the `StageDelivery` model checks it. */
     repositories?: Array<{
@@ -2626,17 +2653,32 @@ export type StageInput = {
       base_branch: string;
       work_branch: string;
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
       /** The repository's name in its project (ADR 0124). */
       name: string;
       /** `write`: cloned, changed and pushed. `read`: cloned for the agent to read, never pushed (ADR 0275 §4). */
       access?: "write" | "read";
       /** The directory the member is cloned into, relative to the workspace's root: its name, never `.` (the root is only what a scope of one is read as, and a scope of one carries no `repositories`). */
       path: string;
+      /** The member's own DoD commands, as its repository declares them in the project (`test_command`, `lint_command`, `typecheck_command`; ADR 0275 §3, #2915). The runner reads each of them first in the member's directory, then the stage's `commands`, then its language's convention. Absent, and not written, when the member declares none. */
+      commands?: {
+        test?: string | null;
+        lint?: string | null;
+        typecheck?: string | null;
+      };
     }>;
     commands?: {
       test?: string | null;
       lint?: string | null;
       typecheck?: string | null;
+    };
+    /** The bound on the work item's diff the agent is told: the files and lines `diff_size_max` holds the whole change to, for the work item's size, and the files it does not count. Absent when the workflow declares no such bound or the step clones nothing. */
+    diff_bound?: {
+      files: number;
+      lines: number;
+      size?: "S" | "M" | "L" | "XL";
+      exclude?: Array<string>;
     };
   } | null;
 };

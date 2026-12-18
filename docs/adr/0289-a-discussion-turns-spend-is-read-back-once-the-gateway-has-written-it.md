@@ -55,3 +55,9 @@ pod has ended and is an activity that can be retried; it is not changed here (se
 - A process that dies while a settlement waits loses that booking (the key dies at its TTL). A sweep that reads the
   spend of expired turn keys would close it.
 - Runs: `collect_spend` is not changed; whether a run's spend is also read too early on LiteLLM is to be measured.
+  **Amended 2026-12-16 (#3069):** it was, about a third of the runs from late November booked 0 tokens.
+  `collect_spend` now waits the same way when the runner counted the run's tokens (`model.usage`): it reads the
+  key again every `run_spend_readback_step_s` until the gateway shows tokens and at least one request per
+  counted turn, or `run_spend_readback_timeout_s` (30 s) is out; then it books the runner's count at the
+  gateway's listed prices and the run's tokens say `estimated`. A run its runner counted nothing for is still
+  read once. The past rows are not backfilled.

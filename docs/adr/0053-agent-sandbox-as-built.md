@@ -138,7 +138,7 @@ warm sandboxes sat idle.
 - **A waiting run says why** in its status (and in the `run.queued` event's `reason`): the slots taken,
   the runs before it, and the suspended sandboxes that take none.
 
-## Amendment, 2026-12-18 — the queue's order and the jobs' slot ([ADR 0321](0321-the-run-of-a-work-item-further-along-is-admitted-first-and-a-job-step-takes-no-agent-slot.md))
+## Amendment, 2026-12-18 — the queue's order and the jobs' slot ([ADR 0326](0326-the-run-of-a-work-item-further-along-is-admitted-first-and-a-job-step-takes-no-agent-slot.md))
 
 The waiting runs are admitted by class (`further-along`, `other`, `finding`, set by the orchestrator at
 start), then in arrival order; a `job` step counts against `max_active_jobs`, not `maxActive`. Both caps

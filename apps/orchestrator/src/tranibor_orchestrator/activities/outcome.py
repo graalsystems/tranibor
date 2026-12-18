@@ -10,6 +10,8 @@ does not overwrite a result already set.
 
 from __future__ import annotations
 
+import asyncio
+import time
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -33,7 +35,7 @@ from tranibor_api.services.artifacts import record_diff, record_inline_outputs
 from tranibor_api.services.budget_alerts import unsent_month_alerts
 from tranibor_api.services.budgets import ticket_budget, ticket_spent
 from tranibor_api.services.finding_types import workflow_of
-from tranibor_api.services.model_catalogue import priced_spend
+from tranibor_api.services.model_catalogue import listed_cost, priced_spend
 from tranibor_api.services.receipts import produced_files
 from tranibor_contracts import CHANGE_REQUEST, EventType, StageInput, StageResult, StageStatus
 from tranibor_contracts.enums import RunCredential
@@ -43,7 +45,7 @@ from tranibor_core.decision_ledger import declared_confidences
 from tranibor_core.domain import REPOSITORIES_DOCUMENT, DiffSummary
 from tranibor_core.finding_types import refusal
 from tranibor_core.lent_choice import ORGANISATION
-from tranibor_core.placement import SUBSCRIPTION_KIND, provider_of
+from tranibor_core.placement import PLATFORM, SUBSCRIPTION_KIND, provider_of
 from tranibor_core.run_stop import stopped_by_a_person
 from tranibor_core.subscription_usage import MODEL_USAGE_EVENT, tokens_used
 from tranibor_core.temporal_connection import organisation_scope
@@ -52,7 +54,7 @@ from tranibor_core.unified_diff import unified_diff
 from ..config import get_settings
 from ..train_client import signal_findings
 from .base import console_base, db, load_work_item, project_bundle, tell_organisation, work_item_workflow
-from .placement import JOB_BACKEND
+from .placement import JOB_BACKEND, falls_back_after_an_unclaimed_offer
 from .remote import declared_cost_usd
 from .repositories import adopt
 from .run_key import release_run_key
@@ -109,10 +111,11 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
         return {**booked, **await _on_its_subscription(session, bundle, run)}
     if run.credential == RunCredential.SUBSCRIPTION.value:
         return await _book_subscription(session, bundle, run, settings)
-    spend = Spend()
-    if run.gateway_key_id:
-        spend = await bundle.adapters.gateway.spend(run.gateway_key_id)
+    spend, estimated = Spend(), False
     measured = "spend_readback" in getattr(bundle.adapters.gateway, "capabilities", {"spend_readback"})
+    gateway = bundle.adapters.gateway
+    if run.gateway_key_id:
+        spend, estimated = await _read_back(session, gateway, run, settings, measured=measured)
     # The organisation's price override (ADR 0060) replaces the gateway's figure when tokens are
     # known; a gateway that cannot read a spend back leaves the line `unmeasured`.
     spend, pricing = await priced_spend(
@@ -127,7 +130,7 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
     # The round trips (S57-01, ADR 0122): the model calls the gateway's spend logs counted for
     # this segment's key. Unknown, not zero, when the gateway cannot read a spend back, and for a
     # remote agent, whose model calls the platform never sees.
-    requests = spend.requests if measured and remote is None else None
+    requests = spend.requests if measured and remote is None and not estimated else None
     item = await load_work_item(session, run.work_item_id)
     segment = {
         "tokens_in": spend.tokens_in,
@@ -156,6 +159,8 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
         of_the_run["requests"] = int(earlier) + requests
     of_the_run["runs"] = 1
     of_the_run.update(pricing)
+    if estimated:
+        of_the_run["estimated"] = True
     run.tokens = of_the_run
     run.cost_usd = float(of_the_run["cost_usd"])
     run.spend_collected = True
@@ -206,7 +211,58 @@ async def book_spend(session: Any, bundle: Any, run: Run, settings: Any) -> dict
     await _tell_of_agent_alerts(session, bundle)
     # What the ticket has cost, read from the ledger — this run's line included, tool calls
     # too (S27-03): the interpreter's counter is this, not a sum it keeps in memory.
-    return {**run.tokens, **await ticket_view(session, bundle, item.id)}
+    return {
+        **run.tokens,
+        **await ticket_view(session, bundle, item.id),
+        **await _on_its_subscription(session, bundle, run),
+    }
+
+
+async def _read_back(
+    session: Any, gateway: Any, run: Run, settings: Any, *, measured: bool
+) -> tuple[Spend, bool]:
+    """The spend of the run's key, once the gateway has written it, and whether it is an estimate (#3069).
+
+    LiteLLM writes its spend logs in batches, a little after the calls (ADR 0289): read right after the pod
+    ended, a run's key answered nothing and the run was booked at zero tokens. When the runner counted the
+    run's tokens (`MODEL_USAGE_EVENT`, one line per turn of the agent), the key's spend is read again every
+    `run_spend_readback_step_s` until it shows tokens and at least one request per counted turn, or
+    `run_spend_readback_timeout_s` is out; then the runner's own count is booked, priced at the gateway's
+    listed prices, and the run's tokens say `estimated`. A run its runner counted nothing for is read once, as
+    before: nothing says it made a call to wait for."""
+    spend = await gateway.spend(run.gateway_key_id)
+    lines = await _usage_lines(session, run)
+    counted = tokens_used(lines)
+    if not measured or counted is None or not (counted["tokens_in"] or counted["tokens_out"]):
+        return spend, False
+
+    def written(read: Spend) -> bool:
+        return bool(read.tokens_in or read.tokens_out) and read.requests >= len(lines)
+
+    step = max(settings.run_spend_readback_step_s, 0.01)
+    deadline = time.monotonic() + settings.run_spend_readback_timeout_s
+    while not written(spend) and time.monotonic() < deadline:
+        await asyncio.sleep(min(step, max(deadline - time.monotonic(), 0.0)))
+        spend = await gateway.spend(run.gateway_key_id)
+    if written(spend):
+        return spend, False
+    estimate = Spend(
+        tokens_in=counted["tokens_in"],
+        tokens_out=counted["tokens_out"],
+        tokens_cached=counted["tokens_cached"],
+        tokens_cache_write=counted["tokens_cache_write"],
+        models_used=list(spend.models_used),
+    )
+    estimate.cost_usd = await listed_cost(gateway, run.model or "", estimate)
+    logger.warning(
+        "run.spend_estimated",
+        run_id=run.id,
+        tokens_in=estimate.tokens_in,
+        tokens_out=estimate.tokens_out,
+        gateway_tokens_in=spend.tokens_in,
+        waited_s=settings.run_spend_readback_timeout_s,
+    )
+    return estimate, True
 
 
 #: The token counters of a run's spend, of its ledger line and of its work item's totals.
@@ -279,26 +335,36 @@ async def _book_subscription(session: Any, bundle: Any, run: Run, settings: Any)
     return {**run.tokens, **view, **await _on_its_subscription(session, bundle, run)}
 
 
-async def _counted_by_its_cli(session: Any, run: Run) -> dict[str, int] | None:
+async def _usage_lines(session: Any, run: Run) -> list[Any]:
+    """The run's `MODEL_USAGE_EVENT` lines: what its runner counted, one line per turn of the agent."""
     lines = await session.execute(
         select(RunEvent.payload).where(RunEvent.run_id == run.id, RunEvent.type == MODEL_USAGE_EVENT)
     )
-    return tokens_used(lines.scalars())
+    return list(lines.scalars())
+
+
+async def _counted_by_its_cli(session: Any, run: Run) -> dict[str, int] | None:
+    return tokens_used(await _usage_lines(session, run))
 
 
 async def _on_its_subscription(session: Any, bundle: Any, run: Run) -> dict[str, str]:
     """`credential: subscription` for a run on its work owner's own subscription, in what `collect_spend`
-    returns the interpreter, a retry's included; nothing for any other run, whose answer is unchanged.
+    returns the interpreter, a retry's included; nothing for any other run, whose answer is unchanged but
+    for `falls_back` below.
 
     A lent subscription that stopped the run is recorded on its owner's account here, and `on_stop:
     organisation` says they chose the organisation's gateway then (ADR 0303 §4): the interpreter runs the
-    stage again, which placement puts on the gateway. The run's result is on its row before its spend is
-    read (`post_result`, `_closed`)."""
-    if run.credential != RunCredential.SUBSCRIPTION.value:
-        return {}
-    said = {"credential": RunCredential.SUBSCRIPTION.value}
-    if await lent_subscriptions.note_stop(session, bundle.project.org_id, run):
-        said["on_stop"] = ORGANISATION
+    stage again, which placement puts on the gateway. `falls_back: platform` says a `preferred` run's offer
+    was withdrawn unclaimed from its work owner's runner (#2664): the stage runs again, on the platform. The
+    run's result is on its row before its spend is read (`post_result`, `_closed`)."""
+    said: dict[str, str] = {}
+    if run.credential == RunCredential.SUBSCRIPTION.value:
+        said["credential"] = RunCredential.SUBSCRIPTION.value
+        if await lent_subscriptions.note_stop(session, bundle.project.org_id, run):
+            said["on_stop"] = ORGANISATION
+    # On either credential: a run on its work owner's runner may hold the gateway's key or their subscription.
+    if await falls_back_after_an_unclaimed_offer(bundle, run, get_settings().env, session):
+        said["falls_back"] = PLATFORM
     return said
 
 

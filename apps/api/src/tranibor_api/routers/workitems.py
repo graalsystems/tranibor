@@ -85,11 +85,20 @@ from ..services.human_assignee import (
 from ..services.pending_requests import is_parking_request, pending_request, supersede_parking_requests
 from ..services.receipts import work_item_handoffs
 from ..services.routing import refuse_reserved_fields, validate_fields
+from ..services.scope_grants import grant_approved_scope_change
 from ..services.shared_outputs import shares_of
 from ..services.work_item_access import load as _load
 from ..services.work_item_access import readable_item as _readable
-from ..services.work_item_controls import apply_control, grant_top_up
-from ..services.work_item_dependencies import set_blockers
+from ..services.work_item_controls import apply_control, grant_top_up, stop_before_start
+from ..services.work_item_dependencies import (
+    RESUME,
+    START,
+    blocked_detail,
+    open_blockers,
+    record_forced,
+    remember_start,
+    set_blockers,
+)
 from ..services.work_item_repository import apply_repository_change
 from ..services.workflow_publications import approved_versions
 from ..temporal import (
@@ -220,6 +229,10 @@ async def update_work_item(id: str, body: WorkItemUpdate, session: Db, principal
             target_id=item.id,
             blocked_by=[blocker.tracker_key for blocker in waits_for],
         )
+        if item.start_when_unblocked and not await open_blockers(session, item):
+            # Nothing it waits for is open any more: no blocker will close to make the start asked, and the
+            # board offers to start it by hand (ADR 0308 §2-3).
+            item.start_when_unblocked = None
     if body.fields is not None:
         await _change_fields(session, principal, project, item, body.fields)
     return await work_item_dto(session, item, project, with_temporal=True)
@@ -434,15 +447,15 @@ async def journey(id: str, session: Db, principal: Me) -> WorkItemJourney:
 
 
 async def _complete_the_task(
-    session: Any, project: Project, item: WorkItem, human_request: HumanRequest, body: DecisionRequest
+    session: Any, project: Project, item: WorkItem, payload: dict[str, Any], body: DecisionRequest
 ) -> tuple[dict[str, Any], str | None]:
     """A task done (S20-06): its values validated by ITS form — nothing that is not in it —,
     the attestation when it asks for one, then the values poured into the ticket's fields,
     validated in turn by the pinned workflow. The decision keeps them, with the attested sentence exactly
-    as it was shown: that is the proof."""
+    as it was shown: that is the proof. `payload` is the request's, or the choice the decision names (ADR
+    0320): its own form and attestation."""
     import jsonschema
 
-    payload = dict(human_request.payload or {})
     form = dict(payload.get("form") or {})
     outside = sorted(set(body.values) - set(form.get("properties") or {}))
     if outside:
@@ -513,6 +526,10 @@ async def post_decision(
             **({"user": assignee.user} if assignee.user else {}),
             **({"reassigned": True} if assignee.reassigned else {}),
         )
+    # The transition the decision takes (ADR 0320): a policy on a transition judges the one taken.
+    # A send-back or an answer names no transition: it follows the request's own (ADR 0320).
+    offered = _offered(request_row, body.transition_id if body.kind in {"approve", "complete"} else None)
+    taken = offered.get("transition_id") or request_row.transition_id
     await check_gesture(
         session,
         GestureRequest(
@@ -522,7 +539,7 @@ async def post_decision(
             {
                 "project": project.slug,
                 "work_item": item.tracker_key,
-                "transition_id": request_row.transition_id,
+                "transition_id": taken,
                 "request_kind": request_row.kind,
                 "request_payload": request_row.payload,
                 "decision": body.kind,
@@ -531,7 +548,8 @@ async def post_decision(
     )
 
     replays = _replays_with(workflow, item, request_row, body)
-    is_task = request_row.kind == HumanRequestKind.TASK.value
+    # A choice says what it is (ADR 0320): a task's choice is completed, an approval's approved.
+    is_task = (offered.get("kind") or request_row.kind) == HumanRequestKind.TASK.value
     is_capability = request_row.kind == HumanRequestKind.CAPABILITY.value
     if is_capability and body.kind not in {"approve", "reject"}:
         raise unprocessable("a capability request is approved or rejected (`approve`, `reject`)")
@@ -540,7 +558,7 @@ async def post_decision(
     if is_task and body.kind not in {"complete", "reject"}:
         raise unprocessable("a task is completed (`complete`, with its values) or sent back (`reject`)")
     values, attested_sentence = (
-        await _complete_the_task(session, project, item, request_row, body)
+        await _complete_the_task(session, project, item, offered, body)
         if body.kind == "complete"
         else ({}, None)
     )
@@ -554,6 +572,8 @@ async def post_decision(
     }
     decision = HumanDecision(
         request_id=request_row.id,
+        # Named only when the person took another transition than the request's own (ADR 0320).
+        transition_id=taken if taken != request_row.transition_id else None,
         kind=_decided_kind(request_row, is_task, kind_map[body.kind]),
         approved=body.kind in {"approve", "scope_change", "complete"} if body.kind != "reject" else False,
         answer=body.answer,
@@ -564,9 +584,14 @@ async def post_decision(
         decided_by=principal.email,
         channel="web",
     )
+    if decision.approved and request_row.kind == HumanRequestKind.SCOPE_CHANGE.value:
+        # The approved paths join the work item's scope before the stage replays or the decision travels:
+        # the next run writes under them instead of asking for them again (#3262). The policy's
+        # `deny_paths` is read again here, whatever the request's payload says.
+        decision.granted_paths = await grant_approved_scope_change(session, project, item, request_row)
     if decision.approved:
         # What they approve, before anything else is written: the step publishes these versions (S95-12).
-        decision.outputs = await approved_versions(session, item, request_row.transition_id)
+        decision.outputs = await approved_versions(session, item, taken)
     request_row.decided_at = utcnow()
     request_row.decided_by = principal.email
     # The interpreter receives the decision as the contract writes it; the row keeps the mark beside it.
@@ -600,6 +625,7 @@ async def post_decision(
         kind=body.kind,
         by=principal.email,
         **({"fields": sorted(values), "attestation": attested_sentence} if is_task else {}),
+        **({"transition_id": decision.transition_id} if decision.transition_id else {}),
         **imported,
     )
     # Whether the person decided what their client drafted (ADR 0163 point 7): how often a draft is taken.
@@ -623,6 +649,21 @@ async def post_decision(
         **decided_alone(met_alone),
     )
     return human_request_dto(request_row)
+
+
+def _offered(request_row: HumanRequest, transition_id: str | None) -> dict[str, Any]:
+    """What the decision answers: the choice it names among those the request offers (ADR 0320, #2110), with
+    its own form and attestation; the request's own payload when it names none, or names the request's own
+    transition on a request that offers no choice. 422 for a transition the request does not offer."""
+    payload = dict(request_row.payload or {})
+    choices = [dict(c) for c in payload.get("choices") or [] if isinstance(c, dict)]
+    if not transition_id or (not choices and transition_id == request_row.transition_id):
+        return payload
+    chosen = next((c for c in choices if c.get("transition_id") == transition_id), None)
+    if chosen is None:
+        offered = ", ".join(str(c.get("transition_id")) for c in choices) or str(request_row.transition_id)
+        raise unprocessable(f"this request does not offer `{transition_id}`: {offered}")
+    return chosen
 
 
 async def _request_to_decide(
@@ -780,7 +821,7 @@ async def reassign_human_request(
     )
     # The new assignee is told in person, beside the audit row; a failure of the notice never fails the act.
     await personal_notices.tell_the_step(session, item=item, row=row, assignee=after)
-    return human_request_dto(row)
+    return human_request_dto(row, fields=item.fields)
 
 
 async def _migration_target(
@@ -791,21 +832,15 @@ async def _migration_target(
 
     The interpreter does no I/O: it receives the definition itself, not its
     identifier. The ticket's current state must exist in the target, or be mapped to it — otherwise 422,
-    and nothing is sent. A busy ticket (human decision awaited, run in progress) would change
-    state before having migrated, and the mapping checked here would no longer hold: 409.
+    and nothing is sent. A run in progress would change the state before the migration, and the mapping
+    checked here would no longer hold: 409. A person asked does not hold it (ADR 0308 §6), as for `reroute`:
+    the interpreter closes the request as superseded and migrates from the state checked here.
     """
     if not body.workflow_def_id:
         raise unprocessable("migrate needs workflow_def_id: the version to migrate the work item to")
     definition_row = await session.get(WorkflowDef, body.workflow_def_id)
     if definition_row is None or definition_row.project_id != project.id:
         raise not_found("Workflow definition", body.workflow_def_id)
-    waiting = select(HumanRequest.id).where(
-        HumanRequest.work_item_id == item.id, HumanRequest.decided_at.is_(None)
-    )
-    if (await session.execute(waiting.limit(1))).first() is not None:
-        raise conflict(
-            "the work item is waiting for a human decision: decide, or stop it, before migrating it"
-        )
     running = select(Run.id).where(Run.work_item_id == item.id, Run.status.in_(("queued", "running")))
     if (await session.execute(running.limit(1))).first() is not None:
         raise conflict(
@@ -838,6 +873,22 @@ async def _migrate_before_start(
         workflow_def_id=target.id,
         workflow=f"{target.name}@{target.version}",
     )
+
+
+def _note_pending_migration(item: WorkItem, target: WorkflowDef, action: str, by: str) -> None:
+    """A change of workflow sent to a paused work item waits for the resume (ADR 0308 §6): its interpreter
+    applies it then. Until it does — `record_migration` clears it, applied or refused — the work item says
+    so. A work item that is not paused migrates at once, and nothing is written."""
+    if not item.paused:
+        return
+    item.pending_migration = {
+        "workflow": target.name,
+        "version": target.version,
+        "workflow_def_id": target.id,
+        "action": action,
+        "by": by,
+        "at": utcnow().isoformat(),
+    }
 
 
 async def _reroute(
@@ -881,6 +932,7 @@ async def _reroute(
             await deliver_control(project.slug, item.tracker_key, control)
         except InterpreterNotRunningError as gone:
             raise await _control_not_delivered(item, body.action, gone) from gone
+        _note_pending_migration(item, target_row, "reroute", principal.email)
     await record_reroute(session, item.id, target_row.name)
     await record(
         session,
@@ -941,6 +993,64 @@ async def _control_not_delivered(item: WorkItem, action: str, gone: InterpreterN
     return await _interpreter_not_running(gone, f"the `{action}` action")
 
 
+async def _stopped_before_start(
+    session: Any, principal: Any, project: Project, item: WorkItem, body: WorkItemAction
+) -> bool:
+    """A stop of a work item no interpreter ever ran: closed here, since there is nothing to signal (ADR 0308
+    §6). An eval matrix's has none either, and is stopped by cancelling its matrix (#715): not this."""
+    if item.temporal_wf_id is not None or item.created_by == "eval":
+        return False
+    if item.closed_at is not None:
+        raise conflict("the work item has ended: there is nothing left to stop")
+    await stop_before_start(session, principal, project, item, body.reason)
+    return True
+
+
+async def _start_interpreter(
+    session: Any, principal: Any, project: Project, item: WorkItem, body: WorkItemAction
+) -> None:
+    """`mark_agent_ready`: the work item's interpreter, started once its workflow's required files are
+    there (ADR 0201 §7); an ended work item's next pass (`_start_again`)."""
+    if item.closed_at is not None:
+        await _start_again(session, principal, project, item, body)
+        return
+    await refuse_start_below_min(session, workflow_model(await work_item_workflow(session, item)), item)
+    payload = {
+        "project_id": project.id,
+        "project_slug": project.slug,
+        "work_item_id": item.id,
+        "tracker_key": item.tracker_key,
+    }
+    workflow_id = interpreter_id(project.slug, item.tracker_key)
+    with organisation_scope(project.org_id):
+        await get_temporal().start_interpreter(workflow_id, payload)
+    item.temporal_wf_id = workflow_id
+
+
+async def _start_again(
+    session: Any, principal: Any, project: Project, item: WorkItem, body: WorkItemAction
+) -> None:
+    """A person starts an ended work item: a new pass of it (C1), where it stopped when a person had
+    stopped it, at the start when it had reached its end.
+
+    Before, the start went to `start_interpreter` under the id of the interpreter that had ended.
+    Temporal refuses a second run of a COMPLETED id (`ALLOW_DUPLICATE_FAILED_ONLY`), the client reads
+    the refusal as "already started", and the action answered 202 with nothing started: on 2026-12-18,
+    twenty work items stopped to free runner slots showed "Start" and never started."""
+    from ..services.recurrence import restart_work_item
+
+    if item.created_by == "eval":
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "Driven by an eval matrix",
+            EVAL_ITEM_HAS_NO_INTERPRETER,
+            errors=[{"code": "driven_by_eval_matrix", "msg": EVAL_ITEM_HAS_NO_INTERPRETER}],
+        )
+    why = (body.reason or "").strip() or f"started again by {principal.email}"
+    # `None`: another door claimed this pass first, and its interpreter is the one that runs.
+    await restart_work_item(session, project, item, door="console", reason=why, where_it_stopped=True)
+
+
 @router.post(
     "/work-items/{id}/actions", status_code=status.HTTP_202_ACCEPTED, operation_id="postWorkItemAction"
 )
@@ -961,20 +1071,13 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
     if body.action == "reroute":
         await _reroute(session, principal, project, item, body)
         return {"status": "accepted", "action": body.action}
+    if body.action in (START, RESUME):
+        await _refuse_while_blocked(session, principal, project, item, body)
     if body.action == "mark_agent_ready":
-        # A start waits for the files its workflow requires (ADR 0201 §7).
-        await refuse_start_below_min(session, workflow_model(await work_item_workflow(session, item)), item)
-        payload = {
-            "project_id": project.id,
-            "project_slug": project.slug,
-            "work_item_id": item.id,
-            "tracker_key": item.tracker_key,
-        }
-        workflow_id = interpreter_id(project.slug, item.tracker_key)
-        with organisation_scope(project.org_id):
-            await get_temporal().start_interpreter(workflow_id, payload)
-        item.temporal_wf_id = workflow_id
+        await _start_interpreter(session, principal, project, item, body)
     else:
+        if body.action == "stop" and await _stopped_before_start(session, principal, project, item, body):
+            return {"status": "accepted", "action": body.action}
         if body.action in {"pause", "resume", "stop"}:
             try:
                 await apply_control(
@@ -987,6 +1090,7 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
             await grant_top_up(session, principal, project, item, body.top_up_usd)
             await supersede_parking_requests(session, item, principal.email)
         definition: dict[str, Any] | None = None
+        target: WorkflowDef | None = None
         started = True
         if body.action == "migrate":
             target, state, definition = await _migration_target(session, item, project, body)
@@ -1009,6 +1113,8 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
                 await deliver_control(project.slug, item.tracker_key, control)
             except InterpreterNotRunningError as gone:
                 raise await _control_not_delivered(item, body.action, gone) from gone
+            if body.action == "migrate" and target is not None:
+                _note_pending_migration(item, target, "migrate", principal.email)
 
     await record(
         session,
@@ -1020,6 +1126,31 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
         reason=body.reason,
     )
     return {"status": "accepted", "action": body.action}
+
+
+async def _refuse_while_blocked(
+    session: Any, principal: Any, project: Project, item: WorkItem, body: WorkItemAction
+) -> None:
+    """A blocked work item does not start or resume (ADR 0308 §2): 409 naming what it waits for, and the start
+    is remembered (committed before the refusal) to be made once they are done. `force` goes past them,
+    audited; a start made now drops one that waited."""
+    still_open = await open_blockers(session, item)
+    if not still_open:
+        item.start_when_unblocked = None
+        return
+    if body.force:
+        await record_forced(session, principal, project, item, body.action, still_open)
+        return
+    await remember_start(session, principal, project, item, body.action, still_open)
+    # The refusal rolls the request back: what it remembers must stay.
+    await session.commit()
+    raise conflict(
+        blocked_detail(item, still_open, body.action),
+        extra={
+            "blocked_by": [blocker.tracker_key for blocker in still_open],
+            "start_when_unblocked": True,
+        },
+    )
 
 
 def _decided_kind(request_row: HumanRequest, is_task: bool, mapped: HumanRequestKind) -> HumanRequestKind:

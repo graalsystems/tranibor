@@ -189,7 +189,8 @@ the executor creates through autogen. What it proves:
   workspace's `fsGroup` on kind; the `hosted-cluster` CI job runs them with the gVisor one and fails
   on a skip. They need `TRANIBOR_HOSTED_REFERENCE_IMAGE` and `TRANIBOR_HOSTED_RUNNER_IMAGE`, images
   loaded into the cluster (`tests/cluster/assets/runner.Dockerfile` is the slim runner). runsc does
-  not start a pod in kind over WSL2 (cgroup v1): run the gVisor test on a cgroup v2 host.
+  not start a pod in kind over WSL2 (cgroup v1): run the gVisor test on a cgroup v2 host. `make
+  cluster-gvisor` refuses a cgroup v1 node and names the WSL2 setting that moves it to v2 (#905).
 
 **Five frameworks pass the conformance suite (S41-06).** [`examples/hosted/`](../examples/hosted/README.md)
 holds one ticket triager on each framework, unchanged by the platform and importing nothing from

@@ -167,6 +167,8 @@ INTERNAL: dict[str, dict[str, str]] = {
         "purge_kept": "the retention's: what people kept, past the time an extension says; a count",
         "copies_held_for_their_owner": "ids of the copies of whoever leaves the organisation, held; no head",
         "owner_left": "writes a date by ids at the platform scope, when a membership ends",
+        "hand_over_artifacts": "re-points a person's heads, grants and marks to the account that replaces "
+        "theirs (ADR 0325), at the platform scope; counts",
         # S97-04: the render check opens the revision the platform just wrote, in a pod that speaks as that id
         "checked_revision": "the revision the platform's write or a render check's run token names; no "
         "person reads through it",
@@ -185,6 +187,7 @@ INTERNAL: dict[str, dict[str, str]] = {
         "forget_group": "removes the grants of a group that ends, at the platform scope; answers a count",
         "forget_member": "removes the grants of a membership that ends; answers a count",
         "forget_reader": "removes the grants that name a person being erased; answers a count",
+        "forget_project": "removes the grants that name a project being erased; answers a count",
     },
 }
 #: Which public names of the two modules each other module uses. A new user is a decision written here: what
@@ -228,6 +231,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "versions_of",
             }
         ),
+        "services/user_admin.py": frozenset({"hand_over_artifacts"}),
         "services/artifact_grants.py": frozenset(
             {
                 "copies_held_for_their_owner",
@@ -307,6 +311,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "routers/auth.py": frozenset({"forget_member"}),
         "routers/person_artifacts.py": frozenset({"grants_of", "publish", "share", "unshare"}),
         "services/org_groups.py": frozenset({"forget_group"}),
+        # ADR 0313: a project erased for good is named by no grant any more
+        "services/project_erasure.py": frozenset({"forget_project"}),
         "services/shared_outputs.py": frozenset(
             {
                 "ALREADY_PUBLISHED",

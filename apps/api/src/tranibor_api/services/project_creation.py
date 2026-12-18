@@ -14,7 +14,7 @@ from tranibor_contracts import ProjectConfig, Role
 
 from ..audit import record
 from ..config import get_settings
-from ..db.models import Membership, Project
+from ..db.models import ErasedProject, Membership, Project
 from ..errors import conflict, forbidden, unprocessable
 from ..extensions import GestureRequest, check_gesture
 from ..rbac import Permission, Principal
@@ -70,6 +70,19 @@ async def create_project_as(
     ).scalar_one_or_none()
     if existing is not None:
         raise conflict(f"project `{body.slug}` already exists in {org}")
+    erased = (
+        await session.execute(
+            select(ErasedProject.erased_at).where(
+                ErasedProject.org_id == organization.id, ErasedProject.slug == body.slug
+            )
+        )
+    ).scalar_one_or_none()
+    if erased is not None:
+        # ADR 0313: the memory, the closed workflows and what provisioning created are still named by it.
+        raise conflict(
+            f"`{body.slug}` named a project erased on {erased.date().isoformat()}; it is not given again, "
+            "choose another slug"
+        )
     await check_gesture(session, GestureRequest("project.create", org, principal, {"slug": body.slug}))
     project = Project(
         org_id=organization.id,

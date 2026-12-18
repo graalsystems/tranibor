@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The order a namespace's queued runs are admitted in, and which cap a run counts against (ADR 0321).
+"""The order a namespace's queued runs are admitted in, and which cap a run counts against (ADR 0326).
 
-`maxActive` bounds the runs that hold a runner slot at once (ADR 0013). Until ADR 0321 the runs beyond it
+`maxActive` bounds the runs that hold a runner slot at once (ADR 0013). Until ADR 0326 the runs beyond it
 were admitted in arrival order alone: on 2026-12-17 a ticket's last steps (its release notes, then the
 wait for their approval) queued behind the triage and the plan of six findings the agents had opened
 themselves, fifteen runs of one project for three slots. The orchestrator now gives every run, when it
@@ -29,7 +29,7 @@ from enum import StrEnum
 
 
 class AdmissionClass(StrEnum):
-    """The class a queued run is admitted by, first to last (ADR 0321)."""
+    """The class a queued run is admitted by, first to last (ADR 0326)."""
 
     FURTHER_ALONG = "further-along"
     OTHER = "other"
@@ -59,7 +59,7 @@ def admission_class(
 
 
 def admission_rank(value: str | None) -> int:
-    """The rank of a class as a label carries it; a run without one (written by a release before ADR 0321,
+    """The rank of a class as a label carries it; a run without one (written by a release before ADR 0326,
     or by hand) and an unknown value rank as `other`, never ahead of a run that has a class."""
     try:
         return _RANK[AdmissionClass(value or AdmissionClass.OTHER)]
@@ -68,5 +68,5 @@ def admission_rank(value: str | None) -> int:
 
 
 def slot_of(value: str | None) -> Slot:
-    """The slot a label names; a run without one is an agent's (every run was, before ADR 0321)."""
+    """The slot a label names; a run without one is an agent's (every run was, before ADR 0326)."""
     return Slot.JOB if value == Slot.JOB else Slot.AGENT

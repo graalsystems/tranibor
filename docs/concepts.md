@@ -152,9 +152,11 @@ written by a person's rejection; `field`: a property of the work item's fields
 `missing`; `missing`: read, but nothing produces it. A transition that lists `attachments` in `inputs`
 gets every handed file mounted, the latest revision of each name; no transition may output it, a
 workflow with neither `metadata.attachments` nor an `a2a:` block cannot read it, and `artifacts:`
-cannot describe it. It also marks the documents the
-platform hands every agent stage (`spec_markdown`, `plan_markdown`, `allowed_paths`) and those the
-pull request body carries. Only declared outputs and inputs count.
+cannot describe it. It also marks the document the
+platform hands every agent stage (`allowed_paths`) and those the pull request body carries. Only
+declared outputs and inputs count: `spec_markdown` and `plan_markdown` reach a step's prompt, and
+`get_ticket`, only when its transition declares them in `inputs` (#909, ADR 0077 §4); a work item
+whose interpreter started before 0.32.10 keeps them in every step's prompt to its end.
 
 ## Actor
 
@@ -441,6 +443,12 @@ What a step leaves behind, in the result: tests run and passed, lint, typing, co
 diff size — and `facts`, a flat map named by the business for work that has none of those.
 Evidence is what gates read and what the UI shows; it is not prose.
 
+The tests the project's declared command found and did not run are evidence too
+([ADR 0312](adr/0312-a-step-says-which-tests-it-could-not-run-its-sandbox-starts-the-services-they-need-and-a-deployment-check-signs-in-with-a-sealed-account.md)):
+`tests_skipped` (what the test runner reports as skipped) and `tests_not_run` (those plus the deselected
+ones), measured by the runner beside `tests_run` and absent when there are none. A step with integration
+tests that skipped for want of a database reads "◐ 43 run, 66 not runnable here" on the map, not "✓".
+
 A drafted agent is a proposal: a model can write a first version from a description, and a person
 reads it, edits it and creates the agent.
 
@@ -509,7 +517,9 @@ reaches the step. What its trains did before stays readable on the ticket's jour
 
 ## Which model a stage uses
 
-A stage asks for `profile:<tier>`, `profile:by_size` or a model name. The resolver looks in this order:
+A stage asks for `profile:<tier>`, `profile:by_size` or a model name: its registry agent's version's
+model when it names one, else the workflow step's; a version's `profile:by_size` names none and yields to
+the step's ([ADR 0127](adr/0127-an-agent-is-a-closed-set.md), amended 2026-12-17). The resolver looks in this order:
 the **project's** profiles, the **organisation's tier** (`/admin/models`), the **platform** aliases
 (`platform/<tier>`); then it checks the result against the gateway's list, the backend, the eval
 matrix and, last, the **organisation's model catalogue** for the stage's role (a disabled model, or a
@@ -578,6 +588,15 @@ before its cap (`max_attempts`, lowered by the policy's `attempts.by_role`), so 
 run and escalates again if it fails.
 An answer to a question that parked the work item resumes the stage the same way: one more
 attempt, not a new allowance.
+
+A run the platform itself failed before its agent started is not an attempt (#3233). The runner tries
+its start-up calls to the internal API (the egress token, the step's input, the git token, the
+skills, the context) again while the API answers 5xx or cannot be reached: five tries over about a
+minute, the time a database restart takes. If the API still does not answer the egress token or
+the input, the runner exits 35 (`PLATFORM_UNAVAILABLE`), the orchestrator records the run `platform_error` ("platform error, retried"
+on the journey map), gives the attempt back and runs the stage again, at most three times per stage.
+Past that, the next such run counts as an attempt, so a platform that stays down ends in the stage's
+own escalation, not in a loop of runs.
 
 What the agent reads when it goes on (ADR 0223): the answer first, with the question, who answered and
 when, then (when its conversation cannot be reloaded) a bounded recap of its own earlier work. A run

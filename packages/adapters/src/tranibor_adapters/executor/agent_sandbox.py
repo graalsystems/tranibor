@@ -24,13 +24,13 @@ assignment. A run goes like this:
 `queue`: agent-sandbox v1.0.6 cold-starts a claim when the pool is empty — a claim never
 waits. So the waiting is ours, the discipline of ADR 0013: beyond `max_active` runs in the
 namespace, a run waits as its Secret alone (no claim, no pod, no image pull), and is admitted in
-the order of ADR 0321 along status polls: the class the orchestrator gave it first (a work item further
+the order of ADR 0326 along status polls: the class the orchestrator gave it first (a work item further
 along, then the others, then the findings agents opened), arrival order within a class. A run admitted
 keeps its sandbox: nothing is preempted. The cap is soft, as for `k8s_job`. While it waits, its status
 says how many slots are taken, and how many suspended sandboxes take none (#3298).
 
 A `job` step (ADR 0056) that runs in the pool's image counts against `max_active_jobs`, not `max_active`
-(ADR 0321): it waits behind other jobs only, and an agent never waits behind it. Both caps count the
+(ADR 0326): it waits behind other jobs only, and an agent never waits behind it. Both caps count the
 sandboxes with a pod of their slot (the claim's `tranibor/slot` label); 0 is no ceiling for that slot.
 
 The cap counts sandboxes that HAVE a pod. A suspended one (below) has none: its claim's Ready
@@ -183,7 +183,7 @@ class AgentSandboxExecutor:
         self.pool_image = pool_image or None
         self.ttl_seconds = int(ttl_seconds)
         self.max_active = max(0, int(max_active))
-        # The `job` steps' own cap (ADR 0321): they never take an agent's slot. 0 = no ceiling.
+        # The `job` steps' own cap (ADR 0326): they never take an agent's slot. 0 = no ceiling.
         self.max_active_jobs = max(0, int(max_active_jobs))
         # Deployment-wide Secrets (git identity, backend key) a `k8s_job` pod mounts with
         # `envFrom`. A warm pod must not hold them: they are read and pushed WITH the assignment.
@@ -212,6 +212,12 @@ class AgentSandboxExecutor:
                 "a hosted agent's container runs beside the runner in one pod (ADR 0080), which a "
                 "warm-pool sandbox, made before the run, cannot have; use `runner.executor: k8s_job` "
                 "for hosted agents"
+            )
+        if spec.services:
+            raise ConfigurationError(
+                f"the run asks for services beside it ({', '.join(s.name for s in spec.services)}, "
+                "ADR 0312 §2), which a warm-pool sandbox, made before the run, cannot have; set "
+                "`runner.customImageExecutor: k8s_job` for the steps of a project that declares them"
             )
         refusal = runtime_class_refusal(spec.runtime_class, self.runtime_class, self.warm_pool)
         if refusal:
@@ -244,7 +250,7 @@ class AgentSandboxExecutor:
         cap = self._cap(spec.slot)
         if cap:
             # The Secret just written is in the queue: the run takes a free slot only if no run ranked
-            # before it waits for one (ADR 0321), so a new run never jumps a waiting one of a better class.
+            # before it waits for one (ADR 0326), so a new run never jumps a waiting one of a better class.
             queue = await self._queue(spec.namespace)
             if not queue.next_in_line(name, spec.slot, cap):
                 return ref  # queued: the Secret alone, no claim, no pod
@@ -282,7 +288,7 @@ class AgentSandboxExecutor:
                         **spec.labels,
                     }
                 ),
-                # On the claim too: the cap of each slot counts the claims of that slot (ADR 0321).
+                # On the claim too: the cap of each slot counts the claims of that slot (ADR 0326).
                 **queue_labels(spec),
             },
         }
@@ -369,12 +375,12 @@ class AgentSandboxExecutor:
     # ───────────────────────────── queue ─────────────────────────────
 
     def _cap(self, slot: Slot) -> int:
-        """The cap of a slot (ADR 0321): the agents' `max_active`, the jobs' `max_active_jobs`."""
+        """The cap of a slot (ADR 0326): the agents' `max_active`, the jobs' `max_active_jobs`."""
         return self.max_active_jobs if slot == Slot.JOB else self.max_active
 
     async def _queue(self, namespace: str) -> _Queue:
         """How many runs of each slot hold a sandbox with a pod, how many are suspended, and which wait —
-        in admission order (ADR 0321). A suspended sandbox has no pod and takes no slot (#3298)."""
+        in admission order (ADR 0326). A suspended sandbox has no pod and takes no slot (#3298)."""
         claims = await self.client.request(
             "GET",
             self._claims(namespace),
@@ -392,7 +398,7 @@ class AgentSandboxExecutor:
 
     async def _admit(self, ref: ExecRef, queue: _Queue) -> bool:
         """Creates this run's claim if a slot of its kind is free AND it is next in admission order (ADR
-        0321); at once when its slot has no ceiling."""
+        0326); at once when its slot has no ceiling."""
         namespace = ref.namespace or ""
         slot = queue.slot(ref.name)
         cap = self._cap(slot)
@@ -703,7 +709,7 @@ class AgentSandboxExecutor:
 @dataclass(frozen=True)
 class _Queue:
     """The namespace as admission sees it: claims with a pod (agents' and jobs'), suspended ones, Secrets
-    waiting in admission order (ADR 0321)."""
+    waiting in admission order (ADR 0326)."""
 
     active: int
     suspended: int

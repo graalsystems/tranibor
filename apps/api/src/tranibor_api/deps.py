@@ -20,7 +20,7 @@ from tranibor_contracts.wire import read_header
 from tranibor_core import utcnow
 from tranibor_core.run_closure import run_is_closed
 
-from . import embed_frame
+from . import embed_frame, idp_recheck
 from .browser_sessions import RUNNER_KIND, SURFACE_PREFIX, SURFACE_PURPOSE, check_surface_session
 from .config import Settings, get_settings
 from .db.models import AgentSessionRecord, ApiToken, Membership, Organization, Project, Run, User
@@ -241,6 +241,9 @@ async def current_principal(
         user = await session.get(User, token.user_id)
         if user is None:
             raise unauthorized("orphaned API token: its user no longer exists")
+        # Its owner's last sign-in through the IdP must be recent enough (ADR 0321): a person removed there
+        # never signs in again, and their tokens stop holding.
+        idp_recheck.check_token(user, settings)
         record_usage(token, request)
         principal = await _principal_from_user(session, user)
         principal.kind = "user"
@@ -384,11 +387,13 @@ async def principal_of_session(session: AsyncSession, user_id: str, sid: str) ->
 
 
 async def _validate_session(session: AsyncSession, user: User, payload: dict[str, Any]) -> None:
-    """The validations declared by the extensions (`edition.declare_session_validation`)."""
+    """Every session's last checks: its person's word from the IdP is recent enough (ADR 0321), then the
+    validations declared by the extensions (`edition.declare_session_validation`)."""
     import inspect
 
     from .edition import SessionRefused, session_validations
 
+    idp_recheck.check_session(user, get_settings(), "session")
     for validation in session_validations():
         try:
             result = validation(session, user, payload)

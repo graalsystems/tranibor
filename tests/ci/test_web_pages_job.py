@@ -46,7 +46,7 @@ def test_the_gate_waits_for_the_job_and_the_filter_covers_the_walls() -> None:
     jobs = _jobs()
     assert "web-pages" in jobs["ci-ok"]["needs"]
     assert "web-pages" in jobs["changes"]["outputs"]
-    assert "github.ref == 'refs/heads/main'" in jobs["web-pages"]["if"]
+    assert "needs.changes.outputs.full == 'true'" in jobs["web-pages"]["if"]
     filters = yaml.safe_load(jobs["changes"]["steps"][1]["with"]["filters"])["web-pages"]
     for path in filters:
         assert (ROOT / path.removesuffix("/**")).exists(), path

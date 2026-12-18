@@ -88,7 +88,9 @@ What Rovo actually exposes (checked 2026-10-15):
    least-privileged account.
 8. **Egress is admission.** The stage is refused (`AgentIndisponible`, the interpreter's existing
    configuration refusal: the work item is escalated, a person fixes the configuration) when the
-   endpoint host is not in the project's `sandbox.network.allow_domains`, naming the fix; so is a
+   endpoint host is not in the run's effective network (the project's `sandbox.network.allow_domains`
+   cut down to the organisation ceiling's allowed set and to the agent's own `network`, plus what the
+   organisation opened for its runners, the deny lists winning; ADR 0070, #625), naming the fix; so is a
    credential that is missing, pending or revoked. On the first operator's platform the platform's FQDN egress list must
    also contain the host (infra).
 9. **The A2A client is ours** (`choregos_adapters/a2a`: httpx, SSE parsing), 0.3 and 1.0 method names

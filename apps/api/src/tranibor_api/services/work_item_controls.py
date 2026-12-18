@@ -11,13 +11,16 @@ from typing import Literal
 
 from fastapi import status
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import Control
+from tranibor_contracts import Control, EventType
+from tranibor_core import WorkflowEngine, utcnow
 
 from ..audit import record
 from ..db.models import Project, WorkItem
 from ..errors import ApiError, forbidden
 from ..rbac import Permission, Principal
 from ..temporal import deliver_control
+from .definitions import work_item_workflow, workflow_model
+from .events import persist_event
 from .pending_requests import supersede_parking_requests
 from .run_cancel import cancel_current_runs
 
@@ -63,6 +66,58 @@ async def apply_control(
         target_id=item.id,
         reason=reason,
         **extra,
+    )
+
+
+#: The reason a stopped work item's move to its end state carries on its timeline.
+STOPPED_BEFORE_START = "stopped before it started"
+
+
+async def stop_before_start(
+    session: AsyncSession, principal: Principal, project: Project, item: WorkItem, reason: str | None
+) -> None:
+    """Stop a work item no interpreter ever ran (ADR 0308 §6): there is nothing to signal, so it closes here.
+
+    It takes the state a stopped work item ends in (`WorkflowEngine.stopped_state`: the workflow's abandon
+    state, else its first terminal state of outcome `cancelled`), as `close_out` does for a running one; a
+    workflow that declares neither keeps the state, and the closed work item reads as stopped. The timeline
+    says it (`state_changed`, `closed`), and the audit row is the console's `workitem.stop`. Starting it
+    was asked nowhere, so nothing else is undone: no run, no request, no interpreter. The caller checked
+    `ITEM_CONTROL`."""
+    engine = WorkflowEngine(workflow_model(await work_item_workflow(session, item)))
+    previous, ended = item.state, engine.stopped_state()
+    common = {"project_id": project.id, "work_item_id": item.id, "project_slug": project.slug}
+    if ended is not None and ended != previous:
+        item.state = ended
+        said = f"{STOPPED_BEFORE_START}: {reason}" if reason else STOPPED_BEFORE_START
+        await persist_event(
+            session,
+            EventType.WORKITEM_STATE_CHANGED,
+            **common,
+            subject=item.tracker_key,
+            **{"from": previous, "to": ended, "reason": said, "by": principal.email},
+        )
+    item.closed_at = utcnow()
+    item.paused = False
+    item.pending_migration = None
+    await persist_event(
+        session,
+        EventType.WORKITEM_CLOSED,
+        **common,
+        subject=item.tracker_key,
+        state=item.state,
+        cost_usd=float((item.totals or {}).get("cost_usd", 0.0)),
+    )
+    await record(
+        session,
+        principal,
+        "workitem.stop",
+        org_id=project.org_id,
+        target_type="work_item",
+        target_id=item.id,
+        reason=reason,
+        before_start=True,
+        state=item.state,
     )
 
 

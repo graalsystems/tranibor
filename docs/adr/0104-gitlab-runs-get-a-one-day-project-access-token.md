@@ -1,5 +1,7 @@
 # 0104 — GitLab runs get a one-day project access token
 
+> **Amended on 2026-12-17** (#1289, [below](#amendment-2026-12-17-the-run-s-token-is-minted-for-the-run-and-revoked-when-it-ends)): the token is minted by the run's git-token endpoint, named after the run and revoked when it ends.
+
 - **Status**: accepted, 2026-11-04
 - **Concerns**: `packages/adapters/src/tranibor_adapters/scm/gitlab.py` (`GitLabScm`), the `scm/gitlab`
   connector type and its setup procedure; builds on [ADR 0005](0005-adapters-and-fakes.md) and
@@ -59,3 +61,24 @@ cleans it up.
 
 No revoke at run end: a finding proposes adding `revoke_token` to the `ScmAdapter` protocol (a protocol
 change, out of scope here) so a run's token can be deleted when the run ends instead of at the next mint.
+
+## Amendment, 2026-12-17: the run's token is minted for the run and revoked when it ends
+
+`POST /internal/runs/{id}/git-token` minted GitHub installation tokens only: nothing called `mint_token` for
+GitLab, so a GitLab run cloned without a credential and could not push its branch.
+
+1. **Minted by the run's git-token endpoint.** When the run's repository is the project of the project's
+   GitLab `scm` connector (same instance and path prefix, same project path; a numeric `project` is taken on
+   its instance), the API builds that connector's adapter and calls `mint_token(..., run_id=)`. §1 holds,
+   except the name: `choregos-run-<run id>`. Any other repository gets no token, as before.
+2. **Revoked when the run ends.** The API journals `credential.git_token_minted` (forge, repository,
+   connector; never the token). `release_run_key`, which every run's end reaches, asks the project's SCM
+   adapter `revoke_run_token(repo, run_id)` — declared by the `revoke_run_token` capability — which deletes
+   the still-active tokens named after the run, and journals `credential.git_token_revoked`. A revocation
+   journaled `ok` is not asked again (ADR 0008); a failure is journaled, never raised, and asked again at the
+   next end. `credential.` is a namespace only the platform writes (ADR 0173).
+3. §2's cleanup stays, for a token whose revocation failed or that was minted for no run.
+
+The "Residual risk" above is closed for runs that end through the platform. Not proven: against a real
+GitLab instance (the adapter is tested against its documented API, the endpoint and the run's end against
+the fake SCM), nor that GitLab deletes a deleted token's bot user.

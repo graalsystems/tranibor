@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -107,6 +108,13 @@ def test_the_proxy_and_the_network_policy_render_the_union() -> None:
         assert f".{domain}" in conf(joined), "the project's own domains stay"
 
 
+def _policy(allow: list[str]) -> SimpleNamespace:
+    """A project's policy as `check_remote_agent` reads it: its sandbox's network."""
+    from tranibor_contracts.policy import NetworkPolicy
+
+    return SimpleNamespace(sandbox=SimpleNamespace(network=NetworkPolicy(allow_domains=allow)))
+
+
 @pytest.mark.asyncio
 async def test_a_remote_agents_admission_reads_the_union_not_the_project_alone(setup: Fixture) -> None:
     """S39-08b: the host the card pins must be allowed; an administrator's `runners` rule is enough."""
@@ -123,17 +131,13 @@ async def test_a_remote_agents_admission_reads_the_union_not_the_project_alone(s
     async with session_scope() as session:
         project = await session.get(Project, setup.project_id)
         assert project is not None
-        bundle = SimpleNamespace(
-            project=project, engine=SimpleNamespace(allow_domains=lambda: ["github.com"])
-        )
+        bundle = SimpleNamespace(project=project, policy=_policy(["github.com"]), ceiling=None)
         with pytest.raises(ApplicationError, match="allow_domains"):
             await check_remote_agent(session, bundle, runtime)
     await _rule(setup, "a2a.example.test", ["runners"])
     async with session_scope() as session:
         project = await session.get(Project, setup.project_id)
-        bundle = SimpleNamespace(
-            project=project, engine=SimpleNamespace(allow_domains=lambda: ["github.com"])
-        )
+        bundle = SimpleNamespace(project=project, policy=_policy(["github.com"]), ceiling=None)
         await check_remote_agent(session, bundle, runtime)
 
 
@@ -174,7 +178,7 @@ async def test_a_remote_agents_host_a_deny_list_names_is_refused_even_when_opene
     )
     async with session_scope() as session:
         project = await session.get(Project, setup.project_id)
-        bundle = SimpleNamespace(project=project, engine=SimpleNamespace(allow_domains=lambda: []))
+        bundle = SimpleNamespace(project=project, policy=_policy([]), ceiling=None)
         await check_remote_agent(session, bundle, runtime)
         with pytest.raises(ApplicationError, match="denied by the network policy"):
             await check_remote_agent(session, bundle, runtime, deny=["example.test"])

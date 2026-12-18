@@ -37,7 +37,11 @@ or which tasks block the others; it is very confusing." Reading the code and tha
    `resume` and `start: true` on a work item with an open blocker answer 409 and name the blockers, unless the
    caller sends `force` (audited). A start refused that way, or asked at creation, is remembered: when its last blocker
    closes as done, the platform starts or resumes it, and says so on its timeline. A blocker that ends abandoned
-   starts nothing: the work item's responsible person is told.
+   starts nothing: the work item's responsible person is told. At creation, `start: true` on a blocked work item is not
+   refused: the work item is filed held (201) with its start remembered, so a plan filed in order needs no second
+   gesture; `force` starts it at once. "Done" is a terminal state whose outcome is `success`; a declined or
+   cancelled blocker drops the remembered start, and the person told is the responsible person, else the one who
+   asked. (Settled by S96-03.)
 3. **The card says where the ticket stands.** Open blockers ("Blocked by PROJ-12, PROJ-15", linked); or
    "Ready to start" with a Start button when nothing blocks a ticket that never started; a pause shows its reason, who
    paused and when, and a Resume button. No cost is shown before a first run.

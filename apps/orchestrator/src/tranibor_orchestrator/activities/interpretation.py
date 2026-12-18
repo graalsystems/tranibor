@@ -229,7 +229,7 @@ async def _runs_without_spend(session: Any, work_item_id: str) -> list[str]:
 async def record_migration(payload: dict[str, Any]) -> dict[str, Any]:
     """Record a migration (`migrate`, ADR 0031): accepted, the work item's pin follows the target
     definition (a `continue_as_new` will reload it); refused, the work item stays on its own, and
-    the event says so.
+    the event says so. Either way the work item no longer says a migration waits (`pending_migration`).
 
     Replayable without a double effect (ADR 0008): the migration's key (`<workflow>/<run>/<n>`) is
     in the event, and a key already recorded is not recorded twice.
@@ -249,6 +249,9 @@ async def record_migration(payload: dict[str, Any]) -> dict[str, Any]:
         ).scalars()
         if any(read_key(e.payload or {}, "key") == key for e in recorded):
             return {"recorded": False}
+        # Applied or refused, the migration no longer waits for a resume (ADR 0308 §6): the interpreter keeps
+        # only the last one it was sent, and this is it.
+        item.pending_migration = None
         common = {
             "project_id": bundle.project.id,
             "work_item_id": item.id,

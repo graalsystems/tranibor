@@ -223,7 +223,7 @@ def render_egress_proxy(
     )
 
 
-def render_project_manifests(
+def render_project_manifests(  # noqa: PLR0913 - the deployment's facts, keyword-only
     slug: str,
     config: ProjectConfig,
     policy: Policy,
@@ -233,6 +233,7 @@ def render_project_manifests(
     org_allow_domains: list[str] | None = None,
     platform_namespace: str = PLATFORM_NAMESPACE,
     dns: DnsPolicy = UPSTREAM,
+    image_pull_secrets: list[str] | None = None,
 ) -> dict[str, str]:
     """Render a project's files: namespaces, quotas, netpol, RBAC, egress, Tekton, Argo.
 
@@ -247,12 +248,18 @@ def render_project_manifests(
     (`TRANIBOR_DNS_POLICY`, #2277). It was written `kube-system:53` here whatever the cluster.
 
     `quota` comes from `tranibor_core.quotas`: an extension sets it per organisation; it used to be fixed.
+
+    `image_pull_secrets`: the deployment's pull secrets (`TRANIBOR_RUNNER_IMAGE_PULL_SECRETS`, the chart's
+    `global.imagePullSecrets`), named on the runners' service accounts so that a Tekton run or a runner pod of
+    the project pulls a private image (#1173). Named only: each secret must exist in the runners namespace,
+    which the tenant's base layer provides; no secret value is ever written to Git.
     """
     runners = f"proj-{slug}-runners"
     ci = f"proj-{slug}-ci"
     quota_cpu = quota.cpu
     quota_memory = quota.memory
     gvisor = policy.sandbox.runtime == "gvisor"
+    pull_secrets = list(dict.fromkeys(name.strip() for name in image_pull_secrets or [] if name.strip()))
 
     namespaces = _dump(
         [
@@ -391,6 +398,11 @@ def render_project_manifests(
                     "kind": "ServiceAccount",
                     "metadata": {"name": account, "namespace": runners},
                     "automountServiceAccountToken": False,
+                    **(
+                        {"imagePullSecrets": [{"name": name} for name in pull_secrets]}
+                        if pull_secrets
+                        else {}
+                    ),
                 }
                 for account in RUNNER_ACCOUNTS
             ),

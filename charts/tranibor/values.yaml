@@ -50,11 +50,18 @@ global:
         group: cert-manager.io
   # Where runs call back (`TRANIBOR_INTERNAL_API_URL`, what a runner receives as `callbacks.api_url`),
   # and where the per-run egress proxy asks for a run's network. Empty: the API's in-cluster Service,
-  # `http://tranibor-api:8000`, which is right whenever agent stages run in the release namespace. Runner
-  # namespaces of their own need the Service's full name (`http://tranibor-api.<namespace>.svc:8000`).
+  # `http://tranibor-api:<internalApiPort>`, which is right whenever agent stages run in the release namespace. Runner
+  # namespaces of their own need the Service's full name (`http://tranibor-api.<namespace>.svc:8001`).
   # An executor that runs OUTSIDE the cluster (`aca`) needs a URL it can reach: give it a run door,
   # `tranibor-api.runDoor.hostnames`, and write that URL here (ADR 0144).
   internalApiUrl: ""
+  # The port of the API's second listener, which serves the run's API (`/api/v1/internal/*`) and nothing
+  # else (ADR 0319, #1061): runs, the egress proxy, LiteLLM's callback and the workers call it, the
+  # runners' NetworkPolicy admits it alone, and the public port (`tranibor-api.service.port`) refuses
+  # that prefix, so it never has to trust runner pods. The default `internalApiUrl` is
+  # `http://tranibor-api:<this port>`. 0: the API listens once and serves everything on `service.port`, as
+  # before this setting existed. A value of `internalApiUrl` that names the Service's port 8000 must follow (or be emptied).
+  internalApiPort: 8001
   # The values of `app.kubernetes.io/name` and `app.kubernetes.io/part-of` on the platform's own pods
   # (ADR 0226, R9b): `former` (`choregos-api`, `part-of: choregos`…), the default until 0.32.0, or
   # `tranibor` (`tranibor-api`, `part-of: tranibor`…). A label has one value, and your NetworkPolicies,
@@ -64,7 +71,7 @@ global:
   # switch rolls the pods and recreates nothing. The runners' pods and what holds data keep theirs.
   labelValues: former
   imageRegistry: ghcr.io/graalsystems
-  imageTag: "0.32.10"
+  imageTag: "0.33.0"
   imagePullPolicy: IfNotPresent
   # Images are referenced by digest in staging and prod (Kyverno policy).
   imageDigest: ""
@@ -611,6 +618,10 @@ global:
     # Gateway secret (key `master-key`). Empty with `embedded: true`: the chart
     # generates one, stable from one update to the next.
     secretRef: choregos-gateway-secrets
+    # With `embedded: true` and `networkPolicies.enabled`, where the embedded LiteLLM may call its upstream
+    # providers, on TCP 443 (`tranibor-litellm-egress`, #1203): CIDRs, e.g. a cloud provider's published
+    # ranges or the address of a corporate proxy. Empty: the Internet minus the private and link-local ranges.
+    egressCidrs: []
   decisions:
     # ADR 0121: `true` deploys Laya (a CPU decision model, `charts/laya`) and the embedded LiteLLM
     # serves it as `platform/decide`, the catalogue entry a workflow's `decision` step names. Only
@@ -709,6 +720,12 @@ global:
   # gets, and the directory of plugins baked into the image. Rendered into the ConfigMap
   # `tranibor-plugins` (`TRANIBOR_PLUGINS_CONFIG`); an unusable configuration stops the API at start-up.
   plugins:
+    # The second administrator approval of a plugin that brings a server or a high-risk skill (ADR 0050,
+    # ADR 0322). true (the default) keeps it. false: ONE authorised administrator, person or API token,
+    # installs and upgrades any plugin alone, for every source, listed in `approval.single` or not; the
+    # signature and every other check stay, and each install is audited (`plugin.approval.waived`,
+    # `approval: deployment`). Requests already pending can still be approved; none is applied by this switch.
+    secondApproval: true
     # Each source: an index (`oci://…` or `https://…/index.yaml`) and a trust policy, a keyless cosign
     # identity and issuer (regular expressions, matched whole), or `key:` a public key file mounted in
     # the API (`api.extraVolumes`). Never unsigned. `approval.single` (ADR 0231 option A): plugins, by name
@@ -943,12 +960,12 @@ orchestrator:
     # lives there), `proj-{slug}-runners` for the others. A value here always wins.
     namespacePattern: ""
     # Simultaneous agent runs per namespace. Beyond that, a run waits WITHOUT a pod (`spec.suspend`, or
-    # its Secret alone under `agent_sandbox`), admitted by class then arrival (ADR 0321): a work item
+    # its Secret alone under `agent_sandbox`), admitted by class then arrival (ADR 0326): a work item
     # further along first, a finding an agent opened last. A spike of tickets no longer turns into a
     # spike of pods all pulling the same image. 0 = no ceiling.
     maxActive: 0
     # Simultaneous `job` steps (ADR 0056: a command, no model) per namespace, apart from `maxActive`
-    # (ADR 0321): a job never waits behind the agents and never takes one of their slots. 0 = no
+    # (ADR 0326): a job never waits behind the agents and never takes one of their slots. 0 = no
     # ceiling, the default: a job is short and holds no model session; bound it when jobs are heavy
     # (a make's pod asks for more CPU and memory than a step's default).
     maxActiveJobs: 0
@@ -1189,6 +1206,10 @@ netops:
 
 networkPolicies:
   enabled: true
+  # Namespaces of their own where runner pods run (`k8s_job`, `tekton`: per-project namespaces): each is
+  # admitted to the API's run port (`global.internalApiPort`) and to nothing else of the API (ADR 0319).
+  # Runners in the release's namespace need nothing here.
+  runnerNamespaces: []
   # The cluster's DNS resolver, which every egress policy of the chart opens (S87-16). The defaults
   # are the upstream layout: the pods of `kube-system`, UDP 53 for the platform's own pods and UDP and
   # TCP 53 for the runner pods, the egress proxy, the outposts' door and the builder.

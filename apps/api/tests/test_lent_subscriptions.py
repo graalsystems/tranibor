@@ -296,6 +296,44 @@ async def test_a_person_has_their_own_token_and_no_one_elses(
     assert [row.name for row in await _rows()] == [f"user/{admin_id}/subscription/anthropic"]
 
 
+async def test_a_member_removed_from_the_organisation_has_what_they_lent_withdrawn(
+    client: AsyncClient, admin: str, sealed_store: None, lending: None
+) -> None:
+    """Out of the organisation, Carol could no longer withdraw her token (`DELETE` answers 404 for an
+    organisation she is not in), and nobody else could: her removal withdraws it, with its choice (#3174)."""
+    from tranibor_api.db.models import LentAccount
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+
+    await _project(client, "ledger")
+    await add_member(client, CAROL, "contributor")
+    await add_member(client, CAROL, "contributor", project="ledger")
+    await as_user(client, CAROL)
+    lent = await client.put(
+        f"{ME}/anthropic", params=NORTHWIND, json={"value": CAROLS, "choice": {"serves": "all"}}
+    )
+    assert lent.status_code == 200, lent.text
+    await as_user(client, ADMIN)
+    assert (await lend(client)).status_code == 200
+    org_id, carol_id = await ids_of(CAROL)
+    _, admin_id = await ids_of(ADMIN)
+
+    # Leaving one project is not leaving the organisation: she can still withdraw it herself.
+    members = f"/api/v1/orgs/northwind/members/{carol_id}"
+    assert (await client.delete(members, params={"project": "ledger"})).status_code == 204
+    assert len(await _rows()) == 2
+
+    assert (await client.delete(members)).status_code == 204
+    assert [row.name for row in await _rows()] == [f"user/{admin_id}/subscription/anthropic"], (
+        "hers is gone, the administrator's is untouched"
+    )
+    async with session_scope(orgs=ALL_ORGS) as session:
+        choices = (await session.execute(select(LentAccount.user_id))).scalars().all()
+    assert carol_id not in choices, "her choice goes with it"
+    [entry] = [e for e in await _audit() if e.action == "subscription.withdrawn"]
+    assert (entry.org_id, entry.target_id, entry.actor_id) == (org_id, carol_id, admin_id)
+    assert entry.payload["reason"] == "member_removed" and entry.payload["provider"] == "anthropic"
+
+
 async def test_lending_is_a_persons_own_gesture_not_a_tokens(
     app: Any, client: AsyncClient, admin: str, sealed_store: None, lending: None
 ) -> None:

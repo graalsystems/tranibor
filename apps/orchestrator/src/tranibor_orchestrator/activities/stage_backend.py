@@ -26,7 +26,7 @@ from tranibor_core import (
 from tranibor_core.cross_review import reviewer_candidates
 from tranibor_core.domain import AgentContainer
 from tranibor_core.effort import inherit as inherit_effort
-from tranibor_core.models import ModelPolicy, SubscriptionResolver
+from tranibor_core.models import BY_SIZE, ModelPolicy, SubscriptionResolver
 from tranibor_core.placement import provider_of
 
 from .placement import StepAsks
@@ -305,7 +305,11 @@ async def _reviewer_backend(
 
 def _agent_plan(plan: StagePlan, spec: Any) -> StagePlan:
     """The plan, with what the agent's version sets: model, backend, and limits that only
-    tighten the actor's."""
+    tighten the actor's.
+
+    The version's model wins over the actor's (ADR 0127 §4), except `profile:by_size`: the platform's
+    default rule expresses no choice, so it yields to the model the step names, as an absent model does
+    (ADR 0127, amendment of 2026-12-17, #3208)."""
     from dataclasses import replace
 
     from temporalio.exceptions import ApplicationError
@@ -370,7 +374,7 @@ def _agent_plan(plan: StagePlan, spec: Any) -> StagePlan:
 
     return replace(
         plan,
-        model_request=spec.model or plan.model_request,
+        model_request=spec.model if spec.model and spec.model != BY_SIZE else plan.model_request,
         effort=inherit_effort(plan.effort, getattr(spec, "effort", None)),
         backend=plan.backend or backend,
         max_turns=stricter(plan.max_turns, spec.limits.max_turns),

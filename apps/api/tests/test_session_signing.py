@@ -132,6 +132,28 @@ def test_a_development_instance_over_http_keeps_starting(monkeypatch: pytest.Mon
     check_session_secret(Settings(env="test", session_secret="short", dev_login_enabled=True))
 
 
+def test_a_personal_installation_over_http_is_bounded_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    """#2580: a personal installation is production (ADR 0242) but served over http on its loopback door,
+    where `deployed` is false. A bundle started by hand, or a `secrets.env` edited by the person, is held by
+    the API itself: a short secret, the published default and a short previous key are refused."""
+    import secrets
+
+    from tranibor_api.config import DEFAULT_SESSION_SECRET, Settings
+    from tranibor_api.security import check_session_secret
+
+    _env(monkeypatch)
+    personal: dict[str, Any] = {"env": "personal", "public_url": "http://127.0.0.1:8080"}
+    assert Settings(session_secret=LONG_SECRET, **personal).deployed is False, "the loopback door is http"
+    for secret in ("x" * 27, DEFAULT_SESSION_SECRET):
+        with pytest.raises(RuntimeError, match="TRANIBOR_SESSION_SECRET is the published default"):
+            check_session_secret(Settings(session_secret=secret, **personal))
+    with pytest.raises(RuntimeError, match="TRANIBOR_SESSION_SECRET_PREVIOUS"):
+        check_session_secret(
+            Settings(session_secret=LONG_SECRET, session_secret_previous="old-and-short", **personal)
+        )
+    check_session_secret(Settings(session_secret=secrets.token_urlsafe(48), **personal))
+
+
 def test_settings_without_a_session_secret_still_build_for_the_workers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -227,49 +249,37 @@ def test_a_remote_oauth_state_is_neither_a_session_nor_an_oidc_state() -> None:
 
 
 def _legacy_cookie(secret: str, payload: dict[str, Any]) -> str:
-    """A cookie built the way the previous release did: no purpose, a 128-bit tag."""
+    """A cookie built the way releases before 0.21 did: no purpose, a 128-bit tag."""
     body = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode().rstrip("=")
     return f"{body}.{hmac.new(secret.encode(), body.encode(), hashlib.sha256).hexdigest()[:32]}"
 
 
-def test_a_cookie_signed_before_this_release_is_still_read() -> None:
-    from tranibor_api.config import get_settings
+def test_a_cookie_signed_before_0_21_is_refused_for_every_purpose_and_key() -> None:
+    """The 128-bit tag without a purpose was read for one release after S47-01 (0.21) so that the upgrade
+    signed nobody out; a cookie lives 8 hours at most, and that window closed long ago (#1040)."""
+    from tranibor_api.config import Settings, get_settings
     from tranibor_api.security import read_session
 
     payload = {"sub": "u", "exp": int(time.time()) + 60}
-    legacy = _legacy_cookie(get_settings().session_secret, payload)
-    assert read_session(legacy) == payload
-    # the legacy tag is accepted for a session only, never for another purpose
-    for purpose in ("oidc-state", "oidc-handshake", "remote-oauth-state", "remote-oauth-handshake"):
-        assert read_session(legacy, purpose=purpose) is None, purpose
-
-
-def test_a_legacy_cookie_needs_the_right_key_and_the_removal_switch_works(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    from tranibor_api import security
-    from tranibor_api.config import Settings
-
-    payload = {"sub": "u", "exp": int(time.time()) + 60}
+    current = _legacy_cookie(get_settings().session_secret, payload)
+    for purpose in (
+        "session",
+        "oidc-state",
+        "oidc-handshake",
+        "remote-oauth-state",
+        "remote-oauth-handshake",
+    ):
+        assert read_session(current, purpose=purpose) is None, purpose
     other_key = "o" * 48
-    legacy = _legacy_cookie(other_key, payload)
-    assert security.read_session(legacy) is None
-    # a 32-character signature that is not the tag of any key
-    body = legacy.rsplit(".", 1)[0]
-    assert security.read_session(f"{body}.{'0' * 32}") is None
-    # the previous release's cookie reads with the previous key too (a rotation during the upgrade)
     rotating = Settings(session_secret=LONG_SECRET, session_secret_previous=other_key)
-    assert security.read_session(legacy, rotating) == payload
-    # the switch that ends the legacy path (issue 1040) turns the same cookie away
-    monkeypatch.setattr(security, "ACCEPT_LEGACY_SESSION_TAGS", False)
-    assert security.read_session(legacy, rotating) is None
-    assert security.read_session(_legacy_cookie(security.get_settings().session_secret, payload)) is None
+    assert read_session(_legacy_cookie(other_key, payload), rotating) is None
+    assert read_session(_legacy_cookie(LONG_SECRET, payload), rotating) is None
 
 
-async def test_a_session_cookie_signed_before_this_release_still_signs_you_in(
+async def test_a_session_cookie_signed_before_0_21_does_not_sign_you_in(
     client: AsyncClient, admin: str
 ) -> None:
-    """Through the real dependency: the same body, re-tagged the previous release's way."""
+    """Through the real dependency: the same body, re-tagged the pre-0.21 way, is a 401."""
     from tranibor_api.config import get_settings
 
     cookie = client.cookies.get("tranibor_session", "")
@@ -278,9 +288,7 @@ async def test_a_session_cookie_signed_before_this_release_still_signs_you_in(
     payload = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
     client.cookies.clear()
     client.cookies.set("tranibor_session", _legacy_cookie(get_settings().session_secret, payload))
-    me = await client.get("/api/v1/me")
-    assert me.status_code == 200, me.text
-    assert me.json()["email"] == admin
+    assert (await client.get("/api/v1/me")).status_code == 401
 
 
 async def test_a_session_signed_with_a_forged_tag_is_refused(client: AsyncClient, admin: str) -> None:

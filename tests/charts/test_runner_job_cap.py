@@ -1,4 +1,4 @@
-"""The `job` steps' own cap in the chart (S101-02, ADR 0321): `runner.maxActiveJobs`, beside `maxActive`.
+"""The `job` steps' own cap in the chart (S101-02, ADR 0326): `runner.maxActiveJobs`, beside `maxActive`.
 
 Every worker is told `TRANIBOR_RUNNER_MAX_ACTIVE_JOBS`, which the executors read where they are built
 (`packages/adapters/tests/test_admission_order.py`): 0 by default, no ceiling, so a deployment that says

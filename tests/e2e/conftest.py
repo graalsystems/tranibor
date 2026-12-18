@@ -119,6 +119,50 @@ class BridgedTemporal:
             await self.client.start_workflow("ActionWorkflow", payload, id=workflow_id, task_queue="e2e")
         return workflow_id
 
+    async def restart_action(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        """An action a person settled starts again on the bench workers' queue, as it first did."""
+        return await self.start_action(workflow_id, payload)
+
+    # Every other start of the API's gateway (`tranibor_api.temporal.TemporalGateway`) records
+    # its intent: a scenario that needs the workflow starts it on its own queue. A start the bench
+    # lacked failed in `after_commit` with an AttributeError (#2503);
+    # `tests/architecture/test_e2e_bench_gateway_is_complete.py` keeps the list whole.
+    async def restart_interpreter(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("WorkflowInterpreter", workflow_id, payload)
+
+    async def start_trial(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("AgentTrial", workflow_id, payload)
+
+    async def start_knowledge_sync(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("KnowledgeSync", workflow_id, payload)
+
+    async def start_reconciliation(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("TrackerReconciliation", workflow_id, payload)
+
+    async def start_memory_ingestion(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("MemoryIngestion", workflow_id, payload)
+
+    async def start_hosted_build(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("HostedImageBuild", workflow_id, payload)
+
+    async def start_session_pod(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("AgentSessionPod", workflow_id, payload)
+
+    async def start_knowledge_distill(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("KnowledgeDistill", workflow_id, payload)
+
+    async def start_render_check(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("RenderCheck", workflow_id, payload)
+
+    async def start_run_cancellation(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("RunCancellation", workflow_id, payload)
+
+    async def start_account_check(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("AccountCheck", workflow_id, payload)
+
+    async def start_lent_turn(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("LentTurn", workflow_id, payload)
+
     async def describe(self, workflow_id: str) -> Any:
         return None
 

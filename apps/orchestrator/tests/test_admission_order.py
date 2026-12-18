@@ -1,4 +1,4 @@
-"""The orchestrator gives each run its admission class and slot when it starts it (ADR 0321, S101-02).
+"""The orchestrator gives each run its admission class and slot when it starts it (ADR 0326, S101-02).
 
 On 2026-12-17 a ticket's last steps waited behind the triage and plan of six findings the agents had opened,
 because the executor admitted queued runs in arrival order alone. `start_run` now reads three facts of the

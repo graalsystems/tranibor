@@ -59,12 +59,13 @@ BORN_IN_A_PLUGIN = {"procurement", "procurement-operations", "ask"}
 #: plugins carry the same documents, so an installed agent's checksum does not move. They include the
 #: core's `_context.md`: S51-04 added its `fields.tracker` section, so every agent that prepends it
 #: moved once (an installed one is offered the update); `claude-ai`, a client, prepends none. Every
-#: internal agent's document moved once more, on purpose, when it declared its five components (S60-04).
+#: internal agent's document moved once more, on purpose, when it declared its five components (S60-04), and
+#: once more with `_context.md` (#909: its `inputs` loop leaves out the spec and the plan it shows above).
 FINGERPRINTS = {
-    "architect": "sha256:88ecc0245b687fa1eeb2da7c39dd6e9d6818ada400a1370f275e6eb9030865dc",
-    "developer": "sha256:669917186a5ec5d48e86a86678a843a07eae1c3d99f9511bc603eeabc9e95779",
-    "netops": "sha256:7f6a8262fee61e909fc5cbeb78d2aa90eff5441868db3a2c150902c846af8718",
-    "agent-drafter": "sha256:28d4c5df5d91ed095358fe7990760eaa4b30f47ca3ed04c0d384ef39ed129734",
+    "architect": "sha256:8bd600b371786476eded5927bfe7a57d6865afaf7b1122eb8227efcbd050bef4",
+    "developer": "sha256:812b9c320c6e9213776e1130234a141d760410b1b3c9ca6960c54a21cfb37fff",
+    "netops": "sha256:dcef5b8cfcfc7afd17e886f9f21e8510d1a6ad5448d6212b59cd6cc1c3adaccf",
+    "agent-drafter": "sha256:304793e375d083570c741c06ef078ea99c1fd47f66a3193b2638e89f47ca5c1f",
     "claude-ai": "sha256:56cbd162bc57f803e6e162baf922669d6a50a3d205a521a88b69efc2b3113496",
 }
 

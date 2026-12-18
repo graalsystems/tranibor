@@ -417,3 +417,35 @@ def test_without_an_agent_that_writes_code_a_pr_requires_no_verify() -> None:
     assert "workflow.no_verify_before_pr" in {w.code for w in with_code.warnings}
     _, without_code = parse_workflow(study.replace("role: implement", "role: architect"), strict=False)
     assert "workflow.no_verify_before_pr" not in {w.code for w in without_code.warnings}
+
+
+def test_a_malformed_profile_tool_is_refused_when_written() -> None:
+    """`tool_called` names a profile's tool as `profile:<plugin>/<name>@<version>/<tool>` (#2502): an entry
+    that starts so and is not one would match no call, forever."""
+    from tranibor_core.dsl.parser import parse_workflow
+
+    source = """
+apiVersion: tranibor/v1
+kind: Workflow
+metadata: {{ name: t, version: 1 }}
+actors:
+  a: {{ type: agent, role: sourcing }}
+states:
+  start: {{ display: Start }}
+  end: {{ display: End, terminal: true }}
+transitions:
+  - id: t1
+    from: start
+    to: end
+    by: a
+    gates:
+      - {{ name: tool_called, params: {{ tools: ["{tool}"] }} }}
+"""
+    _, good = parse_workflow(
+        source.format(tool="profile:vulnerability/advisories@1/score_risk"), strict=False
+    )
+    assert not [e for e in good.errors if e.code == "gate.profile_tool"], good.errors
+    _, bad = parse_workflow(source.format(tool="profile:vulnerability/advisories/score_risk"), strict=False)
+    assert [e.path for e in bad.errors if e.code == "gate.profile_tool"] == [
+        "transitions[0].gates[0].params.tools"
+    ], bad.errors

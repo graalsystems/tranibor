@@ -149,6 +149,25 @@ async def test_every_series_is_served_under_its_former_name_with_the_same_sample
     assert not [n for n in families if n.startswith("choregos_") and f"tranibor_{n[9:]}" not in families]
 
 
+async def test_a_scrape_before_the_first_refresh_answers_the_empty_series(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2384: the first scrape after an API pod started answered 500, the snapshot not refreshed yet: an
+    empty histogram had no bucket, and the exposition read its first one."""
+    from prometheus_client.parser import text_string_to_metric_families
+    from tranibor_api import metrics
+
+    monkeypatch.setattr(metrics._Current, "snapshot", metrics.Snapshot())
+    response = await client.get("/metrics")
+    assert response.status_code == 200, response.text
+    families = {f.name: f for f in text_string_to_metric_families(response.text)}
+    start = {
+        s.name: s.value for s in families["tranibor_run_start_seconds"].samples if not s.labels.get("le")
+    }
+    assert start == {"tranibor_run_start_seconds_count": 0.0, "tranibor_run_start_seconds_sum": 0.0}
+    assert families["tranibor_runs_active"].samples[0].value == 0.0
+
+
 async def test_every_response_carries_a_request_identifier(client: AsyncClient) -> None:
     """The API's log and the front end's are linked by this identifier."""
     without = await client.get("/healthz")

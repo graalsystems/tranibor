@@ -101,3 +101,34 @@ async def test_a_key_is_never_minted_unguarded_on_a_resume_either() -> None:
     with pytest.raises(ConfigurationError, match="llm_guard"):
         await mint_key(bundle, {"run_id": "r1"}, budget_usd=1.0, ttl_s=60, models=[])
     assert not gateway.keys
+
+
+async def _web_tools(setup: Fixture, value: str) -> None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import PolicyDef
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        row = (
+            await session.execute(
+                select(PolicyDef).where(PolicyDef.project_id == setup.project_id, PolicyDef.is_active)
+            )
+        ).scalar_one()
+        doc = json.loads(json.dumps(row.json_doc))
+        doc.setdefault("sandbox", {}).setdefault("network", {})["builtin_web_tools"] = value
+        row.json_doc = doc
+
+
+async def test_a_policy_that_denies_the_web_tools_marks_the_run_key(setup: Fixture) -> None:
+    """#786: the gateway refuses the provider's own web tools for a key marked so; the policy marks it."""
+    from tranibor_core.llm_guardrail import WEB_TOOLS_DENY, WEB_TOOLS_METADATA_KEY
+
+    await _web_tools(setup, "deny")
+    assert (await _start(setup))[WEB_TOOLS_METADATA_KEY] == WEB_TOOLS_DENY
+
+
+async def test_a_policy_that_allows_the_web_tools_leaves_the_key_unmarked(setup: Fixture) -> None:
+    from tranibor_core.llm_guardrail import WEB_TOOLS_METADATA_KEY
+
+    await _web_tools(setup, "allow")
+    assert WEB_TOOLS_METADATA_KEY not in await _start(setup)

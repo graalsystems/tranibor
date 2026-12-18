@@ -188,18 +188,28 @@ def test_a_connection_to_a_port_outside_the_list_is_refused_by_the_kernel(
     assert subprocess.run([sys.executable, "-c", code], timeout=60, check=False).returncode == 0
 
 
+#: Who the runner of the next test runs as. Root reads any process's environment, Landlock's ptrace rule
+#: notwithstanding (CAP_SYS_PTRACE): run as root, the test's runner and agent become `nobody`, as a runner is
+#: never root (the chart's `runAsNonRoot`), instead of failing on the host (#1118).
+NOBODY = 65534
+
+
 @needs_landlock
-def test_the_agent_cannot_read_the_runner_s_environment(tmp_path: Path) -> None:
+def test_the_agent_cannot_read_the_runner_s_environment() -> None:
     code = (
         "import os, sys\n"
         "try:\n    open(f'/proc/{os.getppid()}/environ', 'rb').read()\n"
         "except PermissionError:\n    sys.exit(3)\n"
     )
+    as_root = os.geteuid() == 0
+    who: dict[str, Any] = {"user": NOBODY, "group": NOBODY, "extra_groups": []} if as_root else {}
+    # `/dev`, a write root of every run, for the agent: pytest's folders are private to root.
     # The wrapper `exec`s the command: its parent is the process that started the wrapper.
-    agent = wrap([sys.executable, "-c", code], Confinement("enforce", (str(tmp_path),)))
+    agent = wrap([sys.executable, "-c", code], Confinement("enforce", ("/dev",)))
     runner = subprocess.Popen(
         [sys.executable, "-c", f"import subprocess, sys; sys.exit(subprocess.run({agent!r}).returncode)"],
         env={**os.environ, "TRANIBOR_SECRET_FOR_TEST": "s3cret"},
+        **who,
     )
     assert runner.wait(timeout=60) == 3
 
@@ -248,6 +258,10 @@ async def test_enforce_without_landlock_does_not_start_the_agent(
     stage_input: StageInput, runner_settings: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(confine, "landlock_abi", lambda: 0)
+    # A run without an egress proxy asks for no TCP rule: only Landlock itself is missing. The host's own
+    # proxy, inherited by the agent, would add the TCP measure to what is missing (#1118).
+    for name in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
+        monkeypatch.delenv(name, raising=False)
     runner_settings.confinement = "enforce"
     outcome, client = await _run(stage_input, runner_settings, {})
     assert outcome.exit_code is Exit.CONFINEMENT_UNAVAILABLE

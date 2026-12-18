@@ -20,12 +20,13 @@ from tranibor_core.catalogues import CatalogueError, CatalogueMeta
 from tranibor_core.procedures import load as load_procedures
 from tranibor_core.procedures import procedure_of_mcp_entry
 from tranibor_core.redaction import remember_secret
+from tranibor_core.web_search import DataHandling, ceiling_shortfalls
 
 from ..audit import record
 from ..config import Settings, get_settings
 from ..db.models import Organization, OrgConnector
 from ..deps import Config, Db, Me
-from ..errors import conflict, forbidden, not_found, unprocessable, upstream
+from ..errors import ApiError, conflict, forbidden, not_found, unprocessable, upstream
 from ..rbac import Principal
 from ..schemas import (
     CatalogueMetaDto,
@@ -57,6 +58,7 @@ from ..services.catalogue_rights import (
 from ..services.catalogues import egress_of
 from ..services.connected_accounts import acceptable_endpoint
 from ..services.connector_catalogue import enablement_by_connector
+from ..services.definitions import ceiling_of
 from ..services.egress import egress_scope, ensure_or_409, targets_of_hosts, targets_of_urls
 from ..services.mcp_catalogue_feed import status as feed_status
 from ..services.mcp_gateway import GATEWAY_TYPE, stored
@@ -241,9 +243,11 @@ def _meta(meta: CatalogueMeta) -> CatalogueMetaDto:
 
 
 #: A logo is an image and nothing else: no script runs in it, even opened on its own (an SVG is a
-#: document), and the browser does not guess another type.
+#: document), the browser does not guess another type, and no page frames it.
 ICON_HEADERS = {
-    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    "Content-Security-Policy": (
+        "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'"
+    ),
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "private, max-age=604800, immutable",
 }
@@ -308,9 +312,16 @@ def _refuse(entry: catalogue.McpEntry) -> None:
 def _direct_config(
     entry: catalogue.McpEntry, body: McpCatalogueInstall
 ) -> tuple[dict[str, object], dict[str, str]]:
-    """The connector's configuration and secret references for a direct install."""
-    assert entry.remote is not None  # `installable` and `needs_oauth` mean a hosted remote
-    config: dict[str, object] = {"url": entry.remote.url}
+    """The connector's configuration and secret references for a direct install. The address is the entry's,
+    or the one its `required_settings` form (finding #953): the settings are kept beside it, and its host is
+    then checked like any connector's (the platform's network policy, the organisation's egress)."""
+    try:
+        url = catalogue.resolved_url(entry, body.settings, allow_http=get_settings().fakes)
+    except catalogue.SettingRefusedError as refused:
+        raise setting_refusal(refused) from refused
+    config: dict[str, object] = {"url": url}
+    if body.settings:
+        config["catalogue_settings"] = {name: value.strip() for name, value in body.settings.items()}
     secret_refs = dict(body.secret_refs)
     if body.user_consent is not None:
         if secret_refs or body.secret_values:
@@ -329,6 +340,40 @@ def _direct_config(
         if header and header.lower() != "authorization":
             config["auth_header"] = header
     return config, secret_refs
+
+
+def setting_refusal(refused: catalogue.SettingRefusedError) -> ApiError:
+    """A 422 whose `code` says whether a setting is missing (`mcp_setting_required`) or refused
+    (`mcp_setting_invalid`), and whose `errors` point at it."""
+    loc: list[str] = ["body", "settings", *([refused.name] if refused.name else [])]
+    return unprocessable(
+        str(refused),
+        errors=[{"code": refused.code, "loc": loc, "msg": str(refused)}],
+        extra={"code": refused.code, "setting": refused.name},
+    )
+
+
+#: The 422 `code` of an install refused for the provider's data handling (ADR 0324).
+DATA_HANDLING_CODE = "data_handling_exceeds_ceiling"
+
+
+def _check_data_handling(organisation: Organization, entry: catalogue.McpEntry) -> None:
+    """A search provider whose declared data handling is outside the organisation's `web_search` ceiling is
+    not installed, by either route: the same queries reach the same provider (finding #787, ADR 0324). An
+    unknown value fails every bound that reads it; no `web_search` section sets no bound."""
+    if entry.data_handling is None:
+        return
+    ceiling = ceiling_of(organisation)
+    reasons = ceiling_shortfalls(
+        DataHandling(**entry.data_handling.model_dump()), ceiling.web_search if ceiling else None
+    )
+    if reasons:
+        detail = f"`{entry.id}` is outside the organisation's web search ceiling: " + "; ".join(reasons)
+        raise unprocessable(
+            detail,
+            errors=[{"code": DATA_HANDLING_CODE, "loc": ["path", "entry_id"], "msg": detail}],
+            extra={"code": DATA_HANDLING_CODE, "reasons": reasons},
+        )
 
 
 def _refusal_for(entry: catalogue.McpEntry) -> str | None:
@@ -367,6 +412,7 @@ async def install_mcp_catalogue_entry(
     entry = loaded.by_id(entry_id)
     if entry is None:
         raise not_found("MCP catalogue entry", entry_id)
+    _check_data_handling(organisation, entry)
     setting = stored(organisation)
     mode = setting.mode if setting else None
     route = body.route
@@ -385,6 +431,15 @@ async def install_mcp_catalogue_entry(
         if body.secret_refs or body.secret_values or body.auth_header:
             raise unprocessable(
                 "through the gateway the server's credential is the gateway's: Tranibor stores none"
+            )
+        if body.settings:
+            raise setting_refusal(
+                catalogue.SettingRefusedError(
+                    catalogue.SETTING_INVALID,
+                    sorted(body.settings)[0],
+                    "through the gateway the server's address and settings are the gateway's: "
+                    "Tranibor stores none",
+                )
             )
         return await declare_org_connector(
             session,

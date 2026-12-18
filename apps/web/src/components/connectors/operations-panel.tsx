@@ -407,6 +407,11 @@ function OperationRow({
                 {t("admin.connectors.condition.badge")}
               </Badge>
             )}
+            {operation.timeout_s != null && (
+              <Badge tone="neutral" data-testid={`timeout-${operation.name}`} title={t("admin.connectors.timeout.title")}>
+                {t("admin.connectors.timeout.badge", { seconds: operation.timeout_s })}
+              </Badge>
+            )}
             {isCustomised(operation) && (
               <Badge tone="accent" data-testid={`customised-${operation.name}`}>
                 {t("admin.connectors.panel.customised")}

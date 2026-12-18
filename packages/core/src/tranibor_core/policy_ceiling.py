@@ -220,6 +220,13 @@ def _set_value(section: str, name: str, cap: float) -> Callable[[Policy], None]:
     return lower
 
 
+def _set_sized(section: str, name: str, size: str, cap: float) -> Callable[[Policy], None]:
+    def lower(p: Policy) -> None:
+        getattr(_section(p, section), name)[size] = int(cap)
+
+    return lower
+
+
 def _budget_excesses(policy: Policy, ceiling: PolicyCeiling) -> Iterator[Excess]:
     engine = PolicyEngine(policy)
     budgets = ceiling.budgets
@@ -275,7 +282,17 @@ def _other_excesses(policy: Policy, ceiling: PolicyCeiling) -> Iterator[Excess]:
         ("findings", "max_per_run", ceiling.findings.max_per_run),
         *_section_bounds("delivery", ceiling.delivery),
     ):
-        if bound is not None and (value := getattr(_section(policy, section), name)) > bound:
+        if bound is None:
+            continue
+        value = getattr(_section(policy, section), name)
+        if isinstance(value, dict):
+            # A bound by size (`delivery.scope.max_diff_lines: {S: 800, L: 4000}`): the cap holds each size.
+            for size, sized in value.items():
+                if sized > bound:
+                    yield Excess(
+                        f"{section}.{name}.{size}", sized, bound, _set_sized(section, name, size, bound)
+                    )
+        elif value > bound:
             yield Excess(f"{section}.{name}", value, bound, _set_value(section, name, bound))
 
 
