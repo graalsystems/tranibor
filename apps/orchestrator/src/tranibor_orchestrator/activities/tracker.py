@@ -17,6 +17,7 @@ from tranibor_api.services import (
     new_human_request,
     new_work_item,
     offer_tracker_assignee,
+    pending_requests,
     persist_event,
     personal_notices,
     record_held_note,
@@ -482,12 +483,10 @@ async def _with_why_it_is_parked(session: Any, item: WorkItem, payload: dict[str
     history is not changed by what an activity reads."""
     if payload["kind"] != HumanRequestKind.APPROVAL.value or not payload.get("transition_id"):
         return payload
-    from tranibor_api.services.pending_requests import abandons_where_it_is_parked, parked_stage
-
     workflow = await work_item_workflow(session, item)
-    if not abandons_where_it_is_parked(workflow, item, payload["transition_id"]):
+    if not pending_requests.abandons_where_it_is_parked(workflow, item, payload["transition_id"]):
         return payload
-    parked = await parked_stage(session, item, workflow)
+    parked = await pending_requests.parked_stage(session, item, workflow)
     if parked is None:
         return payload
     return {**payload, "payload": {**dict(payload.get("payload") or {}), "parked": parked.payload()}}
