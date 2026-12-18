@@ -452,6 +452,8 @@ class Workspace:
         self.lead: str | None = None
         #: The Git LFS pointers left in the tree and the LFS files fetched (#3254), once prepared.
         self.lfs = lfs.LfsState()
+        #: The branch the work is compared to, once the repository is prepared (`brought_from_the_base`).
+        self.base_branch: str | None = None
 
     async def git(self, *args: str, timeout: float = 300.0) -> CommandResult:
         """A git command of the RUNNER's, hardened so the repository's own configuration cannot make
@@ -581,6 +583,7 @@ class Workspace:
         if not fetch.ok:
             raise WorkspaceError(f"fetch failed: {_redact(fetch.output, token)}")
         await self.git("branch", "-f", repo.base_branch, "FETCH_HEAD")
+        self.base_branch = repo.base_branch
 
         # Does the working branch already exist on the remote (replay, next step)?
         remote = await self.git(*auth, "ls-remote", "--heads", "origin", repo.work_branch)
@@ -920,6 +923,76 @@ class Workspace:
             *own,
         )
         return result.stdout
+
+    async def brought_from_the_base(self, paths: list[str], start: str) -> list[str]:
+        """Those of `paths` whose content in the tree is the base branch's own, when the work branch was
+        behind its base at the start of the run: the run brought the base in, by the rebase or the merge
+        a spec asks of a branch cut before a merge to `main`. They are the base's content, not the run's
+        writes, and reverting them undid on the branch what `main` had merged (LEARNING-107: README,
+        a migration, an ADR of LEARNING-19, put back to the branch's old base).
+
+        A path the base deletes and the tree no longer holds counts too. A branch already holding its
+        base gives none: a file put back to the base's content then undoes the earlier steps' work, and
+        that is the run's. Without the base, or without the history to tell, none either."""
+        if not paths:
+            return []
+        if self.members:
+            brought: list[str] = []
+            for member in self.members:
+                own: dict[str, str] = {}
+                for path in paths:
+                    found = self.member_of(path)
+                    if found is not None and found[0] is member:
+                        own[found[1]] = path
+                if own:
+                    kept = await member.workspace.brought_from_the_base(
+                        list(own), member_ref(start, member.name)
+                    )
+                    brought += [own[o] for o in kept]
+            return sorted(brought)
+        if self.base_branch is None:
+            return []
+        try:
+            base = await self.base_sha(self.base_branch)
+        except WorkspaceError:
+            return []
+        held = await self.git("merge-base", "--is-ancestor", base, start)
+        if held.code != 1:
+            # 0: the branch held its base already; anything else: the history cannot tell.
+            return []
+        listed = await self.git("ls-tree", "-r", "-z", base, "--", *paths)
+        if not listed.ok:
+            return []
+        in_base: dict[str, tuple[str, str]] = {}
+        for entry in listed.stdout.split("\0"):
+            if "\t" not in entry:
+                continue
+            meta, path = entry.split("\t", 1)
+            mode, _kind, sha = meta.split()
+            in_base[path] = (mode, sha)
+        return [path for path in paths if self._holds_the_base_blob(path, in_base.get(path))]
+
+    def _holds_the_base_blob(self, path: str, blob: tuple[str, str] | None) -> bool:
+        """Whether the tree holds at `path` what the base holds: the same bytes (a link: the same
+        target), or nothing where the base has nothing."""
+        on_disk = self.path / path
+        if blob is None:
+            return not on_disk.is_symlink() and not on_disk.exists()
+        mode, sha = blob
+        if mode == "160000":
+            return False
+        try:
+            if on_disk.is_symlink():
+                data = os.fsencode(os.readlink(on_disk))
+                if mode != "120000":
+                    return False
+            elif on_disk.is_file() and mode != "120000":
+                data = on_disk.read_bytes()
+            else:
+                return False
+        except OSError:
+            return False
+        return hashlib.sha1(b"blob %d\0" % len(data) + data, usedforsecurity=False).hexdigest() == sha
 
     async def revert_paths(self, paths: list[str], base: str) -> list[str]:
         """Revert the changes outside the scope: the guarantee is the diff, not the promise."""
