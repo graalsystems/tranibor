@@ -21,14 +21,15 @@ from temporalio.exceptions import ApplicationError
 from tranibor_adapters.base import CLAIM
 from tranibor_adapters.errors import ConfigurationError, RuntimeClassRefusedError
 from tranibor_adapters.executor.log_archive import archive_run_logs
-from tranibor_api.db.models import Run, RunEvent, WorkItem
+from tranibor_api.db.models import Finding, HumanRequest, Run, RunEvent, WorkItem
 from tranibor_api.db.session import limit_to_organisations, release_connection
 from tranibor_api.security import mint_run_token
 from tranibor_api.services import lent_subscriptions, persist_event
 from tranibor_contracts import EventType, StageInput, StageResult, StageStatus, wire
-from tranibor_contracts.enums import RunCredential
+from tranibor_contracts.enums import HumanRequestKind, RunCredential, RunStatus
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import ExecRef, ExecStatus, StageJobSpec, telemetry, utcnow
+from tranibor_core.admission_order import AdmissionClass, Slot, admission_class
 from tranibor_core.agent_isolation import AGENT_ISOLATION_ACCEPT_ENV, NONE_ACCEPTED
 from tranibor_core.domain import (
     LENT_SUBSCRIPTION_ENV,
@@ -299,6 +300,45 @@ async def _lent_subscription(
     }
 
 
+#: The requests whose approval moves a work item further along (ADR 0321): a person approved what an agent
+#: made, or did and attested a task. A question answered or a capability granted does not.
+_PERSON_APPROVES = (HumanRequestKind.APPROVAL.value, HumanRequestKind.TASK.value)
+
+
+async def admission_of(session: Any, run: Run | None, stage_input: StageInput) -> dict[str, Any]:
+    """The run's admission class and slot (ADR 0321), from its work item's CURRENT pass (`recurred_at`):
+    whether a person approved something of it, whether a run of it already succeeded, and whether an agent
+    opened it as a finding. A job step counts against the jobs' cap. A run without a row is `other`."""
+    slot = Slot.JOB if stage_input.job is not None else Slot.AGENT
+    item = await session.get(WorkItem, run.work_item_id) if run is not None else None
+    if run is None or item is None:
+        return {"admission": AdmissionClass.OTHER, "slot": slot}
+    since = item.recurred_at
+    requests = select(HumanRequest.decision).where(
+        HumanRequest.work_item_id == item.id,
+        HumanRequest.kind.in_(_PERSON_APPROVES),
+        HumanRequest.decided_at.is_not(None),
+    )
+    succeeded = select(Run.id).where(
+        Run.work_item_id == item.id, Run.id != run.id, Run.status == RunStatus.SUCCEEDED.value
+    )
+    if since is not None:
+        requests = requests.where(HumanRequest.requested_at >= since)
+        succeeded = succeeded.where(Run.created_at >= since)
+    decisions = (await session.execute(requests)).scalars().all()
+    approved = any(isinstance(d, dict) and d.get("approved") is True for d in decisions)
+    past_a_step = (await session.execute(succeeded.limit(1))).first() is not None
+    finding = (item.initiated_by or "").partition(":")[0] == "finding" or (
+        await session.execute(select(Finding.id).where(Finding.created_work_item_id == item.id).limit(1))
+    ).first() is not None
+    return {
+        "admission": admission_class(
+            approved_by_a_person=approved, past_a_step=past_a_step, opened_as_finding=finding
+        ),
+        "slot": slot,
+    }
+
+
 def _capabilities_to_start(executor: Any, spec: StageJobSpec) -> frozenset[str]:
     """What the executor that will take THIS run can do, before it is started: a routing executor asks the one
     it would choose (which may refuse, as its `start` would)."""
@@ -422,6 +462,9 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         queue_bound = int(payload.get("queue_timeout_minutes", QUEUE_MAX_MINUTES))
         mode = await placed_mode(session, run.id) if run is not None and placed_on_a_runner(run) else None
         spec = spec.model_copy(update=start_facts(run, bundle, settings.env, queue_bound, mode))
+        # The order the executor admits it in when it waits for a slot, and which cap it counts against
+        # (ADR 0321): a fact of this moment, carried on the run's objects in the cluster.
+        spec = spec.model_copy(update=await admission_of(session, run, stage_input))
         try:
             # Where it was placed or not at all, before any key is minted (ADR 0262 §9, ADR 0264 §2).
             _refuse_another_place(bundle.adapters.executor, spec, run)
