@@ -2760,7 +2760,7 @@ export const connectorTypes: ConnectorType[] = [
   {
     kind: "chat",
     type: "teams",
-    display: "Microsoft Teams bot (tells a member in person)",
+    display: "Microsoft Teams bot (tells a member in person, or posts to a channel)",
     config_schema: {
       type: "object",
       properties: {

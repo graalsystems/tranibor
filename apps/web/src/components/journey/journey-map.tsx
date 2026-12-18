@@ -977,6 +977,24 @@ function Caption({
 }
 
 /** What a box says under it: the running attempt, the verdict, the evidence, who decided. */
+/** The roles whose step is to test: their box says what the tests found, whether or not they changed code. */
+const TESTING_ROLES: ReadonlySet<string> = new Set(["verify", "test", "verify_prod", "qa"]);
+
+/**
+ * Whether a box says how many tests ran (#3242): under a step that changed code (`diff_files > 0`), or one
+ * whose role is to test. The runner runs the repository's checks after every step, so a triage, a
+ * specification or a plan that wrote nothing carries the count of the tests already on the branch: under
+ * its box, "39 tests pass" read as "the triager tested something". Such a box says nothing of tests.
+ */
+export function saysItsTests(
+  role: string | null | undefined,
+  evidence: Record<string, unknown>,
+): boolean {
+  if (role && TESTING_ROLES.has(role)) return true;
+  const changed = evidenceValue(evidence, "diff_files");
+  return typeof changed === "number" && changed > 0;
+}
+
 function detailOf(
   step: Step,
   state: StepState,
@@ -990,7 +1008,7 @@ function detailOf(
       : state.verdict.replace(/_/g, " ");
   const evidence = (last?.evidence ?? {}) as Record<string, unknown>;
   const testsRun = evidenceValue(evidence, "tests_run");
-  if (typeof testsRun === "number") {
+  if (typeof testsRun === "number" && saysItsTests(last?.role, evidence)) {
     const failures = Number(evidenceValue(evidence, "tests_failed") ?? 0);
     return failures > 0
       ? t("workflow.journeyMap.testsFail", { failures, run: testsRun })
