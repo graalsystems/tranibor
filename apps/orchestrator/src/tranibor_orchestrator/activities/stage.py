@@ -92,6 +92,7 @@ from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget,
 from .repositories import refuse_unclaimed_owners, scope_urls
 from .run_key import reserve_key
 from .run_network import admit_network, network_permissions, rule_levels_of, run_network
+from .run_phases import settle_finished_runs
 from .stage_backend import (
     CODE_BACKEND,
     HOSTED_BACKEND,
@@ -504,9 +505,13 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         registre = agent is not None and plan.trial_spec is None
         run.agent_slug, run.agent_version = (agent.agent.slug, agent.version) if registre else (None, None)
         run.allowed_paths = allowed_paths
+        # Queued now (ADR 0320): its admission, its runner's first call and its settling are this run's own.
         run.started_at = utcnow()
+        run.admitted_at = run.ready_at = run.settled_at = None
         if existing is None:
             session.add(run)
+        # This run takes the place of the work item's runs that are over: their outcome was applied.
+        await settle_finished_runs(session, item.id, but=run_id)
         # The holder placement read is still the item's, and stays so until this commits.
         await hold_the_holder(session, bundle, item, placement)
         await session.flush()

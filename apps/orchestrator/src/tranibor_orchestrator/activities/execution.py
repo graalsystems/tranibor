@@ -62,6 +62,7 @@ from .outcome import close_run_spend
 from .placement import JOB_BACKEND, on_a_lent_subscription, placed_mode, placed_on_a_runner, start_facts
 from .remote import mint_remote_token
 from .run_key import mint_run_key
+from .run_phases import admitted_at_start, note_admission
 from .stage_backend import pulled_from_mirror
 
 logger = structlog.get_logger("choregos.execution")
@@ -476,6 +477,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         # answer are asked: the executor that took THIS run, behind a routing one too.
         in_queue = False
         queue_reason = ""
+        state = None
         if "queue" in capabilities:
             state = await bundle.adapters.executor.status(ref)
             in_queue = state.state == "pending" and bool(state.message)
@@ -484,6 +486,10 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             run.executor_kind = str(ref.kind)
             run.executor_ref = ref.name
             run.status = "queued" if in_queue else "running"
+            # Its admission (ADR 0320): at once without a queue, else when its executor says it has a slot.
+            admitted_at_start(run, capabilities)
+            if state is not None and not in_queue:
+                note_admission(run, state)
         await persist_event(
             session,
             EventType.RUN_QUEUED if in_queue else EventType.RUN_STARTED,
@@ -657,6 +663,8 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                 return {"status": "finished", "result": run.result}
             status = await bundle.adapters.executor.status(ref)
             await snapshot_live(bundle.adapters.executor, run, ref, status)
+            # The poll is where a queued run is admitted: its executor says when (ADR 0320).
+            note_admission(run, status)
             # While it waits, its token ages. Minted at preparation for `max_minutes + 15`, it
             # expires DURING the wait if the queue is long, and the agent starts to receive
             # "Signature has expired" (seen on the bench of 2026-09-24). It is replaced at every

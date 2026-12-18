@@ -53,6 +53,7 @@ from .injection_guard import guard_sources
 from .outcome import book_spend, ticket_view
 from .repositories import adopt
 from .run_key import mint_key, record_step_key, revoke
+from .run_phases import settle_finished_runs
 
 logger = structlog.get_logger("choregos.decision")
 
@@ -138,11 +139,15 @@ async def decide(payload: dict[str, Any]) -> dict[str, Any]:
         run.backend = DECISION_BACKEND
         run.model = decision.model
         run.status = "running"
-        run.started_at = utcnow()
+        # A decision runs in the orchestrator itself (ADR 0121): no slot to wait for, nothing to start
+        # (ADR 0320).
+        run.started_at = run.admitted_at = run.ready_at = utcnow()
+        run.settled_at = None
         run.playbook_checksum = decision_ref(decision)
         run.allowed_paths = []
         run.initiated_by = item.initiated_by
         session.add(run)
+        await settle_finished_runs(session, item.id, but=run_id)
         await session.flush()
         await persist_event(
             session,

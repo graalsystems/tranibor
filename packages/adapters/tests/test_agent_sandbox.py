@@ -729,3 +729,28 @@ def test_the_factory_and_the_form_default_to_the_new_pool(monkeypatch: pytest.Mo
     assert executor.warm_pool == "tranibor-runner"
     schema = _SHIPPED_SPECS[("runtime", "agent_sandbox")].config_schema
     assert schema["properties"]["warm_pool"]["default"] == "tranibor-runner"
+
+
+async def test_a_run_is_admitted_when_its_claim_is_made_not_when_it_was_queued() -> None:
+    """ADR 0320: the claim is the run's slot. A run queued beyond the cap says no admission; once its claim
+    exists, every status says when the claim was made, whatever its sandbox does since."""
+    cluster = FakeSandboxCluster()
+    cluster.warm(2)
+    executor = _executor(cluster, max_active=1)
+    first = await executor.start(_spec("r-1"))
+    second = await executor.start(_spec("r-2"))
+    cluster.reconcile()
+
+    running = await executor.status(first)
+    made = cluster.claims["run-r-1"]["metadata"]["creationTimestamp"]
+    assert running.admitted_at == datetime.fromisoformat(made.replace("Z", "+00:00"))
+    assert (await executor.status(second)).admitted_at is None, "waiting for a slot: not admitted"
+
+    cluster.finish("r-1")
+    admitted = await executor.status(second)  # the poll that makes its claim says so at once
+    assert admitted.state == "pending" and "run-r-2" in cluster.claims
+    assert admitted.admitted_at is not None
+    later = cluster.claims["run-r-2"]["metadata"]["creationTimestamp"]
+    claimed = await executor.status(second)
+    assert claimed.admitted_at == datetime.fromisoformat(later.replace("Z", "+00:00"))
+    assert claimed.admitted_at > running.admitted_at
