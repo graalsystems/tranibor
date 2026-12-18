@@ -1,4 +1,6 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, render as rtlRender, screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecentResources } from "@/components/shell/recent-resources";
 import { KIND_ICONS } from "@/components/shell/recent-icons";
@@ -9,12 +11,26 @@ import nextConfig from "../next.config.mjs";
 
 const session = { me: { id: "p1" } as { id: string } | null, org: "acme" };
 vi.mock("@/lib/session", () => ({ useSession: () => session }));
+const projects = vi.hoisted(() => ({ items: [] as { slug: string; status: string }[] }));
+vi.mock("@/lib/api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/api")>();
+  return { ...real, api: { ...real.api, allProjects: vi.fn(async () => projects.items) } };
+});
+
+/** Each render its own cache: a list read by one test never answers the next. */
+function render(ui: ReactElement) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrap = (node: ReactElement) => <QueryClientProvider client={client}>{node}</QueryClientProvider>;
+  const out = rtlRender(wrap(ui));
+  return { ...out, rerender: (next: ReactElement) => out.rerender(wrap(next)) };
+}
 
 const scope = { person: "p1", org: "acme" };
 const agent = (n: number): Recent => ({ kind: "agent", href: `/agents/a${n}`, name: `Agent ${n}` });
 
 beforeEach(() => {
   window.localStorage.clear();
+  projects.items = [];
   session.me = { id: "p1" };
   session.org = "acme";
 });
@@ -120,8 +136,38 @@ describe("the sidebar list", () => {
     expect(links[0]).toHaveAttribute("href", "/agents/a7");
     expect(links[0]).toHaveAttribute("aria-current", "page");
     expect(links[0]!.querySelector("svg")).not.toBeNull();
+    projects.items = [{ slug: "x", status: "active" }];
     act(() => void recordRecent(scope, { kind: "project", href: "/p/x", name: "X" }));
-    expect(within(screen.getByRole("list", { name: "Recent" })).getAllByRole("link")[0]).toHaveTextContent("X");
+    return vi.waitFor(() =>
+      expect(within(screen.getByRole("list", { name: "Recent" })).getAllByRole("link")[0]).toHaveTextContent("X"),
+    );
+  });
+
+  it("leaves out a project archived since it was opened, and still shows five", async () => {
+    for (let n = 1; n <= 5; n += 1) recordRecent(scope, agent(n));
+    recordRecent(scope, { kind: "project", href: "/p/old", name: "Old" });
+    recordRecent(scope, { kind: "project", href: "/p/live", name: "Live" });
+    projects.items = [
+      { slug: "old", status: "archived" },
+      { slug: "live", status: "active" },
+    ];
+    render(<RecentResources pathname="/ask" compact />);
+    await vi.waitFor(() =>
+      expect(within(screen.getByRole("list", { name: "Recent" })).queryByText("Old")).toBeNull(),
+    );
+    const links = within(screen.getByRole("list", { name: "Recent" })).getAllByRole("link");
+    expect(links.map((l) => l.textContent)).toEqual(["Live", "Agent 5", "Agent 4", "Agent 3", "Agent 2"]);
+  });
+
+  it("leaves out a visited project the list no longer holds (deleted)", async () => {
+    recordRecent(scope, agent(1));
+    recordRecent(scope, { kind: "project", href: "/p/gone", name: "Gone" });
+    projects.items = [{ slug: "live", status: "active" }];
+    render(<RecentResources pathname="/ask" compact />);
+    await vi.waitFor(() =>
+      expect(within(screen.getByRole("list", { name: "Recent" })).queryByText("Gone")).toBeNull(),
+    );
+    expect(within(screen.getByRole("list", { name: "Recent" })).getByText("Agent 1")).toBeInTheDocument();
   });
 
   it("is hidden in the folded rail by its class", () => {

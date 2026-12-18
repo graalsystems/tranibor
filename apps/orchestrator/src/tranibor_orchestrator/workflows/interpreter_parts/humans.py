@@ -22,6 +22,7 @@ from ..interpreter import (
     DECISION_NAMES_ITS_REQUEST,
     HUMAN_TASKS,
     HUMAN_WAIT_YIELDS_TO_MIGRATION,
+    MIGRATION_WAITS_FOR_THE_RESUME,
     SEND_BACK_AFTER_CHANGES_REQUESTED,
 )
 from .base import InterpreterBase
@@ -67,25 +68,7 @@ class HumansMixin(InterpreterBase):
         actor = engine.human_of(transition)
         sla_hours = (actor.sla_hours if actor else None) or 24
         is_task = transition.task is not None and workflow.patched(HUMAN_TASKS)
-        if is_task:
-            kind, payload = (
-                "task",
-                {
-                    "summary": transition.task.title or task_summary(engine.wf, transition),
-                    "instructions": transition.task.instructions,
-                    "form": transition.task.form,
-                    "attest": transition.task.attest,
-                },
-            )
-        else:
-            kind, payload = "approval", approval_payload(engine.wf, transition)
-        # Parked after a review that asked for changes too often (#3306): the request says why, and sending
-        # it back sends the work item back to fixing. The condition first, `patched` next.
-        review = None if is_task else self._review_sent_back_from(engine, transition)
-        if review is not None and workflow.patched(SEND_BACK_AFTER_CHANGES_REQUESTED):
-            payload = send_back_payload(engine.wf, transition, review, self._counted_attempts(review.key))
-        else:
-            review = None
+        kind, payload, review = self._request_of(engine, transition, is_task)
         request = await self._create_request(
             params,
             transition,
@@ -100,22 +83,32 @@ class HumansMixin(InterpreterBase):
         step = timedelta(hours=1)
         # Asked once, before the first wait: an older history never woke on a migration here.
         yields = workflow.patched(HUMAN_WAIT_YIELDS_TO_MIGRATION)
-        while waited < timeout:
-            got = await wait_signal(
-                lambda: (
-                    bool(self.decisions)
-                    or self.stopped
-                    or self._rerun_playable()
-                    or (yields and bool(self.migration))
-                    or self._awaited_settled()
-                ),
-                min(step, timeout - waited),
+        # A migration that arrived while the work item is paused, held until the resume (ADR 0308 §6).
+        held = False
+
+        def wakes() -> bool:
+            return (
+                bool(self.decisions)
+                or self.stopped
+                or self._rerun_playable()
+                or (yields and bool(self.migration) and not (held and self.paused))
+                or self._awaited_settled()
             )
+
+        while waited < timeout:
+            got = await wait_signal(wakes, min(step, timeout - waited))
             if self.stopped:
                 return None
             if yields and self.migration:
-                await self._yield_to_migration()
-                return None
+                # The condition first, `patched` next: a history that never met a migration during a pause
+                # asks nothing. Before the marker, the request was closed at once and the migration waited for
+                # the resume in the main loop: the work item stood without a request and without its new
+                # workflow.
+                if self.paused and (held or workflow.patched(MIGRATION_WAITS_FOR_THE_RESUME)):
+                    held = True
+                else:
+                    await self._yield_to_migration()
+                    return None
             if self._suspension_left() == timedelta(0):
                 # `sandbox.suspend_max_hours` passed: the sandbox goes (the executor's platform
                 # deletes it at that instant anyway), and the answer will replay the stage.
@@ -166,9 +159,38 @@ class HumansMixin(InterpreterBase):
             else _decision(escalate, "no human decision in time")
         )
 
+    def _request_of(
+        self, engine: WorkflowEngine, transition: Any, is_task: bool
+    ) -> tuple[str, dict[str, Any], Any]:
+        """The kind and payload of the request `transition` opens, and the review a send-back returns to
+        (`None` when sending back keeps its meaning)."""
+        if is_task:
+            task = {
+                "summary": transition.task.title or task_summary(engine.wf, transition),
+                "instructions": transition.task.instructions,
+                "form": transition.task.form,
+                "attest": transition.task.attest,
+            }
+            return "task", task, None
+        # Parked after a review that asked for changes too often (#3306): the request says why, and sending
+        # it back sends the work item back to fixing.
+        review = self._send_back_review(engine, transition)
+        if review is None:
+            return "approval", approval_payload(engine.wf, transition), None
+        attempts = self._counted_attempts(review.key)
+        return "approval", send_back_payload(engine.wf, transition, review, attempts), review
+
+    def _send_back_review(self, engine: WorkflowEngine, transition: Any) -> Any:
+        """`_review_sent_back_from`, behind its marker. The condition first, `patched` next: a request that is
+        not such an escalation asks nothing."""
+        review = self._review_sent_back_from(engine, transition)
+        if review is not None and workflow.patched(SEND_BACK_AFTER_CHANGES_REQUESTED):
+            return review
+        return None
+
     def _review_sent_back_from(self, engine: WorkflowEngine, transition: Any) -> Any:
         """The step that parked the work item, when a person sending back `transition`'s request should send
-        the work item back to fixing (#3306, ADR 0322 §3): the work item is parked by an escalation of a step
+        the work item back to fixing (#3306, ADR 0325 §3): the work item is parked by an escalation of a step
         that declares `on_changes_requested` (its reviews ran out), and `transition` declares no `on_reject`
         of its own. `None` otherwise: sending back keeps its meaning."""
         if transition.on_reject or self.resume_point is None or not self._is_parked():

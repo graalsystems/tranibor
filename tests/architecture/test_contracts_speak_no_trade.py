@@ -280,7 +280,12 @@ def test_the_excluded_delivery_module_holds_only_the_plugin_s_sections() -> None
         "refuse_former_policy",
         "refuse_former_ceiling",
         "stage_section",
-        # The kinds of file a step changed, measured by the runner (ADR 0322 §1): software delivery's.
+        # The diff bound by size and the bound a `diff_size_max` declaration holds (ADR 0317): read by the
+        # plugin's gate and by the orchestrator, which tells the agent the same bound.
+        "bound_for_size",
+        "declared_bound",
+        "_sized",
+        # The kinds of file a step changed, measured by the runner (ADR 0325 §1): software delivery's.
         "change_kind",
         "changed_kinds",
     }

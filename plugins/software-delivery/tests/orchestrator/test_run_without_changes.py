@@ -87,7 +87,7 @@ async def test_a_run_that_changed_nothing_passes_the_diff_gates(
     assert all(v["passed"] for v in verdicts), verdicts
     assert not any("unavailable" in v["detail"] for v in verdicts), verdicts
     size = next(v for v in verdicts if v["name"] == "diff_size_max")
-    assert size["detail"] == "0 files / 0 lines"
+    assert size["detail"].startswith("0 files ≤ 20 / 0 lines ≤ 800 for size M (the workflow's declaration")
 
 
 async def test_an_scm_outage_is_still_an_unavailable_diff(

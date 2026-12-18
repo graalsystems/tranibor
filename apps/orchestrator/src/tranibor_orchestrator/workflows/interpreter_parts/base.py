@@ -50,6 +50,7 @@ class InterpreterBase:
     failure_signatures: dict[str, str]
     resume_point: tuple[str, str, str] | None
     attempt_resets: Counter[str]
+    platform_retries: Counter[str]
     rerun_requested: bool
     ceilings: dict[str, Any]
     suspension: dict[str, Any] | None

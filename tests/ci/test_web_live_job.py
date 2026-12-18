@@ -45,4 +45,4 @@ def test_the_gate_waits_for_the_job_and_the_filter_covers_both_sides() -> None:
     filters = yaml.safe_load(workflow["jobs"]["changes"]["steps"][1]["with"]["filters"])["web-live"]
     for path in ("apps/web/**", "apps/api/**", "packages/contracts/**", "tools/e2e_live_api.py"):
         assert path in filters, path
-    assert "github.ref == 'refs/heads/main'" in _job()["if"]
+    assert "needs.changes.outputs.full == 'true'" in _job()["if"]

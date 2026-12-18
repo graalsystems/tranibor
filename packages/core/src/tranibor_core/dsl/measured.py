@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The outputs the platform measures on a step, which a transition's `when` reads (ADR 0322 §1).
+"""The outputs the platform measures on a step, which a transition's `when` reads (ADR 0325 §1).
 
 ADR 0106 lets a workflow choose its next step from what an agent answered. Some answers must not be the
 agent's word: which kinds of file its own commits changed. The runner measures them from git and writes
 them as measured facts (`evidence.facts`, named in `evidence.measured`, ADR 0045); this module hands them to
 `when` as outputs of the step, beside the ones the agent wrote. A value an agent wrote under one of these
 names is dropped, and a fact the runner did not mark as measured is not read: an agent can neither forge
-nor suppress them. A step without a repository, or run by a runner older than ADR 0322, measures nothing,
+nor suppress them. A step without a repository, or run by a runner older than ADR 0325, measures nothing,
 and a `when` on them never matches: the work item takes the default transition.
 """
 
@@ -18,7 +18,7 @@ from typing import Any
 from tranibor_contracts import StageResult
 from tranibor_contracts.delivery import CHANGED_OUTPUTS
 
-#: The outputs of a step that only the platform writes (ADR 0322 §1).
+#: The outputs of a step that only the platform writes (ADR 0325 §1).
 MEASURED_OUTPUTS: tuple[str, ...] = CHANGED_OUTPUTS
 
 
@@ -67,7 +67,7 @@ def stored_outputs(result: Mapping[str, Any] | None) -> dict[str, Any] | None:
 
 def carries_measured_outputs(result: StageResult) -> bool:
     """Whether a result names a measured output at all: measured by the runner, or written by its agent.
-    Only such a result is read differently from before ADR 0322 (the interpreter's marker)."""
+    Only such a result is read differently from before ADR 0325 (the interpreter's marker)."""
     written = result.outputs.model_dump(exclude_none=True)
     return any(name in written or result.evidence.is_measured(name) for name in MEASURED_OUTPUTS)
 

@@ -1,4 +1,4 @@
-"""The outputs the platform measures on a step, read by `when` (S101-04, ADR 0322 §1).
+"""The outputs the platform measures on a step, read by `when` (S101-04, ADR 0325 §1).
 
 `changed_code`, `changed_tests` and `changed_docs` are measured by the runner from git and handed to a
 transition's `when` as outputs of the step. An agent can neither write nor suppress them, and a workflow
@@ -83,7 +83,7 @@ def test_no_step_may_declare_a_measured_output() -> None:
 def test_an_agent_s_value_under_a_measured_name_is_dropped() -> None:
     lying = _result({"changed_code": False, "note": "x"}, changed_code=True)
     assert stage_outputs(lying) == {"note": "x", "changed_code": True}
-    # Written without being measured (a runner older than ADR 0322): not read at all.
+    # Written without being measured (a runner older than ADR 0325): not read at all.
     unmeasured = _result({"changed_code": False})
     assert carries_measured_outputs(unmeasured)
     assert stage_outputs(unmeasured) is None

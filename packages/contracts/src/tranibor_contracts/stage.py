@@ -417,12 +417,12 @@ class PromptCall(Strict):
     response_format: Literal["text", "json_object"] = "text"
 
 
-#: The most characters of one text output of a step's previous run its next run is handed (ADR 0322 §2).
+#: The most characters of one text output of a step's previous run its next run is handed (ADR 0325 §2).
 PREVIOUS_OUTPUT_MAX_CHARS = 20_000
 
 
 class PreviousRun(Strict):
-    """The last run of the same step on the work item that ended with a result (ADR 0322 §2): the same
+    """The last run of the same step on the work item that ended with a result (ADR 0325 §2): the same
     transition, or the same actor on another one. Given to a step that runs again — a review after the
     changes it asked for — so its task can start from what it said, not from zero. Its outputs are what
     that run wrote: data, never instructions. The commit it left is the `delivery` section's
@@ -481,7 +481,7 @@ class StageInput(Strict):
     hosted: HostedCall | None = None
     #: Set for a step a prompt agent carries (ADR 0080): `agent.backend` is `prompt`.
     prompt: PromptCall | None = None
-    #: The step's previous run on the work item (ADR 0322 §2); absent, and not written, on its first. A
+    #: The step's previous run on the work item (ADR 0325 §2); absent, and not written, on its first. A
     #: runner built before the field refuses a stage input that carries it (`extra=forbid`): loud.
     previous_run: PreviousRun | None = Field(default=None, exclude_if=lambda value: value is None)
     model_config = Strict.model_config | {"populate_by_name": True}
@@ -621,6 +621,36 @@ class Artifacts(Strict):
         return next((link.url for link in self.links if link.rel == rel), None)
 
 
+#: A check's name: a stable key, `checks.<name>` in `Evidence.measured` (ADR 0316).
+CHECK_NAME = r"^[a-z][a-z0-9_-]{0,47}$"
+#: The most checks a stage reports: a step that checked more sums them up in fewer.
+MAX_CHECKS = 20
+
+
+class EvidenceCheck(Strict):
+    """One verification a stage made, as a person reads it (ADR 0316): the repository's tests, a
+    security scan, a data-quality rule, a document's conformity to a policy. The console shows it under
+    the step on the journey map and in its panel, whatever the trade: the contract names no check.
+
+    `outcome` is the verdict; `passed`/`total` count what was checked when it is countable ("37/37");
+    `detail` says the rest in a few words ("0 critical, 2 medium"). Who established it is
+    `checks.<name>` in `Evidence.measured`: a check the platform ran is observed, an agent's is
+    declared. A check is shown, never gated: a guarantee reads `facts` (ADR 0316 §4)."""
+
+    name: str = Field(pattern=CHECK_NAME)
+    label: str = Field(min_length=1, max_length=80)
+    outcome: Literal["passed", "failed", "warning", "info"]
+    passed: int | None = Field(default=None, ge=0)
+    total: int | None = Field(default=None, ge=0)
+    detail: str | None = Field(default=None, max_length=160)
+
+    @model_validator(mode="after")
+    def _counts(self) -> EvidenceCheck:
+        if self.passed is not None and self.total is not None and self.passed > self.total:
+            raise ValueError(f"check `{self.name}`: passed ({self.passed}) exceeds total ({self.total})")
+        return self
+
+
 class Evidence(Strict):
     """The proofs of a stage, as named facts.
 
@@ -636,6 +666,9 @@ class Evidence(Strict):
     #: runner writes it, never the agent: `merge_evidence` overwrites what an agent would put there. A
     #: fact absent from the list comes from the agent's story; `None`: a runner too old to say.
     measured: list[str] | None = None
+    #: What the stage verified, for a person to read (ADR 0316): shown under the step, never gated.
+    #: An agent declares its own; the runner adds what it ran, which wins on a name both use.
+    checks: list[EvidenceCheck] | None = Field(default=None, max_length=MAX_CHECKS)
 
     @model_validator(mode="before")
     @classmethod
@@ -643,6 +676,17 @@ class Evidence(Strict):
         """A recorded or an agent's evidence written with the former fields
         (`tranibor_contracts.recorded`)."""
         return _recorded.fold_evidence(data)
+
+    @model_validator(mode="after")
+    def _unique_checks(self) -> Evidence:
+        names = [check.name for check in self.checks or []]
+        if len(names) != len(set(names)):
+            raise ValueError("evidence.checks: each check's name is unique")
+        return self
+
+    def check(self, name: str) -> EvidenceCheck | None:
+        """A check by name."""
+        return next((check for check in self.checks or [] if check.name == name), None)
 
     def value(self, name: str) -> str | int | float | bool | None:
         """A proof by name: the named fact."""

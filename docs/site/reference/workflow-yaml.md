@@ -259,11 +259,11 @@ condition is a value (equal), a list (one of), or an object of `equals`, `in`, `
 #### Measured outputs
 
 Besides the outputs a workflow declares, `when` reads three outputs the platform measures on an agent's or
-a job's step (ADR 0322): `changed_code`, `changed_tests` and `changed_docs`, each `true` when the step's own
+a job's step (ADR 0325): `changed_code`, `changed_tests` and `changed_docs`, each `true` when the step's own
 commits changed at least one file of that kind. The runner measures them from git, from the commit the run
 started at, never from the base branch: the earlier steps' work does not count. They are not declared, and
 no step may declare them (`outputs.measured`); a value an agent writes under those names is dropped. A step
-without a repository, or run by a runner built before ADR 0322, measures nothing, and a `when` on them takes the
+without a repository, or run by a runner built before ADR 0325, measures nothing, and a `when` on them takes the
 default transition.
 
 A changed file's kind, by these rules in order:
@@ -458,7 +458,7 @@ result and the diff; the others wait for an event.
 | Gate | Checks |
 | --- | --- |
 | `scope_respected` | what the step's run wrote stays inside the allowed paths (`params.paths`, else the run's) and out of the paths the policy forbids; with `params.over: work_item`, the work item's whole diff stays out of the forbidden paths and, when `params.paths` is given, inside them — the reading for a transition the platform takes |
-| `diff_size_max` | the change touches at most `params.files` files |
+| `diff_size_max` | the work item's whole change stays within `params.files` files and `params.lines` lines; without `params.files`, within the policy's `delivery.scope.max_diff_*` for the work item's size; generated files (`delivery.scope.diff_exclude`, lock files by default) are not counted ([Budgets and policies](../use/budgets-and-policies.md#how-large-a-change-may-be)) |
 | `no_secrets` | the change adds no secret |
 | `evidence_present` | the step brought its evidence (tests that ran, coverage) |
 | `evidence_facts` | the facts a trade named are there, and comparable if asked |

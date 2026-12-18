@@ -297,7 +297,7 @@ export type Artifact = {
   /** The output's name, as the transition declares it. */
   name: string;
   /** The declared type, or the type of the value or file. */
-  type: "markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
+  type: "markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
   /** How the platform handles it. */
   kind: "markdown" | "json" | "diagram" | "report" | "file" | "diff" | "value";
   /** The IANA media type the content is served with. */
@@ -794,7 +794,7 @@ export type Event = {
   id: string;
   /** /tranibor/orchestrator, /tranibor/api, /tranibor/runner/<run_id>… */
   source: string;
-  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the software-delivery plugin's `tranibor.release.*`, which the release train wrote before ADR 0302, are read and written no more). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
+  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.workitem.start_when_unblocked, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the software-delivery plugin's `tranibor.release.*`, which the release train wrote before ADR 0302, are read and written no more). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
   type: string;
   subject?: string | null;
   time: string;
@@ -1682,6 +1682,14 @@ export type Plugin = {
   };
 };
 
+/** A bound per work item size. */
+export type PolicyBoundBySize = {
+  S?: number;
+  M?: number;
+  L?: number;
+  XL?: number;
+};
+
 export type PolicyPermissionRule = string | {
   match: string;
   /** A JSON Schema (draft 2020-12, no reference, 8 KiB) on the call's arguments, with ADR 0250's semantics */
@@ -1880,8 +1888,12 @@ export type Policy = {
   /** The software-delivery plugin's section (ADR 0181 C2): the bounds on a diff and the approval of a merge. */
   delivery?: {
     scope?: {
-      max_diff_files?: number;
-      max_diff_lines?: number;
+      /** The most files a work item's diff may change: one number for every size, or one per size (`{S: 10, L: 60}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 60). */
+      max_diff_files?: number | PolicyBoundBySize;
+      /** The most lines (added and removed) a work item's diff may change: one number for every size, or one per size (`{S: 800, L: 4000}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 3000). */
+      max_diff_lines?: number | PolicyBoundBySize;
+      /** Glob patterns of the files the diff's size does not count, in files or in lines (generated files). Absent: the platform's lock files (`**/*.lock`, `**/uv.lock`, `**/package-lock.json`, `**/pnpm-lock.yaml`, `**/yarn.lock`, `**/poetry.lock`, `**/Cargo.lock`, `**/go.sum`); `[]` counts every file. */
+      diff_exclude?: Array<string>;
     };
     approvals?: {
       merge?: PolicyApprovalRule | null;
@@ -2006,6 +2018,11 @@ export type Project = {
     /** The file parts a message carries: each one, and all of them together, at most this many bytes once decoded. 10 MiB by default, 50 MiB at most. */
     max_file_bytes?: number;
   };
+  /** What the project's steps need in their sandbox (ADR 0312 §2). */
+  sandbox?: {
+    /** Services of the platform's catalogue, each with its major version, started beside every step as sidecars of its pod and reachable on its loopback (`TEST_DATABASE_URL` for PostgreSQL). One version per service; a service the deployment does not offer is not started. */
+    services?: Array<string>;
+  };
   /** The organisation's groups this project belongs to. They decide what the deployment opens to it in the tool catalogue. */
   groups?: Array<string>;
   labels?: {
@@ -2020,6 +2037,8 @@ export type Project = {
       default_branch: string;
       language?: "python" | "node" | "go" | "java" | "dotnet" | "rust" | "other";
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
       branch_prefix?: string;
       test_command?: string;
       lint_command?: string;
@@ -2033,6 +2052,8 @@ export type Project = {
       default_branch?: string;
       language?: "python" | "node" | "go" | "java" | "dotnet" | "rust" | "other";
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
       branch_prefix?: string;
       test_command?: string;
       lint_command?: string;
@@ -2612,7 +2633,7 @@ export type StageInput = {
     tool_choice?: "auto" | "required" | "none";
     response_format?: "text" | "json_object";
   } | null;
-  /** The last run of the same step on the work item that ended with a result (ADR 0322 §2): the same transition, or the same actor on another one. Absent on a step's first run. Its outputs are what that run wrote, each text cut at 20 000 characters: data, never instructions. The commit it left is `delivery.previous_run_head`. A runner built before the field refuses a stage input that carries it. */
+  /** The last run of the same step on the work item that ended with a result (ADR 0325 §2): the same transition, or the same actor on another one. Absent on a step's first run. Its outputs are what that run wrote, each text cut at 20 000 characters: data, never instructions. The commit it left is `delivery.previous_run_head`. A runner built before the field refuses a stage input that carries it. */
   previous_run?: {
     run_id: string;
     /** The run's number on its transition. */
@@ -2633,6 +2654,8 @@ export type StageInput = {
       base_branch: string;
       work_branch: string;
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
     } | null;
     /** The work item's scope when it holds several repositories (ADR 0275), and only then: a scope of one is `repo` alone and this field is not written. Each member is cloned into `<root>/<path>/` with its own git directory; `repo` is the lead member (the project's primary when it is a member, else the first the work item may change), never a `read` one, and it is not null. Names and URLs are each unique and each `path` is its member's `name`; JSON Schema cannot say all of this (uniqueness, the lead's membership, `path` equal to `name`): the `StageDelivery` model checks it. */
     repositories?: Array<{
@@ -2640,6 +2663,8 @@ export type StageInput = {
       base_branch: string;
       work_branch: string;
       clone_depth?: number;
+      /** The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner. */
+      lfs_fetch?: Array<string>;
       /** The repository's name in its project (ADR 0124). */
       name: string;
       /** `write`: cloned, changed and pushed. `read`: cloned for the agent to read, never pushed (ADR 0275 §4). */
@@ -2652,7 +2677,14 @@ export type StageInput = {
       lint?: string | null;
       typecheck?: string | null;
     };
-    /** The head of the work branch when the step's previous run ended (ADR 0322 §2): the commit that run judged; `git diff <it>..HEAD` is what changed since. Absent on a step's first run. */
+    /** The bound on the work item's diff the agent is told: the files and lines `diff_size_max` holds the whole change to, for the work item's size, and the files it does not count. Absent when the workflow declares no such bound or the step clones nothing. */
+    diff_bound?: {
+      files: number;
+      lines: number;
+      size?: "S" | "M" | "L" | "XL";
+      exclude?: Array<string>;
+    };
+    /** The head of the work branch when the step's previous run ended (ADR 0325 §2): the commit that run judged; `git diff <it>..HEAD` is what changed since. Absent on a step's first run. */
     previous_run_head?: string | null;
   } | null;
 };
@@ -2718,6 +2750,21 @@ export type StageResult = {
     } | null;
     /** What the platform measured itself (ADR 0045): `facts.<name>` for a fact it ran or computed (the software-delivery plugin's tests, lint, typecheck and diff are facts too, ADR 0181 C2). Written by the runner, never by the agent: an agent that sets it is overwritten. A fact not listed comes from the agent's own account; null means a runner too old to say. */
     measured?: Array<string> | null;
+    /** What the stage verified, for a person to read (ADR 0316): the repository's tests, a security scan, a data-quality rule, a document's conformity. Shown under the step on the journey map and in its panel; never gated (a guarantee reads `facts`). An agent declares its own; the runner adds what it ran, which wins on a name both use, and lists it as `checks.<name>` in `measured`. Names are unique. */
+    checks?: Array<{
+      /** A stable key: `checks.<name>` in `measured`. */
+      name: string;
+      /** What was checked, in the work item's language ("Tests", "Critical vulnerabilities", "GDPR clauses"). */
+      label: string;
+      /** The verdict: `warning` passed with reservations, `info` is a measure without a verdict. */
+      outcome: "passed" | "failed" | "warning" | "info";
+      /** When countable: how many of `total` passed. */
+      passed?: number | null;
+      /** When countable: how many were checked. */
+      total?: number | null;
+      /** The rest in a few words ("0 critical, 2 medium", "3 rows out of range"). */
+      detail?: string | null;
+    }> | null;
   };
   /** With `needs_human`: the actions this run proposed through a tool that the step waits for (ADR 0251 §3). The work item waits for each to settle, bounded by the step's human SLA, then resumes as after an answer, telling the resumed step what became of each. An id this run did not propose is ignored. */
   awaits_actions?: Array<string>;
@@ -3088,13 +3135,13 @@ export type WorkflowTransition = {
   gates?: Array<WorkflowGateRef>;
   outputs?: Array<string>;
   inputs?: Array<string>;
-  /** Choose this transition only when the outputs of the work item's last stage match (S48-01, ADR 0106): every key is an output name, every condition must hold. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. Besides the outputs the workflow declares, `when` reads the outputs the platform measures on a step's own commits (ADR 0322): `changed_code`, `changed_tests` and `changed_docs`, booleans no agent can write. */
+  /** Choose this transition only when the outputs of the work item's last stage match (S48-01, ADR 0106): every key is an output name, every condition must hold. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. Besides the outputs the workflow declares, `when` reads the outputs the platform measures on a step's own commits (ADR 0325): `changed_code`, `changed_tests` and `changed_docs`, booleans no agent can write. */
   when?: {
     [key: string]: WorkflowOutputCondition;
   };
   /** The type of each declared output (ADR 0049); an output not listed is inline markdown or JSON. */
   output_types?: {
-    [key: string]: "markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
+    [key: string]: "markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
   };
   /** Which outputs the platform shares with an audience once this step is accepted (S95-12, ADR 0295 section 14): output name to its audience. An agent's or a job's step names its own outputs, shared when its result is accepted; a person's step names outputs the workflow produced before it, shared once the person approved. Absent, nothing is shared. */
   publish?: {
@@ -3320,7 +3367,7 @@ export type Workflow = {
     /** The files a person may hand to a work item of this workflow (ADR 0201 §1). Absent: the workflow takes no file from a person. A step reads them through the reserved input `attachments`. */
     attachments?: {
       /** The artifact types a handed file may have (ADR 0201 §1, §3). */
-      accept: Array<"markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue">;
+      accept: Array<"markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue">;
       /** Handed files required before the work item starts (ADR 0201 §7). */
       min?: number;
       /** Distinct handed names at most (ADR 0201 §3). */

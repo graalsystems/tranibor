@@ -633,6 +633,7 @@ def test_what_a_workflow_publishes_is_an_event_of_the_work_item() -> None:
     for member, name in (
         (EventType.WORKITEM_OUTPUT_PUBLISHED, "tranibor.workitem.output_published"),
         (EventType.WORKITEM_OUTPUT_NOT_PUBLISHED, "tranibor.workitem.output_not_published"),
+        (EventType.WORKITEM_START_WHEN_UNBLOCKED, "tranibor.workitem.start_when_unblocked"),
     ):
         assert member.value == name and name in said
 

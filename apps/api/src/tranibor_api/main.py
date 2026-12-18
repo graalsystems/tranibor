@@ -847,6 +847,12 @@ def main() -> None:
     import uvicorn
 
     settings = get_settings()
+    if settings.internal_port:
+        # Two listeners (ADR 0319): no reload, one process.
+        from .serve import main as serve
+
+        serve()
+        return
     uvicorn.run(
         "tranibor_api.main:app",
         host="0.0.0.0",  # noqa: S104 - container

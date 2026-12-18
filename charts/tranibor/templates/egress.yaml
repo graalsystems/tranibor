@@ -13,7 +13,7 @@ NetworkPolicies do (`networkPolicies.enabled`); on a platform that owns egress (
 platform must stop letting runner pods out directly.
 */ -}}
 {{- $api := index .Values "api" | default dict }}
-{{- $apiUrl := printf "%s/api/v1" (.Values.global.internalApiUrl | default "http://tranibor-api:8000") }}
+{{- $apiUrl := printf "%s/api/v1" (include "tranibor.internalApiUrl" .) }}
 {{- $port := int ($e.port | default 3128) }}
 {{- $health := int ($e.healthPort | default 8081) }}
 apiVersion: apps/v1

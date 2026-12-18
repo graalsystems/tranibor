@@ -6,7 +6,9 @@ import os
 from typing import Any
 from urllib.parse import quote, urlsplit
 
+import httpx
 import pytest
+from tranibor_runner.client import InternalApiError
 from tranibor_runner.egress import authenticate_proxy_env
 
 PROXY = "http://choregos-egress.choregos.svc:3128"
@@ -195,6 +197,67 @@ async def test_another_refusal_of_the_egress_token_is_still_a_failure(
     for name, value in _env().items():
         monkeypatch.setenv(name, value)
     client = FakeInternalClient(stage_input)
-    client.egress_token = InternalApiError(503, "the API is restarting")
+    client.egress_token = InternalApiError(403, "not this run's")
     with pytest.raises(InternalApiError):
         await Runner(runner_settings, client).run()  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "unanswered",
+    [
+        InternalApiError(500, "the database system is shutting down"),
+        httpx.ConnectError("connection refused"),
+    ],
+    ids=["5xx", "unreachable"],
+)
+async def test_a_platform_that_never_answers_the_egress_token_is_a_platform_error(
+    monkeypatch: pytest.MonkeyPatch, stage_input: Any, runner_settings: Any, unanswered: Any
+) -> None:
+    """#3233: the platform's database restarted, the API answered 500 to the egress token through every try
+    of the client. The agent never started: the runner exits `PLATFORM_UNAVAILABLE`, which the orchestrator
+    does not count as an attempt of the step, and posts nothing (the API could not take it)."""
+    from tranibor_runner.exits import Exit
+    from tranibor_runner.runner import Runner
+
+    from .conftest import FakeInternalClient
+
+    for name, value in _env().items():
+        monkeypatch.setenv(name, value)
+    client = FakeInternalClient(stage_input)
+    client.egress_token = unanswered
+    outcome = await Runner(runner_settings, client).run()  # type: ignore[arg-type]
+
+    assert outcome.exit_code is Exit.PLATFORM_UNAVAILABLE and outcome.result is None
+    assert "the egress token" in outcome.detail
+    assert client.results == [] and client.events == []
+
+
+async def test_a_platform_that_never_answers_the_input_is_a_platform_error(
+    monkeypatch: pytest.MonkeyPatch, stage_input: Any, runner_settings: Any
+) -> None:
+    """The step's input answered 503 through every try: a platform error, not `INPUT_NOT_FOUND`."""
+    from tranibor_runner.client import InternalApiError
+    from tranibor_runner.exits import Exit
+    from tranibor_runner.runner import Runner
+
+    from .conftest import FakeInternalClient
+
+    monkeypatch.setenv("TRANIBOR_EGRESS_AUTH", "")
+    client = FakeInternalClient(stage_input)
+
+    async def restarting() -> Any:
+        raise InternalApiError(503, "the API is restarting")
+
+    monkeypatch.setattr(client, "fetch_input", restarting)
+    outcome = await Runner(runner_settings, client).run()  # type: ignore[arg-type]
+    assert outcome.exit_code is Exit.PLATFORM_UNAVAILABLE and "the step's input" in outcome.detail
+
+
+def test_the_runner_s_client_waits_a_restart_out() -> None:
+    """The runner's one client tries its start-up calls again for about a minute (#3233)."""
+    from tranibor_runner.client import RETRY_DELAYS
+    from tranibor_runner.config import RunnerSettings
+    from tranibor_runner.subscription import platform_client
+
+    client = platform_client(RunnerSettings(api_url="http://api", run_id="r-1", run_token="tok"), None)
+    assert client.retry_delays == RETRY_DELAYS

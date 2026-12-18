@@ -1,4 +1,4 @@
-"""What the runner measures and tells for a review round (S101-04, ADR 0322).
+"""What the runner measures and tells for a review round (S101-04, ADR 0325).
 
 1. Which kinds of file THIS run's commits changed — code, tests, docs — are measured facts, from git, from
    the commit where the run started: an agent's word under those names is overwritten.
@@ -117,7 +117,7 @@ def test_a_first_run_is_told_nothing_of_a_previous_one(stage_input: StageInput) 
     assert previous_run_markdown(stage_input) == ""
     dumped = stage_input.model_dump(mode="json", by_alias=True)
     assert "previous_run" not in dumped and "previous_run_head" not in dumped["delivery"], (
-        "a first run's stage input is written as before: a runner older than ADR 0322 still reads it"
+        "a first run's stage input is written as before: a runner older than ADR 0325 still reads it"
     )
 
 

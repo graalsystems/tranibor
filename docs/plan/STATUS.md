@@ -123,6 +123,7 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S95](status/S95.md) | Artifacts a person holds, keeps and shares (ADR 0295) |
 | [S96](status/S96.md) | A work item may wait for others, and the board says what to do next (ADR 0308) |
 | [S97](status/S97.md) | Artifacts made at four levels, dressed by the design system, and checked before delivery (ADR 0309) |
+| [S98](status/S98.md) | A step says what it checked (ADR 0316) |
 | [S99](status/S99.md) | A step says which tests it could not run, its sandbox starts the services they need, and a deployment check signs in with a sealed account (ADR 0312) |
 | [S100](status/S100.md) | The MCP door can set up a project and drive its work items (ADR 0311) |
 | [S101](status/S101.md) | A software ticket's lead time: what the platform adds to the agents' work (ADRs 0320-0324) |

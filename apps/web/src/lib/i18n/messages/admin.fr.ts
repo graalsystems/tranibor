@@ -285,6 +285,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.artifactsPages.meaning.not_sourced": "Une page s’exécute quand une personne le demande et un diagramme est dessiné aussitôt, si leur version n’est tirée que des mots de la discussion : ni connecteur, ni base de connaissances, ni page web, ni ticket, ni fichier. Ce qu’une étape de workflow a écrit compte comme tiré d’une source.", // lang: fr-ok
   "admin.artifactsPages.meaning.all": "Une page qui s’exécute peut envoyer ce qu’elle montre, et aucun navigateur ne l’empêche : ne choisissez ceci que si ce que contiennent vos connecteurs, vos bases de connaissances et vos tickets peut sortir. Ce qui a été écrit après la lecture de contenu restreint ou d’un fichier ne s’exécute toujours pas.", // lang: fr-ok
   "admin.artifactsPages.meaning.off": "Personne n’exécute de page ni ne voit de diagramme dessiné : chacun est montré par sa source et se télécharge.", // lang: fr-ok
+  "admin.artifactsPages.reports": "Un rapport n’est pas une page écrite par un modèle : la plateforme le dessine à partir de ses chiffres et n’exécute rien qui vienne de lui ; il s’ouvre donc pour qui peut le lire, quel que soit ce choix.", // lang: fr-ok
   "admin.artifactsPages.noHost": "Ce déploiement ne déclare pas d’hôte pour les pages (`TRANIBOR_CONTENT_ORIGIN`) : rien ne s’exécute, quel que soit ce choix.", // lang: fr-ok
   "admin.artifactsPages.save": "Enregistrer", // lang: fr-ok
   "admin.artifactsPages.saved": "Enregistré", // lang: fr-ok

@@ -95,7 +95,13 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.board.restrictedTitle": "Lisible par les lecteurs de {bases}", // lang: fr-ok
   "workflow.board.restricted": "Restreint", // lang: fr-ok
   "workflow.board.attempt": "{role} · tentative {attempt}", // lang: fr-ok
-  "workflow.board.dead": "Arrêté · {activity}", // lang: fr-ok
+  "workflow.board.blockedBy": "Bloqué par {keys}", // lang: fr-ok
+  "workflow.board.startsWhenUnblocked": "Il démarre quand ils seront clos.", // lang: fr-ok
+  "workflow.board.resumesWhenUnblocked": "Il reprend quand ils seront clos.", // lang: fr-ok
+  "workflow.board.readyToStart": "Prêt à démarrer", // lang: fr-ok
+  "workflow.board.pausedBy": "Mis en pause par {name} {when}", // lang: fr-ok
+  "workflow.board.pausedAt": "Mis en pause {when}", // lang: fr-ok
+  "workflow.board.refused": "La plateforme a refusé.", // lang: fr-ok
   "workflow.board.doTask": "Faire la tâche", // lang: fr-ok
   "workflow.live.started": "démarré{stage}", // lang: fr-ok
   "workflow.live.finished": "terminé{stage}", // lang: fr-ok
@@ -643,6 +649,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.stepPanel.due": "Échéance", // lang: fr-ok
   "workflow.stepPanel.tests": "tests", // lang: fr-ok
   "workflow.stepPanel.testsRun": "{run} exécutés, {failed} en échec", // lang: fr-ok
+  "workflow.stepPanel.testsNotRun": "{run} exécutés, {failed} en échec, {notRun} impossibles à exécuter ici", // lang: fr-ok
   "workflow.stepPanel.coverage": "couverture", // lang: fr-ok
   "workflow.stepPanel.evidence": "Preuves", // lang: fr-ok
   "workflow.stepPanel.verdict": "Verdict : {verdict}", // lang: fr-ok
@@ -774,9 +781,14 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.journeyMap.open": "{count} ouverts · {state}", // lang: fr-ok
   "workflow.journeyMap.workItemIn": "Entrée du dossier", // lang: fr-ok
   "workflow.journeyMap.endOfPath": "La fin du chemin", // lang: fr-ok
+  "workflow.checks.tests": "Tests",
+  "workflow.checks.lint": "Lint",
+  "workflow.checks.typecheck": "Typage", // lang: fr-ok
   "workflow.journeyMap.approvedTick": "✓ approuvé", // lang: fr-ok
   "workflow.journeyMap.testsFail": "✗ {failures} tests sur {run} échouent", // lang: fr-ok
   "workflow.journeyMap.testsPass": "✓ {run} tests réussis", // lang: fr-ok
+  "workflow.journeyMap.testsPartial": "◐ {run} exécutés, {notRun} impossibles à exécuter ici", // lang: fr-ok
+  "workflow.journeyMap.approvedPartial": "✓ approuvé, {notRun} tests non exécutés ici", // lang: fr-ok
   "workflow.journeyMap.due": "échéance {when}", // lang: fr-ok
   "workflow.journeyMap.statusBy": "{status} par {who}", // lang: fr-ok
   "workflow.journeyMap.approvedBy": "approuvé par {who}", // lang: fr-ok

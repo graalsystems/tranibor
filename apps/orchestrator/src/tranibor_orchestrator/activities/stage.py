@@ -13,7 +13,6 @@ from hashlib import sha256
 from typing import Any
 
 import structlog
-from sqlalchemy import or_, select
 from temporalio import activity
 from tranibor_api.db.models import Run
 from tranibor_api.services import (
@@ -36,7 +35,6 @@ from tranibor_contracts import (
     HostedCall,
     LaunchSpec,
     PlaybookRef,
-    PreviousRun,
     ProjectRef,
     StageInput,
     StageMemory,
@@ -90,7 +88,7 @@ from .job import NO_MODEL, prepare_job
 from .outcome import collect_spend, record_run_outcome
 from .placement import StepAsks, hold_the_holder, record_placement, subscription_resolver
 from .plan import StagePlan
-from .previous_run import LOOKED_AT, previous_run_from, with_head
+from .previous_run import with_previous_run
 from .remote import A2A_BACKEND, a2a_runtime, check_remote_agent, remote_budget, remote_call
 from .repositories import refuse_unclaimed_owners, scope_urls
 from .run_key import reserve_key
@@ -124,7 +122,7 @@ from .stage_refusals import (
     _run_id,
     _stage_cap,
 )
-from .stage_scope import _clones, _scope_section, _workspace_and_scope
+from .stage_scope import _clones, _scope_section, _workspace_and_scope, with_diff_bound
 from .stage_tools import (
     MEMORY_DISABLED,
     ResolvedMemories,
@@ -358,8 +356,10 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         delivery, repo = _scope_section(
             bundle, item, plan, workspace, members, remote=remote_runtime is not None, hosted=hosted
         )
-        # A step that runs again starts from what its previous run said and the commit it judged (ADR 0322).
-        earlier, delivery = await _with_previous_run(session, item, run_id, plan, delivery)
+        # The bound `diff_size_max` will hold the change to, for the work item's size, told to the agent.
+        delivery = await with_diff_bound(session, bundle, item, plan, delivery)
+        # A step that runs again starts from what its previous run said and the commit it judged (ADR 0325).
+        earlier, delivery = await with_previous_run(session, Run, item, run_id, plan, delivery)
         stage_input = StageInput(
             run_id=run_id,
             # The stage span's context, derived from the run id (ADR 0018): the runner's span hangs off it.
@@ -782,27 +782,6 @@ async def _plan_agent(session: Any, bundle: Any, plan: StagePlan) -> Any:
         agent_source=resolved.source,
     )
     return resolved
-
-
-async def _with_previous_run(
-    session: Any, item: Any, run_id: str, plan: StagePlan, delivery: Any
-) -> tuple[PreviousRun | None, Any]:
-    """The step's previous run on the work item (ADR 0322 §2): the last run of the current pass (C1) on the
-    same transition, or by the same actor on another one, that ended with a `done` result; and the
-    `delivery` section with the commit it judged."""
-    same_step = Run.transition_id == plan.transition_id
-    query = select(Run).where(
-        Run.work_item_id == item.id,
-        Run.id != run_id,
-        Run.ended_at.is_not(None),
-        Run.result.is_not(None),
-        or_(same_step, Run.actor == plan.actor) if plan.actor else same_step,
-    )
-    if getattr(item, "recurred_at", None) is not None:
-        query = query.where(Run.created_at >= item.recurred_at)
-    query = query.order_by(Run.ended_at.desc(), Run.id.desc()).limit(LOOKED_AT)
-    earlier, head = previous_run_from((await session.execute(query)).scalars(), plan.transition_id)
-    return earlier, with_head(delivery, head)
 
 
 def held_inputs(declared: list[str], documents: dict[str, Any]) -> list[str]:

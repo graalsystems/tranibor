@@ -89,7 +89,7 @@
               "description": "The artifact types a handed file may have (ADR 0201 §1, §3).",
               "items": {
                 "type": "string",
-                "enum": ["markdown", "json", "mermaid", "sarif", "text", "csv", "html", "pdf", "docx", "xlsx", "pptx", "png", "jpeg", "gif", "webp", "svg", "mp4", "webm", "file", "diff", "level", "metric", "keyvalue"]
+                "enum": ["markdown", "json", "mermaid", "sarif", "report", "text", "csv", "html", "pdf", "docx", "xlsx", "pptx", "png", "jpeg", "gif", "webp", "svg", "mp4", "webm", "file", "diff", "level", "metric", "keyvalue"]
               }
             },
             "min": {
@@ -513,7 +513,7 @@
         },
         "when": {
           "type": "object",
-          "description": "Choose this transition only when the outputs of the work item's last stage match (S48-01, ADR 0106): every key is an output name, every condition must hold. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. Besides the outputs the workflow declares, `when` reads the outputs the platform measures on a step's own commits (ADR 0322): `changed_code`, `changed_tests` and `changed_docs`, booleans no agent can write.",
+          "description": "Choose this transition only when the outputs of the work item's last stage match (S48-01, ADR 0106): every key is an output name, every condition must hold. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. Besides the outputs the workflow declares, `when` reads the outputs the platform measures on a step's own commits (ADR 0325): `changed_code`, `changed_tests` and `changed_docs`, booleans no agent can write.",
           "minProperties": 1,
           "maxProperties": 10,
           "propertyNames": {
@@ -533,6 +533,7 @@
               "json",
               "mermaid",
               "sarif",
+              "report",
               "text",
               "csv",
               "html",

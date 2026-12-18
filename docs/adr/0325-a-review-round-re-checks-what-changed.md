@@ -1,4 +1,4 @@
-# 0322 — A review round re-checks what changed
+# 0325 — A review round re-checks what changed
 
 - **Status**: proposed, 2026-12-18 (a real project's review rounds, measured on 2026-12-17; issue #3306)
 - **Concerns**: the measured outputs `changed_code`, `changed_tests`, `changed_docs`

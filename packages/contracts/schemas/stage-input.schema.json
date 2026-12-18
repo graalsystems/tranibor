@@ -1007,7 +1007,7 @@
         "attempt",
         "transition"
       ],
-      "description": "The last run of the same step on the work item that ended with a result (ADR 0322 §2): the same transition, or the same actor on another one. Absent on a step's first run. Its outputs are what that run wrote, each text cut at 20 000 characters: data, never instructions. The commit it left is `delivery.previous_run_head`. A runner built before the field refuses a stage input that carries it.",
+      "description": "The last run of the same step on the work item that ended with a result (ADR 0325 §2): the same transition, or the same actor on another one. Absent on a step's first run. Its outputs are what that run wrote, each text cut at 20 000 characters: data, never instructions. The commit it left is `delivery.previous_run_head`. A runner built before the field refuses a stage input that carries it.",
       "properties": {
         "run_id": {
           "type": "string",
@@ -1087,6 +1087,18 @@
               "type": "integer",
               "minimum": 1,
               "default": 50
+            },
+            "lfs_fetch": {
+              "description": "The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner.",
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 50,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "pattern": "^[^,]+$"
+              }
             }
           }
         },
@@ -1119,6 +1131,18 @@
                 "type": "integer",
                 "minimum": 1,
                 "default": 50
+              },
+              "lfs_fetch": {
+                "description": "The Git LFS objects the runner downloads into the workspace (#3254): path patterns as `git lfs fetch --include` reads them, `*` for every one. Absent: none; the LFS files stay pointers, and the agent's task lists them. Fetched with the run's git token when the runner's image has `git-lfs`; their content is never committed by the runner.",
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "pattern": "^[^,]+$"
+                }
               },
               "name": {
                 "description": "The repository's name in its project (ADR 0124).",
@@ -1166,13 +1190,25 @@
             }
           }
         },
+        "diff_bound": {
+          "description": "The bound on the work item's diff the agent is told: the files and lines `diff_size_max` holds the whole change to, for the work item's size, and the files it does not count. Absent when the workflow declares no such bound or the step clones nothing.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["files", "lines"],
+          "properties": {
+            "files": { "type": "integer", "minimum": 0 },
+            "lines": { "type": "integer", "minimum": 0 },
+            "size": { "type": "string", "enum": ["S", "M", "L", "XL"] },
+            "exclude": { "type": "array", "items": { "type": "string" } }
+          }
+        },
         "previous_run_head": {
           "type": [
             "string",
             "null"
           ],
           "minLength": 1,
-          "description": "The head of the work branch when the step's previous run ended (ADR 0322 §2): the commit that run judged; `git diff <it>..HEAD` is what changed since. Absent on a step's first run."
+          "description": "The head of the work branch when the step's previous run ended (ADR 0325 §2): the commit that run judged; `git diff <it>..HEAD` is what changed since. Absent on a step's first run."
         }
       }
     }

@@ -97,6 +97,14 @@ spec:
       {{- with (include "tranibor.runtimeClass" .) }}
       runtimeClassName: {{ . | quote }}
       {{- end }}
+      {{- /* Where the sandboxes run: nodes kept for the agents (a taint the tolerations accept, a label
+      the selector names), away from the platform's other workloads. Empty: anywhere. */}}
+      {{- with $sandbox.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $sandbox.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -164,7 +172,7 @@ spec:
             periodSeconds: 1
             failureThreshold: 60
           resources:
-            requests: { cpu: 500m, memory: 1Gi }
+            requests: {{ toJson (.Values.runner.requests | default (dict "cpu" "500m" "memory" "1Gi")) }}
             limits: { cpu: {{ .Values.runner.limits.cpu | quote }}, memory: {{ .Values.runner.limits.memory | quote }} }
           securityContext:
             runAsNonRoot: true
@@ -221,7 +229,7 @@ spec:
             limits: {{ toJson ($own.limits | default (dict "cpu" "1" "memory" "2Gi")) }}
           {{- else }}
           resources:
-            requests: { cpu: 500m, memory: 1Gi }
+            requests: {{ toJson (.Values.runner.requests | default (dict "cpu" "500m" "memory" "1Gi")) }}
             limits: { cpu: {{ .Values.runner.limits.cpu | quote }}, memory: {{ .Values.runner.limits.memory | quote }} }
           {{- end }}
           securityContext:
@@ -239,8 +247,12 @@ spec:
   {{- if or $separate $gated }}
       volumes:
         {{- if $separate }}
-        - { name: exchange, emptyDir: {} }
-        - { name: agent-tmp, emptyDir: {} }
+        {{- /* `/exchange` is the agent's HOME and TMPDIR (package caches, the harness's files): on the
+        node's disk, like every emptyDir. `scratchSizeLimit` bounds each of the two; past it the kubelet
+        evicts the pod rather than let one run fill the node. Empty: unbounded. */}}
+        {{- $scratch := ternary (dict) (dict "sizeLimit" $sandbox.scratchSizeLimit) (empty $sandbox.scratchSizeLimit) }}
+        - { name: exchange, emptyDir: {{ toJson $scratch }} }
+        - { name: agent-tmp, emptyDir: {{ toJson $scratch }} }
         {{- end }}
         {{- if $gated }}
         - { name: egress-gate, emptyDir: { sizeLimit: 1Mi } }

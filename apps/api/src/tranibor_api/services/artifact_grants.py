@@ -109,11 +109,12 @@ UNKNOWN_SUBJECT: Final = "unknown_subject"
 THE_OWNER: Final = "subject_is_owner"
 SOURCE_NOT_READABLE: Final = "source_not_readable"
 #: Why a grant went without its owner's gesture: what the `artifact.unshare` rows of `forget_member`,
-#: `forget_group` and `forget_reader` say.
+#: `forget_group`, `forget_reader` and `forget_project` say.
 OWNER_REMOVED: Final = "owner_removed"
 MEMBER_REMOVED: Final = "member_removed"
 GROUP_REMOVED: Final = "group_removed"
 READER_ERASED: Final = "reader_erased"
+PROJECT_ERASED: Final = "project_erased"
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -807,6 +808,21 @@ async def forget_group(session: AsyncSession, org_id: str, group: str) -> int:
             )
         )
         return await _forget(session, None, list(naming.scalars()), reason=GROUP_REMOVED)
+
+
+async def forget_project(session: AsyncSession, by: Principal, org_id: str, slug: str) -> int:
+    """Removes the grants that name a project being erased for good (ADR 0313): how many went. Its slug is
+    never given again, and a grant that names nothing is still removed. At the platform scope, which the
+    caller set: the grants are their owners'. Each leaves its `artifact.unshare` row (`project_erased`), and
+    an artifact left with no grant publishes nothing."""
+    naming = await session.execute(
+        select(ArtifactGrant).where(
+            ArtifactGrant.org_id == org_id,
+            ArtifactGrant.subject_type == "project",
+            ArtifactGrant.subject == slug,
+        )
+    )
+    return await _forget(session, by, list(naming.scalars()), reason=PROJECT_ERASED)
 
 
 async def forget_reader(

@@ -305,7 +305,14 @@ overrides and the tests that touch the real world.
 
 ## 🤝 Contributing
 
-Contributions are welcome. Read [`AGENTS.md`](AGENTS.md) (it applies to humans too) and
+Contributions are welcome. Questions, ideas and bug reports go in the
+[issues](https://github.com/graalsystems/tranibor/issues), and the
+[good first issues](https://github.com/graalsystems/tranibor/issues?q=is%3Aopen+label%3A%22good+first+issue%22)
+are a place to start. The simplest first contribution is often a plugin (an agent, its skills and its
+evals) in [tranibor-agents](https://github.com/graalsystems/tranibor-agents). Everyone taking part
+follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+Before a pull request, read [`AGENTS.md`](AGENTS.md) (it applies to humans too) and
 [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md): one story, one PR, signed off (DCO); contracts in
 `packages/contracts` change only through a PR labelled `contract-change`.
 

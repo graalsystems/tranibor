@@ -86,6 +86,15 @@ SUBSCRIPTION_NEVER_RETRIES = "subscription-never-retries"
 #: ADR 0303 §4): the stage runs again, on the gateway, instead of waiting for its person. Asked only when
 #: `collect_spend` answers `on_stop: organisation`: no history before this marker holds that answer.
 SUBSCRIPTION_HANDS_OVER = "subscription-hands-over"
+#: A run that failed on the platform's own error before its agent started (`platform_error`: the internal API
+#: answered 5xx, or nothing, to the runner's start-up calls through every try, #3233) gives its attempt back,
+#: and the stage runs again, at most `PLATFORM_RETRIES` times; the timeline says "platform error, retried".
+#: Asked only for such a result: no history before this marker holds one, and one recorded before it
+#: counted the run as a failed attempt, as it replays.
+PLATFORM_ERROR_GIVES_THE_ATTEMPT_BACK = "platform-error-gives-the-attempt-back"
+#: How many runs of one stage a platform error may give back (#3233): past them, the next one counts as
+#: an attempt, so a platform that stays down ends in the stage's own escalation, not in a loop of runs.
+PLATFORM_RETRIES = 3
 #: A run queued at its start (an offer waiting for its person's runner, a Job waiting for a slot) is awaited
 #: for its queue bound (`QUEUE_MAX_MINUTES`) on top of its budget (S89-17, ADR 0262 §6). Before this marker
 #: `await_run` had the budget's time only: an offer to a laptop asleep longer than that ended with the
@@ -178,6 +187,12 @@ FRESH_ATTEMPTS_EACH_RECURRENCE = "fresh-attempts-each-recurrence"
 #: pending request is closed as superseded (it judges no decision) and the loop migrates. Before this
 #: marker the human wait did not see it; the API refused such a migration.
 HUMAN_WAIT_YIELDS_TO_MIGRATION = "human-wait-yields-to-migration"
+#: A migration sent while a person is asked AND the work item is paused waits for the resume, the request
+#: still open (ADR 0308 §6, S96-06); at the resume the request is closed as superseded, the loop migrates, and
+#: the step of the arrival state is asked at once. Before this marker the request was closed at once and the
+#: migration waited in the main loop for the resume: the work item stood without a request and on its old
+#: workflow until a person resumed it, and nothing said why.
+MIGRATION_WAITS_FOR_THE_RESUME = "migration-waits-for-the-resume"
 #: A run a person stopped (`POST /runs/{id}/cancel`, a work item's `stop`; ADR 0142 §2-3) takes its
 #: stage to a person: it is not retried and does not count as an attempt, and the work item waits with
 #: "run stopped by <who>: <reason>". A work item stopped meanwhile ends as a stop does. No history
@@ -225,12 +240,12 @@ MERGE_CONFLICT_FOLLOWS_ON_FAIL = "merge-conflict-follows-on-fail"
 PUBLISH_OUTPUTS = "publish-outputs"
 
 #: A transition's `when` reads the outputs the runner measured on a step's own commits (`changed_code`,
-#: `changed_tests`, `changed_docs`; ADR 0322 §1), and a value an agent wrote under one of those names is
+#: `changed_tests`, `changed_docs`; ADR 0325 §1), and a value an agent wrote under one of those names is
 #: dropped. Asked only for a result that names one (measured, or written by its agent): no history before
 #: this marker holds a runner that measured them, and one that held an agent's value read it, as it replays.
 MEASURED_OUTPUTS_FOR_WHEN = "measured-outputs-for-when"
 #: A work item parked after a review that asked for changes too often (`on_changes_requested` spent) is sent
-#: back to fixing when its person sends the pending request back (#3306, ADR 0322 §3): it goes to the retry
+#: back to fixing when its person sends the pending request back (#3306, ADR 0325 §3): it goes to the retry
 #: state (`on_changes_requested.to`), the review gets one more attempt, and the person's words are the
 #: `human_feedback` the fixing step reads. The request says so. Before this marker, sending back the
 #: abandon left the work item where it was, and a new abandon was asked. Asked only on such a parking.
@@ -355,6 +370,8 @@ class WorkflowInterpreter(
         #: The attempts from before the last resumption: a run number is not reused (it makes up
         #: the run's identifier), while the attempts budget starts again from zero.
         self.attempt_resets: Counter[str] = Counter()
+        #: The runs of each stage a platform error gave back (#3233), at most `PLATFORM_RETRIES`.
+        self.platform_retries: Counter[str] = Counter()
         #: "Replay the stage" requested (`rerun_stage`), not yet played.
         self.rerun_requested: bool = False
         #: The policy's `attempts.by_role` ceilings, read with the context: a rerun needs them (S27-13).

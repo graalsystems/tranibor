@@ -12,8 +12,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from tranibor_contracts import Evidence, StageInput
+from tranibor_contracts import Evidence, EvidenceCheck, StageInput
 from tranibor_contracts.delivery import commands_of
+from tranibor_contracts.stage import MAX_CHECKS
 
 from .launcher import Launcher
 from .workspace import CommandResult, run_command
@@ -86,6 +87,9 @@ class DodReport:
             "tests_passed": None if tests is None or tests.skipped else tests.ok,
             "tests_run": counts.get("run"),
             "tests_failed": counts.get("failed"),
+            # What the declared command found and did not execute (ADR 0312 §1): absent when it says none.
+            "tests_skipped": counts.get("skipped") or None,
+            "tests_not_run": counts.get("not_run") or None,
             "lint": lint.status if lint else None,
             "typecheck": typecheck.status if typecheck else None,
         }
@@ -283,6 +287,8 @@ def _parse_test_counts(output: str) -> dict[str, int]:
     """Extract "N passed, M failed" from the most common test outputs."""
     import re
 
+    # Jest's and vitest's lines of files and suites count no test: "3 passed" there is three files.
+    output = "\n".join(line for line in output.splitlines() if not re.match(r"\s*Test (Files|Suites)", line))
     counts: dict[str, int] = {}
     passed = re.search(r"(\d+)\s+passed", output)
     failed = re.search(r"(\d+)\s+failed", output)
@@ -298,6 +304,28 @@ def _parse_test_counts(output: str) -> dict[str, int]:
         counts["failed"] = int(failed.group(1))
     elif "run" in counts:
         counts["failed"] = 0
+    counts.update(_not_run_counts(output))
+    return counts
+
+
+def _not_run_counts(output: str) -> dict[str, int]:
+    """The tests the command found and did not execute (ADR 0312 §1): `skipped` as the test runner says it
+    (pytest's and jest's "N skipped", unittest's "skipped=N", go's "--- SKIP", JUnit's "Skipped: N"), and
+    `not_run`, those plus what pytest deselected. Empty when the output names none: a step that ran its
+    whole suite says nothing more than before."""
+    import re
+
+    skipped = sum(int(n) for n in re.findall(r"(\d+)\s+skipped", output))
+    skipped = skipped or sum(int(n) for n in re.findall(r"skipped=(\d+)", output))
+    skipped = skipped or len(re.findall(r"^\s*--- SKIP:", output, re.M))
+    junit = re.findall(r"Skipped:\s+(\d+)", output)
+    skipped = skipped or (int(junit[-1]) if junit else 0)
+    deselected = sum(int(n) for n in re.findall(r"(\d+)\s+deselected", output))
+    counts: dict[str, int] = {}
+    if skipped:
+        counts["skipped"] = skipped
+    if skipped + deselected:
+        counts["not_run"] = skipped + deselected
     return counts
 
 
@@ -322,7 +350,64 @@ def merge_evidence(base: Evidence, measured: Evidence) -> Evidence:
             data["facts"] = merged_facts
             measured_fields.update(f"facts.{key}" for key in value)
             continue
+        if field_name == "checks" and isinstance(value, list):
+            # By name, as the facts (ADR 0316): what the runner ran replaces the agent's check of that name.
+            ran = {check["name"]: check for check in value}
+            kept = [check for check in data.get("checks") or [] if check["name"] not in ran]
+            data["checks"] = kept + list(ran.values())
+            measured_fields.update(f"checks.{name}" for name in ran)
+            continue
         data[field_name] = value
         measured_fields.add(field_name)
     data["measured"] = sorted(measured_fields)
+    if data.get("checks") and len(data["checks"]) > MAX_CHECKS:
+        # The runner's own come last and are kept: the agent's first ones give way.
+        data["checks"] = data["checks"][-MAX_CHECKS:]
     return Evidence.model_validate(data)
+
+
+#: The repository commands' checks, by the name `DodReport` gives them, with the label a person reads.
+CODE_CHECKS: dict[str, str] = {"tests": "Tests", "lint": "Lint", "typecheck": "Type check"}
+
+
+def with_code_checks(evidence: Evidence) -> Evidence:
+    """The repository commands' results as checks (ADR 0316 §2), once the diff is measured: only when the
+    work item's code differs from its base branch (`diff_files` > 0). On an unchanged tree the tests
+    measured the base branch, not this work item: their facts stay, for the guarantees that read them
+    (an "already fixed" proof is green tests on an unchanged tree), but nothing says the step checked
+    something. A check an agent declared under one of these names gives way to the runner's."""
+    if not evidence.is_measured("diff_files") or not evidence.value("diff_files"):
+        return evidence
+    ran: list[EvidenceCheck] = []
+    run, failed = evidence.value("tests_run"), evidence.value("tests_failed")
+    if evidence.is_measured("tests_passed") or evidence.is_measured("tests_run"):
+        total = run if isinstance(run, int) and not isinstance(run, bool) else None
+        failures = failed if isinstance(failed, int) and not isinstance(failed, bool) else 0
+        green = evidence.value("tests_passed") is not False and not failures
+        # Tests the command found and could not run here (ADR 0312 §1): partial, a warning rather than ✓.
+        not_run = evidence.value("tests_not_run")
+        skipped = not_run if isinstance(not_run, int) and not isinstance(not_run, bool) else 0
+        ran.append(
+            EvidenceCheck(
+                name="tests",
+                label=CODE_CHECKS["tests"],
+                outcome="failed" if not green else "warning" if skipped else "passed",
+                total=total,
+                passed=max(0, total - failures) if total is not None else None,
+                detail=f"{skipped} not run here" if skipped else None,
+            )
+        )
+    for name in ("lint", "typecheck"):
+        status = evidence.value(name)
+        if evidence.is_measured(name) and status in ("ok", "failed"):
+            ran.append(
+                EvidenceCheck(
+                    name=name, label=CODE_CHECKS[name], outcome="passed" if status == "ok" else "failed"
+                )
+            )
+    if not ran:
+        return evidence
+    merged = merge_evidence(evidence, Evidence(checks=ran))
+    # `merge_evidence` rebuilds `measured` from the measured side only: the facts' entries come back.
+    merged.measured = sorted({*(evidence.measured or []), *(merged.measured or [])})
+    return merged

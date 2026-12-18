@@ -49,7 +49,7 @@ def test_the_gate_waits_for_the_job_and_the_filter_covers_what_it_proves() -> No
         "packages/core/src/tranibor_core/hosted.py",
     ):
         assert path in filters, path
-    assert "github.ref == 'refs/heads/main'" in _job()["if"]
+    assert "needs.changes.outputs.full == 'true'" in _job()["if"]
 
 
 def test_the_example_pins_every_requirement() -> None:

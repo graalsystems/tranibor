@@ -78,7 +78,7 @@ def test_every_cosign_signature_of_the_release_goes_through_the_script() -> None
                 stripped = line.strip()
                 if stripped.startswith(("cosign sign", WRAPPED)) and "verify" not in stripped:
                     signing.append((name, stripped))
-    assert len(signing) == 6, signing
+    assert len(signing) == 8, signing
     unwrapped = [(name, line) for name, line in signing if not line.startswith(WRAPPED)]
     assert unwrapped == [], f"a signature cosign gives up on after two attempts: {unwrapped}"
     assert os.access(SCRIPT, os.X_OK), "the script must be executable on the runner"
