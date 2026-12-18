@@ -4,10 +4,9 @@
 Every table that holds project data has `project_id` and is covered by PostgreSQL RLS
 (`SET app.current_org`), set up by the initial migration.
 
-Every submodule is imported here: relationships refer to classes by name, and an extension that
-registers its models in the same `Base` needs the whole core registered first. Every name that
-`tranibor_api.db.models` exposed before the split, including the SQLAlchemy names the single file
-imported, is re-exported, so no importer changes.
+Every submodule is imported here: relationships refer to classes by name, and an extension registering its
+models in the same `Base` needs the whole core first. Every name the single file exposed before the split,
+SQLAlchemy's included, is re-exported, so no importer changes.
 """
 
 from __future__ import annotations
