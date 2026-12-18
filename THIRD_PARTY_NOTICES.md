@@ -55,7 +55,8 @@ The API serves these scripts and fonts to the pages shown in the console's frame
 stylesheet in them
 ([ADR 0301](docs/adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md),
 [ADR 0309](docs/adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)).
-Each is the unmodified file of its npm package, but the page kit, a bundle of unmodified packages;
+Each is the unmodified file of its npm package, but the page kit, a bundle of unmodified packages,
+and the report's renderer, the platform's own;
 the text of each licence is beside it in `apps/api/src/tranibor_api/content/libs/`.
 
 ### chart.js 4.6.3
@@ -78,6 +79,13 @@ the text of each licence is beside it in `apps/api/src/tranibor_api/content/libs
 - sha256: `57f056867e2f50a22a22efdac6dc0f372d4c96140e0ce52fc1cc5684b270053d`
 - Licence: MIT AND Apache-2.0, Copyright (c) Meta Platforms, Inc. and affiliates (React, ReactDOM, scheduler); Copyright 2018 Google Inc. (htm)
 - React, ReactDOM and scheduler are under MIT, htm under Apache-2.0; both texts are in its licence file.
+
+### report 1.0.0
+
+- Source: the platform's own renderer of a report's page, `apps/web/page-report/`, bundled unminified by `apps/web/scripts/page-kit.mts` with esbuild, kept as `report-1.0.0.js`
+- sha256: `2a335797403f2966fce86a63fe5c0e233ea54dc60345f4d2f3e21d02b10366ad`
+- Licence: Apache-2.0, Copyright 2026 GRAAL.SYSTEMS SAS
+- Not a third party's: listed because it is served beside them, under this repository's licence.
 
 ### @fontsource-variable/geist 5.3.0
 

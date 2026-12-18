@@ -46,6 +46,16 @@ describe("the organisation's Web pages and diagrams card", () => {
     expect(meaning()).toHaveTextContent("What was written after restricted content or a file was read still never runs");
   });
 
+  it("says that a report opens whatever is chosen, since nothing of the model runs in its page (S97-06)", () => {
+    for (const setting of ["off", "not_sourced", "all"] as const) {
+      wrap(setting);
+      expect(screen.getByTestId("org-artifacts-pages-reports")).toHaveTextContent(
+        "A report is not a page a model wrote: the platform draws it from its figures and runs none of its code, so it opens for whoever may read it, whatever is chosen here.",
+      );
+      document.body.innerHTML = "";
+    }
+  });
+
   it("saves `off` and nothing else, and says it is saved", async () => {
     wrap("all");
     fireEvent.change(select(), { target: { value: "off" } });

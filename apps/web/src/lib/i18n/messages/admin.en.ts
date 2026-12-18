@@ -330,18 +330,24 @@ export const admin = {
     "A page that runs can send out what it shows, and no browser prevents it: choose this only if what your connectors, knowledge bases and tickets hold may leave. What was written after restricted content or a file was read still never runs.",
   "admin.artifactsPages.meaning.off":
     "Nobody runs a page or sees a diagram drawn: each is shown as its source and can be downloaded.",
+  "admin.artifactsPages.reports":
+    "A report is not a page a model wrote: the platform draws it from its figures and runs none of its code, so it opens for whoever may read it, whatever is chosen here.",
   "admin.artifactsPages.noHost":
     "This deployment declares no host for pages (`TRANIBOR_CONTENT_ORIGIN`): nothing runs, whatever is chosen here.",
   "admin.artifactsPages.save": "Save",
   "admin.artifactsPages.saved": "Saved",
   "admin.artifactsRecords.title": "Records of pages",
-  "admin.artifactsRecords.intro": "A page can keep what its readers write in it (a checklist, votes, notes), in the collections it declares. The console carries each read and write for the reader, with the reader's rights.",
+  "admin.artifactsRecords.intro":
+    "A page can keep what its readers write in it (a checklist, votes, notes), in the collections it declares. The console carries each read and write for the reader, with the reader's rights.",
   "admin.artifactsRecords.label": "Pages reach their records",
   "admin.artifactsRecords.option.off": "No",
   "admin.artifactsRecords.option.on": "Yes",
-  "admin.artifactsRecords.meaning.off": "Pages run as they do today and keep nothing: each says that records are not available here.",
-  "admin.artifactsRecords.meaning.on": "A page that declares records reaches them, for its owner once they open it, and for its readers once the owner has opened that version.",
-  "admin.artifactsRecords.risk": "What this leaves open: a page that runs can send what it holds out through a WebRTC data channel, and no browser blocks it yet. A page with records holds what its readers wrote. Turn this on only if what they write in pages may leave.",
+  "admin.artifactsRecords.meaning.off":
+    "Pages run as they do today and keep nothing: each says that records are not available here.",
+  "admin.artifactsRecords.meaning.on":
+    "A page that declares records reaches them, for its owner once they open it, and for its readers once the owner has opened that version.",
+  "admin.artifactsRecords.risk":
+    "What this leaves open: a page that runs can send what it holds out through a WebRTC data channel, and no browser blocks it yet. A page with records holds what its readers wrote. Turn this on only if what they write in pages may leave.",
   "admin.artifactsRecords.save": "Save",
   "admin.artifactsRecords.saved": "Saved",
   "admin.toolScripts.option.default": "Deployment default",
@@ -1478,7 +1484,8 @@ export const admin = {
   "admin.connectors.detail.state": "State",
   "admin.connectors.detail.lastCheck": "last checked {date}",
   "admin.connectors.detail.status.needsPerson": "Needs a person's sign-in",
-  "admin.connectors.detail.status.viaOutpost": "Not tested from here: reached through an outpost",
+  "admin.connectors.detail.status.viaOutpost":
+    "Not tested from here: reached through an outpost",
   "admin.connectors.detail.description": "Description",
   "admin.connectors.detail.descriptionPlaceholder":
     "What it is for, in one sentence",

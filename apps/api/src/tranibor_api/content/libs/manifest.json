@@ -22,6 +22,13 @@
       "licence": "MIT AND Apache-2.0"
     },
     {
+      "name": "report",
+      "version": "1.0.0",
+      "file": "report-1.0.0.js",
+      "sha256": "2a335797403f2966fce86a63fe5c0e233ea54dc60345f4d2f3e21d02b10366ad",
+      "licence": "Apache-2.0"
+    },
+    {
       "name": "records",
       "version": "1.0.0",
       "file": "records-1.0.0.js",

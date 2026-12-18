@@ -1145,8 +1145,23 @@ def _task_markdown(
             else []
         ),
         *_typed_outputs_lines(stage_input),
+        *CHECKS_LINES,
     ]
     return "\n".join(lines) + "\n"
+
+
+#: How an agent reports what it verified (ADR 0316): the console shows each check under the step.
+CHECKS_LINES: tuple[str, ...] = (
+    "",
+    "## What you checked",
+    "When this step verified something — ran a scan, tested data against rules, compared a document to a "
+    "policy, ran tests — report each verification in `evidence.checks` of the result: "
+    '`{"name": "<lowercase_key>", "label": "<what was checked, in the work item\'s language>", '
+    '"outcome": "passed|failed|warning|info", "passed": <int>, "total": <int>, "detail": "<a few words>"}` '
+    "(`passed`, `total` and `detail` when they apply; at most 20). It is what a person reads under the step: "
+    "report only what you actually checked in this step, never what you merely read. The platform adds the "
+    "repository's tests itself when the code changed.",
+)
 
 
 #: The characters the request fields may take in the task, all together; past it, the remaining fields are

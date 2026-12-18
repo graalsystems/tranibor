@@ -79,7 +79,7 @@ from .budget import (
 )
 from .client import GitGrant, InternalApiError, InternalClient
 from .config import RunnerSettings, agent_base_environment, get_settings
-from .dod import CheckOutcome, DodReport, run_checks
+from .dod import CheckOutcome, DodReport, run_checks, with_code_checks
 from .egress import AUTH_VARIABLE as EGRESS_AUTH_VARIABLE
 from .egress import authenticate_proxy_env
 from .exits import Exit
@@ -1023,6 +1023,8 @@ class Runner:
         measured = report.evidence()
         # The project's `dod.facts` commands win over the job on a fact both name.
         measured.facts = {**(job_evidence.facts or {}), **(measured.facts or {})} or None
+        # What the job checked is measured too: the platform ran the code that says it (ADR 0316 §1).
+        measured.checks = job_evidence.checks
         final = complete_result(
             result,
             measured=measured,
@@ -2165,6 +2167,7 @@ class Runner:
         result.evidence.measured = sorted(
             {*(result.evidence.measured or []), "facts.diff_files", "facts.diff_lines"}
         )
+        result.evidence = with_code_checks(result.evidence)
 
         # We push as soon as there is SOMETHING to push, not only when we are the ones
         # who committed. The agent has git at hand: when it commits itself, the tree
@@ -2256,6 +2259,7 @@ class Runner:
         result.evidence.measured = sorted(
             {*(result.evidence.measured or []), "facts.diff_files", "facts.diff_lines"}
         )
+        result.evidence = with_code_checks(result.evidence)
         if violations:
             result.status = StageStatus.FAILED
             result.reason = "scope"

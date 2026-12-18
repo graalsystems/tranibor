@@ -801,7 +801,12 @@ def test_the_tool_names_the_libraries_a_page_may_load_and_no_other() -> None:
     from tranibor_api.content import libraries
     from tranibor_api.services.conversation_documents import WRITE_TOOL, WRITE_TOOL_WITH_RECORDS
 
-    scripts = [library for library in libraries.load().values() if library.is_script]
+    # The report's renderer is the platform's page, not a script a model's page loads (S97-06).
+    scripts = [
+        library
+        for library in libraries.load().values()
+        if library.is_script and library.name != libraries.REPORT
+    ]
     firsts = {library.name: library for library in reversed(scripts)}
     for tool, records in ((WRITE_TOOL, False), (WRITE_TOOL_WITH_RECORDS, True)):
         named = set(re.findall(r"/libs/[a-z0-9._-]+?\.js", tool.description))
@@ -809,6 +814,7 @@ def test_the_tool_names_the_libraries_a_page_may_load_and_no_other() -> None:
         told = [library for library in firsts.values() if records or library.name != libraries.RECORDS]
         assert named == {f"/libs/{library.file}" for library in told}, records
         assert not any(library.file in tool.description for library in scripts if library not in told)
+        assert "report-" not in tool.description
         assert "woff2" not in tool.description, "a font is the stylesheet's, not the model's"
 
 
