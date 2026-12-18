@@ -1047,7 +1047,7 @@ jobs:
         env:
           FULL_LIST: ${{ github.server_url }}/${{ github.repository }}/commits/${{ github.ref_name }}
         run: python3 tools/release_notes.py cap release-notes.md --max-bytes 60000 --full-list "$FULL_LIST"
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           body_path: release-notes.md
           # GitHub's own list only from an earlier release that is an ancestor: from a rewritten
@@ -1282,7 +1282,7 @@ jobs:
           for file in SHA256SUMS SHA256SUMS.sigstore.json; do
             if [ -e "$file" ]; then mv "$file" "Tranibor-desktop-$file"; fi
           done
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           files: dist/desktop/*
       - name: the notes say what an unsigned installer costs
