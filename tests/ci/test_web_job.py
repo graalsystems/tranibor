@@ -25,10 +25,10 @@ def _job() -> dict[str, Any]:
     return dict(_workflow()["jobs"]["web"])
 
 
-def test_the_job_runs_on_every_main_run_whatever_the_commit_touched() -> None:
+def test_the_job_runs_in_every_full_run_whatever_the_commit_touched() -> None:
     condition = _job()["if"]
     assert "needs.changes.outputs.web == 'true'" in condition
-    assert "github.ref == 'refs/heads/main'" in condition
+    assert "needs.changes.outputs.full == 'true'" in condition
 
 
 def test_the_job_runs_the_journeys_and_the_gate_waits_for_it() -> None:

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tranibor API
-  version: 0.32.10
+  version: 0.33.0
   description: |
     The Tranibor platform API. The console and the CLI use this API and nothing else.
     Auth: an OIDC session (cookie) or `Authorization: Bearer <api_token>`.
@@ -601,6 +601,32 @@ paths:
       tags: [projects]
       operationId: suspendProject
       responses: { "200": { description: Suspended, content: { application/json: { schema: { $ref: "#/components/schemas/Project" } } } } }
+  /projects/{id}/erase:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [projects]
+      operationId: eraseProject
+      description: |
+        Erases an archived project for good (ADR 0313). `deleteProject` archives; this removes. Only the
+        organisation administrator (`project:delete`), signed in less than 15 minutes ago (401
+        `step_up_required` otherwise), with `confirm` repeating the project's slug (422 otherwise). A project that
+        is not archived answers 409, a personal space 422. What runs is cancelled, the files of the work items'
+        outputs and every copy people made of them are deleted before any row (502 if the object store refuses,
+        and nothing is erased), then the project's rows go with it. Its cost lines are kept as the organisation's
+        own. Grants, sealed secrets, budget alerts, reach lists and lent accounts that named it are cleared, and
+        the event rules that started its work are disabled. The slug is never given to a project again
+        (`createProject` answers 409). What provisioning created outside the platform is not touched: the answer
+        lists it. Audited as `project.erase`, with the counts.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ProjectEraseRequest" } } }
+      responses:
+        "200": { description: Erased, content: { application/json: { schema: { $ref: "#/components/schemas/ProjectErasure" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /projects/{id}/demo-history:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -2738,9 +2764,21 @@ paths:
       description: >-
         `migrate` requires `workflow_def_id`, a definition of the project; the ticket's current
         state must exist in it, or be mapped by `state_mapping` — otherwise 422, and nothing is
-        passed on.
+        passed on. Like `reroute`, it is accepted while a person is asked: the request is closed as
+        superseded, and a state whose way out is a person's step asks it at once (ADR 0308 §6). Sent to
+        a paused work item, either is applied at the resume, and the work item's `pending_migration`
+        says so until then.
+        `stop` on a work item that never started closes it at once, without an interpreter: like a
+        stop of a running one, it takes the workflow's abandon state (`defaults.needs_human.on_abandon`)
+        when terminal, else its first terminal state of outcome `cancelled`, else keeps its state and
+        reads as stopped (`state_outcome: cancelled`).
         A work item a demonstration history imported (ADR 0216) takes no action: 409, so that no
         interpreter is ever started for it.
+        `mark_agent_ready` and `resume` on a work item with an open blocker (`blocked_by`, ADR 0308 §2) answer
+        409 naming them (`blocked_by`, the keys, and `start_when_unblocked: true` in the problem), unless
+        `force` is sent; the start is remembered (`WorkItem.start_when_unblocked`) and made, as the caller,
+        once the last of them closes as done. One that ends otherwise drops it and tells the work item's
+        responsible person.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemAction" } } }
@@ -15873,6 +15911,13 @@ components:
             The work items it waits for (ADR 0308 §1): keys or ids of work items of the same project. A
             reference that names no work item of the project (an unknown one, another project's) is 422, and
             nothing is created.
+        force:
+          type: boolean
+          default: false
+          description: >-
+            With `start: true`, start it even though one of `blocked_by` is still open (ADR 0308 §2), audited
+            `workitem.force`. Without it such a work item is filed held (201), its start remembered
+            (`start_when_unblocked`), and it starts once they are done.
     WorkItemUpdate:
       type: object
       additionalProperties: false
@@ -17142,6 +17187,16 @@ components:
         failure:
           oneOf: [{ $ref: "#/components/schemas/WorkflowFailure" }, { type: "null" }]
         paused: { type: boolean, default: false }
+        pending_migration:
+          oneOf: [{ $ref: "#/components/schemas/PendingMigration" }, { type: "null" }]
+          description: >-
+            A change of workflow (`migrate`, `reroute`) sent while the work item was paused (ADR 0308 §6): its
+            interpreter applies it at the resume. Absent when none waits.
+        pause:
+          oneOf: [{ $ref: "#/components/schemas/WorkItemPause" }, { type: "null" }]
+          description: >-
+            Why, by whom and when it was paused (ADR 0308 §3): the latest pause its audit log holds. Left out
+            while it is not paused, in a redacted entry, and when the log no longer holds the pause.
         current_run: { oneOf: [{ $ref: "#/components/schemas/RunSummary" }, { type: "null" }] }
         pending_request: { oneOf: [{ $ref: "#/components/schemas/HumanRequest" }, { type: "null" }] }
         links:
@@ -17233,6 +17288,21 @@ components:
           type: boolean
           default: false
           description: "True while one of `blocked_by` is still open (not closed)."
+        start_when_unblocked:
+          type: boolean
+          default: false
+          description: >-
+            A start or a resume was asked while it was blocked (ADR 0308 §2): the platform makes it, as the
+            person who asked, once the last of `blocked_by` closes as done; one ending otherwise drops it.
+    WorkItemPause:
+      type: object
+      description: "Why, by whom and when a work item was paused (ADR 0308 §3)."
+      required: [at]
+      properties:
+        reason: { type: [string, "null"], description: "The reason given with the pause; null when none was given." }
+        by: { type: [string, "null"], description: "The e-mail of the person who paused it; null when it was not a person or they are not seen." }
+        by_name: { type: [string, "null"], description: "Their display name, when known." }
+        at: { type: string, format: date-time }
     WorkItemBlocker:
       type: object
       description: "A work item another one waits for (ADR 0308 §1)."
@@ -17765,6 +17835,18 @@ components:
         user: { type: [string, "null"], minLength: 3, maxLength: 254, pattern: "^[^@\\s]+@[^@\\s]+$", description: "A member of the organisation, by e-mail." }
         group: { type: [string, "null"], minLength: 1, maxLength: 200, description: "A group; `{project}` names the work item's project." }
         reason: { type: string, minLength: 1, maxLength: 2000, description: Why — kept in the audit log. }
+    PendingMigration:
+      type: object
+      description: >-
+        A change of workflow waiting for the resume of a paused work item (ADR 0308 §6): the workflow and version
+        it moves to, the action that asked for it, who asked and when.
+      required: [workflow, action, at]
+      properties:
+        workflow: { type: string }
+        version: { type: [integer, "null"] }
+        action: { type: string, enum: [migrate, reroute] }
+        by: { type: [string, "null"] }
+        at: { type: string, format: date-time }
     WorkItemAction:
       type: object
       required: [action]
@@ -17787,6 +17869,13 @@ components:
           description: >-
             `rerun_stage`: USD granted on top of the work item's budget, recorded in the audit log.
             Required when the budget is spent — otherwise 409 (ADR 0047).
+        force:
+          type: boolean
+          default: false
+          description: >-
+            `mark_agent_ready`, `resume`: go past the work items it waits for that are still open (ADR 0308 §2),
+            audited `workitem.force`. Without it, a blocked work item answers 409 and the start or resume is
+            remembered, to be made once they are done.
     RunSummary:
       type: object
       required: [id, status, stage_role]
@@ -19412,6 +19501,26 @@ components:
         findings: { type: integer }
         pending: { type: integer, description: "Requests that wait for a person (`pending`)." }
         actions: { type: integer, description: "Governed actions its transitions proposed (`actions`), pending or done." }
+    ProjectEraseRequest:
+      type: object
+      required: [confirm]
+      properties:
+        confirm: { type: string, description: "The project's slug, repeated." }
+    ProjectErasure:
+      type: object
+      description: What erasing a project removed, in numbers, and what it left outside the platform (ADR 0313).
+      required: [slug, work_items, runs, artifacts, cost_lines_kept, secrets, knowledge_grants, artifact_shares, event_rules_disabled, left_in_place]
+      properties:
+        slug: { type: string }
+        work_items: { type: integer }
+        runs: { type: integer }
+        artifacts: { type: integer, description: "The work items' own outputs whose files went; the copies people made went too." }
+        cost_lines_kept: { type: integer, description: "Cost lines kept as the organisation's own." }
+        secrets: { type: integer, description: "Sealed values named `project/<slug>/…`." }
+        knowledge_grants: { type: integer }
+        artifact_shares: { type: integer }
+        event_rules_disabled: { type: integer }
+        left_in_place: { type: array, items: { type: string }, description: "What provisioning created outside the platform and nothing erased." }
     DemoHistoryRemoval:
       type: object
       description: What removing a project's imported demonstration history deleted (ADR 0216); all zero when nothing was imported.

@@ -321,6 +321,7 @@ import type {
   NetworkActivity,
   ProjectNetwork,
   ProjectDto,
+  ProjectErasure,
   ProjectPage,
   ProjectReadiness,
   ProjectUpdate,
@@ -1485,7 +1486,11 @@ export const api = {
     return request<Artifact[]>(`/work-items/${encodeURIComponent(id)}/files`, { method: "POST", body: form });
   },
   suspendProject: (id: string) => request<ProjectDto>(`/projects/${qualify(id)}/suspend`, { method: "POST" }),
+  /** Archives the project (`DELETE`): it stops and keeps everything. */
   deleteProject: (id: string) => request<void>(`/projects/${qualify(id)}`, { method: "DELETE" }),
+  /** Erases an archived project for good (ADR 0313): `confirm` repeats its slug. */
+  eraseProject: (id: string, confirm: string) =>
+    request<ProjectErasure>(`/projects/${qualify(id)}/erase`, { method: "POST", body: JSON.stringify({ confirm }) }),
   transcript: (runId: string) => request<ArtifactRef>(`/runs/${runId}/transcript`),
   /** The runner pod's log tail and termination, redacted: live while it runs, archived after (S36-03). */
   runLogs: (runId: string) => request<RunLogs>(`/runs/${runId}/logs`),

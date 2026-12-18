@@ -6,7 +6,7 @@ apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: dev-feature
-  version: 3
+  version: 4
   catalogue:
     title: Feature development, end to end
     summary: "A feature or any change that is not small: specification approved by a product owner, plan, implementation, tests, documentation, code and security reviews, release notes, pull request approved by a maintainer, then a deployment with Argo CD started by a release captain, approved on its plan and checked by an agent."
@@ -82,7 +82,7 @@ transitions:
     to: implemented
     by: developer
     inputs: [test_report, human_feedback]
-    gates: [scope_respected, no_secrets, { name: diff_size_max, params: { files: 60, lines: 3000 } }]
+    gates: [scope_respected, no_secrets, diff_size_max]
     on_fail: { to: planned, max_attempts: 3, escalate_to: needs_human }
   - id: t-test
     from: implemented
@@ -149,7 +149,7 @@ transitions:
     to: integrated
     by: platform
     does: merge_pr
-    gates: [ci_green, no_secrets, { name: diff_size_max, params: { files: 60, lines: 3000 } }, docs_updated, { name: scope_respected, params: { over: work_item } }]
+    gates: [ci_green, no_secrets, diff_size_max, docs_updated, { name: scope_respected, params: { over: work_item } }]
     timeout_hours: 24
     on_fail: { to: fixing_ci, max_attempts: 3, escalate_to: needs_human }
   - id: t-fix-ci

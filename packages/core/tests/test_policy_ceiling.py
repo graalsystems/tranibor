@@ -152,3 +152,21 @@ def test_the_regulated_ceiling_preset_forbids_loosening_and_masks_what_a_pattern
 
     with pytest.raises(ValueError, match="unknown ceiling preset"):
         ceiling_preset("nope")
+
+
+def test_a_bound_by_size_is_capped_size_by_size() -> None:
+    """A policy's diff bound by size (`{S: 800, L: 4000}`) is held to the ceiling's number at each size: the
+    size over it is named and lowered, the sizes under it are kept."""
+    from tranibor_contracts import Policy
+
+    policy = Policy.model_validate(
+        {
+            "metadata": {"name": "sized", "version": 1},
+            "delivery": {"scope": {"max_diff_lines": {"S": 800, "L": 4000}}},
+        }
+    )
+    said = widenings(policy, CEILING)
+    assert "delivery.scope.max_diff_lines.L: 4000 exceeds the organisation's ceiling of 2000" in said
+    assert not any(line.startswith("delivery.scope.max_diff_lines.S") for line in said)
+    clamped, _ = clamp(policy, CEILING)
+    assert clamped.delivery.scope.max_diff_lines == {"S": 800, "L": 2000}

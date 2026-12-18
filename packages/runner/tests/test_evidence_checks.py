@@ -153,3 +153,15 @@ async def test_an_agent_s_checks_reach_the_result_beside_the_runner_s(
     assert [c.name for c in evidence.checks or []] == ["sast", "tests", "lint", "typecheck"]
     assert evidence.check("sast") is not None and "checks.sast" not in (evidence.measured or [])
     assert evidence.check("tests") is not None and "checks.tests" in (evidence.measured or [])
+
+
+def test_tests_the_command_could_not_run_make_the_tests_check_a_warning() -> None:
+    """ADR 0312 §1 meets ADR 0316 §2: tests found and not run here leave the step partial, not ✓."""
+    evidence = Evidence(
+        facts={"diff_files": 2, "tests_run": 30, "tests_failed": 0, "tests_passed": True, "tests_not_run": 4},
+        measured=["facts.diff_files", "facts.tests_run", "facts.tests_failed", "facts.tests_passed",
+                  "facts.tests_not_run"],
+    )  # fmt: skip
+    check = with_code_checks(evidence).check("tests")
+    assert check is not None
+    assert (check.outcome, check.passed, check.total, check.detail) == ("warning", 30, 30, "4 not run here")

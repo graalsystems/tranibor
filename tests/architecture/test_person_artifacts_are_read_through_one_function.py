@@ -185,6 +185,7 @@ INTERNAL: dict[str, dict[str, str]] = {
         "forget_group": "removes the grants of a group that ends, at the platform scope; answers a count",
         "forget_member": "removes the grants of a membership that ends; answers a count",
         "forget_reader": "removes the grants that name a person being erased; answers a count",
+        "forget_project": "removes the grants that name a project being erased; answers a count",
     },
 }
 #: Which public names of the two modules each other module uses. A new user is a decision written here: what
@@ -307,6 +308,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "routers/auth.py": frozenset({"forget_member"}),
         "routers/person_artifacts.py": frozenset({"grants_of", "publish", "share", "unshare"}),
         "services/org_groups.py": frozenset({"forget_group"}),
+        # ADR 0313: a project erased for good is named by no grant any more
+        "services/project_erasure.py": frozenset({"forget_project"}),
         "services/shared_outputs.py": frozenset(
             {
                 "ALREADY_PUBLISHED",

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import ProjectsPage from "@/app/projects/page";
 
@@ -18,7 +18,10 @@ vi.mock("@/lib/api", async (importOriginal) => {
     ...real,
     api: {
       ...real.api,
-      allProjects: vi.fn().mockResolvedValue([{ id: "1", slug: "billing-api", name: "Billing API", status: "active", stats: {} }]),
+      allProjects: vi.fn().mockResolvedValue([
+        { id: "1", slug: "billing-api", name: "Billing API", status: "active", stats: { active_work_items: 2 } },
+        { id: "2", slug: "old-probe", name: "Old probe", status: "archived", stats: { active_work_items: 7 } },
+      ]),
     },
   };
 });
@@ -34,5 +37,18 @@ describe("the projects page", () => {
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Projects"]);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByText(/Hello|Needs your OK/)).toBeNull();
+  });
+
+  it("leaves archived projects out until Show archived is ticked, and counts what it shows", async () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProjectsPage />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("link", { name: /Billing API/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Old probe/ })).toBeNull();
+    expect(screen.getByText("Tickets in flight").previousSibling).toHaveTextContent("2");
+    fireEvent.click(screen.getByRole("checkbox", { name: "Show archived (1)" }));
+    expect(await screen.findByRole("link", { name: /Old probe/ })).toHaveAttribute("href", "/p/old-probe");
   });
 });

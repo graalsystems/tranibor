@@ -203,7 +203,7 @@ tests:
         documentIndex: 0
         contains:
           path: spec.template.spec.containers[0].env
-          content: { name: TRANIBOR_INTERNAL_API_URL, value: "http://tranibor-api:8000" }
+          content: { name: TRANIBOR_INTERNAL_API_URL, value: "http://tranibor-api:8001" }
       - template: charts/api/templates/deployment.yaml
         contains:
           path: spec.template.spec.containers[0].env

@@ -217,6 +217,20 @@ describe("the organisation's directory", () => {
     expect(change).toHaveBeenCalledWith("billing");
   });
 
+  it("projects: an archived one is not offered", async () => {
+    vi.mocked(api.allProjects).mockResolvedValue([
+      { slug: "billing", name: "Billing API", status: "active", config: {} },
+      { slug: "old", name: "Old probe", status: "archived", config: {} },
+    ] as never);
+    wrap(<ProjectPicker org="acme" aria-label="Project" value="" onChange={vi.fn()} />);
+    const field = screen.getByLabelText("Project");
+    await waitFor(() => expect(api.allProjects).toHaveBeenCalled());
+    fireEvent.focus(field);
+    fireEvent.click(field);
+    expect(await screen.findByRole("option", { name: /Billing API/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /Old probe/ })).toBeNull();
+  });
+
   it("project groups: those the projects declare, with who has each, and a warning on any other", async () => {
     wrap(<ProjectGroupsPicker org="acme" aria-label="Groups" value={[]} onChange={vi.fn()} />);
     const field = screen.getByLabelText("Groups");

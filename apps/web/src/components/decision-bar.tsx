@@ -187,7 +187,8 @@ export function DecisionBar({
 
 /**
  * A task (S20-06): what has to be done, the form whose values become fields of the
- * ticket, and the sentence to attest, word for word. "done" stays closed while a required field is missing
+ * ticket, starting from the values those fields already hold (ADR 0308 §7), and the sentence to attest, word for
+ * word. "done" stays closed while a required field is missing
  * or the attestation is not ticked; the API remains the judge, and says so if it refuses.
  */
 function TaskForm({
@@ -209,9 +210,13 @@ function TaskForm({
   const attest = typeof payload.attest === "string" ? payload.attest : null;
   const instructions =
     typeof payload.instructions === "string" ? payload.instructions : null;
-  const [valeurs, setValeurs] = useState<Record<string, unknown>>(
-    taken?.values ?? {},
-  );
+  // The form starts from the work item's fields of the same name (ADR 0308 §7): a proof an executor wrote on
+  // the work item is there, and the person reads it, may change it, and approves. A client's draft the person
+  // took goes over them.
+  const [valeurs, setValeurs] = useState<Record<string, unknown>>(() => ({
+    ...startingValues(payload.defaults),
+    ...(taken?.values ?? {}),
+  }));
   // A draft never attests: the person ticks it themselves (ADR 0163 §4).
   const [atteste, setAtteste] = useState(false);
   const [motif, setMotif] = useState(
@@ -368,6 +373,13 @@ function AnswerOptions({
       })}
     </ul>
   );
+}
+
+/** The values a task's form starts from, as the API serves them in its payload (`defaults`): an object, or nothing. */
+export function startingValues(defaults: unknown): Record<string, unknown> {
+  return defaults !== null && typeof defaults === "object" && !Array.isArray(defaults)
+    ? (defaults as Record<string, unknown>)
+    : {};
 }
 
 /** What the person took from a client's draft: the form is filled, the decision is still theirs to press. */
