@@ -217,13 +217,13 @@ DEFAULT_MODEL = "default"
 
 
 def chosen_model(model: str) -> str | None:
-    """What `--model` sends as `model` (S63-92, ADR 0264): the name, or `null` for `--model default`. Shared
+    """What `--model` sends as `model` (S63-92, ADR 0327): the name, or `null` for `--model default`. Shared
     by `tranibor ask` and `tranibor chat`."""
     return None if model.strip().lower() == DEFAULT_MODEL else model.strip()
 
 
 def message_body(text: str, model: str | None) -> dict[str, Any]:
-    """The turn's request: with `--model`, the discussion's model from this turn on (S63-92, ADR 0264), `null`
+    """The turn's request: with `--model`, the discussion's model from this turn on (S63-92, ADR 0327), `null`
     for `--model default`; a model the organisation does not allow is refused before the turn starts."""
     body: dict[str, Any] = {"input": text, "stream": True}
     if model is not None:

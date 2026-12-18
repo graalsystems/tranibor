@@ -1,4 +1,4 @@
-# 0264 — A person chooses the model of a discussion among those the organisation allows
+# 0327 — A person chooses the model of a discussion among those the organisation allows
 
 - **Status**: proposed, 2026-12-03, by the product owner's request of that day on the Ask screen ("I cannot
   change the effort or the model?"), story S63-92

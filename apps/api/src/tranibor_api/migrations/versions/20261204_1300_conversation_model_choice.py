@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A conversation keeps the model its person chose (S63-92, ADR 0264)
+"""A conversation keeps the model its person chose (S63-92, ADR 0327)
 
 `agent_sessions.model_choice` (null for every existing row, which means the agent version's): a model the
 organisation allows, chosen by the person for this conversation only; `agent_sessions.model` stays what the
