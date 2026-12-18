@@ -236,6 +236,10 @@
   "type": "servicenow"
  },
  {
+  "kind": "verification",
+  "type": "http"
+ },
+ {
   "kind": "web_search",
   "type": "brave"
  },

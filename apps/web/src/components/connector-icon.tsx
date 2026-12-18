@@ -26,6 +26,7 @@ import {
   Library,
   ListTodo,
   Search,
+  ShieldCheck,
   MessageSquare,
   Plug,
   Rocket,
@@ -100,6 +101,8 @@ const LUCIDE_OF_KIND: Record<string, LucideIcon> = {
   access_control: DoorClosedLocked,
   marketdata: ChartLine,
   web_search: Search,
+  // A deployment check's sealed account (ADR 0312 §3): what it does is verify, no product's mark.
+  verification: ShieldCheck,
 };
 
 /** A pure choice, so a test can pin every `(kind, type)` of the registry to an icon. */

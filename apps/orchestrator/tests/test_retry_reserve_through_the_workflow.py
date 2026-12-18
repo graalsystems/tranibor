@@ -102,14 +102,18 @@ async def _run_workflow(
     settle: Callable[[Any], Awaitable[None]],
     *,
     source: str = CORE_SIMPLE,
-) -> None:
+) -> str:
+    """Runs the work item until `settle` returns, then stops it; returns the state it was in before the stop,
+    since a stop now moves it to its workflow's abandon state (ADR 0308 §6)."""
     await use_workflow(setup, source)
     setup.adapters.executor.handler = runner
     async with worker_factory():
         handle = await start(temporal_env, setup)
         await settle(handle)
+        reached = (await _ticket(setup)).state
         await handle.signal("control", {"action": "stop"})
         await handle.result()
+    return reached
 
 
 async def test_the_second_attempt_gets_the_reserve_and_the_item_goes_on(
@@ -122,7 +126,7 @@ async def test_the_second_attempt_gets_the_reserve_and_the_item_goes_on(
     async def settle(handle: Any) -> None:
         await _wait_state(handle, "awaiting_spec_approval")
 
-    await _run_workflow(setup, temporal_env, worker_factory, runner, settle)
+    reached = await _run_workflow(setup, temporal_env, worker_factory, runner, settle)
 
     assert runner.budgets[0] == pytest.approx(0.69)
     assert runner.budgets[1] == pytest.approx(stage), "the reserve, not the 0.39 $ remainder"
@@ -135,7 +139,7 @@ async def test_the_second_attempt_gets_the_reserve_and_the_item_goes_on(
     assert event["reserved_usd"] == pytest.approx(stage)
     assert event["previous_run"].endswith("-t-refine-1") and event["run_id"].endswith("-t-refine-2")
     item = await _ticket(setup)
-    assert item.state == "awaiting_spec_approval"
+    assert reached == "awaiting_spec_approval"
     assert item.budget_top_up_usd == pytest.approx(stage - 0.39), "the budget lacked this much"
     from tranibor_api.db.models import Run
     from tranibor_api.db.session import session_scope
@@ -160,7 +164,7 @@ async def test_a_second_stop_goes_to_a_person_without_a_second_reserve(
         await _wait_state(handle, "needs_human")
         await _wait_until(handle, "a person is asked", lambda s: s["pending_request"])
 
-    await _run_workflow(setup, temporal_env, worker_factory, runner, settle, source=THREE_ATTEMPTS)
+    reached = await _run_workflow(setup, temporal_env, worker_factory, runner, settle, source=THREE_ATTEMPTS)
 
     assert len(runner.budgets) == 2, "the third attempt never started"
     assert runner.budgets[1] == pytest.approx(stage)
@@ -168,7 +172,7 @@ async def test_a_second_stop_goes_to_a_person_without_a_second_reserve(
     events = await _journal(setup)
     assert [e["granted"] for e in events] == [True], "one reserve, none for the retry of the retry"
     item = await _ticket(setup)
-    assert item.state == "needs_human"
+    assert reached == "needs_human"
     assert item.budget_top_up_usd == pytest.approx(stage - 0.39), "no second top-up"
     [asked] = [r for r in await _requests(setup) if r.get("reason") == "budget"]
     assert "bound by ticket" in asked["summary"], "a person decides, on the ticket's budget"
@@ -199,14 +203,14 @@ async def test_a_project_cap_that_refuses_the_reserve_stops_the_retry_and_says_w
         await _wait_state(handle, "needs_human")
         await _wait_until(handle, "a person is asked", lambda s: s["pending_request"])
 
-    await _run_workflow(setup, temporal_env, worker_factory, runner, settle)
+    reached = await _run_workflow(setup, temporal_env, worker_factory, runner, settle)
 
     assert len(runner.budgets) == 1, "the retry did not start"
     assert await _runs(setup) == 1, "no run was created for the refused retry"
     [event] = await _journal(setup)
     assert event["granted"] is False and event["top_up_usd"] == 0
     item = await _ticket(setup)
-    assert item.state == "needs_human"
+    assert reached == "needs_human"
     assert not item.budget_top_up_usd, "no money granted for a run that did not start"
     from tranibor_api.db.models import Run
 

@@ -101,7 +101,11 @@ async def test_a_platform_that_stays_down_ends_in_the_step_s_own_escalation(
 
     assert PLATFORM_RETRIES == 3
     assert len(started) == PLATFORM_RETRIES + 2, "three given back, then the step's two attempts"
-    assert (await _state_reasons(setup))[-1] == PLATFORM_ERROR, "the escalation says why"
+    # The test's own stop ends it in the abandon state, with its own reason (ADR 0308 §6): the escalation is
+    # the move before it.
+    *before, stop = await _state_reasons(setup)
+    assert stop == "stopped"
+    assert before[-1] == PLATFORM_ERROR, "the escalation says why"
 
 
 async def test_another_failure_still_counts(setup: Fixture, temporal_env: Any, worker_factory: Any) -> None:

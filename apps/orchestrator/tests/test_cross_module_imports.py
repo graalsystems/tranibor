@@ -43,6 +43,10 @@ ALLOWED_SOURCES = {
     "test_several_repositories",
     "test_suspend_around_human",
     "test_trial_item_has_no_interpreter",
+    # The retry reserve through the workflow (S27-14) and the platform errors' retries reuse their unit tests'
+    # helpers: both English names, not renamed.
+    "test_retry_reserve_after_guard_stop",
+    "test_subscription_never_retries",
 }
 
 #: Names that used to be imported from French-named modules and now live in `kits/`.

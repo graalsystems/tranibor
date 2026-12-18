@@ -36,6 +36,8 @@ ALLOWED_SOURCES = frozenset(
         "test_artifact_records",
         # S97-09e: a page's openings are proved on the records policies' scene, on PostgreSQL.
         "test_artifact_records_postgres",
+        # S98: the parked abandon's tests replay the escalation tests' workflow and helpers.
+        "test_escalation_decisions",
         # S89-66, S89-67, S89-77, S89-87: the event rules, proposals and chat triggers share the chat door's
         # and the rules' helpers.
         "test_assistant_task_events",
