@@ -128,7 +128,7 @@ def turn_requests(result: Mapping[str, Any]) -> int | None:
 
 
 def requests_used(payloads: Iterable[Any]) -> int | None:
-    """A run's model round trips, from the `requests` of its `MODEL_USAGE_EVENT` lines (ADR 0320); None when
+    """A run's model round trips, from the `requests` of its `MODEL_USAGE_EVENT` lines (ADR 0326); None when
     none of its lines says it: unknown, not zero. A line that does not say it counts for nothing."""
     total: int | None = None
     for payload in payloads:

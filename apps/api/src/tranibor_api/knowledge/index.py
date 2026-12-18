@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
-from sqlalchemy import bindparam, delete, select, text
+from sqlalchemy import bindparam, delete, literal_column, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 
@@ -34,7 +34,7 @@ from . import offload, okf
 from .chunking import chunk
 from .embeddings import Embedder, check_model_usage, cosine, embedding_model, get_embedder, words
 from .language import DEFAULT as DEFAULT_LANGUAGE
-from .language import config_of, query_terms
+from .language import config_of, folded_sql, query_terms
 from .language import tokens as tokenize
 
 logger = get_logger("choregos.knowledge.index")
@@ -48,6 +48,11 @@ EXCERPT = 600
 #: The longest a search waits for its query's embedding, in seconds, retries included. A search is
 #: part of a person's turn: past this it ranks by words alone (S63-112).
 QUERY_DEADLINE = 8.0
+#: `search_tsv_lang` of a base of a language (`fill_language`): its text as written and folded.
+LANGUAGE_TSV = (
+    "to_tsvector(CAST(:config AS regconfig), text) "
+    f"|| to_tsvector(CAST(:config AS regconfig), {folded_sql('text')})"
+)
 
 
 @dataclass
@@ -155,6 +160,7 @@ async def index_in_session(session: AsyncSession, document_id: str, embedder: Em
             body=c.body,
             text=c.text,
             embedding=vectors[i] if vectors is not None and mode == IN_PROCESS else None,
+            embedding_model=getattr(embedder, "model", None) if vectors is not None else None,
         )
         for i, c in enumerate(chunks)
     ]
@@ -175,17 +181,17 @@ async def fill_language(
     session: AsyncSession, base: KnowledgeBase, *, document_id: str | None = None
 ) -> None:
     """Fills `search_tsv_lang` (PostgreSQL only) with the base's language configuration, for one document's
-    chunks or for the whole base; `simple` empties it. SQLite has no such column: its in-process ranking
-    reads the language from the base at search time, so a switch needs no refill there (S93-04)."""
+    chunks or for the whole base; `simple` empties it. The text is read twice, as written (the stemmer knows
+    the language's accents) and folded (#3084), so an accented word is found by both spellings. SQLite has no
+    such column: its in-process ranking reads the language from the base at search time, so a switch needs no
+    refill there (S93-04)."""
     if get_settings().is_sqlite:
         return
     where = "knowledge_base_id = :base" + (" AND document_id = :document" if document_id else "")
     arguments: dict[str, Any] = {"base": base.id, "config": config_of(base.language)}
     if document_id:
         arguments["document"] = document_id
-    expression = (
-        "NULL" if base.language == DEFAULT_LANGUAGE else "to_tsvector(CAST(:config AS regconfig), text)"
-    )
+    expression = "NULL" if base.language == DEFAULT_LANGUAGE else LANGUAGE_TSV
     statement = f"UPDATE knowledge_chunks SET search_tsv_lang = {expression} WHERE {where}"  # noqa: S608 - constants
     if base.language == DEFAULT_LANGUAGE:
         arguments.pop("config")
@@ -282,7 +288,9 @@ async def _full_text(
     of another language is matched verbatim AND through its language's configuration, and its rank is the
     sum of the two `ts_rank_cd` (S93-04): a chunk with the very word ranks above one with only a form of
     it, and a chunk with only a form of it is still found. Bases of different languages are asked one
-    group at a time and their candidates merged by that rank."""
+    group at a time and their candidates merged by that rank. "Verbatim" is word for word with the accents
+    and the punctuation folded on both sides, the query by `words` and the stored `search_tsv` by
+    `language.folded_sql` (#3084), as the in-process ranking does on SQLite."""
     terms = sorted(set(words(query)))
     if not terms:
         return []
@@ -328,17 +336,24 @@ async def _full_text(
 
 
 async def _nearest(
-    session: AsyncSession, base_ids: list[str], vector: list[float], documents: list[str] | None = None
+    session: AsyncSession,
+    base_ids: list[str],
+    vector: list[float],
+    model: str,
+    documents: list[str] | None = None,
 ) -> list[str]:
+    """The chunks nearest to the query's vector, among those the same model embedded (#2854): two models of
+    one dimension give vectors of the same shape that mean nothing to each other."""
     only = " AND document_id IN :docs" if documents is not None else ""
     statement = text(
         "SELECT id FROM knowledge_chunks "  # noqa: S608 - `only` is a constant
         f"WHERE knowledge_base_id IN :bases{only} AND embedding_vec IS NOT NULL "
-        "AND vector_dims(embedding_vec) = :dims "
+        "AND embedding_model = :model AND vector_dims(embedding_vec) = :dims "
         "ORDER BY embedding_vec <=> CAST(:v AS vector), id LIMIT :n"
     ).bindparams(bindparam("bases", expanding=True))
     arguments: dict[str, Any] = {
         "bases": base_ids,
+        "model": model,
         "dims": len(vector),
         "v": _vector_literal(vector),
         "n": CANDIDATES,
@@ -348,6 +363,39 @@ async def _nearest(
         arguments["docs"] = documents
     rows = await session.execute(statement, arguments)
     return [str(row[0]) for row in rows]
+
+
+async def _embedded_by_another_model(
+    session: AsyncSession, base_ids: list[str], model: str, documents: list[str] | None = None
+) -> list[str]:
+    """The bases among these that hold vectors another model computed (#2854): their chunks are ranked by
+    words alone until the base is reindexed, and the search says so (`lexical_only`)."""
+    # The vector is in `embedding_vec` where pgvector gave the chunks that column, else in `embedding` (JSON):
+    # SQLite, and a PostgreSQL without the extension.
+    column = literal_column("embedding_vec") if await has_vector_column(session) else KnowledgeChunk.embedding
+    statement = (
+        select(KnowledgeChunk.knowledge_base_id)
+        .where(
+            KnowledgeChunk.knowledge_base_id.in_(base_ids),
+            column.isnot(None),
+            KnowledgeChunk.embedding_model.is_distinct_from(model),
+        )
+        .distinct()
+    )
+    if documents is not None:
+        statement = statement.where(KnowledgeChunk.document_id.in_(documents))
+    return sorted(str(base) for base in (await session.execute(statement)).scalars())
+
+
+async def to_reindex(session: AsyncSession, base_id: str, embedder: Embedder | None = None) -> bool:
+    """Whether a base holds vectors another model than the deployment's computed (#2854): its search ranks
+    them by words alone, and its page and index report say "to reindex" until a reindex records the model.
+    False without an embedder, whose search compares no vector at all."""
+    embedder = embedder if embedder is not None else get_embedder()
+    if embedder is None:
+        return False
+    model = str(getattr(embedder, "model", "") or "")
+    return bool(await _embedded_by_another_model(session, [base_id], model))
 
 
 async def _in_process(
@@ -360,12 +408,19 @@ async def _in_process(
 ) -> tuple[list[list[str]], bool]:
     """The rankings, and whether the query could not be embedded though it should have been."""
     statement = select(
-        KnowledgeChunk.id, KnowledgeChunk.text, KnowledgeChunk.embedding, KnowledgeChunk.knowledge_base_id
+        KnowledgeChunk.id,
+        KnowledgeChunk.text,
+        KnowledgeChunk.embedding,
+        KnowledgeChunk.knowledge_base_id,
+        KnowledgeChunk.embedding_model,
     ).where(KnowledgeChunk.knowledge_base_id.in_(base_ids))
     if documents is not None:
         statement = statement.where(KnowledgeChunk.document_id.in_(documents))
-    found = list((await session.execute(statement)).tuples())
-    rows = [(i, t, e) for i, t, e, _ in found]
+    read = list((await session.execute(statement)).tuples())
+    found = [(i, t, e, b) for i, t, e, b, _ in read]
+    model = getattr(embedder, "model", None)
+    # A vector another model computed is not compared with the query's (#2854): its chunk is ranked by words.
+    rows = [(i, t, e if m == model else None) for i, t, e, _, m in read]
     # Only the chunks of a base with a language are named: the others are read as `simple`.
     spoken = {
         str(i): (languages or {})[b]
@@ -445,6 +500,8 @@ async def search(
         return SearchResult(mode=mode)
     base_ids = sorted(by_id)
     languages = {base.id: str(getattr(base, "language", None) or DEFAULT_LANGUAGE) for base in by_id.values()}
+    # The model that embeds the query: only the vectors it computed are compared with it (#2854).
+    model = str(getattr(embedder, "model", "") or "")
     lexical_only = False
     if mode == IN_PROCESS:
         rankings, lexical_only = await _in_process(session, base_ids, query, embedder, documents, languages)
@@ -452,9 +509,15 @@ async def search(
         rankings = [await _full_text(session, base_ids, query, documents, languages)]
         vector = await _query_vector(embedder, query) if mode == HYBRID and embedder is not None else None
         if vector is not None:
-            rankings.append(await _nearest(session, base_ids, vector, documents))
+            rankings.append(await _nearest(session, base_ids, vector, model, documents))
         else:
             lexical_only = mode == HYBRID
+    if embedder is not None and mode != FULL_TEXT and not lexical_only:
+        stale = await _embedded_by_another_model(session, base_ids, model, documents)
+        if stale:
+            # Their chunks were ranked by words alone: the search says so, as when the query is not embedded.
+            logger.warning("knowledge.search.embedded_by_another_model", bases=stale, model=model)
+            lexical_only = True
     best = fuse(*rankings)[: max(1, min(k, 20))]
     if not best:
         return SearchResult(mode=mode, lexical_only=lexical_only)

@@ -40,6 +40,31 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.identity.lead":
     "Qui sont les personnes de {org} et comment elles se connectent. La connexion à l'instance est définie par le déploiement ; ce qu'une édition ajoute (authentification unique, provisionnement d'annuaire) se règle ici.", // lang: fr-ok
   "admin.identity.reading": "les réglages d'identité", // lang: fr-ok
+  "admin.people.open": "Gérer les comptes", // lang: fr-ok
+  "admin.people.title": "Comptes des personnes", // lang: fr-ok
+  "admin.people.note":
+    "Corriger une adresse, ou fusionner deux comptes d'une même personne : les rattachements et les biens du second passent au premier, ses jetons et ses sessions prennent fin, et il est retiré.", // lang: fr-ok
+  "admin.people.search": "Trouver un compte", // lang: fr-ok
+  "admin.people.searchHint": "Une partie d'une adresse ou d'un nom", // lang: fr-ok
+  "admin.people.find": "Chercher", // lang: fr-ok
+  "admin.people.none": "Aucun compte ne correspond.", // lang: fr-ok
+  "admin.people.truncated":
+    "D'autres comptes correspondent : affinez la recherche.", // lang: fr-ok
+  "admin.people.newEmail": "Nouvelle adresse", // lang: fr-ok
+  "admin.people.changeEmail": "Changer l'adresse", // lang: fr-ok
+  "admin.people.emailChanged": "Adresse changée en {email}.", // lang: fr-ok
+  "admin.people.mergeInto": "Fusionner dans ce compte", // lang: fr-ok
+  "admin.people.pickSource": "Compte à retirer", // lang: fr-ok
+  "admin.people.pickTarget": "Compte qui garde tout", // lang: fr-ok
+  "admin.people.preview": "Aperçu", // lang: fr-ok
+  "admin.people.merge": "Fusionner et retirer", // lang: fr-ok
+  "admin.people.previewed":
+    "Une fusion déplacerait {moved} lignes et mettrait fin à {dropped}.", // lang: fr-ok
+  "admin.people.merged":
+    "Fusionné : {moved} lignes déplacées, {dropped} terminées ou écartées.", // lang: fr-ok
+  "admin.people.use": "Choisir", // lang: fr-ok
+  "admin.people.taken":
+    "Un autre compte porte cette adresse : fusionnez plutôt les deux.", // lang: fr-ok
   "admin.instanceIdentity.title": "Comment se connecter à cette instance", // lang: fr-ok
   "admin.instanceIdentity.missing": "manquant", // lang: fr-ok
   "admin.instanceIdentity.reading": "la configuration de connexion", // lang: fr-ok
@@ -85,38 +110,54 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.instanceIdentity.row.oidc.client_id": "Identifiant client OIDC", // lang: fr-ok
   "admin.instanceIdentity.row.oidc.client_secret": "Secret client OIDC", // lang: fr-ok
   "admin.instanceIdentity.row.oidc.scopes": "Périmètres OIDC", // lang: fr-ok
-  "admin.instanceIdentity.row.oidc.redirect_uri": "URI de redirection à déclarer chez le fournisseur d'identité", // lang: fr-ok
+  "admin.instanceIdentity.row.oidc.redirect_uri":
+    "URI de redirection à déclarer chez le fournisseur d'identité", // lang: fr-ok
   "admin.instanceIdentity.row.oidc.discovery": "Document de découverte", // lang: fr-ok
-  "admin.instanceIdentity.row.oidc.relink_window": "Fenêtre de re-liaison lors d'un changement de fournisseur d'identité", // lang: fr-ok
-  "admin.instanceIdentity.row.oidc.default_org": "Organisation des groupes sans préfixe", // lang: fr-ok
-  "admin.instanceIdentity.row.oidc.per_organisation": "Fournisseurs d'identité propres aux organisations", // lang: fr-ok
-  "admin.instanceIdentity.row.mcp.oauth.enabled": "La porte MCP accepte les jetons OAuth", // lang: fr-ok
+  "admin.instanceIdentity.row.oidc.relink_window":
+    "Fenêtre de re-liaison lors d'un changement de fournisseur d'identité", // lang: fr-ok
+  "admin.instanceIdentity.row.oidc.default_org":
+    "Organisation des groupes sans préfixe", // lang: fr-ok
+  "admin.instanceIdentity.row.oidc.per_organisation":
+    "Fournisseurs d'identité propres aux organisations", // lang: fr-ok
+  "admin.instanceIdentity.row.mcp.oauth.enabled":
+    "La porte MCP accepte les jetons OAuth", // lang: fr-ok
   "admin.instanceIdentity.row.mcp.oauth.issuer": "Émetteur OAuth MCP", // lang: fr-ok
   "admin.instanceIdentity.row.mcp.oauth.audience": "Audience OAuth MCP", // lang: fr-ok
-  "admin.instanceIdentity.row.mcp.oauth.admin_scope": "OAuth MCP annonce la portée d’administration", // lang: fr-ok
+  "admin.instanceIdentity.row.mcp.oauth.admin_scope":
+    "OAuth MCP annonce la portée d’administration", // lang: fr-ok
   "admin.instanceIdentity.row.mcp.oauth.client": "Client OAuth MCP {name}", // lang: fr-ok
   "admin.instanceIdentity.row.session.max_age": "Durée de session", // lang: fr-ok
+  "admin.instanceIdentity.row.session.idp_max_age":
+    "Durée d'une session après la dernière connexion par le fournisseur d'identité", // lang: fr-ok
+  "admin.instanceIdentity.row.api_token.idp_max_age":
+    "Durée d'un jeton personnel après la dernière connexion de son titulaire par le fournisseur d'identité", // lang: fr-ok
   "admin.instanceIdentity.row.dev_login.enabled": "Connexion de développement", // lang: fr-ok
   "admin.instanceIdentity.row.bootstrap.org": "Organisation d'amorçage", // lang: fr-ok
   "admin.instanceIdentity.row.bootstrap.admins": "Administrateurs d'amorçage", // lang: fr-ok
   "admin.memberSecrets.title": "Vos secrets pour les connecteurs", // lang: fr-ok
-  "admin.memberSecrets.intro": "Certains connecteurs demandent à chaque membre un secret qui lui est propre, un jeton d'API par exemple. Il est scellé sur le serveur, utilisé uniquement quand un appel est fait pour vous, et ne s'affiche plus jamais : vous pouvez le remplacer ou le supprimer.", // lang: fr-ok
-  "admin.memberSecrets.none": "Aucun de vos connecteurs ne demande de secret qui vous soit propre.", // lang: fr-ok
+  "admin.memberSecrets.intro":
+    "Certains connecteurs demandent à chaque membre un secret qui lui est propre, un jeton d'API par exemple. Il est scellé sur le serveur, utilisé uniquement quand un appel est fait pour vous, et ne s'affiche plus jamais : vous pouvez le remplacer ou le supprimer.", // lang: fr-ok
+  "admin.memberSecrets.none":
+    "Aucun de vos connecteurs ne demande de secret qui vous soit propre.", // lang: fr-ok
   "admin.memberSecrets.set": "Défini", // lang: fr-ok
   "admin.memberSecrets.setOn": "Défini {when}", // lang: fr-ok
   "admin.memberSecrets.notSet": "Non défini", // lang: fr-ok
-  "admin.memberSecrets.notSetHint": "Tant que vous ne l'avez pas défini, ce connecteur répond que vous n'êtes pas lié.", // lang: fr-ok
+  "admin.memberSecrets.notSetHint":
+    "Tant que vous ne l'avez pas défini, ce connecteur répond que vous n'êtes pas lié.", // lang: fr-ok
   "admin.memberSecrets.save": "Enregistrer", // lang: fr-ok
   "admin.memberSecrets.replace": "Remplacer", // lang: fr-ok
   "admin.memberSecrets.delete": "Supprimer", // lang: fr-ok
   "admin.memberSecrets.saved": "Enregistré.", // lang: fr-ok
   "admin.memberSecrets.valueFor": "Valeur de {title}", // lang: fr-ok
-  "admin.memberSecrets.deleteQuestion": "Supprimer votre {field} pour {connector} ? Les appels faits pour vous ne le porteront plus.", // lang: fr-ok
+  "admin.memberSecrets.deleteQuestion":
+    "Supprimer votre {field} pour {connector} ? Les appels faits pour vous ne le porteront plus.", // lang: fr-ok
   "admin.memberSecrets.reading": "vos secrets de connecteur", // lang: fr-ok
   "admin.memberSecrets.adminTitle": "Secrets propres aux membres", // lang: fr-ok
-  "admin.memberSecrets.adminIntro": "Les membres qui ont défini leur propre secret pour ce connecteur, et quand. Vous pouvez en supprimer un (un membre parti, un jeton divulgué) ; vous ne pouvez jamais en lire ni en écrire un.", // lang: fr-ok
+  "admin.memberSecrets.adminIntro":
+    "Les membres qui ont défini leur propre secret pour ce connecteur, et quand. Vous pouvez en supprimer un (un membre parti, un jeton divulgué) ; vous ne pouvez jamais en lire ni en écrire un.", // lang: fr-ok
   "admin.memberSecrets.adminNone": "Aucun membre n'en a encore défini.", // lang: fr-ok
-  "admin.memberSecrets.adminDeleteQuestion": "Supprimer le {field} de {member} pour ce connecteur ?", // lang: fr-ok
+  "admin.memberSecrets.adminDeleteQuestion":
+    "Supprimer le {field} de {member} pour ce connecteur ?", // lang: fr-ok
   "admin.memberSecrets.adminReading": "les secrets des membres", // lang: fr-ok
   "admin.accounts.title": "Comptes de forge liés", // lang: fr-ok
   "admin.accounts.linked": "Votre compte {provider} est lié.", // lang: fr-ok
@@ -254,7 +295,8 @@ export const admin: Record<keyof typeof english, string> = {
     "Indique si l'abonnement IA qu'un membre a connecté dans son compte peut servir à ses propres exécutions dans les projets. Il sert toujours dans son espace personnel, et jamais aux exécutions d'une autre personne.", // lang: fr-ok
   "admin.personalAccounts.label": "Comptes personnels dans les projets", // lang: fr-ok
   "admin.personalAccounts.option.off": "Pas dans les projets", // lang: fr-ok
-  "admin.personalAccounts.option.unmasked": "Dans les projets qui ne masquent rien", // lang: fr-ok
+  "admin.personalAccounts.option.unmasked":
+    "Dans les projets qui ne masquent rien", // lang: fr-ok
   "admin.personalAccounts.option.every": "Dans tous les projets", // lang: fr-ok
   "admin.personalAccounts.meaning.off":
     "Dans les projets, les exécutions utilisent la passerelle de l'organisation.", // lang: fr-ok
@@ -264,39 +306,56 @@ export const admin: Record<keyof typeof english, string> = {
     "Ces exécutions appellent le fournisseur directement, sans masquage des secrets ni des données personnelles, y compris dans les projets qui les masquent ; seuls leurs tokens sont comptés, pas l'argent. Un plafond de politique qui exige le masquage les garde sur la passerelle.", // lang: fr-ok
   "admin.personalAccounts.save": "Enregistrer les comptes personnels", // lang: fr-ok
   "admin.personalAccounts.saved": "Comptes personnels enregistrés", // lang: fr-ok
-  "admin.artifacts.lead": "Les documents, présentations, pages et diagrammes qu’Ask écrit pour les personnes : avec qui ils se partagent, et ce qui s’exécute dans la console.", // lang: fr-ok
+  "admin.artifacts.lead":
+    "Les documents, présentations, pages et diagrammes qu’Ask écrit pour les personnes : avec qui ils se partagent, et ce qui s’exécute dans la console.", // lang: fr-ok
   "admin.artifactsSharing.title": "Partage", // lang: fr-ok
-  "admin.artifactsSharing.intro": "Ce qu’un membre peut partager avec d’autres personnes de l’organisation. Restreindre ce choix arrête aussi ce qui était déjà partagé.", // lang: fr-ok
+  "admin.artifactsSharing.intro":
+    "Ce qu’un membre peut partager avec d’autres personnes de l’organisation. Restreindre ce choix arrête aussi ce qui était déjà partagé.", // lang: fr-ok
   "admin.artifactsSharing.label": "Les membres peuvent partager", // lang: fr-ok
   "admin.artifactsSharing.option.all": "Tous les artefacts", // lang: fr-ok
-  "admin.artifactsSharing.option.not_restricted": "Seulement les versions non restreintes", // lang: fr-ok
+  "admin.artifactsSharing.option.not_restricted":
+    "Seulement les versions non restreintes", // lang: fr-ok
   "admin.artifactsSharing.option.off": "Rien", // lang: fr-ok
-  "admin.artifactsSharing.meaning.all": "Un membre partage n’importe lequel de ses artefacts. Une version écrite après la lecture de contenu restreint par sa discussion n’est partagée qu’après une seconde confirmation qui nomme ses sources restreintes.", // lang: fr-ok
-  "admin.artifactsSharing.meaning.not_restricted": "Un membre partage un artefact, sauf si la version a été écrite après la lecture de contenu restreint par sa discussion : cette version n’est ni partagée ni lue par quelqu’un d’autre.", // lang: fr-ok
-  "admin.artifactsSharing.meaning.off": "Personne ne partage d’artefact, et personne ne lit ceux qui étaient déjà partagés.", // lang: fr-ok
+  "admin.artifactsSharing.meaning.all":
+    "Un membre partage n’importe lequel de ses artefacts. Une version écrite après la lecture de contenu restreint par sa discussion n’est partagée qu’après une seconde confirmation qui nomme ses sources restreintes.", // lang: fr-ok
+  "admin.artifactsSharing.meaning.not_restricted":
+    "Un membre partage un artefact, sauf si la version a été écrite après la lecture de contenu restreint par sa discussion : cette version n’est ni partagée ni lue par quelqu’un d’autre.", // lang: fr-ok
+  "admin.artifactsSharing.meaning.off":
+    "Personne ne partage d’artefact, et personne ne lit ceux qui étaient déjà partagés.", // lang: fr-ok
   "admin.artifactsSharing.save": "Enregistrer", // lang: fr-ok
   "admin.artifactsSharing.saved": "Partage des artefacts enregistré", // lang: fr-ok
   "admin.artifactsPages.title": "Pages web et diagrammes", // lang: fr-ok
-  "admin.artifactsPages.intro": "Un tableau de bord, un graphique ou un petit outil écrit par Ask ou par un workflow. Il s’ouvre dans un cadre fermé, qui ne lit ni la session ni la plateforme.", // lang: fr-ok
+  "admin.artifactsPages.intro":
+    "Un tableau de bord, un graphique ou un petit outil écrit par Ask ou par un workflow. Il s’ouvre dans un cadre fermé, qui ne lit ni la session ni la plateforme.", // lang: fr-ok
   "admin.artifactsPages.label": "Ce qui s’exécute dans la console", // lang: fr-ok
-  "admin.artifactsPages.option.not_sourced": "Exécuter ce qui vient de la seule discussion", // lang: fr-ok
+  "admin.artifactsPages.option.not_sourced":
+    "Exécuter ce qui vient de la seule discussion", // lang: fr-ok
   "admin.artifactsPages.option.all": "Exécuter aussi ce qui vient de sources", // lang: fr-ok
   "admin.artifactsPages.option.off": "Jamais exécutés", // lang: fr-ok
-  "admin.artifactsPages.meaning.not_sourced": "Une page s’exécute quand une personne le demande et un diagramme est dessiné aussitôt, si leur version n’est tirée que des mots de la discussion : ni connecteur, ni base de connaissances, ni page web, ni ticket, ni fichier. Ce qu’une étape de workflow a écrit compte comme tiré d’une source.", // lang: fr-ok
-  "admin.artifactsPages.meaning.all": "Une page qui s’exécute peut envoyer ce qu’elle montre, et aucun navigateur ne l’empêche : ne choisissez ceci que si ce que contiennent vos connecteurs, vos bases de connaissances et vos tickets peut sortir. Ce qui a été écrit après la lecture de contenu restreint ou d’un fichier ne s’exécute toujours pas.", // lang: fr-ok
-  "admin.artifactsPages.meaning.off": "Personne n’exécute de page ni ne voit de diagramme dessiné : chacun est montré par sa source et se télécharge.", // lang: fr-ok
-  "admin.artifactsPages.reports": "Un rapport n’est pas une page écrite par un modèle : la plateforme le dessine à partir de ses chiffres et n’exécute rien qui vienne de lui ; il s’ouvre donc pour qui peut le lire, quel que soit ce choix.", // lang: fr-ok
-  "admin.artifactsPages.noHost": "Ce déploiement ne déclare pas d’hôte pour les pages (`TRANIBOR_CONTENT_ORIGIN`) : rien ne s’exécute, quel que soit ce choix.", // lang: fr-ok
+  "admin.artifactsPages.meaning.not_sourced":
+    "Une page s’exécute quand une personne le demande et un diagramme est dessiné aussitôt, si leur version n’est tirée que des mots de la discussion : ni connecteur, ni base de connaissances, ni page web, ni ticket, ni fichier. Ce qu’une étape de workflow a écrit compte comme tiré d’une source.", // lang: fr-ok
+  "admin.artifactsPages.meaning.all":
+    "Une page qui s’exécute peut envoyer ce qu’elle montre, et aucun navigateur ne l’empêche : ne choisissez ceci que si ce que contiennent vos connecteurs, vos bases de connaissances et vos tickets peut sortir. Ce qui a été écrit après la lecture de contenu restreint ou d’un fichier ne s’exécute toujours pas.", // lang: fr-ok
+  "admin.artifactsPages.meaning.off":
+    "Personne n’exécute de page ni ne voit de diagramme dessiné : chacun est montré par sa source et se télécharge.", // lang: fr-ok
+  "admin.artifactsPages.reports":
+    "Un rapport n’est pas une page écrite par un modèle : la plateforme le dessine à partir de ses chiffres et n’exécute rien qui vienne de lui ; il s’ouvre donc pour qui peut le lire, quel que soit ce choix.", // lang: fr-ok
+  "admin.artifactsPages.noHost":
+    "Ce déploiement ne déclare pas d’hôte pour les pages (`TRANIBOR_CONTENT_ORIGIN`) : rien ne s’exécute, quel que soit ce choix.", // lang: fr-ok
   "admin.artifactsPages.save": "Enregistrer", // lang: fr-ok
   "admin.artifactsPages.saved": "Enregistré", // lang: fr-ok
   "admin.artifactsRecords.title": "Enregistrements des pages", // lang: fr-ok
-  "admin.artifactsRecords.intro": "Une page peut garder ce que ses lecteurs y écrivent (une liste, des votes, des notes), dans les collections qu’elle déclare. La console porte chaque lecture et chaque écriture pour le lecteur, avec ses droits.", // lang: fr-ok
+  "admin.artifactsRecords.intro":
+    "Une page peut garder ce que ses lecteurs y écrivent (une liste, des votes, des notes), dans les collections qu’elle déclare. La console porte chaque lecture et chaque écriture pour le lecteur, avec ses droits.", // lang: fr-ok
   "admin.artifactsRecords.label": "Les pages atteignent leurs enregistrements", // lang: fr-ok
   "admin.artifactsRecords.option.off": "Non", // lang: fr-ok
   "admin.artifactsRecords.option.on": "Oui", // lang: fr-ok
-  "admin.artifactsRecords.meaning.off": "Les pages s’exécutent comme aujourd’hui et ne gardent rien : chacune dit que les enregistrements ne sont pas disponibles ici.", // lang: fr-ok
-  "admin.artifactsRecords.meaning.on": "Une page qui déclare des enregistrements les atteint, pour son propriétaire dès qu’il l’ouvre, et pour ses lecteurs une fois que le propriétaire a ouvert cette version.", // lang: fr-ok
-  "admin.artifactsRecords.risk": "Ce que cela laisse ouvert : une page qui s’exécute peut envoyer ce qu’elle détient par un canal de données WebRTC, qu’aucun navigateur ne bloque encore. Une page avec des enregistrements détient ce que ses lecteurs ont écrit. Activez ceci seulement si ce qu’ils écrivent dans les pages peut sortir.", // lang: fr-ok
+  "admin.artifactsRecords.meaning.off":
+    "Les pages s’exécutent comme aujourd’hui et ne gardent rien : chacune dit que les enregistrements ne sont pas disponibles ici.", // lang: fr-ok
+  "admin.artifactsRecords.meaning.on":
+    "Une page qui déclare des enregistrements les atteint, pour son propriétaire dès qu’il l’ouvre, et pour ses lecteurs une fois que le propriétaire a ouvert cette version.", // lang: fr-ok
+  "admin.artifactsRecords.risk":
+    "Ce que cela laisse ouvert : une page qui s’exécute peut envoyer ce qu’elle détient par un canal de données WebRTC, qu’aucun navigateur ne bloque encore. Une page avec des enregistrements détient ce que ses lecteurs ont écrit. Activez ceci seulement si ce qu’ils écrivent dans les pages peut sortir.", // lang: fr-ok
   "admin.artifactsRecords.save": "Enregistrer", // lang: fr-ok
   "admin.artifactsRecords.saved": "Enregistré", // lang: fr-ok
   "admin.toolScripts.option.default": "Valeur par défaut du déploiement", // lang: fr-ok
@@ -533,12 +592,14 @@ export const admin: Record<keyof typeof english, string> = {
     "1. Enregistrez dans un fichier les valeurs du chart, avec la porte et les clés de cet avant-poste :", // lang: fr-ok
   "admin.install.helmInstall":
     "2. Installez le chart. Son conteneur d'enrôlement attend le jeton que vous créerez ci-dessous :", // lang: fr-ok
-  "admin.install.dockerTitle": "Avec Docker, sans Kubernetes (Compose et systemd)", // lang: fr-ok
+  "admin.install.dockerTitle":
+    "Avec Docker, sans Kubernetes (Compose et systemd)", // lang: fr-ok
   "admin.install.dockerSupported":
     "Un mode pris en charge : le fichier compose et l'unité de service de la version, sur une machine Linux avec Docker et systemd. Docker n'a pas de NetworkPolicy : c'est le pare-feu de la machine qui limite les connexions du conteneur.", // lang: fr-ok
   "admin.install.dockerDirectory":
     "1. En tant que root, créez le répertoire de l'installation, et celui des identifiants pour l'utilisateur du conteneur :", // lang: fr-ok
-  "admin.install.dockerCompose": "2. Enregistrez le fichier compose de la version sous {file} :", // lang: fr-ok
+  "admin.install.dockerCompose":
+    "2. Enregistrez le fichier compose de la version sous {file} :", // lang: fr-ok
   "admin.install.show": "Afficher {file}", // lang: fr-ok
   "admin.install.dockerPolicy":
     "3. Enregistrez le fichier de politique, avec la porte et les clés de cet avant-poste, sous {file} :", // lang: fr-ok
@@ -1312,7 +1373,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.panel.hideSettings": "Masquer les réglages", // lang: fr-ok
   "admin.connectors.panel.settings": "Réglages", // lang: fr-ok
   "admin.connectors.panel.set": "Valider", // lang: fr-ok
-  "admin.connectors.suggestApproval": "Ses effets suggèrent plutôt de la soumettre à approbation.", // lang: fr-ok
+  "admin.connectors.suggestApproval":
+    "Ses effets suggèrent plutôt de la soumettre à approbation.", // lang: fr-ok
   "admin.connectors.effect.destructive": "destructrice", // lang: fr-ok
   "admin.connectors.effect.external": "externe", // lang: fr-ok
   "admin.connectors.effect.exportsData": "exporte des données", // lang: fr-ok
@@ -1320,18 +1382,30 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.classification.access": "Accès", // lang: fr-ok
   "admin.connectors.classification.accessOf": "Accès de {name}", // lang: fr-ok
   "admin.connectors.classification.noEffect": "aucun effet", // lang: fr-ok
-  "admin.connectors.classification.noHint": "Son serveur n'a donné aucune indication.", // lang: fr-ok
-  "admin.connectors.classification.serverSuggests": "Son serveur suggère : {access}, {effects}.", // lang: fr-ok
-  "admin.connectors.classification.setByPerson": "Une personne a fixé la classification en vigueur : une découverte ne l'écrase jamais.", // lang: fr-ok
-  "admin.connectors.classification.fromHints": "La classification en vigueur vient des indications du serveur tant qu'une personne ne l'a pas fixée.", // lang: fr-ok
+  "admin.connectors.classification.noHint":
+    "Son serveur n'a donné aucune indication.", // lang: fr-ok
+  "admin.connectors.classification.serverSuggests":
+    "Son serveur suggère : {access}, {effects}.", // lang: fr-ok
+  "admin.connectors.classification.setByPerson":
+    "Une personne a fixé la classification en vigueur : une découverte ne l'écrase jamais.", // lang: fr-ok
+  "admin.connectors.classification.fromHints":
+    "La classification en vigueur vient des indications du serveur tant qu'une personne ne l'a pas fixée.", // lang: fr-ok
   "admin.connectors.classification.differs": "diffère de la suggestion", // lang: fr-ok
-  "admin.connectors.classification.toReadStepUp": "Faire d'une écriture une lecture l'ouvre aux sessions et aux conversations : il vous est demandé de vous reconnecter.", // lang: fr-ok
+  "admin.connectors.classification.toReadStepUp":
+    "Faire d'une écriture une lecture l'ouvre aux sessions et aux conversations : il vous est demandé de vous reconnecter.", // lang: fr-ok
   "admin.connectors.condition.badge": "approbation conditionnelle", // lang: fr-ok
-  "admin.connectors.condition.asksWhen": "Condition d'approbation ({level}) : un appel dont les arguments la satisfont demande d'abord une personne.", // lang: fr-ok
+  "admin.connectors.timeout.badge": "attend jusqu'à {seconds} s", // lang: fr-ok
+  "admin.connectors.timeout.title":
+    "Ce que son serveur de plugin déclare pour un appel ; tout autre outil est coupé à 30 s.", // lang: fr-ok
+  "admin.connectors.condition.asksWhen":
+    "Condition d'approbation ({level}) : un appel dont les arguments la satisfont demande d'abord une personne.", // lang: fr-ok
   "admin.connectors.condition.reads": "Elle lit : {names}.", // lang: fr-ok
-  "admin.connectors.condition.editOf": "Condition d'approbation de {name} (schéma JSON sur ses arguments)", // lang: fr-ok
-  "admin.connectors.condition.help": "Un appel dont les arguments la satisfont demande une personne. Une propriété que l'appel omet satisfait `properties` : écrivez ce qui est libre sous la forme {\"not\": …} avec `required`, pour qu'un doute demande une personne.", // lang: fr-ok
-  "admin.connectors.condition.rulesOf": "Quand un appel de {name} demande l'accord d'une personne", // lang: fr-ok
+  "admin.connectors.condition.editOf":
+    "Condition d'approbation de {name} (schéma JSON sur ses arguments)", // lang: fr-ok
+  "admin.connectors.condition.help":
+    "Un appel dont les arguments la satisfont demande une personne. Une propriété que l'appel omet satisfait `properties` : écrivez ce qui est libre sous la forme {\"not\": …} avec `required`, pour qu'un doute demande une personne.", // lang: fr-ok
+  "admin.connectors.condition.rulesOf":
+    "Quand un appel de {name} demande l'accord d'une personne", // lang: fr-ok
   "admin.connectors.condition.argument": "argument", // lang: fr-ok
   "admin.connectors.condition.argumentOf": "Argument de la règle {n}", // lang: fr-ok
   "admin.connectors.condition.testOf": "Test de la règle {n}", // lang: fr-ok
@@ -1340,10 +1414,12 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.condition.addRule": "Ajouter une règle", // lang: fr-ok
   "admin.connectors.condition.mode": "Combien de règles doivent être vraies", // lang: fr-ok
   "admin.connectors.condition.any": "Dès qu'une de ces règles est vraie", // lang: fr-ok
-  "admin.connectors.condition.all": "Seulement quand toutes ces règles sont vraies", // lang: fr-ok
+  "admin.connectors.condition.all":
+    "Seulement quand toutes ces règles sont vraies", // lang: fr-ok
   "admin.connectors.condition.omitted":
     "Une règle est vraie aussi quand l'appel ne donne pas l'argument, sauf « est fourni » : dans le doute, une personne décide.", // lang: fr-ok
-  "admin.connectors.condition.asStored": "Telle qu’elle est enregistrée (JSON Schema)", // lang: fr-ok
+  "admin.connectors.condition.asStored":
+    "Telle qu’elle est enregistrée (JSON Schema)", // lang: fr-ok
   "admin.connectors.condition.asSchema": "L'écrire en JSON Schema", // lang: fr-ok
   "admin.connectors.condition.asRules": "Revenir aux règles", // lang: fr-ok
   "admin.connectors.condition.test.at_least": "vaut au moins", // lang: fr-ok
@@ -1356,10 +1432,12 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.condition.test.ends": "finit par", // lang: fr-ok
   "admin.connectors.condition.test.contains": "contient", // lang: fr-ok
   "admin.connectors.condition.test.given": "est fourni", // lang: fr-ok
-  "admin.connectors.condition.problem.unknown": "Cette opération n'a pas cet argument. Elle prend : {names}.", // lang: fr-ok
+  "admin.connectors.condition.problem.unknown":
+    "Cette opération n'a pas cet argument. Elle prend : {names}.", // lang: fr-ok
   "admin.connectors.condition.problem.number": "Écrivez un nombre.", // lang: fr-ok
   "admin.connectors.condition.clear": "Retirer la condition", // lang: fr-ok
-  "admin.connectors.condition.onlyAllowed": "Une condition ne s'écrit que sur une opération autorisée : en approbation ou interdite, chaque appel attend déjà ou est refusé.", // lang: fr-ok
+  "admin.connectors.condition.onlyAllowed":
+    "Une condition ne s'écrit que sur une opération autorisée : en approbation ou interdite, chaque appel attend déjà ou est refusé.", // lang: fr-ok
   "admin.connectors.condition.level.plugin": "serveur du plugin", // lang: fr-ok
   "admin.connectors.condition.level.organisation": "organisation", // lang: fr-ok
   "admin.connectors.condition.level.project": "projet", // lang: fr-ok
@@ -1367,7 +1445,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.drift.badge": "définition modifiée", // lang: fr-ok
   "admin.connectors.drift.title": "Son serveur a modifié cet outil", // lang: fr-ok
   "admin.connectors.drift.changed": "Modifié : {parts}.", // lang: fr-ok
-  "admin.connectors.drift.closed": "Il reste fermé, et les agents lisent la définition en vigueur, jusqu'à ce qu'une personne accepte la nouvelle.", // lang: fr-ok
+  "admin.connectors.drift.closed":
+    "Il reste fermé, et les agents lisent la définition en vigueur, jusqu'à ce qu'une personne accepte la nouvelle.", // lang: fr-ok
   "admin.connectors.drift.part.inputSchema": "schéma d'entrée", // lang: fr-ok
   "admin.connectors.drift.part.description": "description", // lang: fr-ok
   "admin.connectors.drift.part.title": "titre", // lang: fr-ok
@@ -1376,11 +1455,15 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.drift.part.effects": "effets", // lang: fr-ok
   "admin.connectors.drift.inForce": "{part}, en vigueur", // lang: fr-ok
   "admin.connectors.drift.held": "{part}, en attente", // lang: fr-ok
-  "admin.connectors.drift.classification": "La suggestion du serveur passe de {before} à {after}.", // lang: fr-ok
-  "admin.connectors.drift.personKeeps": "Une personne a fixé la classification : elle reste.", // lang: fr-ok
-  "admin.connectors.drift.orphaned": "Sa contrainte d'arguments nomme ce que le nouveau schéma ne déclare plus ({names}) : modifiez la contrainte avant d'accepter.", // lang: fr-ok
+  "admin.connectors.drift.classification":
+    "La suggestion du serveur passe de {before} à {after}.", // lang: fr-ok
+  "admin.connectors.drift.personKeeps":
+    "Une personne a fixé la classification : elle reste.", // lang: fr-ok
+  "admin.connectors.drift.orphaned":
+    "Sa contrainte d'arguments nomme ce que le nouveau schéma ne déclare plus ({names}) : modifiez la contrainte avant d'accepter.", // lang: fr-ok
   "admin.connectors.drift.accept": "Accepter la nouvelle définition", // lang: fr-ok
-  "admin.connectors.drift.acceptKeepsClosed": "Accepter laisse l'outil fermé : ouvrez-le ensuite.", // lang: fr-ok
+  "admin.connectors.drift.acceptKeepsClosed":
+    "Accepter laisse l'outil fermé : ouvrez-le ensuite.", // lang: fr-ok
   "admin.connectors.auth.none": "Aucune", // lang: fr-ok
   "admin.connectors.auth.token": "Jeton statique", // lang: fr-ok
   "admin.connectors.auth.basic": "Basic (compte et jeton)", // lang: fr-ok
@@ -1434,6 +1517,10 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.detail.fromCatalogue": "Depuis le catalogue", // lang: fr-ok
   "admin.connectors.detail.state": "État", // lang: fr-ok
   "admin.connectors.detail.lastCheck": "vérifié le {date}", // lang: fr-ok
+  "admin.connectors.detail.status.needsPerson":
+    "Demande la connexion d'une personne", // lang: fr-ok
+  "admin.connectors.detail.status.viaOutpost":
+    "Non testé d'ici : joint par un avant-poste", // lang: fr-ok
   "admin.connectors.detail.description": "Description", // lang: fr-ok
   "admin.connectors.detail.descriptionPlaceholder":
     "À quoi il sert, en une phrase", // lang: fr-ok
@@ -1462,41 +1549,53 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.outpost.personalTitle": "Le runner personnel d'une personne", // lang: fr-ok
   "admin.outpost.personal":
     "Son propriétaire enrôle et approuve ses machines. Un administrateur ne peut ni enrôler, ni approuver, ni lire les appels d'un runner : seulement le mettre en pause, le révoquer ou le supprimer.", // lang: fr-ok
-  "admin.notices.intro": "Quand quelque chose attend un membre, la plateforme le prévient sur le premier de ses canaux qui peut le joindre. Choisissez ici les canaux proposés à vos membres, et leur ordre. Chaque membre peut ensuite les ranger dans le sien, dans Mon compte.", // lang: fr-ok
+  "admin.notices.intro":
+    "Quand quelque chose attend un membre, la plateforme le prévient sur le premier de ses canaux qui peut le joindre. Choisissez ici les canaux proposés à vos membres, et leur ordre. Chaque membre peut ensuite les ranger dans le sien, dans Mon compte.", // lang: fr-ok
   "admin.notices.webPush": "Web Push (appareils des membres)", // lang: fr-ok
-  "admin.notices.webPushOn": "Envoyé par cette installation : rien à régler ici. Chaque membre l'active sur ses propres appareils.", // lang: fr-ok
-  "admin.notices.webPushOff": "Non envoyé par cette installation : son opérateur n'a pas posé de clé Web Push.", // lang: fr-ok
+  "admin.notices.webPushOn":
+    "Envoyé par cette installation : rien à régler ici. Chaque membre l'active sur ses propres appareils.", // lang: fr-ok
+  "admin.notices.webPushOff":
+    "Non envoyé par cette installation : son opérateur n'a pas posé de clé Web Push.", // lang: fr-ok
   "admin.notices.state.ready": "Proposé", // lang: fr-ok
   "admin.notices.state.missing": "Connecteur supprimé", // lang: fr-ok
   "admin.notices.state.incomplete": "Secret manquant", // lang: fr-ok
-  "admin.notices.noneYet": "Aucun canal n'est encore proposé : vos membres ne sont prévenus que dans la console.", // lang: fr-ok
-  "admin.notices.reaches.email": "à l'adresse avec laquelle le membre se connecte", // lang: fr-ok
+  "admin.notices.noneYet":
+    "Aucun canal n'est encore proposé : vos membres ne sont prévenus que dans la console.", // lang: fr-ok
+  "admin.notices.reaches.email":
+    "à l'adresse avec laquelle le membre se connecte", // lang: fr-ok
   "admin.notices.reaches.account": "au membre seul, sur le compte qu'il a lié", // lang: fr-ok
   "admin.notices.withdraw": "Ne plus proposer", // lang: fr-ok
   "admin.notices.add": "Ajouter un canal", // lang: fr-ok
   "admin.notices.offer": "Proposer {name}", // lang: fr-ok
   "admin.notices.choose": "Choisir un fournisseur", // lang: fr-ok
   "admin.notices.testFailed": "Le test n'a pas pu être envoyé.", // lang: fr-ok
-  "admin.notices.test.not_reachable": "L'outil ne peut pas vous joindre : {reason}", // lang: fr-ok
+  "admin.notices.test.not_reachable":
+    "L'outil ne peut pas vous joindre : {reason}", // lang: fr-ok
   "admin.notices.setUp": "Configurer une nouvelle connexion", // lang: fr-ok
   "admin.notices.name": "Nom de la connexion", // lang: fr-ok
   "admin.notices.save": "Enregistrer et proposer", // lang: fr-ok
   "admin.notices.settings": "Modifier ses réglages", // lang: fr-ok
   "admin.notices.test": "M'envoyer un test", // lang: fr-ok
   "admin.notices.package": "Télécharger son application", // lang: fr-ok
-  "admin.notices.packageWhy": "{label} n'écrit qu'aux personnes chez qui son application est installée : publiez-la là-bas.", // lang: fr-ok
+  "admin.notices.packageWhy":
+    "{label} n'écrit qu'aux personnes chez qui son application est installée : publiez-la là-bas.", // lang: fr-ok
   "admin.notices.packageFailed": "L'application n'a pas pu être téléchargée.", // lang: fr-ok
-  "admin.notices.test.sent": "Envoyé : vous devriez le recevoir dans un instant.", // lang: fr-ok
-  "admin.notices.test.link_account": "Vous n'y avez pas encore lié votre propre compte : faites-le dans Mon compte, Comptes liés, puis réessayez.", // lang: fr-ok
+  "admin.notices.test.sent":
+    "Envoyé : vous devriez le recevoir dans un instant.", // lang: fr-ok
+  "admin.notices.test.link_account":
+    "Vous n'y avez pas encore lié votre propre compte : faites-le dans Mon compte, Comptes liés, puis réessayez.", // lang: fr-ok
   "admin.notices.test.failed": "Non envoyé : {reason}", // lang: fr-ok
-  "admin.notices.cannotLink": "Vos membres ne peuvent pas encore y lier leur compte : personne n'est joint sur ce canal.", // lang: fr-ok
+  "admin.notices.cannotLink":
+    "Vos membres ne peuvent pas encore y lier leur compte : personne n'est joint sur ce canal.", // lang: fr-ok
   "admin.notices.addSignIn": "Ajouter le connecteur de connexion", // lang: fr-ok
   "admin.notices.failed": "Le changement n'a pas pu être enregistré.", // lang: fr-ok
   "admin.notices.read": "les canaux de notification", // lang: fr-ok
   "admin.notices.gesture": "configurer les notifications par {name}", // lang: fr-ok
   "admin.notices.orgTitle": "Les événements de l'organisation", // lang: fr-ok
-  "admin.notices.orgLead": "Le budget mensuel d'un agent et le rapport sur la mémoire ne relèvent d'aucun projet : choisissez qui les lit.", // lang: fr-ok
-  "admin.notices.orgNoConnector": "Aucun connecteur de l'organisation ne peut encore écrire dans un canal ou à une liste d'adresses. Ajoutez-en un dans Connecteurs.", // lang: fr-ok
+  "admin.notices.orgLead":
+    "Le budget mensuel d'un agent et le rapport sur la mémoire ne relèvent d'aucun projet : choisissez qui les lit.", // lang: fr-ok
+  "admin.notices.orgNoConnector":
+    "Aucun connecteur de l'organisation ne peut encore écrire dans un canal ou à une liste d'adresses. Ajoutez-en un dans Connecteurs.", // lang: fr-ok
   "admin.askSources.title": "Serveurs MCP que Ask peut utiliser", // lang: fr-ok
   "admin.askSources.intro":
     "Ouvrez un serveur à Ask : la discussion de chaque membre se voit proposer toutes les opérations du serveur, chacun en son nom. Le service qui expose le serveur décide de ce qu'un membre peut y faire, et Ask fait ce qu'il lui permet. Une lecture est appelée ; une écriture est une proposition que le membre confirme. La politique par opération de la page du connecteur ne filtre plus Ask : pour tenir une opération hors d'Ask, fermez le serveur à Ask ou réservez-le à des groupes.", // lang: fr-ok

@@ -271,6 +271,38 @@ async def test_an_undeclared_tool_is_refused_and_the_token_rides_every_call(
         assert await policy_for_project(session, project, "hello", "rogue") == "forbidden"
 
 
+async def test_an_operation_s_declared_timeout_is_shown_and_honoured_by_the_platform_s_client(
+    client: AsyncClient, admin: str, kube: FakeKubernetesApi, tmp_path: Path
+) -> None:
+    """#2501: `say_hello` declares `timeout_s: 120`. The console reads it beside the operation, and the client
+    the broker and a governed action's effect call the server with (`connector_client`) waits 120 s for that
+    operation's call, and 30 s for any other."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.plugin_servers import connector_client, use_plugin_transport
+
+    declared = tmp_path / "plugins" / "hello" / "1.0.0" / "servers" / "hello.yaml"
+    declared.write_text(
+        declared.read_text().replace(
+            "{name: say_hello, access: read, description: Returns a greeting.}",
+            "{name: say_hello, access: read, description: Returns a greeting., timeout_s: 120}",
+        )
+    )
+    await _install(client)
+    operations = {op["name"]: op for op in (await client.get(f"{ORG}/connectors/hello")).json()["operations"]}
+    assert (operations["say_hello"]["timeout_s"], operations["set_greeting"]["timeout_s"]) == (120, None)
+
+    seen: list[httpx.Request] = []
+    use_plugin_transport(_mcp_server(["say_hello", "set_greeting"], seen))
+    async with session_scope() as session:
+        server = await connector_client(session, await _connector())
+        await server.call_tool("say_hello", {})
+        slow = [r.extensions["timeout"]["read"] for r in seen]
+        seen.clear()
+        await server.call_tool("set_greeting", {"text": "hi"})
+    assert slow and set(slow) == {120.0}, slow
+    assert {r.extensions["timeout"]["read"] for r in seen} == {30.0}
+
+
 async def test_configuration_is_the_server_s_schema_and_rolls_the_deployment(
     client: AsyncClient, admin: str, kube: FakeKubernetesApi
 ) -> None:

@@ -39,7 +39,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -71,6 +71,9 @@ APP_NAME = "choregos-plugin-server"
 CALLERS = ("tranibor-api", "choregos-api", "tranibor-orchestrator", "choregos-orchestrator")
 #: Addresses a server never reaches by the default NetworkPolicy: the cluster's, the node's, the
 #: cloud's metadata endpoint. Its egress is the internet, on the ports its configuration names.
+#: The longest a plugin server's operation may declare it waits for one call (`timeout_s` of
+#: `plugin-server.schema.json`, #2501); the schema refuses more, and a stored declaration is held to it.
+OPERATION_TIMEOUT_MAX_S = 300.0
 PRIVATE_RANGES = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10")
 
 EgressMode = Literal["networkpolicy", "cilium"]
@@ -384,20 +387,47 @@ class PluginServerClient(McpClient):
     It posts to one URL only, the Service's, which the platform wrote (never an administrator, never
     a plugin), and follows no redirect: it is not an egress of the organisation, so it does not pass
     the organisation's egress allowlist the way a call to the internet does (ADR 0066). The bearer
-    token is the server's own (`TRANIBOR_SERVER_TOKEN`), presented on every call."""
+    token is the server's own (`TRANIBOR_SERVER_TOKEN`), presented on every call.
 
-    def _http(self) -> httpx.AsyncClient:
+    `operation_timeouts` (#2501): the `timeout_s` each operation of the server declares
+    (`plugin-server.schema.json`), read by `call_tool` for that operation's calls only, held within
+    `[1, OPERATION_TIMEOUT_MAX_S]` whatever a stored declaration says. An operation that declares none,
+    `initialize` and `tools/list` keep the client's own timeout (30 s)."""
+
+    def __init__(
+        self, url: str, *, operation_timeouts: Mapping[str, float] | None = None, **options: Any
+    ) -> None:
+        super().__init__(url, **options)
+        self._operation_timeouts = {
+            str(name): min(max(float(seconds), 1.0), OPERATION_TIMEOUT_MAX_S)
+            for name, seconds in (operation_timeouts or {}).items()
+        }
+
+    def call_timeout(self, name: str) -> float:
+        return self._operation_timeouts.get(name, self._timeout)
+
+    def _http(self, timeout_s: float | None = None) -> httpx.AsyncClient:
         return httpx.AsyncClient(
-            timeout=self._timeout,
+            timeout=timeout_s or self._timeout,
             transport=self._transport or httpx.AsyncHTTPTransport(),
             follow_redirects=False,
         )
+
+
+def operation_timeouts(declared: Mapping[str, Mapping[str, Any]]) -> dict[str, float]:
+    """The `timeout_s` of each declared operation that states one (`plugin-server.schema.json`, #2501)."""
+    return {
+        str(name): float(op["timeout_s"])
+        for name, op in declared.items()
+        if isinstance(op.get("timeout_s"), int | float) and not isinstance(op.get("timeout_s"), bool)
+    }
 
 
 __all__ = [
     "CALLERS",
     "CONFIG_DIGEST",
     "INSTANCE_ENV",
+    "OPERATION_TIMEOUT_MAX_S",
     "PRIVATE_RANGES",
     "TOKEN_ENV",
     "PluginServerClient",
@@ -405,5 +435,6 @@ __all__ = [
     "ServerDeployment",
     "check_mirrors",
     "mirrored",
+    "operation_timeouts",
     "server_manifests",
 ]

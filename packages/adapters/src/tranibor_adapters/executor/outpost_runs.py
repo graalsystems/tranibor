@@ -165,7 +165,7 @@ def status_of(seen: OfferSeen | None) -> ExecStatus:
         return ExecStatus(state="unknown", message="no offer of this run at its owner's runner")
     if seen.state == OFFERED:
         return ExecStatus(state="pending", message=f"waiting for {seen.owner}'s runner")
-    # A machine of its owner's runner claimed the offer: that is the run's admission (ADR 0320).
+    # A machine of its owner's runner claimed the offer: that is the run's admission (ADR 0326).
     return _status_once_claimed(seen).model_copy(update={"admitted_at": seen.claimed_at})
 
 

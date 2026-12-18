@@ -65,7 +65,7 @@ async def test_the_csv_carries_the_converted_column_and_says_how_it_was_converte
     text = (await client.get(f"{ORG}/costs.csv", params={"group_by": "agent"})).text.lstrip("﻿")
     rows = list(csv.reader(io.StringIO(text), delimiter=";"))
     header = rows[0]
-    assert header[:3] == ["agent", "cout_usd", "cout_eur"] and header[-1] == "cost_mxn"
+    assert header[:3] == ["agent", "cost_usd", "cost_eur"] and header[-1] == "cost_mxn"
     coordinator = next(r for r in rows if r and r[0] == "coordinator")
     assert coordinator[1] == "5.000000" and coordinator[-1] == "87.500000"
     assert ["declared_rate", "1 USD = 17.5 MXN", declared["fx_rate_set_on"]] in rows
@@ -81,7 +81,9 @@ async def test_a_ledger_currency_has_no_converted_note(client: AsyncClient, proj
     usd = (await client.get(f"{ORG}/costs")).json()
     assert usd["total"]["cost_display"] == usd["total"]["cost_usd"] == 7.0 and not usd["fx"]["declared"]
     csv_text = (await client.get(f"{ORG}/costs.csv")).text
-    assert "cost_usd" not in csv_text.splitlines()[0] and "declared_rate" not in csv_text
+    header = csv_text.lstrip("\ufeff").splitlines()[0].split(";")
+    # No converted column: `cost_usd` is the ledger's own, once, and the header stops at `imported_usd`.
+    assert header.count("cost_usd") == 1 and header[-1] == "imported_usd" and "declared_rate" not in csv_text
 
 
 @pytest.mark.parametrize("code", ["XYZ", "ZZZ", "mxn", "MEXICAN", "", "M1N"])

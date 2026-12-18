@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Where the orchestrator writes a run's admission (ADR 0320, `tranibor_core.run_phases`).
+"""Where the orchestrator writes a run's admission (ADR 0326, `tranibor_core.run_phases`).
 
 The orchestrator writes `queued_at` (the row's `started_at`) when the stage prepares the run, `admitted_at`
 here: at the run's start for an executor without a queue, else at the first status answer that says the run

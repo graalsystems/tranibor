@@ -46,8 +46,9 @@ describe("the step card (S39-13)", () => {
     const lit = screen.getByText("Reads").nextElementSibling as HTMLElement;
     expect(lit).toHaveTextContent("human_feedback — a person's rejection reason");
     const producesRow = screen.getByText("Produces").nextElementSibling as HTMLElement;
+    // The steps that declare the spec read it (#909): the card says which.
     expect(within(producesRow).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
-      "spec_markdown",
+      expect.stringMatching(/^spec_markdown — read by t-plan, t-implement, /),
       "allowed_paths",
     ]);
   });

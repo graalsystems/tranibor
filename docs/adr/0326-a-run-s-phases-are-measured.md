@@ -1,4 +1,4 @@
-# 0320 — A run's phases are measured
+# 0326 — A run's phases are measured
 
 - **Status**: proposed, 2026-12-18 (the review of a production work item on 2026-12-17, plan
   [PLAN-2026-12-18-ticket-lead-time](../plan/PLAN-2026-12-18-ticket-lead-time.md), story S101-01)

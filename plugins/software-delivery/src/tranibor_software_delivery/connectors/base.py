@@ -31,7 +31,12 @@ from tranibor_core.domain import (
 #: - `read_code`: `read_code` and `list_code` read the repository's default branch (ADR 0300);
 #: - `search_code`: `search_code` finds a text in it. Azure Repos has none: its code search is an
 #:   extension an organisation may not have installed, on another host.
-SCM_CAPABILITIES: frozenset[str] = frozenset({"merge_at_commit", "read_code", "search_code"})
+#: - `revoke_run_token`: `mint_token(..., run_id=)` names the token after the run, and
+#:   `revoke_run_token(repo, run_id)` deletes it when the run ends (#1289). GitHub needs none: its
+#:   installation token dies within the hour.
+SCM_CAPABILITIES: frozenset[str] = frozenset(
+    {"merge_at_commit", "read_code", "search_code", "revoke_run_token"}
+)
 
 
 def readable(raw: bytes | None) -> str | None:

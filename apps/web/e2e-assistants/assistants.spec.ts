@@ -108,8 +108,10 @@ test("an owner installs an assistant with the form its config_schema draws", asy
   await page.getByRole("button", { name: "Add an item" }).click();
   await page.getByLabel("label").fill("Feedback");
   await page.getByRole("button", { name: /^Install/ }).click();
-  const installs = (await calls(request)).filter((c) => c.method === "POST" && c.path === "/orgs/acme/assistants");
-  expect(installs.at(-1)?.body).toMatchObject({
+  // The click returns before the request leaves: wait for the fake API to have recorded it (#3127).
+  const installs = async () => (await calls(request)).filter((c) => c.method === "POST" && c.path === "/orgs/acme/assistants");
+  await expect.poll(async () => (await installs()).length).toBeGreaterThan(0);
+  expect((await installs()).at(-1)?.body).toMatchObject({
     plugin: "coaching",
     assistant: "one-on-one-coach",
     config: {

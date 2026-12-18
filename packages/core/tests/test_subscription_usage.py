@@ -126,7 +126,7 @@ def test_a_line_that_says_its_round_trips_only_says_no_token() -> None:
     [(5, 5), (0, 0), (None, None), ("5", None), (True, None), (-1, None), (2.5, None), (MAX_COUNT + 1, None)],
 )
 def test_a_turn_s_round_trips_are_the_cli_s_num_turns_when_readable(said: Any, read: int | None) -> None:
-    """ADR 0320: the CLI counts a turn's round trips (`num_turns`); a subscription run has no gateway to."""
+    """ADR 0326: the CLI counts a turn's round trips (`num_turns`); a subscription run has no gateway to."""
     assert turn_requests({"type": "result", "num_turns": said}) == read
 
 

@@ -21,7 +21,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 from tranibor_api.errors import ApiError
 
-from .kits.conversations import ME, _events, _open, _record
+from .kits.conversations import ME, _events, _open, _record, seeded_personal_space
 from .kits.runner_turns import _final, _journal, _principal
 from .test_agent_hosted_sessions import REF, registry  # noqa: F401
 from .test_agent_sessions import ORG, _agent, _key_rows, _ledger, upstream  # noqa: F401
@@ -62,9 +62,15 @@ def _left(monkeypatch: pytest.MonkeyPatch, was: str) -> None:
 
 
 async def _runner_policy(
-    project: str | None = None, *, placement: str, credential: list[str] | None = None
+    project: str | None = None,
+    *,
+    placement: str,
+    credential: list[str] | None = None,
+    analyzer: bool = False,
+    pii: str | None = None,
 ) -> None:
-    """The opener's personal space's policy, with `sandbox.personal_runner` written."""
+    """The opener's personal space's policy, with `sandbox.personal_runner` written, secret masking off as the
+    posture's seed writes it (S89-18b) unless `analyzer`, and `content.pii` at `pii` when given."""
     from tranibor_api.db.models import PolicyDef, Project
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.definitions import policy_model
@@ -81,6 +87,10 @@ async def _runner_policy(
         written = policy.model_copy(deep=True)
         written.sandbox.personal_runner.placement = placement  # type: ignore[assignment]
         written.sandbox.personal_runner.credential = credential or ["subscription"]  # type: ignore[assignment]
+        written.sandbox.llm_security_analyzer = analyzer
+        doc = written.model_dump(mode="json", exclude_none=True)
+        if pii is not None:
+            doc["content"] = {**doc.get("content", {}), "pii": {"mode": pii, "types": ["email"]}}
         if current is not None:
             current.is_active = False
         session.add(
@@ -89,7 +99,7 @@ async def _runner_policy(
                 name=written.metadata.name,
                 version=(current.version if current else 0) + 1,
                 yaml="",
-                json_doc=written.model_dump(mode="json", exclude_none=True),
+                json_doc=doc,
                 is_active=True,
             )
         )
@@ -168,6 +178,7 @@ async def test_opening_on_the_personal_runner_asks_no_gateway(
     """The personal posture's default is `personal_runner`; opening one reserves nothing, mints nothing, lists
     no model of any gateway and asks none; its model is the provider's own id; the placement is read back."""
     await _agent(client)
+    await seeded_personal_space(admin)
     was = _personal(monkeypatch)
     conversation = await _open("northwind", admin)
     _left(monkeypatch, was)
@@ -251,6 +262,42 @@ async def test_a_runner_is_required_with_a_subscription_or_the_conversation_is_r
 
 
 @pytest.mark.parametrize(
+    ("guard", "field"),
+    [({"analyzer": True}, ["sandbox", "llm_security_analyzer"]), ({"pii": "mask"}, ["content", "pii"])],
+    ids=["secrets", "personal-data"],
+)
+async def test_what_the_gateway_guards_keeps_a_conversation_off_the_runner(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    gateway_asked: list[str],
+    guard: dict[str, Any],
+    field: list[str],
+) -> None:
+    """A turn on a runner never crosses the gateway (ADR 0264 §5): secrets the policy masks, or personal data
+    it masks or blocks, would reach the model as written. As for a run (#3175), `required` refuses it naming
+    the field, before any gateway is asked, and `preferred` keeps it on the platform, runner online or not."""
+    await _agent(client)
+    await _space(admin)
+    await _runner_of_opener(admin, "active")
+    await _runner_policy(placement="required", **guard)
+    gateway_asked.clear()
+    with pytest.raises(ApiError) as refused:
+        await _open("northwind", admin)
+    assert refused.value.status_code == 422
+    assert field in [e["loc"] for e in refused.value.errors or []], refused.value.errors
+    assert gateway_asked == []
+
+    await _runner_policy(placement="preferred", **guard)
+    assert (await _record(await _open("northwind", admin))).placement == "platform"
+    await _runner_policy(placement="preferred", pii="off")
+    assert (await _record(await _open("northwind", admin))).placement == "personal_runner", (
+        "the control: the same runner takes it once the policy no longer guards the calls"
+    )
+
+
+@pytest.mark.parametrize(
     ("spec", "field"),
     [
         (
@@ -278,6 +325,7 @@ async def test_a_hosted_a_voice_and_a_json_agent_are_refused_with_the_field_name
         json={"slug": "odd", "display_name": "odd", "spec": {"instructions": "Help.", **spec}},
     )
     assert created.status_code == 201, created.text
+    await seeded_personal_space(admin)
     _personal(monkeypatch)
     gateway_asked.clear()
     with pytest.raises(ApiError) as refused:
@@ -358,6 +406,7 @@ async def test_an_agent_model_the_provider_does_not_serve_is_refused_naming_the_
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     await _agent(client, "other", model="gpt-5")
+    await seeded_personal_space(admin)
     _personal(monkeypatch)
     gateway_asked.clear()
     with pytest.raises(ApiError) as refused:
@@ -381,6 +430,7 @@ async def test_an_agents_own_model_is_resolved_to_the_providers_id(
 
     await _agent(client, "tiered", model="cheap")
     await _agent(client, "tiered2", model="strong")
+    await seeded_personal_space(admin)
     _personal(monkeypatch)
     ids = {}
     for slug, profile in (("tiered", "cheap"), ("tiered2", "strong")):
@@ -435,6 +485,7 @@ async def _on_a_runner(client: AsyncClient, admin: str, monkeypatch: pytest.Monk
 
     await _agent(client)
     daemon = await runs_kit.runner_daemon(client)
+    await seeded_personal_space(admin)
     was = _personal(monkeypatch)
     conversation = await _open("northwind", admin)
     _left(monkeypatch, was)
@@ -684,6 +735,7 @@ async def test_a_turn_nobody_claims_fails_runner_offline_and_keeps_the_history(
     if runner == "offline":
         await _agent(client)
         await runs_kit.runner_daemon(client)
+        await seeded_personal_space(admin)
         was = _personal(monkeypatch)
         conversation = await _open("northwind", admin)
         _left(monkeypatch, was)

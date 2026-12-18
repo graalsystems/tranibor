@@ -16,7 +16,8 @@ reading the bundle's files (running them is the CI job `personal-install`, S89-3
 - PostgreSQL keeps `fsync`, in its command, its environment and its first-start scripts, and its data
   lives on a named volume; a backup holds the person's data and none of the volumes that hold a secret;
 - no secret is written in the bundle, in the compose file, either Caddyfile or the first-start scripts:
-  each one is a required variable of the generated `secrets.env`;
+  each one is a required variable of the generated `secrets.env`, and the first-start scripts read theirs
+  inside psql, never on a command line, where any local account reads it (#2579);
 - no service can be handed a subscription variable: no pass-through entry, no `env_file`;
 - one Caddy per door, each on its own networks: the loopback door's (`edge`, `Caddyfile`) on `platform`
   and `runs`, the relay door's (`edge-relay`, `Caddyfile.relay`) on `platform` and `relay`, listening on
@@ -938,6 +939,69 @@ def test_a_first_start_script_that_turns_durability_off_is_caught(line: str) -> 
     (text,) = [t for t in (p.read_text(encoding="utf-8") for p in _first_start_scripts()) if "\nSQL\n" in t]
     assert not undurable(text, script=True)
     assert undurable(text.replace("\nSQL\n", f"\n{line}\nSQL\n"), script=True)
+
+
+#: A variable expanded by the shell: `$NAME` or `${NAME…}`.
+_EXPANDED = re.compile(r"\$\{?(TRANIBOR_[A-Z0-9_]+)")
+
+
+def _command_lines(text: str) -> list[str]:
+    """Each command of a shell script, its `\\` continuations joined, a here-document's body left out."""
+    commands: list[str] = []
+    pending = ""
+    ending: str | None = None
+    for line in text.splitlines():
+        if ending is not None:
+            ending = None if line.strip() == ending else ending
+            continue
+        pending += line
+        if pending.endswith("\\"):
+            pending = pending[:-1]
+            continue
+        heredoc = re.search(r"<<-?\s*['\"]?([A-Za-z_]+)['\"]?", pending)
+        ending = heredoc.group(1) if heredoc else None
+        commands.append(pending)
+        pending = ""
+    return commands
+
+
+def secrets_on_a_command_line(text: str) -> list[str]:
+    """The `TRANIBOR_` variables a script expands into a command's arguments (#2579): a container's process
+    is a process of the host, whose argv any local account reads in `/proc/<pid>/cmdline`. A `: "${…:?}"`
+    check expands into nothing a process carries, and is not one."""
+    found: list[str] = []
+    for command in _command_lines(text):
+        if command.lstrip().startswith(":"):
+            continue
+        found += _EXPANDED.findall(command.split("<<", 1)[0])
+    return found
+
+
+def test_no_first_start_script_puts_a_password_on_a_command_line() -> None:
+    for script in _first_start_scripts():
+        text = script.read_text(encoding="utf-8")
+        assert not secrets_on_a_command_line(text), (
+            f"{script.name} puts {secrets_on_a_command_line(text)} in a process's argv: read it inside psql "
+            "with `\\getenv` instead"
+        )
+        for name in re.findall(r"\$\{(TRANIBOR_DB_[A-Z_]+_PASSWORD):\?", text):
+            assert re.search(rf"^\\getenv \w+ {name}$", text, re.MULTILINE), (
+                f"{script.name} never reads {name}"
+            )
+
+
+def test_a_password_on_a_command_line_is_caught() -> None:
+    """The finding's own script: three `-v name="$…"` arguments of psql."""
+    before = (
+        'psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" \\\n'
+        '  -v app_password="$TRANIBOR_DB_APP_PASSWORD" \\\n'
+        "  -v litellm_password=\"${TRANIBOR_DB_LITELLM_PASSWORD}\" <<'SQL'\n"
+        "CREATE ROLE x PASSWORD :'app_password';\n"
+        "SQL\n"
+    )
+    assert secrets_on_a_command_line(before) == ["TRANIBOR_DB_APP_PASSWORD", "TRANIBOR_DB_LITELLM_PASSWORD"]
+    checked = ": \"${TRANIBOR_DB_APP_PASSWORD:?from secrets.env}\"\npsql <<'SQL'\n\\getenv p X\nSQL\n"
+    assert secrets_on_a_command_line(checked) == []
 
 
 def test_a_backup_holds_the_person_s_data_and_no_secret() -> None:

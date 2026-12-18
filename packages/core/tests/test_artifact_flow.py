@@ -59,7 +59,9 @@ def test_dev_complex_flow() -> None:
     feedback = flow["human_feedback"]
     assert feedback["origin"] == "feedback" and feedback["produced_by"] == ["t-approve-spec", "t-approve-pr"]
     spec = flow["spec_markdown"]
-    assert spec["context"] is True and spec["in_change_request"] is True and spec["origin"] == "step"
+    assert spec["context"] is False and spec["in_change_request"] is True and spec["origin"] == "step"
+    assert "t-implement" in spec["read_by"], "the spec reaches a step through its declared inputs (#909)"
+    assert flow["allowed_paths"]["context"] is True, "every agent step still reads its allowed paths"
     assert flow["verdict"]["context"] is False and flow["verdict"]["in_change_request"] is False
 
 

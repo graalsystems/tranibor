@@ -193,11 +193,14 @@ async def _pass(now: datetime) -> dict[str, str]:
         return await run_due(session, now)
 
 
-async def _produce(work_item_id: str, **outputs: Any) -> None:
-    """What the workflow's step leaves: a run and its artifacts."""
+async def _produce(work_item_id: str, *, ended: str | None = "success", **outputs: Any) -> None:
+    """What the workflow's step leaves: a run and its artifacts, then the work item's end in a terminal state
+    of outcome `ended` (None: it still runs). A task delivers once its run ended in success (#1739)."""
     from tranibor_api.db.models import Project, Run, WorkItem
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.artifacts import record_inline_outputs
+    from tranibor_api.services.definitions import work_item_workflow, workflow_model
+    from tranibor_core import utcnow
 
     async with session_scope(orgs="*") as session:
         item = await session.get(WorkItem, work_item_id)
@@ -214,6 +217,13 @@ async def _produce(work_item_id: str, **outputs: Any) -> None:
         project = await session.get(Project, item.project_id)
         assert project is not None
         await record_inline_outputs(session, org_id=project.org_id, item=item, run=run, outputs=outputs)
+        if ended is not None:
+            states = workflow_model(await work_item_workflow(session, item)).states
+            # A workflow with no such end: the item is stopped where it stands, which reads `cancelled`.
+            item.state = next(
+                (n for n, s in states.items() if s.terminal and str(s.outcome) == ended), item.state
+            )
+            item.closed_at = utcnow()
 
 
 async def as_admin(client: AsyncClient) -> None:

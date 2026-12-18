@@ -1,4 +1,4 @@
-"""S101-01 (ADR 0320): the orchestrator records when a run was admitted and when its outcome was settled.
+"""S101-01 (ADR 0326): the orchestrator records when a run was admitted and when its outcome was settled.
 
 On 2026-12-17 a run's `started_at` was its creation, before the executor admitted it (`max_active`): its
 duration mixed a wait for one of three slots with its work. `admitted_at` comes from the executor (its claim,

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A run's phases are measured (S101-01, ADR 0320): `runs.admitted_at`, `runs.ready_at`, `runs.settled_at`
+"""A run's phases are measured (S101-01, ADR 0326): `runs.admitted_at`, `runs.ready_at`, `runs.settled_at`
 
 A run's `started_at` is written when the run is created, before an executor with a queue admits it: its duration
 mixed its wait for a slot with its work. Three instants are added beside it (`started_at` stays, as the run's
@@ -11,7 +11,7 @@ a measure. They stay null, and the API serves their phases as unknown. The downg
 loses what they measured.
 
 Revision ID: b9e5009f7bca
-Revises: 9a4c2e7b1d58
+Revises: 7b179d117f17
 Create Date: 2026-12-18 14:00:00+00:00
 """
 
@@ -23,7 +23,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "b9e5009f7bca"
-down_revision: str | None = "9a4c2e7b1d58"
+down_revision: str | None = "7b179d117f17"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

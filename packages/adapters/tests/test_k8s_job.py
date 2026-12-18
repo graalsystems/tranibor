@@ -576,7 +576,7 @@ def test_the_deployment_s_pull_secrets_reach_the_executor(monkeypatch: pytest.Mo
 
 
 async def test_a_suspended_job_is_not_admitted_and_its_start_time_is_its_admission() -> None:
-    """ADR 0320: Kubernetes sets a Job's `startTime` when it starts it, and again when a suspended Job is
+    """ADR 0326: Kubernetes sets a Job's `startTime` when it starts it, and again when a suspended Job is
     resumed; a suspended Job has none. That instant is the run's admission."""
     client = _ClusterClient()
     executor = KubernetesJobExecutor(client=client, max_active=1)  # type: ignore[arg-type]

@@ -315,7 +315,7 @@ async def test_the_three_doors_are_three_groups_of_the_cost_reports(
         assert by_door == {"model": (1, 0.02), "script": (2, 0.04), "job": (1, 0.02), "—": (1, 0.02)}, url
         csv = await client.get(f"{url}.csv", params={"group_by": "origin", "kind": "tool"})
         lines = csv.text.lstrip("﻿").splitlines()
-        assert lines[0].startswith("origin;cout_usd;"), lines[0]
+        assert lines[0].startswith("origin;cost_usd;"), lines[0]
         assert {line.split(";")[0] for line in lines[1:5]} == {"model", "script", "job", "—"}, lines
 
 

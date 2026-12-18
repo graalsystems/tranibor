@@ -109,6 +109,11 @@ contents:
   - `paths` (`mcp`, `health`; defaults `/mcp` and `/healthz`) name where the server answers;
   - `platform_arguments` (`action_key`, `work_item_key`) are arguments the platform fills, never the
     agent;
+  - an operation's `timeout_s` (an integer from 1 to 300, 30 when left out) is how long the platform waits
+    for one of its calls before it cuts it (#2501): declare it on a tool that is slow on purpose, such as a
+    verification that measures again. Only that operation's calls wait longer; listing the tools and every
+    other operation keep 30 s, and the console shows the value beside the operation. A tool script's call
+    is still bounded by its bridge (60 s);
   - operation names are unique;
   - an egress `from_fields` entry is a field of `config_schema`;
   - a server that `implements: [tracker]` declares every tool of the
@@ -352,10 +357,18 @@ now with `POST …/run`. Nothing changes in the Temporal workflows: the schedule
   (`costs.task_attribution`), so the month caps above read them like a conversation's.
 - **Reads journal**: every read of a task run's steps is a line with the work item's key (and the delegation's id
   under one), never the content.
-- **Delivery**: the run's artifacts are listed by `GET /me/inbox` (always). `email` and `teams` go through a
+- **Delivery**: the run's artifacts are listed by `GET /me/inbox` (always). The other channels are sent once the
+  run's work item ended in a terminal state whose `outcome` is `success`: a run its workflow ends `cancelled` or
+  `failed` sends nothing, and its outputs read `not_delivered: <outcome>` in the work item (#1739). A task that
+  names `deliver_outputs` (outputs its workflow declares, checked when the plugin loads) delivers those only, to the
+  inbox as to every channel: an output a transition routes on (`outcome`, `sources_read`) stays the run's own;
+  absent, every output is delivered. `email` and `teams` go through a
   notifier, `webhook` is an HMAC-signed POST (`X-Tranibor-Signature: t=…,v1=…`, as the A2A push notifications)
   to the installation's `policy_overrides.delivery.webhook.url`; each is sent once per artifact revision and a
-  channel nobody configured is recorded as `not_configured` in the work item. `email` goes through whichever
+  channel nobody configured is recorded as `not_configured` in the work item. An `email` or `teams` message
+  carries the artifact's text (its first 4,000 characters), except for an assistant that declares
+  `audience.personal_data: true`: its message says which output of which task is ready, and when, and links to
+  the person's inbox, and the artifact never leaves the platform (#1738). `email` goes through whichever
   notifier `policy_overrides.delivery.email` (`{type, config}`) names. `teams` (S63-25) posts an Adaptive Card to a
   Microsoft Teams incoming webhook or Workflows URL: the manager seals the URL with
   `PUT /orgs/{org}/assistants/{slug}/delivery/teams` `{ "webhook_url": … }` (`assistant:manage`; `https` without
@@ -1458,7 +1471,8 @@ declare stays refused.
   out are named in the run's journal (`profile.capped`) and in the agent's access (`refused`).
 - **Unbound.** A profile no instance serves for the project (not installed, no connector implements it, none
   usable by the project) opens nothing; the run starts and its journal carries a `profile.unbound` line with
-  the reason. `profile.` joins `gate.` and `memory.` as a prefix only the platform writes.
+  the reason. `profile.` joins `gate.` and `memory.` as a prefix only the platform writes (so do `placement.` and
+  `credential.`, the forge token the platform minted for a run and revoked at its end).
 - **A tool of the same name** that an entry naming a connector already opens is kept as it is.
 
 ### Checking a server against a profile
@@ -1553,7 +1567,10 @@ longer offers; `--plugin <name>@<version>` moves only the plugins it names. Movi
 its agents' documents, so organisations that installed them are offered the update.
 
 The **agent catalogue** (`/orgs/{org}/agent-catalogue`, the console's catalogue page) is a view over
-plugins: the offline directory's, each replaced by the version the organisation installed. Installing an
+plugins: the deployment's offline directory (`global.plugins.offline`) over the plugins the image ships,
+the deployment's winning on a plugin both hold, each replaced by the version the organisation installed. A
+directory that holds only a deployment's private plugins adds them; it does not take away the agents the
+core's workflows name (#1464). Installing an
 entry from it installs that one agent (and its skills) with its plugin's provenance,
 `plugin:<plugin>/<slug>@<version>`, as the plugin itself would; a template's `catalogue:<slug>` and a
 workflow that names an agent resolve through the same view. Organisations that installed catalogue

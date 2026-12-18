@@ -732,7 +732,7 @@ def test_the_factory_and_the_form_default_to_the_new_pool(monkeypatch: pytest.Mo
 
 
 async def test_a_run_is_admitted_when_its_claim_is_made_not_when_it_was_queued() -> None:
-    """ADR 0320: the claim is the run's slot. A run queued beyond the cap says no admission; once its claim
+    """ADR 0326: the claim is the run's slot. A run queued beyond the cap says no admission; once its claim
     exists, every status says when the claim was made, whatever its sandbox does since."""
     cluster = FakeSandboxCluster()
     cluster.warm(2)

@@ -185,6 +185,59 @@ def test_tool_called_reads_the_ledger_not_the_narrative() -> None:
     assert not evaluate("tool_called", with_call).passed
 
 
+ADVISORIES_SCORE = "profile:vulnerability/advisories@1/score_risk"
+
+
+def test_tool_called_takes_a_profile_s_tool_on_any_instance_that_implements_it() -> None:
+    """A profile's tools are named after their instances (`<instance>__<tool>`, ADR 0224 §4), which a
+    workflow cannot know (#2502): the entry names the profile's tool, and a call on any implementing
+    instance satisfies it; a same-named tool of a server that does not implement the profile does not."""
+    from tranibor_core.gates import GateOutcome, profile_tool_names
+
+    resolved = profile_tool_names(
+        [{"tools": [ADVISORIES_SCORE, "exact_tool"]}],
+        {"vulnerability/advisories@1": ["osv", "nvd-mirror"], "vulnerability/exposure@1": ["scanner"]},
+    )
+    assert resolved == {ADVISORIES_SCORE: frozenset({"osv__score_risk", "nvd-mirror__score_risk"})}
+    params = {"tools": [ADVISORIES_SCORE]}
+
+    def verdict(*calls: str) -> GateOutcome:
+        return evaluate("tool_called", GateContext(tool_calls=list(calls), profile_tools=resolved), params)
+
+    assert verdict("nvd-mirror__score_risk").passed
+    assert verdict("osv__score_risk", "osv__other").passed
+    lacking = verdict("lookalike__score_risk", "score_risk", "osv__verify_finding")
+    assert not lacking.passed and lacking.annotations == [ADVISORIES_SCORE], "not a tool of the profile"
+    assert not verdict().passed
+    # no instance implements it: nothing satisfies it, and an exact name keeps its meaning beside it
+    nobody = profile_tool_names([params], {})
+    assert nobody == {ADVISORIES_SCORE: frozenset()}
+    both = {"tools": [ADVISORIES_SCORE, "exact_tool"]}
+    context = GateContext(tool_calls=["osv__score_risk", "exact_tool"], profile_tools=nobody)
+    assert evaluate("tool_called", context, both).annotations == [ADVISORIES_SCORE]
+    context = GateContext(tool_calls=["osv__score_risk", "exact_tool"], profile_tools=resolved)
+    assert evaluate("tool_called", context, both).passed
+
+
+@pytest.mark.parametrize(
+    ("entry", "parsed"),
+    [
+        (ADVISORIES_SCORE, ("vulnerability/advisories@1", "score_risk")),
+        ("profile:vulnerability/advisories/score_risk", None),
+        ("profile:vulnerability/advisories@0/score_risk", None),
+        ("profile:Vulnerability/advisories@1/score_risk", None),
+        ("profile:vulnerability/advisories@1/", None),
+        ("score_risk", None),
+    ],
+)
+def test_a_profile_tool_entry_is_parsed_or_refused(entry: str, parsed: tuple[str, str] | None) -> None:
+    from tranibor_core.gates import profile_tool, profile_tool_problems
+
+    assert profile_tool(entry) == parsed
+    problems = profile_tool_problems({"tools": [entry]})
+    assert bool(problems) == (parsed is None and entry.startswith("profile:")), problems
+
+
 # ───────────────────────── outputs_in and markdown_sections (S21-20) ─────────────────────────
 
 

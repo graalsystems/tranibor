@@ -124,7 +124,7 @@ FINISHED_RUNS = frozenset({"succeeded", "failed", "cancelled", "timed_out"})
 
 
 async def settle_finished_runs(session: Any, work_item_id: str, *, but: str | None = None) -> None:
-    """Marks the work item's runs that are over and not settled yet as settled now (ADR 0320,
+    """Marks the work item's runs that are over and not settled yet as settled now (ADR 0326,
     `settled_at`): their outcome was applied — the state it moved the work item to, the next run that
     took their place, or the interpreter's failure recorded.
 
@@ -220,7 +220,7 @@ async def record_workflow_failure(payload: dict[str, Any]) -> dict[str, Any]:
     await abandon_queued_runs(payload["project_id"], open_runs)
     for run_id in open_runs:
         await close_run_spend(payload["project_id"], run_id)
-    # The failure is recorded: it is what became of the work item's runs that are over (ADR 0320,
+    # The failure is recorded: it is what became of the work item's runs that are over (ADR 0326,
     # `settled_at`).
     async with db() as session:
         await settle_finished_runs(session, payload["work_item_id"])

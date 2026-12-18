@@ -10,7 +10,7 @@ import { cn } from "@/lib/cn";
 const NO_WAIT_S = 1;
 
 /**
- * A run's phases (ADR 0320) in one line: the wait for a runner slot apart from the work, the start of
+ * A run's phases (ADR 0326) in one line: the wait for a runner slot apart from the work, the start of
  * its sandbox and the settling of its outcome. A run's duration mixed the four: one that "took" 15 min
  * for five model calls had waited for one of three slots. Each part is said only when measured; nothing
  * when no part is (a run before the phases were measured).

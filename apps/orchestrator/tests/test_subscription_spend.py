@@ -386,7 +386,7 @@ async def test_the_tokens_the_vendor_s_cli_counted_are_booked_and_cost_nothing(
 async def test_the_round_trips_the_vendor_s_cli_counted_are_the_run_s_requests(
     setup: Fixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """ADR 0320: runs on a lent subscription recorded `requests: 0` and no tokens on 2026-12-17. The runner
+    """ADR 0326: runs on a lent subscription recorded `requests: 0` and no tokens on 2026-12-17. The runner
     now journals each turn's round trips (`num_turns`): the run says them, and the work item keeps counting
     its own."""
     _a_fixed_clock(monkeypatch)

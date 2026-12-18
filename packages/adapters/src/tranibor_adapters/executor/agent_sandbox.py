@@ -402,7 +402,7 @@ class AgentSandboxExecutor:
             if await self._admit(ref, queue):
                 return ExecStatus(state="pending", admitted_at=utcnow())  # its claim was made just now
             return ExecStatus(state="pending", message=queue.why(ref.name, self.max_active))
-        # The claim is the slot (ADR 0320): it exists from the run's admission on.
+        # The claim is the slot (ADR 0326): it exists from the run's admission on.
         admitted = _parse_time((claim.get("metadata") or {}).get("creationTimestamp"))
         return (await self._claimed(ref, claim)).model_copy(update={"admitted_at": admitted})
 

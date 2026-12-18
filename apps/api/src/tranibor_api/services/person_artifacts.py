@@ -94,6 +94,7 @@ from ..db.models import (
     AssistantInstallation,
     Membership,
     Organization,
+    OutputPublication,
     User,
     WorkItem,
 )
@@ -114,6 +115,7 @@ from .artifacts import (
     sent_by_caller,
 )
 from .output_publications import ByWorkflow
+from .row_transfer import Tally, transfer
 
 if TYPE_CHECKING:  # `deps` imports the services
     from ..deps import Page
@@ -2296,3 +2298,47 @@ async def _erase_versions(
         session.expunge(row)
     await session.flush()
     return Erased(revisions=len(gone), files=files)
+
+
+async def hand_over_artifacts(session: AsyncSession, tally: Tally, source: str, target: str) -> None:
+    """A person's artifacts when their account is merged into another's (ADR 0325): the heads move with
+    their grants, except one whose name the target already holds (it stays with the retired account: `kept`).
+    A first-read mark the target already has is dropped (the target's wins); a published output it already
+    has leaves the source's where it is. At the platform scope, the merge's."""
+    held = {
+        (row.origin, row.name)
+        for row in (
+            await session.execute(select(ArtifactHead).where(ArtifactHead.owner_user_id == target))
+        ).scalars()
+    }
+    moved: list[str] = []
+    for head in (
+        await session.execute(select(ArtifactHead).where(ArtifactHead.owner_user_id == source))
+    ).scalars():
+        if (head.origin, head.name) in held:
+            tally.add(tally.kept, "artifact_heads")
+            continue
+        head.owner_user_id = target
+        held.add((head.origin, head.name))
+        moved.append(head.id)
+        tally.add(tally.moved, "artifact_heads")
+    if moved:
+        grants = (
+            await session.execute(select(ArtifactGrant).where(ArtifactGrant.head_id.in_(moved)))
+        ).scalars()
+        for grant in grants:
+            grant.owner_user_id = target
+            tally.add(tally.moved, "artifact_grants")
+    await session.flush()
+    await transfer(
+        session, tally, ArtifactRead, "reader_user_id", (source, target), key=("head_id", "version")
+    )
+    await transfer(
+        session,
+        tally,
+        OutputPublication,
+        "owner_user_id",
+        (source, target),
+        key=("work_item_id", "name"),
+        conflict_keeps=True,
+    )

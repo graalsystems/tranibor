@@ -100,31 +100,29 @@ helm --kube-context "$PROOF_CONTEXT" install "$RELEASE" "$ROOT/charts/tranibor" 
   "${extra[@]}" --timeout 20m | tee "$EVIDENCE/helm-install.txt" | tail -3 | record
 for d in $(k get deploy,statefulset -o name); do k rollout status "$d" --timeout=1200s | record; done
 
-# The single-node proof's probes, unchanged in what they judge (tools/single-node/proof.sh).
-PROBE='
-import socket, sys, time
-deadline = time.monotonic() + 30
-while time.monotonic() < deadline:
-    try:
-        socket.create_connection((sys.argv[1], int(sys.argv[2])), timeout=5).close()
-        sys.exit(0)
-    except OSError:
-        time.sleep(1)
-sys.exit(1)
-'
+# An agent pod's reach (tools/cluster-proof/probe.py, #2432): the probe waits until its own NetworkPolicy
+# closes a known-closed reference (the embedded PostgreSQL) before it judges a target, and says when the
+# reference answered first (a late policy). It is the single-node proof's probe, which judged at once and
+# could read a closed path as open while the new pod's policy was not applied yet.
+PROBE=$(cat "$ROOT/tools/cluster-proof/probe.py")
 probe() {
-  local name="probe-$1-$2" image phase
+  local name="probe-$1-$2" image phase detail
   image=$(k get deploy tranibor-api -o jsonpath='{.spec.template.spec.containers[0].image}')
   k run "$name" --restart=Never --image="$image" --image-pull-policy=IfNotPresent \
     --labels=app.kubernetes.io/name=tranibor-runner,app.kubernetes.io/component=runner,tranibor/sandbox=true,tranibor/run-id=proof \
-    --command -- python -c "$PROBE" "$1" "$2" >/dev/null
-  for _ in $(seq 90); do
+    --command -- python -c "$PROBE" "$1" "$2" tranibor-postgresql 5432 >/dev/null
+  for _ in $(seq 120); do
     phase=$(k get pod "$name" -o jsonpath='{.status.phase}')
     case "$phase" in Succeeded | Failed) break ;; esac
     sleep 2
   done
+  detail=$(k logs "$name" 2>/dev/null | tail -1 || true)
   k delete pod "$name" --wait=false >/dev/null
-  case "$phase" in Succeeded) echo open ;; Failed) echo closed ;; *) echo "undecided ($phase)" ;; esac
+  case "$phase:$detail" in
+    Succeeded:*'"verdict": "open"'*) echo "open $detail" ;;
+    Failed:*'"verdict": "closed"'*) echo "closed $detail" ;;
+    *) echo "undecided ($phase) $detail" ;;
+  esac
 }
 
 step "an agent pod reaches what a run uses (the run's API on its own port), and not the API's public port, the database, Temporal or the object store"
@@ -133,8 +131,8 @@ for target in tranibor-api:8001:open tranibor-api:8000:closed tranibor-litellm:4
   tranibor-egress:3128:open tranibor-postgresql:5432:closed tranibor-temporal:7233:closed \
   tranibor-objectstore:9000:closed; do
   IFS=: read -r host port want <<<"$target"
-  got=$(probe "$host" "$port")
-  echo "  agent pod -> $host:$port: $got (expected $want)" | record
+  read -r got detail <<<"$(probe "$host" "$port")"
+  echo "  agent pod -> $host:$port: $got (expected $want) $detail" | record
   [ "$got" = "$want" ] || failed=1
 done
 [ $failed -eq 0 ]

@@ -2,7 +2,7 @@
 /** The MCP catalogue as the console reads it (ADR 0065): filters and the words that explain an entry. */
 import { matchesText, toggled, type CatalogueFilters } from "@/lib/catalogue";
 import { tl } from "@/lib/i18n";
-import type { McpCatalogueEntry } from "@/lib/types";
+import type { McpCatalogueEntry, McpCatalogueSetting } from "@/lib/types";
 
 /** The toggle that brings the local-process servers back: they run where an operator hosts them (ADR 0065). */
 export const OPERATOR_TOGGLE = "operator";
@@ -92,4 +92,41 @@ export function authBrief(entry: McpCatalogueEntry): string {
 /** The host of an entry's remote, the one the API must be able to reach. */
 export function hostOf(entry: McpCatalogueEntry): string | null {
   return entry.egress_hosts?.[0] ?? null;
+}
+
+/** The settings an install of the entry asks for (finding #953): they form the server's address. */
+export function settingsOf(entry: McpCatalogueEntry): McpCatalogueSetting[] {
+  return entry.required_settings ?? [];
+}
+
+/** The values to send: each asked setting, trimmed; `null` while one is still empty. */
+export function settingsBody(
+  entry: McpCatalogueEntry,
+  values: Record<string, string>,
+): Record<string, string> | null {
+  const body: Record<string, string> = {};
+  for (const setting of settingsOf(entry)) {
+    const value = (values[setting.name] ?? "").trim();
+    if (!value) return null;
+    body[setting.name] = value;
+  }
+  return body;
+}
+
+/**
+ * The address the server will be called at: the entry's own, or its template with what was typed so far (a
+ * placeholder still empty stays as it is). The API forms and checks the real one.
+ */
+export function formedUrl(
+  entry: McpCatalogueEntry,
+  values: Record<string, string>,
+): string {
+  if (entry.remote) return entry.remote.url;
+  let url = entry.remote_template?.url ?? "";
+  for (const setting of settingsOf(entry)) {
+    const raw = (values[setting.name] ?? "").trim();
+    const value = setting.kind === "url" ? raw.replace(/\/+$/, "") : raw;
+    if (value) url = url.replace(`{${setting.name}}`, value);
+  }
+  return url;
 }

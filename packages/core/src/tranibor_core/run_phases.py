@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A run's phases (ADR 0320): the wait for a slot, the start, the work, and the settling of its outcome.
+"""A run's phases (ADR 0326): the wait for a slot, the start, the work, and the settling of its outcome.
 
 A run records five instants:
 

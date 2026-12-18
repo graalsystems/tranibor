@@ -179,7 +179,7 @@ async def test_what_the_meter_cannot_read_it_ignores(method: str, params: dict[s
 async def test_a_turn_s_model_round_trips_are_journaled_beside_its_tokens(
     stage: StageInput, runner_settings: Any
 ) -> None:
-    """ADR 0320: a subscription run has no gateway to count its model calls, and recorded `requests: 0` on
+    """ADR 0326: a subscription run has no gateway to count its model calls, and recorded `requests: 0` on
     2026-12-17. The CLI counts each turn's round trips (`num_turns`): the line says them."""
     turn = _turn(_result(12, 34, 500, num_turns=5))
     outcome, client = await _execute(stage, _subscription(runner_settings), {"turns": [turn]})

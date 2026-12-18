@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A run's phases as the API writes and serves them (ADR 0320, `tranibor_core.run_phases`).
+"""A run's phases as the API writes and serves them (ADR 0326, `tranibor_core.run_phases`).
 
 The API writes one instant, `ready_at`: the run's runner calls the platform for the first time — its egress
 token, or its input when it asks for no egress token — as soon as its process starts in its sandbox, on every

@@ -88,7 +88,7 @@ class CostEstimate(Dto):
 
 
 class RunPhasesDto(Dto):
-    """A run's four durations, in seconds (ADR 0320): each null when one of its two instants is unknown."""
+    """A run's four durations, in seconds (ADR 0326): each null when one of its two instants is unknown."""
 
     #: `queued_at` → `admitted_at`: the wait for a slot of the executor (`max_active`).
     waited_s: float | None = None
@@ -415,7 +415,7 @@ class TimelineEntry(Dto):
     ref_id: str | None = None
     cost_usd: float | None = None
     via: TrackerWrite | None = None
-    #: A run's entry: its phases (ADR 0320), so the timeline tells its wait for a slot from its work.
+    #: A run's entry: its phases (ADR 0326), so the timeline tells its wait for a slot from its work.
     phases: RunPhasesDto | None = None
 
 
@@ -520,6 +520,9 @@ class WorkItemJourney(Dto):
 
 class DecisionRequest(Dto):
     request_id: str | None = None
+    #: `approve`, `complete`: the transition taken among those the request offers (`payload.choices`, ADR
+    #: 0320); `None`: the request's own transition, the first offered.
+    transition_id: str | None = None
     kind: Literal["approve", "reject", "answer", "scope_change", "complete"]
     answer: str | None = None
     reason: str | None = None
@@ -567,7 +570,7 @@ class RunDto(RunSummary):
     actor: str | None = None
     executor_kind: str | None = None
     executor_ref: str | None = None
-    #: A run's instants (ADR 0320): `queued_at` is `started_at` (its creation, which `started_at` keeps
+    #: A run's instants (ADR 0326): `queued_at` is `started_at` (its creation, which `started_at` keeps
     #: meaning), then when its executor gave it a slot, when its runner first called, when it ended, when its
     #: outcome was applied to its work item. Null when not reached, or not measured (a run before S101-01).
     queued_at: datetime | None = None

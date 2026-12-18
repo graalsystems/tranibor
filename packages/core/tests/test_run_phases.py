@@ -1,4 +1,4 @@
-"""S101-01 (ADR 0320): a run's duration is cut into its phases, so the wait for a slot reads apart from the
+"""S101-01 (ADR 0326): a run's duration is cut into its phases, so the wait for a slot reads apart from the
 work.
 
 Measured on 2026-12-17: a release-notes step "lasted" 15.6 min for five model calls, fifteen runs of the

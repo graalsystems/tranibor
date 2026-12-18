@@ -76,7 +76,7 @@ from .errors import (
     ValidationError,
 )
 from .gates import GateContext, GateOutcome, evaluate, is_async_gate, known_gates, matches_any, scan_secrets
-from .injection import Suspicion, analyser, suspicions
+from .injection import Suspicion, scan_sources, suspicions
 from .memory_bindings import (
     Binding as MemoryBinding,
 )
@@ -177,7 +177,6 @@ __all__ = [
     "WorkItemData",
     "WorkflowEngine",
     "access_report",
-    "analyser",
     "artifact_flow",
     "aware",
     "backend_enabled",
@@ -210,6 +209,7 @@ __all__ = [
     "policy_warnings",
     "preset_yaml",
     "scan_secrets",
+    "scan_sources",
     "split_namespace",
     "suspicions",
     "template_names",

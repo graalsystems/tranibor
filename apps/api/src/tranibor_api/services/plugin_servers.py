@@ -65,6 +65,7 @@ from tranibor_adapters.plugin_servers import (
     PluginServerRuntime,
     ServerDeployment,
     mirrored,
+    operation_timeouts,
 )
 from tranibor_adapters.registry import FAKE_SCENE_FIELD, fakes_enabled
 from tranibor_contracts import wire
@@ -1035,17 +1036,27 @@ async def plugin_client(
     `member_headers` (ADR 0278): the member's own secrets for this call, already built by
     `member_secrets.headers_for`, sent next to whichever token authenticates the platform."""
     carried = {**(member_headers or {})}
+    # What each operation declares it may take (#2501): its calls wait that long, the others 30 s.
+    timeouts = operation_timeouts((instance.plugin_server or {}).get("operations") or {})
     if bearer is not None and instance.plugin_server is not None:
         url = str(
             instance.plugin_server["fake_url"] if bound_fake(instance) else instance.plugin_server["url"]
         )
-        return PluginServerClient(url, token=bearer, transport=transport(), headers=carried or None)
+        return PluginServerClient(
+            url, token=bearer, transport=transport(), headers=carried or None, operation_timeouts=timeouts
+        )
     endpoint = await server_endpoint(session, instance)
     if endpoint is None:
         return None
     if user_token:
         carried.update(both_headers("User-Token", user_token))
-    return PluginServerClient(endpoint[0], token=endpoint[1], transport=transport(), headers=carried or None)
+    return PluginServerClient(
+        endpoint[0],
+        token=endpoint[1],
+        transport=transport(),
+        headers=carried or None,
+        operation_timeouts=timeouts,
+    )
 
 
 async def connector_client(

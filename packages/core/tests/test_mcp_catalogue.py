@@ -218,3 +218,173 @@ def test_the_shipped_probe_days_are_real_days_not_after_the_recording() -> None:
         for e in probed
         if e.probed_at
     )
+
+
+# ───────────── a server whose address the organisation gives at install (finding #953) ─────────────
+
+#: A self-hosted product's server: its base address is the organisation's, its vendor's cloud is refused.
+SELF_HOSTED: dict[str, Any] = {
+    "id": "our-crawler", "title": "Our crawler", "description": "A self-hosted crawler.", "publisher": "us",
+    "official": False, "reference": False, "transport": "remote", "remote": None, "auth": "none",
+    "categories": ["search"],
+    "remote_template": {
+        "url": "{base_url}/t/{tenant}/mcp", "protocol": "streamable-http",
+        "refused_domains": ["crawler-cloud.example"],
+    },
+    "required_settings": [
+        {"name": "base_url", "title": "Your instance", "kind": "url"},
+        {"name": "tenant", "title": "Tenant", "description": "Your tenant.", "kind": "string"},
+    ],
+}  # fmt: skip
+
+
+def _site(tmp_path: pathlib.Path, *entries: dict[str, Any]) -> str:
+    site = tmp_path / "site.yaml"
+    site.write_text(yaml.safe_dump({"entries": list(entries)}), encoding="utf-8")
+    mcp_catalogue.load_with_site.cache_clear()
+    return str(site)
+
+
+def test_a_template_entry_is_installable_and_its_settings_form_the_address(tmp_path: pathlib.Path) -> None:
+    entry = mcp_catalogue.load_with_site(_site(tmp_path, SELF_HOSTED)).by_id("our-crawler")
+    assert entry is not None and entry.install == "installable"
+    assert [s.name for s in entry.required_settings] == ["base_url", "tenant"]
+    values = {"base_url": " https://crawl.acme.example/ ", "tenant": "acme"}
+    assert mcp_catalogue.resolved_url(entry, values) == "https://crawl.acme.example/t/acme/mcp"
+
+
+@pytest.mark.parametrize(
+    ("values", "code", "name"),
+    [
+        ({"tenant": "acme"}, mcp_catalogue.SETTING_REQUIRED, "base_url"),
+        (
+            {"base_url": "https://crawl.acme.example", "tenant": "  "},
+            mcp_catalogue.SETTING_REQUIRED,
+            "tenant",
+        ),
+        (
+            {"base_url": "https://a.example", "tenant": "t", "region": "eu"},
+            mcp_catalogue.SETTING_INVALID,
+            "region",
+        ),
+        ({"base_url": "http://crawl.acme.example", "tenant": "t"}, mcp_catalogue.SETTING_INVALID, "base_url"),
+        (
+            {"base_url": "https://someone@crawl.acme.example", "tenant": "t"},
+            mcp_catalogue.SETTING_INVALID,
+            "base_url",
+        ),
+        (
+            {"base_url": "https://crawl.acme.example?x=1", "tenant": "t"},
+            mcp_catalogue.SETTING_INVALID,
+            "base_url",
+        ),
+        ({"base_url": "crawl.acme.example", "tenant": "t"}, mcp_catalogue.SETTING_INVALID, "base_url"),
+        (
+            {"base_url": "https://crawl.acme.example", "tenant": "../admin"},
+            mcp_catalogue.SETTING_INVALID,
+            "tenant",
+        ),
+        (
+            {"base_url": "https://crawler-cloud.example", "tenant": "t"},
+            mcp_catalogue.SETTING_INVALID,
+            "base_url",
+        ),
+        (
+            {"base_url": "https://api.Crawler-Cloud.example", "tenant": "t"},
+            mcp_catalogue.SETTING_INVALID,
+            "base_url",
+        ),
+    ],
+)
+def test_a_missing_malformed_or_refused_setting_is_named(
+    tmp_path: pathlib.Path, values: dict[str, str], code: str, name: str
+) -> None:
+    entry = mcp_catalogue.load_with_site(_site(tmp_path, SELF_HOSTED)).by_id("our-crawler")
+    assert entry is not None
+    with pytest.raises(mcp_catalogue.SettingRefusedError) as refused:
+        mcp_catalogue.resolved_url(entry, values)
+    assert (refused.value.code, refused.value.name) == (code, name), str(refused.value)
+
+
+def test_an_entry_with_a_fixed_address_takes_no_setting() -> None:
+    github = mcp_catalogue.load().by_id("github")
+    assert github is not None and github.remote is not None
+    assert mcp_catalogue.resolved_url(github, {}) == github.remote.url
+    with pytest.raises(mcp_catalogue.SettingRefusedError, match="takes no setting"):
+        mcp_catalogue.resolved_url(github, {"base_url": "https://x.example"})
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda e: e["required_settings"].pop(),  # a placeholder no setting fills
+        lambda e: e["required_settings"].append({"name": "region", "title": "Region", "kind": "string"}),
+        lambda e: e["remote_template"].update(url="https://x.example/{base_url}/{tenant}"),  # a url mid-way
+        lambda e: e["remote_template"].update(url="{tenant}.x.example/{base_url}"),
+        lambda e: e.update(remote={"url": "https://x.example/mcp", "protocol": "streamable-http"}),
+        lambda e: e.pop("remote_template"),  # settings that fill nothing
+        lambda e: e.update(transport="stdio"),
+    ],
+)
+def test_the_settings_fill_the_template_exactly(tmp_path: pathlib.Path, mutate: Any) -> None:
+    entry = copy.deepcopy(SELF_HOSTED)
+    mutate(entry)
+    with pytest.raises(CatalogueError, match="our-crawler"):
+        mcp_catalogue.load_with_site(_site(tmp_path, entry))
+
+
+def test_a_release_that_does_not_know_the_template_never_offers_the_entry_without_its_settings() -> None:
+    """A release older than the field drops it from a newer feed (ADR 0263): `remote` is null, so it lists
+    the entry as `needs_hosting`, never as a server it could install with no address."""
+    older = {k: v for k, v in SELF_HOSTED.items() if k not in ("remote_template", "required_settings")}
+    schema = json.loads(mcp_catalogue.SCHEMA_PATH.read_text("utf-8"))
+    from jsonschema import Draft202012Validator
+
+    entry_schema = {"$ref": "#/$defs/entry", "$defs": schema["$defs"]}
+    assert not list(Draft202012Validator(entry_schema).iter_errors(older))
+    assert install_kind(McpEntry.model_validate(older)) == "needs_hosting"
+
+
+def test_the_search_providers_declare_their_data_handling_as_unknown_and_name_their_host() -> None:
+    """Finding #787: a ceiling cannot bound a provider that says nothing. Their terms were not reviewed, so
+    every field is unknown (never written from memory), and the hosts the repository already names are set."""
+    shipped = {e.id: e for e in mcp_catalogue.load().entries}
+    for name in ("perplexity", "tavily", "brave-search", "kagi", "exa"):
+        handling = shipped[name].data_handling
+        assert handling is not None, name
+        assert handling.model_dump() == {
+            "query_retention_days": None, "query_reuse": None, "region": None, "terms_ref": None,
+        }, name  # fmt: skip
+    assert shipped["tavily"].egress_hosts == ["api.tavily.com"]
+    assert shipped["brave-search"].egress_hosts == ["api.search.brave.com"]
+    assert shipped["github"].data_handling is None
+
+
+def test_a_data_handling_block_takes_the_declared_fields_and_nothing_else() -> None:
+    import pytest
+    from pydantic import ValidationError
+    from tranibor_core.mcp_catalogue import McpDataHandling
+
+    assert McpDataHandling(query_retention_days=0, query_reuse=False, region="eu").terms_ref is None
+    with pytest.raises(ValidationError):
+        McpDataHandling.model_validate({"retention": "none"})
+    with pytest.raises(ValidationError):
+        McpDataHandling.model_validate({"query_retention_days": -1})
+
+
+def test_the_schema_accepts_the_block_and_refuses_another_one() -> None:
+    from jsonschema import Draft202012Validator
+
+    schema = json.loads(mcp_catalogue.SCHEMA_PATH.read_text("utf-8"))
+    entry = {k: v for k, v in SELF_HOSTED.items() if k not in ("remote_template", "required_settings")}
+    entry |= {"remote": None, "transport": "stdio", "hosting": {"package": "npm:x", "version": None}}
+    validator = Draft202012Validator({"$ref": "#/$defs/entry", "$defs": schema["$defs"]})
+    stated = {
+        "query_retention_days": 0,
+        "query_reuse": False,
+        "region": None,
+        "terms_ref": "https://x.test/t",
+    }
+    assert not list(validator.iter_errors(entry | {"data_handling": stated}))
+    assert list(validator.iter_errors(entry | {"data_handling": {"retention": "none"}}))
+    assert list(validator.iter_errors(entry | {"data_handling": {"terms_ref": "http://x.test/t"}}))

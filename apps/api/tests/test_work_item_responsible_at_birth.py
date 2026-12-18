@@ -26,7 +26,7 @@ from .test_agent_release_channels import token_client
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 from .test_conversation_launches import _bound, _conversation, _propose
 from .test_event_proposals import _proposed, door, people  # noqa: F401
-from .test_event_rules import _the_minute_does_not_turn_mid_test  # noqa: F401
+from .test_event_rules import intake_clock  # noqa: F401
 from .test_mcp_door import _internal_tracker, _rpc, _token, _tool
 from .test_triggers import _call, _received
 from .test_triggers import _project as _trigger_project

@@ -256,11 +256,15 @@ async def test_argocd_an_aborted_rollout_reads_from_its_conditions() -> None:
     )
     assert "SLO" in rollout.message
 
+    # The rollback names the history entry before the current deployment (#3143).
+    respx.get(f"{ARGO}/api/v1/applications/billing-api-prod").mock(
+        return_value=Response(200, json={"status": {"history": [{"id": 7}, {"id": 8}]}})
+    )
     abort = respx.post(f"{ARGO}/api/v1/applications/billing-api-prod/rollback").mock(
         return_value=Response(200, json={})
     )
     await ArgoCdAdapter(base_url=ARGO).abort_rollout("billing-api-prod")
-    assert json.loads(abort.calls[0].request.content) == {"name": "billing-api-prod", "prune": False}
+    assert json.loads(abort.calls[0].request.content) == {"name": "billing-api-prod", "id": 7, "prune": False}
 
 
 def test_github_actions_and_argocd_name_the_repository_the_github_app_pins() -> None:

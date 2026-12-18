@@ -11,7 +11,7 @@ import respx
 from tranibor_adapters import connector_types
 from tranibor_adapters.http import RestClient
 from tranibor_core.domain import PrRef
-from tranibor_software_delivery.connectors.scm.gitlab import GitLabScm
+from tranibor_software_delivery.connectors.scm.gitlab import GitLabScm, run_token_name
 
 BASE = "https://gitlab.com/api/v4/projects/northwind%2Fbilling-api"
 #: The commit the gates judged, and the one a later push put at the head.
@@ -65,6 +65,43 @@ async def test_mint_token_cleans_expired_run_tokens() -> None:
     respx.post(f"{BASE}/access_tokens").mock(return_value=httpx.Response(201, json={"token": "t"}))
     await adapter().mint_token("northwind/billing-api", 3600, [])
     assert old.called and not live.called and not other.called
+
+
+@respx.mock
+async def test_a_run_s_token_is_named_after_it_and_revoked_when_it_ends() -> None:
+    """finding (GitLab run token), #1289: the token minted for a run is found and deleted by its run's id, and
+    only it; asked again, nothing is deleted twice."""
+    respx.get(f"{BASE}/access_tokens").mock(
+        side_effect=[
+            httpx.Response(200, json=[]),
+            httpx.Response(
+                200,
+                json=[
+                    {"id": 7, "name": run_token_name("run-1"), "active": True, "expires_at": day(1)},
+                    {"id": 8, "name": run_token_name("run-2"), "active": True, "expires_at": day(1)},
+                    {"id": 9, "name": "ops-bot", "active": True, "expires_at": day(30)},
+                ],
+            ),
+            httpx.Response(
+                200,
+                json=[
+                    {"id": 7, "name": run_token_name("run-1"), "active": False, "revoked": True},
+                    {"id": 8, "name": run_token_name("run-2"), "active": True, "expires_at": day(1)},
+                ],
+            ),
+        ]
+    )
+    created = respx.post(f"{BASE}/access_tokens").mock(return_value=httpx.Response(201, json={"token": "t"}))
+    mine = respx.delete(f"{BASE}/access_tokens/7").mock(return_value=httpx.Response(204))
+    other_run = respx.delete(f"{BASE}/access_tokens/8").mock(return_value=httpx.Response(204))
+    ops = respx.delete(f"{BASE}/access_tokens/9").mock(return_value=httpx.Response(204))
+    scm = adapter()
+    await scm.mint_token("northwind/billing-api", 3600, [], run_id="run-1")
+    assert body_of(created)["name"] == run_token_name("run-1") and "run-1" in run_token_name("run-1")
+    assert await scm.revoke_run_token("northwind/billing-api", "run-1") == 1
+    assert await scm.revoke_run_token("northwind/billing-api", "run-1") == 0
+    assert mine.call_count == 1 and not other_run.called and not ops.called
+    assert "revoke_run_token" in scm.capabilities
 
 
 @respx.mock

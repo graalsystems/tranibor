@@ -513,7 +513,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             run.executor_kind = str(ref.kind)
             run.executor_ref = ref.name
             run.status = "queued" if in_queue else "running"
-            # Its admission (ADR 0320): at once without a queue, else when its executor says it has a slot.
+            # Its admission (ADR 0326): at once without a queue, else when its executor says it has a slot.
             admitted_at_start(run, capabilities)
             if state is not None and not in_queue:
                 note_admission(run, state)
@@ -690,7 +690,7 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
                 return {"status": "finished", "result": run.result}
             status = await bundle.adapters.executor.status(ref)
             await snapshot_live(bundle.adapters.executor, run, ref, status)
-            # The poll is where a queued run is admitted: its executor says when (ADR 0320).
+            # The poll is where a queued run is admitted: its executor says when (ADR 0326).
             note_admission(run, status)
             # While it waits, its token ages. Minted at preparation for `max_minutes + 15`, it
             # expires DURING the wait if the queue is long, and the agent starts to receive

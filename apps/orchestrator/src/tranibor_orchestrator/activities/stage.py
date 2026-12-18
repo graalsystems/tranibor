@@ -252,6 +252,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             session,
             bundle,
             remote_runtime,
+            agent_net=agent.spec.network if agent is not None else None,
             deny=run_network(bundle, None, settings).deny,
             org_hosts=org_hosts,
         )
@@ -507,7 +508,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         registre = agent is not None and plan.trial_spec is None
         run.agent_slug, run.agent_version = (agent.agent.slug, agent.version) if registre else (None, None)
         run.allowed_paths = allowed_paths
-        # Queued now (ADR 0320): its admission, its runner's first call and its settling are this run's own.
+        # Queued now (ADR 0326): its admission, its runner's first call and its settling are this run's own.
         run.started_at, run.admitted_at, run.ready_at, run.settled_at = utcnow(), None, None, None
         if existing is None:
             session.add(run)

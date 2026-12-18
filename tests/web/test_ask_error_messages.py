@@ -56,6 +56,8 @@ ACTION_CODES = {
     "org_not_found",
     "project_not_found",
     "workflow_inactive",
+    # A stored project proposal whose repositories no longer validate (S63-103, a defence).
+    "repositories_refused",
 }
 
 #: Why a turn placed on the person's own runner did not go through (S89-41): named by the runner-turn service
@@ -196,8 +198,6 @@ UNCODED_409 = {
     ("agent_sessions.py", "conflict(str(refusal))"),
     ("conversation_candidates.py", "conflict(f'candidate {candidate_id} is already {row.candidat"),
     ("conversation_instructions.py", "ApiError(409, 'Assistant unavailable', f'the instructions of"),
-    # A defence for a stored proposal that no longer validates (S63-103): not a path.
-    ("conversation_project_proposals.py", 'conflict(f"the repositories are refused: {invalid.errors()[0'),
     ("conversation_jobs.py", "conflict('this discussion has no assistant: it has no task t"),
     ("conversations.py", "conflict(f'no turn of conversation {conversation_id} is runn"),
 }

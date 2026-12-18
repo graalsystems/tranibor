@@ -71,6 +71,11 @@ class User(Base, PkMixin, TimestampMixin):
     #: A session cookie without a session id (opened before ADR 0130) issued before this instant is
     #: refused: "sign out my other sessions" reaches the cookies no row records.
     sessions_not_before: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: The last sign-in that read the person and their groups from a sign-in protocol (OIDC, SAML, a tenant's
+    #: provider; the development sign-in on a bench), ADR 0321: their sessions and personal tokens hold only
+    #: while it is recent enough (`idp_recheck`). Null: never signed in that way (a personal installation's
+    #: owner, a machine account), and no such limit applies.
+    idp_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: What the identity provider says of the person (ADR 0162), as of their last sign-in through it: the
     #: standard OIDC claims `given_name` and `family_name`, and a job title and a department when it sends
     #: them. Each sign-in that carries a claim replaces it; one that does not leaves it.

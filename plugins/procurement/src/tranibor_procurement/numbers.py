@@ -139,20 +139,39 @@ def settle(text: str, number_format: str = "auto") -> tuple[str, Notation]:
 
 
 def settle_table(text: str, number_format: str = "auto") -> tuple[str, Notation]:
-    """`settle` for a delimited file: each cell is read alone, a delimiter is not a decimal comma."""
+    """`settle` for a delimited file: each cell is read alone, a delimiter is not a decimal comma, and the
+    rows are written as a Markdown table, as a workbook's sheets are (#2111).
+
+    Left as written, `Steel frame,100,400.00` put two numbers side by side with only a comma between them,
+    which the `numbers_measured` gate reads as one (100400): a reader that copied the quantity and the unit
+    price was refused. In a table each cell stands between ` | `, and is measured alone."""
     if number_format not in NUMBER_FORMATS:
         raise ValueError(f"number_format must be one of {', '.join(NUMBER_FORMATS)}, not {number_format!r}")
     try:
         delimiter = csv.Sniffer().sniff(text[:4096], delimiters=",;\t|").delimiter
     except csv.Error:
         delimiter = ","
-    rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
+    rows = [row for row in csv.reader(io.StringIO(text), delimiter=delimiter) if any(c.strip() for c in row)]
     notation: Notation = (
         detect("\n".join(cell for row in rows for cell in row)) if number_format == "auto" else number_format  # type: ignore[assignment]
     )
-    if notation != "decimal_comma":
-        return text, notation
-    out = io.StringIO()
-    writer = csv.writer(out, delimiter=delimiter, lineterminator="\n")
-    writer.writerows([normalise(cell, notation) for cell in row] for row in rows)
-    return out.getvalue(), notation
+    cells = [[_table_cell(normalise(cell, notation)) for cell in row] for row in rows]
+    return _markdown_table(cells), notation
+
+
+def _table_cell(cell: str) -> str:
+    """A cell on one line, its `|` escaped: it cannot open a column of its own."""
+    return re.sub(r"\s*\n\s*", " ", cell).replace("|", "\\|").strip()
+
+
+def _markdown_table(rows: list[list[str]]) -> str:
+    """The rows as a Markdown table, the first one as its header; every row as wide as the widest."""
+    width = max((len(row) for row in rows), default=0)
+    if not width:
+        return ""
+    lines: list[str] = []
+    for i, row in enumerate(rows):
+        lines.append("| " + " | ".join((row + [""] * width)[:width]) + " |")
+        if i == 0:
+            lines.append("|" + " --- |" * width)
+    return "\n".join(lines) + "\n"

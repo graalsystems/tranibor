@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from tranibor_contracts import Evidence, EvidenceCheck, StageInput
-from tranibor_contracts.delivery import commands_of
+from tranibor_contracts.delivery import Commands, commands_of
 from tranibor_contracts.stage import MAX_CHECKS
 
 from .launcher import Launcher
@@ -119,16 +119,33 @@ class DodReport:
         return "\n".join(blocks)
 
 
-def commands_for(stage_input: StageInput, workspace: Path) -> dict[str, str]:
-    """Repository commands: the project's first, otherwise the language's conventions."""
+def commands_for(stage_input: StageInput, workspace: Path, member: str | None = None) -> dict[str, str]:
+    """Repository commands: the project's first, otherwise the language's conventions.
+
+    `member`: the directory of a member of a scope of several repositories (ADR 0275 §3). The commands its
+    own repository declares (`ScopeMember.commands`, #2915) come first, each one, then the stage's."""
     # The software-delivery plugin's `delivery` section (ADR 0181 C2).
     commands = commands_of(stage_input)
+    own = _member_commands(stage_input, member)
     defaults = LANGUAGE_DEFAULTS.get(_detect_language(workspace), {})
     return {
-        "tests": _command(commands.test, defaults.get("test", "")),
-        "lint": _command(commands.lint, defaults.get("lint", "")),
-        "typecheck": _command(commands.typecheck, defaults.get("typecheck", "")),
+        "tests": _command(_first(own.test, commands.test), defaults.get("test", "")),
+        "lint": _command(_first(own.lint, commands.lint), defaults.get("lint", "")),
+        "typecheck": _command(_first(own.typecheck, commands.typecheck), defaults.get("typecheck", "")),
     }
+
+
+def _member_commands(stage_input: StageInput, member: str | None) -> Commands:
+    """The commands the member cloned into `member` declares; none for the root or an unknown directory."""
+    section = stage_input.delivery
+    if member is None or section is None:
+        return Commands()
+    found = next((m for m in section.repositories or [] if m.path == member), None)
+    return found.commands if found is not None and found.commands is not None else Commands()
+
+
+def _first(own: str | None, stage: str | None) -> str | None:
+    return own if own is not None else stage
 
 
 #: A project command set to this skips the check (S59-04): a repository without a type checker is not
@@ -177,7 +194,7 @@ async def run_checks(
     report = DodReport()
     if members:
         ran = [
-            (folder, await _run_commands(stage_input, workspace / folder, timeout, launcher, env))
+            (folder, await _run_commands(stage_input, workspace / folder, timeout, launcher, env, folder))
             for folder in members
         ]
         report.checks.extend(_across(ran))
@@ -194,10 +211,11 @@ async def _run_commands(
     timeout: float,
     launcher: Launcher | None,
     env: dict[str, str] | None,
+    member: str | None = None,
 ) -> list[CheckOutcome]:
-    """The repository commands, in `workspace`."""
+    """The repository commands, in `workspace` (the directory of `member`, for a scope of several)."""
     checks: list[CheckOutcome] = []
-    for name, command in commands_for(stage_input, workspace).items():
+    for name, command in commands_for(stage_input, workspace, member).items():
         if not command:
             checks.append(CheckOutcome(name=name, command="", ok=False, skipped=True))
             continue

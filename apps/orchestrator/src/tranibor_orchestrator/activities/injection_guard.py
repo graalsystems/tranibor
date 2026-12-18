@@ -115,13 +115,13 @@ async def guard_sources(bundle: Any, item: Any, run_id: str, stage: str, sources
     `warn` records a security event on the work item; `block` raises a non-retryable
     `injection_suspected` and the step does not start; `ignore` does nothing."""
     from temporalio.exceptions import ApplicationError
-    from tranibor_core.injection import analyser
+    from tranibor_core.injection import scan_sources
     from tranibor_core.injection_classifier import to_suspicions
 
     mode = getattr(bundle.policy.sandbox, "prompt_injection", "block")
     if mode == "ignore":
         return
-    suspected = analyser(sources)
+    suspected = scan_sources(sources)
     unavailable = False
     try:
         classifier = classifier_from_environment()

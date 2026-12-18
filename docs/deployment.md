@@ -230,6 +230,8 @@ global:
     embedded: false                 # true deploys LiteLLM
     url: http://litellm.choregos-gateway.svc:4000
     secretRef: choregos-gateway-secrets   # key `master-key`
+    egressCidrs: []                 # embedded, under network policies: where LiteLLM calls its providers on 443
+                                    # (`tranibor-litellm-egress`); empty = the Internet minus private ranges
   memory:
     embedded: false                 # true deploys Ecphoria
     url: http://ecphoria.choregos-memory.svc:8432
@@ -585,7 +587,8 @@ sign-in handshakes, and only the API reads it: the workers and the migrations Jo
 is required. The API refuses to start when it is empty, whatever the environment, and on any deployed
 instance (`global.environment` staging or prod, or a public or API URL served over https, whatever
 `global.environment` says) when it is shorter than 32 bytes or is the default published in the
-repository. The error names the variable. Generate one with:
+repository. A personal installation (`TRANIBOR_ENV=personal`, served over http on its loopback door) is
+held to the same bound. The error names the variable. Generate one with:
 
 ```bash
 openssl rand -base64 48
@@ -594,8 +597,8 @@ openssl rand -base64 48
 Each value signed with it carries a 256-bit tag bound to its purpose (session, OIDC state, OIDC
 handshake, remote OAuth state and handshake, GitHub App creation state): a value signed for one
 purpose is refused for another.
-The API still reads the session cookies issued by the previous release for one more release; they
-carry a 128-bit tag without a purpose and are accepted as sessions only.
+Only that tag is read: the 128-bit tag without a purpose of the session cookies issued before 0.21 was
+accepted for one release after it, and is refused since (#1040).
 
 **Sessions are recorded** (ADR 0130): each sign-in writes a `user_sessions` row, and the cookie names
 it (`sid`). A person sees their sessions on *My account → Sessions* and ends one, or all the others;
@@ -924,6 +927,19 @@ plugin's job steps then fail without a retry on the unknown image name, and the 
 version that names it, while everything else keeps working. Never map it to an image built from another
 release's runner.
 
+An image built from an older runner (your own, built FROM a pinned `tranibor-runner`) still reads a step
+that uses no feature added since: the API serves a run's `StageInput` without the optional fields the step
+leaves empty, so a runner that forbids a key it does not know is not sent one
+(`packages/core/tests/test_wire_compat.py` holds it against 0.32.0's published schema). A step that uses a
+newer feature needs a newer runner; such a runner exits `11` (`INPUT_INVALID`, "is the runner older than the
+API?"), never `10` ("StageInput not found").
+
+To refuse an image that is too old before it runs, set `TRANIBOR_JOB_IMAGE_MIN_RUNNER_VERSION` on the
+orchestrator workers (e.g. `0.23.0`; empty, the default, checks nothing). The runner a job image carries is
+read from its tag (`name:0.22.0`, `name:0.22.0-quant@sha256:…`): tag each job image with the release it is
+built FROM. A step on an image whose tag is older stops without a retry as `job_image_too_old`, naming the
+image, its runner and the minimum, instead of crashing in its pod; an image whose tag is not a version
+(digest alone, `latest`) is not refused, since the platform makes no registry call to read a label.
 The render check ([ADR 0309](adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
 §6, S97-04) opens a page or an Office file Ask wrote before it is delivered, in a pod of its own with no
 network, never in the API. Its image is the job image named `render-check`: the same release's runner, a
@@ -948,8 +964,11 @@ An image in a private registry project pulls with the same `global.imagePullSecr
 own pods (S51-09): the chart puts them on the runners' ServiceAccounts (`tranibor-runner`, and the former
 `choregos-runner` until 0.32.0) and hands their names
 to every worker (`TRANIBOR_RUNNER_IMAGE_PULL_SECRETS`), and the `k8s_job` executor names them in each
-runner pod it creates — a job step's image and a hosted agent's container alike. Each secret must
-exist in the namespace the runner pods run in (`runner.namespacePattern`).
+runner pod it creates — a job step's image and a hosted agent's container alike. A provisioned project's
+runners namespace (`proj-<slug>-runners`) gets the same names on its runners' ServiceAccounts
+(`gitops.write_project_manifests`, #1173), so a Tekton run there pulls too. Each secret must exist in the
+namespace the runner pods run in (`runner.namespacePattern`): provisioning writes only the names to Git,
+never a secret, so the tenant's base layer copies the pull secret into each runners namespace.
 
 ### Registries for hosted agents
 
@@ -1303,6 +1322,10 @@ the gateway to have written the turn's spend (LiteLLM writes it in batches, afte
 between two reads. The wait is off the answer; the turn is booked once it shows, and the turn's key is revoked
 after. Past the timeout the loop's own token count is booked and the turn's `turn.ended` event says `estimated`
 ([ADR 0289](adr/0289-a-discussion-turns-spend-is-read-back-once-the-gateway-has-written-it.md)).
+A run's spend is read back the same way, by the orchestrator's `collect_spend`, when its runner counted the run's
+tokens: `TRANIBOR_RUN_SPEND_READBACK_TIMEOUT_S` (30 by default; 0 reads once) and
+`TRANIBOR_RUN_SPEND_READBACK_STEP_S` (1.5 by default), set on the orchestrator. Past the timeout the runner's own
+count is booked, at the gateway's listed prices, and the run's tokens say `estimated` (#3069).
 
 `TRANIBOR_ASK_PERSON_LISTING_TIMEOUT_S` (3 by default) bounds one `tools/list` that Ask makes as a person, for
 a connector that declares `lists_per_person`; past it Ask offers the person's last good listing under 24 h old,
@@ -1545,7 +1568,7 @@ NetworkPolicies on, the chart still has to let the platform reach the one you ru
 
 | Key | Effect |
 |---|---|
-| `internalHosts` | Exact host names, rendered as `TRANIBOR_MCP_GATEWAY_INTERNAL_HOSTS` (a JSON list) on the API and the workers. The API refuses them as a run's destination, and the platform may call them. |
+| `internalHosts` | Exact host names, rendered as `TRANIBOR_MCP_GATEWAY_INTERNAL_HOSTS` (a JSON list) on the API and the workers. The API refuses them as a run's destination, and the platform may call them. An unlisted host is called only when every address its name resolves to is public, at each call: a gateway reached by a public name that resolves to a private address (split-horizon DNS) is listed here. |
 | `hosts` | Appended to the `api` and `workers` families of `global.egress.ceiling`, only when you declared those families (an undeclared family stays *unknown*; `runners` is never touched). |
 | `namespace`, `podLabels` | In-cluster gateway: the policy `tranibor-mcp-gateway-egress` opens that namespace (and those pod labels). |
 | `cidrs` | External gateway: one `ipBlock` per CIDR. |
@@ -2306,7 +2329,30 @@ belong to the deployment:
 - `tranibor-api.mcpCatalogueExtra` is the name of a ConfigMap holding a `catalogue.yaml`
   (`entries: [...]`, the fields of the shipped catalogue) that lists **your own** MCP servers, merged
   after the shipped ones and shown as `site` entries. An id already in the shipped catalogue is
-  refused, not shadowed, and a malformed file makes the catalogue answer `422` naming the entry.
+  refused, not shadowed, and a malformed file makes the catalogue answer `422` naming the entry. An
+  entry for a server each organisation runs at its own address leaves `remote` null and declares what
+  its install asks (finding #953); the settings fill the template's placeholders, once each, a `url` one
+  first:
+
+  ```yaml
+  entries:
+    - id: our-crawler
+      title: Our crawler
+      description: The crawler each team runs for itself.
+      publisher: Platform team
+      official: false
+      reference: false
+      transport: remote
+      remote: null
+      remote_template:
+        url: "{base_url}/mcp"
+        protocol: streamable-http
+        refused_domains: [crawler-cloud.example]   # never the vendor's cloud
+      required_settings:
+        - { name: base_url, title: Your instance, kind: url }
+      auth: none
+      categories: [search]
+  ```
 - `tranibor-api.mcpCatalogue.feed` keeps the shipped list newer than the image
   ([ADR 0263](adr/0263-the-mcp-catalogue-may-follow-a-signed-feed-between-releases.md)). **Off by
   default**: the API then never downloads it. With `enabled: true`, each API replica downloads the
@@ -2906,6 +2952,16 @@ approves a short code, and the CLI holds a session of that person, listed and en
 organisation is approved only by a member of it, and, for an account bound to a tenant's own identity provider
 (ADR 0108), only by that tenant's.
 
+Sessions and personal API tokens hold only while their person's last sign-in through the identity provider is
+recent enough ([ADR 0321](adr/0321-a-person-s-sessions-and-tokens-hold-while-the-identity-provider-still-vouches-for-them.md)):
+`TRANIBOR_SESSION_IDP_MAX_AGE_S` (default 604800, 7 days) for every session, the CLI's included, and
+`TRANIBOR_API_TOKEN_IDP_MAX_AGE_DAYS` (default 30) for personal tokens, CI's included. Past it the API answers 401
+with the `code` `idp_sign_in_required`, and the person signs in to the console once: the same session and tokens
+then hold again. A value of 0 turns a limit off. Machine accounts' tokens and a personal installation's owner are
+not concerned. At the upgrade to the release that adds it, a person already bound to a provider is taken as last
+checked at their last sign-in: someone who has not signed in for 30 days signs in once before their tokens work.
+The platform's identity page shows both values.
+
 A project with no repository takes its requests from Tranibor itself:
 
 ```bash
@@ -2954,7 +3010,10 @@ to another subject. A provider that says `email_verified: false` never links an 
 is accepted); it also refuses a new account for such an address and keeps a returning account's stored
 address. An account bound to another subject is refused, except that a per-organisation provider re-links
 an address of its own domains (audited `user.relink`), so an organisation can move to its own provider.
-Each sign-in records the issuer beside the subject (`users.oidc_issuer`). When you **change the instance's
+Each sign-in records the issuer beside the subject (`users.oidc_issuer`). A subject is unique within its
+issuer only: the same subject presented by another issuer than the recorded one is not that account, and
+is treated like an account bound elsewhere (moved by an open re-link window for the address it holds,
+refused otherwise); an account whose issuer was never recorded is found by its subject. When you **change the instance's
 identity provider** (every subject changes), accounts follow through a time-boxed re-link window:
 [Changing the identity provider](#changing-the-identity-provider). When the token endpoint returns an ID token, its `iss`, `aud` and `nonce` must match the
 sign-in and its `sub` must equal userinfo's; otherwise the sign-in is refused (401).
@@ -3085,10 +3144,14 @@ its user ids) needs no window: set the new issuer, and each account follows its 
    already on that issuer, **without a subject** (an invitation never used: linked by address at its first
    sign-in, window or not) and **not concerned** (development subjects, tenants' members, machine
    accounts). Resolve every ambiguous pair before the day: decide which account is the person's, and give
-   the other one an address nobody uses. There is no console gesture for it yet; in `psql`, as the
-   application role, in one transaction (row-level security needs the platform scope):
-   `BEGIN; SELECT set_config('app.current_orgs', '*', true); UPDATE users SET email =
-   'retired-<id>@invalid' WHERE id = '<id>'; COMMIT;`. Then plan again until `ambiguous` is empty. Check that the addresses listed to re-link are the ones the new provider
+   the other one an address nobody uses, or merge the two (ADR 0325): **Identity**, "People's accounts" in the
+   console, or `PATCH /api/v1/platform/users/{id}` (`{"email": "..."}`: stored in lower case, 409 `email_taken`
+   while another account holds it) and `POST /api/v1/platform/users/{id}/merge-into/{target}` (`?dry_run=true`
+   first: it reports, per table, what moves, what ends and what stays). A merge moves the source's memberships
+   (the highest role of the two is kept), groups, personal space, rules, notices, artifacts, runner and
+   responsibilities to the target, ends its tokens, sessions, passkeys, connected accounts, lent subscriptions
+   and delegations instead of moving them, and retires it (no subject, an address at `merged.invalid`). It is
+   audited (`user.merge`, `user.email.change`) and refused for machine accounts and for merging into oneself. Then plan again until `ambiguous` is empty. Check that the addresses listed to re-link are the ones the new provider
    will assert.
 3. Rehearse it on a non-production instance first, the same way. The proof to look for: `tranibor whoami`
    shows the same user id before and after a person's first sign-in through the new provider, and their
@@ -3444,6 +3507,57 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.32.10: a step's prompt holds the spec and the plan it declares
+
+(#909, ADR 0077 §4.) An agent step's prompt embedded the work item's `spec_markdown` and `plan_markdown` whatever
+its transition declared, while `get_ticket` already served them only to a step that declares them. Now the prompt
+holds each one only when the transition names it in `inputs`:
+
+```yaml
+  - id: t-implement
+    from: planned
+    to: implemented
+    by: developer
+    inputs: [spec_markdown, plan_markdown, test_report]
+```
+
+- **Work items already running** keep both in every step's prompt to their end: the rule is decided when a work
+  item's interpreter starts (`workflow.patched` id `prompt-documents-declared`). A work item whose interpreter is
+  started again from the database (a restart after its workflow failed) follows the rule from then on.
+- **The shipped templates** (the core's, `templates/`) declare them on every agent step that runs once they exist.
+  **A copy a project stored** before the upgrade is not rewritten, and neither is a workflow an organisation wrote:
+  add `spec_markdown` and `plan_markdown` to the `inputs` of each agent step that should read them, and publish
+  the new version. The workflow page's documents list shows which steps read each one.
+- **Catalogue agents.** The context block every catalogue agent's instructions start with no longer repeats the
+  spec and the plan in its `Input:` sections (it shows them under their own headings), so every internal agent's
+  digest moves once: an installed agent is offered the update in the agent catalogue. Until it is updated, a step
+  that declares the spec shows it twice in its prompt; nothing else changes.
+
+## Upgrading past 0.32.10: the cost export's CSV names its columns in English
+
+(#1601.) The spend report's CSV export (`GET /projects/{id}/costs.csv`, `GET /orgs/{org}/costs.csv`, the
+**Export CSV** button of the spend pages) wrote four French names. They are now English, at the same
+position:
+
+| Up to 0.32.9 | After |
+| --- | --- |
+| `cout_usd` | `cost_usd` |
+| `cout_eur` | `cost_eur` |
+| `tokens_caches` | `tokens_cached` |
+| `budget_quotidien_usd` (the budget line) | `daily_budget_usd` |
+| file `couts-<org>-<grouping>-<date>.csv` | file `costs-<org>-<grouping>-<date>.csv` |
+
+A spreadsheet, a script or an invoice template that reads the export **by column name** or looks for the
+budget line by its label must read the new names; one that reads by position is unaffected. The other
+columns (`tokens_in`, `tokens_out`, `runs`, `tokens_cache_write`, `imported_usd`, `cost_<currency>`) do not
+change.
+
+## Upgrading past 0.32.10: `docker compose up` pulls the runner of its own release
+
+(#2086.) The default `TRANIBOR_RUNNER_VERSION` of `compose.yaml` and `.env.example` is now the repository's version,
+written by `tools/bump_version.py` with every other version (it stood at `0.29.3`). The first run after the upgrade
+pulls that runner image and the `procurement` job image of the same release. A `TRANIBOR_RUNNER_VERSION` pinned in
+your `.env` still wins: remove it to follow the release.
 ## Upgrading past 0.32.10: the run's API has a port of its own
 
 ([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md), #1061.) No database migration runs. The API now
@@ -6090,7 +6204,8 @@ Names that are recorded, persisted or wired, so they were not renamed here.
   an edition's SAML protocol calls. It is not an alias (it has no English name yet) and no window
   covers it: its name and keywords stay French until choregos-ee and the core rename it together
   (#1411).
-- The CSV header `budget_quotidien_usd` of the cost export.
+- The CSV header `budget_quotidien_usd` of the cost export, kept until 0.32.9 and renamed
+  `daily_budget_usd` after it with the rest of the header (#1601).
 
 #### Kept on purpose (S45-17)
 

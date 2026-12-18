@@ -515,6 +515,7 @@ export const fr: Messages = {
   "decision.cannotReason": "Pourquoi ce n'est pas faisable", // lang: fr-ok
   "decision.cannotDo": "Pas faisable", // lang: fr-ok
   "decision.toFill": "À remplir : {fields}", // lang: fr-ok
+  "decision.choose": "Que décidez-vous ?", // lang: fr-ok
   "decision.draftTaken":
     "Rempli d'après le brouillon ({kind}). Vérifiez, puis décidez : rien n'est envoyé avant que vous appuyiez sur un bouton.", // lang: fr-ok
   "ask.decision.toReview": "À relire", // lang: fr-ok

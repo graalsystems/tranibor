@@ -382,6 +382,33 @@ async def test_what_a_runner_cannot_honour_is_refused_under_required(
     await _no_run(setup)
 
 
+@pytest.mark.parametrize("mode", ["mask", "block"])
+async def test_personal_data_the_gateway_guards_keeps_a_run_off_the_runner(setup: Fixture, mode: str) -> None:
+    """`content.pii` is the gateway's, as secret masking is, and a run on the runner does not cross it: with
+    `llm_security_analyzer: false` it sent the model what the policy masks (#3175). `required` refuses it,
+    naming the field; `preferred` keeps it on the platform."""
+    from tranibor_api.db.models import PolicyDef
+    from tranibor_api.db.session import session_scope
+
+    await _scene(setup, ada_runner="online", personal_runner=REQUIRED)
+    async with session_scope() as session:
+        row = (
+            await session.execute(
+                select(PolicyDef).where(
+                    PolicyDef.project_id == setup.project_id, PolicyDef.is_active.is_(True)
+                )
+            )
+        ).scalar_one()
+        row.json_doc = {**row.json_doc, "content": {"pii": {"mode": mode, "types": ["email"]}}}
+    error = await _refused(setup)
+    assert "not_for_a_runner" in str(error) and "content.pii" in str(error), str(error)
+    await _no_run(setup)
+
+    await _scene_policy(setup, PREFERRED)
+    run = await _prepared(setup)
+    assert (run.executed_at, run.credential) == ("platform", "gateway")
+
+
 async def test_preferred_keeps_on_the_platform_what_a_runner_cannot_honour(setup: Fixture) -> None:
     await _scene(setup, ada_runner="online", personal_runner=PREFERRED, runtime="gvisor")
     run = await _prepared(setup)
@@ -541,6 +568,10 @@ def test_the_subscription_map() -> None:
     assert subscription_model_id("platform/strong", anthropic) == "claude-opus-5-5"
     assert subscription_model_id("platform/standard", anthropic) == "claude-sonnet-5-5"
     assert subscription_model_id("platform/cheap", anthropic) == "claude-haiku-5-5"
+    # The platform's aliases of one Claude family, which a step may name through a profile (#3208).
+    assert subscription_model_id("platform/claude-opus", anthropic) == "claude-opus-5-5"
+    assert subscription_model_id("platform/claude-sonnet", anthropic) == "claude-sonnet-5-5"
+    assert subscription_model_id("platform/claude-haiku", anthropic) == "claude-haiku-5-5"
     assert subscription_model_id("anthropic/claude-opus-5", anthropic) == "claude-opus-5"
     assert subscription_model_id("platform/embed", anthropic) is None
     assert subscription_model_id("openai/gpt-5", anthropic) is None
@@ -934,3 +965,115 @@ def test_a_job_is_placed_on_the_platform_whatever_the_policy_lists() -> None:
         )
         assert placed.executed_at == ON_THE_PLATFORM and not placed.subscription
         assert placed.work_owner_user_id == owner and "job" in placed.why
+
+
+# ───────────────────────── an offer nobody claims (#2664) ─────────────────────────
+
+
+async def _unclaimed(
+    setup: Fixture, personal_runner: dict[str, Any], *, executor: str = "placed", end: str = "expired"
+) -> tuple[Any, dict[str, Any], Any]:
+    """Ada's run placed on her online runner and offered there, then closed `queue_timeout` with no machine
+    of hers having run it: its offer `expired` by its own bound, or `withdrawn` at the orchestrator's queue
+    bound; `claimed` is an offer a machine claimed just as it was withdrawn. `executor`: `placed` is a hosted
+    deployment's (the platform's executor beside the outpost's), `outpost` a personal installation's (the
+    outpost's alone). Returns the run's row, what `collect_spend` answered and the offers."""
+    from dataclasses import replace
+
+    from tranibor_adapters.executor.outpost_runs import OutpostRunExecutor
+    from tranibor_adapters.executor.placed import PlacedRunExecutor
+    from tranibor_adapters.fakes.outpost_runs import FakeRunOffers
+    from tranibor_core import utcnow
+    from tranibor_orchestrator.activities import stage
+
+    await _scene(setup, ada_runner="online", personal_runner=personal_runner)
+    run = await _prepared(setup)
+    assert run.executed_at.startswith("outpost:"), run.executed_at
+    offers = FakeRunOffers()
+    outposts = OutpostRunExecutor(offers)
+    setup.adapters.executor = (
+        PlacedRunExecutor(platform=setup.adapters.executor, runner=outposts)
+        if executor == "placed"
+        else outposts
+    )
+    await _start(setup, run)
+    bounds: dict[str, Any] = {"timeout_minutes": 10, "poll_seconds": 0.01}
+    if end == "expired":
+        offers.expire(run.id)
+    else:
+        bounds["queue_timeout_minutes"] = 0.0005
+    awaited = await stage.await_run({"project_id": setup.project_id, "run_id": run.id, **bounds})
+    assert awaited["result"]["reason"] == "queue_timeout", awaited
+    if end == "claimed":
+        offers.offers[run.id] = replace(offers.offers[run.id], claimed_at=utcnow())
+    spend = await stage.collect_spend({"project_id": setup.project_id, "run_id": run.id})
+    return await _run(run.id), spend, offers
+
+
+@pytest.mark.parametrize("end", ["expired", "withdrawn"])
+async def test_a_preferred_run_nobody_claims_runs_again_on_the_platform(setup: Fixture, end: str) -> None:
+    """#2664 (ADR 0262 §9): `preferred` waits `prefer_wait_minutes` for the work owner's runner, then the
+    platform. An offer no machine claimed closed the run `queue_timeout` and the stage with it:
+    `collect_spend` now answers `falls_back: platform`, and the step's next run, told so, is placed on the
+    platform, on the gateway, saying why. Unclaimed and closed, the offer can never run on the runner: the
+    step runs in one place only."""
+    from tranibor_api.services.run_placement import _placement_line
+
+    closed, spend, offers = await _unclaimed(setup, PREFERRED, end=end)
+
+    assert spend.get("falls_back") == "platform", spend
+    assert offers.offers[closed.id].state in {"expired", "cancelled"}
+    again = await _prepared(setup, attempt=2, runner_unclaimed=True)
+    assert (again.executed_at, again.credential) == ("platform", "gateway")
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        why = (await _placement_line(session, again.id))["why"]
+    assert "claimed" in why and "prefer_wait_minutes" in why, why
+    # Told nothing, the step's next run is offered to the runner again: the answer is what moves it.
+    control = await _prepared(setup, attempt=3)
+    assert control.executed_at.startswith("outpost:"), control.executed_at
+
+
+@pytest.mark.parametrize(
+    ("personal_runner", "executor", "end"),
+    [
+        (SUBSCRIPTION_ONLY_PREFERRED, "placed", "expired"),
+        ({"placement": "required", "credential": ["gateway", "subscription"]}, "placed", "expired"),
+        (PREFERRED, "outpost", "expired"),
+        (PREFERRED, "placed", "claimed"),
+    ],
+    ids=["the subscription only", "required", "a personal installation", "claimed as it was withdrawn"],
+)
+async def test_an_unclaimed_run_stays_closed_where_the_platform_cannot_take_it(
+    setup: Fixture, personal_runner: dict[str, Any], executor: str, end: str
+) -> None:
+    """No fallback where the policy or the deployment forbids one, or where the run may have run: a policy
+    that lists only the subscription, or `required`, keeps the run off the platform; a personal
+    installation has no platform executor; an offer a machine claimed is not known never to have run. The
+    run closes `queue_timeout`, as before."""
+    closed, spend, _ = await _unclaimed(setup, personal_runner, executor=executor, end=end)
+
+    assert closed.result["reason"] == "queue_timeout"
+    assert "falls_back" not in spend, spend
+
+
+def test_unclaimed_is_the_platform_under_preferred_only() -> None:
+    """The rule (`decide`): told the step's last run was withdrawn unclaimed, `preferred` places the next on
+    the platform although the runner is online; `required` still places it on the runner."""
+    from tranibor_core.placement import PLATFORM as ON_THE_PLATFORM
+    from tranibor_core.placement import RunFacts, RunnerPolicy, RunnerSeen, decide
+
+    runner = RunnerSeen(outpost_id="o1", status="active", online=True)
+    facts = RunFacts(backend="claude-code")
+    preferred = RunnerPolicy(placement="preferred", credential=("gateway", "subscription"))
+    required = RunnerPolicy(placement="required", credential=("gateway", "subscription"))
+
+    def placed(policy: RunnerPolicy, unclaimed: bool) -> str:
+        return decide(
+            policy=policy, work_owner="u1", owner_name="Ada", runner=runner, facts=facts, unclaimed=unclaimed
+        ).executed_at
+
+    assert placed(preferred, unclaimed=True) == ON_THE_PLATFORM
+    assert placed(preferred, unclaimed=False) == "outpost:o1"
+    assert placed(required, unclaimed=True) == "outpost:o1"

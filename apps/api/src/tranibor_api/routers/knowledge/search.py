@@ -51,7 +51,12 @@ async def search_knowledge_base(
     except IndexMisconfiguredError as error:
         raise upstream("knowledge index", error.message) from error
     return KnowledgeSearchResult.model_validate(
-        {"mode": result.mode, "hits": [asdict(h) for h in result.hits], "unavailable": result.unavailable}
+        {
+            "mode": result.mode,
+            "hits": [asdict(h) for h in result.hits],
+            "unavailable": result.unavailable,
+            "lexical_only": result.lexical_only,
+        }
     )
 
 

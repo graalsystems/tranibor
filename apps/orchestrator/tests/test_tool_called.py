@@ -130,3 +130,83 @@ async def test_a_place_held_under_the_cap_is_not_a_call(setup: Any) -> None:
         )
     [ok] = await evaluate_gates(charge)
     assert ok["passed"] is True
+
+
+async def test_a_profile_s_tool_is_satisfied_by_a_call_on_an_instance_that_implements_it(setup: Any) -> None:
+    """#2502: a profile's tools are named after their instances (`<instance>__<tool>`, ADR 0224 §4). The
+    gate's entry names the profile's tool, and the activity reads which of the organisation's connectors
+    implement the profile: a call on one of them satisfies it, a same-named tool of a server that does not
+    implement the profile does not."""
+    from tranibor_api.db.models import CostLedger, OrgConnector, Project, Run
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+    from tranibor_orchestrator.activities.gates import evaluate_gates
+
+    async with session_scope(orgs="*") as session:
+        project = await session.get(Project, setup.project_id)
+        assert project is not None
+        for name, implements in (("osv", ["vulnerability/advisories@1"]), ("lookalike", [])):
+            session.add(
+                OrgConnector(
+                    org_id=project.org_id,
+                    name=name,
+                    kind="mcp",
+                    type="plugin",
+                    config={},
+                    plugin_server={"plugin": "vulnerability", "implements": implements},
+                )
+            )
+        run = Run(
+            id="northwind-billing-api-123-t-risk-1",
+            work_item_id=setup.work_item_id,
+            project_id=setup.project_id,
+            transition_id="t-risk",
+            stage_role="risk",
+            attempt=1,
+            actor="agent",
+            backend="claude-code",
+            model="platform/standard",
+            status="succeeded",
+            stage_input={},
+            result={"schema": "tranibor/StageResult/v1", "status": "done", "summary": "scored"},
+        )
+        session.add(run)
+
+    async def called(tool: str) -> None:
+        async with session_scope(orgs="*") as session:
+            session.add(
+                CostLedger(
+                    project_id=setup.project_id,
+                    work_item_id=setup.work_item_id,
+                    run_id=run.id,
+                    provider="mcp",
+                    model=tool,
+                    backend="claude-code",
+                    stage_role="risk",
+                    size="M",
+                    tokens_in=0,
+                    tokens_out=0,
+                    tokens_cached=0,
+                    cost_usd=0,
+                    cost_eur=0,
+                    fx_rate=0.92,
+                    ts=utcnow(),
+                    kind="tool",
+                )
+            )
+
+    entry = "profile:vulnerability/advisories@1/score_risk"
+    charge = {
+        "project_id": setup.project_id,
+        "work_item_id": setup.work_item_id,
+        "run_id": run.id,
+        "gates": [{"name": "tool_called", "params": {"tools": [entry]}}],
+    }
+    [nothing] = await evaluate_gates(charge)
+    assert nothing["passed"] is False and nothing["annotations"] == [entry]
+    await called("lookalike__score_risk")
+    [lookalike] = await evaluate_gates(charge)
+    assert lookalike["passed"] is False, "a server that does not implement the profile"
+    await called("osv__score_risk")
+    [ok] = await evaluate_gates(charge)
+    assert ok["passed"] is True, ok

@@ -64,6 +64,7 @@ transitions:
     from: refining
     to: awaiting_spec_approval
     by: refiner
+    inputs: [spec_markdown]
     on_fail: { to: refining, max_attempts: 2, escalate_to: needs_human }
   - id: t-plan
     from: planning
@@ -84,13 +85,13 @@ transitions:
     to: verifying
     by: checker
     gates: [evidence_present, { name: coverage_delta_min, params: { x: 0 } }]
-    inputs: [spec_markdown]
+    inputs: [spec_markdown, plan_markdown]
     on_fail: { to: in_progress, max_attempts: 2, escalate_to: needs_human }
   - id: t-agent-review
     from: verifying
     to: agent_review
     by: reviewer
-    inputs: [spec_markdown]
+    inputs: [spec_markdown, plan_markdown]
     review: { agents: [reviewer] }
     on_changes_requested: { to: addressing_review, max_attempts: 3, escalate_to: needs_human }
     on_fail: { to: verifying, max_attempts: 2, escalate_to: needs_human }
@@ -99,7 +100,7 @@ transitions:
     to: verifying
     by: responder
     repairs: changes_requested
-    inputs: [spec_markdown]
+    inputs: [spec_markdown, plan_markdown]
     on_fail: { to: addressing_review, max_attempts: 3, escalate_to: needs_human }
   # The release notes are written BEFORE the PR: they go into its body. A `merged → merged`
   # loop declared after the deployment was never chosen (#285).
@@ -107,6 +108,7 @@ transitions:
     from: agent_review
     to: notes_written
     by: scribe
+    inputs: [spec_markdown, plan_markdown]
     outputs: [release_notes_markdown]
     gates: [scope_respected]
     on_fail: { to: agent_review, max_attempts: 2, escalate_to: needs_human }
@@ -126,7 +128,7 @@ transitions:
     to: pr_open
     by: fixer
     repairs: ci_failed
-    inputs: [spec_markdown]
+    inputs: [spec_markdown, plan_markdown]
     on_fail: { to: fixing_ci, max_attempts: 2, escalate_to: needs_human }
   # Held to the merge (ADR 0171): the merge names the commit its own gates judged, so what the
   # earlier steps were asked on the diff is asked again here, on the commit that is merged.
@@ -165,6 +167,7 @@ transitions:
     from: deployed_prod
     to: verified_prod
     by: sentinel
+    inputs: [spec_markdown, plan_markdown]
     outputs: [verdict]
     on_fail: { to: deployed_prod, max_attempts: 2, escalate_to: needs_human }
   - id: t-human-review

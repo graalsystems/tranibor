@@ -113,10 +113,31 @@ class ArgoCdAdapter:
         )
 
     async def abort_rollout(self, app: str) -> None:
+        """Roll the Application back to the deployment before the current one (#3143).
+
+        Argo CD's rollback takes the `id` of a `status.history` entry and refuses a request without one
+        (`required field "id" not set`): it is read from the Application, the entry before the last. An
+        Application with automated sync, or with no earlier deployment, cannot be rolled back by Argo CD:
+        that is said in words, naming what to do, rather than sent and refused.
+        """
+        payload = await self._request("GET", f"/api/v1/applications/{app}")
+        if payload is None:
+            raise UpstreamError("argocd", f"application {app} unknown to Argo CD: nothing to roll back")
+        if ((payload.get("spec") or {}).get("syncPolicy") or {}).get("automated"):
+            raise ConfigurationError(
+                f"Argo CD refuses to roll back {app}: its automated sync is on. Revert the release in the "
+                "GitOps repository, or turn automated sync off for the application"
+            )
+        history = [h for h in (payload.get("status") or {}).get("history") or [] if isinstance(h, dict)]
+        if len(history) < 2 or history[-2].get("id") is None:
+            raise UpstreamError(
+                "argocd",
+                f"application {app} has no earlier deployment in its Argo CD history to roll back to",
+            )
         await self._request(
             "POST",
             f"/api/v1/applications/{app}/rollback",
-            json={"name": app, "prune": False},
+            json={"name": app, "id": int(history[-2]["id"]), "prune": False},
         )
 
     async def set_sync_window(self, app: str, windows: list[Window]) -> None:

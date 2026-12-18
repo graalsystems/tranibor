@@ -193,7 +193,7 @@ async def prepare_job(
     run.gateway_key_id = None
     run.playbook_checksum = stage_input.playbook.ref
     run.allowed_paths = allowed_paths
-    # Queued now (ADR 0320): its admission, its runner's first call and its settling are this run's own.
+    # Queued now (ADR 0326): its admission, its runner's first call and its settling are this run's own.
     run.started_at = utcnow()
     run.admitted_at = run.ready_at = run.settled_at = None
     # This run takes the place of the work item's runs that are over: their outcome was applied.

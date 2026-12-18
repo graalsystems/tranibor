@@ -3,8 +3,9 @@
 
 A run never receives the configured token (Maintainer, `api`): `mint_token` creates a project access
 token limited to `write_repository` that GitLab expires the next day. GitLab expires tokens on a
-date, so a day is the finest lifetime there is; there is no revoke in the protocol, so expired run
-tokens (and the bot users they created) are cleaned up at the next mint.
+date, so a day is the finest lifetime there is. A token minted for a run is named after it, and
+`revoke_run_token` deletes it when the run ends (#1289); a run token whose revocation failed, or
+minted for no run, is cleaned up at the next mint once expired.
 """
 
 from __future__ import annotations
@@ -51,7 +52,9 @@ class GitLabScm:
     """SCM on one GitLab project. The `repo` argument of the protocol is the configured project."""
 
     #: A merge names its commit: `sha` on the merge request's merge.
-    capabilities: frozenset[str] = frozenset({"merge_at_commit", "read_code", "search_code"})
+    capabilities: frozenset[str] = frozenset(
+        {"merge_at_commit", "read_code", "search_code", "revoke_run_token"}
+    )
 
     def __init__(self, client: RestClient, project: str, default_branch: str = "main") -> None:
         if not project:
@@ -67,11 +70,12 @@ class GitLabScm:
     def _mr(self, ref: PrRef) -> str:
         return f"{self._base}/merge_requests/{ref.number}"
 
-    async def mint_token(self, repo: str, ttl_s: int, scopes: list[str]) -> str:
+    async def mint_token(self, repo: str, ttl_s: int, scopes: list[str], *, run_id: str | None = None) -> str:
         """A project access token for one run: `write_repository` only, expiring tomorrow (UTC).
 
         The lifetime and the scopes asked by the caller are not honoured on purpose: GitLab counts
-        in days, and the runner only ever needs to write the repository.
+        in days, and the runner only ever needs to write the repository. `run_id` names the token
+        after its run, so that `revoke_run_token` finds it when the run ends.
         """
         await self._delete_expired_run_tokens()
         tomorrow = datetime.now(UTC).date() + timedelta(days=1)
@@ -79,7 +83,7 @@ class GitLabScm:
             "POST",
             f"{self._base}/access_tokens",
             json={
-                "name": f"{RUN_TOKEN_PREFIX}{uuid.uuid4().hex[:8]}",
+                "name": run_token_name(run_id) if run_id else f"{RUN_TOKEN_PREFIX}{uuid.uuid4().hex[:8]}",
                 "scopes": ["write_repository"],
                 "access_level": DEVELOPER_ACCESS_LEVEL,
                 "expires_at": tomorrow.isoformat(),
@@ -89,6 +93,22 @@ class GitLabScm:
         if not token:
             raise UpstreamError("gitlab", "the project access token answer carries no token")
         return token
+
+    async def revoke_run_token(self, repo: str, run_id: str) -> int:
+        """Deletes the project access tokens minted for `run_id` (#1289), how many were deleted.
+
+        Idempotent: a token already deleted is no longer listed as active, and nothing is asked twice.
+        GitLab answers an error as it is: the caller decides whether a cleanup may fail."""
+        name = run_token_name(run_id)
+        tokens = await self.client.request("GET", f"{self._base}/access_tokens", params={"per_page": 100})
+        mine = [
+            t
+            for t in (tokens if isinstance(tokens, list) else [])
+            if t.get("name") == name and t.get("active", True) and not t.get("revoked", False)
+        ]
+        for token in mine:
+            await self.client.request("DELETE", f"{self._base}/access_tokens/{token['id']}")
+        return len(mine)
 
     async def _delete_expired_run_tokens(self) -> None:
         """Best effort: a failure here must never keep a run from getting its token."""
@@ -359,6 +379,11 @@ class GitLabScm:
             return verdict
         project = await self.client.request("GET", self._base)
         return {"ok": bool(project), "project": self.project, "version": verdict["version"]}
+
+
+def run_token_name(run_id: str) -> str:
+    """The name of the project access token minted for one run."""
+    return f"{RUN_TOKEN_PREFIX}{run_id}"
 
 
 def _expired(expires_at: Any, today: date) -> bool:

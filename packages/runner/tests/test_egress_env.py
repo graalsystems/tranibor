@@ -202,6 +202,34 @@ async def test_another_refusal_of_the_egress_token_is_still_a_failure(
         await Runner(runner_settings, client).run()  # type: ignore[arg-type]
 
 
+async def test_an_input_this_runner_cannot_read_is_said_as_such(
+    monkeypatch: pytest.MonkeyPatch, stage_input: Any, runner_settings: Any
+) -> None:
+    """A job image built FROM an older runner read `"scripts": null` as a key it does not know and exited
+    `INPUT_NOT_FOUND`, "StageInput not found": the cause was lost with the pod (#1431)."""
+    from tranibor_contracts import StageInput
+    from tranibor_runner.exits import Exit
+    from tranibor_runner.runner import Runner
+
+    from .conftest import FakeInternalClient
+
+    for name, value in _env().items():
+        monkeypatch.setenv(name, value)
+    client = FakeInternalClient(stage_input)
+
+    async def newer() -> Any:
+        return StageInput.model_validate(
+            {**stage_input.model_dump(mode="json", by_alias=True), "added": None}
+        )
+
+    monkeypatch.setattr(client, "fetch_input", newer)
+    outcome = await Runner(runner_settings, client).run()  # type: ignore[arg-type]
+
+    assert outcome.exit_code is Exit.INPUT_INVALID and int(Exit.INPUT_INVALID) == 11
+    assert "older than the API" in outcome.detail and "added" in outcome.detail
+    assert client.results == []
+
+
 @pytest.mark.parametrize(
     "unanswered",
     [

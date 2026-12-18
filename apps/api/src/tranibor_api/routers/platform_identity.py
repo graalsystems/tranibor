@@ -131,6 +131,18 @@ def _rows(settings: Settings) -> list[PlatformIdentityRow]:
             src("session_max_age_s"),
         ),
         row(
+            "session.idp_max_age",
+            "A session holds this long after its person's last sign-in through the IdP",
+            f"{settings.session_idp_max_age_s} s" if settings.session_idp_max_age_s else "no limit",
+            src("session_idp_max_age_s"),
+        ),
+        row(
+            "api_token.idp_max_age",
+            "A personal API token holds this long after its owner's last sign-in through the IdP",
+            f"{days} days" if (days := settings.api_token_idp_max_age_days) else "no limit",
+            src("api_token_idp_max_age_days"),
+        ),
+        row(
             "dev_login.enabled",
             "Development sign-in",
             "enabled" if settings.dev_login_enabled else "disabled",

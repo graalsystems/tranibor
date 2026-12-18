@@ -304,6 +304,8 @@ class OperationDto(Dto):
     definition: dict[str, Any] | None = None
     #: what the server changed the tool to, held until a person reopens it (ADR 0254 §3)
     pending_definition: HeldDefinition | None = None
+    #: the seconds a plugin server's operation declares one call may take (#2501); none: the platform's 30
+    timeout_s: int | None = None
 
     @field_validator("platform_arguments", "effects", "hinted_effects", mode="before")
     @classmethod

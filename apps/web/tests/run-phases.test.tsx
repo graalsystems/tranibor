@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { RunPhases } from "@/components/run-phases";
 
 /**
- * S101-01 (ADR 0320): a run's page and its work item's timeline tell the wait for a runner slot apart
+ * S101-01 (ADR 0326): a run's page and its work item's timeline tell the wait for a runner slot apart
  * from the work. Measured on 2026-12-17: a release-notes step "lasted" 15.6 min for five model calls,
  * because fifteen runs shared three slots.
  */

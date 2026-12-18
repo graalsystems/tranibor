@@ -23,6 +23,7 @@ const EXCEPTIONS: Record<string, string> = {
   'components/catalogue/custom-server.tsx: availability === "selected_projects"': "the same switch",
   'components/catalogue/custom-server.tsx: availability === "all_projects"': "the same switch",
   "app/login/page.tsx: email": "nobody is signed in: there is no directory to read",
+  "components/admin/people-accounts.tsx: email": "the new address typed for a person already picked, not a choice of person",
   "components/admin/mcp-gateway.tsx: tokenAudience": "a token's audience, not people",
   "components/admin/mcp-gateway.tsx: audience": "a token's audience, not people",
   "components/knowledge-index-fields.tsx: value.project": "a project of the external index, not of the platform",

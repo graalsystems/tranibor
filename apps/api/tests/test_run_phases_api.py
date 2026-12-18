@@ -1,4 +1,4 @@
-"""S101-01 (ADR 0320): a run's instants and the durations between them, on the run, its list and its timeline.
+"""S101-01 (ADR 0326): a run's instants and the durations between them, on the run, its list and its timeline.
 
 The API writes one instant, `ready_at`, at the runner's first call (its egress token, or its input), once. It
 serves `queued_at` (the row's `started_at`), `admitted_at`, `ready_at`, `ended_at`, `settled_at`, and the four

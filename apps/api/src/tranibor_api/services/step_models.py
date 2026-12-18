@@ -61,8 +61,9 @@ async def resolve_agent_steps(
                 resolved = await resolve_agent(session, org_id, project_id, str(step["agent"]))
             except AgentUnavailable:
                 resolved = None
-        # ADR 0127 §4, as the orchestrator does it (`spec.model or plan.model_request`): the version's model
-        # wins over the actor's; the step's effort still wins over the version's (ADR 0255 §2).
+        # ADR 0127 §4, as the orchestrator does it (`stage_backend._agent_plan`): the version's model wins
+        # over the actor's, its `profile:by_size` yields (amendment of 2026-12-17); the step's effort still
+        # wins over the version's (ADR 0255 §2).
         model = (_concrete(resolved.spec.model) if resolved else None) or _concrete(step.get("model"))
         step["resolved_model"] = model
         step["provider"] = await provider_of(session, org_id, model) if model else None

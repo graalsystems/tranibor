@@ -62,11 +62,11 @@ async def test_the_csv_carries_cache_writes_last_so_that_columns_keep_their_posi
     lines = [line.split(";") for line in response.text.lstrip("﻿").splitlines() if line]
     assert lines[0] == [
         "model",
-        "cout_usd",
-        "cout_eur",
+        "cost_usd",
+        "cost_eur",
         "tokens_in",
         "tokens_out",
-        "tokens_caches",
+        "tokens_cached",
         "runs",
         "tokens_cache_write",
         "imported_usd",

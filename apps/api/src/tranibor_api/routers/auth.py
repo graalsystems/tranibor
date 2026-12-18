@@ -41,6 +41,7 @@ from tranibor_contracts import Role, wire
 from tranibor_core import utcnow
 from tranibor_core.production import is_personal
 
+from .. import idp_recheck
 from ..audit import record
 from ..browser_sessions import end_session, open_session
 from ..config import Settings, get_settings
@@ -523,7 +524,8 @@ async def _ensure_oidc_user(
     subject (ADR 0164).
 
     - A returning subject keeps its account. Its e-mail follows the provider, unless the provider
-      calls the new address unverified.
+      calls the new address unverified. The same subject from ANOTHER issuer than the one recorded is
+      not a returning subject: it is treated like an account bound elsewhere (#1678).
     - An account with that e-mail and no subject (or a development one) is linked, unless the
       provider calls the address unverified.
     - An account bound to ANOTHER subject is refused, except for a re-link: by a tenant's provider
@@ -541,6 +543,10 @@ async def _ensure_oidc_user(
     by_sub: User | None = (
         await session.execute(select(User).where(User.oidc_sub == sub))
     ).scalar_one_or_none()
+    if by_sub is not None and tenant_org_id is None and _of_another_issuer(by_sub, issued_by):
+        return await _moved_from_another_issuer(
+            session, info, settings, account=by_sub, sub=sub, issuer=issued_by, unverified=unverified
+        )
     if by_sub is not None:
         by_sub.last_login_at = utcnow()
         by_sub.oidc_issuer = issued_by
@@ -602,6 +608,36 @@ async def _ensure_oidc_user(
 
 
 BOUND_ELSEWHERE = "this e-mail belongs to another identity at the provider"
+
+
+def _of_another_issuer(account: User, issuer: str) -> bool:
+    """Whether `account` was bound by another issuer than `issuer`. An account whose issuer was never
+    recorded is not: it keeps being found by its subject, and gets the issuer recorded."""
+    return bool(account.oidc_issuer) and normalised_issuer(str(account.oidc_issuer)) != issuer
+
+
+async def _moved_from_another_issuer(
+    session: Any,
+    info: dict[str, Any],
+    settings: Settings,
+    *,
+    account: User,
+    sub: str,
+    issuer: str,
+    unverified: bool,
+) -> User:
+    """A known subject presented by another issuer than the account's (#1678).
+
+    A subject is unique within its issuer only (OpenID Connect Core 1.0 §2): the same string from another
+    provider is not this account. It is treated like an account bound elsewhere: moved by an open re-link
+    window for the address it holds (ADR 0164), refused otherwise. A tenant's subject is namespaced by its
+    tenant, so this concerns the instance's provider alone."""
+    if unverified:
+        raise unauthorized("the provider says this e-mail is not verified")
+    moved = await _relink_in_window(session, info, settings, sub=sub, issuer=issuer, exact=account)
+    if moved is None:  # with `exact`, the window moves it or refuses: never nothing
+        raise unauthorized(BOUND_ELSEWHERE)
+    return moved
 
 
 async def _relink_in_window(
@@ -715,7 +751,11 @@ async def _map_groups_to_roles(
 
     `only_org`: the groups come from that tenant's own provider (ADR 0108). A bare group applies
     to it, and a role on any other organisation is dropped.
+
+    Every sign-in through a protocol passes here: the person was just re-read, so their sessions and
+    personal tokens hold from now (`idp_recheck`, ADR 0321).
     """
+    idp_recheck.stamp(user)
     if ecraser:
         # The IdP's groups, kept as it states them: an approval rule naming a group checks them
         # (ADR 0052). Replaced at each sign-in — a group withdrawn at the IdP is withdrawn here at the
@@ -832,6 +872,10 @@ async def _revoke_unmapped_memberships(
         from ..services.artifact_grants import forget_member
 
         await forget_member(session, None, row.org_id, user.id)
+        # And what they lent is withdrawn, which they could no longer do themselves (#3174).
+        from ..services.lent_subscriptions import withdraw_on_leaving
+
+        await withdraw_on_leaving(session, None, row.org_id, user.id)
 
 
 async def _same_organisation(session: Any, first: str, second: str) -> bool:

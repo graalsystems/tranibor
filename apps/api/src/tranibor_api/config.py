@@ -229,6 +229,15 @@ class Settings(BaseSettings):
     #: `former_cookies`). A name set here is the operator's and is never renamed.
     session_cookie: str = "tranibor_session"
     session_max_age_s: int = 8 * 3600
+    #: How long the identity provider's word on a person holds (ADR 0321, #1146). Each sign-in through the
+    #: IdP re-reads the person and their groups and stamps `users.idp_checked_at`; a session of a person the
+    #: IdP vouched for (a browser, a CLI or editor session, a paired phone) is refused with 401
+    #: `idp_sign_in_required` once that stamp is older than `session_idp_max_age_s`, and their personal API
+    #: tokens once it is older than `api_token_idp_max_age_days`: signing in at the IdP again makes both hold
+    #: again. 0 turns a limit off. A machine account and a person never signed in through an IdP (a personal
+    #: installation's owner) are not concerned.
+    session_idp_max_age_s: int = Field(default=7 * 24 * 3600, ge=0)
+    api_token_idp_max_age_days: int = Field(default=30, ge=0)
     #: A personal installation's owner key (ADR 0242 §4, `TRANIBOR_OWNER_PUBLIC_KEY_FILE`): the file holding
     #: the PEM public half of the Ed25519 key `tranibor local init` generated; the private half never leaves
     #: the installation's data directory. Read in the personal posture only, where `POST /auth/owner` checks

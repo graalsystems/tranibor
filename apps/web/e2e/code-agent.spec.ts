@@ -10,9 +10,11 @@ test("registering a code agent: pick an image, give the command, read it back", 
 }) => {
   // The builder is a page in two steps since S39-05: describe, then configure.
   await page.goto("/agents/new");
-  await page.getByLabel("Name").fill("Ticket triager (code)");
+  // By role: a role query skips hidden elements. On a loaded runner the page held for a moment a second,
+  // hidden copy of this form (#3123), which `getByLabel` counted and refused in strict mode.
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Ticket triager (code)");
   await page
-    .getByLabel("What should it do?")
+    .getByRole("textbox", { name: "What should it do?" })
     .fill("Sorts incoming tickets with a deterministic Python triager.");
   await page.getByRole("button", { name: "Start from a blank form" }).click();
   const builder = page.getByTestId("agent-builder");

@@ -31,10 +31,13 @@ For a project owner. Procedure `connector.scm.gitlab`, version 1, reviewed 2026-
 - **A run never receives that token.** Each run gets its own project access token, created when the run
   starts: scope `write_repository` only, role Developer, named `choregos-run-<id>`, expiring the next
   day (UTC). GitLab counts token lifetimes in days, so a day is the shortest there is.
-- GitLab has no revoke at run end in this connector: a run token stays valid until its expiry date. The
-  next time a run starts, the connector deletes the project's expired `choregos-run-` tokens (at most 20
-  per run, and a failure there never stops the run). Tokens with other names are never touched. Each token
-  is backed by a bot user in the project: this cleanup is what keeps them from piling up.
+- **A run's token is revoked when the run ends**: its name ends with the run's id, and
+  the platform deletes it then, which the run's journal records (`credential.git_token_revoked`). A run
+  gets one only when its repository is this connector's project. A revocation the instance refuses is
+  recorded and tried again at the next end; that token stays valid until its expiry date, and the next time
+  a run starts the connector deletes the project's expired `choregos-run-` tokens (at most 20 per run, and
+  a failure there never stops the run). Tokens with other names are never touched. Each token is backed by
+  a bot user in the project.
 
 ## In Tranibor
 

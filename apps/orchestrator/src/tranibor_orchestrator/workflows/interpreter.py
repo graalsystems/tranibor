@@ -86,6 +86,12 @@ SUBSCRIPTION_NEVER_RETRIES = "subscription-never-retries"
 #: ADR 0303 §4): the stage runs again, on the gateway, instead of waiting for its person. Asked only when
 #: `collect_spend` answers `on_stop: organisation`: no history before this marker holds that answer.
 SUBSCRIPTION_HANDS_OVER = "subscription-hands-over"
+#: A `preferred` run offered to its work owner's runner that no machine of theirs claimed within
+#: `prefer_wait_minutes`, its offer withdrawn unclaimed (#2664, ADR 0262 §9): the stage runs again at
+#: once, its attempt given back, and placement puts that run on the platform. Asked only when
+#: `collect_spend` answers `falls_back: platform`: no history before this marker holds that answer, and
+#: one recorded before it closed the stage `queue_timeout`, as it replays.
+PREFERRED_FALLS_BACK_TO_THE_PLATFORM = "preferred-falls-back-to-the-platform"
 #: A run that failed on the platform's own error before its agent started (`platform_error`: the internal API
 #: answered 5xx, or nothing, to the runner's start-up calls through every try, #3233) gives its attempt back,
 #: and the stage runs again, at most `PLATFORM_RETRIES` times; the timeline says "platform error, retried".
@@ -187,6 +193,11 @@ FRESH_ATTEMPTS_EACH_RECURRENCE = "fresh-attempts-each-recurrence"
 #: pending request is closed as superseded (it judges no decision) and the loop migrates. Before this
 #: marker the human wait did not see it; the API refused such a migration.
 HUMAN_WAIT_YIELDS_TO_MIGRATION = "human-wait-yields-to-migration"
+#: A human step nobody answered in time goes to the workflow's `on_timeout` state when it declares one, even
+#: when the transition declares `on_reject` (#2513): silence is not a send-back, which re-ran the agent before
+#: it (on its person's own subscription, on a personal installation) every `timeout_hours`, with no feedback
+#: to act on. `on_reject` is a person's refusal only. Before this marker the silence took `on_reject`.
+HUMAN_TIMEOUT_IS_NO_REFUSAL = "human-timeout-is-no-refusal"
 #: A migration sent while a person is asked AND the work item is paused waits for the resume, the request
 #: still open (ADR 0308 §6, S96-06); at the resume the request is closed as superseded, the loop migrates, and
 #: the step of the arrival state is asked at once. Before this marker the request was closed at once and the
@@ -238,6 +249,19 @@ MERGE_CONFLICT_FOLLOWS_ON_FAIL = "merge-conflict-follows-on-fail"
 #: person approved (S95-12, ADR 0295 §14): one `publish_step_output` each, after the state is written. Asked
 #: only where the transition declares it: the history of a workflow that does not is the one it was.
 PUBLISH_OUTPUTS = "publish-outputs"
+
+#: The spec and the plan reach a step's prompt only when its transition declares them in `inputs`
+#: (`spec_markdown`, `plan_markdown`; #909, ADR 0077 §4), as `GET /internal/runs/{id}/ticket` serves them.
+#: Asked once, when the interpreter starts, and carried across a `continue_as_new`: a work item whose
+#: interpreter started before this marker keeps embedding them in every step's prompt to its end, so a
+#: workflow already running does not lose a document its steps never had to declare.
+PROMPT_DOCUMENTS_DECLARED = "prompt-documents-declared"
+
+#: Every human transition out of a waiting state is offered (#2110, ADR 0320): the request carries the
+#: choices, each with its own form, and the decision names the transition it takes. Before this marker the
+#: interpreter asked for the first human transition only, and the others could never be taken. Asked only
+#: for a state with more than one human transition: no other history gains the marker.
+HUMAN_CHOICES = "human-transitions-offered"
 
 
 def _attempts_ceiling(context: dict[str, Any], actor: Any) -> int | None:
@@ -358,6 +382,9 @@ class WorkflowInterpreter(
         #: The attempts from before the last resumption: a run number is not reused (it makes up
         #: the run's identifier), while the attempts budget starts again from zero.
         self.attempt_resets: Counter[str] = Counter()
+        #: The stages whose next run is placed on the platform: their last run's offer to the work owner's
+        #: runner was withdrawn unclaimed (#2664). Read and emptied by the stage's next preparation.
+        self.to_the_platform: set[str] = set()
         #: The runs of each stage a platform error gave back (#3233), at most `PLATFORM_RETRIES`.
         self.platform_retries: Counter[str] = Counter()
         #: "Replay the stage" requested (`rerun_stage`), not yet played.
@@ -386,6 +413,10 @@ class WorkflowInterpreter(
         self.children_settled: int = 0
         #: The run whose ledger records wait for the transition selected next (ADR 0121 §6).
         self.ledger_run: str | None = None
+        #: Whether a step's prompt holds the spec and the plan only when it declares them (#909).
+        self.prompt_documents_declared: bool = False
+        #: The human transition a person took among those offered (#2110); `None` when only one was.
+        self.human_choice: Any = None
 
     # ───────────────────────── signals and queries ─────────────────────────
 
@@ -501,6 +532,11 @@ class WorkflowInterpreter(
         self.project_id = params.project_id
         self.work_item_id = params.work_item_id
         self.cost_usd = params.cost_usd
+        self.prompt_documents_declared = (
+            params.prompt_documents_declared
+            if params.prompt_documents_declared is not None
+            else workflow.patched(PROMPT_DOCUMENTS_DECLARED)
+        )
 
         context = await execute_on_its_queue(
             load_context,
@@ -555,6 +591,8 @@ class WorkflowInterpreter(
                 decision = await self._run_decision(params, engine, transition, context)
             elif kind == "human":
                 decision = await self._wait_human(params, engine, transition)
+                # The person may have taken another human transition of the state (#2110).
+                transition = self.human_choice or transition
             elif kind == "train":
                 decision = await self._run_train(params, engine, transition)
             else:
@@ -580,6 +618,7 @@ class WorkflowInterpreter(
                         "parked": list(self.resume_point) if self.resume_point else None,
                         "suspended": self.suspension,
                         "last_outputs": self.last_outputs,
+                        "prompt_documents_declared": self.prompt_documents_declared,
                         **({"awaited": self.awaited} if self.awaited else {}),
                     }
                 )

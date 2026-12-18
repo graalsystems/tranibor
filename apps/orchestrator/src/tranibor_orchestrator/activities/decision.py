@@ -140,7 +140,7 @@ async def decide(payload: dict[str, Any]) -> dict[str, Any]:
         run.model = decision.model
         run.status = "running"
         # A decision runs in the orchestrator itself (ADR 0121): no slot to wait for, nothing to start
-        # (ADR 0320).
+        # (ADR 0326).
         run.started_at = run.admitted_at = run.ready_at = utcnow()
         run.settled_at = None
         run.playbook_checksum = decision_ref(decision)

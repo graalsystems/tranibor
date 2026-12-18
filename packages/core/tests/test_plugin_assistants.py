@@ -385,6 +385,19 @@ def test_a_task_workflow_must_be_a_valid_workflow(plugin: Path) -> None:
     assert any(p.startswith(f"{ASSISTANT}:tasks/0/workflow: ") and "actors" in p for p in problems)
 
 
+def test_a_task_delivers_only_outputs_its_workflow_declares(plugin: Path) -> None:
+    """#1739: `deliver_outputs` names outputs of the task's workflow; `brief` is one, `summary` is not."""
+    _edit(plugin / ASSISTANT, lambda d: d["tasks"][0].update(deliver_outputs=["brief"]))
+    assert load_directory(plugin).assistants["investment-assistant"]["tasks"][0]["deliver_outputs"] == [
+        "brief"
+    ]
+    _edit(plugin / ASSISTANT, lambda d: d["tasks"][0].update(deliver_outputs=["brief", "summary"]))
+    assert (
+        f"{ASSISTANT}:tasks/0/deliver_outputs: `summary` is not an output of the task's workflow (brief)"
+        in (_problems(plugin))
+    )
+
+
 def test_the_fixture_workflows_are_valid_workflows() -> None:
     from tranibor_core.dsl.parser import parse_workflow_file
 

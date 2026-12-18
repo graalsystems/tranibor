@@ -232,11 +232,11 @@ class Run(Base, PkMixin, TimestampMixin):
     agent_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     executor_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="queued", index=True)
-    #: When the run was created, before any executor admitted it: its `queued_at` (ADR 0320), under the name
+    #: When the run was created, before any executor admitted it: its `queued_at` (ADR 0326), under the name
     #: it has always had, which every duration read so far (`duration_s`, a remote agent's declared cost)
     #: keeps.
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    #: A run's phases (ADR 0320, `tranibor_core.run_phases`): when the executor gave it a slot (`queued_at`
+    #: A run's phases (ADR 0326, `tranibor_core.run_phases`): when the executor gave it a slot (`queued_at`
     #: for an executor without a queue), when its runner first called the platform, when its outcome was
     #: applied to its work item. Null for a run before S101-01, and for an instant not reached yet.
     admitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -289,7 +289,7 @@ class Run(Base, PkMixin, TimestampMixin):
     work_item: Mapped[WorkItem] = relationship(back_populates="runs")
     events: Mapped[list[RunEvent]] = relationship(back_populates="run", cascade="all, delete-orphan")
 
-    #: The first of a run's phases (ADR 0320): its creation, stored as `started_at`.
+    #: The first of a run's phases (ADR 0326): its creation, stored as `started_at`.
     queued_at: Mapped[datetime | None] = synonym("started_at")
 
 

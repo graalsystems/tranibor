@@ -27,6 +27,37 @@ async def _open(org_slug: str, email: str, agent: str = "helper", **terms: Any) 
         return record.id
 
 
+async def seeded_personal_space(email: str, org_slug: str = "northwind") -> None:
+    """The person's personal space as the personal posture's seed leaves it, made without opening a
+    conversation (which would ask a gateway): `sandbox.llm_security_analyzer: false` (S89-18b),
+    `sandbox.personal_runner` left to the posture's defaults. The schema's default masks secrets on the
+    gateway's path, which a turn on a runner does not cross: a space that keeps it keeps its conversations
+    off the runner (`services.conversation_placement`)."""
+    from tranibor_api.db.models import Organization, PolicyDef, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.definitions import policy_model
+    from tranibor_api.services.personal_spaces import personal_space
+
+    async with session_scope(orgs="*") as session:
+        organisation = (
+            await session.execute(select(Organization).where(Organization.slug == org_slug))
+        ).scalar_one()
+        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
+        space = await personal_space(session, organisation, user)
+        policy = policy_model(None)
+        policy.sandbox.llm_security_analyzer = False
+        session.add(
+            PolicyDef(
+                project_id=space.id,
+                name=policy.metadata.name,
+                version=1,
+                yaml="",
+                json_doc=policy.model_dump(mode="json", exclude_none=True),
+                is_active=True,
+            )
+        )
+
+
 async def _record(conversation_id: str) -> Any:
     from tranibor_api.db.models import AgentSessionRecord
     from tranibor_api.db.session import session_scope

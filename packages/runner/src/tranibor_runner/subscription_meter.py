@@ -3,7 +3,7 @@
 
 The pinned `claude-agent-acp` relays, for a session opened with `emitRawSDKMessages`, the CLI's own messages
 of the types it was asked for, in the notification `_claude/sdkMessage`. Two are read: `result`, which ends a
-turn and holds the session's tokens by model and the turn's model round trips (`num_turns`, ADR 0320), a turn
+turn and holds the session's tokens by model and the turn's model round trips (`num_turns`, ADR 0326), a turn
 that failed included; `rate_limit_event`, what the vendor said of the plan. ACP's `usage_update` carries the
 second too, but drops it before the turn's first answer, and counts no failed turn. Nothing of a message is
 journaled but the numbers `tranibor_core.subscription_usage` reads out of it.
@@ -46,7 +46,7 @@ class SubscriptionMeter:
         if message.get("type") == RESULT:
             models, requests = self.tally.turn(message), turn_requests(message)
             if models or requests:
-                # The round trips the CLI counted for the turn (`num_turns`, ADR 0320) beside its tokens: a
+                # The round trips the CLI counted for the turn (`num_turns`, ADR 0326) beside its tokens: a
                 # subscription run has no gateway to count its model calls.
                 said: dict[str, Any] = {"models": models}
                 if requests is not None:
