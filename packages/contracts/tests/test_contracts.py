@@ -1095,6 +1095,9 @@ def test_the_primary_is_named_after_its_url_and_a_branch_takes_its_repository_s_
         ("knowledge_list", True),
         ("knowledge_delete", False),
         ("Platform_whats_waiting", False),
+        ("write_artifact", True),
+        ("edit_artifact", True),
+        ("delete_artifact", False),
     ],
 )
 def test_a_suite_names_a_need_operation_or_a_launch_tool(tool: str, valid: bool) -> None:
@@ -1106,6 +1109,33 @@ def test_a_suite_names_a_need_operation_or_a_launch_tool(tool: str, valid: bool)
     case = suite["cases"][0]
     case["assert"] = {"must_call": [{"tool": tool, "before": "any"}]}
     case["tool_results"] = {tool: {"ok": True}}
+    errors = list(_validator("conversation-evals.schema.json").iter_errors(suite))
+    assert (not errors) is valid, [e.message for e in errors]
+
+
+@pytest.mark.parametrize(
+    ("rules", "valid"),
+    [
+        ({"must_write": [{}]}, True),
+        (
+            {"must_write": [{"layout": "page", "name": "margin", "contains": ["1 240"], "lacks": ["cdn"]}]},
+            True,
+        ),
+        ({"must_write": [{"layout": "report", "contains": [{"regex": "\\b42\\b"}]}]}, True),
+        ({"must_not_write": True}, True),
+        ({"must_write": [{"layout": "Page"}]}, False),
+        ({"must_write": [{"type": "page"}]}, False),
+        ({"must_write": [{"contains": [""]}]}, False),
+        ({"must_not_write": "yes"}, False),
+    ],
+)
+def test_a_suite_asserts_on_the_artifacts_a_conversation_wrote(rules: dict[str, Any], valid: bool) -> None:
+    """S97-02 (ADR 0309 §6): a case may assert that an artifact was written, of a layout, with words in its
+    name and its content, or that none was; an unknown key or an empty pattern is refused. The change is
+    additive: the example suite, which asserts none of it, stays valid."""
+    suite = _load("conversation-evals.example.json")
+    assert not list(_validator("conversation-evals.schema.json").iter_errors(suite))
+    suite["cases"][0]["assert"] = rules
     errors = list(_validator("conversation-evals.schema.json").iter_errors(suite))
     assert (not errors) is valid, [e.message for e in errors]
 

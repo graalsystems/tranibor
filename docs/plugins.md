@@ -653,9 +653,28 @@ cases:
     rubric: [{ criterion: explains without recommending a purchase, threshold: 0.8 }]   # scored by the judge model
 ```
 
-`tranibor plugin validate` holds the file to the schema and refuses a suite for another agent than the
-assistant's, a duplicate case name, and a tool (in an assertion, a condition or `tool_results`) that is not
-a `<need>__<operation>` of the assistant's tools. `tranibor_core.conversation_evals` evaluates a journal
+A case may also assert on the artifacts the conversation wrote (S97-02): `must_write` lists artifacts, each
+matched by at least one written with `write_artifact` (an empty entry is any artifact), and read as it stands
+once every `edit_artifact` that followed is applied; `must_not_write: true` refuses any document call, a refused
+one included (a turn that could not read its input must not deliver a document). The judge sees the content
+written, so a rubric can score the artifact too:
+
+```yaml
+    assert:
+      must_write:
+        - layout: page                       # document, slides, sheet, page, diagram
+          name: margins                      # a text_match on its name
+          contains: ["1 240", { regex: "var\\(--theme-" }]
+          lacks: [{ regex: "https?://" }]    # a page loads nothing from the network
+```
+
+A case need not script the document tools: when `tool_results` does not name them, the player answers as the
+platform does (`Wrote …`, `Edited …`, or `not created:` / `not edited:` with the reason) and keeps the artifacts
+in the journal; the model is offered the chat's own definition of both tools. `tranibor plugin validate` holds
+the file to the schema and refuses a suite for another agent than the assistant's, a duplicate case name, and a
+tool (in an assertion, a condition or `tool_results`) that is not a `<need>__<operation>` of the assistant's
+tools, a tool its launches give it, one the platform offers to every conversation, or `write_artifact` and
+`edit_artifact` (offered to the house assistant only). `tranibor_core.conversation_evals` evaluates a journal
 (`evaluate_case`, `evaluate_suite`) and plays a case through the prompt loop on a scripted model
 (`play_case`, `play_suite`). A release to production of an agent version an assistant wraps carries the
 required check `conversation_suite`. A thumb down on an answer (`POST /orgs/{org}/agent-sessions/{id}/feedback`)
