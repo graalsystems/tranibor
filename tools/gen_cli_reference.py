@@ -60,7 +60,9 @@ do not change between versions, and the API image carries the same files in `/op
 
 Beside them, `SHA256SUMS` (each digest under both names), `manifest.json` (the version, and each
 file's platform, digest and size) and a cosign bundle per file (`<file>.sigstore.json`). Download
-one, check it, put it on the PATH:
+one, check it, put it on the PATH. The runner's sums and manifest are `tranibor-outpost-SHA256SUMS` and
+`tranibor-outpost-manifest.json`, the desktop app's sums `Tranibor-desktop-SHA256SUMS`: one release holds one
+file per name, so each keeps its own.
 
 ```sh
 curl -fsSLO __RELEASES__/download/v<version>/tranibor-linux-x86_64
