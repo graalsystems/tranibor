@@ -37,6 +37,8 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.actor.agentPlaybook": "agent (playbook), rôle {role}", // lang: fr-ok
   "workflow.actor.humanWithin": "membres de @{group}, sous {hours} h", // lang: fr-ok
   "workflow.actor.human": "membres de @{group}", // lang: fr-ok
+  "workflow.actor.humanUserFirst": "{user}, puis les membres de @{group}", // lang: fr-ok
+  "workflow.actor.responsible": "le responsable du dossier", // lang: fr-ok
   "workflow.actor.jobOn": "traitement {role} sur {image}", // lang: fr-ok
   "workflow.actor.job": "traitement {role}", // lang: fr-ok
   "workflow.actor.system": "la plateforme", // lang: fr-ok

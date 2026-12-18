@@ -56,7 +56,7 @@ from ..schemas import (
     WorkItemCreate,
     WorkItemDto,
 )
-from ..schemas.tickets import ChangeSetMemberDto, LinkDto
+from ..schemas.tickets import ChangeSetMemberDto, LinkDto, WorkItemBlocker
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
 from ..temporal import get_temporal, interpreter_id
 from .change_requests import change_set_state, change_sets
@@ -69,6 +69,7 @@ from .initiator import of_principal
 from .pending_requests import by_default
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
+from .work_item_dependencies import blockers_of, resolve_blockers, set_blockers
 from .work_item_repository import RepositoryView, repository_views
 
 if TYPE_CHECKING:  # `deps` imports the services
@@ -272,6 +273,7 @@ async def work_item_dtos(
     estimates = await estimate_costs(session, project.id, items)
     holders = await _responsible_people(session, items)
     proposed = await change_sets(session, ids)
+    waits = await blockers_of(session, items)
     dtos = []
     for item in items:
         row = definitions[item.id]
@@ -289,6 +291,7 @@ async def work_item_dtos(
                 estimate=estimates[item.id],
                 responsible=_responsible(item, holders),
                 change_set=proposed.get(item.id, []),
+                blocked_by=waits.get(item.id, []),
             )
         )
     return dtos
@@ -336,6 +339,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
     estimate: CostEstimate | None,
     responsible: ResponsibleDto | None,
     change_set: Sequence[ChangeRequest] = (),
+    blocked_by: Sequence[WorkItemBlocker] = (),
 ) -> WorkItemDto:
     state = workflow.states.get(item.state)
     totals = totals_from(item.totals)
@@ -402,6 +406,8 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         created_at=item.created_at,
         closed_at=item.closed_at,
         imported=item.imported,
+        blocked_by=list(blocked_by),
+        blocked=any(not blocker.closed for blocker in blocked_by),
     )
 
 
@@ -615,6 +621,8 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     """
     if birth is None:
         birth = await birth_holder(session, principal, project, request.responsible)
+    # What it waits for is checked before anything is filed: a refused reference leaves no issue behind.
+    await resolve_blockers(session, project, request.blocked_by)
     row, adapter = await project_tracker(session, project)
     if in_platform:
         if not key:
@@ -678,6 +686,11 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
     mark(item, restricted_knowledge or [])
     if birth is not None:
         await record_birth(session, principal, project, item, birth)
+    waits_for = (
+        await set_blockers(session, project, item, request.blocked_by, by=principal.email)
+        if request.blocked_by
+        else []
+    )
     await persist_event(
         session,
         EventType.WORKITEM_CREATED,
@@ -700,6 +713,7 @@ async def create_work_item(  # noqa: PLR0913 - one creation path, the birth fact
         key=key,
         canal=canal,
         tracker=row.type if row is not None else "internal",
+        **({"blocked_by": [blocker.tracker_key for blocker in waits_for]} if waits_for else {}),
     )
     return item
 

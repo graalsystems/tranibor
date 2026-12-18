@@ -36,7 +36,8 @@ import { useSession } from "@/lib/session";
  */
 export function TopNav({ demo = false }: { demo?: boolean }) {
   const pathname = usePathname();
-  const { me, orgs, moreOrgs, org, selectOrg, deconnecter } = useSession();
+  const { me, orgs, moreOrgs, org, selectOrg, chargement, deconnecter } =
+    useSession();
   const { t } = useMessages();
   // The edition does not change during a session: a single read is enough.
   const edition = useQuery({
@@ -71,8 +72,20 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
     return () => window.removeEventListener("keydown", surTouche);
   }, [ouvert]);
 
+  // A person in no organisation is in none: the default's slug ("Org default") named a place they cannot
+  // open. Signed out, or while the organisations are read, nothing is named.
   const orgChoice =
-    orgs.length > 1 || moreOrgs ? (
+    orgs.length === 0 && !moreOrgs ? (
+      me && !chargement ? (
+        <span
+          className="text-ink-muted"
+          title={t("shell.topNav.currentOrg")}
+          data-testid="top-nav-no-org"
+        >
+          {t("shell.topNav.noOrg")}
+        </span>
+      ) : null
+    ) : orgs.length > 1 || moreOrgs ? (
       <OrgSwitcher
         org={org}
         orgs={orgs}
