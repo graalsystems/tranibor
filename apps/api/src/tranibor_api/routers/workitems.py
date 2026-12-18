@@ -920,6 +920,30 @@ async def _control_not_delivered(item: WorkItem, action: str, gone: InterpreterN
     return await _interpreter_not_running(gone, f"the `{action}` action")
 
 
+async def _start_again(
+    session: Any, principal: Any, project: Project, item: WorkItem, body: WorkItemAction
+) -> None:
+    """A person starts an ended work item: a new pass of it (C1), where it stopped when a person had
+    stopped it, at the start when it had reached its end.
+
+    Before, the start went to `start_interpreter` under the id of the interpreter that had ended.
+    Temporal refuses a second run of a COMPLETED id (`ALLOW_DUPLICATE_FAILED_ONLY`), the client reads
+    the refusal as "already started", and the action answered 202 with nothing started: on 2026-12-18,
+    twenty work items stopped to free runner slots showed "Start" and never started."""
+    from ..services.recurrence import restart_work_item
+
+    if item.created_by == "eval":
+        raise ApiError(
+            status.HTTP_409_CONFLICT,
+            "Driven by an eval matrix",
+            EVAL_ITEM_HAS_NO_INTERPRETER,
+            errors=[{"code": "driven_by_eval_matrix", "msg": EVAL_ITEM_HAS_NO_INTERPRETER}],
+        )
+    why = (body.reason or "").strip() or f"started again by {principal.email}"
+    # `None`: another door claimed this pass first, and its interpreter is the one that runs.
+    await restart_work_item(session, project, item, door="console", reason=why, where_it_stopped=True)
+
+
 @router.post(
     "/work-items/{id}/actions", status_code=status.HTTP_202_ACCEPTED, operation_id="postWorkItemAction"
 )
@@ -939,6 +963,9 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
 
     if body.action == "reroute":
         await _reroute(session, principal, project, item, body)
+        return {"status": "accepted", "action": body.action}
+    if body.action == "mark_agent_ready" and item.closed_at is not None:
+        await _start_again(session, principal, project, item, body)
         return {"status": "accepted", "action": body.action}
     if body.action == "mark_agent_ready":
         # A start waits for the files its workflow requires (ADR 0201 §7).
