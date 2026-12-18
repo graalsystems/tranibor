@@ -358,10 +358,9 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         delivery, repo = _scope_section(
             bundle, item, plan, workspace, members, remote=remote_runtime is not None, hosted=hosted
         )
-        # The bound `diff_size_max` will hold the change to, for the work item's size, told to the agent.
-        delivery = await with_diff_bound(session, bundle, item, plan, delivery)
-        # A step that runs again starts from what its previous run said and the commit it judged (ADR 0329).
-        earlier, delivery = await with_previous_run(session, Run, item, run_id, plan, delivery)
+        earlier, delivery = await with_previous_run(  # diff bound for the size; the previous run (ADR 0329)
+            session, Run, item, run_id, plan, await with_diff_bound(session, bundle, item, plan, delivery)
+        )
         stage_input = StageInput(
             run_id=run_id,
             # The stage span's context, derived from the run id (ADR 0018): the runner's span hangs off it.
