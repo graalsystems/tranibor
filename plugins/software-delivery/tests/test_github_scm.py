@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from tranibor_adapters.errors import HeadMovedError, UpstreamError
+from tranibor_adapters.errors import HeadMovedError, MergeConflictError, UpstreamError
 from tranibor_adapters.fakes.wire import Wire
 from tranibor_adapters.github.client import GitHubClient
 from tranibor_software_delivery.connectors.scm.github import GitHubScm
@@ -468,6 +468,53 @@ async def test_a_pull_request_already_merged_at_the_commit_is_not_merged_again()
     elsewhere = Wire({("GET", f"/repos/{REPO}/pulls/8"): (200, {**_pull_request(LATER), "merged": True})})
     with pytest.raises(HeadMovedError):
         await scm(elsewhere).enqueue_merge(PrRef(repo=REPO, number=8), JUDGED)
+
+
+async def test_a_pull_request_github_knows_conflicting_is_not_merged() -> None:
+    """`mergeable: false`, `mergeable_state: dirty`: a conflict with the base branch, named as one (ADR
+    0315), and nothing is asked of the merge queue or the merge endpoint."""
+    from tranibor_core.domain import PrRef
+
+    dirty = {**_pull_request(JUDGED), "base": {"ref": "main"}, "mergeable": False, "mergeable_state": "dirty"}
+    wire = Wire({("GET", f"/repos/{REPO}/pulls/8"): (200, dirty)})
+    with pytest.raises(MergeConflictError) as conflict:
+        await scm(wire).enqueue_merge(PrRef(repo=REPO, number=8), JUDGED)
+    assert conflict.value.base == "main"
+    assert wire.sent("POST") == [] and wire.sent("PUT") == []
+
+
+async def test_a_direct_merge_refused_on_conflicts_is_a_conflict_not_an_outage() -> None:
+    """GitHub computes `mergeable` lazily: unknown when the head is read, the merge itself answers 405
+    "Pull Request has merge conflicts" (LEARNING-40, 17/12) — a conflict, not an error to retry."""
+    from tranibor_core.domain import PrRef
+
+    unknown = {**_pull_request(JUDGED), "base": {"ref": "main"}, "mergeable": None}
+    wire = Wire(
+        {
+            ("GET", f"/repos/{REPO}/pulls/8"): (200, unknown),
+            ("PUT", f"/repos/{REPO}/pulls/8/merge"): (
+                405,
+                {"message": "Pull Request has merge conflicts", "status": "405"},
+            ),
+        }
+    )
+    with pytest.raises(MergeConflictError) as conflict:
+        await scm(wire, use_merge_queue=False).enqueue_merge(PrRef(repo=REPO, number=8), JUDGED)
+    assert conflict.value.base == "main"
+
+
+async def test_another_405_is_still_the_forge_s_refusal() -> None:
+    from tranibor_core.domain import PrRef
+
+    wire = Wire(
+        {
+            ("GET", f"/repos/{REPO}/pulls/8"): (200, _pull_request(JUDGED)),
+            ("PUT", f"/repos/{REPO}/pulls/8/merge"): (405, {"message": "Required status check is expected."}),
+        }
+    )
+    with pytest.raises(UpstreamError) as refused:
+        await scm(wire, use_merge_queue=False).enqueue_merge(PrRef(repo=REPO, number=8), JUDGED)
+    assert not isinstance(refused.value, MergeConflictError)
 
 
 def test_the_adapter_says_it_merges_at_a_commit() -> None:

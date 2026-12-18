@@ -2,7 +2,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Code, ErrorNote, Heading, Lead } from "@/components/ui";
+import { SignInCard } from "@/components/sign-in-frame";
+import { Code, ErrorNote } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { nextPath, ticketIn } from "@/lib/owner-sign-in";
 
@@ -44,13 +45,10 @@ export default function OwnerSignInPage() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-md space-y-6 py-12">
-      <div className="space-y-3">
-        <Heading as="h1" size="xl">
-          Signing you in
-        </Heading>
-        <Lead>The owner key of this installation signs you in on this computer. No password.</Lead>
-      </div>
+    <SignInCard
+      title="Signing you in"
+      subtitle="The owner key of this installation signs you in on this computer. No password."
+    >
       {state === "signing-in" && (
         <p role="status" className="text-sm text-ink-muted">
           Checking the sign-in link…
@@ -72,7 +70,7 @@ export default function OwnerSignInPage() {
         </ErrorNote>
       )}
       {state === "failed" && <ErrorNote>{failure}</ErrorNote>}
-    </div>
+    </SignInCard>
   );
 }
 

@@ -76,3 +76,24 @@ def test_elle_se_construit_ailleurs(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TRANIBOR_FAKES", "0")
     monkeypatch.setenv("TRANIBOR_ENV", "dev")
     assert isinstance(build("gateway", "direct", {"key": "sk-perso"}), DirectGateway)
+
+
+async def test_the_internal_tracker_records_a_blocks_link_where_the_platform_attached_a_store() -> None:
+    """`link(a, b, "blocks")`: `b` waits for `a`, recorded by the platform (ADR 0308 §1). Without a store it
+    refuses rather than lose the dependency; an origin or a duplicate records nothing."""
+    from tranibor_adapters.errors import ConfigurationError
+
+    recorded: list[tuple[str, str]] = []
+
+    class Store:
+        async def blocks(self, blocking: str, blocked: str) -> None:
+            recorded.append((blocking, blocked))
+
+    with pytest.raises(ConfigurationError, match="attached its store"):
+        await InternalTracker().link("RH-1", "RH-2", "blocks")
+    tracker = InternalTracker(Store())
+    await tracker.link("RH-1", "RH-2", "blocks")
+    await tracker.link("RH-1", "RH-2", "origin")
+    await tracker.link("RH-1", "RH-2", "duplicate")
+    assert recorded == [("RH-1", "RH-2")]
+    assert await InternalTracker().link("RH-1", "RH-2", "origin") is None
