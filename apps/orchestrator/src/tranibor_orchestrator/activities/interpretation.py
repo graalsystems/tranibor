@@ -8,6 +8,7 @@ a workflow has no business carrying its activities.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from sqlalchemy import func, or_, select
@@ -147,6 +148,35 @@ async def step_values(
         if artifact_digest(inline_bytes(row.content)) == row.digest and is_a_when_value(row.content):
             values[row.name] = row.content
     return values
+
+
+async def step_writings(
+    session: Any, work_item_id: str, wanted: Callable[[str], bool], *, since: Any = None
+) -> list[tuple[ArtifactRecord, str | None]]:
+    """The latest inline revision of each output `wanted` names, per step (its key) that produced it, in the
+    order the steps first produced them; a revision whose bytes no longer hash to its digest is left out
+    (S101-06, `change_brief`)."""
+    query = (
+        select(ArtifactRecord, Run.transition_id)
+        .join(Run, Run.id == ArtifactRecord.run_id)
+        .where(
+            ArtifactRecord.work_item_id == work_item_id,
+            ArtifactRecord.storage_key.is_(None),
+            Run.work_item_id == work_item_id,
+        )
+        .order_by(ArtifactRecord.created_at, ArtifactRecord.version)
+    )
+    if since is not None:
+        query = query.where(ArtifactRecord.created_at >= since)
+    latest: dict[tuple[str, str | None], ArtifactRecord] = {}
+    for row, step in (await session.execute(query)).all():
+        if not wanted(row.name) or artifact_digest(inline_bytes(row.content)) != row.digest:
+            continue
+        key = (row.name, step)
+        if key in latest and latest[key].version > row.version:
+            continue
+        latest[key] = row  # dict order keeps the first appearance; the value moves to the latest
+    return [(row, step) for (_, step), row in latest.items()]
 
 
 async def consistent_progress(session: Any, work_item_id: str) -> tuple[str, dict[str, int]]:

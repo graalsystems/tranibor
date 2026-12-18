@@ -15,17 +15,15 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from sqlalchemy import select
-from tranibor_api.db.models import ArtifactRecord, Run, WorkItem
-from tranibor_api.services import work_item_workflow, workflow_model
-from tranibor_contracts import Workflow, artifact_digest, inline_bytes
+from tranibor_contracts import Workflow
 from tranibor_contracts.workflow import transition_effect
 
-from .interpretation import step_values
+from .base import work_item_workflow
+from .interpretation import step_values, step_writings
 
 #: The payload key of the brief, beside `summary`.
 BRIEF_KEY = "change_brief"
-#: The section of a review that holds what it suggests without blocking (Diametral's reviewer writes it).
+#: The section of a review that holds what it suggests without blocking (a reviewer agent's convention).
 SUGGESTIONS = "suggestions"
 #: The longest suggestions text carried for one review: past it, the card points to the review itself.
 MAX_SUGGESTIONS = 4000
@@ -77,9 +75,9 @@ def approves_a_pull_request(workflow: Workflow, transition_id: str | None) -> bo
     return any(t.to == step.from_ and transition_effect(t) == "open_pr" for t in workflow.transitions)
 
 
-async def change_brief(session: Any, item: WorkItem, transition_id: str | None) -> dict[str, Any] | None:
+async def change_brief(session: Any, item: Any, transition_id: str | None) -> dict[str, Any] | None:
     """The brief of a pull request approval, or `None` for any other step or when the steps wrote nothing."""
-    workflow = workflow_model(await work_item_workflow(session, item))
+    workflow = await work_item_workflow(session, item)
     if not approves_a_pull_request(workflow, transition_id):
         return None
     actors = {t.key: t.by for t in workflow.transitions}
@@ -91,7 +89,8 @@ async def change_brief(session: Any, item: WorkItem, transition_id: str | None) 
             brief[name] = value
     verdicts: list[dict[str, Any]] = []
     suggestions: list[dict[str, Any]] = []
-    for row, step in await _latest_by_step(session, item):
+    wanted = lambda name: is_a_verdict(name) or is_a_review(name)  # noqa: E731 - a predicate, read once
+    for row, step in await step_writings(session, item.id, wanted, since=item.recurred_at):
         who = {"step": step, "by": row.agent_slug or actors.get(step or "") or row.stage, "output": row.name}
         if is_a_verdict(row.name) and isinstance(row.content, str) and 0 < len(row.content) <= MAX_VERDICT:
             verdicts.append({**who, "value": row.content.strip()})
@@ -104,31 +103,3 @@ async def change_brief(session: Any, item: WorkItem, transition_id: str | None) 
     if suggestions:
         brief["suggestions"] = suggestions
     return brief or None
-
-
-async def _latest_by_step(session: Any, item: WorkItem) -> list[tuple[ArtifactRecord, str | None]]:
-    """The latest inline revision of each verdict and review, per step that produced it, in the order the
-    steps first produced them; a revision whose bytes no longer hash to its digest is left out."""
-    query = (
-        select(ArtifactRecord, Run.transition_id)
-        .join(Run, Run.id == ArtifactRecord.run_id)
-        .where(
-            ArtifactRecord.work_item_id == item.id,
-            ArtifactRecord.storage_key.is_(None),
-            Run.work_item_id == item.id,
-        )
-        .order_by(ArtifactRecord.created_at, ArtifactRecord.version)
-    )
-    if item.recurred_at is not None:
-        query = query.where(ArtifactRecord.created_at >= item.recurred_at)
-    latest: dict[tuple[str, str | None], ArtifactRecord] = {}
-    for row, step in (await session.execute(query)).all():
-        if not (is_a_verdict(row.name) or is_a_review(row.name)):
-            continue
-        if artifact_digest(inline_bytes(row.content)) != row.digest:
-            continue
-        key = (row.name, step)
-        if key in latest and latest[key].version > row.version:
-            continue
-        latest[key] = row  # dict order keeps the first appearance; the value moves to the latest
-    return [(row, step) for (_, step), row in latest.items()]
