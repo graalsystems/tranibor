@@ -948,6 +948,7 @@
 2	plugins/software-delivery/tests/orchestrator/test_docs_updated.py
 4	plugins/software-delivery/tests/orchestrator/test_governed_delivery_template.py
 2	plugins/software-delivery/tests/orchestrator/test_markdown_sections.py
+1	plugins/software-delivery/tests/orchestrator/test_merge_conflict_follows_on_fail.py
 3	plugins/software-delivery/tests/orchestrator/test_merged_is_what_was_judged.py
 1	plugins/software-delivery/tests/orchestrator/test_open_pr_draft.py
 1	plugins/software-delivery/tests/orchestrator/test_open_pr_without_branch.py

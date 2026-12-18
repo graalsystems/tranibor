@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from docx import Document
+from docx.oxml.ns import qn
 from docx.shared import RGBColor
 from httpx import AsyncClient
 from pptx import Presentation
@@ -113,6 +114,13 @@ def test_a_document_takes_the_templates_styles_and_header_and_none_of_its_text()
     texts = [p.text for p in document.paragraphs]
     assert "STALE TEXT" not in texts and texts[0] == "Title"
     assert document.styles["Heading 1"].font.color.rgb == RGBColor.from_string("AA0011"), "not the accent"
+
+
+def test_a_templates_table_keeps_its_own_design_and_takes_no_accent() -> None:
+    table = "# T\n\n| Year |\n|---|\n| 2025 |\n"
+    (grid,) = Document(io.BytesIO(render(table, ".docx", "T", ACCENT, _letter_template()))).tables
+    properties = grid.cell(0, 0)._tc.tcPr
+    assert properties is None or properties.find(qn("w:shd")) is None
 
 
 def test_a_document_is_written_in_a_template_that_lacks_the_usual_styles() -> None:

@@ -2976,7 +2976,7 @@
     },
     "deprecated": false,
     "dev_only": false,
-    "display": "Microsoft Teams bot (tells a member in person)",
+    "display": "Microsoft Teams bot (tells a member in person, or posts to a channel)",
     "has_check_config": true,
     "has_egress": true,
     "has_factory": true,
