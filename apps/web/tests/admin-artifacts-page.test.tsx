@@ -79,11 +79,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the Artifacts page of the administration", () => {
-  it("holds the core's two settings, then the section that completes the page, and no other", async () => {
+  it("holds the core's three settings, then the section that completes the page, and no other", async () => {
     wrap(<ArtifactsSettingsPage />);
     expect(await screen.findByRole("heading", { name: "How long they are kept" })).toBeInTheDocument();
     expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
       "Web pages and diagrams",
+      "Records of pages",
       "Sharing",
       "How long they are kept",
     ]);

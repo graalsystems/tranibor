@@ -19,6 +19,7 @@ import { cn } from "@/lib/cn";
 import { toSentenceCase, relative, shortDate, usd } from "@/lib/format";
 import { translate, useMessages, type MessageKey } from "@/lib/i18n";
 import type { Translate } from "@/lib/next-step";
+import { checksDetail } from "@/lib/checks";
 import { evidenceValue } from "@/lib/neutral-names";
 import type { WorkItemJourney } from "@/lib/types";
 import { place, RADIUS, truncate, type Placement, type Point } from "./layout";
@@ -1007,8 +1008,17 @@ function detailOf(
       ? t("workflow.journeyMap.approvedTick")
       : state.verdict.replace(/_/g, " ");
   const evidence = (last?.evidence ?? {}) as Record<string, unknown>;
+  // What the step checked (ADR 0316), whoever checked it: the worst first.
+  const checks = checksDetail(evidence, t);
+  if (checks) return checks;
+  // A result that lists no checks, written before ADR 0316 or by an agent that checked nothing: its test
+  // count only where the step changed code or tested (#3242).
   const testsRun = evidenceValue(evidence, "tests_run");
-  if (typeof testsRun === "number" && saysItsTests(last?.role, evidence)) {
+  if (
+    !Array.isArray(evidence.checks) &&
+    typeof testsRun === "number" &&
+    saysItsTests(last?.role, evidence)
+  ) {
     const failures = Number(evidenceValue(evidence, "tests_failed") ?? 0);
     return failures > 0
       ? t("workflow.journeyMap.testsFail", { failures, run: testsRun })

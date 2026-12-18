@@ -480,7 +480,8 @@ SINGLE_REPOSITORY_GIT = [
     "rev-parse --verify --quiet origin/main^{commit}",
     "rev-parse --verify HEAD^{commit}",
     "diff --name-only <sha> HEAD",
-    "status --porcelain",
+    # Every untracked file, not its directory (#3262): the scope check's list of changed files.
+    "status --porcelain --untracked-files=all",
     "status --porcelain",
     "add -A",
     "rev-parse --verify --quiet HEAD^{commit}",
@@ -499,7 +500,7 @@ SINGLE_REPOSITORY_GIT = [
     "log --format=%s <sha>..HEAD",
     "diff --numstat <sha> HEAD",
     "diff --name-only <sha> HEAD",
-    "status --porcelain",
+    "status --porcelain --untracked-files=all",
     "push --no-verify --set-upstream origin <branch>",
 ]
 

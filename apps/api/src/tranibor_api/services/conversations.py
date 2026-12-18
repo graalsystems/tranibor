@@ -907,6 +907,11 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
             continue
         if m.get("role") not in ("user", "assistant") or not m.get("content"):
             continue
+        if m.get("tool_calls"):
+            # What the model wrote before it called a tool is its working, often in English ("The routes
+            # must be in app.py."): the answer is the message that calls nothing (found in production,
+            # 2026-12-17). The model reads it again; the person is not shown it.
+            continue
         if is_quoted(m):
             quoted = str(m["content"])
             continue

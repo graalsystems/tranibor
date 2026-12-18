@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.32.10 --namespace tranibor --create-namespace \
+  --version 0.33.0 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -916,13 +916,29 @@ The chart renders them as `TRANIBOR_JOB_IMAGES`, `TRANIBOR_AGENT_IMAGES` and
 the names at `GET /platform/agent-images`, never the references) and on every orchestrator worker
 (which resolves the name when the stage starts, and fails the step without a retry on an unknown one).
 The chart maps no job image by default, so an operator names each one with its digest. A release
-publishes two, signed, for `linux/amd64` and `linux/arm64`: `tranibor-investment-research` and
+publishes four, signed, for `linux/amd64` and `linux/arm64`: `tranibor-investment-research` and
 `tranibor-procurement` (the job commands of the two first-party plugins, each built from the same
-release's runner). Map `procurement` to the digest of the release you run, and keep the two in step: a
+release's runner), `tranibor-render-check` and `tranibor-make` (below). Map `procurement` to the digest of the release you run, and keep the two in step: a
 job image carries the runner of its own release. To leave it out, omit the `procurement` key: the
 plugin's job steps then fail without a retry on the unknown image name, and the API refuses a workflow
 version that names it, while everything else keeps working. Never map it to an image built from another
 release's runner.
+
+The render check ([ADR 0309](adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
+§6, S97-04) opens a page or an Office file Ask wrote before it is delivered, in a pod of its own with no
+network, never in the API. Its image is the job image named `render-check`: the same release's runner, a
+headless Chromium, LibreOffice and Poppler, built with `packages/render-check/Dockerfile`
+(`--build-arg RUNNER_IMAGE=<the runner's digest>`). A release publishes it as
+`ghcr.io/graalsystems/tranibor-render-check:<version>`: map `render-check` to the digest of the release you run. Without that key nothing is opened, and every page
+or Office file Ask writes is delivered as **not opened before delivery**, which the person sees.
+
+Ask's `make` task (ADR 0309 §5, S97-08) runs a script the person confirmed on the discussion's files, as a
+job step with no network: its image is the job image named `make`, built with `packages/make/Dockerfile`
+FROM the render check's image (`--build-arg RENDER_CHECK_IMAGE=<its digest>`), which adds pandas, openpyxl,
+python-pptx, python-docx and XlsxWriter. A release publishes it as `ghcr.io/graalsystems/tranibor-make:<version>`,
+built FROM that release's `tranibor-render-check`: map `make` to its digest. Without that key a make the person confirms fails on the unknown image name, and everything
+else keeps working. Its pod gets 2 CPU and 3 GiB and an empty network, whatever the project or the
+organisation opened for its runners.
 
 Each image is built **from** the runner image: the runner is the entrypoint, the agent is a
 subprocess. `requireDigest: false` is for a bench only. The `agent_sandbox` executor claims from one
@@ -1656,7 +1672,7 @@ front must hand over `Host` as it received it: the API tells the content host by
 not read `X-Forwarded-Host` for it.
 
 **What answers there.** The API's process, but none of its routes: the shell that frames a page (`/s/…`), the
-page (`/p/…`) and the scripts the platform serves to pages (`/libs/…`), by GET and HEAD. Everything else is a
+page (`/p/…`) and the scripts and fonts the platform serves to pages (`/libs/…`), by GET and HEAD. Everything else is a
 404, `/api`, `/mcp`, `/docs`, `/healthz` and `/metrics` included. No cookie is read or set, and nothing
 redirects. A page's address carries a token, and the API cuts it (`/s/{token}`) in all it writes: its log, its
 metrics and the server's own access line, however the process is started and whatever host the request came
@@ -1686,6 +1702,43 @@ the console as `localhost` as well. At `http://127.0.0.1:3000` it still answers,
 `localhost`, its changes are refused as another origin's (as before), and it can frame no page. A personal
 installation ([personal](personal.md)) is reached as `127.0.0.1`, so it has no second name to give: it
 declares none and runs no page.
+
+## Ask's applications: the starter
+
+When what a person asks Ask for is software rather than an artifact (several related tables, a write to another
+system, readers outside the organisation, an uptime someone answers for:
+[ADR 0309](adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)
+§8, S97-10), Ask proposes an application: a repository started from the organisation's **starter**, delivered by a
+workflow that delivers code, and a link the person keeps. Tranibor hosts none of it. The starter is the one setting
+of Ask's installation, `application_starter`, the HTTPS address of a template repository on your forge:
+
+```bash
+curl -X PATCH "$TRANIBOR/orgs/$ORG/assistants/ask" -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"config": {"application_starter": "https://github.com/example/app-starter"}}'
+```
+
+Without it Ask proposes no application: it says in words that one is warranted, and offers what it can write. The
+proposal is also offered only where the organisation lets a person start work (`start_workflows: person`) and the
+person may file work items (the developer role, or above) in a project with an active workflow that delivers code
+(an agent of it `needs: [scm]`) and asks for no field at its start.
+
+Tranibor does not provide a starter. What a starter must hold, so that the workflow's agents can deliver from it:
+
+- the design system's packages (`@graalsystems/react`, `@graalsystems/tailwind` and a theme), so that an
+  application looks like the artifacts the platform renders;
+- an `AGENTS.md` that names the commands to build, test, lint and type-check, which the delivery's agents run;
+- a CI that runs those commands on a pull request;
+- a description of its deployment for the platform that runs your applications (a chart, or that platform's own
+  file), with its health checks;
+- the sign-in of your organisation's identity provider, and database migrations run at start, when it has data;
+- no secret: an application reads its secrets from the platform that runs it.
+
+**What happens on confirmation.** Starting the repository is the platform's one write to a forge here, through a
+repository starter. Only the fake exists (`TRANIBOR_FAKES=1`): with real adapters, no repository is created, and
+the work item and the person's link say that the repository is to be started from the starter by a person. The
+repository is not added to the project's repositories either: add it (ADR 0124) before the delivery's agents work
+in it.
 
 ## Outposts (ADRs 0147-0149)
 
@@ -2716,7 +2769,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.32.10 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.33.0 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3250,7 +3303,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.32.10","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.33.0","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:

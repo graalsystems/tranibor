@@ -4,7 +4,7 @@ apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: advanced
-  version: 5
+  version: 6
   description: "The full chain: plan, cross review, approved deployment with Argo CD, production check."
 actors:
   sorter: { type: agent, role: triage, model: "profile:cheap", max_turns: 10 }
@@ -77,7 +77,7 @@ transitions:
     to: in_progress
     by: dev
     inputs: [spec_markdown, plan_markdown, allowed_paths]
-    gates: [scope_respected, no_secrets, { name: diff_size_max, params: { files: 60, lines: 3000 } }]
+    gates: [scope_respected, no_secrets, diff_size_max]
     on_fail: { to: ready, max_attempts: 3, escalate_to: needs_human }
   - id: t-verify
     from: in_progress
@@ -136,7 +136,7 @@ transitions:
     from: pr_open
     to: merged
     by: ci
-    gates: [ci_green, review_approved, scans_ok, no_secrets, { name: diff_size_max, params: { files: 60, lines: 3000 } }, { name: scope_respected, params: { over: work_item } }]
+    gates: [ci_green, review_approved, scans_ok, no_secrets, diff_size_max, { name: scope_respected, params: { over: work_item } }]
     timeout_hours: 48
     on_fail: { to: fixing_ci, max_attempts: 3, escalate_to: needs_human }
     does: merge_pr

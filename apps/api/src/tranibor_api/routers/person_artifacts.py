@@ -3,7 +3,10 @@
 `PUT|DELETE /artifacts/{id}/keep` (S95-04), `GET /artifacts/{id}/versions/{version}`, its `/content` and its
 `/export` (S95-03); and how one is shared (S95-06): `GET|POST /artifacts/{id}/grants`,
 `DELETE /artifacts/{id}/grants/{grant_id}`, `POST /artifacts/{id}/publish`, `GET /me/artifacts/shared`;
-and where one that runs is opened (S95-15, ADR 0301): `POST /artifacts/{id}/versions/{version}/page`.
+and where one that runs is opened (S95-15, ADR 0301): `POST /artifacts/{id}/versions/{version}/page`;
+and how one a make wrote is made again from its recipe (S97-11, ADR 0309 §5): `POST /artifacts/{id}/again`,
+by its owner's hand, and `GET|PUT|DELETE /artifacts/{id}/schedule`, on its owner's schedule
+(`services.make_again`).
 
 A ticket's output is shared here too (S95-11, ADR 0295 §14): `POST /work-items/{id}/artifacts/{ref}/share`
 copies it to an artifact the caller owns, and everything after it goes through the routes above
@@ -31,6 +34,7 @@ from fastapi import APIRouter, Query, Request, Response, status
 from tranibor_contracts import ARTIFACT_TYPES, Artifact, ArtifactProducer
 
 from ..db.models import ArtifactRecord
+from ..db.models import ArtifactSchedule as ArtifactScheduleRow
 from ..deps import Config, Db, Me, Pagination
 from ..errors import not_found, unprocessable
 from ..object_store import object_store
@@ -42,17 +46,30 @@ from ..schemas.person_artifacts import (
     ArtifactHeadDetail,
     ArtifactHeadDto,
     ArtifactHeadPage,
+    ArtifactMadeAgain,
     ArtifactOwner,
     ArtifactPublish,
+    ArtifactSchedule,
+    ArtifactScheduleSet,
     ArtifactTicketSource,
     PageAddress,
+    PageRecords,
+    PageRecordsCollection,
     SharedArtifactDetail,
     SharedArtifactDto,
     SharedArtifactPage,
     SharedOutput,
 )
 from ..schemas.tickets import ArtifactPage
-from ..services import artifact_exports, artifact_grants, artifact_pages, person_artifacts, shared_outputs
+from ..services import (
+    artifact_exports,
+    artifact_grants,
+    artifact_pages,
+    artifact_records,
+    make_again,
+    person_artifacts,
+    shared_outputs,
+)
 from ..services.artifacts import content_headers, content_or_conflict, to_contract
 
 #: The extension of a source that runs as a page or is drawn as a diagram, for its download.
@@ -106,10 +123,11 @@ def _dto(listed: person_artifacts.Listed, source: shared_outputs.SourceNow | Non
 def _as_read(row: ArtifactRecord) -> Artifact:
     """A revision as a READER reads it: what it is, its digest, its date, what it was made from and whether
     it is restricted. Not the discussion that wrote it (the producer is `assistant`, without its id), nor the
-    ticket it was copied from (`work-item`, without its id), and not where its bytes are kept."""
+    ticket it was copied from (`work-item`, without its id), not where its bytes are kept, and not what its
+    render check showed, which was told to its owner and the model that wrote it (S97-04)."""
     producer = BY_AN_ASSISTANT if row.source_version is None else BY_A_WORK_ITEM
     return to_contract(row).model_copy(
-        update={"produced_by": ArtifactProducer(run_id=producer), "storage_url": None}
+        update={"produced_by": ArtifactProducer(run_id=producer), "storage_url": None, "checks": None}
     )
 
 
@@ -227,6 +245,7 @@ async def _grants_dto(session: Db, principal: Me, artifact_id: str) -> ArtifactG
                 subject_type=item.grant.subject_type,
                 subject=item.grant.subject,
                 display=item.display,
+                role=item.grant.role,
                 created_by=item.grant.created_by,
                 created_at=item.grant.created_at,
             )
@@ -252,7 +271,8 @@ async def share_artifact(
 ) -> ArtifactGrants:
     """The owner shares the artifact with a person, a group, a project or the organisation (ADR 0295 §7).
     The first share publishes a version and keeps the artifact. 201 for a new grant, 200 for one that
-    existed: asked again, nothing changes and nobody is told twice."""
+    existed: asked again, nothing changes and nobody is told twice. `role` makes the subject a viewer or an
+    editor (S97-09c); asked again with another role, the grant's role changes."""
     head = await person_artifacts.owned_head(session, principal, id)
     _, made = await artifact_grants.share(
         session,
@@ -262,6 +282,7 @@ async def share_artifact(
         subject=body.subject,
         version=body.version,
         confirm_restricted=body.confirm_restricted,
+        role=body.role,
     )
     response.status_code = status.HTTP_201_CREATED if made else status.HTTP_200_OK
     return await _grants_dto(session, principal, id)
@@ -291,6 +312,7 @@ async def share_work_item_artifact(
             subject=body.subject,
             version=body.version,
             confirm_restricted=body.confirm_restricted,
+            role=body.role,
         ),
     )
     response.status_code = status.HTTP_201_CREATED if made else status.HTTP_200_OK
@@ -335,6 +357,63 @@ async def publish_artifact(id: str, body: ArtifactPublish, session: Db, principa
     return await _owned_dto(session, principal, await person_artifacts.shown(session, head))
 
 
+@router.post(
+    "/artifacts/{id}/again",
+    response_model=ArtifactMadeAgain,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="makeArtifactAgain",
+)
+async def make_artifact_again(id: str, session: Db, principal: Me) -> ArtifactMadeAgain:
+    """The owner runs the artifact's recipe again (S97-11, ADR 0309 §5): the same script on its input files as
+    they are now, in a make of its own, whose delivery writes the artifact's next version. Their session only
+    (403 `decision_requires_session`); 404 for anyone else; 409 or 403 with a `code` when it cannot run."""
+    item = await make_again.make_again(session, principal, id)
+    return ArtifactMadeAgain(work_item_id=item.id, key=item.tracker_key, budget_usd=item.budget_usd)
+
+
+def _schedule_dto(found: ArtifactScheduleRow) -> ArtifactSchedule:
+    return ArtifactSchedule(
+        artifact_id=found.artifact_id,
+        cron=found.cron,
+        timezone=found.timezone,
+        enabled=found.enabled,
+        next_run_at=make_again.next_window(found),
+        last_run_at=found.last_run_at,
+        last_work_item_id=found.last_work_item_id,
+        last_refusal=found.last_refusal,
+        stopped=found.stopped,
+        created_at=found.created_at,
+        updated_at=found.updated_at,
+    )
+
+
+@router.get("/artifacts/{id}/schedule", response_model=ArtifactSchedule, operation_id="getArtifactSchedule")
+async def get_artifact_schedule(id: str, session: Db, principal: Me) -> ArtifactSchedule:
+    """When the artifact is made again, for its owner only; 404 when it has no schedule."""
+    return _schedule_dto(await make_again.get_schedule(session, principal, id))
+
+
+@router.put("/artifacts/{id}/schedule", response_model=ArtifactSchedule, operation_id="setArtifactSchedule")
+async def set_artifact_schedule(
+    id: str, body: ArtifactScheduleSet, session: Db, principal: Me
+) -> ArtifactSchedule:
+    """The owner sets when the artifact is made again: a cron in a time zone, at most once an hour (422
+    otherwise). Their session only; refused as running it now would be."""
+    found = await make_again.put_schedule(
+        session, principal, id, cron=body.cron, timezone=body.timezone, enabled=body.enabled
+    )
+    return _schedule_dto(found)
+
+
+@router.delete(
+    "/artifacts/{id}/schedule", status_code=status.HTTP_204_NO_CONTENT, operation_id="deleteArtifactSchedule"
+)
+async def delete_artifact_schedule(id: str, session: Db, principal: Me) -> Response:
+    """The owner removes the schedule: the artifact is no longer made again by itself."""
+    await make_again.delete_schedule(session, principal, id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/artifacts/{id}/versions/{version}", response_model=Artifact, operation_id="getArtifactVersion")
 async def get_artifact_version(id: str, version: int, session: Db, principal: Me) -> Artifact:
     """One revision, without its content: what it is, who produced it, what it was made from and whether it
@@ -360,6 +439,15 @@ async def get_artifact_version_content(
     return Response(content=data, media_type=row.media_type, headers=content_headers(row, download=download))
 
 
+#: What the console is told of a page's channel to its records, by the service's state (ADR 0314 §4, §6).
+_CHANNEL_STATES: dict[str, Literal["open", "none", "off", "owner_not_opened"]] = {
+    artifact_records.CHANNEL_OPEN: "open",
+    artifact_records.CHANNEL_NONE: "none",
+    artifact_records.CHANNEL_OFF: "off",
+    artifact_records.CHANNEL_OWNER_NOT_OPENED: "owner_not_opened",
+}
+
+
 @router.post(
     "/artifacts/{id}/versions/{version}/page", response_model=PageAddress, operation_id="openArtifactPage"
 )
@@ -367,7 +455,9 @@ async def open_artifact_page(
     id: str, version: int, request: Request, session: Db, principal: Me, settings: Config
 ) -> PageAddress:
     """The address the console frames this revision at, for five minutes and this browser session (ADR 0301
-    point 6), or why it does not run (`code`). A reader: the published version only."""
+    point 6), or why it does not run (`code`). A reader: the published version only. `records` says whether
+    the console answers the page's request for a channel to its records, and what it relays (S97-09d, ADR
+    0314 §4): asked only of a revision that runs."""
     opened = await person_artifacts.readable_head(session, principal, id)
     row = await person_artifacts.revision_for(session, opened, version)
     address = await artifact_pages.ask(
@@ -379,7 +469,14 @@ async def open_artifact_page(
         console=await console_of(request, settings),
         item=await person_artifacts.copied_from(session, opened),
     )
-    return PageAddress(url=address.url, expires_at=address.expires_at)
+    channel = await artifact_records.channel_for(session, object_store(), opened, row)
+    records = PageRecords(
+        state=_CHANNEL_STATES[channel.state],
+        collections=[PageRecordsCollection(name=each.name, scope=each.scope) for each in channel.collections],
+        role="owner" if channel.rights.owner else ("editor" if channel.rights.writes_shared else "viewer"),
+        writes_shared=channel.rights.writes_shared,
+    )
+    return PageAddress(url=address.url, expires_at=address.expires_at, records=records)
 
 
 @router.get(

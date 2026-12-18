@@ -19,16 +19,19 @@ const REFUSALS: Record<PageRefusal, true> = {
   no_browser_session: true,
   altered: true,
   too_many: true,
+  invalid_report: true,
 };
 /** The refusals its administrator can change, in the organisation's "Web pages and diagrams" card. */
 export const CHOSEN_BY_THE_ORGANISATION: ReadonlySet<PageRefusal> = new Set(["pages_off", "sourced"]);
 export const isRefusal = (code: unknown): code is PageRefusal => typeof code === "string" && Object.hasOwn(REFUSALS, code);
 
-/** The two types the frame shows: a page a model wrote, and a diagram the platform's own page draws. */
-export type PageType = "html" | "mermaid";
-export const isPage = (type: string | null | undefined): type is PageType => type === "html" || type === "mermaid";
+/** The types the frame shows: a page a model wrote, and a diagram and a report the platform's own page draws. */
+export type PageType = "html" | "mermaid" | "report";
+export const isPage = (type: string | null | undefined): type is PageType => type === "html" || type === "mermaid" || type === "report";
+/** The platform draws these at once: nothing of the model runs in their page (ADR 0301 point 1, ADR 0309 §3). */
+export const isDrawnByThePlatform = (type: PageType): boolean => type !== "html";
 /** The file each is downloaded as (`artifact_exports`' source export). */
-export const PAGE_EXTENSION: Record<PageType, string> = { html: "html", mermaid: "mmd" };
+export const PAGE_EXTENSION: Record<PageType, string> = { html: "html", mermaid: "mmd", report: "json" };
 
 /**
  * What the frame is denied, feature by feature: the list the content host answers with
@@ -53,6 +56,7 @@ export function knownRefusal({
   available,
   setting,
   revision,
+  type,
 }: {
   /** `GET /edition`'s `pages.available`; undefined until it is read. */
   available?: boolean;
@@ -60,8 +64,11 @@ export function knownRefusal({
   setting?: "all" | "not_sourced" | "off";
   /** A person's version; absent for a ticket's output, which counts as made from sources. */
   revision?: { restricted?: boolean | null; provenance?: ArtifactProvenance | null };
+  /** A report's page runs nothing of the model: neither the setting nor what it was made from decides (ADR 0309 §3). */
+  type?: PageType;
 }): PageRefusal | null {
   if (available === false) return "no_content_origin";
+  if (type === "report") return null;
   if (setting === "off") return "pages_off";
   const unlessAll = setting === "not_sourced" ? "sourced" : null;
   if (!revision) return unlessAll;

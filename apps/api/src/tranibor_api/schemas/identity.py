@@ -11,6 +11,7 @@ from tranibor_contracts import Role
 from tranibor_contracts.outpost import FINGERPRINT_PATTERN
 from tranibor_core.agent_completeness import OrgCompleteAgents
 from tranibor_core.artifact_pages import ArtifactPages
+from tranibor_core.artifact_records_setting import ArtifactRecords
 from tranibor_core.artifact_sharing import ArtifactSharing
 from tranibor_core.project_subscriptions_switch import OrgProjectSubscriptions
 from tranibor_core.start_workflows import StartWorkflows
@@ -214,6 +215,10 @@ class OrgDto(Dto):
     #: origin (S95-15, ADR 0301 points 2 and 11): `not_sourced` (the default: those written from no source
     #: outside the discussion), `all` or `off`. Its administrator changes it.
     artifacts_pages: ArtifactPages = "not_sourced"
+    #: Whether a page reaches the records its manifest declares, through the console (S97-09e, ADR 0314 §6):
+    #: `off` (the default) or `on`. A page that runs can still send out what it holds by WebRTC, which no
+    #: browser blocks (ADR 0301 finding 5). Its administrator changes it.
+    artifacts_records: ArtifactRecords = "off"
 
 
 class OrgPage(Dto):
@@ -259,6 +264,9 @@ class OrgUpdate(Dto):
     #: Absent: unchanged. `all`, `not_sourced` or `off`: which pages run (ADR 0301 point 11). `null`: back
     #: to the default (`not_sourced`), like `tool_scripts`.
     artifacts_pages: ArtifactPages | None = None
+    #: Absent: unchanged. `on` or `off`: whether a page reaches its records (ADR 0314 §6). `null`: back to
+    #: the default (`off`), like `tool_scripts`.
+    artifacts_records: ArtifactRecords | None = None
 
 
 class OAuthClientDto(Dto):

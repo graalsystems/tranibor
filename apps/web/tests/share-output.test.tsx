@@ -84,7 +84,7 @@ describe("sharing an output from its ticket", () => {
 
     shares(mine({ published_version: 4 }));
     await shareWithLea(dialog);
-    await waitFor(() => expect(mocks.shareOutput).toHaveBeenCalledWith("w1", "spec", { subject_type: "user", subject: "u2", version: 4, confirm_restricted: false }));
+    await waitFor(() => expect(mocks.shareOutput).toHaveBeenCalledWith("w1", "spec", { subject_type: "user", subject: "u2", version: 4, confirm_restricted: false, role: "viewer" }));
     // The first share made the artifact: the dialog now says who reads it.
     expect(await dialog.findByText("Lea Martin")).toBeInTheDocument();
     expect(mocks.artifactGrants).toHaveBeenCalledWith("a9");
@@ -119,7 +119,7 @@ describe("sharing an output from its ticket", () => {
     expect(confirm.getByText("The ticket read restricted content from:")).toBeInTheDocument();
     expect(confirm.getByRole("listitem")).toHaveTextContent("Payroll");
     fireEvent.click(confirm.getByRole("button", { name: "Share anyway" }));
-    await waitFor(() => expect(mocks.shareOutput).toHaveBeenLastCalledWith("w1", "spec", { subject_type: "user", subject: "u2", version: 4, confirm_restricted: true }));
+    await waitFor(() => expect(mocks.shareOutput).toHaveBeenLastCalledWith("w1", "spec", { subject_type: "user", subject: "u2", version: 4, confirm_restricted: true, role: "viewer" }));
   });
 
   it("says that its readers read nothing once the ticket was marked, and lets the owner confirm the version again", async () => {

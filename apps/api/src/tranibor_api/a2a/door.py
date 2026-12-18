@@ -24,7 +24,7 @@ import time
 from collections import Counter
 from collections.abc import AsyncIterator
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import Any, Final
 from uuid import NAMESPACE_URL, uuid5
 
 from fastapi import APIRouter, Request
@@ -552,9 +552,18 @@ def _pick_skill(served: list[Skill], metadata: dict[str, Any]) -> Skill:
     return matches[0]
 
 
+#: The types a sent file never takes, whatever media type it says (S97-06's independent review): a `report`
+#: is drawn by the platform's own page, and is a run's declared output or a person's revision (ADR 0309 §3),
+#: never a stranger's file. Such a file is the type of its extension, a `json` most likely.
+_NEVER_SENT: Final = frozenset({"report"})
+
+
 def _type_of(media_type: str, name: str) -> str:
     """The artefact type of a sent file: the one its media type names, else its extension's."""
-    named = next((t for t, entry in ARTIFACT_TYPES.items() if entry.media_type == media_type), None)
+    named = next(
+        (t for t, entry in ARTIFACT_TYPES.items() if entry.media_type == media_type and t not in _NEVER_SENT),
+        None,
+    )
     return named or type_of_filename(name)
 
 

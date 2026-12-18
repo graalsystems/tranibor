@@ -1314,6 +1314,28 @@ export type LentSubscriptionCheck = {
   at: string;
 };
 
+export type RenderCheck = S.RenderCheck;
+
+/** What the pod of a render check opens (ADR 0309 §6): a page, its Office exports, or both. */
+export type RenderCheckInput = {
+  page: null | {
+    /** The sandbox's own origin, which names no host of the platform. */
+    origin: string;
+    /** The page's headers, as the content host answers them (ADR 0301 point 5). */
+    headers: {
+      [key: string]: string;
+    };
+    /** The document served in light mode. */
+    light: string;
+    /** The document served in dark mode. */
+    dark: string;
+  };
+  exports: Array<{
+    format: "pptx" | "docx" | "xlsx";
+    content: string;
+  }>;
+};
+
 /** What the pod of an account check says (ADR 0306). */
 export type AccountCheckResult = {
   verdict: "ok" | "signed_out" | "limited" | "failed";
@@ -6105,6 +6127,8 @@ export type Org = {
   artifacts_sharing?: "all" | "not_restricted" | "off";
   /** which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0301 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`. */
   artifacts_pages?: "all" | "not_sourced" | "off";
+  /** whether a page a model wrote reaches the records its manifest declares, through the console's relay (S97-09e, ADR 0314 §4 and §6), the organisation setting `artifacts.records`: `off` (the default: the console refuses the page's channel, and the page's library says that records are not available here) or `on`. What `on` leaves open is ADR 0301's finding 5: a page that runs can send what it holds, its readers' records included, out through a WebRTC data channel, which no browser engine blocks yet. A page made after a restricted or file read never runs, and a reader other than its owner gets a channel only once the owner has opened that version. Read each time a page's address is asked for. A stored value that is not `on` is `off`. */
+  artifacts_records?: "on" | "off";
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
   language?: "en" | "fr" | null;
   /** how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`. */
@@ -6136,6 +6160,8 @@ export type OrgUpdate = {
   artifacts_sharing?: "all" | "not_restricted" | "off" | null;
   /** which pages and diagrams run in the console's frame (S95-15, ADR 0301 point 11); org_admin only (403 otherwise). Absent: unchanged; `all`, `not_sourced` or `off`: the choice; null: back to the default, `not_sourced`. Audited in `org.update`. */
   artifacts_pages?: "all" | "not_sourced" | "off" | null;
+  /** whether a page reaches its records (S97-09e, ADR 0314 §6); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`. */
+  artifacts_records?: "on" | "off" | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
   language?: "en" | "fr" | null;
   /** how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`. */
@@ -6359,11 +6385,12 @@ export type ConversationFileList = {
   items: Array<ConversationFile>;
 };
 
-/** The Research switch (S63-77, ADR 0239). */
+/** The Research switch (S63-77, ADR 0239), or a make (S97-08, ADR 0309 §5): a make runs `script`, required for it, on the discussion's files. */
 export type ConversationJobCreate = {
-  task?: "research";
+  task?: "research" | "make";
   question: string;
   check_plan?: boolean;
+  script?: string;
 };
 
 export type ConversationJobCounts = {
@@ -9245,8 +9272,8 @@ export type ArtifactGrant = {
   subject: string;
   /** The name a person reads for the subject. */
   display: string;
-  /** The only role: a reader reads the published version, and decides nothing. */
-  role: "viewer";
+  /** A viewer reads the published version, and decides nothing; an editor also writes the shared records of an artifact with data (S97-09c, ADR 0314 §3). Neither keeps, shares, publishes nor erases. */
+  role: "viewer" | "editor";
   created_by?: string | null;
   created_at: string;
 };
@@ -9270,6 +9297,8 @@ export type ArtifactGrantCreate = {
   version?: number | null;
   /** The second confirmation a restricted version takes (ADR 0295 §10), given for the `version` named: 422 without one. */
   confirm_restricted?: boolean;
+  /** S97-09c (ADR 0314 §3): the grant's role. A new grant without one is a viewer; a grant that exists keeps its own, and changes to the role named (an `artifact.share` audit row with `role_was`). */
+  role?: "viewer" | "editor" | null;
 };
 
 /** The version the readers read from now on (S95-06, ADR 0295 §9): one of `version` and `source_version`, not both (422). */
@@ -9282,11 +9311,64 @@ export type ArtifactPublish = {
   confirm_restricted?: boolean;
 };
 
+/** The make that runs an artifact's recipe again (S97-11, ADR 0309 §5): its work item in the owner's personal space, and the run's cost cap. */
+export type ArtifactMadeAgain = {
+  work_item_id: string;
+  /** The work item's key. */
+  key: string;
+  /** The run's cost cap: the task's. */
+  budget_usd?: number | null;
+};
+
+/** When an artifact a make wrote is made again (S97-11): a five-field cron read in `timezone`, at most once an hour; `0 7 * * *` every day at seven, `0 7 * * 1` every Monday. */
+export type ArtifactScheduleSet = {
+  cron: string;
+  /** An IANA time zone. */
+  timezone?: string;
+  enabled?: boolean;
+};
+
+/** An artifact's schedule, as its owner reads it (S97-11). */
+export type ArtifactSchedule = {
+  artifact_id: string;
+  cron: string;
+  timezone: string;
+  /** False once its owner turned it off, or once it stopped by itself (`stopped`). */
+  enabled: boolean;
+  /** When it fires next; null while it is off. */
+  next_run_at?: string | null;
+  last_run_at?: string | null;
+  /** The make its last window started. */
+  last_work_item_id?: string | null;
+  /** Why its last window started nothing, while it goes on (a budget spent, an assistant not ready). */
+  last_refusal?: string | null;
+  /** Why it stopped by itself: its owner left or lost a right, a file it reads is gone. */
+  stopped?: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 /** Where the console frames one revision that runs (S95-15, ADR 0301 point 6). Never kept: a new one is asked for each time the page is opened. */
 export type ArtifactPageAddress = {
   /** On the deployment's content origin. */
   url: string;
   expires_at: string;
+  /** A person's page only (S97-09d, ADR 0314 §4): whether the console answers the page's one request for a channel to its records, and what it relays. Absent for a work item's output, which never reaches records. */
+  records?: ArtifactPageRecords | null;
+};
+
+/** What the console's relay is told of the revision it frames (S97-09d, ADR 0314 §4). `open`: the console answers the page's first request for a channel, from the frame it made, with one end of a `MessageChannel`, and relays `list`, `get`, `put` and `delete` on the collections listed here, as the reader. `none`: the revision declares no records; `off`: the organisation's `artifacts.records` is off (S97-09e); `owner_not_opened`: the reader is not the owner, and the owner has not opened this version yet (S97-09e, ADR 0314 §6). In each of those the page is told that records are not available here, and why. */
+export type ArtifactPageRecords = {
+  state: "open" | "none" | "off" | "owner_not_opened";
+  /** The collections THIS revision declares, the only ones relayed; the API checks each request again against the caller's own revision. */
+  collections?: Array<{
+    name: string;
+    scope: "shared" | "private";
+  }>;
+  /** The reader's role on the artifact's records (ADR 0314 §3). */
+  role: "owner" | "editor" | "viewer";
+  /** Whether the reader writes the shared records: what the page reads as `can('write')`. */
+  writes_shared: boolean;
 };
 
 /** The body of a page that does not run (S95-15, ADR 0301): `code` says why, for a console that names the reason. */
@@ -9296,7 +9378,58 @@ export type ArtifactPageRefused = {
   status: number;
   detail?: string;
   instance?: string;
-  code?: "not_a_page" | "no_content_origin" | "pages_off" | "restricted" | "tainted" | "provenance_unknown" | "handed_file" | "sourced" | "too_large" | "no_browser_session" | "altered" | "too_many";
+  code?: "not_a_page" | "no_content_origin" | "pages_off" | "restricted" | "tainted" | "provenance_unknown" | "handed_file" | "sourced" | "too_large" | "no_browser_session" | "altered" | "too_many" | "invalid_report";
+};
+
+/** One record of a collection a page artifact declares (S97-09b, ADR 0314 §2), as its caller reads it: never who wrote it. */
+export type ArtifactDataRecord = {
+  /** The id the page gave it, unique in its collection (per reader for a private one). */
+  id: string;
+  collection: string;
+  scope: "shared" | "private";
+  /** The record: an object of the collection's properties (`artifact-records.schema.json`). */
+  data: {
+    [key: string]: unknown;
+  };
+  /** Counts its writes: a write names the version it read. */
+  version: number;
+  /** Whether it matches its collection's schema in the caller's revision of the page; a record written under an earlier schema is kept, and is `false`. */
+  matches: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+/** One page of a collection's records, and what the caller may write (S97-09b, ADR 0314 §3). */
+export type ArtifactDataRecords = {
+  collection: string;
+  /** The scope the page declares; null for a collection it no longer declares (its owner's view). */
+  scope: "shared" | "private" | null;
+  /** The caller's role: a viewer reads the shared records and writes its own private ones, an editor and the owner write the shared ones too. */
+  role: "owner" | "editor" | "viewer";
+  writes_shared: boolean;
+  items: Array<ArtifactDataRecord>;
+  meta: PageMeta;
+};
+
+/** A write of one record (S97-09b): its value, and the version it was read at; none, or 0, to create it. */
+export type ArtifactDataRecordWrite = {
+  data: {
+    [key: string]: unknown;
+  };
+  version?: number | null;
+};
+
+/** The body of a refused read or write of a record (S97-09b): `code` says why, `detail` in a sentence that says which limit or which property. */
+export type ArtifactRecordRefused = {
+  type: string;
+  title: string;
+  status: number;
+  detail?: string;
+  instance?: string;
+  retry_after?: number;
+  code?: "unknown_collection" | "manifest_unreadable" | "read_only" | "record_id" | "record_invalid" | "record_too_large" | "too_many_records" | "too_many_writes" | "stale_version" | "records_off";
+  /** With `stale_version`: the record's version now, null when it is gone or was created meanwhile. */
+  current_version?: number | null;
 };
 
 /** The body of a refused share or publish (S95-06, ADR 0295 §10): `code` says why, for a dialog that names the reason. */
@@ -9603,6 +9736,8 @@ export interface Operations {
   declareMemberLinkedAccount: { method: "POST"; path: "/orgs/{org}/members/{user_id}/linked-accounts"; body: LinkedAccountDeclare; response: LinkedAccount };
   deleteAgent: { method: "DELETE"; path: "/orgs/{org}/agents/{slug}"; body: never; response: void };
   deleteArtifact: { method: "DELETE"; path: "/artifacts/{id}"; body: never; response: void };
+  deleteArtifactRecord: { method: "DELETE"; path: "/artifacts/{id}/records/{collection}/{record}"; body: never; response: void };
+  deleteArtifactSchedule: { method: "DELETE"; path: "/artifacts/{id}/schedule"; body: never; response: void };
   deleteDemoHistory: { method: "DELETE"; path: "/projects/{id}/demo-history"; body: never; response: DemoHistoryRemoval };
   deleteKnowledgeDocument: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}"; body: never; response: void };
   deleteKnowledgeSource: { method: "DELETE"; path: "/orgs/{org}/knowledge/{slug}/sources/{source_id}"; body: never; response: void };
@@ -9679,6 +9814,7 @@ export interface Operations {
   estimateKnowledgeDistillation: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/distill/estimate"; body: never; response: KnowledgeDistillEstimate };
   exchangeDevicePairing: { method: "POST"; path: "/auth/device/session"; body: DevicePairingExchange; response: void };
   exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };
+  exportArtifactRecords: { method: "GET"; path: "/artifacts/{id}/record-exports/{collection}"; body: never; response: void };
   exportArtifactVersion: { method: "GET"; path: "/artifacts/{id}/versions/{version}/export"; body: never; response: void };
   exportGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/export"; body: never; response: void };
   exportKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/export"; body: never; response: void };
@@ -9704,6 +9840,8 @@ export interface Operations {
   getAgentTrialConversation: { method: "GET"; path: "/orgs/{org}/agent-trials/{conversation}"; body: never; response: AgentTrialConversation };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
   getArtifact: { method: "GET"; path: "/artifacts/{id}"; body: never; response: ArtifactHeadDetail | SharedArtifactDetail };
+  getArtifactRecord: { method: "GET"; path: "/artifacts/{id}/records/{collection}/{record}"; body: never; response: ArtifactDataRecord };
+  getArtifactSchedule: { method: "GET"; path: "/artifacts/{id}/schedule"; body: never; response: ArtifactSchedule };
   getArtifactVersion: { method: "GET"; path: "/artifacts/{id}/versions/{version}"; body: never; response: Artifact };
   getArtifactVersionContent: { method: "GET"; path: "/artifacts/{id}/versions/{version}/content"; body: never; response: void };
   getAskKnowledge: { method: "GET"; path: "/orgs/{org}/ask/knowledge"; body: never; response: AskKnowledge };
@@ -9789,6 +9927,7 @@ export interface Operations {
   getProvisionStatus: { method: "GET"; path: "/projects/{id}/provision"; body: never; response: ProvisionStatus };
   getRelayOutboundProxy: { method: "GET"; path: "/internal/orgs/{org}/outbound-proxy/{kind}"; body: never; response: RelayOutboundProxy };
   getRelinkPlan: { method: "GET"; path: "/platform/identity/relink"; body: never; response: RelinkPlan };
+  getRenderCheckInput: { method: "GET"; path: "/internal/render-checks/{id}"; body: never; response: RenderCheckInput };
   getRoutingCalibration: { method: "GET"; path: "/projects/{id}/workflow-routing/calibration"; body: never; response: RoutingCalibration };
   getRun: { method: "GET"; path: "/runs/{id}"; body: never; response: Run };
   getRunAccess: { method: "GET"; path: "/runs/{id}/access"; body: never; response: {
@@ -9906,6 +10045,7 @@ export interface Operations {
   listAgentSessionTools: { method: "GET"; path: "/internal/agent-sessions/{id}/tools"; body: never; response: AgentSessionTools };
   listAgents: { method: "GET"; path: "/orgs/{org}/agents"; body: never; response: AgentPage };
   listArtifactGrants: { method: "GET"; path: "/artifacts/{id}/grants"; body: never; response: ArtifactGrants };
+  listArtifactRecords: { method: "GET"; path: "/artifacts/{id}/records/{collection}"; body: never; response: ArtifactDataRecords };
   listArtifactsSharedWithMe: { method: "GET"; path: "/me/artifacts/shared"; body: never; response: SharedArtifactPage };
   listAskConnectors: { method: "GET"; path: "/orgs/{org}/ask/connectors"; body: never; response: AskConnectorList };
   listAssistantKnowledgeUpdates: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/knowledge/updates"; body: never; response: KnowledgeUpdateList };
@@ -10010,6 +10150,7 @@ export interface Operations {
   listWorkflowTemplates: { method: "GET"; path: "/workflows/templates"; body: never; response: Array<WorkflowTemplate> };
   listWorkflowVersions: { method: "GET"; path: "/projects/{id}/workflows/{name}/versions"; body: never; response: WorkflowDefPage };
   listWorkflows: { method: "GET"; path: "/projects/{id}/workflows"; body: never; response: WorkflowSummaryPage };
+  makeArtifactAgain: { method: "POST"; path: "/artifacts/{id}/again"; body: never; response: ArtifactMadeAgain };
   mintMyEmbedToken: { method: "POST"; path: "/me/assistants/{org}/{slug}/embed-token"; body: never; response: EmbedToken };
   mintNoticeSigningKey: { method: "POST"; path: "/projects/{id}/notice-destinations/{destination}/signing-key"; body: never; response: NoticeSigningKey };
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
@@ -10038,6 +10179,9 @@ export interface Operations {
 } };
   postDecision: { method: "POST"; path: "/work-items/{id}/decisions"; body: DecisionRequest; response: HumanRequest };
   postFindingAction: { method: "POST"; path: "/findings/{id}/actions"; body: FindingAction; response: FindingRecord };
+  postRenderCheck: { method: "POST"; path: "/internal/render-checks/{id}"; body: RenderCheck; response: {
+  status: "recorded" | "already_over";
+} };
   postRunCapability: { method: "POST"; path: "/internal/runs/{id}/capability"; body: CapabilityRequest; response: CapabilityDecision };
   postRunEgressToken: { method: "POST"; path: "/internal/runs/{id}/egress-token"; body: never; response: EgressToken };
   postRunEvents: { method: "POST"; path: "/internal/runs/{id}/events"; body: {
@@ -10074,6 +10218,7 @@ export interface Operations {
   publishAgentVersionWithMessage: { method: "POST"; path: "/orgs/{org}/agents/{slug}/versions/publish"; body: AgentVersionPublish; response: AgentVersion };
   publishArtifact: { method: "POST"; path: "/artifacts/{id}/publish"; body: ArtifactPublish; response: ArtifactHead };
   publishSkillVersion: { method: "POST"; path: "/orgs/{org}/skills/{slug}/versions"; body: SkillFiles; response: SkillVersion };
+  putArtifactRecord: { method: "PUT"; path: "/artifacts/{id}/records/{collection}/{record}"; body: ArtifactDataRecordWrite; response: ArtifactDataRecord };
   putBackend: { method: "PUT"; path: "/platform/backends"; body: AgentBackendUpdate; response: AgentBackendInfo };
   putConnector: { method: "PUT"; path: "/projects/{id}/connectors/{kind}"; body: ConnectorUpsert; response: Connector };
   putKnowledgeEvalSet: { method: "PUT"; path: "/orgs/{org}/knowledge/{slug}/eval"; body: KnowledgeEvalSet; response: KnowledgeBase };
@@ -10166,6 +10311,7 @@ export interface Operations {
   [key: string]: unknown;
 }>; response: WebhookAck };
   setAgentReleasePolicy: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/release-policy"; body: AgentReleasePolicy; response: Agent };
+  setArtifactSchedule: { method: "PUT"; path: "/artifacts/{id}/schedule"; body: ArtifactScheduleSet; response: ArtifactSchedule };
   setAssistantDefaults: { method: "PUT"; path: "/orgs/{org}/assistant-defaults"; body: AssistantDefaults; response: AssistantDefaults };
   setAssistantNeedOperations: { method: "PUT"; path: "/orgs/{org}/assistants/{slug}/bindings/{need}/operations"; body: AssistantNeedOperations; response: Assistant };
   setConnectorSecret: { method: "PUT"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: SecretValue; response: Connector };
