@@ -89,13 +89,15 @@ def scope_urls(members: Sequence[Target]) -> list[str]:
 
 def _cloned(config: Any, key: str, member: Target, base_branch: str | None = None) -> Repository:
     """One member as a stage input's `repo` writes it: its URL, its base (`base_branch`, an eval cell's,
-    when given), the work branch its own prefix names (ADR 0124) and its clone depth."""
+    when given), the work branch its own prefix names (ADR 0124), its clone depth and the LFS objects it
+    fetches (#3254)."""
     repo = member.repo
     return Repository(
         url=repo.url,
         base_branch=repo.default_branch if base_branch is None else base_branch,
         work_branch=config.delivery_section.branch_for(key, repo=repo),
         clone_depth=repo.clone_depth,
+        lfs_fetch=repo.lfs_fetch,
     )
 
 

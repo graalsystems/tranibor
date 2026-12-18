@@ -185,7 +185,7 @@ def test_a_run_door_hostname_that_is_no_bare_name_fails_the_render(hostname: str
 @pytest.mark.parametrize(
     ("internal", "rendered"),
     [
-        ("", "http://tranibor-api:8000"),
+        ("", "http://tranibor-api:8001"),
         ("http://tranibor-api:8000", "http://tranibor-api:8000"),
         ("https://api.internal.example.com", "https://api.internal.example.com"),
         (f"https://{RUNS}", f"https://{RUNS}"),
@@ -301,7 +301,7 @@ def test_on_the_api_and_the_workers_read_what_the_chart_wrote(monkeypatch: pytes
     api = _env(documents, "Deployment/tranibor-api")
     assert api["TRANIBOR_PERSONAL_RUNNERS"]["value"] == "true"
     worker_env = next(iter(_workers(documents).values()))
-    assert worker_env["TRANIBOR_INTERNAL_API_URL"]["value"] == "http://tranibor-api:8000"
+    assert worker_env["TRANIBOR_INTERNAL_API_URL"]["value"] == "http://tranibor-api:8001"
     assert worker_env["TRANIBOR_RUNNER_API_URL"]["value"] == f"https://{RUNS}"
     assert worker_env["TRANIBOR_PERSONAL_RUNNERS"]["value"] == "true"
 
@@ -322,7 +322,7 @@ def test_on_the_api_and_the_workers_read_what_the_chart_wrote(monkeypatch: pytes
         assert settings.run_door_hosts == [RUNS]
         assert personal_runners_served(), "the workers put the outpost executor beside the platform's"
         workers = OrchestratorSettings()
-        assert workers.callback_url == "http://tranibor-api:8000", "what the platform's pods call"
+        assert workers.callback_url == "http://tranibor-api:8001", "what the platform's pods call"
         offered = f"{workers.runner_callback_url}/api/v1/internal"
         assert offered == f"https://{RUNS}/api/v1/internal" == runner_turns.api_url()
         assert run_door_refusal(offered, doors=settings.run_door_hosts, environment="prod") is None

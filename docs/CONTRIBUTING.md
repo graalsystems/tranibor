@@ -83,6 +83,10 @@ work builds on it, and ask before naming a **product** as if it were ours.
 | `make web-ci` | lint, types, tests and build of the front |
 | gitleaks | no secret in the history (a made-up one carries `gitleaks:allow` on its line; older ones are allowlisted by value in `.gitleaks.toml`) |
 
+A pull request and a push to `main` run the jobs their paths call for (`ci.yml`, the `changes` job). The
+full run starts every job those paths would skip: every three hours on `main`, by hand (`workflow_dispatch`)
+and in the merge queue. A push to `main` is never cancelled: each commit gets its own verdict.
+
 The nightly adds: e2e on kind, conformance of every ACP backend, playbook evals, replay of
 archived Temporal histories, a blocking dependency scan.
 

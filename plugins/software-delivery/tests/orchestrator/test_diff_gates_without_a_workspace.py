@@ -111,4 +111,4 @@ async def test_the_diff_gates_pass_on_a_run_that_never_cloned(
         }
     )
     assert [v["passed"] for v in verdicts] == [True], verdicts
-    assert verdicts[0]["detail"] == "0 files / 0 lines"
+    assert verdicts[0]["detail"].startswith("0 files ≤ 0 / 0 lines ≤ 0")

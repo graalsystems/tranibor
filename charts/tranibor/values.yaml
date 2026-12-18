@@ -50,11 +50,18 @@ global:
         group: cert-manager.io
   # Where runs call back (`TRANIBOR_INTERNAL_API_URL`, what a runner receives as `callbacks.api_url`),
   # and where the per-run egress proxy asks for a run's network. Empty: the API's in-cluster Service,
-  # `http://tranibor-api:8000`, which is right whenever agent stages run in the release namespace. Runner
-  # namespaces of their own need the Service's full name (`http://tranibor-api.<namespace>.svc:8000`).
+  # `http://tranibor-api:<internalApiPort>`, which is right whenever agent stages run in the release namespace. Runner
+  # namespaces of their own need the Service's full name (`http://tranibor-api.<namespace>.svc:8001`).
   # An executor that runs OUTSIDE the cluster (`aca`) needs a URL it can reach: give it a run door,
   # `tranibor-api.runDoor.hostnames`, and write that URL here (ADR 0144).
   internalApiUrl: ""
+  # The port of the API's second listener, which serves the run's API (`/api/v1/internal/*`) and nothing
+  # else (ADR 0319, #1061): runs, the egress proxy, LiteLLM's callback and the workers call it, the
+  # runners' NetworkPolicy admits it alone, and the public port (`tranibor-api.service.port`) refuses
+  # that prefix, so it never has to trust runner pods. The default `internalApiUrl` is
+  # `http://tranibor-api:<this port>`. 0: the API listens once and serves everything on `service.port`, as
+  # before this setting existed. A value of `internalApiUrl` that names the Service's port 8000 must follow (or be emptied).
+  internalApiPort: 8001
   # The values of `app.kubernetes.io/name` and `app.kubernetes.io/part-of` on the platform's own pods
   # (ADR 0226, R9b): `former` (`choregos-api`, `part-of: choregos`…), the default until 0.32.0, or
   # `tranibor` (`tranibor-api`, `part-of: tranibor`…). A label has one value, and your NetworkPolicies,
@@ -64,7 +71,7 @@ global:
   # switch rolls the pods and recreates nothing. The runners' pods and what holds data keep theirs.
   labelValues: former
   imageRegistry: ghcr.io/graalsystems
-  imageTag: "0.32.10"
+  imageTag: "0.33.0"
   imagePullPolicy: IfNotPresent
   # Images are referenced by digest in staging and prod (Kyverno policy).
   imageDigest: ""
@@ -1183,6 +1190,10 @@ netops:
 
 networkPolicies:
   enabled: true
+  # Namespaces of their own where runner pods run (`k8s_job`, `tekton`: per-project namespaces): each is
+  # admitted to the API's run port (`global.internalApiPort`) and to nothing else of the API (ADR 0319).
+  # Runners in the release's namespace need nothing here.
+  runnerNamespaces: []
   # The cluster's DNS resolver, which every egress policy of the chart opens (S87-16). The defaults
   # are the upstream layout: the pods of `kube-system`, UDP 53 for the platform's own pods and UDP and
   # TCP 53 for the runner pods, the egress proxy, the outposts' door and the builder.

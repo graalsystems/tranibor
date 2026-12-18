@@ -282,7 +282,7 @@ Point 6's render check is built as written, with these choices and limits.
   image is the job image named `render-check` in `TRANIBOR_JOB_IMAGES`, built FROM the release's runner
   (`packages/render-check/Dockerfile`, ADR 0202's pattern: its own environment in `/opt/render-check`, the
   runner's unchanged byte for byte, which the build proves). Without that image nothing is started and the
-  revision is `not_checked`. No release job publishes the image yet: an operator builds it.
+  revision is `not_checked`. The release publishes it (`release.yml`, `render-check-job-image`, since 2026-12-18).
 - **The checker.** `tranibor-render-check INPUT OUTPUT` (`packages/render-check`): files in, `findings.json` and its
   images out. The runner's `render-check` command fetches the input
   (`GET /internal/render-checks/render-{id}`), runs the checker with an environment cut to what it needs, and
@@ -346,8 +346,8 @@ Point 5's task is built with these choices and limits.
   it read, each by digest, and the tail of the output when the script failed. The pod has 2 CPU and 3 GiB, the
   run's token for its own run, and **no network**: the orchestrator writes an empty allowlist into its
   `Permissions`, without the repository's host or a host the organisation opened for its runners, and the API's
-  view for the egress proxy is the same (`network.made_by_a_script`); every deny list still holds. No release job
-  publishes the image yet: an operator builds it, as `render-check`'s.
+  view for the egress proxy is the same (`network.made_by_a_script`); every deny list still holds. The release
+  publishes the image FROM its own `render-check` (`release.yml`, `make-job-image`, since 2026-12-18).
 - **How it is delivered.** The `conversation` channel of the task (`task_delivery`, `make_jobs.deliver`), from
   the work item's own records, never from the job's word: each file the `made` output names, found with the digest
   the job gave, becomes a revision of the person's artifact of that name in the discussion (ADR 0295), a page laid

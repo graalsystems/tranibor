@@ -110,7 +110,7 @@ spec:
             # The API's internal service: this is what agents call back, never
             # the public URL, which a pod cannot resolve.
             - name: TRANIBOR_INTERNAL_API_URL
-              value: {{ $root.Values.global.internalApiUrl | default "http://tranibor-api:8000" | quote }}
+              value: {{ include "tranibor.internalApiUrl" $root | quote }}
             {{- $personalDoors := include "tranibor.personalRunnerDoors" $root | fromJsonArray }}
             {{- if $personalDoors }}
             # The workers place each offer of a person's runner, and `offer_run` refuses an address no run

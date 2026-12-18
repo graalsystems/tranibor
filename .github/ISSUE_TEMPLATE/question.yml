@@ -1,0 +1,11 @@
+name: Question
+description: How do I…? Is Tranibor a fit for…?
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: What you want to know, and what you already read (the documentation, the README).
+    validations:
+      required: true

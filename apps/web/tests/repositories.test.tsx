@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { GeneralSection, repositoriesProblem } from "@/components/project-settings/general-section";
+import { GeneralSection, lfsPatterns, repositoriesProblem } from "@/components/project-settings/general-section";
 import { api } from "@/lib/api";
 import { nameOfUrl, primaryName, repositoryNames } from "@/lib/repositories";
 
@@ -132,5 +132,23 @@ describe("the project's repositories in its settings", () => {
     expect(button).toBeDisabled();
     fireEvent.click(button);
     expect(screen.getByLabelText("Repository URL")).toHaveValue("https://github.com/acme/infra.git");
+  });
+});
+
+describe("the Git LFS files a project fetches (#3254)", () => {
+  it("are saved as patterns on the primary repository, and none leaves the pointers", async () => {
+    wrap(<GeneralSection slug="platform" />);
+    const field = await screen.findByLabelText("Git LFS files to fetch");
+    expect(field).toHaveValue("");
+    fireEvent.change(field, { target: { value: " assets/**, *.onnx ,, assets/** " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save general settings" }));
+    await waitFor(() => expect(api.updateProject).toHaveBeenCalled());
+    const sent = vi.mocked(api.updateProject).mock.calls[0]![1].config as { delivery: { repo: { lfs_fetch?: string[] } } };
+    expect(sent.delivery.repo.lfs_fetch).toEqual(["assets/**", "*.onnx"]);
+  });
+
+  it("reads none from a blank field", () => {
+    expect(lfsPatterns("  , ")).toBeUndefined();
+    expect(lfsPatterns("*")).toEqual(["*"]);
   });
 });

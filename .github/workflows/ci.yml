@@ -1,4 +1,11 @@
 # PR CI: targeted by path, so a front-end PR does not wait for the Python tests.
+#
+# A push to main is targeted the same way: `dorny/paths-filter` compares the pushed commit with the push's
+# `before` (the previous tip of main), so each merge runs the jobs its own paths call for. The jobs a push to
+# main used to run whatever its paths run in the full run (`needs.changes.outputs.full`): every three hours on
+# main, on demand, and in the merge queue. The others (`python`, `contracts`, ...) stay targeted by path, as
+# they were on main. Until 2026-12-17 every push to main ran every job, 43 of them, and with about 25 merges a day main
+# kept a full run going all day long out of the twenty jobs GitHub runs at once for the organisation.
 name: ci
 
 on:
@@ -6,12 +13,16 @@ on:
   push:
     branches: [main]
   merge_group:
+  schedule:
+    - cron: '17 */3 * * *'
+  workflow_dispatch:
 
-# A new push to a PR cancels the PR's run in progress. On main, a run in progress
-# finishes: without that, every merge cancelled the previous run and main never had
-# a complete verdict. GitHub keeps one run pending per group, so the queue stays short.
+# A new push to a PR cancels the PR's run in progress. A push to main has a group of its own (its commit):
+# its run is never cancelled nor collapsed. One group per branch kept a single run pending, so a third merge
+# cancelled the second's pending run, and once a push runs only what its paths call for, a cancelled run
+# would leave that commit's paths unchecked.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -56,6 +67,9 @@ jobs:
       web-live: ${{ steps.filter.outputs.web-live }}
       web-pages: ${{ steps.filter.outputs.web-pages }}
       cli-binary: ${{ steps.filter.outputs.cli-binary }}
+      # The full run: every job, whatever the paths. On a schedule the filter compares only the last commit,
+      # on a manual run there is no push to compare, and the merge queue is the last check before main.
+      full: ${{ contains(fromJSON('["schedule", "workflow_dispatch", "merge_group"]'), github.event_name) }}
       # Where the two long Python jobs run, and on how many workers. `PYTHON_RUNNER` (a repository variable) names
       # the label of our own runners; empty, they run at GitHub as everything else. The repository is public: a
       # fork's pull request and a dependency bump always run at GitHub. Our runner carries PostgreSQL itself.
@@ -200,6 +214,10 @@ jobs:
               - 'uv.lock'
             # The personal installation, from `tranibor local init` to a finished work item (S89-32): the
             # bundle, the CLI that starts it, the runner and what it launches, the driver and this job.
+            # What the personal installation is made of, not the whole API and orchestrator: about 29 min of
+            # a runner each time, and `apps/api/**` sent it on almost every pull request. A change elsewhere in
+            # the API or the orchestrator that breaks the owner's request is seen by the full run (every three
+            # hours on main) and by the nightly's run on the published release.
             personal-install:
               - 'deploy/personal/**'
               - 'docker/**'
@@ -207,9 +225,21 @@ jobs:
               - 'packages/outpost/**'
               - 'packages/runner/**'
               - 'packages/core/src/tranibor_core/owner_ticket.py'
-              - 'apps/api/**'
-              - 'apps/orchestrator/**'
+              - 'apps/api/src/tranibor_api/personal_installation.py'
+              - 'apps/api/src/tranibor_api/personal_seed.py'
+              - 'apps/api/src/tranibor_api/owner_sign_in.py'
+              - 'apps/api/src/tranibor_api/outposts/**'
+              - 'apps/api/src/tranibor_api/routers/outposts.py'
+              - 'apps/api/src/tranibor_api/routers/outpost_downloads.py'
+              - 'apps/api/src/tranibor_api/routers/cli_downloads.py'
+              - 'apps/api/src/tranibor_api/routers/downloads.py'
+              - 'apps/api/src/tranibor_api/services/outpost_*.py'
+              - 'apps/api/src/tranibor_api/schemas/outposts.py'
+              - 'apps/api/src/tranibor_api/db/models/outposts.py'
+              - 'apps/api/src/tranibor_api/migrations/**'
+              - 'apps/api/src/tranibor_api/main.py'
               - 'tools/personal_install_check.py'
+              - 'tools/cli_binary/**'
               - '.github/workflows/ci.yml'
               - 'pyproject.toml'
               - 'uv.lock'
@@ -344,16 +374,19 @@ jobs:
               - 'tests/live/test_decisions_live.py'
               - '.github/workflows/ci.yml'
             # The native CLI binary (S62-07): what goes into it, what builds and tests it.
+            # The two binaries' own packages, their build, and what decides their closure's dependencies (the
+            # lock and every package's `pyproject.toml`), not every line of the libraries they import: about
+            # 20 min of a runner each time, and `packages/core/**` sent it on most pull requests. An import in
+            # core, contracts, adapters or tools-mcp that pulls a server dependency into the closure, or a data
+            # file read at run time, is seen by the full run (every three hours on main), not on its PR.
             cli-binary:
               - 'packages/cli/**'
-              - 'packages/core/**'
-              - 'packages/contracts/**'
-              # The outpost's binary (S89-26): the daemon, the runner and what they import.
+              # The outpost's binary (S89-26): the daemon and the runner.
               - 'packages/outpost/**'
               - 'packages/runner/**'
-              - 'packages/adapters/**'
-              - 'packages/tools-mcp/**'
+              - 'packages/*/pyproject.toml'
               - 'tools/cli_binary/**'
+              - 'pyproject.toml'
               - 'uv.lock'
               - '.github/workflows/ci.yml'
               - '.github/workflows/release.yml'
@@ -564,7 +597,7 @@ jobs:
     # Always on main (finding #2909): main's runs waiting behind the one in progress are cancelled at
     # each merge, and the filter of the run that does go compares only with the commit before it, so
     # a web change in a cancelled run was never checked on main. Twelve e2e specs stayed red there.
-    if: needs.changes.outputs.web == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     defaults:
       run: { working-directory: apps/web }
@@ -728,7 +761,7 @@ jobs:
 
   images:
     needs: changes
-    if: needs.changes.outputs.docker == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.docker == 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -859,8 +892,7 @@ jobs:
     needs: changes
     if: >-
       needs.changes.outputs.local-install == 'true'
-      || github.ref == 'refs/heads/main'
-      || github.event_name == 'merge_group'
+      || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -891,8 +923,7 @@ jobs:
     needs: changes
     if: >-
       needs.changes.outputs.relay-e2e == 'true'
-      || github.ref == 'refs/heads/main'
-      || github.event_name == 'merge_group'
+      || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -922,8 +953,7 @@ jobs:
     needs: changes
     if: >-
       needs.changes.outputs.outpost-docker == 'true'
-      || github.ref == 'refs/heads/main'
-      || github.event_name == 'merge_group'
+      || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -970,8 +1000,7 @@ jobs:
     needs: changes
     if: >-
       needs.changes.outputs.scenario-one == 'true'
-      || github.ref == 'refs/heads/main'
-      || github.event_name == 'merge_group'
+      || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     # The gated steps build the runner the API image serves (Nuitka, about 22 min).
     timeout-minutes: 105
@@ -1054,8 +1083,7 @@ jobs:
     if: >-
       vars.PERSONAL_INSTALL_READY == 'true'
       && (needs.changes.outputs.personal-install == 'true'
-      || github.ref == 'refs/heads/main'
-      || github.event_name == 'merge_group')
+      || needs.changes.outputs.full == 'true')
     runs-on: ubuntu-latest
     # About 22 min of it is the Nuitka build of the runner the API image serves.
     timeout-minutes: 90
@@ -1102,7 +1130,7 @@ jobs:
     # cache to the same digest, then run through the hosted conformance suite. The unit tests prove
     # the argv; this proves the argv builds an image that works, twice the same.
     needs: changes
-    if: needs.changes.outputs.hosted-build == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.hosted-build == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -1160,7 +1188,7 @@ jobs:
     # a signature copied onto other bytes, a signed and an unsigned native sidecar. The unit tests
     # script cosign; this job is the proof the script tells the truth.
     needs: changes
-    if: needs.changes.outputs.hosted-cosign == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.hosted-cosign == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -1204,7 +1232,7 @@ jobs:
     # refused, a key-signed one admitted, a tag without a digest refused. kind and the registry
     # container are the runner's; the Kyverno admission controller is told the registry speaks HTTP.
     needs: changes
-    if: needs.changes.outputs.hosted-admission == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.hosted-admission == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -1243,7 +1271,7 @@ jobs:
     # that refuses a hosted Job without the RuntimeClass, judged by the real Kyverno CLI (S41-17).
     # The release is the one dev/scripts/gvisor.sh pins for kind; the script fetches and checks it.
     needs: changes
-    if: needs.changes.outputs.hosted-gvisor == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.hosted-gvisor == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -1283,7 +1311,7 @@ jobs:
     # isolation probe, then one agent run through the runner's own command, under runc: under gVisor its
     # steps cannot load Tekton's entrypoint (#2361).
     needs: changes
-    if: needs.changes.outputs.hosted-cluster == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.hosted-cluster == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -1356,7 +1384,7 @@ jobs:
     # The profile is sized for one node of 8 vCPU; on the runner's 4, tools/cluster-proof/small-node.yaml
     # lowers the platform's CPU requests (only them) so that an agent pod is scheduled beside it.
     needs: changes
-    if: needs.changes.outputs.cluster-proof == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.cluster-proof == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -1448,7 +1476,7 @@ jobs:
     # `DefaultAzureCredential`, Foundry's `ResponsesHostServer`), unchanged, through the eight checks
     # (S41-19). Its pinned requirements live in a venv of their own: they stay out of the lock file.
     needs: changes
-    if: needs.changes.outputs.hosted-foundry == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.hosted-foundry == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -1607,8 +1635,7 @@ jobs:
     if: >-
       vars.DESKTOP_E2E_LINUX_READY == 'true'
       && (needs.changes.outputs.desktop-e2e == 'true'
-      || github.ref == 'refs/heads/main'
-      || github.event_name == 'merge_group')
+      || needs.changes.outputs.full == 'true')
     # Pinned: `ubuntu-latest` became 26.04 (image 20261129), where `webkit2gtk-driver`, the WebKitWebDriver that
     # tauri-driver drives, is replaced by `webkitgtk-webdriver` and apt refused the install (#2934's run).
     runs-on: ubuntu-24.04
@@ -1705,7 +1732,7 @@ jobs:
     needs: changes
     if: >-
       vars.DESKTOP_E2E_WINDOWS_READY == 'true'
-      && (needs.changes.outputs.desktop == 'true' || github.ref == 'refs/heads/main')
+      && (needs.changes.outputs.desktop == 'true' || needs.changes.outputs.full == 'true')
     runs-on: windows-latest
     timeout-minutes: 60
     env:
@@ -1765,7 +1792,7 @@ jobs:
     # pushed to a real registry, then each image through the hosted conformance suite. The other
     # jobs prove the mechanism on the reference agent; this one proves no example rotted.
     needs: changes
-    if: needs.changes.outputs.hosted-images == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.hosted-images == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     # One job builds the eleven examples one after another (about a minute each). It was a matrix of eleven
     # jobs: on every push to `main` they took eleven of the twenty jobs GitHub runs at once for the whole
@@ -1793,7 +1820,7 @@ jobs:
     # The hosted container's writes in the runner's workspace volume (S41-18) and the runner's socket
     # relay to a real container (S41-21), with a real Docker daemon.
     needs: changes
-    if: needs.changes.outputs.hosted-images == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.hosted-images == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -1817,7 +1844,7 @@ jobs:
     # the fixture mirror, a clean one SAFE, no mirror says so. The `python` job skips these three
     # tests (SkillSpector is not in the platform's lock); a skip here turns the job red.
     needs: changes
-    if: needs.changes.outputs.skill-scanner == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.skill-scanner == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -1845,7 +1872,7 @@ jobs:
     # and a second gateway whose guard fails on the answer, which must withhold it. The unit tests
     # stand LiteLLM's objects in; only LiteLLM itself proves which hooks fire with which shapes.
     needs: changes
-    if: needs.changes.outputs.llm-guard == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.llm-guard == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -1872,7 +1899,7 @@ jobs:
     # written to the spend log at the internal price; only LiteLLM itself proves its `typesafe`
     # provider carries Laya's wire.
     needs: changes
-    if: needs.changes.outputs.decisions-live == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.decisions-live == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -1899,7 +1926,7 @@ jobs:
     # them back from the API and the page. A field the console names differently from the API is
     # accepted with a 200 and ignored: only this job sees it.
     needs: changes
-    if: needs.changes.outputs.web-live == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.web-live == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -1928,7 +1955,7 @@ jobs:
     # the browsers' behaviour, not the specification's, so an engine that changes its mind is seen here and nowhere
     # else.
     needs: changes
-    if: needs.changes.outputs.web-pages == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.web-pages == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -1959,7 +1986,7 @@ jobs:
     # a run that changes little recompiles little. The four other targets are built on a tag
     # (`release.yml`) and every week on main (`cli-binaries-weekly.yml`), not on pull requests.
     needs: changes
-    if: needs.changes.outputs.cli-binary == 'true' || github.ref == 'refs/heads/main'
+    if: needs.changes.outputs.cli-binary == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:

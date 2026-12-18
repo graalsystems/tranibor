@@ -991,6 +991,9 @@ export const project = {
   "project.general.branchPrefixHint": "Default tranibor/",
   "project.general.cloneDepth": "Clone depth",
   "project.general.cloneDepthHint": "Default 50",
+  "project.general.lfsFetch": "Git LFS files to fetch",
+  "project.general.lfsFetchHint":
+    "Path patterns, separated by commas; * for every one. None: the agent sees the pointers, told their content is not there. Needs git-lfs in the runner's image",
   "project.general.nameInProject": "Name in the project",
   "project.general.nameInProjectHint":
     "What a ticket's repository field names; default {name}",

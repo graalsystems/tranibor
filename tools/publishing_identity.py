@@ -77,6 +77,9 @@ DERIVED: tuple[str, ...] = (
     "apps/desktop/src-tauri/tauri.conf.json",
     # Repository metadata: GitHub teams, notices, the Claude Code marketplace and plugin.
     ".claude-plugin/marketplace.json",
+    # The issue forms' contact links and the code of conduct's contact.
+    ".github/ISSUE_TEMPLATE/config.yml",
+    "CODE_OF_CONDUCT.md",
     "CODEOWNERS",
     "NOTICE",
     "README.md",
