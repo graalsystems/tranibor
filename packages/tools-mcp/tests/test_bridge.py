@@ -635,3 +635,19 @@ async def test_the_runner_follows_the_cursor_of_a_paged_list_to_its_end() -> Non
     old = httpx.MockTransport(lambda request: httpx.Response(200, json=[{"slug": "s"}]))
     async with InternalClient(API, RUN, TOKEN, transport=old) as client:
         assert await client.fetch_skills() == [{"slug": "s"}]
+
+
+async def test_a_bridge_told_its_tools_refuses_any_other_before_it_leaves_the_runner() -> None:
+    """A recipe's bridge (ADR 0334 §2) knows the run's list: another name is a 404, never relayed."""
+    api, journal = FakeApi(), Journal()
+    bridge = Bridge(_client(api), ToolScripts(), journal, secrets=(TOKEN,), only=frozenset({TOOL}))
+
+    refused = await bridge.call("target__delete_everything", b"{}", DIGEST)
+    served = await bridge.call(TOOL, b"{}", DIGEST)
+
+    assert refused.status_code == 404 and served.status_code == 200
+    assert [r.url.path.rsplit("/", 1)[-1] for r in api.requests] == [TOOL], "only the listed tool left"
+    first, second = journal.of(CALL_EVENT)
+    assert (first["tool"], first["status_code"]) == ("target__delete_everything", 404)
+    assert first["relayed"] is False
+    assert second["tool"] == TOOL and "relayed" not in second

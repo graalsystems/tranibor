@@ -20,6 +20,13 @@ and writes `.tranibor/job.json`:
     {"summary": "...", "facts": {...}, "outputs": {"made": {"status": "made", "files": [...],
      "inputs": [...], "script_digest": "sha256:...", "exit_code": 0, "error": null, "refused": []}}}
 
+A recipe that names `tools` (ADR 0334 §2) calls them through the tool bridge the runner serves the job on a
+Unix socket: the runner gives this command the socket's path (`TRANIBOR_TOOLS_SOCKET`) and writes the
+generated client in `.tranibor/tools/`. This command copies the client to `.tranibor/make/tools/`, passes
+the script that path and the socket's, and nothing else of the runner (no token, no address), and runs the
+script through a bootstrap (`python -I -c BOOTSTRAP recipe.py`) that puts the client's directory first on
+`sys.path`, since `-I` reads no `PYTHONPATH`, then runs the script as `__main__`. A recipe that names tools
+without a bridge is a make that says so, its script not run. A script without tools runs exactly as before.
 Its exit code is 0 once that document is written, whatever the script did: a script that fails, or writes
 nothing, is a make that says so (`status: failed`, the tail of its output in `error`), and the discussion is
 told. It is 2 when the job's own input is not there (no fields, no script), with a document that says so.
@@ -43,6 +50,23 @@ from typing import Any, Final
 RUN_DIR: Final = ".tranibor"
 WORK: Final = "make"
 SCRIPT: Final = "recipe.py"
+#: The bridge's socket, as the runner names it to this command (`tranibor_core.make.TOOLS_SOCKET_VARIABLE`).
+TOOLS_SOCKET_VARIABLE: Final = "TRANIBOR_TOOLS_SOCKET"
+#: The client's directory, as the script's environment names it (`tool_client.DIRECTORY_VARIABLE`).
+TOOLS_DIR_VARIABLE: Final = "TRANIBOR_TOOLS_DIR"
+#: Where the runner writes the generated client in the run directory (`tranibor_core.make.TOOLS_CLIENT_DIR`),
+#: and where this command copies it beside the script.
+TOOLS: Final = "tools"
+#: What runs a recipe's script that names tools: `-I` ignores `PYTHONPATH` and does not put the script's
+#: directory on `sys.path`, so the client's directory is put there, then the script runs as `__main__` (its
+#: `__file__` the script's, which the client digests and sends with each call).
+BOOTSTRAP: Final = (
+    "import os, runpy, sys\n"
+    f"sys.path.insert(0, os.environ[{TOOLS_DIR_VARIABLE!r}])\n"
+    "script = sys.argv[1]\n"
+    "sys.argv = sys.argv[1:]\n"
+    "runpy.run_path(script, run_name='__main__')\n"
+)
 #: The output the job declares (`tranibor_core.make.MADE`).
 MADE: Final = "made"
 #: The types a made file may have, by extension, and the most one make keeps (`tranibor_core.make`).
@@ -59,6 +83,8 @@ MAX_MADE: Final = 10
 MAX_MADE_BYTES: Final = 10 * 1024 * 1024
 MAX_PAGE_BYTES: Final = 2 * 1024 * 1024
 ERROR_CHARS: Final = 2_000
+#: The exit code a make reports for a script it did not run (a recipe with tools and no bridge).
+NOT_RUN: Final = 126
 #: The job step's own limit is ten minutes (`max_minutes`): the script stops before it.
 DEFAULT_TIMEOUT_S: Final = 540
 #: Where the script reads its parameters' values, and their bounds (`tranibor_core.recipe_parameters`).
@@ -200,9 +226,12 @@ def params_problem(parameters: Any, values: Any) -> str | None:
     return _object_problem(properties, required, {} if values is None else values, "the values")
 
 
-def _environment(work: Path) -> dict[str, str]:
-    """What the script runs with: no variable of the runner, so no run token, no address of the platform."""
+def _environment(work: Path, socket: str | None = None) -> dict[str, str]:
+    """What the script runs with: no variable of the runner, so no run token, no address of the platform. A
+    recipe with tools gets two paths more: the bridge's socket and the client's directory."""
+    tools = {TOOLS_SOCKET_VARIABLE: socket, TOOLS_DIR_VARIABLE: str(work / TOOLS)} if socket else {}
     return {
+        **tools,
         "PATH": "/opt/make/bin:/usr/local/bin:/usr/bin:/bin",
         "HOME": str(work / "tmp"),
         "TMPDIR": str(work / "tmp"),
@@ -243,14 +272,25 @@ def _tail(text: str) -> str:
     return text.strip()[-ERROR_CHARS:]
 
 
-def _run(work: Path, *, python: str, timeout_s: int) -> tuple[int, str | None]:
-    """Runs the script in `work`: its exit code, and the tail of its output when it failed."""
+def _client(run: Path, work: Path, socket: str | None) -> str | None:
+    """Copies the generated client beside the script; why a recipe with tools cannot run, or `None`."""
+    written = run / TOOLS
+    if not socket:
+        return "the recipe names tools, but the job was served no tool bridge: its script was not run"
+    if not written.is_dir() or written.is_symlink() or not any(written.iterdir()):
+        return "the recipe names tools, but the runner wrote no client for them: its script was not run"
+    shutil.copytree(written, work / TOOLS, symlinks=False)
+    return None
+
+
+def _run(work: Path, argv: list[str], env: dict[str, str], *, timeout_s: int) -> tuple[int, str | None]:
+    """Runs the script in `work` with `argv`: its exit code, and the tail of its output when it failed."""
     error: str | None = None
     try:
         done = subprocess.run(  # noqa: S603 - argv, never a shell line; the script is the person's confirmed one
-            [python, "-I", SCRIPT],
+            argv,
             cwd=work,
-            env=_environment(work),
+            env=env,
             capture_output=True,
             text=True,
             timeout=timeout_s,
@@ -265,11 +305,13 @@ def _run(work: Path, *, python: str, timeout_s: int) -> tuple[int, str | None]:
     return exit_code, error
 
 
-def make(workspace: Path, *, python: str, timeout_s: int) -> dict[str, Any]:
-    """Runs the script of the workspace's fields on its inputs; returns the job's document, written too."""
+def make(workspace: Path, *, python: str, timeout_s: int, socket: str | None = None) -> dict[str, Any]:
+    """Runs the script of the workspace's fields on its inputs; returns the job's document, written too.
+    `socket` is the tool bridge's, for a recipe that names tools."""
     run = workspace / RUN_DIR
     question, script, fields = _fields(run)
     parameters, values = fields.get("parameters"), fields.get("params")
+    with_tools = bool(fields.get("tools"))
     work = run / WORK
     if work.exists():
         shutil.rmtree(work)
@@ -282,15 +324,21 @@ def make(workspace: Path, *, python: str, timeout_s: int) -> dict[str, Any]:
         inputs.append({"name": path.name, "digest": digest(data), "size": len(data)})
     (work / SCRIPT).write_text(script, encoding="utf-8")
     refused_params = params_problem(parameters, values)
+    exit_code: int | None
+    error: str | None
     if refused_params is not None:
         # Values that do not fit what the recipe declares: the script is not run on them.
-        exit_code: int | None = None
-        error: str | None = f"the recipe's parameters are refused: {refused_params}"
+        exit_code, error = None, f"the recipe's parameters are refused: {refused_params}"
+    elif (error := _client(run, work, socket) if with_tools else None) is not None:
+        exit_code = NOT_RUN
     else:
         if parameters is not None:
             written = json.dumps(values or {}, ensure_ascii=False, indent=2) + "\n"
             (work / PARAMS_FILE).write_text(written, encoding="utf-8")
-        exit_code, error = _run(work, python=python, timeout_s=timeout_s)
+        argv = [python, "-I", "-c", BOOTSTRAP, SCRIPT] if with_tools else [python, "-I", SCRIPT]
+        exit_code, error = _run(
+            work, argv, _environment(work, socket if with_tools else None), timeout_s=timeout_s
+        )
     refused: list[str] = []
     kept = _kept(work / "out", refused)
     files: list[dict[str, Any]] = []
@@ -339,7 +387,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     workspace = args.workspace or Path(os.environ.get("TRANIBOR_WORKSPACE") or Path.cwd())
     try:
-        made = make(workspace, python=args.python, timeout_s=max(1, args.timeout))
+        made = make(
+            workspace,
+            python=args.python,
+            timeout_s=max(1, args.timeout),
+            socket=os.environ.get(TOOLS_SOCKET_VARIABLE) or None,
+        )
     except InputError as refusal:
         run = workspace / RUN_DIR
         run.mkdir(parents=True, exist_ok=True)

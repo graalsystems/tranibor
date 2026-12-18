@@ -448,6 +448,23 @@ them on their Artifacts page. The orchestrator's worker copies a published file,
 admits the orchestrator's pods beside the API's. A person who reads the copy because its owner shared it by hand reads the versions the
 workflow publishes after it too: a head has one published version.
 
+### What a task writes, at one address
+
+A task subscription keeps its delivered output in **one artifact its subscriber owns** (ADR 0335): each run that
+ends in success copies its output there as the next version, while the run's own work item keeps its artifact. It is
+an artifact of theirs like any other, under everything above, and the copies of ticket outputs' rules for what a
+version was made from.
+
+| Question | Answer |
+|---|---|
+| Who reads a new version | Its owner. **Nothing publishes by itself**: the readers keep the version the owner published, until the owner publishes another, from a session, with ADR 0295 §10's confirmation for a restricted one. The owner is told by a personal notice that holds the task and output names and version numbers, never the content |
+| What a reader learns of the origin | That the version is an output of a ticket, and the output's name: not the run, the work item or the subscription |
+| A restricted run | The version is restricted when the run's work item is marked (ADR 0114), and its publication asks the confirmation that names its restricted sources |
+| The subscription is removed, or its delegation no longer holds | No run writes to it any more; the artifact, its versions, its readers and its published version stay as they are, the owner's |
+| The owner asks the task's assistant to erase everything about them | The artifact goes with what the assistant's discussions wrote (it carries the task's installation), bytes first; its readers get 404 |
+| A subject is erased from the assistant | The versions copied from the task runs that read about the subject go, before those runs; a published one is unpublished, an artifact left with no version goes |
+| The run's work item is deleted | The artifact keeps its copies: it does not depend on the work item |
+
 ## A page a model wrote, and what it can do
 
 Ask and the steps of a workflow write pages (`html`) and diagrams (`mermaid`)
@@ -1182,6 +1199,34 @@ only client the offline token is bound to and its audiences are limited to the c
 sealed-store keyring and its rotation; and the `max_days` the organisation sets. The tests prove the platform's
 side against a fake provider, not a real provider's offline-session behaviour.
 
+### A recipe's calls (ADR 0334 §3-4, S102-03)
+
+A run of a recipe (a work item of the `make` task, S97-08 and S97-11) calls a connector with the identity of
+whoever stands behind it, judged at each call by `task_reads.acting_for_read`
+(`apps/api/tests/test_recipe_identity.py`):
+
+- **Started by its owner's gesture** (`person:<email>` of a member): a connector bound to a need reads as its
+  binding says; a connector reached by no need is called in its own identity when it declares one, carrying the
+  owner's member secrets (ADR 0278), and as the owner, in the person's mode Ask would use (`user_consent`, else
+  `user_exchange`), when it declares none. Never under an identity the connector does not declare.
+- **Started by its schedule** (`subscriber:<email>`, or any start that names no member): it reaches only what
+  needs no person, which is a call in the connector's own identity to a server that asks no member secret, or a
+  call a valid standing delegation of the owner covers (ADR 0137, `guard_read`). Any other call, whether a
+  person's mode with no delegation or a server that declares `member_secret_fields` called with no person
+  behind it, is answered with the tool error `identity_unavailable`, status **422** (the broker's own for an
+  identity it cannot have). Nothing reaches the server, and the call is **never** made under the connector's
+  own identity instead. The schedule that started the run (the `artifact_schedules` row whose latest run it
+  is) **stops**: `enabled` becomes `false` and `stopped` says which operation was refused and why, in a
+  sentence the owner reads on `GET /artifacts/{id}/schedule` and in the artifact's discussion. It stays off
+  until the owner sets it again.
+- **A confirmed write plays as its confirmer** (ADR 0334 §4): the member secrets an approved action sends are
+  those of the person whose decision confirmed it for themself (a decision carrying `"confirms": true`), not
+  those of the action's initiator. A confirmer who is no longer a member sends nothing, and the initiator's
+  secrets are never sent in their place. An approver's decision, which has no such mark, keeps the initiator
+  as before.
+
+Not covered here: the run itself is not ended by the refusal (its script reads the error), and a write a
+scheduled run calls is the batch proposal's (S102-04).
 
 ### The sign-in as the connection, and what Ask can reach (ADR 0277, S63-118)
 
@@ -1316,7 +1361,8 @@ user token), beside the organisation's `secret_fields`. The rules, each with the
   accepts a trailing newline).
 - **Only the member's own, only with a person.** The values sent are those of the person the call is made for
   (`user_exchange` or `user_consent`, the person of a conversation, the `person:` or `mcp:` initiator of a run
-  or action); a schedule, a trigger, a machine and a `subscriber:` start send nothing, and a member who has set
+  or action, the person who confirmed an action for themself, ADR 0334 §4); a schedule, a trigger, a machine and
+  a `subscriber:` start send nothing (a recipe's scheduled run is refused such a call, above), and a member who has set
   nothing sends nothing (`test_no_person_or_no_link_sends_nothing_and_the_server_decides`). Never another
   member's, never the organisation's in their place (`test_a_member_has_their_own_secret_and_no_one_elses`).
 - **Never kept, never shown.** Opened for the one call, sent in `X-Tranibor-Member-Secret-<field>` to the plugin's

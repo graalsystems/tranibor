@@ -8,7 +8,9 @@ inputs and outputs, the repository, the permissions, the admission check and the
 
 The job image `make` (Ask's make task, ADR 0309 §5) runs a script on a person's files: its network is empty,
 whatever the project or the organisation opened (`tranibor_core.make.closed_job`); the API closes the egress
-proxy's view of it the same way (`services.network.run_network`).
+proxy's view of it the same way (`services.network.run_network`). A make whose recipe names tools (ADR 0334
+§2) is offered tool scripts (`tools.scripts`): its runner serves the tool bridge on a Unix socket for the
+script, and the API offers the run only the named operations its person may call in Ask.
 """
 
 from __future__ import annotations
@@ -30,13 +32,15 @@ from tranibor_contracts import (
     PlaybookRef,
     ProjectRef,
     StageInput,
+    ToolScripts,
+    ToolsRef,
     TransitionRef,
     WorkItemLinks,
     WorkItemRef,
 )
 from tranibor_core import telemetry, utcnow
 from tranibor_core.make import JOB_IMAGE as MAKE_IMAGE
-from tranibor_core.make import closed_job
+from tranibor_core.make import closed_job, recipe_tools
 from tranibor_core.network import EffectiveNetwork
 from tranibor_core.redaction import REDACTED
 
@@ -56,6 +60,19 @@ NO_MODEL = ModelRef(litellm_model="none", base_url="")
 def job_image(settings: Any, name: str | None) -> str | None:
     """The image reference a job's image name maps to; `None` runs it in the runner image."""
     return named_image(settings, "job", name)
+
+
+def recipe_bridge(closed: bool, fields: dict[str, Any] | None) -> ToolsRef:
+    """The tools of a job's StageInput: the tool bridge for a `make` job whose recipe names tools (ADR 0334
+    §2), nothing for any other job. A `tools` field that is not a recipe's opens nothing: the API refused it
+    at the start, and it offers the run nothing it does not name."""
+    if not closed:
+        return ToolsRef()
+    try:
+        named = recipe_tools((fields or {}).get("tools"))
+    except ValueError:
+        return ToolsRef()
+    return ToolsRef(scripts=ToolScripts()) if named else ToolsRef()
 
 
 def job_ref(command: list[str], image: str | None) -> str:
@@ -172,6 +189,7 @@ async def prepare_job(
         ),
         # The run token lives in the run's Secret only (#519): `start_run` mints it.
         callbacks=Callbacks(api_url=f"{settings.callback_url}/api/v1/internal", run_token=REDACTED),
+        tools=recipe_bridge(closed, item.fields),
         job=JobSpec(
             command=command,
             image=image,

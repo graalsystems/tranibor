@@ -17,6 +17,9 @@ bounds what it relays: at most `max_concurrent_calls` calls of the run at once (
 a place, it is not refused), 60 s per call (a governed write waits up to 30 s on the API's side), and
 1 MiB per request body. The routes exist only when the run's stage input offers scripts
 (`tools.scripts`); otherwise they answer 404, as a route that does not exist.
+
+A bridge given `only` (a recipe's script in the `make` job, ADR 0334 §2) refuses a tool outside that list
+before anything leaves the runner (404, as a tool the API does not know), and the API refuses it again.
 """
 
 from __future__ import annotations
@@ -94,8 +97,11 @@ class Bridge:
         *,
         secrets: Sequence[str] = (),
         call_timeout: float = CALL_TIMEOUT_S,
+        only: frozenset[str] | None = None,
     ) -> None:
         self.client = client
+        #: The tools a call may name, when the bridge is told them (a recipe's, ADR 0334 §2); `None`: any.
+        self.only = only
         self.journal = journal
         self.max_concurrent_calls = scripts.max_concurrent_calls
         self.call_timeout = call_timeout
@@ -111,7 +117,22 @@ class Bridge:
             return _unreachable()
 
     async def call(self, name: str, arguments: bytes, script: str | None) -> Response:
-        """One call relayed to `callRunTool` once a place is free, journaled once it answered."""
+        """One call relayed to `callRunTool` once a place is free, journaled once it answered. A tool outside
+        `only` is refused here, never relayed."""
+        if self.only is not None and name not in self.only:
+            refused = problem(404, "Tool not found", f"Tool `{name[:MAX_TOOL_NAME]}` does not exist")
+            await self._record(
+                CALL_EVENT,
+                {
+                    "tool": name[:MAX_TOOL_NAME],
+                    "status_code": 404,
+                    "duration_ms": 0,
+                    "response_bytes": len(refused.body),
+                    "script_sha256": script,
+                    "relayed": False,
+                },
+            )
+            return refused
         async with self._places:
             started = time.monotonic()
             try:

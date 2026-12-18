@@ -40,6 +40,12 @@ it again (`restated`). It does not outlive its work item: `erase_copies`.
 What a reader is shown of the head is what it was when its version was published (`published_title`,
 `published_layout`, set by `set_published`): a later write moves `title` and `layout`, the owner's.
 
+A head may also be WRITTEN BY A TASK SUBSCRIPTION (S103-01, ADR 0335): `source_subscription_id` names the
+subscription, `origin` is `task:<subscription id>`, `installation_id` the task's installation, and each
+revision is a copy of one successful run's output (`write_task_revision`, produced by `work-item:<id>`). It is
+created kept, and is never unkept: no discussion holds it. It outlives its runs' work items and its
+subscription.
+
 It is erased with its owner (S95-08, §12). The erasures of ADR 0133 §6 are an installation's, so a head
 remembers the installation whose discussion first wrote it (`installation_id`, read from the discussion when
 the head is created): `erase_of_person` erases every head a person owns that the installation's discussions
@@ -151,10 +157,15 @@ STILL_SHARED = "shared"
 DISCUSSION_GONE = "discussion_gone"
 #: ... and of a copy of a work item's output, which no discussion wrote.
 FROM_A_WORK_ITEM = "from_a_work_item"
+#: ... and of the head a task subscription writes (S103-01, ADR 0335), which no discussion wrote either.
+FROM_A_TASK = "from_a_task"
 
 #: The `origin` and the producer of a copy of a work item's output (S95-11): `work-item:<id>`, its owner's to
 #: read. A reader is told the prefix's kind alone (`routers/person_artifacts.py`).
 COPIED_FROM_ITEM = "work-item:"
+#: The `origin` of the head a task subscription writes (S103-01, ADR 0335): `task:<subscription id>`. Each of
+#: its revisions is a copy of one run's output, produced by `work-item:<id>` as any copy.
+WRITTEN_BY_TASK = "task:"
 
 
 class ArtifactRefusedError(ValueError):
@@ -173,6 +184,25 @@ class Source:
 
     work_item_id: str
     version: int
+
+
+@dataclass(frozen=True, slots=True)
+class TaskSource:
+    """The task subscription a head is written by (S103-01, ADR 0335), and its installation."""
+
+    subscription_id: str
+    installation_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class TaskWritten:
+    """What a run of a task wrote to its subscription's head: the head, its revision for this run (the latest
+    one when the content did not change), whether this call made it, and whether a grant names anyone."""
+
+    head: ArtifactHead
+    revision: ArtifactRecord
+    made: bool
+    shared: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -388,7 +418,7 @@ async def _installation_of(session: AsyncSession, owner_user_id: str, origin: st
     ).scalar_one_or_none()
 
 
-async def _head_for_write(
+async def _head_for_write(  # noqa: PLR0913 - where a head comes from, keyword-only
     session: AsyncSession,
     *,
     org_id: str,
@@ -398,11 +428,14 @@ async def _head_for_write(
     layout: str | None,
     title: str | None,
     source_work_item_id: str | None = None,
+    task: TaskSource | None = None,
 ) -> ArtifactHead:
-    """The head of this name in this discussion, or copied from this work item, created on the first write.
-    Two first writes that race keep one: the unique constraint decides. A copy's head is returned held
-    (`_named`), by the lookup and after a lost race alike: a copy is published in the same transaction."""
-    lock = source_work_item_id is not None
+    """The head of this name in this discussion, or copied from this work item, or written by this task
+    subscription (`task`), created on the first write. Two first writes that race keep one: the unique
+    constraint decides. A copy's head is returned held (`_named`), by the lookup and after a lost race alike:
+    a copy is published in the same transaction. A task's head is created kept, and remembers the task's
+    installation (ADR 0335 points 1 and 6)."""
+    lock = source_work_item_id is not None or task is not None
     head = await _named(session, owner_user_id, origin, name, lock=lock)
     if head is not None:
         if layout is not None:
@@ -420,19 +453,27 @@ async def _head_for_write(
     if held >= MAX_HEADS:
         raise ArtifactRefusedError(
             "too_many",
-            f"this discussion already holds {held} artifacts, its maximum: write to one of them"
-            if source_work_item_id is None
-            else f"you already hold a copy of {held} outputs of this work item, the maximum: erase one first",
+            f"you already hold a copy of {held} outputs of this work item, the maximum: erase one first"
+            if source_work_item_id is not None
+            else f"this task already writes {held} artifacts, its maximum"
+            if task is not None
+            else f"this discussion already holds {held} artifacts, its maximum: write to one of them",
         )
     head = ArtifactHead(
         org_id=org_id,
         owner_user_id=owner_user_id,
         origin=origin,
-        installation_id=await _installation_of(session, owner_user_id, origin),
+        installation_id=(
+            task.installation_id
+            if task is not None
+            else await _installation_of(session, owner_user_id, origin)
+        ),
         name=name,
         layout=layout,
         title=title[:TITLE_CHARS] if title is not None else None,
         source_work_item_id=source_work_item_id,
+        source_subscription_id=task.subscription_id if task is not None else None,
+        kept_at=utcnow() if task is not None else None,
     )
     try:
         async with session.begin_nested():
@@ -636,6 +677,81 @@ async def copy_output(
         )
     fresh = copy.storage_key is not None and copy.storage_key not in before
     return Copied(head, copy, head.id, copy.storage_key if fresh else None)
+
+
+async def write_task_revision(
+    session: AsyncSession,
+    store: ObjectStore,
+    row: ArtifactRecord,
+    *,
+    owner_user_id: str,
+    task: TaskSource,
+    title: str | None,
+    restricted: bool,
+) -> TaskWritten:
+    """Copies the output `row` of a task's run to the head its subscription has for that output (S103-01,
+    ADR 0335 points 1 and 2), created kept on the first run, titled `title` then: the same content, type and
+    digest, its bytes under the head's own key, `source_version` the run's version, produced by
+    `work-item:<id>`. `restricted` is the run's work item's mark now. Nothing is published (point 3).
+
+    The same content as the head's latest revision, under the same mark, makes no revision and answers that
+    one: what a run that changed nothing would make is not a new version. The head is held until the
+    transaction ends. The source's digest is checked again first (409): what was altered behind the platform
+    is not copied. That the run ended in success and that the subscription still holds was decided by the
+    caller (`services.task_outputs`). The session is the platform's."""
+    refuse_what_is_not_shared(row)
+    data = await content_or_conflict(store, row)
+    inline = ARTIFACT_TYPES[row.type].inline
+    try:
+        value = row.content if row.storage_key is None or not inline else data.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise ArtifactRefusedError("content", f"`{row.name}` is not text: it is not kept") from error
+    if row.work_item_id is None:
+        raise ArtifactRefusedError("handed", f"`{row.name}` is no output of a run")
+    async with session.begin_nested():  # a head made for a revision that is not written goes with it
+        head = await _head_for_write(
+            session,
+            org_id=row.org_id,
+            owner_user_id=owner_user_id,
+            origin=f"{WRITTEN_BY_TASK}{task.subscription_id}",
+            name=row.name,
+            layout=None,
+            title=title,
+            task=task,
+        )
+        previous = await latest_of(session, head)
+        same = (
+            previous is not None
+            and previous.type == row.type
+            and previous.digest == row.digest
+            and bool(previous.restricted) == restricted
+        )
+        if previous is not None and same:
+            await session.flush()
+            return TaskWritten(head, previous, False, (await shown(session, head)).shared)
+        key = url = None
+        if not inline:
+            key = storage_key(row.org_id, owner_user_id, head.id, row.digest)
+            url = await store.put(key, data, row.media_type)
+        revision = await record_for_head(
+            session,
+            org_id=row.org_id,
+            head_id=head.id,
+            name=row.name,
+            type_=row.type,
+            digest=row.digest,
+            size=row.size,
+            producer=f"{COPIED_FROM_ITEM}{row.work_item_id}",
+            content=value if inline else None,
+            key=key,
+            url=url,
+            provenance=_made_from_an_output(row.name, restricted),
+            restricted=restricted,
+            source_version=row.version,
+        )
+        head.updated_at = utcnow()
+        await session.flush()
+    return TaskWritten(head, revision, True, (await shown(session, head)).shared)
 
 
 async def misses_its_file(store: ObjectStore, copy: ArtifactRecord) -> bool:
@@ -973,6 +1089,20 @@ async def reads_now(session: AsyncSession, principal: Principal, head_id: str) -
     whatever tells a person about an artifact after the fact (a notice at its delivery, ADR 0246). It hands
     no head over and notes no read."""
     return await _asked(session, principal, head_id) is not None
+
+
+async def awaits_publishing(session: AsyncSession, principal: Principal, head_id: str, version: int) -> bool:
+    """Whether `version` of the head `principal` OWNS waits for them to publish it (ADR 0335 point 4): it is
+    the head's latest, a grant names someone, and its readers read an earlier one. The question of the notice
+    that told them of it, at its delivery; it hands no head over and notes nothing."""
+    opened = await _asked(session, principal, head_id)
+    if opened is None or not opened.is_owner:
+        return False
+    head = opened.head
+    latest = await latest_of(session, head)
+    if latest is None or latest.version != version or not (await shown(session, head)).shared:
+        return False
+    return head.published_version is not None and head.published_version < version
 
 
 async def read_again(session: AsyncSession, principal: Principal, head_id: str) -> Opened | None:
@@ -1555,6 +1685,12 @@ async def unkeep_head(session: AsyncSession, head: ArtifactHead, principal: Prin
             f"until you erase it (`DELETE /artifacts/{head.id}`)",
             extra={"code": FROM_A_WORK_ITEM},
         )
+    if head.source_subscription_id is not None:
+        raise conflict(
+            "this artifact is what one of your tasks writes, which no discussion holds: it stays kept until "
+            f"you erase it (`DELETE /artifacts/{head.id}`)",
+            extra={"code": FROM_A_TASK},
+        )
     if (head.origin, head.owner_user_id) not in await _discussions_that_exist(session, [head]):
         raise conflict(
             "the discussion that wrote this artifact no longer exists: it stays kept until you erase it "
@@ -1924,6 +2060,50 @@ async def _written_since(
     return found
 
 
+def _producers(work_items: Collection[str]) -> list[str]:
+    """What the revisions a task copied from these runs name as their producer (`write_task_revision`)."""
+    return sorted({f"{COPIED_FROM_ITEM}{item}" for item in work_items})
+
+
+async def _copied_by_tasks(
+    session: AsyncSession, work_items: Collection[str], *, lock: bool = False
+) -> list[tuple[ArtifactHead, list[ArtifactRecord], list[ArtifactRecord]]]:
+    """For each head a task subscription writes that holds a revision copied from one of these runs (ADR 0335
+    point 6): the head, those revisions, and the others, which stay. Columns only, never a content. `lock` is
+    an erasure's, as `_written_since`'s."""
+    producers = _producers(work_items)
+    if not producers:
+        return []
+    query = (
+        select(ArtifactHead)
+        .where(
+            ArtifactHead.source_subscription_id.is_not(None),
+            ArtifactHead.id.in_(select(ArtifactRecord.head_id).where(ArtifactRecord.run_id.in_(producers))),
+        )
+        .order_by(ArtifactHead.id)
+    )
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    heads = list((await session.execute(query)).scalars())
+    if not heads:
+        return []
+    held: dict[str | None, list[ArtifactRecord]] = {}
+    rows = await session.execute(
+        select(ArtifactRecord)
+        .options(defer(ArtifactRecord.content))
+        .where(ArtifactRecord.head_id.in_([head.id for head in heads]))
+        .order_by(ArtifactRecord.head_id, ArtifactRecord.version)
+    )
+    for row in rows.scalars():
+        held.setdefault(row.head_id, []).append(row)
+    found = []
+    for head in heads:
+        revisions = held.get(head.id, [])
+        doomed = [row for row in revisions if row.run_id in producers]
+        found.append((head, doomed, [row for row in revisions if row not in doomed]))
+    return found
+
+
 async def count_of_subject(
     session: AsyncSession,
     installation: AssistantInstallation,
@@ -1934,6 +2114,7 @@ async def count_of_subject(
     export by subject says of people's artifacts. A number and nothing else: an artifact is its owner's alone
     (ADR 0295 §3), and an auditor who erases what was written about a subject does not thereby read it."""
     written = sum(len(doomed) for _, doomed, _ in await _written_since(session, installation, since))
+    written += sum(len(doomed) for _, doomed, _ in await _copied_by_tasks(session, work_items))
     copied = await session.execute(
         select(func.count())
         .select_from(ArtifactRecord)
@@ -1954,7 +2135,8 @@ async def erase_of_subject(
 ) -> Erased:
     """The erasure by subject's part (ADR 0133 §6, ADR 0295 §12 and §14): erases the revisions of people's
     artifacts that the installation's discussions wrote once they had read about a subject, whoever owns
-    them, kept or not, and every copy of the outputs of `work_items`; what went, in numbers.
+    them, kept or not, every copy of the outputs of `work_items`, and the revisions a task subscription's head
+    copied from them (ADR 0335 point 6, `_copied_by_tasks`); what went, in numbers.
 
     `work_items` are the task runs whose reads were about the subject, whose own artifacts the caller
     deletes next (`task_erasure`): what they wrote holds what they read, and so does a copy of it, whoever
@@ -1987,12 +2169,21 @@ async def erase_of_subject(
             or_(
                 and_(_written_by(installation), ArtifactHead.origin.in_(sorted(since))),
                 ArtifactHead.source_work_item_id.in_(sorted(set(work_items))),
+                and_(
+                    ArtifactHead.source_subscription_id.is_not(None),
+                    ArtifactHead.id.in_(
+                        select(ArtifactRecord.head_id).where(
+                            ArtifactRecord.run_id.in_(_producers(work_items))
+                        )
+                    ),
+                ),
             )
         )
     )
     await lock_heads(session, list(reached.scalars()))
     copies = await erase_copies(session, store, principal, work_items=work_items, why=BY_SUBJECT)
     found = await _written_since(session, installation, since, lock=True)
+    found += await _copied_by_tasks(session, work_items, lock=True)
     if not found:
         return copies
     keys = {row.storage_key for _, doomed, _ in found for row in doomed if row.storage_key}

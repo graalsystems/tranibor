@@ -19,7 +19,7 @@ import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { isPage, PAGE_EXTENSION } from "@/lib/pages";
 import { formatOf, formatsOf, shownOf, titleOf, typeOf } from "./artifact-cards";
-import { artifactKey, MY_ARTIFACTS_KEY } from "./artifact-keys";
+import { artifactGrantsKey, artifactHeadKey, artifactKey, MY_ARTIFACTS_KEY } from "./artifact-keys";
 import { RenderFindings } from "./render-findings";
 
 export { artifactKey, MY_ARTIFACTS_KEY } from "./artifact-keys";
@@ -259,6 +259,11 @@ export function ArtifactViewer({
   );
 }
 
+/** Whether a task subscription writes the artifact (ADR 0335): its `origin` is `task:<subscription>`. */
+export function isWrittenByATask(head: Pick<ArtifactHead, "origin"> | undefined): boolean {
+  return head?.origin?.startsWith("task:") === true;
+}
+
 /**
  * Whether the person keeps the artifact (S95-04, ADR 0295 §6), and the gesture that changes it: kept, it stays
  * after its discussion is erased. The server answers before the state shown moves. Stopping to keep an artifact
@@ -273,7 +278,9 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
   // Others read it: the server keeps it for them and refuses to stop (409 `shared`), so the gesture is not offered.
   // A copy of a ticket's output belongs to no discussion: it is kept until its owner erases it (409 `from_a_work_item`).
   const copied = kept && head?.source != null;
-  const held = kept && (head?.shared === true || copied);
+  // Nor does what a task writes (ADR 0335): kept until its owner erases it (409 `from_a_task`).
+  const tasks = kept && isWrittenByATask(head);
+  const held = kept && (head?.shared === true || copied || tasks);
   const change = useMutation({
     mutationFn: (keep: boolean): Promise<ArtifactHead> => (keep ? assistantsApi.keepArtifact(id) : assistantsApi.unkeepArtifact(id)),
     onSuccess: (now) => {
@@ -299,7 +306,7 @@ function KeepToggle({ id, latest, head }: { id: string; latest: number; head: Ar
           {t("ask.artifactKeep")}
         </button>
         <span id={hint} className="min-w-0 flex-1">
-          {t(copied ? "ask.artifactKeptTicket" : held ? "ask.artifactKeptShared" : kept ? "ask.artifactKeptHint" : "ask.artifactKeepHint")}
+          {t(copied ? "ask.artifactKeptTicket" : tasks ? "ask.artifactKeptTask" : held ? "ask.artifactKeptShared" : kept ? "ask.artifactKeptHint" : "ask.artifactKeepHint")}
         </span>
       </div>
       {change.error && (
@@ -342,6 +349,24 @@ function ShareGesture({ id, name, version, head }: { id: string; name: string; v
   const ticket = head?.source ? copiedOutputOf(head.source) : undefined;
   // What is shared already stays reachable: its owner may still remove who reads it.
   const off = !shared && organisation?.artifacts_sharing === "off";
+  // Its readers read an earlier version than the latest, which is in view (a task wrote it, ADR 0335): one click
+  // publishes it. A restricted one opens the dialog, which asks the confirmation that names it (ADR 0295 §10).
+  const latest = head?.version ?? null;
+  const behind = shared && !ticket && published !== null && latest !== null && version === latest && published < latest;
+  const client = useQueryClient();
+  const publish = useMutation({
+    mutationFn: () => assistantsApi.publishArtifact(id, { version, confirm_restricted: false }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: artifactHeadKey(id) }),
+        client.invalidateQueries({ queryKey: artifactGrantsKey(id) }),
+        client.invalidateQueries({ queryKey: MY_ARTIFACTS_KEY }),
+      ]),
+    onError: (cause) => {
+      if (cause instanceof ApiError && cause.problem.code === "restricted_confirmation_required") setOpen(true);
+    },
+  });
+  const refused = publish.error instanceof ApiError && publish.error.problem.code === "restricted_confirmation_required" ? null : publish.error;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
       <button type="button" aria-describedby={hint} disabled={!head || off} onClick={() => setOpen(true)} className={cn(GESTURE, AT_REST)}>
@@ -359,6 +384,12 @@ function ShareGesture({ id, name, version, head }: { id: string; name: string; v
               ? t("ask.artifactSharedThis")
               : t("ask.artifactSharedOther", { n: published })}
       </span>
+      {behind && (
+        <button type="button" data-testid="artifact-publish-latest" disabled={publish.isPending} onClick={() => publish.mutate()} className={cn(GESTURE, AT_REST)}>
+          {t("ask.artifactPublishLatest", { n: version })}
+        </button>
+      )}
+      {refused && <ErrorNote>{t("ask.artifactPublishFailed", { reason: refused.message })}</ErrorNote>}
       {open && head && <ShareDialog id={id} org={head.org} name={name} version={ticket ? (ticket.latest ?? ticket.published ?? version) : version} ticket={ticket} onClose={() => setOpen(false)} />}
     </div>
   );

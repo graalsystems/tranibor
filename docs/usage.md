@@ -523,8 +523,9 @@ served, and, for a call that left for an MCP connector, `trace_id`: the W3C trac
 connector in the `traceparent` header of the call (agent and job steps alike; a write an action plays also sends
 its `Idempotency-Key`), so the call can be found in the connector's own logs; and `response_bytes`, the size in UTF-8 bytes of that same canonical JSON of the result: what
 the call put back into the model's context (S57-01). It also records `origin`, the door the call came through —
-`model` (the agent's MCP client), `script` (a script, through the runner's tool bridge) or `job` (a job
-step) — from the call's `X-Tranibor-Tool-Origin` header (absent: `model`; any other value is a `400`
+`model` (the agent's MCP client), `script` (a script, through the runner's tool bridge), `job` (a job
+step) or `recipe` (a recipe's script in a `make` job, ADR 0334 §2: read from the run, never from a header,
+with the SHA-256 of the work item's script as `script_sha256`) — from the call's `X-Tranibor-Tool-Origin` header (absent: `model`; any other value is a `400`
 problem), and `script_sha256` when an `X-Tranibor-Script` header names the script (64 lowercase
 hexadecimal characters, else `400`). A job step's calls are `job` whatever they send: the API reads it
 from the run (`backend: job` and the job's spec, both written by the orchestrator), not from the
@@ -5187,7 +5188,12 @@ answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assi
   shared ones included, and the outputs of tickets you shared, whichever assistant you ask);
 - *Connected accounts*: connect through the source's own consent page, or revoke;
 - *Tasks*: subscribe to a task on a cron and a time zone, run it now, pause or unsubscribe;
-- *Inbox*: what your tasks delivered;
+- *Inbox*: what your tasks delivered. A task you subscribed to also keeps what it delivers (its
+  `deliver_outputs`, else its `report`) in **one artifact of yours** (ADR 0335): each run that ends in success
+  writes its next version (the same content makes none), runs started from a discussion excepted. Share it once
+  (*Share* on the artifact's page): its readers keep the version you published, you get a notice when a newer one
+  is ready, and *Publish version N* on the artifact's page gives it to them, at the same address. Unsubscribing
+  leaves the artifact as it is, and no run writes to it any more;
 - *Sources*: which needs the assistant has, which are optional, and under whose identity they run; for each,
   what it reads, the connector it is bound to (a link to the connector's page), whether your conversations
   can reach it, and its operations, each marked when the organisation keeps it closed or when those who

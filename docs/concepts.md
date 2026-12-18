@@ -121,7 +121,11 @@ asked again for every new reader and given for a version the request names (`ver
 one). Sharing with a person queues one personal notice (`artifact_shared`, ADR 0246): a fixed
 sentence and a link, never the title, the owner or the content; a share asked again queues none,
 shared again after an unshare tells them once, a person who no longer reads it when the notice would
-leave is told nothing, and a group, a project or the organisation is not told member by member. Each
+leave is told nothing, and a group, a project or the organisation is not told member by member. When a
+task's run writes a later version of a task's artifact others read (ADR 0335), its **owner** is told once per
+version (`artifact_version_ready`): "Version N of <task output> is ready; its readers still read version P",
+with the link to the artifact, where *Publish version N* publishes it; the notice is dropped at delivery
+when the version was published, the artifact unshared or erased, or a newer version written. Each
 gesture leaves one audit row without content (`artifact.share`, `artifact.unshare`,
 `artifact.publish`, beside `artifact.keep` and `artifact.erase`), and so does a reader's **first**
 read of a version (`artifact.read`); the owner's own reads are not audited. Erasing the artifact

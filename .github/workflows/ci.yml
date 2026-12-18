@@ -99,6 +99,10 @@ jobs:
             web:
               - 'apps/web/**'
               - 'packages/contracts/ts/**'
+              # The console shows the setup procedures (apps/web/src/mocks/procedures.json is made from them), and
+              # a web test reads their text: a procedure changed alone must run it.
+              - 'packages/core/src/tranibor_core/procedures/**'
+              - 'docs/procedures/**'
             # The editor extension (ADR 0155) is typed by the same generated contract.
             vscode:
               - 'apps/vscode/**'
