@@ -9,7 +9,7 @@ from datetime import timedelta
 from typing import Any
 
 from temporalio import workflow
-from temporalio.exceptions import ActivityError
+from temporalio.exceptions import ActivityError, ApplicationError
 
 from ...wire_names import read_key
 from ..activity_names import named
@@ -20,13 +20,13 @@ with workflow.unsafe.imports_passed_through():
     from tranibor_core import WorkflowEngine
     from tranibor_core.dsl.dates import UnreadableDate, due_date
     from tranibor_core.gates import ACTION_SETTLED, GateOutcome
-    from tranibor_core.step_effects import CORE_EFFECTS, EFFECT_ACTIVITY, ENTERED, PASSED
+    from tranibor_core.step_effects import CORE_EFFECTS, EFFECT_ACTIVITY, ENTERED, MERGE_CONFLICT, PASSED
 
     from ...activities import actions as action_activities
     from ...activities import children as children_activities
     from ...activities import step_effects as step_effect_activities
 
-from ..interpreter import CHANGE_SET_MERGE, FAN_OUT, TRANSITION_ACTIONS
+from ..interpreter import CHANGE_SET_MERGE, FAN_OUT, MERGE_CONFLICT_FOLLOWS_ON_FAIL, TRANSITION_ACTIONS
 from .base import InterpreterBase
 from .helpers import ACTION_REREAD, CHILDREN_REREAD, DEFAULT_RETRY, InterpreterInput, wait_signal
 
@@ -112,11 +112,27 @@ class SystemMixin(InterpreterBase):
                 if settled == "timed_out":
                     return True, await self._merge_queue_timed_out(params, engine, transition, detail)
         except ActivityError as error:
+            conflicted = self._merge_conflicted(engine, transition, error)
+            if conflicted is not None:
+                return True, conflicted
             escalated = await self._partially_merged(params, engine, transition, error)
             if escalated is None:
                 raise
             return True, escalated
         return False, None
+
+    def _merge_conflicted(self, engine: WorkflowEngine, transition: Any, error: ActivityError) -> Any:
+        """The forge refused the merge on a conflict with the base branch (ADR 0315): judged as a failing
+        `mergeable` guarantee, so the work item follows the transition's `on_fail` — the step that merges
+        the base branch and resolves the conflicts — with its attempts counted, and escalates once they are
+        spent. `None` for any other error, and for a history recorded before the marker."""
+        cause = error.cause
+        if not (isinstance(cause, ApplicationError) and cause.type == MERGE_CONFLICT):
+            return None
+        if not workflow.patched(MERGE_CONFLICT_FOLLOWS_ON_FAIL):
+            return None
+        refused = GateOutcome("mergeable", False, detail=str(cause.message)[:300])
+        return engine.after_gates(transition, [refused], self._counted_attempts(transition.key))
 
     async def _merge_pr(self, params: InterpreterInput) -> Any:
         """`enqueue_merge`, scheduled with the input every recorded history carries."""

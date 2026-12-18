@@ -24,7 +24,8 @@ def test_the_manifest_names_the_bot_and_stays_within_the_limits_of_teams() -> No
     assert archive.namelist() == ["manifest.json", "color.png", "outline.png"]
     manifest = json.loads(archive.read("manifest.json"))
     assert manifest["id"] == BOT["app_id"]
-    assert manifest["bots"] == [{"botId": BOT["app_id"], "scopes": ["personal"], "isNotificationOnly": True}]
+    bot = {"botId": BOT["app_id"], "scopes": ["personal", "team"], "isNotificationOnly": True}
+    assert manifest["bots"] == [bot]
     assert manifest["developer"]["websiteUrl"] == "https://console.example"
     assert len(manifest["name"]["short"]) <= 30 and len(manifest["description"]["short"]) <= 80
     assert [part.isdigit() for part in manifest["version"].split(".")] == [True] * 3

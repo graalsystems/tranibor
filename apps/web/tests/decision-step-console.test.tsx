@@ -133,6 +133,12 @@ describe("a decision step is told apart from the platform (ADR 0121)", () => {
       "decision `route_ticket` by platform/decide-large, 1 question",
     );
     expect(describeActor({ type: "system" })).toBe("the platform");
+    expect(describeActor({ type: "human", user: "{{ work_item.responsible }}", sla_hours: 72 } as never)).toBe(
+      "the work item's responsible person, within 72 h",
+    );
+    expect(describeActor({ type: "human", user: "ana@example.com", group: "owners" } as never)).toBe(
+      "ana@example.com, then people of @owners",
+    );
     expect(actorLabel("router", ROUTER)).toBe("router — decision · route_ticket");
   });
 

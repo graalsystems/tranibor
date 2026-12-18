@@ -7,7 +7,7 @@ assistant under eight model names, a `Claude-Session:` URL in a public message a
 identities left by a local test (`t <t@t>`) had made the provenance of a line harder to read, which
 is what the DCO is for. Nothing kept it so: the next merge brought all of it back.
 
-So the `dco` job runs this check on the commits a pull request adds. It refuses:
+So the `hygiene` job of CI runs this check on the commits a pull request adds. It refuses:
 
 * a `Claude-Session:` trailer, or a line that is only a claude.ai session link;
 * a known person under another address than theirs (`CANONICAL`): author, committer,
