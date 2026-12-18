@@ -90,7 +90,7 @@ async def last_outputs(session: Any, work_item_id: str, since: Any = None) -> di
     if not isinstance(outputs, dict):
         return None
     # The outputs the runner measured on the run's commits too, never an agent's value under their names
-    # (ADR 0326 §1): what the interpreter read when it took the result.
+    # (ADR 0329 §1): what the interpreter read when it took the result.
     return stored_outputs(row)
 
 

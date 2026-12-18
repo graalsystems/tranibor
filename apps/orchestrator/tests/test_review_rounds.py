@@ -1,4 +1,4 @@
-"""A review round re-checks what changed (S101-04, ADR 0326).
+"""A review round re-checks what changed (S101-04, ADR 0329).
 
 One round of review changes cost about 16 minutes on a real project: address, test, document, review,
 each from zero. Three things change, each proven here on the real interpreter, the fakes and Temporal's
@@ -83,7 +83,7 @@ JUDGED = "c0ffee0000000000000000000000000000000001"
 
 
 def _measured(**kinds: bool) -> Evidence:
-    """The facts the runner measures on a step's commits (ADR 0326), marked as measured."""
+    """The facts the runner measures on a step's commits (ADR 0329), marked as measured."""
     facts: dict[str, str | int | float | bool] = {f"changed_{kind}": value for kind, value in kinds.items()}
     return Evidence(facts=facts, measured=sorted(f"facts.{name}" for name in facts))
 
@@ -182,7 +182,7 @@ async def test_a_fix_that_changed_code_is_tested_again_whatever_its_agent_says(
 async def test_a_fix_measured_by_no_runner_takes_the_default(
     setup: Fixture, temporal_env: Any, worker_factory: Any
 ) -> None:
-    """A runner older than ADR 0326 measures nothing: `when` never matches, and the work item is tested
+    """A runner older than ADR 0329 measures nothing: `when` never matches, and the work item is tested
     again, as before."""
     script = Script(
         {

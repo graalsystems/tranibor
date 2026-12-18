@@ -400,7 +400,7 @@ def _check_conditions(wf: Workflow, report: ValidationReport, source: Any) -> No
     - A state whose exits carry `when` keeps one exit without it, the default: when no condition
       holds (the agent answered something else, or nothing), the work item moves on instead of
       waiting forever.
-    - The outputs the platform measures (`changed_code`, `changed_tests`, `changed_docs`; ADR 0326) are
+    - The outputs the platform measures (`changed_code`, `changed_tests`, `changed_docs`; ADR 0329) are
       read by `when` without being declared, and no step may declare one: an agent cannot write them
       (`outputs.measured`).
     """
@@ -418,7 +418,7 @@ def _check_conditions(wf: Workflow, report: ValidationReport, source: Any) -> No
         for name in sorted(set(written) & set(MEASURED_OUTPUTS)):
             report.error(
                 "outputs.measured",
-                f"`{name}` is measured by the platform on the step's own commits (ADR 0326): no step writes "
+                f"`{name}` is measured by the platform on the step's own commits (ADR 0329): no step writes "
                 "it; read it in `when` without declaring it",
                 ["transitions", index, "outputs"],
                 source,

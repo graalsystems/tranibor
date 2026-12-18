@@ -289,7 +289,7 @@ class StagesMixin(InterpreterBase):
     @staticmethod
     def _outputs_of(result: StageResult) -> dict[str, Any] | None:
         """What the next selection reads of a stage: its outputs, and the ones the runner measured on its
-        own commits (ADR 0326 §1), never an agent's value under a measured name. The condition first,
+        own commits (ADR 0329 §1), never an agent's value under a measured name. The condition first,
         `patched` next: a result that names no measured output is read as before."""
         if carries_measured_outputs(result) and workflow.patched(MEASURED_OUTPUTS_FOR_WHEN):
             return stage_outputs(result)

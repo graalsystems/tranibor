@@ -46,7 +46,7 @@ def approval_payload(wf: Workflow, transition: Transition) -> dict[str, object]:
     return payload
 
 
-#: The `reason` of a request asked after a review that requested changes too often (#3306, ADR 0326 §3).
+#: The `reason` of a request asked after a review that requested changes too often (#3306, ADR 0329 §3).
 CHANGES_REQUESTED_SPENT = "changes_requested_spent"
 
 
@@ -54,7 +54,7 @@ def send_back_payload(
     wf: Workflow, transition: Transition, review: Transition, times: int
 ) -> dict[str, object]:
     """The payload of the request a work item waits on after `review` asked for changes `times` times and
-    escalated (#3306, ADR 0326 §3). It says why the work item waits and what each gesture does: sending
+    escalated (#3306, ADR 0329 §3). It says why the work item waits and what each gesture does: sending
     back goes to the review's retry state with the person's words; approving makes `transition`'s move.
 
     It used to read "Approve the move to Abandoned?" alone, and sending back left the work item where it

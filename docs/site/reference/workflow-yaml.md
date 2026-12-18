@@ -259,11 +259,11 @@ condition is a value (equal), a list (one of), or an object of `equals`, `in`, `
 #### Measured outputs
 
 Besides the outputs a workflow declares, `when` reads three outputs the platform measures on an agent's or
-a job's step (ADR 0326): `changed_code`, `changed_tests` and `changed_docs`, each `true` when the step's own
+a job's step (ADR 0329): `changed_code`, `changed_tests` and `changed_docs`, each `true` when the step's own
 commits changed at least one file of that kind. The runner measures them from git, from the commit the run
 started at, never from the base branch: the earlier steps' work does not count. They are not declared, and
 no step may declare them (`outputs.measured`); a value an agent writes under those names is dropped. A step
-without a repository, or run by a runner built before ADR 0326, measures nothing, and a `when` on them takes the
+without a repository, or run by a runner built before ADR 0329, measures nothing, and a `when` on them takes the
 default transition.
 
 A changed file's kind, by these rules in order:

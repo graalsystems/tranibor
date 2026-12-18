@@ -536,7 +536,7 @@ SINGLE_REPOSITORY_GIT = [
     "diff --numstat <sha> HEAD",
     "diff --name-only <sha> HEAD",
     "status --porcelain --untracked-files=all",
-    # The kinds of file the run changed, from where it started, and the head it judged (ADR 0326).
+    # The kinds of file the run changed, from where it started, and the head it judged (ADR 0329).
     "diff --name-only <sha> HEAD",
     "status --porcelain --untracked-files=all",
     "rev-parse --verify HEAD^{commit}",

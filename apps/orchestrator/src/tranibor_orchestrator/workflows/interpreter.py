@@ -264,12 +264,12 @@ PROMPT_DOCUMENTS_DECLARED = "prompt-documents-declared"
 HUMAN_CHOICES = "human-transitions-offered"
 
 #: A transition's `when` reads the outputs the runner measured on a step's own commits (`changed_code`,
-#: `changed_tests`, `changed_docs`; ADR 0326 §1), and a value an agent wrote under one of those names is
+#: `changed_tests`, `changed_docs`; ADR 0329 §1), and a value an agent wrote under one of those names is
 #: dropped. Asked only for a result that names one (measured, or written by its agent): no history before
 #: this marker holds a runner that measured them, and one that held an agent's value read it, as it replays.
 MEASURED_OUTPUTS_FOR_WHEN = "measured-outputs-for-when"
 #: A work item parked after a review that asked for changes too often (`on_changes_requested` spent) is sent
-#: back to fixing when its person sends the pending request back (#3306, ADR 0326 §3): it goes to the retry
+#: back to fixing when its person sends the pending request back (#3306, ADR 0329 §3): it goes to the retry
 #: state (`on_changes_requested.to`), the review gets one more attempt, and the person's words are the
 #: `human_feedback` the fixing step reads. The request says so. Before this marker, sending back the
 #: abandon left the work item where it was, and a new abandon was asked. Asked only on such a parking.

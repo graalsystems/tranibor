@@ -234,7 +234,7 @@ class HumansMixin(InterpreterBase):
 
     def _review_sent_back_from(self, engine: WorkflowEngine, transition: Any) -> Any:
         """The step that parked the work item, when a person sending back `transition`'s request should send
-        the work item back to fixing (#3306, ADR 0326 §3): the work item is parked by an escalation of a step
+        the work item back to fixing (#3306, ADR 0329 §3): the work item is parked by an escalation of a step
         that declares `on_changes_requested` (its reviews ran out), and `transition` declares no `on_reject`
         of its own. `None` otherwise: sending back keeps its meaning."""
         if transition.on_reject or self.resume_point is None or not self._is_parked():

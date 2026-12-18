@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What a step that runs again is told of its previous run (ADR 0326 §2).
+"""What a step that runs again is told of its previous run (ADR 0329 §2).
 
 A review that asked for changes ran again after the fix knowing nothing of what it had asked: it read
 the whole change again and judged it from zero. The orchestrator now hands a step its previous run on the
