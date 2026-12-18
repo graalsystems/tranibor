@@ -216,7 +216,7 @@ test("the owner shares an artifact with a colleague from its viewer, after readi
   await expect(dialog.getByTestId("share-grants")).toContainText("Lea Martin");
   await expect(dialog.getByTestId("share-reads")).toContainText("Its readers read version 2, published on");
   // Not restricted: asked once, and the first share names the version in view.
-  expect(asked).toEqual([{ what: "POST a1/grants", body: { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false } }]);
+  expect(asked).toEqual([{ what: "POST a1/grants", body: { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false, role: "viewer" } }]);
 
   // Escape closes the dialog and leaves the panel it was opened from, which now says who reads what.
   await page.keyboard.press("Escape");
@@ -266,9 +266,9 @@ test("a restricted version is shared only after a second confirmation that names
   await expect(dialog.getByTestId("share-grants")).toContainText("Acme");
   await expect(confirm).toHaveCount(0);
   expect(asked).toEqual([
-    { what: "POST a2/grants", body: { subject_type: "group", subject: "nobody-s", version: 1, confirm_restricted: false } },
-    { what: "POST a2/grants", body: { subject_type: "org", version: 1, confirm_restricted: false } },
-    { what: "POST a2/grants", body: { subject_type: "org", version: 1, confirm_restricted: true } },
+    { what: "POST a2/grants", body: { subject_type: "group", subject: "nobody-s", version: 1, confirm_restricted: false, role: "viewer" } },
+    { what: "POST a2/grants", body: { subject_type: "org", version: 1, confirm_restricted: false, role: "viewer" } },
+    { what: "POST a2/grants", body: { subject_type: "org", version: 1, confirm_restricted: true, role: "viewer" } },
   ]);
 });
 

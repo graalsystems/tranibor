@@ -93,6 +93,24 @@ describe("the frame of a page", () => {
     expect(element.hasAttribute("allowfullscreen")).toBe(false);
   });
 
+  it("says a reader's page waits for the owner to open its version, and nothing when it does not", async () => {
+    const records = (state: string) => ({ state, collections: [], role: "viewer", writes_shared: false });
+    ask.mockResolvedValueOnce({ url: "https://pages.example.net/s/t1", expires_at: "2026-12-14T09:05:00Z", records: records("owner_not_opened") });
+    const first = view();
+    run();
+    await frame();
+    expect(screen.getByTestId("page-records-waiting")).toHaveTextContent("The owner has not opened this version yet");
+    first.unmount();
+    for (const state of ["open", "off", "none"]) {
+      ask.mockResolvedValueOnce({ url: `https://pages.example.net/s/${state}`, expires_at: "2026-12-14T09:05:00Z", records: records(state) });
+      const other = view();
+      run();
+      await frame();
+      expect(screen.queryByTestId("page-records-waiting")).toBeNull();
+      other.unmount();
+    }
+  });
+
   it("opens the page in the console's mode, and does not reload it when the mode changes", async () => {
     const root = document.documentElement;
     try {
@@ -126,6 +144,16 @@ describe("the frame of a page", () => {
     expect(await screen.findByTitle("Order flow, generated content")).toBeInTheDocument();
     expect(screen.queryByTestId("page-before")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Remove the diagram" })).toBeInTheDocument();
+  });
+
+  it("draws a report at once, whatever the organisation's setting and what the version was made from (ADR 0309 §3)", async () => {
+    session.orgs = [{ slug: "northwind", artifacts_pages: "off" }];
+    view({ type: "report", name: "Margins", revision: { restricted: true, provenance: { sources: [], tainted: true } as never } });
+    expect(await screen.findByTitle("Margins, generated content")).toBeInTheDocument();
+    expect(screen.queryByTestId("page-before")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove the report" })).toBeInTheDocument();
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(knownRefusal({ available: false, type: "report" })).toBe("no_content_origin");
   });
 
   it("removes the frame when it is stopped, and opens the next one with an address and an element of its own", async () => {
@@ -282,7 +310,7 @@ describe("where the keyboard is while a page runs", () => {
 
 describe("a page that does not run", () => {
   const SENTENCES: Record<PageRefusal, string> = {
-    not_a_page: "Only a page or a diagram runs here.",
+    not_a_page: "Only a page, a diagram or a report runs here.",
     no_content_origin: "This deployment has no host to run pages from",
     pages_off: "Your organisation does not run pages",
     restricted: "It was written after restricted content was read",
@@ -294,6 +322,7 @@ describe("a page that does not run", () => {
     no_browser_session: "Your session can no longer open pages",
     altered: "Its stored content is not what was written",
     too_many: "You opened many pages in a minute",
+    invalid_report: "This report cannot be drawn: the server's sentence",
   };
 
   it.each(Object.entries(SENTENCES))("says why when the server answers %s, with the source and no frame", async (code, sentence) => {
@@ -373,10 +402,11 @@ describe("a page that does not run", () => {
 
 describe("what the console hears from a page", () => {
   /**
-   * The embedded assistant speaks with the site that embeds it, whose origin it checks; the other two read the
-   * platform's own event streams, not a window's messages.
+   * The embedded assistant speaks with the site that embeds it, whose origin it checks; `live.ts` and `sse.ts` read
+   * the platform's own event streams, not a window's messages. The records relay answers one request for a channel,
+   * from the page of the frame the console made, then reads only its port (S97-09d, ADR 0314 §4).
    */
-  const LISTENS = ["components/embed/embedded-assistant.tsx", "lib/live.ts", "lib/sse.ts"];
+  const LISTENS = ["components/embed/embedded-assistant.tsx", "lib/live.ts", "lib/records-relay.ts", "lib/sse.ts"];
 
   it("is nothing: no other file of the console listens to a message", () => {
     const root = join(__dirname, "../src");

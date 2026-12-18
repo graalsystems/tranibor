@@ -6,7 +6,8 @@ other middleware: a request for the content host never reaches the API's routes,
 its log of paths (a page's address is in its path). It meets this module, which knows three paths:
 
 - `/s/{token}`: the shell, a static document of the platform whose one frame holds the page;
-- `/p/{token}`: the page, in the colours of its organisation (`look.py`);
+- `/p/{token}`: the page, in the colours of its organisation (`look.py`); a report's is the platform's own
+  (`report.py`), under a policy that runs its renderer and nothing else;
 - `/libs/{file}`: a script or a font of the closed list (`libraries.py`).
 
 Anything else is a 404. It answers GET and HEAD, reads no cookie, sets none and never redirects: nothing
@@ -65,10 +66,13 @@ class ContentPage:
     """What one token opens. `console_origin` is the only origin that may frame its shell: the console's,
     or the custom host (ADR 0175) the page was asked from. `document` reads the page's bytes, checked
     against their digest, in the colours of the mode it is given (`None`: the browser's preference), and is
-    called for `/p/` only; `None` is refused as an unknown token is."""
+    called for `/p/` only; `None` is refused as an unknown token is. `renderer` is the file of the renderer a
+    report's page loads (S97-06): such a page is served under `headers.report_headers`, which runs that script
+    and nothing else."""
 
     console_origin: str
     document: Callable[[Mode | None], Awaitable[bytes | None]]
+    renderer: str | None = None
 
 
 #: A token to what it opens, `None` for anything it does not open. It is given the token and nothing else of
@@ -186,9 +190,11 @@ class ContentHost:
                 origin.value, page.console_origin
             )
         document = await page.document(mode)
-        return (
-            None if document is None else (document, policy.page_headers(origin.value, page.console_origin))
-        )
+        if document is None:
+            return None
+        if page.renderer is not None:
+            return document, policy.report_headers(origin.value, page.console_origin, page.renderer)
+        return document, policy.page_headers(origin.value, page.console_origin)
 
 
 def _response(status: int, body: bytes, media_type: str, headers: dict[str, str], head: bool) -> Response:

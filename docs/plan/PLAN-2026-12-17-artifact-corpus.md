@@ -70,12 +70,13 @@ C15 stands for a data-entry tool, a kind of deliverable not among the three read
 | The page renders without error and without a refused request (render check) | — | **missing** (S97-04) |
 | Each figure of a report traces to the input (numbers check) | — | **missing** (S97-05) |
 | A template without placeholders is accepted (C08) | accepted: its layouts are the backgrounds, the title and the text go where its slides put them (S97-07, first half; a synthetic template, not the real deck) | **exists** |
-| A level-3 case runs (C05–C07, C15) | no records bridge | **missing** (S97-09) |
+| A level-3 case runs (C05, C06, C15) | `must_write` asserts the records manifest and, for C06, its `shared` scope; the rubric asks where the records live (ADR 0314) | **asserted** (S97-09h); the page's relay to its records is S97-09d |
 
 The cases are written in `plugins/ask/evals/artifact-corpus.yaml`, outside Ask's release gate (its manifest does
 not name the file), and `tools/artifact_corpus.py` plays them on a model gateway. A case for a level Ask does not
-have yet asserts the honest answer of today (a page that keeps nothing it cannot keep, a plain "I cannot"), and its
-rubric says what is missing.
+have yet asserts the honest answer of today (a plain "I cannot"), and its rubric says what is missing. The cases of
+the records level (C05, C06, C15) assert since S97-09h a page that declares its collections and an answer that says
+where the records live; the baseline below was recorded before, on the honest answer of the day.
 
 The first run of the corpus records the deployed Ask's baseline: which cases it already answers at which level,
 and which it answers at the wrong level (a page where a report was asked, figures in prose that the input does not

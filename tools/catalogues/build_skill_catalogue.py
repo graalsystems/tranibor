@@ -441,6 +441,12 @@ PAGE_LIBRARY_NOTES = {
         "React, ReactDOM and scheduler are under MIT, htm under Apache-2.0; both texts are in its licence "
         "file.",
     ),
+    "report": (
+        "the platform's own renderer of a report's page, `apps/web/page-report/`, bundled unminified by "
+        "`apps/web/scripts/page-kit.mts` with esbuild",
+        "Copyright 2026 GRAAL.SYSTEMS SAS",
+        "Not a third party's: listed because it is served beside them, under this repository's licence.",
+    ),
     "@fontsource-variable/geist": (
         "`files/geist-latin-wght-normal.woff2` of the npm package",
         "Copyright 2024 The Geist Project Authors",
@@ -458,13 +464,20 @@ PAGE_LIBRARY_NOTES = {
         "served itself.",
     ),
 }
+#: The page libraries that are the platform's own code, under the repository's licence: no third party's
+#: notice (the records library, S97-09d, ADR 0314 §4, built from `apps/web/scripts/page-libs/records.js`).
+OWN_PAGE_LIBRARIES = frozenset({"records"})
 
 
 def page_libraries_notice() -> list[str]:
     """The scripts, fonts and stylesheet a page shown by the console receives, from their manifest (S95-15,
     ADR 0301 point 7; S97-03, ADR 0309 §4)."""
     manifest = json.loads((PAGE_LIBRARIES / "manifest.json").read_text("utf-8"))
-    listed = [*manifest["libraries"], *manifest.get("stylesheets", [])]
+    listed = [
+        library
+        for library in [*manifest["libraries"], *manifest.get("stylesheets", [])]
+        if library["name"] not in OWN_PAGE_LIBRARIES
+    ]
     lines = [
         "## Libraries of the pages an assistant writes",
         "",
@@ -472,7 +485,8 @@ def page_libraries_notice() -> list[str]:
         "stylesheet in them",
         "([ADR 0301](docs/adr/0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md),",  # noqa: E501
         "[ADR 0309](docs/adr/0309-an-artifact-is-made-at-four-levels-dressed-by-the-design-system-and-checked-before-it-is-delivered.md)).",  # noqa: E501
-        "Each is the unmodified file of its npm package, but the page kit, a bundle of unmodified packages;",
+        "Each is the unmodified file of its npm package, but the page kit, a bundle of unmodified packages,",
+        "and the report's renderer, the platform's own;",
         "the text of each licence is beside it in `apps/api/src/tranibor_api/content/libs/`.",
         "",
     ]

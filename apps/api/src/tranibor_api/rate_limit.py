@@ -18,9 +18,10 @@ What it stops: a scan of the sign-in routes or a flood of webhooks from one addr
 not stop: a distributed attack (that belongs to the ingress or a WAF), a flood of more than
 `MAX_KEYS` distinct addresses, which evicts older windows, and a client inside a trusted network
 that writes its own entries. With the chart's default private ranges, that last one includes runner
-pods on any cluster with a private pod network: agent code may call the API directly, forge a
-provider's address and spend its webhook budget (#1061). Authenticated routes do not come here:
-their principal bounds them.
+pods on any cluster with a private pod network and one listener: agent code may call the API
+directly, forge a provider's address and spend its webhook budget (#1061). The chart closes that with a
+listener of its own for the run's API (ADR 0319, `listener_split.py`), where nothing else is served.
+Authenticated routes do not come here: their principal bounds them.
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from fastapi.responses import JSONResponse
 from starlette.requests import HTTPConnection
 
 from .config import Settings, get_settings
+from .listener_split import install_listener_split
 
 PREFIXES = ("/api/v1/auth/", "/api/v1/webhooks/")
 #: The CLI downloads: public, and counted apart, so a burst of installs does not spend the sign-in budget.
@@ -175,4 +177,8 @@ def install(app: FastAPI, per_minute: int, downloads_per_minute: int = 0) -> Rat
                 )
         return await call_next(request)
 
+    # Two listeners, two doors (ADR 0319): added after the limiter, so outside it. A runner's call to a
+    # webhook route on the internal port is refused before it is counted, and a forged `X-Forwarded-For`
+    # spends nothing.
+    install_listener_split(app)
     return limiter

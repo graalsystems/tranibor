@@ -89,7 +89,7 @@
               "description": "The artifact types a handed file may have (ADR 0201 §1, §3).",
               "items": {
                 "type": "string",
-                "enum": ["markdown", "json", "mermaid", "sarif", "text", "csv", "html", "pdf", "docx", "xlsx", "pptx", "png", "jpeg", "gif", "webp", "svg", "mp4", "webm", "file", "diff", "level", "metric", "keyvalue"]
+                "enum": ["markdown", "json", "mermaid", "sarif", "report", "text", "csv", "html", "pdf", "docx", "xlsx", "pptx", "png", "jpeg", "gif", "webp", "svg", "mp4", "webm", "file", "diff", "level", "metric", "keyvalue"]
               }
             },
             "min": {
@@ -533,6 +533,7 @@
               "json",
               "mermaid",
               "sarif",
+              "report",
               "text",
               "csv",
               "html",

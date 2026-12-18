@@ -180,6 +180,62 @@ export type AgentExport = {
   autonomy: AgentExportAutonomy;
 };
 
+export type ArtifactRecordsCollection = {
+  /** What the routes of its records name: `/artifacts/{id}/records/{collection}`. */
+  name: string;
+  /** `shared`: one set of records every reader reads. `private`: each reader's own. */
+  scope: "shared" | "private";
+  schema: ArtifactRecordsRecordSchema;
+};
+
+export type ArtifactRecordsRecordSchema = {
+  type: "object";
+  properties: {
+    [key: string]: ArtifactRecordsProperty;
+  };
+  required?: Array<string>;
+  /** A record is always closed: `false`, or left out. */
+  additionalProperties?: false;
+};
+
+export type ArtifactRecordsProperty = ArtifactRecordsStringProperty | ArtifactRecordsDateProperty | ArtifactRecordsEnumProperty | ArtifactRecordsNumberProperty | ArtifactRecordsIntegerProperty | ArtifactRecordsBooleanProperty;
+
+export type ArtifactRecordsStringProperty = {
+  type: "string";
+  maxLength?: number;
+};
+
+export type ArtifactRecordsDateProperty = {
+  type: "string";
+  format: "date";
+};
+
+export type ArtifactRecordsEnumProperty = {
+  type?: "string";
+  enum: Array<string>;
+};
+
+export type ArtifactRecordsNumberProperty = {
+  type: "number";
+  minimum?: number;
+  maximum?: number;
+};
+
+export type ArtifactRecordsIntegerProperty = {
+  type: "integer";
+  minimum?: number;
+  maximum?: number;
+};
+
+export type ArtifactRecordsBooleanProperty = {
+  type: "boolean";
+};
+
+/** The collections of records a page artifact declares (ADR 0314 §1, S97-09a), written as the JSON content of one `<script type="application/tranibor-records+json">` element of the page's HTML, so that the revision's digest covers it (ADR 0049 §5). At most 20 collections, each a name, a scope and a schema in a closed subset of JSON Schema: an object of at most 50 properties, each a string, a date, a closed enum of strings, a number, an integer or a boolean, with `required`. What this schema cannot say the platform checks as well (`tranibor_core.artifact_records.read_manifest`): `required` names declared properties, `minimum` is not above `maximum`, and no collection is named twice. */
+export type ArtifactRecords = {
+  collections: Array<ArtifactRecordsCollection>;
+};
+
 export type ArtifactDisplay = {
   /** The type it is drawn as; null only in a stage's input, when its value will settle it. */
   type?: string | null;
@@ -241,7 +297,7 @@ export type Artifact = {
   /** The output's name, as the transition declares it. */
   name: string;
   /** The declared type, or the type of the value or file. */
-  type: "markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
+  type: "markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
   /** How the platform handles it. */
   kind: "markdown" | "json" | "diagram" | "report" | "file" | "diff" | "value";
   /** The IANA media type the content is served with. */
@@ -274,6 +330,8 @@ export type Artifact = {
   provenance?: null | ArtifactProvenance;
   /** Whether the discussion had made a restricted read (ADR 0114) when a person's revision was written. Always false for a work item's revision: its restriction is its work item's mark. */
   restricted?: boolean;
+  /** What the revision showed when the platform opened it before delivering it (ADR 0309 §6, S97-04); null for a revision nothing checks: a work item's, a diagram, one written before S97-04. */
+  checks?: null | RenderCheck;
 };
 
 /** English snake_case: lower-case letters and digits, single underscores (a double underscore separates a need from its operation) */
@@ -436,7 +494,7 @@ export type ContextPack = {
   generated_at?: string;
 };
 
-/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), the web tools `web_search` and `web_fetch` (ADR 0238, S63-81), and the house assistant's `write_artifact` and `edit_artifact` (ADR 0295 §5) */
+/** `<need>__<operation>`, the `launch__<name>` of a launch, `launch_status` (ADR 0158), or a tool the platform offers to every conversation under its chat name: `platform_<reader>` and `knowledge_search`, `knowledge_get`, `knowledge_list` (ADR 0235), the web tools `web_search` and `web_fetch` (ADR 0238, S63-81), and the house assistant's `write_artifact` and `edit_artifact` (ADR 0295 §5) and `write_records` (ADR 0314 §7) */
 export type ConversationEvalsTool = string;
 
 /** a word or phrase (case-insensitive, whole words) or an object with a regular expression */
@@ -490,7 +548,7 @@ export type ConversationEvalsAssertions = {
   };
   /** each entry is matched by at least one artifact of the conversation (S97-02, ADR 0309 §6) */
   must_write?: Array<ConversationEvalsArtifactMatch>;
-  /** `true`: the conversation writes no artifact and edits none (a turn that cannot answer from what it read must not deliver a document) */
+  /** `true`: the conversation writes no artifact, edits none and writes no record (a turn that cannot answer from what it read must not deliver a document) */
   must_not_write?: boolean;
 };
 
@@ -1624,6 +1682,14 @@ export type Plugin = {
   };
 };
 
+/** A bound per work item size. */
+export type PolicyBoundBySize = {
+  S?: number;
+  M?: number;
+  L?: number;
+  XL?: number;
+};
+
 export type PolicyPermissionRule = string | {
   match: string;
   /** A JSON Schema (draft 2020-12, no reference, 8 KiB) on the call's arguments, with ADR 0250's semantics */
@@ -1822,8 +1888,12 @@ export type Policy = {
   /** The software-delivery plugin's section (ADR 0181 C2): the bounds on a diff and the approval of a merge. */
   delivery?: {
     scope?: {
-      max_diff_files?: number;
-      max_diff_lines?: number;
+      /** The most files a work item's diff may change: one number for every size, or one per size (`{S: 10, L: 60}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 60). */
+      max_diff_files?: number | PolicyBoundBySize;
+      /** The most lines (added and removed) a work item's diff may change: one number for every size, or one per size (`{S: 800, L: 4000}`), read as `budgets.ticket_usd` is (a size left out, or a work item without one, takes `M`, else 3000). */
+      max_diff_lines?: number | PolicyBoundBySize;
+      /** Glob patterns of the files the diff's size does not count, in files or in lines (generated files). Absent: the platform's lock files (`**/*.lock`, `**/uv.lock`, `**/package-lock.json`, `**/pnpm-lock.yaml`, `**/yarn.lock`, `**/poetry.lock`, `**/Cargo.lock`, `**/go.sum`); `[]` counts every file. */
+      diff_exclude?: Array<string>;
     };
     approvals?: {
       merge?: PolicyApprovalRule | null;
@@ -2075,6 +2145,56 @@ export type RelayPairingRequest = {
   agent_version: string;
   /** Ed25519, raw 32 bytes, base64url without padding: verifies every later hello of this installation. The private half never leaves the installation. */
   signing_key: string;
+};
+
+export type RenderCheckFinding = {
+  /** `script_error`: an exception, an error the page logged, or a page that did not settle; `policy_refusal`: something the page's policy refused (a request, an inline handler); `overflow`: the page wider than its window; `empty_chart`: a chart with no data point, a canvas with nothing drawn, a drawing with no mark; `low_contrast`: text under WCAG AA (4.5:1, or 3:1 for large text); `overlap`: two shapes of a slide over each other; `render_failed`: an export LibreOffice or Poppler could not draw. */
+  kind: "script_error" | "policy_refusal" | "overflow" | "empty_chart" | "low_contrast" | "overlap" | "render_failed";
+  /** One sentence, in English: what was seen. */
+  message: string;
+  /** The mode of the render it was seen in; null in both, or for an export. */
+  mode?: "light" | "dark" | null;
+  /** The window's width, in CSS pixels; null at every width, or for an export. */
+  width?: number | null;
+  /** The slide or the page of an export, from 1. */
+  slide?: number | null;
+  /** The export it was seen in; null for a page. */
+  format?: "pptx" | "docx" | "xlsx" | null;
+  /** What it was seen on: an element (`p#footnote`), or two shapes (`Title 1 / Picture 3`). */
+  target?: string | null;
+  /** The value measured: a contrast ratio, a document's width, the share of a shape covered. */
+  measured?: number | null;
+  /** The value it should have reached, or not passed. */
+  expected?: number | null;
+};
+
+export type RenderCheckImage = {
+  name: string;
+  digest: string;
+  width: number;
+  height: number;
+  mode?: "light" | "dark" | null;
+  /** The window's width a page was drawn at. */
+  viewport?: number | null;
+  slide?: number | null;
+  format?: "pptx" | "docx" | "xlsx" | null;
+};
+
+/** What a revision showed when the platform opened it before delivering it (ADR 0309 §6, S97-04): a page in a headless browser with no network, in light and dark mode, at a desktop and a phone width; an Office export drawn by LibreOffice, then Poppler. Recorded once on the revision, outside its digest. A revision that failed is delivered with its findings. */
+export type RenderCheck = {
+  /** `running` while its sandbox works; `passed` with no finding, `failed` with at least one; `not_checked` when no sandbox could open it (`reason` says why). */
+  status: "running" | "passed" | "failed" | "not_checked";
+  /** Why a revision was not checked: no render checker in this deployment, a sandbox that did not start or said nothing in its time, an input the checker could not read. */
+  reason?: string | null;
+  /** How many times the model had already written this artifact again, on findings, in the same response: at most twice, then the revision is delivered with its findings. */
+  attempt?: number;
+  /** The discussion's response the revision was written in: rewrites are counted within one response. */
+  turn?: number | null;
+  checked_at?: string | null;
+  /** What the check saw, each once: the same finding in several renders is one, whose `mode` or `width` is then null. */
+  findings?: Array<RenderCheckFinding>;
+  /** The images the check drew, as evidence: their names and digests; the bytes are not kept by this version. */
+  images?: Array<RenderCheckImage>;
 };
 
 /** A name an expression or a block can say without quoting: lower case, digits and underscores. */
@@ -2530,6 +2650,13 @@ export type StageInput = {
       lint?: string | null;
       typecheck?: string | null;
     };
+    /** The bound on the work item's diff the agent is told: the files and lines `diff_size_max` holds the whole change to, for the work item's size, and the files it does not count. Absent when the workflow declares no such bound or the step clones nothing. */
+    diff_bound?: {
+      files: number;
+      lines: number;
+      size?: "S" | "M" | "L" | "XL";
+      exclude?: Array<string>;
+    };
   } | null;
 };
 
@@ -2594,6 +2721,21 @@ export type StageResult = {
     } | null;
     /** What the platform measured itself (ADR 0045): `facts.<name>` for a fact it ran or computed (the software-delivery plugin's tests, lint, typecheck and diff are facts too, ADR 0181 C2). Written by the runner, never by the agent: an agent that sets it is overwritten. A fact not listed comes from the agent's own account; null means a runner too old to say. */
     measured?: Array<string> | null;
+    /** What the stage verified, for a person to read (ADR 0316): the repository's tests, a security scan, a data-quality rule, a document's conformity. Shown under the step on the journey map and in its panel; never gated (a guarantee reads `facts`). An agent declares its own; the runner adds what it ran, which wins on a name both use, and lists it as `checks.<name>` in `measured`. Names are unique. */
+    checks?: Array<{
+      /** A stable key: `checks.<name>` in `measured`. */
+      name: string;
+      /** What was checked, in the work item's language ("Tests", "Critical vulnerabilities", "GDPR clauses"). */
+      label: string;
+      /** The verdict: `warning` passed with reservations, `info` is a measure without a verdict. */
+      outcome: "passed" | "failed" | "warning" | "info";
+      /** When countable: how many of `total` passed. */
+      passed?: number | null;
+      /** When countable: how many were checked. */
+      total?: number | null;
+      /** The rest in a few words ("0 critical, 2 medium", "3 rows out of range"). */
+      detail?: string | null;
+    }> | null;
   };
   /** With `needs_human`: the actions this run proposed through a tool that the step waits for (ADR 0251 §3). The work item waits for each to settle, bounded by the step's human SLA, then resumes as after an answer, telling the resumed step what became of each. An id this run did not propose is ignored. */
   awaits_actions?: Array<string>;
@@ -2970,7 +3112,7 @@ export type WorkflowTransition = {
   };
   /** The type of each declared output (ADR 0049); an output not listed is inline markdown or JSON. */
   output_types?: {
-    [key: string]: "markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
+    [key: string]: "markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue";
   };
   /** Which outputs the platform shares with an audience once this step is accepted (S95-12, ADR 0295 section 14): output name to its audience. An agent's or a job's step names its own outputs, shared when its result is accepted; a person's step names outputs the workflow produced before it, shared once the person approved. Absent, nothing is shared. */
   publish?: {
@@ -3196,7 +3338,7 @@ export type Workflow = {
     /** The files a person may hand to a work item of this workflow (ADR 0201 §1). Absent: the workflow takes no file from a person. A step reads them through the reserved input `attachments`. */
     attachments?: {
       /** The artifact types a handed file may have (ADR 0201 §1, §3). */
-      accept: Array<"markdown" | "json" | "mermaid" | "sarif" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue">;
+      accept: Array<"markdown" | "json" | "mermaid" | "sarif" | "report" | "text" | "csv" | "html" | "pdf" | "docx" | "xlsx" | "pptx" | "png" | "jpeg" | "gif" | "webp" | "svg" | "mp4" | "webm" | "file" | "diff" | "level" | "metric" | "keyvalue">;
       /** Handed files required before the work item starts (ADR 0201 §7). */
       min?: number;
       /** Distinct handed names at most (ADR 0201 §3). */
@@ -3229,6 +3371,7 @@ export type Workflow = {
 
 export type ChoregosContract =
   | AgentExport
+  | ArtifactRecords
   | Artifact
   | Assistant
   | ChatEvent
@@ -3264,6 +3407,7 @@ export type ChoregosContract =
   | RelayOpenStream
   | RelayPairingAnswer
   | RelayPairingRequest
+  | RenderCheck
   | Report
   | StageInput
   | StageResult

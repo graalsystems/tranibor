@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: Apache-2.0
+# The make task of the house assistant (ADR 0309 §5, S97-08): a governed run in the personal space, one work item
+# per run, that runs a Python script on the discussion's files and writes a page, Office files, a table or a PDF.
+# Started as research is (ADR 0239): by the person's gesture, or by a proposal of the assistant the person confirms.
+#
+# What this file decides, and what it leaves to the platform:
+# - Python makes, it never serves: the script runs once, in a job step (ADR 0056), and what it wrote becomes
+#   revisions of the person's artifacts in the discussion. No step of it serves anything.
+# - The script is the assistant's, written in the discussion, and is an INPUT the person confirmed with the request.
+#   The run holds no model: the job step gets no gateway key and no MCP tool, and the platform gives a job of the
+#   `make` image an empty network (`tranibor_core.make.closed_job`): no host, not even the organisation's
+#   openings for its runners. The web never meets a file here because nothing of it reaches the web at all.
+# - The discussion's files are handed to the work item (ADR 0201) by the platform when the run starts, and only
+#   the job step reads them (`inputs: [attachments]`). They are always restricted reads of the person's: what
+#   the make writes from them is marked and does not run as a page (ADR 0238 §5, ADR 0301 §2).
+# - The job image `make` is the operator's (`TRANIBOR_JOB_IMAGES`), built FROM the render check's image of the
+#   release, itself FROM the runner (ADR 0202's pattern). A deployment without it refuses the workflow's
+#   publication, so the task is not offered.
+# - What the job made is opened by the render check (S97-04) before the discussion is told, and the recipe (the
+#   script, the request, the inputs' digests, the image) is kept beside each revision (S97-11 reruns it).
+# - The cost cap is `budget.ticket_usd`, tightened by the task's `max_cost_usd` (assistants/ask.yaml): a job
+#   spends no model, so the cap holds the run to its compute and its time (`max_minutes`).
+apiVersion: tranibor/v1
+kind: Workflow
+metadata:
+  name: make
+  version: 1
+  description: Run a script on the discussion's files and make a page, Office files, a table or a PDF from them.
+  # Started by the house assistant's task only, never proposed as a request of a project.
+  requestable: false
+  inputs:
+    type: object
+    properties:
+      question: { type: string, minLength: 1, maxLength: 2000, description: "What the person asked to make, in their words." }
+      script: { type: string, minLength: 1, maxLength: 60000, description: "The Python script that makes it: reads inputs/, writes out/." }
+      files: { type: array, maxItems: 20, items: { type: string, maxLength: 500 }, description: References of the discussion's files it reads. }
+      restricted: { type: boolean, default: false, description: True when a file or the discussion is restricted. }
+    required: [question, script]
+    additionalProperties: false
+  attachments:
+    accept: [csv, xlsx, docx, pptx, pdf, markdown, text, json, html]
+    min: 0
+    max: 20
+initial: open
+actors:
+  maker: { type: job, role: make, image: make, command: [tranibor-make], max_minutes: 10 }
+  # A personal space has no group of its own: the person answers as a member of the project, an organisation
+  # administrator may always answer (ADR 0153).
+  checker: { type: human, group: "{project}", sla_hours: 24 }
+states:
+  open: { display: Request received }
+  done: { display: Made, terminal: true }
+  needs_human: { display: Stopped, kind: wait }
+  abandoned: { display: Abandoned, terminal: true, outcome: cancelled }
+transitions:
+  - id: t-make
+    from: open
+    to: done
+    by: maker
+    inputs: [attachments]
+    outputs: [made]
+    output_types: { made: json }
+    gates: [outputs_present]
+    # The job reports a script that fails as a make that made nothing (it exits 0); a job that fails is the
+    # platform's, tried once more, then a person's.
+    on_fail: { to: open, max_attempts: 2, escalate_to: needs_human }
+  - id: t-abandon
+    from: needs_human
+    to: abandoned
+    by: checker
+    timeout_hours: 168
+artifacts:
+  made: { show: tab, title: Made }
+budget:
+  ticket_usd: 1
+  on_exceeded: needs_human
+defaults:
+  from_any_agent_state:
+    on_budget_exceeded: needs_human
+    on_timeout: needs_human
+  needs_human:
+    on_answer: resume
+    on_abandon: abandoned

@@ -163,7 +163,7 @@ calls to an in-cluster Firecrawl. A deployment that wants their traffic through 
 `python -m tranibor_api.relay` (the API image, its own Deployment, one per organisation), and points them at it:
 
 - environment: `TRANIBOR_RELAY_ORG` (the organisation's slug), `TRANIBOR_RELAY_API_URL` (e.g.
-  `http://tranibor-api:8000/api/v1`: the Service, not a public hostname of the API, where the route the
+  `http://tranibor-api:8001/api/v1`, the run's API port, which the chart sets for you: the Service, not a public hostname of the API, where the route the
   relay reads may be refused, see [the run's API and the run door](deployment.md#the-runs-api-and-the-run-door)),
   `TRANIBOR_RELAY_API_TOKEN` (printed by
   `python -m tranibor_api.relay mint --org <slug> --days N`, run where `TRANIBOR_RUN_TOKEN_PRIVATE_KEY` is set;
@@ -1267,7 +1267,8 @@ The map also says what the shape alone did not:
   administrator (`GET /projects/{id}/groups/{group}/members`, needs `member:read`);
 - the transition editor names what each actor is ("owner — person · product-owners", "dev —
   built-in agent · implement"), says each guarantee in words with its threshold — the platform's
-  defaults when the workflow sets none, e.g. `diff_size_max`: at most 60 files and 100000 lines —
+  defaults when the workflow sets none, e.g. `diff_size_max`: at most the policy's files and lines
+  for the work item's size —
   (the process view's `gates[].detail` and `gates[].asynchronous`), and says in one sentence how
   long the step waits: a person's group is reminded at the SLA (24 h when none is set) and, with no
   decision by `timeout_hours` (else three times the SLA), the item goes to `on_reject` as if
@@ -1318,6 +1319,23 @@ transitions:
 `evidence_facts` reads what the agent **counted**, not what it narrated, and `min` refuses a
 polite zero: finding nobody is said by failing the step. `demo/workflows/staffing.yaml` is a
 complete example that runs on the same deployment as the software one, with no code change.
+
+**What a step checked is shown under it** (ADR 0316). An agent writes each verification it made in
+`evidence.checks` of its result, a job in its `job.json`:
+
+```json
+{"evidence": {"checks": [
+  {"name": "sast", "label": "Static analysis", "outcome": "passed", "passed": 0, "total": 0},
+  {"name": "gdpr", "label": "GDPR clauses", "outcome": "failed", "passed": 11, "total": 12,
+   "detail": "no retention period"}
+]}}
+```
+
+`outcome` is `passed`, `failed`, `warning` or `info`; `passed`, `total` and `detail` are optional. The journey
+map shows the worst two under the step, the step panel all of them, each marked observed (a job's, or the
+runner's) or declared (an agent's). The runner adds the repository's tests, lint and typecheck as checks only
+when the work item's code changed: under a step that changed nothing, no test count is shown. A check is never
+gated: to stop a work item on a value, write it as a fact too and gate on `evidence_facts`.
 
 **Every declared output is required** (ADR 0049): a step that reports `done` without one of its
 `outputs:` fails and is retried or escalated like any failure, with or without an
@@ -3231,7 +3249,7 @@ sandbox:
   llm_security_analyzer: true   # the gateway masks secrets in what goes to the model (ADR 0084)
   suspend_max_hours: 24         # agent_sandbox only: how long a sandbox waits for an answer; 0 = never
 delivery:                       # the software-delivery plugin's section (ADR 0181 C2)
-  scope: { max_diff_files: 60, max_diff_lines: 3000 }   # the bounds of `diff_size_max`
+  scope: { max_diff_files: 60, max_diff_lines: 3000 }   # the bounds of `diff_size_max`; a number, or one per size ({ S: 800, L: 4000 })
 ```
 
 The bounds on a diff, the approval of a merge (`delivery.approvals.merge`, not enforced and refused, like

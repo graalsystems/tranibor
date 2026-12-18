@@ -67,6 +67,7 @@ from .routers import (
     agent_sessions,
     agent_social,
     agents,
+    artifact_records,
     ask_sources,
     assistant_catalogue,
     assistant_conversations,
@@ -690,6 +691,7 @@ def create_app() -> FastAPI:
         conversation_actions.router,
         conversation_files.router,
         person_artifacts.router,
+        artifact_records.router,
         conversation_jobs.router,
         me_ask.router,
         pending.router,
@@ -845,6 +847,12 @@ def main() -> None:
     import uvicorn
 
     settings = get_settings()
+    if settings.internal_port:
+        # Two listeners (ADR 0319): no reload, one process.
+        from .serve import main as serve
+
+        serve()
+        return
     uvicorn.run(
         "tranibor_api.main:app",
         host="0.0.0.0",  # noqa: S104 - container

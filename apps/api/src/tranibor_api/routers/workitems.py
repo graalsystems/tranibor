@@ -85,6 +85,7 @@ from ..services.human_assignee import (
 from ..services.pending_requests import is_parking_request, pending_request, supersede_parking_requests
 from ..services.receipts import work_item_handoffs
 from ..services.routing import refuse_reserved_fields, validate_fields
+from ..services.scope_grants import grant_approved_scope_change
 from ..services.shared_outputs import shares_of
 from ..services.work_item_access import load as _load
 from ..services.work_item_access import readable_item as _readable
@@ -564,6 +565,11 @@ async def post_decision(
         decided_by=principal.email,
         channel="web",
     )
+    if decision.approved and request_row.kind == HumanRequestKind.SCOPE_CHANGE.value:
+        # The approved paths join the work item's scope before the stage replays or the decision travels:
+        # the next run writes under them instead of asking for them again (#3262). The policy's
+        # `deny_paths` is read again here, whatever the request's payload says.
+        decision.granted_paths = await grant_approved_scope_change(session, project, item, request_row)
     if decision.approved:
         # What they approve, before anything else is written: the step publishes these versions (S95-12).
         decision.outputs = await approved_versions(session, item, request_row.transition_id)

@@ -112,7 +112,16 @@
           "type": "array",
           "maxItems": 5000,
           "description": "One array per row, its cells in the order of `columns`.",
-          "items": { "type": "array", "maxItems": 64, "items": { "type": ["string", "number", "boolean", "null"] } }
+          "items": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "anyOf": [
+                { "type": "string", "maxLength": 1000, "description": "A text of 1,000 characters at most: a cell is a value a table shows, not a document." },
+                { "type": ["number", "boolean", "null"] }
+              ]
+            }
+          }
         },
         "file": { "$ref": "#/$defs/file" },
         "union": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "$ref": "#/$defs/name" } },

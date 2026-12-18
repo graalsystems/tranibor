@@ -34,6 +34,7 @@ from typing import Any
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
+from ..applications import APPLICATION_TOOL
 from ..conversation_evals import ARTIFACT_TOOLS, tools_named
 from ..dsl.parser import parse_workflow
 from ..errors import ValidationError
@@ -337,8 +338,9 @@ def check_suite(suite: dict[str, Any], ref: str, doc: dict[str, Any], problems: 
     it (ADR 0140): it evaluates the assistant's agent, its case names are unique, and every tool an
     assertion or a scripted result names is a `need__operation` of the assistant, a tool its launches give
     the agent (ADR 0158): the `launch__<name>` of each launch, and `launch_status` once it declares one, a
-    tool the platform offers to every conversation (`PLATFORM_TOOLS`), or a document tool
-    (`ARTIFACT_TOOLS`, which the platform offers to the house assistant only, ADR 0295 §5)."""
+    tool the platform offers to every conversation (`PLATFORM_TOOLS`), or a document tool (`ARTIFACT_TOOLS`,
+    which the platform offers to the house assistant only, ADR 0295 §5), or the proposal of an application
+    (`APPLICATION_TOOL`, offered where the installation names a starter, ADR 0309 §8)."""
     if suite["agent"] != doc["agent"]:
         problems.append(
             f"{ref}:agent: the suite evaluates `{suite['agent']}`, the agent of assistant "
@@ -347,6 +349,7 @@ def check_suite(suite: dict[str, Any], ref: str, doc: dict[str, Any], problems: 
     known = {f"{tool['need']}__{op}" for tool in _mappings(doc.get("tools")) for op in tool["operations"]}
     launches = {f"launch__{launch['name']}" for launch in _mappings(doc.get("launches"))}
     known |= launches | ({"launch_status"} if launches else set()) | PLATFORM_TOOLS | ARTIFACT_TOOLS
+    known.add(APPLICATION_TOOL)
     seen: set[str] = set()
     for index, case in enumerate(suite["cases"]):
         if case["name"] in seen:

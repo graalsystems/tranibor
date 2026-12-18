@@ -1128,6 +1128,18 @@
               ]
             }
           }
+        },
+        "diff_bound": {
+          "description": "The bound on the work item's diff the agent is told: the files and lines `diff_size_max` holds the whole change to, for the work item's size, and the files it does not count. Absent when the workflow declares no such bound or the step clones nothing.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["files", "lines"],
+          "properties": {
+            "files": { "type": "integer", "minimum": 0 },
+            "lines": { "type": "integer", "minimum": 0 },
+            "size": { "type": "string", "enum": ["S", "M", "L", "XL"] },
+            "exclude": { "type": "array", "items": { "type": "string" } }
+          }
         }
       }
     }

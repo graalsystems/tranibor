@@ -28,7 +28,14 @@ from tranibor_api.services.initiator import initiator
 from tranibor_contracts import ActionStatus, EventType, HumanActor, HumanRequestKind, StageResult, wire
 from tranibor_contracts.open_lists import STORED
 from tranibor_contracts.workflow import is_production_state, transition_effect
-from tranibor_core import Message, TrackerStateMapping, elapsed_seconds, notice_events, utcnow
+from tranibor_core import (
+    Message,
+    TrackerStateMapping,
+    elapsed_seconds,
+    matches_any,
+    notice_events,
+    utcnow,
+)
 from tranibor_core.domain import TRACKER_FIELD, TRIAL_STATE
 from tranibor_core.gates import ALREADY_FIXED_GATE
 from tranibor_core.restricted import WITHHELD, is_marked
@@ -335,23 +342,60 @@ async def update_status_comment(payload: dict[str, Any]) -> dict[str, str]:
         return {"markdown": markdown}
 
 
+def outside_the_scope(paths: list[str], allowed_paths: list[str]) -> list[str]:
+    """The asked paths the work item's scope does not cover. A work item without allowed paths has no
+    declared scope to read: every path is still asked, as before."""
+    if not allowed_paths:
+        return list(paths)
+    return [path for path in paths if not matches_any(path, allowed_paths)]
+
+
+def _merge_paths(row: HumanRequest, paths: list[str]) -> None:
+    """The paths the stage's result asks for that the open request does not hold yet join it."""
+    held = list((row.payload or {}).get("paths") or [])
+    if missing := [path for path in paths if path not in held]:
+        row.payload = {**(row.payload or {}), "paths": [*held, *missing]}
+
+
 @activity.defn(name="create_human_request")
 async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
-    """Create the human request, post it on the work item and notify; idempotent by transition."""
+    """Create the human request, post it on the work item and notify; idempotent by transition.
+
+    A `scope_change` asks only for the paths still outside the work item's scope: a path the API granted
+    during the run (`scope.auto_grant_max_files`, or a person's approval) is in it already, and a person
+    was asked to approve what was granted (#3262). Nothing left to ask: no request, `within_scope`."""
     async with db() as session:
         bundle = await project_bundle(session, payload["project_id"])
         item = await load_work_item(session, payload["work_item_id"])
+        if payload["kind"] == HumanRequestKind.SCOPE_CHANGE.value:
+            asked = dict(payload.get("payload") or {})
+            missing = outside_the_scope(list(asked.get("paths") or []), list(item.allowed_paths or []))
+            if not missing:
+                return {"request_id": None, "within_scope": True}
+            payload = {**payload, "payload": {**asked, "paths": missing}}
+        # The oldest open request of this step and kind, never a failure when there are several (#3262):
+        # the API filed one per `request_scope_change` until it merged them, and a work item with two such
+        # rows failed this activity at every retry. The oldest, because it stays the same while rows are
+        # added (a retried activity answers the same id, ADR 0008) and it is the one a person was told of.
         existing = (
-            await session.execute(
-                select(HumanRequest).where(
-                    HumanRequest.work_item_id == item.id,
-                    HumanRequest.transition_id == payload.get("transition_id"),
-                    HumanRequest.kind == payload["kind"],
-                    HumanRequest.decided_at.is_(None),
+            (
+                await session.execute(
+                    select(HumanRequest)
+                    .where(
+                        HumanRequest.work_item_id == item.id,
+                        HumanRequest.transition_id == payload.get("transition_id"),
+                        HumanRequest.kind == payload["kind"],
+                        HumanRequest.decided_at.is_(None),
+                    )
+                    .order_by(HumanRequest.requested_at.asc(), HumanRequest.id.asc())
                 )
             )
-        ).scalar_one_or_none()
+            .scalars()
+            .first()
+        )
         if existing is not None:
+            if payload["kind"] == HumanRequestKind.SCOPE_CHANGE.value:
+                _merge_paths(existing, list(payload["payload"]["paths"]))
             return {"request_id": existing.id, "reused": True}
 
         sla_hours = int(payload.get("sla_hours") or 24)
