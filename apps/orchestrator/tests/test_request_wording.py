@@ -144,3 +144,31 @@ async def test_one_question_keeps_its_options_beside_it_and_none_falls_back_to_t
     assert question_payload(one) == {"question": "Which?", "options": ["a"]}
     none = StageResult(status=StageStatus.NEEDS_HUMAN, summary="blocked")
     assert question_payload(none) == {"question": "blocked", "options": []}
+
+
+async def test_a_recommended_option_reaches_the_request_with_its_reason() -> None:
+    """LEARNING-49: the agent marked "(default)" inside an option's label and never said why."""
+    one = StageResult(
+        status=StageStatus.NEEDS_HUMAN,
+        summary="blocked",
+        questions=[{"text": "Which?", "options": ["a", "b"], "recommended": "b", "reason": "b is merged"}],
+    )
+    assert question_payload(one) == {
+        "question": "Which?",
+        "options": ["a", "b"],
+        "recommended": "b",
+        "reason": "b is merged",
+    }
+
+
+async def test_several_questions_mark_the_recommended_option_and_say_why() -> None:
+    asked = [
+        {"text": "Which file?", "options": ["x", "y"], "recommended": "y", "reason": "x does not exist"},
+        {"text": "Which consumers?"},
+    ]
+    payload = question_payload(
+        StageResult(status=StageStatus.NEEDS_HUMAN, summary="blocked", questions=asked)
+    )
+    assert payload["question"] == (
+        "1. Which file?\n   - x\n   - y **(recommended)**\n   Why: x does not exist\n\n2. Which consumers?"
+    )

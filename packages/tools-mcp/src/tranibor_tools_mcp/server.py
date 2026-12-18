@@ -119,7 +119,7 @@ class McpServer:
         error is read BEFORE the result is handed in, not in a repair loop.
         """
         from pydantic import ValidationError
-        from tranibor_contracts import StageResult, StageStatus
+        from tranibor_contracts import StageResult, StageStatus, unrecommended_error, unrecommended_questions
 
         raw = arguments.get("result")
         try:
@@ -133,6 +133,9 @@ class McpServer:
         except ValidationError as exc:
             lines = [f"- `{'.'.join(str(p) for p in e['loc'])}`: {e['msg']}" for e in exc.errors()]
             return text_result("result does NOT conform:\n" + "\n".join(lines), is_error=True)
+        unrecommended = unrecommended_questions(result.questions)
+        if unrecommended:
+            return text_result(unrecommended_error(unrecommended), is_error=True)
         # What the runner will refuse afterwards (S22-12) is said here BEFORE: a step that
         # finishes hands in each output its transition declares, at the root of `outputs` (S22-15).
         declared = await self._declared_outputs()
@@ -217,11 +220,28 @@ class McpServer:
         )
 
     async def _tool_ask_human(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        await self.client.ask_human(str(arguments["question"]), list(arguments.get("options", [])))
+        from pydantic import ValidationError
+        from tranibor_contracts import Question, unrecommended_error, unrecommended_questions
+
+        try:
+            question = Question(
+                text=str(arguments["question"]),
+                options=[str(option) for option in arguments.get("options") or []],
+                recommended=arguments.get("recommended") or None,
+                reason=arguments.get("reason") or None,
+            )
+        except ValidationError as exc:
+            return text_result(f"question NOT sent: {exc.errors()[0]['msg']}", is_error=True)
+        if unrecommended_questions([question]):
+            return text_result(f"question NOT sent: {unrecommended_error([0])}", is_error=True)
+        await self.client.ask_human(
+            question.text, question.options, recommended=question.recommended, reason=question.reason
+        )
         self.context.questions_asked += 1
         return text_result(
             "question sent. Finish cleanly now: write `.tranibor/result.json` "
-            'with `"status": "needs_human"` and your question in `questions`.'
+            'with `"status": "needs_human"` and your question in `questions`; with options, name the one '
+            "you would pick in `recommended` (word for word) and say why in `reason`."
         )
 
     async def _tool_validate_nginx_config(self, arguments: dict[str, Any]) -> dict[str, Any]:
