@@ -916,9 +916,9 @@ The chart renders them as `TRANIBOR_JOB_IMAGES`, `TRANIBOR_AGENT_IMAGES` and
 the names at `GET /platform/agent-images`, never the references) and on every orchestrator worker
 (which resolves the name when the stage starts, and fails the step without a retry on an unknown one).
 The chart maps no job image by default, so an operator names each one with its digest. A release
-publishes two, signed, for `linux/amd64` and `linux/arm64`: `tranibor-investment-research` and
+publishes four, signed, for `linux/amd64` and `linux/arm64`: `tranibor-investment-research` and
 `tranibor-procurement` (the job commands of the two first-party plugins, each built from the same
-release's runner). Map `procurement` to the digest of the release you run, and keep the two in step: a
+release's runner), `tranibor-render-check` and `tranibor-make` (below). Map `procurement` to the digest of the release you run, and keep the two in step: a
 job image carries the runner of its own release. To leave it out, omit the `procurement` key: the
 plugin's job steps then fail without a retry on the unknown image name, and the API refuses a workflow
 version that names it, while everything else keeps working. Never map it to an image built from another
@@ -928,15 +928,15 @@ The render check ([ADR 0309](adr/0309-an-artifact-is-made-at-four-levels-dressed
 §6, S97-04) opens a page or an Office file Ask wrote before it is delivered, in a pod of its own with no
 network, never in the API. Its image is the job image named `render-check`: the same release's runner, a
 headless Chromium, LibreOffice and Poppler, built with `packages/render-check/Dockerfile`
-(`--build-arg RUNNER_IMAGE=<the runner's digest>`). A release does not publish it yet: build it, push it
-to your registry and map `render-check` to its digest. Without that key nothing is opened, and every page
+(`--build-arg RUNNER_IMAGE=<the runner's digest>`). A release publishes it as
+`ghcr.io/graalsystems/tranibor-render-check:<version>`: map `render-check` to the digest of the release you run. Without that key nothing is opened, and every page
 or Office file Ask writes is delivered as **not opened before delivery**, which the person sees.
 
 Ask's `make` task (ADR 0309 §5, S97-08) runs a script the person confirmed on the discussion's files, as a
 job step with no network: its image is the job image named `make`, built with `packages/make/Dockerfile`
 FROM the render check's image (`--build-arg RENDER_CHECK_IMAGE=<its digest>`), which adds pandas, openpyxl,
-python-pptx, python-docx and XlsxWriter. A release does not publish it yet: build it, push it and map `make`
-to its digest. Without that key a make the person confirms fails on the unknown image name, and everything
+python-pptx, python-docx and XlsxWriter. A release publishes it as `ghcr.io/graalsystems/tranibor-make:<version>`,
+built FROM that release's `tranibor-render-check`: map `make` to its digest. Without that key a make the person confirms fails on the unknown image name, and everything
 else keeps working. Its pod gets 2 CPU and 3 GiB and an empty network, whatever the project or the
 organisation opened for its runners.
 
