@@ -175,7 +175,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-19 (S102-06, S102-08, S102-09): 4340 -> 4400 kB. Each of the automation's page, its runs and the
 // administrators' grants to automations measures 4347 kB on its own on main; together they add about 30 kB of console
 // (forms, a grid, run and batch views, their messages). No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4400);
+// 2026-12-19: 4400 -> 4560 kB. Next 16.5.3 and the web's minor updates (#3391, #3405, #3407) take main to 4534 kB on
+// their own (CI of 614080fc3), so every web change failed this check; 4539 with the automations setting (S102-10). No
+// new dependency of the console's own.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4560);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
