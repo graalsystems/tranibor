@@ -2146,12 +2146,30 @@ class Runner:
             )
         return scope
 
-    async def _fetch_the_base(self, workspace: Workspace, journal: EventJournal) -> None:
+    async def _fetch_the_base(
+        self, workspace: Workspace, journal: EventJournal, member: str | None = None
+    ) -> None:
         """The base branch fetched again with the run's git token(s), before the scope check attributes to it
-        what it brought in (ADR 0315 §6). A failed fetch keeps the base the run started from: the check is
-        then as strict as it was for a base that moved during the run."""
-        if failed := await workspace.fetch_base(self.git_token, self.git_tokens):
-            await journal.record("scope.base_not_fetched", {"error": failed[:300]})
+        what it brought in (ADR 0315 §6), or before the run's commit records it as merged (§7); `member`
+        names the repository of a scope of several whose workspace is given. A failed fetch keeps the base
+        the run started from: the check is then as strict as it was for a base that moved during the run."""
+        token = self.git_tokens.get(member) if member is not None else self.git_token
+        if failed := await workspace.fetch_base(token, self.git_tokens):
+            named = {"repository": member} if member is not None else {}
+            await journal.record("scope.base_not_fetched", {**named, "error": failed[:300]})
+
+    async def _record_base_merged(
+        self, journal: EventJournal, workspace: Workspace, member: str | None = None
+    ) -> None:
+        """`git.base_merged` once the run's commit records the base as its second parent (ADR 0315 §7): the
+        base commit and the commit made, so a person reading the branch's history finds why it is a merge."""
+        if workspace.merged_base is None:
+            return
+        named = {"repository": member} if member is not None else {}
+        await journal.record(
+            "git.base_merged",
+            {**named, "base": workspace.merged_base, "commit": await workspace.head_sha()},
+        )
 
     async def _prepare(
         self, client: InternalClient, journal: EventJournal, stage_input: StageInput, workspace: Workspace
@@ -2238,9 +2256,14 @@ class Runner:
             await self._publish_scope(journal, workspace, stage_input, result, base, start_ref)
             return await self._post(client, journal, workspace, stage_input, result)
         commit_message = _commit_message(stage_input, result)
-        sha = await workspace.commit(commit_message)
-        commits = await workspace.commits_since(base)
-        additions, deletions = await workspace.diff_stats(base)
+        sha = await workspace.commit(
+            commit_message, fetch_base=functools.partial(self._fetch_the_base, workspace, journal)
+        )
+        await self._record_base_merged(journal, workspace)
+        # A run whose commit merged the base is measured from that base, as its pull request is (ADR 0315 §7).
+        measured_from = workspace.merged_base or base
+        commits = await workspace.commits_since(measured_from)
+        additions, deletions = await workspace.diff_stats(measured_from)
         repository = repository_of(stage_input)
         # The branch and the commits are the software-delivery plugin's section (ADR 0181 C2).
         commits = commits or commits_of(result.artifacts)
@@ -2255,7 +2278,7 @@ class Runner:
         result.evidence.facts = {
             **(result.evidence.facts or {}),
             "diff_lines": additions + deletions,
-            "diff_files": len(await workspace.changed_files(base)),
+            "diff_files": len(await workspace.changed_files(measured_from)),
         }
         result.evidence.measured = sorted(
             {*(result.evidence.measured or []), "facts.diff_files", "facts.diff_lines"}
@@ -2320,7 +2343,11 @@ class Runner:
                         "git.push", {"repository": member.name, "ok": False, "refused": "read_only"}
                     )
                 continue
-            sha = await member.workspace.commit(message)
+            sha = await member.workspace.commit(
+                message,
+                fetch_base=functools.partial(self._fetch_the_base, member.workspace, journal, member.name),
+            )
+            await self._record_base_merged(journal, member.workspace, member.name)
             commits = await member.workspace.commits_since(member_ref(base, member.name))
             if not (sha or commits):
                 continue

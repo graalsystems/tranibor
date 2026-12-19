@@ -15,7 +15,7 @@ import re
 import shutil
 import stat
 import tempfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar
@@ -430,6 +430,12 @@ class Workspace:
     #: reads. `None` before `prepare`, for a project without a repository, and at the root of a
     #: scope of several, whose members each hold their own. A class default, as `base_merge`.
     repository: Repository | None = None
+    #: Whether `fetch_base` got the base branch during this run: `commit` fetches it only when the scope
+    #: check did not (ADR 0315 §7). A class default, as `base_merge`.
+    base_fetched: bool = False
+    #: The base commit `commit` recorded as the second parent of the run's commit, because the tree holds
+    #: its changes (ADR 0315 §7); `None` while the run's commit is an ordinary one. A class default.
+    merged_base: str | None = None
 
     def __init__(
         self,
@@ -1083,6 +1089,7 @@ class Workspace:
             )
             if not whole.ok:
                 await self.git(*auth, "fetch", "--unshallow", "origin", repo.base_branch, timeout=600.0)
+        self.base_fetched = True
         return None
 
     def _one_repository(self, what: str) -> None:
@@ -1091,20 +1098,105 @@ class Workspace:
         if self.members:
             raise WorkspaceError(f"{what}: a scope of several repositories does it member by member")
 
-    async def commit(self, message: str) -> str | None:
+    async def commit(
+        self, message: str, *, fetch_base: Callable[[], Awaitable[object]] | None = None
+    ) -> str | None:
+        """The tree committed on the work branch, as one commit of the runner's.
+
+        When the tree holds the changes of a base commit the work branch did not hold (the agent merged or
+        rebased onto the base in its own copy of the repository, ADR 0146 §5), the commit records that base
+        as its second parent (ADR 0315 §7): the work branch then shares the base's history, and the pull
+        request shows the run's work alone, not every file of the base's again. `fetch_base` gets the
+        freshest base first when the scope check did not already. Never a merge parent the tree does not
+        bear out (`_base_merged_by_the_run`): a false one would make a later merge drop the base's changes."""
         self._one_repository("commit")
+        self.merged_base = None
         status = await self.git("status", "--porcelain")
         if not status.stdout.strip():
             return None
         await self.git("add", "-A")
         await self._unstage_runner_files()
-        # `--no-verify` on top of `core.hooksPath=/dev/null`: a second lock on the commit hooks
-        # (pre-commit, commit-msg), which are the agent's to write and the runner's to run (#1345).
-        result = await self.git("commit", "--no-verify", "-m", message)
+        if fetch_base is not None and self.repository is not None and not self.base_fetched:
+            await fetch_base()
+        merged = await self._base_merged_by_the_run()
+        merge_head = self.git_dir / "MERGE_HEAD"
+        if merged is not None:
+            # What `git merge --no-ff --no-commit` leaves: `commit` then gives the commit this second parent,
+            # with the message, identity and hook policy of any other commit of the runner's. `no-ff`: the
+            # head stays the first parent even when it is an ancestor of the base.
+            merge_head.write_text(f"{merged}\n", encoding="utf-8")
+            (self.git_dir / "MERGE_MODE").write_text("no-ff", encoding="utf-8")
+        try:
+            # `--no-verify` on top of `core.hooksPath=/dev/null`: a second lock on the commit hooks
+            # (pre-commit, commit-msg), which are the agent's to write and the runner's to run (#1345).
+            result = await self.git("commit", "--no-verify", "-m", message)
+        finally:
+            for left in ("MERGE_HEAD", "MERGE_MSG", "MERGE_MODE"):
+                (self.git_dir / left).unlink(missing_ok=True)
         if not result.ok:
             return None
+        self.merged_base = merged
         sha = await self.git("rev-parse", "HEAD")
         return sha.stdout.strip() if sha.ok else None
+
+    async def _base_merged_by_the_run(self) -> str | None:
+        """The base commit whose changes the staged tree holds, though the work branch's head does not hold
+        that commit: the second parent of the run's commit (ADR 0315 §7). `None` when there is none, or
+        when the history cannot tell.
+
+        The base is read as `brought_from_the_base` reads it, the freshest first: `origin/<base>`, as
+        `fetch_base` last got it, then the local `<base>`, where it stood when the run started. A base `B`
+        counts when every file it changed since the commit it shares with the head (`F`) is, in the tree,
+        either `B`'s version (or absent from both), or changed by the run from both `F`'s and the head's
+        version: the agent edited or resolved it on top of the base. One file still at `F`'s or the head's
+        version means the base was not merged, and no merge is claimed."""
+        if self.base_branch is None:
+            return None
+        head = await self.git("rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+        tree = await self.git("write-tree")
+        if not (head.ok and tree.ok):
+            return None
+        start, staged = head.stdout.strip(), tree.stdout.strip()
+        bases: list[str] = []
+        for name in (f"refs/remotes/origin/{self.base_branch}", f"refs/heads/{self.base_branch}"):
+            resolved = await self.git("rev-parse", "--verify", "--quiet", f"{name}^{{commit}}")
+            if resolved.ok and (sha := resolved.stdout.strip()) and sha not in bases:
+                bases.append(sha)
+        for base in bases:
+            if await self._holds_the_changes_of(base, start, staged):
+                return base
+        return None
+
+    async def _holds_the_changes_of(self, base: str, start: str, tree: str) -> bool:
+        """Whether `tree` holds every change `base` made since the commit it shares with `start`, which does
+        not hold `base` (`_base_merged_by_the_run`)."""
+        held = await self.git("merge-base", "--is-ancestor", base, start)
+        if held.code != 1:
+            # 0: the head holds this base already; anything else: the history cannot tell.
+            return False
+        shared = await self.git("merge-base", start, base)
+        if not shared.ok or not (fork := shared.stdout.strip()):
+            return False
+        by_base = await self._paths_between(fork, base)
+        unlike_base = await self._paths_between(base, tree)
+        if not by_base or unlike_base is None:
+            return False
+        left = by_base & unlike_base
+        if not left:
+            return True
+        unlike_fork = await self._paths_between(fork, tree)
+        unlike_start = await self._paths_between(start, tree)
+        if unlike_fork is None or unlike_start is None:
+            return False
+        # A file the base changed that the tree holds as before the base: the base was not merged.
+        return left <= unlike_fork and left <= unlike_start
+
+    async def _paths_between(self, old: str, new: str) -> set[str] | None:
+        """The paths whose entry differs between two trees (commits or trees); `None` if git cannot tell."""
+        listed = await self.git("diff-tree", "-r", "-z", "--no-renames", "--name-only", old, new)
+        if not listed.ok:
+            return None
+        return {path for path in listed.stdout.split("\0") if path}
 
     async def _unstage_runner_files(self) -> None:
         """What the runner wrote never enters a commit (S51-08). `.git/info/exclude` only keeps
@@ -1128,7 +1220,9 @@ class Workspace:
         went unread. The whole difference is read as well, whatever shape the history takes. Both read the
         objects as they are (`--no-replace-objects`): `git push` ignores replace refs, so a `refs/replace/`
         entry would otherwise show this read an innocent commit and the remote the real one. Either
-        command failing fails the read, and the push is then refused as unread."""
+        command failing fails the read, and the push is then refused as unread. The commits of a base the
+        run's commit merged are the base branch's, already on the remote: they are not read one by one,
+        and what the merge brought is in the whole difference (ADR 0315 §7)."""
         self._one_repository("patch_since")
         log = await self.git(
             "--no-replace-objects",
@@ -1141,6 +1235,7 @@ class Workspace:
             "--no-textconv",
             "--format=commit %H%nauthor %an <%ae>%ncommitter %cn <%ce>%n%n%B",
             f"{ref}..HEAD",
+            *self._not_the_merged_base(),
         )
         if not log.ok:
             return log
@@ -1160,8 +1255,13 @@ class Workspace:
 
     async def commits_since(self, base: str) -> list[str]:
         self._one_repository("commits_since")
-        result = await self.git("log", "--format=%s", f"{base}..HEAD")
+        result = await self.git("log", "--format=%s", f"{base}..HEAD", *self._not_the_merged_base())
         return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+    def _not_the_merged_base(self) -> list[str]:
+        """`^<base>` once the run's commit merged the base (ADR 0315 §7): the base's own commits are the
+        base branch's, already on the remote, and neither the run's commits nor what its push carries."""
+        return [f"^{self.merged_base}"] if self.merged_base else []
 
     async def push(self, branch: str, token: str | None = None) -> CommandResult:
         # `--no-verify` on top of `core.hooksPath=/dev/null`: the `pre-push` hook is the one that
