@@ -118,7 +118,8 @@ async def _seed(project: dict[str, Any], staffing: str, prefix: str, count: int)
                             created_at=now - timedelta(minutes=minutes),
                         )
                     )
-                # The waiting request is the latest undecided one: a decided request never is.
+                # Of two undecided requests of one step and kind, the oldest: the interpreter waits for
+                # it (#3418, `pending_requests.by_default`). A decided request never is.
                 for minutes, question, decided in (
                     (30, "older", False),
                     (20, "newer", False),
@@ -204,7 +205,7 @@ async def test_a_work_item_reads_the_same_alone_and_in_a_page(
     pinned, marked, external, closed = (by_title[f"item {n}"] for n in range(4))
     assert (pinned["workflow_name"], pinned["state_display"]) == ("staffing", "Request")
     assert pinned["current_run"]["id"] == "run-item-0-running", "the latest queued or running run"
-    assert pinned["pending_request"]["payload"]["question"] == "newer 0", "the latest undecided request"
+    assert pinned["pending_request"]["payload"]["question"] == "older 0", "the oldest undecided request"
     assert pinned["pending_request"]["assignee"] is not None, "the pinned workflow's actor names it"
     assert marked["workflow_name"] == "blank" and marked["current_run"] is None
     assert marked["pending_request"] is None and marked["redacted"] is False
