@@ -226,6 +226,9 @@ export const lib = {
   "lib.knowledge.health.archivedTitle": "Archived",
   "lib.knowledge.health.archivedDetail":
     "No run is served this base any more; its documents stay readable here.",
+  "lib.knowledge.health.embeddingRefused": "the embedding model is not allowed for this base, nothing can be indexed ({reason})",
+  "lib.knowledge.health.unindexedDocs.one": "{n} document could not be indexed",
+  "lib.knowledge.health.unindexedDocs.many": "{n} documents could not be indexed",
   "lib.knowledge.health.failedDocs.one": "{n} document failed to convert",
   "lib.knowledge.health.failedDocs.many": "{n} documents failed to convert",
   "lib.knowledge.health.brokenSources.one":
@@ -283,6 +286,7 @@ export const lib = {
   "lib.knowledge.document.pending": "Waiting",
   "lib.knowledge.document.converting": "Converting",
   "lib.knowledge.document.failed": "Failed",
+  "lib.knowledge.document.indexFailed": "Not indexed",
   "lib.knowledge.source.syncing": "Syncing",
   "lib.knowledge.source.failed": "Sync failed",
   "lib.knowledge.source.upToDate": "Up to date",

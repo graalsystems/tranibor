@@ -22,9 +22,10 @@ from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
-from sqlalchemy import bindparam, delete, literal_column, select, text
+from sqlalchemy import bindparam, delete, literal_column, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
+from tranibor_core import utcnow
 
 from ..config import get_settings
 from ..db.models import KnowledgeBase, KnowledgeChunk, KnowledgeDocument
@@ -32,10 +33,19 @@ from ..db.session import session_scope
 from ..logging import get_logger
 from . import offload, okf
 from .chunking import chunk
-from .embeddings import Embedder, check_model_usage, cosine, embedding_model, get_embedder, words
+from .embeddings import (
+    Embedder,
+    ModelNotAllowedError,
+    check_model_usage,
+    cosine,
+    embedding_model,
+    get_embedder,
+    words,
+)
 from .language import DEFAULT as DEFAULT_LANGUAGE
 from .language import config_of, folded_sql, query_terms
 from .language import tokens as tokenize
+from .states import READABLE_STATES
 
 logger = get_logger("choregos.knowledge.index")
 
@@ -112,9 +122,44 @@ def _vector_literal(vector: list[float]) -> str:
 
 
 async def index_document(org: str, document_id: str, embedder: Embedder | None = None) -> int:
-    """(Re)builds the chunks of one ready document of an `index` base; returns how many."""
+    """(Re)builds the chunks of one ready document of an `index` base; returns how many.
+
+    A document the index refuses is not left `ready` (#3370): it becomes `index_failed`, with the reason, in
+    its own transaction (the failed one is rolled back), and the failure is raised again for the caller."""
+    try:
+        async with session_scope(orgs=[org]) as session:
+            return await index_in_session(session, document_id, embedder)
+    except Exception as failure:
+        await mark_index_failed(org, document_id, failure)
+        raise
+
+
+def failure_reason(failure: BaseException) -> str:
+    """One sentence for a person: what the index refused, kept on the document."""
+    return (str(failure) or type(failure).__name__)[:500]
+
+
+async def mark_index_failed(org: str, document_id: str, failure: BaseException) -> None:
+    """Records that a converted document could not be indexed: `index_failed`, with the reason. A document
+    that is not `ready` (or already `index_failed`) is left as it is."""
     async with session_scope(orgs=[org]) as session:
-        return await index_in_session(session, document_id, embedder)
+        await session.execute(
+            update(KnowledgeDocument)
+            .where(KnowledgeDocument.id == document_id, KnowledgeDocument.status.in_(READABLE_STATES))
+            .values(status="index_failed", error=failure_reason(failure), updated_at=utcnow())
+        )
+
+
+async def embedding_refusal(session: AsyncSession, org_id: str) -> str | None:
+    """The sentence of the catalogue when the embedding model may not embed for this organisation, else
+    None. Nothing is refused where no embedding is computed (no embedder: the index is full-text only)."""
+    if get_embedder() is None or await search_mode(session) == FULL_TEXT:
+        return None
+    try:
+        await check_model_usage(session, org_id, embedding_model(get_settings()), "embed")
+    except ModelNotAllowedError as refusal:
+        return str(refusal)
+    return None
 
 
 async def index_in_session(session: AsyncSession, document_id: str, embedder: Embedder | None = None) -> int:
@@ -131,7 +176,7 @@ async def index_in_session(session: AsyncSession, document_id: str, embedder: Em
         return 0
     base = await session.get(KnowledgeBase, document.knowledge_base_id)
     await session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.document_id == document_id))
-    if base is None or base.serving_mode != "index" or document.status != "ready":
+    if base is None or base.serving_mode != "index" or document.status not in READABLE_STATES:
         return 0
     markdown = document.markdown or ""
     # A document that declares itself withdrawn is not searched; its OKF header is not text to
@@ -173,6 +218,9 @@ async def index_in_session(session: AsyncSession, document_id: str, embedder: Em
             text("UPDATE knowledge_chunks SET embedding_vec = CAST(:v AS vector) WHERE id = :id"),
             [{"id": row.id, "v": _vector_literal(vectors[i])} for i, row in enumerate(rows)],
         )
+    if document.status == "index_failed":
+        # A reindex (the model was allowed, the gateway is back) brings it back (#3370).
+        document.status, document.error = "ready", None
     logger.info("knowledge.document.indexed", document=document_id, chunks=len(rows), mode=mode)
     return len(rows)
 
@@ -213,7 +261,8 @@ async def reindex_base(org: str, base_id: str) -> int:
             (
                 await session.execute(
                     select(KnowledgeDocument.id).where(
-                        KnowledgeDocument.knowledge_base_id == base_id, KnowledgeDocument.status == "ready"
+                        KnowledgeDocument.knowledge_base_id == base_id,
+                        KnowledgeDocument.status.in_(READABLE_STATES),
                     )
                 )
             ).scalars()
@@ -570,8 +619,6 @@ async def evaluate(session: AsyncSession, base: Any, *, k: int = 5) -> dict[str,
     a top-`k` hit of an expected document / questions that name one: whether the right part of the right
     document is found, not only the document. A document is named by its file name or its title.
     """
-    from tranibor_core import utcnow
-
     cases: list[dict[str, Any]] = []
     expected_total = found_total = first_total = sectioned = section_total = 0
     mode = IN_PROCESS

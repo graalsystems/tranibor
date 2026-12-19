@@ -43,6 +43,7 @@ from ..knowledge.backends import router as backends
 from ..knowledge.backends.base import is_external
 from ..knowledge.principals import Reader
 from ..knowledge.reading import READ_CHARS, continuation, read
+from ..knowledge.states import READABLE_STATES
 from .conversation_steps import current, document_url, numbered
 from .discussion_files import SLUG_PREFIX, WITHHELD
 
@@ -563,7 +564,7 @@ async def _listing(session: AsyncSession, bases: list[KnowledgeBase]) -> str:
         .join(KnowledgeBase, KnowledgeBase.id == KnowledgeDocument.knowledge_base_id)
         .where(
             KnowledgeDocument.knowledge_base_id.in_([b.id for b in bases]),
-            KnowledgeDocument.status == "ready",
+            KnowledgeDocument.status.in_(READABLE_STATES),
         )
         .order_by(KnowledgeBase.slug, KnowledgeDocument.filename)
     )
@@ -591,7 +592,7 @@ async def _document(
             .where(
                 KnowledgeDocument.id == document_id,
                 KnowledgeDocument.knowledge_base_id.in_([b.id for b in bases]),
-                KnowledgeDocument.status == "ready",
+                KnowledgeDocument.status.in_(READABLE_STATES),
             )
         )
     ).scalar_one_or_none()

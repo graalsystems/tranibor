@@ -228,7 +228,7 @@ class KnowledgeGrant(Base, PkMixin, TimestampMixin):
 
 class KnowledgeDocument(Base, PkMixin, TimestampMixin):
     """One document of a knowledge base: its source bytes, kept for a re-conversion, and the
-    markdown they became. `status`: pending → converting → ready | failed."""
+    markdown they became. `status`: pending → converting → ready | failed | index_failed (#3370)."""
 
     __tablename__ = "knowledge_documents"
     __table_args__ = (
