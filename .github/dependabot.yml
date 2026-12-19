@@ -130,5 +130,7 @@ updates:
         update-types: ["version-update:semver-major"]
       # LiteLLM stays on 1.108 (S40-16j): 1.109 changes five configuration settings and 1.110 makes
       # the SpendLogs ledger the default accounting path. Leaving that line is a story, not a bump.
+      # By update type, not version range: the image's tags dropped their `v` after 1.108, and
+      # `>=1.109.0` did not stop #3352 from proposing 1.110.4. Patches of 1.108 still come.
       - dependency-name: "ghcr.io/berriai/litellm-database"
-        versions: [">=1.109.0"]
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
