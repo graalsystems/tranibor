@@ -15,6 +15,7 @@ import json
 import pathlib
 
 import yaml
+from tranibor_core.publishing import PUBLISHING
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 IDENTITY = json.loads((ROOT / "packages/core/src/tranibor_core/publishing.json").read_text())
@@ -65,12 +66,12 @@ def test_the_issue_forms_parse_and_send_a_vulnerability_elsewhere() -> None:
     assert IDENTITY["documentation"] in urls
 
 
-#: The Homebrew tap (graalsystems/homebrew-tap) installs the CLI from the release's own manifest.
-BREW_INSTALL = "brew install graalsystems/tap/tranibor"
+#: The Homebrew tap (`<owner>/homebrew-tap`) installs the CLI from the release's own manifest.
+BREW_INSTALL = f"brew install {PUBLISHING.owner}/tap/tranibor"
 
 
 def test_the_readme_and_the_cli_reference_say_how_to_install_with_homebrew() -> None:
     assert BREW_INSTALL in README, "the README lost the Homebrew install line"
     cli = (ROOT / "docs" / "cli.md").read_text(encoding="utf-8")
     assert BREW_INSTALL in cli, "docs/cli.md lost the Homebrew install line"
-    assert "https://github.com/graalsystems/homebrew-tap" in cli
+    assert f"https://github.com/{PUBLISHING.owner}/homebrew-tap" in cli

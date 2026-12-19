@@ -178,7 +178,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-19: 4400 -> 4560 kB. Next 16.5.3 and the web's minor updates (#3391, #3405, #3407) take main to 4534 kB on
 // their own (CI of 614080fc3), so every web change failed this check; 4539 with the automations setting (S102-10). No
 // new dependency of the console's own.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4560);
+// 2026-12-19, later: 4560 -> 4400 kB again. The 163 kB were not Next: #3405 left a second @codemirror/view (6.44.2
+// beside 6.44.3) in the lock, and the editor's view shipped twice. #3413 deduplicated it; main measures 4373 kB.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4400);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

@@ -27,8 +27,9 @@ RECORDED_DIGESTS = {
     # S63-145 (it reads a project's code before it proposes a change to it, ADR 0300) and by S97-08 (its
     # "Files made by a script" section: the `make` task, ADR 0309 §5) and by S97-10 (its "An application, not
     # an artifact" section: `propose_application`, and when not to, ADR 0309 §8) and by #909 (the core's
-    # `_context.md` shows the spec and the plan under their own headings).
-    "ask": "sha256:340366a123c01d3e400b5078438553511250bdb6f5fb05fee93f3de28c33a6d8",
+    # `_context.md` shows the spec and the plan under their own headings) and by S102-07 (its "A repeated
+    # piece of work between sources" section: a recipe names the reads the discussion called, ADR 0334 §6).
+    "ask": "sha256:cc41a15bbc9feb0ca1a63061402654ed9e3bf0b64a92b8189c3b6c14e21e7cb7",
     # The research task's four agents, born in plugins/ask 0.2.0 (S63-76, ADR 0239).
     "research-offline-gatherer": "sha256:37a187d7e54a6df93f6ef9cc2293619bb2a219fa3683c67009d4d7671940e748",
     "research-planner": "sha256:831404bfc741928e9bcd701b6cc54106481a1a10b6a22f4ce15214cbd2677a84",

@@ -75,10 +75,10 @@ tranibor --version
 On macOS and Linux, Homebrew installs the same file for your platform:
 
 ```sh
-brew install graalsystems/tap/tranibor
+brew install __OWNER__/tap/tranibor
 ```
 
-The formula ([graalsystems/homebrew-tap](https://github.com/graalsystems/homebrew-tap)) takes each file's
+The formula ([__OWNER__/homebrew-tap](https://github.com/__OWNER__/homebrew-tap)) takes each file's
 name and digest from the release's `manifest.json` and follows a new release within six hours.
 
 `cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity
@@ -130,6 +130,7 @@ day (`TRANIBOR_NO_VERSION_CHECK=1` silences it).
 # (ADR 0156): the generated page follows it.
 HEADER = (
     HEADER.replace("__RELEASES__", PUBLISHING.releases)
+    .replace("__OWNER__", PUBLISHING.owner)
     .replace("__RELEASE_IDENTITY__", PUBLISHING.signing_identity("refs/tags/v<version>"))
     .replace("__ISSUER__", SIGNING_ISSUER)
 )
