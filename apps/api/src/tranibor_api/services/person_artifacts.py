@@ -1471,6 +1471,26 @@ async def keep_recipe_params(
     await session.flush()
 
 
+async def carry_recipe_params(
+    session: AsyncSession,
+    revision: ArtifactRecord,
+    keeps: Callable[[dict[str, Any], dict[str, Any]], bool],
+) -> None:
+    """A revision made by a new script keeps the values its owner set for the previous one (S102-07, ADR 0334
+    §6) when `keeps(the previous recipe, those values)` says so: they become the values of its own script.
+    Otherwise nothing changes, and the new script's values are the ones it was confirmed with."""
+    if revision.head_id is None or not revision.recipe:
+        return
+    head = await session.get(ArtifactHead, revision.head_id)
+    before = await revision_before(session, revision)
+    previous = before.recipe if before is not None else None
+    if head is None or not previous:
+        return
+    kept = recipe_params_of(head, str(previous.get("script_digest") or ""))
+    if kept is not None and keeps(previous, kept):
+        head.recipe_params = {"script_digest": revision.recipe["script_digest"], "params": kept}
+
+
 # -- the render check (S97-04) ------------------------------------------------------------------------------
 
 

@@ -48,7 +48,6 @@ from tranibor_core.render_check import LOST, SILENT, TOLD, WAIT
 
 from ..db.models import (
     AgentSessionRecord,
-    ArtifactHead,
     ArtifactRecord,
     AssistantInstallation,
     Organization,
@@ -408,29 +407,17 @@ async def _write(
                 params=params,
             ).model_dump(mode="json")
             if again is None:
-                await _carry_values(session, revision, fields)
+                # A revision proposed with the values its previous recipe ran with keeps the owner's own,
+                # set in the form since, when they fit its form (ADR 0334 §6).
+                await person_artifacts.carry_recipe_params(
+                    session, revision, lambda previous, kept: keeps_values(previous, kept, fields)
+                )
         # A recipe run again is a request of its own: its check may be proposed again twice, as a make's.
         attempt = 0 if again is not None else await _attempt(session, revision)
         await render_checks.mark(session, revision, attempt=attempt)
         revisions[name] = revision.id
     await session.flush()
     return {"written": True, "revisions": revisions, "unchanged": unchanged, "skipped": skipped}
-
-
-async def _carry_values(session: AsyncSession, revision: ArtifactRecord, fields: dict[str, Any]) -> None:
-    """A revision proposed with the values its previous recipe ran with keeps the values its owner set in the
-    form since, when they fit its form (ADR 0334 §6): they are kept for the new script. Otherwise its values
-    are the ones it was confirmed with, as for any new script (`person_artifacts.recipe_params_of`)."""
-    if not revision.head_id:
-        return
-    head = await session.get(ArtifactHead, revision.head_id)
-    before = await person_artifacts.revision_before(session, revision)
-    previous = before.recipe if before is not None else None
-    if head is None or not previous or not revision.recipe:
-        return
-    kept = person_artifacts.recipe_params_of(head, str(previous.get("script_digest") or ""))
-    if keeps_values(previous, kept, fields) and kept is not None:
-        head.recipe_params = {"script_digest": revision.recipe["script_digest"], "params": kept}
 
 
 def _tools_of(fields: dict[str, Any]) -> list[Any]:

@@ -182,6 +182,9 @@ INTERNAL: dict[str, dict[str, str]] = {
         "made_revision": "the newest revision a make wrote of the head a door returned to its owner",
         # S102-05: the values of a recipe's parameters, kept on the head the owner's door returned
         "recipe_params_of": "a field of the head it is handed, for the script it names",
+        # S102-07: a make's delivery writes its own revision, then carries the owner's values to its script
+        "carry_recipe_params": "a field of the head of the revision the make's delivery just wrote for its "
+        "owner; answers nothing",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",
@@ -273,9 +276,17 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         # S97-04: the revision a render check opens, by the id the write or the check's pod names
         "services/render_checks.py": frozenset({"Checked", "checked_revision", "revision_before"}),
         # S97-08: what a make made, written as the person's revisions, read again by the ids it wrote, and the
-        # revision before one, whose check counts the make proposed again
+        # revision before one, whose check counts the make proposed again; S102-07: a revision keeps the
+        # owner's values for its new script
         "services/make_jobs.py": frozenset(
-            {"ArtifactRefusedError", "Checked", "checked_revision", "revision_before", "write_revision"}
+            {
+                "ArtifactRefusedError",
+                "Checked",
+                "carry_recipe_params",
+                "checked_revision",
+                "revision_before",
+                "write_revision",
+            }
         ),
         # S97-11: a recipe run again, by its owner or on their schedule, from the head the owner's door hands
         "services/make_again.py": frozenset({"made_revision", "owned_head", "recipe_params_of"}),
