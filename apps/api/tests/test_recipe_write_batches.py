@@ -27,10 +27,10 @@ from .agent_scopes_kit import add_member, as_user
 from .kits.ask_sources import SUPPLIER
 from .kits.discussion_offers import plugins  # noqa: F401
 from .kits.make_jobs import MAKE_REF, PAGE, QUESTION, SCRIPT, _deliver, _job, _makes, checker, store  # noqa: F401
+from .kits.recipe_tools import INTERNAL, READ, _confirmed, _ready
 from .kits.task_inputs import _call as propose
 from .kits.user_exchange import EMAIL, SUBJECT, _calls, idp, source  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_recipe_tools import INTERNAL, READ, _confirmed, _ready
 
 ORG = "/api/v1/orgs/northwind"
 BATCHES = "/api/v1/me/write-batches"

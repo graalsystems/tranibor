@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What the tests of a recipe's tools and form share (S102-02, S102-05, S102-07): the invented supplier's read
-a recipe calls, the house assistant ready to call it as the person, and a form with a table whose columns take
-their values from the supplier's operations."""
+"""What the tests of a recipe's tools, its writes and its form share (S102-02, S102-04, S102-05, S102-07): the
+invented supplier's read a recipe calls, the house assistant ready to call it as the person, the make it
+proposes with tools and the person confirms, and a form with a table whose columns take their values from the
+supplier's operations."""
 
 from __future__ import annotations
 
@@ -11,9 +12,14 @@ import pytest
 from httpx import AsyncClient
 
 from .ask_sources import SUPPLIER, _open_to_ask
+from .conversations import ME
 from .discussion_offers import _house
-from .make_jobs import MAKE_REF, _conversation
+from .make_jobs import MAKE_REF, QUESTION, SCRIPT, _conversation, _read_in_discussion
+from .task_inputs import _actions, _call
 from .user_exchange import _declare, _sign_in_sealed
+
+#: The internal routes a recipe's run calls its tools on, with its run token.
+INTERNAL = "/api/v1/internal/runs"
 
 #: The supplier's read a recipe names, as a discussion and a run call it.
 READ = f"{SUPPLIER}__suivi_commande"
@@ -59,3 +65,15 @@ async def _ready(client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> str:
     await _open_to_ask(client)
     await _sign_in_sealed()
     return await _conversation(client)
+
+
+async def _confirmed(client: AsyncClient, conversation: str, tools: Any) -> Any:
+    """The assistant read the supplier in the discussion and proposes a make with `tools`; the person confirms
+    its card."""
+    await _read_in_discussion(conversation, READ)
+    told = await _call(
+        conversation, {"task": "make", "inputs": {"question": QUESTION, "script": SCRIPT, "tools": tools}}
+    )
+    assert "NOTHING was started" in told, told
+    (action,) = [a for a in await _actions(conversation) if a.status == "proposed"]
+    return await client.post(f"{ME}/{conversation}/actions/{action.id}/confirm")

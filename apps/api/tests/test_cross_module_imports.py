@@ -40,8 +40,6 @@ ALLOWED_SOURCES = frozenset(
         "test_escalation_decisions",
         # S102-03: a recipe's calls reuse the member secrets' server and fixtures.
         "test_member_secrets",
-        # S102-04: the write batches' tests reuse the recipe tools' connectors and helpers.
-        "test_recipe_tools",
         # S89-66, S89-67, S89-77, S89-87: the event rules, proposals and chat triggers share the chat door's
         # and the rules' helpers.
         "test_assistant_task_events",

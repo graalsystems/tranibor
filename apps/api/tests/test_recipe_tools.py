@@ -34,12 +34,11 @@ from .kits.make_jobs import (
     _deliver,
     _job,
     _makes,
-    _read_in_discussion,
     _revisions,
     checker,  # noqa: F401
     store,  # noqa: F401
 )
-from .kits.recipe_tools import READ, _ready
+from .kits.recipe_tools import INTERNAL, READ, _confirmed, _ready
 from .kits.task_inputs import _actions, _call
 from .kits.user_exchange import (  # noqa: F401
     SUBJECT,
@@ -51,23 +50,10 @@ from .kits.user_exchange import (  # noqa: F401
 )
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
-INTERNAL = "/api/v1/internal/runs"
 ARTIFACTS = "/api/v1/artifacts"
 TOOLS = [{"connector": SUPPLIER, "operations": ["suivi_commande"]}]
 #: What the bridge sends with each call: the script's digest as the client computed it. The API keeps its own.
 CLAIMED = {"X-Tranibor-Tool-Origin": "script", "X-Tranibor-Script": "5c" * 32}
-
-
-async def _confirmed(client: AsyncClient, conversation: str, tools: Any) -> Any:
-    """The assistant read the supplier in the discussion and proposes a make with `tools`; the person confirms
-    its card."""
-    await _read_in_discussion(conversation, READ)
-    told = await _call(
-        conversation, {"task": "make", "inputs": {"question": QUESTION, "script": SCRIPT, "tools": tools}}
-    )
-    assert "NOTHING was started" in told, told
-    (action,) = [a for a in await _actions(conversation) if a.status == "proposed"]
-    return await client.post(f"{ME}/{conversation}/actions/{action.id}/confirm")
 
 
 async def _recipe_run(
