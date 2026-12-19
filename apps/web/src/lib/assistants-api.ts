@@ -700,6 +700,38 @@ export const assistantsApi = {
     ),
 };
 
+/**
+ * The refusal of `POST /me/delegations` when the identity provider will not issue the offline token by exchange
+ * (Keycloak never does, ADR 0137 amended 2026-12-19): the person agrees at the provider, at `consent_url`.
+ */
+export const OFFLINE_CONSENT_REQUIRED = "offline_consent_required";
+
+/** Where to agree at the identity provider, when `cause` is that refusal; `null` otherwise. */
+export function offlineConsentUrl(cause: unknown): string | null {
+  if (!(cause instanceof ApiError) || cause.status !== 409) return null;
+  const problem = cause.problem as { code?: unknown; consent_url?: unknown };
+  if (problem.code !== OFFLINE_CONSENT_REQUIRED || typeof problem.consent_url !== "string") return null;
+  // A path of this console's own sign-in, never another site.
+  return problem.consent_url.startsWith("/") && !problem.consent_url.startsWith("//") ? problem.consent_url : null;
+}
+
+/** What the consent round trip says on its way back to the tasks of `task`: agreed, or refused and why. */
+export type DelegationConsentOutcome = { agreed: boolean; reason: string | null };
+
+export function delegationConsentOutcome(search: string, task: string): DelegationConsentOutcome | null {
+  const params = new URLSearchParams(search);
+  const said = params.get("delegation");
+  if (params.get("task") !== task || (said !== "agreed" && said !== "refused")) return null;
+  return { agreed: said === "agreed", reason: said === "refused" ? params.get("reason") ?? "" : null };
+}
+
+/** The address without what the consent round trip said, so that a reload does not say it again. */
+export function withoutDelegationConsentOutcome(href: string): string {
+  const url = new URL(href);
+  for (const name of ["delegation", "task", "reason"]) url.searchParams.delete(name);
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
 function sendFile(path: string, file: File, onSent?: () => void): Promise<ConversationFile> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();

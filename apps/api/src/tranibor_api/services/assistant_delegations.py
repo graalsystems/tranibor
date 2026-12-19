@@ -15,6 +15,18 @@ agreement, and, when a `user_exchange` need is read, an OFFLINE token of the ide
 per call exactly as a conversation's does (`identity_exchange`), a `user_consent` need uses the person's
 connected account, and each read is journaled with the delegation's id.
 
+Where the offline token comes from (ADR 0137, amendment of 2026-12-19): the provider is asked for it by
+token exchange, and when it refuses, as Keycloak always does, `POST` answers 409 `offline_consent_required`
+with a `consent_url`. That URL starts the console's own sign-in (`/auth/login?consent=…`) asking
+`offline_access`; the callback checks it is the same person and grants the delegation with the offline
+token of that code exchange (`grant(consented=…)`). The pending agreement travels signed (`consent_ticket`),
+for ten minutes, and serves once: a delegation of the task granted since it was issued refuses it.
+
+A provider such as Keycloak keeps ONE offline session per person and client, which all of the person's
+offline tokens share: revoking one at the provider ends every one. So a revocation tells the provider only
+when no other live delegation of the person still holds an offline token; the sealed copy is deleted in
+every case.
+
 `check` is the one place a delegation is judged, at every read and every scheduled run, from the clock and
 from the rows: revoked, expired, the person left the audience or the organisation, or the digest of the
 task's needs changed (a new agreement is then needed) all refuse it and mark it `suspended`, with the
@@ -25,8 +37,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any, Final
+from urllib.parse import quote, urlencode
 
 import structlog
 from sqlalchemy import select
@@ -36,6 +51,7 @@ from tranibor_core import utcnow
 from tranibor_core.secrets import SecretNotFound
 
 from ..audit import record as audit
+from ..config import Settings
 from ..db.models import (
     AssistantInstallation,
     AssistantRead,
@@ -53,6 +69,7 @@ from ..rbac import Permission, Principal
 from ..schemas.delegations import Delegation as DelegationView
 from ..schemas.delegations import DelegationCreate, DelegationNeed
 from ..secret_store import SecretStoreUnavailable, get_secret_store
+from ..security import read_session, sign_session
 from . import assistants
 from .assistant_access import holds
 from .assistant_conversations import audience_installation
@@ -77,6 +94,12 @@ ACTIVE: Final = "active"
 SUSPENDED: Final = "suspended"
 REVOKED: Final = "revoked"
 EXPIRED: Final = "expired"
+#: The typed refusal of a `POST` whose offline token the provider would not issue by exchange: the problem
+#: carries `consent_url`, where the person agrees at the provider instead (ADR 0137, amendment of 2026-12-19).
+OFFLINE_CONSENT_REQUIRED: Final = "offline_consent_required"
+CONSENT_PURPOSE: Final = "delegation-consent"
+#: How long a pending agreement waits for the provider's answer: the sign-in handshake's ten minutes.
+CONSENT_TTL_S: Final = 600
 
 
 class DelegationRefused(ValueError):  # noqa: N818 - a named refusal, rendered as a typed reason
@@ -92,6 +115,97 @@ class DelegationRefused(ValueError):  # noqa: N818 - a named refusal, rendered a
 
 def secret_name(user_id: str, delegation_id: str) -> str:
     return f"user/{user_id}/delegation/{delegation_id}"
+
+
+# -- the consent at the provider ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PendingConsent:
+    """An agreement a person gave in the console, waiting for the provider's offline token: what `POST`
+    received, the digest of the needs it showed, the person, and when it was asked (a delegation of the task
+    granted since then has used it)."""
+
+    user_id: str
+    org: str
+    assistant: str
+    task: str
+    agree_to: list[str]
+    expires_in_days: int | None
+    digest: str
+    asked_at: float
+
+    def body(self) -> DelegationCreate:
+        return DelegationCreate(
+            org=self.org,
+            assistant=self.assistant,
+            task=self.task,
+            agree_to=self.agree_to,
+            expires_in_days=self.expires_in_days,
+        )
+
+    def claims(self) -> dict[str, Any]:
+        """What the sign-in's signed `state` carries."""
+        return {
+            "u": self.user_id,
+            "o": self.org,
+            "a": self.assistant,
+            "t": self.task,
+            "g": self.agree_to,
+            "e": self.expires_in_days,
+            "h": self.digest,
+            "s": self.asked_at,
+        }
+
+    @classmethod
+    def of(cls, claims: object) -> PendingConsent | None:
+        if not isinstance(claims, dict):
+            return None
+        try:
+            agree_to = claims["g"]
+            days = claims.get("e")
+            if not isinstance(agree_to, list) or not (days is None or isinstance(days, int)):
+                return None
+            return cls(
+                user_id=str(claims["u"]),
+                org=str(claims["o"]),
+                assistant=str(claims["a"]),
+                task=str(claims["t"]),
+                agree_to=[str(n) for n in agree_to],
+                expires_in_days=days,
+                digest=str(claims["h"]),
+                asked_at=float(claims["s"]),
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
+
+    def return_path(self) -> str:
+        """The console page the person agreed on: the assistant's tasks."""
+        return f"/assistants/{quote(self.org, safe='')}/{quote(self.assistant, safe='')}?tab=Tasks"
+
+
+@dataclass(frozen=True)
+class Consented:
+    """The provider's answer to a consent: its offline token, for the agreement it was asked for."""
+
+    pending: PendingConsent
+    offline_token: str = field(repr=False)
+
+
+def consent_ticket(pending: PendingConsent, settings: Settings | None = None) -> str:
+    claims = pending.claims() | {"exp": int(time.time()) + CONSENT_TTL_S}
+    return sign_session(claims, settings, purpose=CONSENT_PURPOSE)
+
+
+def read_consent_ticket(ticket: str, settings: Settings | None = None) -> PendingConsent | None:
+    """The pending agreement a ticket carries, or `None` when it is forged, expired or malformed."""
+    return PendingConsent.of(read_session(ticket, settings, purpose=CONSENT_PURPOSE))
+
+
+def consent_url(ticket: str) -> str:
+    """Where the console sends the person to agree at the provider: its own sign-in, asked for the consent.
+    Relative, as the console's sign-in link is: it starts on the host the person is on."""
+    return f"/api/v1/auth/login?{urlencode({'consent': ticket})}"
 
 
 # -- the agreement -----------------------------------------------------------------------------------------
@@ -223,12 +337,22 @@ def view_of(row: Delegation, org: str, assistant: str, now: datetime) -> Delegat
 
 
 async def grant(
-    session: AsyncSession, principal: Principal, body: DelegationCreate, *, now: datetime | None = None
+    session: AsyncSession,
+    principal: Principal,
+    body: DelegationCreate,
+    *,
+    now: datetime | None = None,
+    consented: Consented | None = None,
 ) -> DelegationView:
     """`POST /me/delegations`. 404 outside the audience; 422 for a task that cannot be delegated; 409 with
     the needs when `agree_to` differs from them, when the installation is not ready, a need is unbound, a
-    `user_consent` account is not connected, or the person has not subscribed to the task. An optional need
-    that is not bound is not part of the agreement (`readable_agreement`)."""
+    `user_consent` account is not connected, or the person has not subscribed to the task; 409
+    `offline_consent_required` with its `consent_url` when the provider would not issue the offline token by
+    exchange. An optional need that is not bound is not part of the agreement (`readable_agreement`).
+
+    `consented`: the sign-in callback's, after the person agreed at the provider. Its offline token is sealed
+    instead of asking for one; the needs must still be the ones the person was shown (their digest), and a
+    delegation of the task granted since the consent was asked refuses it (it serves once)."""
     now = now or utcnow()
     organisation, row = await audience_installation(session, principal, body.org, body.assistant)
     document = await assistants.manifest(session, row)
@@ -260,6 +384,9 @@ async def grant(
             f"subscribe to the task `{body.task}` first: a delegation is linked to the subscription"
         )
     await _require_bound_and_connected(session, row, organisation, principal.user_id, agreement)
+    digest = digest_of(body.task, agreement)
+    if consented is not None:
+        await _require_fresh_consent(session, row, principal.user_id, consented.pending, digest)
     bound = await _bound(session, row.id)
     days = min(body.expires_in_days or DEFAULT_DAYS, max_days_of(row))
     delegation = Delegation(
@@ -280,13 +407,26 @@ async def grant(
         ],
         granted_at=now,
         expires_at=now + timedelta(days=days),
-        manifest_digest=digest_of(body.task, agreement),
+        manifest_digest=digest,
         status=ACTIVE,
     )
     session.add(delegation)
     await session.flush()
     if any(n["identity"] == USER_EXCHANGE for n in agreement):
-        await _seal_offline_token(session, row, delegation)
+        if consented is not None:
+            await _seal(session, row, delegation, consented.offline_token)
+        else:
+            pending = PendingConsent(
+                user_id=principal.user_id,
+                org=organisation.slug,
+                assistant=row.slug,
+                task=body.task,
+                agree_to=wanted,
+                expires_in_days=body.expires_in_days,
+                digest=digest,
+                asked_at=now.timestamp(),
+            )
+            await _seal_offline_token(session, row, delegation, pending)
     previous = list(
         (
             await session.execute(
@@ -315,8 +455,30 @@ async def grant(
         task=body.task,
         needs=wanted,
         expires_at=delegation.expires_at.isoformat(),
+        offline_token="consented" if consented is not None else "exchanged",
     )
     return view_of(delegation, organisation.slug, row.slug, now)
+
+
+async def _require_fresh_consent(
+    session: AsyncSession, row: AssistantInstallation, user_id: str, pending: PendingConsent, digest: str
+) -> None:
+    """A consent serves once, for the needs it showed: a delegation of the task granted since it was asked
+    used it (or replaced it), and needs that changed since are a new agreement."""
+    if pending.digest != digest:
+        raise conflict("the needs the task reads changed since you agreed: review them and agree again")
+    asked = datetime.fromtimestamp(pending.asked_at, tz=UTC)
+    granted = (
+        await session.execute(
+            select(Delegation.granted_at).where(
+                Delegation.installation_id == row.id,
+                Delegation.user_id == user_id,
+                Delegation.task == pending.task,
+            )
+        )
+    ).scalars()
+    if any(_utc(moment) >= asked for moment in granted):
+        raise conflict("this agreement was already given: a consent at the identity provider serves once")
 
 
 async def _require_bound_and_connected(
@@ -353,15 +515,29 @@ async def _require_bound_and_connected(
 
 
 async def _seal_offline_token(
-    session: AsyncSession, row: AssistantInstallation, delegation: Delegation
+    session: AsyncSession, row: AssistantInstallation, delegation: Delegation, pending: PendingConsent
 ) -> None:
-    store = get_secret_store()
-    if not store.available():
+    """The offline token asked of the provider by exchange, sealed; when the provider will not issue it so
+    (Keycloak never does), the 409 that sends the person to agree at the provider."""
+    if not get_secret_store().available():
         raise conflict("the sealed secret store is not configured: an offline token cannot be kept")
     try:
         token = await issue_offline_token(session, row.org_id, delegation.user_id)
     except IdentityUnavailable as unavailable:
-        raise unprocessable(str(unavailable)) from unavailable
+        url = consent_url(consent_ticket(pending))
+        raise conflict(
+            f"{unavailable}: agree at the identity provider, which then issues it here: open {url}",
+            extra={"code": OFFLINE_CONSENT_REQUIRED, "consent_url": url},
+        ) from unavailable
+    await _seal(session, row, delegation, token)
+
+
+async def _seal(
+    session: AsyncSession, row: AssistantInstallation, delegation: Delegation, token: str
+) -> None:
+    store = get_secret_store()
+    if not store.available():
+        raise conflict("the sealed secret store is not configured: an offline token cannot be kept")
     delegation.secret_ref = secret_name(delegation.user_id, delegation.id)
     await store.put(session, row.org_id, delegation.secret_ref, token, delegation.user_id)
 
@@ -380,13 +556,36 @@ async def _read_sealed(session: AsyncSession, delegation: Delegation) -> str | N
         return None
 
 
+async def _another_holds_an_offline_token(
+    session: AsyncSession, delegation: Delegation, now: datetime
+) -> bool:
+    """Whether another live delegation of the person (not revoked, not expired) still holds a sealed offline
+    token. Keycloak keeps one offline session per person and client, which all their offline tokens share:
+    revoking any one of them at the provider would end the others too."""
+    await session.flush()  # the session does not autoflush: a token sealed in this transaction counts
+    others = (
+        await session.execute(
+            select(Delegation.expires_at).where(
+                Delegation.user_id == delegation.user_id,
+                Delegation.id != delegation.id,
+                Delegation.revoked_at.is_(None),
+                Delegation.secret_ref.is_not(None),
+            )
+        )
+    ).scalars()
+    return any(_utc(expires) > now for expires in others)
+
+
 async def _revoke(session: AsyncSession, delegation: Delegation, now: datetime) -> bool:
-    """Revoked at once: the offline token is revoked at the provider when it has an endpoint, the sealed copy
-    is deleted, the row says `revoked`. Returns whether the provider confirmed the revocation."""
+    """Revoked at once: the sealed copy is deleted and the row says `revoked`; the offline token is revoked at
+    the provider when it has an endpoint and no other live delegation of the person still holds an offline
+    token (they share the provider's offline session). Returns whether the provider confirmed a revocation."""
     confirmed = False
     sealed = await _read_sealed(session, delegation)
-    if sealed:
+    if sealed and not await _another_holds_an_offline_token(session, delegation, now):
         confirmed = await revoke_offline_token(sealed)
+    elif sealed:
+        log.info("delegation.provider_revocation_deferred", delegation=delegation.id)
     if delegation.secret_ref:
         try:
             await get_secret_store().delete(session, delegation.org_id, delegation.secret_ref)

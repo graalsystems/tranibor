@@ -270,16 +270,21 @@ function InboxCard({ item }: { item: InboxItem }) {
 export function AssistantWorkspace({
   org,
   slug,
+  initialTab,
 }: {
   org: string;
   slug: string;
+  /** The tab a link opens (`?tab=Tasks`: the way back from agreeing to a delegation at the provider). */
+  initialTab?: string;
 }) {
   const { t } = useMessages();
   const mine = useQuery({
     queryKey: ["my-assistants"],
     queryFn: assistantsApi.myAssistants,
   });
-  const [tab, setTab] = useState<Tab>("Memory");
+  const [tab, setTab] = useState<Tab>(
+    TABS.find((name) => name === initialTab) ?? "Memory",
+  );
   const [erased, setErased] = useState<string | null>(null);
   const assistant = (mine.data?.items ?? []).find(
     (a) => a.org === org && a.slug === slug,

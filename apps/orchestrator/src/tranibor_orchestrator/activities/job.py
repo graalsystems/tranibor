@@ -207,7 +207,7 @@ async def prepare_job(
     run.backend = JOB_BACKEND
     run.model = None
     run.status = "queued"
-    run.stage_input = payload
+    run.stage_input = without_secrets(payload, keep_gateway_key=False)  # its MCP credentials sealed
     run.gateway_key_id = None
     run.playbook_checksum = stage_input.playbook.ref
     run.allowed_paths = allowed_paths

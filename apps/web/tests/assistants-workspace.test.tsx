@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AssistantWorkspace } from "@/components/assistants/assistant-workspace";
 import { ConnectAccountRedirect } from "@/components/assistants/connected-accounts";
 import { ApiError } from "@/lib/api";
+import { delegationConsentOutcome, offlineConsentUrl } from "@/lib/assistants-api";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/assistants/northwind/invest" }));
 
@@ -318,6 +319,56 @@ describe("one assistant, for me", () => {
     expect(await screen.findByText("the needs the task reads changed")).toBeInTheDocument();
     fireEvent.click(await screen.findByRole("button", { name: "Agree again" }));
     await waitFor(() => expect(mocks.agreeDelegation).toHaveBeenCalledWith({ org: "northwind", assistant: "invest", task: "morning_brief", agree_to: ["brokerage"] }));
+  });
+
+  it("goes to agree at the identity provider when it issues the offline token only there (ADR 0137)", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { assign, search: "", href: "http://console.test/assistants/northwind/invest" });
+    try {
+      mocks.task.mockResolvedValue(SUBSCRIBED);
+      mocks.agreeDelegation
+        .mockRejectedValueOnce(new ApiError(409, { title: "State conflict", needs: [{ need: "brokerage", operations: ["get_positions"] }] } as never))
+        .mockRejectedValueOnce(
+          new ApiError(409, { title: "State conflict", detail: "agree at the identity provider", code: "offline_consent_required", consent_url: "/api/v1/auth/login?consent=t1" } as never),
+        );
+      wrap(<AssistantWorkspace org="northwind" slug="invest" />);
+      await screen.findByText("Prefers Reuters");
+      tab("Tasks");
+      const card = (await screen.findByText("morning brief")).closest("section")!;
+      fireEvent.click(await within(card).findByRole("button", { name: "Review and agree" }));
+      fireEvent.click(await within(card).findByRole("button", { name: "I agree to these reads" }));
+      await waitFor(() => expect(assign).toHaveBeenCalledWith("/api/v1/auth/login?consent=t1"));
+      expect(within(card).queryByText("agree at the identity provider")).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("back from the identity provider, opens the tasks and says why it agreed to nothing, once", async () => {
+    const reason = "the identity provider signed in another person than you: nothing was agreed";
+    const back = `?tab=Tasks&delegation=refused&task=morning_brief&reason=${encodeURIComponent(reason)}`;
+    vi.stubGlobal("location", { assign: vi.fn(), search: back, href: `http://console.test/assistants/northwind/invest${back}` });
+    const replace = vi.spyOn(window.history, "replaceState").mockImplementation(() => undefined);
+    try {
+      mocks.task.mockResolvedValue(SUBSCRIBED);
+      wrap(<AssistantWorkspace org="northwind" slug="invest" initialTab="Tasks" />);
+      const card = (await screen.findByText("morning brief")).closest("section")!;
+      expect(await within(card).findByText(reason)).toBeInTheDocument();
+      await waitFor(() => expect(replace).toHaveBeenCalledWith(null, "", "/assistants/northwind/invest?tab=Tasks"));
+    } finally {
+      replace.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("follows only the console's own consent path", () => {
+    const refusal = (url: string) => new ApiError(409, { title: "x", code: "offline_consent_required", consent_url: url } as never);
+    expect(offlineConsentUrl(refusal("/api/v1/auth/login?consent=t"))).toBe("/api/v1/auth/login?consent=t");
+    expect(offlineConsentUrl(refusal("https://evil.test/phish"))).toBeNull();
+    expect(offlineConsentUrl(refusal("//evil.test/phish"))).toBeNull();
+    expect(offlineConsentUrl(new ApiError(409, { title: "x", needs: [] } as never))).toBeNull();
+    expect(delegationConsentOutcome("?delegation=agreed&task=a", "b")).toBeNull();
+    expect(delegationConsentOutcome("?delegation=agreed&task=a", "a")).toEqual({ agreed: true, reason: null });
   });
 
   it("shows what the tasks delivered to me, for this assistant only", async () => {

@@ -175,7 +175,10 @@ async def get_input(id: str, session: Db, claims: OpenRunAuth) -> StageInput:
     """The run's `StageInput`. Once the run is closed, 409 (`OpenRunAuth`): the runner exits with 0.
 
     The runner asks for it first thing, after its egress token if it asks for one: the run is ready
-    (ADR 0326)."""
+    (ADR 0326). Its MCP credentials are kept sealed on the row and opened here only, for the run's own
+    token (`run_input_secrets`)."""
+    from ..services.run_input_secrets import open_mcp_env
+
     run, _, _ = await _run_and_item(session, id)
     if not run.stage_input:
         raise not_found("StageInput", id)
@@ -185,7 +188,8 @@ async def get_input(id: str, session: Db, claims: OpenRunAuth) -> StageInput:
 
     # Without the optional fields it leaves at None: a runner one minor behind, which forbids a key it
     # does not know, reads what does not use a newer feature (#1431).
-    return JSONResponse(without_unused_optionals(StageInput.model_validate(run.stage_input)))  # type: ignore[return-value]
+    opened = StageInput.model_validate(open_mcp_env(dict(run.stage_input)))
+    return JSONResponse(without_unused_optionals(opened))  # type: ignore[return-value]
 
 
 @router.post("/runs/{id}/events", status_code=status.HTTP_202_ACCEPTED, operation_id="postRunEvents")
