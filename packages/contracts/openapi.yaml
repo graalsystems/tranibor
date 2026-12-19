@@ -14792,6 +14792,7 @@ components:
             last_ingest_at: { type: [string, "null"], format: date-time, description: "an `external` base: when the index last ingested a document, as it says; absent when the index does not answer" }
             error: { type: [string, "null"], description: "an `external` base: why the index does not answer (misconfigured connector, refusal, outage), told to the administrators who read the page; absent when it answers" }
             to_reindex: { type: boolean, description: "a built-in base holds vectors another embedding model computed than the deployment's (#2854): its search ranks them by their words alone until a reindex (`POST .../reindex`) records the current model; absent for an `external` base" }
+            embedding_refusal: { type: [string, "null"], description: "a built-in base: the sentence of the model catalogue when the embedding model is not enabled for the usage `embed`, so that no upload can be indexed (#3370; change it in `/admin/models`); null when it may embed; absent for an `external` base" }
         eval_set: { type: array, items: { $ref: "#/components/schemas/KnowledgeEvalCase" } }
         sources: { type: [array, "null"], items: { $ref: "#/components/schemas/KnowledgeSource" }, description: returned by the reading of one base }
         sources_count: { type: integer, description: "how many sources the base is synced from; a listing carries it too" }
@@ -14839,6 +14840,8 @@ components:
             section_recall: { type: [number, "null"], description: "questions whose expected section is found in the top k / questions that name a section; null when none does" }
             mode: { type: string }
             ran_at: { type: string }
+            passages: { type: integer, description: "how many passages the base holds when the eval ran (#3370): 0 means nothing can be found, so `recall` says nothing about the index's quality" }
+            index_failed: { type: integer, description: "how many documents the index refused when the eval ran (status `index_failed`)" }
             cases:
               type: array
               items:

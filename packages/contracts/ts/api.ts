@@ -4839,6 +4839,8 @@ export type KnowledgeBase = {
     error?: string | null;
     /** a built-in base holds vectors another embedding model computed than the deployment's (#2854): its search ranks them by their words alone until a reindex (`POST .../reindex`) records the current model; absent for an `external` base */
     to_reindex?: boolean;
+    /** a built-in base: the sentence of the model catalogue when the embedding model is not enabled for the usage `embed`, so that no upload can be indexed (#3370; change it in `/admin/models`); null when it may embed; absent for an `external` base */
+    embedding_refusal?: string | null;
   } | null;
   eval_set?: Array<KnowledgeEvalCase>;
   /** returned by the reading of one base */
@@ -4898,6 +4900,10 @@ export type KnowledgeBase = {
     section_recall?: number | null;
     mode?: string;
     ran_at?: string;
+    /** how many passages the base holds when the eval ran (#3370): 0 means nothing can be found, so `recall` says nothing about the index's quality */
+    passages?: number;
+    /** how many documents the index refused when the eval ran (status `index_failed`) */
+    index_failed?: number;
     cases?: Array<{
       question?: string;
       expected?: Array<string>;
