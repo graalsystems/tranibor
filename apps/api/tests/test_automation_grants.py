@@ -34,7 +34,7 @@ GRANTS = f"{ORG}/automation-grants"
 LEDGER = "ledger"
 READ = f"{LEDGER}__suivi_commande"
 TOOLS = [{"connector": LEDGER, "operations": ["suivi_commande"]}]
-#: One order only: the grant's argument constraint (ADR 0128).
+#: One order only: the grant's argument constraint (ADR 0128), on the argument the fake supplier declares.
 ONE_ORDER = {"properties": {"numero": {"const": "42"}}, "required": ["numero"]}
 CAROL = "carol@northwind.dev"
 
@@ -81,9 +81,9 @@ async def _granted_run(
     return run_id, auth, grant
 
 
-async def _read(client: AsyncClient, run_id: str, auth: dict[str, str], numero: str) -> dict[str, Any]:
+async def _read(client: AsyncClient, run_id: str, auth: dict[str, str], number: str) -> dict[str, Any]:
     called = await client.post(
-        f"{INTERNAL}/{run_id}/tools/{READ}", json={"numero": numero}, headers={**auth, **CLAIMED}
+        f"{INTERNAL}/{run_id}/tools/{READ}", json={"numero": number}, headers={**auth, **CLAIMED}
     )
     assert called.status_code == 200, called.text
     return dict(called.json())

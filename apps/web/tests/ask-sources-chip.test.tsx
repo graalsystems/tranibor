@@ -165,7 +165,7 @@ describe("the sources chip", () => {
     });
     show({ conversation: "c1" });
     fireEvent.click(await screen.findByTestId("sources-chip"));
-    fireEvent.click(screen.getByRole("button", { name: "Give your token Ledger" }));
+    fireEvent.click(screen.getByRole("button", { name: "Give your secret Ledger" }));
     expect(assign).toHaveBeenCalledWith("/account?org=northwind#connector-secrets");
     expect(connection.startConnection).not.toHaveBeenCalled();
     vi.unstubAllGlobals();

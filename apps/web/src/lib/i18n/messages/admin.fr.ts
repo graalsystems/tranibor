@@ -1676,9 +1676,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.automationGrants.constraintFor": "Contrainte d'arguments de {name}", // lang: fr-ok
   "admin.automationGrants.constraintHint":
     "Schéma JSON facultatif que les arguments doivent aussi respecter (arguments : {names})", // lang: fr-ok
-  "admin.automationGrants.members":
-    "Membres (adresses, séparées par des virgules)", // lang: fr-ok
-  "admin.automationGrants.groups": "Groupes (séparés par des virgules)", // lang: fr-ok
+  "admin.automationGrants.members": "Membres", // lang: fr-ok
+  "admin.automationGrants.groups": "Groupes", // lang: fr-ok
   "admin.automationGrants.reason": "Pourquoi", // lang: fr-ok
   "admin.automationGrants.grant": "Accorder", // lang: fr-ok
   "admin.automationGrants.badConstraint":

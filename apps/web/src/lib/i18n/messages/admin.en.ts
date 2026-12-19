@@ -1638,8 +1638,8 @@ export const admin = {
   "admin.automationGrants.constraintFor": "Argument constraint of {name}",
   "admin.automationGrants.constraintHint":
     "Optional JSON Schema the arguments must also satisfy (arguments: {names})",
-  "admin.automationGrants.members": "Members (addresses, separated by commas)",
-  "admin.automationGrants.groups": "Groups (separated by commas)",
+  "admin.automationGrants.members": "Members",
+  "admin.automationGrants.groups": "Groups",
   "admin.automationGrants.reason": "Why",
   "admin.automationGrants.grant": "Grant",
   "admin.automationGrants.badConstraint":

@@ -10,6 +10,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AutomationGrantsAdmin } from "@/components/automation-grants-admin";
 import { ApiError, api } from "@/lib/api";
+import { pick } from "./pick";
 
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -20,6 +21,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
       automationGrants: vi.fn(),
       createAutomationGrant: vi.fn(),
       revokeAutomationGrant: vi.fn(),
+      members: vi.fn(),
+      orgGroups: vi.fn(),
     },
   };
 });
@@ -74,6 +77,27 @@ beforeEach(() => {
   vi.mocked(api.automationGrants).mockResolvedValue(list() as never);
   vi.mocked(api.createAutomationGrant).mockResolvedValue(grant() as never);
   vi.mocked(api.revokeAutomationGrant).mockResolvedValue(undefined as never);
+  vi.mocked(api.members).mockResolvedValue({
+    items: [
+      {
+        user_id: "u1",
+        email: "ana@example.test",
+        org: "northwind",
+        role: "contributor",
+      },
+      {
+        user_id: "u2",
+        email: "ben@example.test",
+        org: "northwind",
+        role: "contributor",
+      },
+    ],
+    meta: { has_more: false },
+  } as never);
+  vi.mocked(api.orgGroups).mockResolvedValue({
+    items: [{ slug: "finance", name: "Finance" }],
+    meta: { has_more: false },
+  } as never);
 });
 
 describe("Reads granted to automations, on the Ask page of the administration (S102-09)", () => {
@@ -95,10 +119,10 @@ describe("Reads granted to automations, on the Ask page of the administration (S
     );
   });
 
-  it("grants the operations ticked, each with its constraint, to the members and groups typed", async () => {
+  it("grants the operations ticked, each with its constraint, to the members and groups picked from the directory", async () => {
     show();
     const form = await screen.findByTestId("automation-grant-form");
-    fireEvent.change(within(form).getByRole("combobox"), {
+    fireEvent.change(within(form).getByLabelText("Connector"), {
       target: { value: "ledger" },
     });
     fireEvent.click(within(form).getByRole("checkbox", { name: /list_lines/ }));
@@ -106,16 +130,10 @@ describe("Reads granted to automations, on the Ask page of the administration (S
       within(form).getByLabelText("Argument constraint of list_lines"),
       { target: { value: '{"properties": {"card": {"const": "1"}}}' } },
     );
-    fireEvent.change(
-      within(form).getByLabelText("Members (addresses, separated by commas)"),
-      { target: { value: "ana@example.test, ben@example.test" } },
-    );
-    fireEvent.change(
-      within(form).getByLabelText("Groups (separated by commas)"),
-      {
-        target: { value: "finance" },
-      },
-    );
+    const members = within(form).getByLabelText("Members");
+    await pick(members, "ana@example.test");
+    await pick(members, "ben@example.test");
+    await pick(within(form).getByLabelText("Groups"), "finance");
     fireEvent.click(within(form).getByRole("button", { name: "Grant" }));
     await waitFor(() => expect(api.createAutomationGrant).toHaveBeenCalled());
     const [org, body] = vi.mocked(api.createAutomationGrant).mock.calls[0]!;
@@ -144,7 +162,7 @@ describe("Reads granted to automations, on the Ask page of the administration (S
     );
     show();
     const form = await screen.findByTestId("automation-grant-form");
-    fireEvent.change(within(form).getByRole("combobox"), {
+    fireEvent.change(within(form).getByLabelText("Connector"), {
       target: { value: "ledger" },
     });
     fireEvent.click(within(form).getByRole("checkbox", { name: /get_line/ }));
@@ -162,10 +180,7 @@ describe("Reads granted to automations, on the Ask page of the administration (S
       within(form).getByLabelText("Argument constraint of get_line"),
       { target: { value: "" } },
     );
-    fireEvent.change(
-      within(form).getByLabelText("Members (addresses, separated by commas)"),
-      { target: { value: "ana@example.test" } },
-    );
+    await pick(within(form).getByLabelText("Members"), "ana@example.test");
     fireEvent.click(within(form).getByRole("button", { name: "Grant" }));
     expect(
       await screen.findByText("`get_line` writes: a write is never granted"),

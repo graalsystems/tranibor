@@ -3,7 +3,16 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Badge, Button, ErrorNote, Input, Textarea } from "@/components/ui";
+import { EmailsPicker, GroupsPicker } from "@/components/pickers/directory";
+import {
+  Badge,
+  Button,
+  ErrorNote,
+  Field,
+  Input,
+  Select,
+  Textarea,
+} from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import type { AutomationGrant, GrantableConnector } from "@/lib/types";
@@ -15,13 +24,6 @@ const DEFAULT_DAYS = 90;
 function day(offset: number): string {
   const when = new Date(Date.now() + offset * 86_400_000);
   return when.toISOString().slice(0, 10);
-}
-
-function names(text: string): string[] {
-  return text
-    .split(/[\s,;]+/)
-    .map((part) => part.trim())
-    .filter(Boolean);
 }
 
 /**
@@ -40,8 +42,8 @@ export function AutomationGrantsAdmin({ org }: { org: string }) {
   });
   const [connector, setConnector] = useState("");
   const [picked, setPicked] = useState<Record<string, string>>({});
-  const [members, setMembers] = useState("");
-  const [groups, setGroups] = useState("");
+  const [members, setMembers] = useState<string[]>([]);
+  const [groups, setGroups] = useState<string[]>([]);
   const [expires, setExpires] = useState(day(DEFAULT_DAYS));
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -87,14 +89,14 @@ export function AutomationGrantsAdmin({ org }: { org: string }) {
       await api.createAutomationGrant(org, {
         connector,
         operations,
-        members: names(members),
-        groups: names(groups),
+        members,
+        groups,
         expires_at: new Date(`${expires}T23:59:00Z`).toISOString(),
         reason: reason.trim() || null,
       });
       setPicked({});
-      setMembers("");
-      setGroups("");
+      setMembers([]);
+      setGroups([]);
       setReason("");
       await refresh();
     } catch (cause) {
@@ -206,26 +208,27 @@ export function AutomationGrantsAdmin({ org }: { org: string }) {
             <p className="font-medium">
               {t("admin.automationGrants.formTitle")}
             </p>
-            <label className="block space-y-1">
-              <span>{t("admin.automationGrants.connector")}</span>
-              <select
-                className="block w-full rounded border border-line p-1"
-                value={connector}
-                onChange={(event) => {
-                  setConnector(event.target.value);
-                  setPicked({});
-                }}
-              >
-                <option value="">
-                  {t("admin.automationGrants.pickConnector")}
-                </option>
-                {grantable.map((c) => (
-                  <option key={c.name} value={c.name}>
-                    {c.title}
+            <Field label={t("admin.automationGrants.connector")}>
+              {(props) => (
+                <Select
+                  {...props}
+                  value={connector}
+                  onChange={(event) => {
+                    setConnector(event.target.value);
+                    setPicked({});
+                  }}
+                >
+                  <option value="">
+                    {t("admin.automationGrants.pickConnector")}
                   </option>
-                ))}
-              </select>
-            </label>
+                  {grantable.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.title}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
             {chosen ? (
               <fieldset className="space-y-2">
                 <legend>{t("admin.automationGrants.operations")}</legend>
@@ -271,37 +274,47 @@ export function AutomationGrantsAdmin({ org }: { org: string }) {
                 ))}
               </fieldset>
             ) : null}
-            <label className="block space-y-1">
-              <span>{t("admin.automationGrants.members")}</span>
-              <Input
-                value={members}
-                onChange={(event) => setMembers(event.target.value)}
-              />
-            </label>
-            <label className="block space-y-1">
-              <span>{t("admin.automationGrants.groups")}</span>
-              <Input
-                value={groups}
-                onChange={(event) => setGroups(event.target.value)}
-              />
-            </label>
-            <label className="block space-y-1">
-              <span>{t("admin.automationGrants.expires")}</span>
-              <Input
-                type="date"
-                min={day(1)}
-                max={day(MAX_DAYS)}
-                value={expires}
-                onChange={(event) => setExpires(event.target.value)}
-              />
-            </label>
-            <label className="block space-y-1">
-              <span>{t("admin.automationGrants.reason")}</span>
-              <Input
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-              />
-            </label>
+            <Field label={t("admin.automationGrants.members")}>
+              {(props) => (
+                <EmailsPicker
+                  {...props}
+                  org={org}
+                  value={members}
+                  onChange={setMembers}
+                />
+              )}
+            </Field>
+            <Field label={t("admin.automationGrants.groups")}>
+              {(props) => (
+                <GroupsPicker
+                  {...props}
+                  org={org}
+                  value={groups}
+                  onChange={setGroups}
+                />
+              )}
+            </Field>
+            <Field label={t("admin.automationGrants.expires")}>
+              {(props) => (
+                <Input
+                  {...props}
+                  type="date"
+                  min={day(1)}
+                  max={day(MAX_DAYS)}
+                  value={expires}
+                  onChange={(event) => setExpires(event.target.value)}
+                />
+              )}
+            </Field>
+            <Field label={t("admin.automationGrants.reason")}>
+              {(props) => (
+                <Input
+                  {...props}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                />
+              )}
+            </Field>
             <Button
               type="submit"
               disabled={busy || !connector || Object.keys(picked).length === 0}

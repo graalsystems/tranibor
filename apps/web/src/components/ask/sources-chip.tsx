@@ -36,9 +36,9 @@ export function useConversationSources(where: {
  * source that reads with the member's own token (ADR 0334 §10), else connect. */
 export function sourceActionKey(
   source: ConversationSource,
-): "connect" | "signin" | "reconnect" | "token" {
+): "connect" | "signin" | "reconnect" | "secret" {
   if (source.state === "reconnect") return "reconnect";
-  if (source.identity === "member_secret") return "token";
+  if (source.identity === "member_secret") return "secret";
   return source.identity === "user_exchange" ? "signin" : "connect";
 }
 

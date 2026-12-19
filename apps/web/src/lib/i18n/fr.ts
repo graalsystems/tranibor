@@ -886,11 +886,11 @@ export const fr: Messages = {
   "ask.sourcesState.reconnect": "Connexion perdue", // lang: fr-ok
   "ask.sourcesIdentity.user_exchange": "Votre connexion", // lang: fr-ok
   "ask.sourcesIdentity.user_consent": "Votre propre compte", // lang: fr-ok
-  "ask.sourcesIdentity.member_secret": "Votre propre jeton", // lang: fr-ok
+  "ask.sourcesIdentity.member_secret": "Votre propre secret", // lang: fr-ok
   "ask.sourcesAction.connect": "Connecter", // lang: fr-ok
   "ask.sourcesAction.signin": "Se reconnecter", // lang: fr-ok
   "ask.sourcesAction.reconnect": "Reconnecter", // lang: fr-ok
-  "ask.sourcesAction.token": "Donner votre jeton", // lang: fr-ok
+  "ask.sourcesAction.secret": "Donner votre secret", // lang: fr-ok
   "ask.sourcesActionFor": "{action} {name}", // lang: fr-ok
   "ask.sourcesEmpty": "Aucune source n'est encore ouverte à Ask. Un administrateur les ouvre dans Administration, Ask.", // lang: fr-ok
   "ask.sourcesFailed": "La source n'a pas pu être connectée : {reason}", // lang: fr-ok

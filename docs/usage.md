@@ -4763,7 +4763,7 @@ as `org.update`), or on *Administration → Starting workflows from a discussion
 administrator opens a connector to Ask by ticking its row and pressing **Open to Ask** (**Close** takes it back; several rows at once, each answered on its own): every member's discussion with Ask can then read what
 that server holds, **each as themselves**, so the server's own rights decide what each person sees. A plugin's
 server that requires each member's own token on every call reads **with the member's own token** (ADR 0334 §10):
-it can be opened like the others, and a member who has not given it sees **Give your token**, which leads to the
+it can be opened like the others, and a member who has not given it sees **Give your secret**, which leads to the
 secrets of their connectors in My account; until then Ask says what it could not read and sends nothing. A
 connector that answers under its own identity only, an outpost, the MCP gateway and a non-MCP connector cannot be
 opened; the page says why. The page also names the tools Ask is not offered (past the cap, or a name the model APIs
