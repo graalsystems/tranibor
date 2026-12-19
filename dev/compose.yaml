@@ -54,7 +54,7 @@ services:
     ports: ["${TRANIBOR_PORT_TEMPORAL_UI:-8088}:8080"]
 
   litellm:
-    image: ghcr.io/berriai/litellm:main-stable@sha256:978a6546f3789c5632eed2416c3fd9e908632d7ce330ab9ba3d48fe1022029d6
+    image: ghcr.io/berriai/litellm:main-stable@sha256:bbd6a42197374609fba9da8ca2e4a48d96cae2c60662d94ecd4627fe3481bec3
     command: ["--config", "/app/config.yaml", "--port", "4000"]
     environment:
       LITELLM_MASTER_KEY: sk-choregos-dev
@@ -92,7 +92,7 @@ services:
     # `:memory` does not exist — the memory edition's tag is suffixed, not named:
     # `0.2.10-memory`, `0.2-memory`, `latest-memory`. Pinned rather than `latest-memory`,
     # so the development stack is the same from one machine to the next.
-    image: ghcr.io/graalsystems/ecphoria:0.2.10-memory@sha256:eea8ae6dcd6c7c6b4898a034b2d05f5ee56db7b65e3c798c68fbda249841d399
+    image: ghcr.io/graalsystems/ecphoria:0.3.3-memory@sha256:fb89a446a65c33118f0a5de6321d5b25ebc58bae734b5380e84dcd459b9e44cc
     environment:
       ECPHORIA_EMBEDDING__PROVIDER: openai_compatible
       # `OPENAI_BASE_URL`, not `BASE_URL`: the field is called `openai_base_url`. With the
