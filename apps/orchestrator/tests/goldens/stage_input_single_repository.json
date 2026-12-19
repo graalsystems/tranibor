@@ -41,7 +41,23 @@
           "max": null,
           "better": null
         }
-      }
+      },
+      "gates": [
+        {
+          "name": "scope_respected",
+          "summary": "the agent stayed within its allowed paths",
+          "detail": "only the work item's allowed paths; with none declared, anything passes"
+        },
+        {
+          "name": "diff_size_max",
+          "summary": "the change stays under the size limit",
+          "detail": "at most the policy's files and lines changed, for the work item's size (60 and 3000 by default)"
+        },
+        {
+          "name": "no_secrets",
+          "summary": "no secret leaks into the change"
+        }
+      ]
     },
     "delivery": {
       "repo": {
@@ -372,7 +388,23 @@
           "max": null,
           "better": null
         }
-      }
+      },
+      "gates": [
+        {
+          "name": "scope_respected",
+          "summary": "the agent stayed within its allowed paths",
+          "detail": "only the work item's allowed paths; with none declared, anything passes"
+        },
+        {
+          "name": "diff_size_max",
+          "summary": "the change stays under the size limit",
+          "detail": "at most the policy's files and lines changed, for the work item's size (60 and 3000 by default)"
+        },
+        {
+          "name": "no_secrets",
+          "summary": "no secret leaks into the change"
+        }
+      ]
     },
     "delivery": {
       "repo": {

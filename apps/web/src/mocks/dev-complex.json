@@ -1959,7 +1959,7 @@
     {
      "name": "docs_updated",
      "summary": "the change updates its documentation when it changes anything else",
-     "detail": null,
+     "detail": "when the change touches a file that is not documentation or a test, at least 1 documentation file (docs/**, *.md, *.mdx, *.rst, *.adoc, CHANGELOG*) must gain text. A changelog line is enough; docstrings in code do not count, and a report that nothing needed saying is not taken: add the line",
      "asynchronous": false
     }
    ],
@@ -2251,7 +2251,7 @@
     {
      "name": "docs_updated",
      "summary": "the change updates its documentation when it changes anything else",
-     "detail": null,
+     "detail": "when the change touches a file that is not documentation or a test, at least 1 documentation file (docs/**, *.md, *.mdx, *.rst, *.adoc, CHANGELOG*) must gain text. A changelog line is enough; docstrings in code do not count, and a report that nothing needed saying is not taken: add the line",
      "asynchronous": false
     },
     {
