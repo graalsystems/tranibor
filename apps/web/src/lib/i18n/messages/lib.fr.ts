@@ -237,6 +237,9 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.knowledge.health.archivedTitle": "Archivée", // lang: fr-ok
   "lib.knowledge.health.archivedDetail":
     "Plus aucune exécution ne reçoit cette base ; ses documents restent lisibles ici.", // lang: fr-ok
+  "lib.knowledge.health.embeddingRefused": "le modèle d'embedding n'est pas autorisé pour cette base, rien ne peut être indexé ({reason})", // lang: fr-ok
+  "lib.knowledge.health.unindexedDocs.one": "{n} document n'a pas pu être indexé", // lang: fr-ok
+  "lib.knowledge.health.unindexedDocs.many": "{n} documents n'ont pas pu être indexés", // lang: fr-ok
   "lib.knowledge.health.failedDocs.one":
     "{n} document n'a pas pu être converti", // lang: fr-ok
   "lib.knowledge.health.failedDocs.many":
@@ -300,6 +303,7 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.knowledge.document.pending": "En attente", // lang: fr-ok
   "lib.knowledge.document.converting": "En conversion", // lang: fr-ok
   "lib.knowledge.document.failed": "Échec", // lang: fr-ok
+  "lib.knowledge.document.indexFailed": "Non indexé", // lang: fr-ok
   "lib.knowledge.source.syncing": "Synchronisation", // lang: fr-ok
   "lib.knowledge.source.failed": "Échec de synchronisation", // lang: fr-ok
   "lib.knowledge.source.upToDate": "À jour", // lang: fr-ok

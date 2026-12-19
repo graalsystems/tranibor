@@ -644,6 +644,12 @@ export const partsA = {
     "Incomplete result: the index of {bases} did not answer, so its passages are missing. This is not proof that the knowledge is silent. Try again later.",
   "partsA.knowledgeIndex.lexicalOnly":
     "Ranked by words alone: the semantic ranking was unavailable for this search (the question could not be embedded, or the base waits for a reindex).",
+  "partsA.knowledgeIndex.embeddingRefused":
+    "The embedding model is not allowed for this base, so no document can be indexed and the base will answer nothing: {reason}",
+  "partsA.knowledgeIndex.indexFailed":
+    "{count} document(s) could not be indexed and are not searchable. Their reason is in the documents list; once it is fixed, reindex the base.",
+  "partsA.knowledgeIndex.noPassages":
+    "This base holds no passages: nothing can be found in it, so the recall below does not measure its quality.",
   "partsA.knowledgeIndex.toReindex":
     "To reindex: this base's passages were embedded by another model than the one the deployment uses now, so its search ranks them by their words alone. Reindex it to compare them by meaning again.",
   "partsA.knowledgeIndex.atSource": "Open at the source",

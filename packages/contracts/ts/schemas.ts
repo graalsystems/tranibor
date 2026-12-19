@@ -2548,6 +2548,14 @@ export type StageInput = {
         [key: string]: unknown;
       };
     };
+    /** The guarantees the step is held to, with the rule each checks, so the agent is told them in its task instead of finding them when one fails. Absent when the step declares none. A runner built before the field refuses a stage input that carries it. */
+    gates?: Array<{
+      name: string;
+      /** What the gate checks. */
+      summary: string;
+      /** What it holds the step to, with its thresholds. */
+      detail?: string;
+    }>;
   };
   agent: {
     backend: string;
@@ -2751,6 +2759,12 @@ export type StageInput = {
     outputs?: {
       [key: string]: unknown;
     };
+    /** The guarantees that refused that run although it ended `done`, with each verdict's detail: what the next attempt must change. Absent when none did. */
+    gate_failures?: Array<{
+      name: string;
+      detail?: string;
+      annotations?: Array<string>;
+    }>;
   };
   /** The software-delivery plugin's section (ADR 0181 C2): the repository the stage works on and the project's commands. Absent for a project without a repository: the runner then prepares an empty directory, clones nothing, pushes nothing, and the guarantees that read a diff refuse for lack of matter (ADR 0012, limit no. 1). A work item whose scope holds several repositories (ADR 0275) also carries `repositories`, and `repo` is then its lead member. */
   delivery?: {

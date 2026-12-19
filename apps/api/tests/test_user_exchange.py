@@ -498,8 +498,8 @@ async def test_a_member_of_an_organisation_with_its_own_provider_is_refused_plai
     source: Any,
     idp: FakeIdentityProvider,
 ) -> None:
-    """Issue 2958: a tenant provider's refresh token is never sealed and could not be exchanged at the
-    instance's provider, so the answer is a refusal, not a sign-in link that can never succeed."""
+    """Issue 2958: a tenant whose sign-in has no OIDC provider (here, none resolves) gives no token to
+    exchange, so the answer is a refusal, not a sign-in link that can never succeed."""
     from tranibor_api.db.models import User
     from tranibor_api.db.session import ALL_ORGS, session_scope
 

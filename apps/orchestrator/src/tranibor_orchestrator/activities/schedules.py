@@ -28,7 +28,7 @@ from tranibor_api.db.models import ReceivedEvent, WorkItem
 from tranibor_api.errors import ApiError
 from tranibor_api.logging import get_logger
 
-from .base import db, project_bundle
+from .base import db, project_bundle, project_key
 
 logger = get_logger("choregos.schedules")
 
@@ -114,7 +114,7 @@ async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
     served: list[str] = []
     refused: dict[str, str] = {}
     async with db() as session:
-        bundle = await project_bundle(session, payload["project_slug"])
+        bundle = await project_bundle(session, await project_key(session, payload))
         if not bundle.config.schedules:
             return {"opened": opened, "served": served, "refused": refused}
         if not await tracker_is_internal(session, bundle.project):

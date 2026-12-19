@@ -73,6 +73,20 @@ def _pipeline_run(namespace: str, run_id: str) -> dict[str, Any]:
     return run
 
 
+def agent_run_report(outcome: dict[str, Any]) -> str:
+    """What a failed assertion prints (#3400): the PipelineRun's condition and the stage step's log.
+
+    The log used to be printed once by the fixture, in the middle of a pytest `-s` stream, and the three
+    assertions said only `uid None`, `{}`: a failed run (#3396: the runner raised in `guard_rails`) read as a
+    mystery. The traceback is the end of the step's log, so it goes beside the assertion.
+    """
+    condition = outcome.get("condition") or {}
+    return (
+        f"\nPipelineRun: {condition.get('reason')}: {condition.get('message')}"
+        f"\nstage step `run`, the end of its log:\n{str(outcome.get('log', ''))[-3000:]}"
+    )
+
+
 def _lines(logs: str, kind: str) -> list[Any]:
     prefix = f"S87-06 {kind} "
     return [json.loads(line.removeprefix(prefix)) for line in logs.splitlines() if line.startswith(prefix)]
@@ -129,6 +143,7 @@ def outcome() -> dict[str, Any]:
             "result": (_lines(logs, "result") or [{}])[-1],
             "written": (_lines(logs, "written") or [{}])[-1],
             "pod": pod,
+            "log": logs,
         }
     finally:
         kubectl_shared("delete", "namespace", namespace, "--wait=false", "--ignore-not-found", check=False)
@@ -137,21 +152,26 @@ def outcome() -> dict[str, Any]:
 @pytest.mark.capability("tekton", "separate_agent")
 def test_the_run_journals_that_its_agent_runs_in_a_container(outcome: dict[str, Any]) -> None:
     isolation = [e["payload"] for e in outcome["events"] if e["type"] == "agent.isolation"]
-    assert isolation == [{"mode": "container", "launcher": "127.0.0.1:8766"}], outcome["events"][:5]
+    assert isolation == [{"mode": "container", "launcher": "127.0.0.1:8766"}], (
+        f"{outcome['events'][:5]}{agent_run_report(outcome)}"
+    )
 
 
 @pytest.mark.capability("tekton", "separate_agent")
 def test_the_agent_ran_in_the_sidecar_and_wrote_in_the_tasks_workspace(outcome: dict[str, Any]) -> None:
     written = outcome["written"]
-    assert written.get("runner_uid") == 1000, written
-    assert written.get("uid") == 1001, f"the agent's file is not the sidecar's: {written}"
+    assert written.get("runner_uid") == 1000, f"{written}{agent_run_report(outcome)}"
+    assert written.get("uid") == 1001, (
+        f"the agent's file is not the sidecar's: {written}{agent_run_report(outcome)}"
+    )
 
 
 @pytest.mark.capability("tekton", "separate_agent")
 def test_the_run_ends_done_and_the_pipeline_run_succeeds(outcome: dict[str, Any]) -> None:
-    assert outcome["result"].get("status") == "done", outcome["result"]
-    assert outcome["condition"].get("status") == "True", outcome["condition"]
-    assert outcome["results"].get("status") == "done", outcome["results"]
+    report = agent_run_report(outcome)
+    assert outcome["result"].get("status") == "done", f"{outcome['result']}{report}"
+    assert outcome["condition"].get("status") == "True", f"{outcome['condition']}{report}"
+    assert outcome["results"].get("status") == "done", f"{outcome['results']}{report}"
 
 
 def test_the_pod_runs_under_the_runtime_class_asked(outcome: dict[str, Any]) -> None:

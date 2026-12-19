@@ -12,6 +12,7 @@ from collections import defaultdict
 from typing import Any
 
 from tranibor_core.memory_scope import memory_loop_id
+from tranibor_core.reconciliation_scope import reconciliation_loop_id
 
 from .config import get_settings
 
@@ -122,8 +123,11 @@ async def restart_interpreter(workflow_id: str, payload: dict[str, Any]) -> None
     )
 
 
-async def start_reconciliation_loop(project_slug: str) -> bool:
-    """Start a project's tracker catch-up loop (`reconcile-<slug>`); `False` if one already runs.
+async def start_reconciliation_loop(project_slug: str, org_id: str = "") -> bool:
+    """Start a project's tracker catch-up loop (`reconcile-<org id>-<slug>`); `False` if one already runs.
+
+    The loop carries its organisation (#3222): a slug alone may name a project in two organisations,
+    which `load_project` refuses. Without `org_id`, the id and input before that fix.
 
     Called when the worker starts, for every active project, and when a project becomes active:
     before, a project activated after the worker had started was never polled until its restart.
@@ -133,8 +137,12 @@ async def start_reconciliation_loop(project_slug: str) -> bool:
         return False
     return await start_workflow_once(
         "TrackerReconciliation",
-        f"reconcile-{project_slug}",
-        {"project_slug": project_slug, "interval_seconds": settings.reconcile_interval_seconds},
+        reconciliation_loop_id(project_slug, org_id),
+        {
+            "project_slug": project_slug,
+            **({"project_org_id": org_id} if org_id else {}),
+            "interval_seconds": settings.reconcile_interval_seconds,
+        },
         # A loop that died in failure restarts when the worker starts (S22-06).
         relancer_si_echoue=True,  # lang: fr-ok (the keyword test_reconciliation pins)
     )
@@ -209,6 +217,27 @@ async def retire_legacy_memory_loop(project_slug: str, org_id: str) -> bool:
     from tranibor_core.temporal_connection import organisation_of_workflow
 
     legacy = memory_loop_id(project_slug)
+    client = await _connect()
+    if await organisation_of_workflow(client, legacy) != org_id:
+        return False
+    try:
+        await client.get_workflow_handle(legacy).signal("stop", {})
+    except Exception:  # not running (any more): nothing to retire
+        return False
+    return True
+
+
+async def retire_legacy_reconciliation_loop(project_slug: str, org_id: str) -> bool:
+    """Stop the loop a project had under its old id (`reconcile-<slug>`, before it carried the organisation).
+
+    It resolves its project by slug alone, so it fails on a slug held by two organisations and would poll
+    beside the new loop on any other. Only when that workflow is this organisation's (its memo says so):
+    the slug may name another organisation's project, whose loop it then is. `True` if a stop was sent."""
+    if get_settings().fakes:
+        return False
+    from tranibor_core.temporal_connection import organisation_of_workflow
+
+    legacy = reconciliation_loop_id(project_slug)
     client = await _connect()
     if await organisation_of_workflow(client, legacy) != org_id:
         return False

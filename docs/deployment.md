@@ -3273,6 +3273,14 @@ it nothing breaks: the index serves full-text only and the knowledge page says s
 database: `CREATE EXTENSION vector;` as a superuser, then `ALTER TABLE knowledge_chunks ADD COLUMN
 embedding_vec vector;` as the owner of the schema, then **reindex** each index base.
 
+**A document the index refused** (#3370). With the embedding model not enabled for the usage `embed` in
+the organisation's catalogue (*Admin → Models*), indexing a document raises `ModelNotAllowedError`. The
+document is then `index_failed`, not `ready`, with the catalogue's sentence in its `error`; the base's
+page, its documents list (the *Failed* filter) and `tranibor knowledge apply` show it, and the base's
+`index.embedding_refusal` and its banner say it before any upload. `tranibor knowledge eval` says that
+a base has no passages instead of printing a recall of 0.0. Enable `embed` for the model, then reindex the base:
+its `index_failed` documents are indexed again and go back to `ready`.
+
 **Checking the sign-in configuration from the console.** *Admin → Identity* shows a read-only card,
 "How people sign in to this instance", for the platform administrator, as grouped lists (OpenID Connect,
 MCP OAuth, sessions and bootstrap) with a copy button on the identifiers: the OIDC issuer, client id and

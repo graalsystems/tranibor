@@ -8,7 +8,6 @@ this module re-exports them, and the interpreter and the tests keep reading them
 
 from __future__ import annotations
 
-import asyncio
 from hashlib import sha256
 from typing import Any
 
@@ -37,7 +36,6 @@ from tranibor_contracts import (
     PlaybookRef,
     ProjectRef,
     StageInput,
-    StageMemory,
     StageRole,
     ToolsRef,
     TransitionRef,
@@ -50,7 +48,6 @@ from tranibor_core import (
     telemetry,
     utcnow,
 )
-from tranibor_core.memory_bindings import merge_context_packs
 from tranibor_core.placement import Placement, provider_hosts
 from tranibor_core.redaction import REDACTED
 from tranibor_core.workspace import write_paths_for
@@ -110,6 +107,8 @@ from .stage_backend import (
     _require_backend_enabled,
     _reviewer_backend,
 )
+from .stage_context import _context_pack
+from .stage_gates import gate_rules
 from .stage_placement import place_stage
 from .stage_playbook import _body_with_its_reporter, _render_playbook_text  # noqa: F401 - re-exported
 from .stage_refusals import (
@@ -137,6 +136,7 @@ from .stage_tools import (
     _skill_exists,
     production_indicator_sources,
 )
+from .stage_triage import with_open_items
 
 __all__ = [
     "CODE_BACKEND",
@@ -397,6 +397,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                 inputs=held_inputs(plan.inputs or [], item.documents or {}),
                 output_types=plan.output_types or {},
                 artifact_displays=await declared_artifact_displays(session, item, plan.outputs or []),
+                gates=await gate_rules(session, item, plan),
             ),
             # The repositories of the work item's scope and the DoD commands of its lead (ADR 0124, ADR
             # 0275): the software-delivery plugin's section (ADR 0181 C2).
@@ -669,6 +670,7 @@ async def _memories_and_pack(
         return resolved, await _context_pack(bundle, item, plan, resolved, None)
     resolved = await _memory_bindings(session, bundle, agent)
     pack = await _context_pack(bundle, item, plan, resolved, await org_memory(session, bundle))
+    pack = await with_open_items(session, item, pack, plan.role)  # a triage names a duplicate (#3251)
     pack.proposed_actions = await proposed_actions(session, item.id, _run_id(plan))
     return resolved, pack
 
@@ -684,55 +686,6 @@ async def _record_chain(
     run.initiated_by = item.initiated_by
     run.inputs_from = await producing_runs(session, item.id, [*inputs, *embedded], embedded, reader=run.id)
     return embedded
-
-
-async def _context_pack(
-    bundle: Any, item: Any, plan: StagePlan, resolved: ResolvedMemories, org_adapter: Any = None
-) -> ContextPack:
-    """Memory bounded by role; a failure yields an empty pack rather than blocking the stage.
-
-    Every memory the run reads is queried concurrently (a failing one contributes nothing, the others
-    still do) and the packs are merged by precedence (S40-11); a run with the single legacy memory
-    gets its pack unmerged, as before.
-    """
-    engine = bundle.engine
-    budget_tokens = engine.memory_budget(plan.role)
-    if budget_tokens <= 0 or not resolved.memories:
-        return ContextPack.empty(item.title)
-    kinds_by_role = {
-        "refine": ["decision", "incident", "ticket_summary"],
-        "plan": ["decision", "convention"],
-        "implement": ["convention", "run_lesson", "hotspot"],
-        "review": ["incident", "hotspot", "decision"],
-        "verify": ["flaky_test", "run_lesson"],
-    }
-    query = f"{item.title}\n{(item.documents or {}).get('spec_markdown', '')}"[:2000]
-    timeout = bundle.policy.memory.read_timeout_ms / 1000 * 10
-
-    async def read(memory: StageMemory) -> ContextPack:
-        adapter = (
-            (org_adapter or bundle.adapters.memory) if memory.scope == "global" else bundle.adapters.memory
-        )
-        try:
-            return await asyncio.wait_for(
-                adapter.context_pack(
-                    memory.namespace,
-                    query,
-                    list(item.allowed_paths or []),
-                    budget_tokens,
-                    kinds_by_role.get(plan.role),
-                ),
-                timeout=timeout,
-            )
-        except (TimeoutError, Exception):
-            return ContextPack.empty(query)
-
-    packs = await asyncio.gather(*(read(memory) for memory in resolved.memories))
-    if len(packs) == 1 and resolved.legacy_scope is not None:
-        return packs[0]
-    return merge_context_packs(
-        [(m.label, pack) for m, pack in zip(resolved.memories, packs, strict=True)], budget_tokens, query
-    )
 
 
 def _render_playbook(

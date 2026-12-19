@@ -16,7 +16,7 @@ ServingMode = Literal["files", "index"]
 IndexBackend = Literal["builtin", "external"]
 #: A built-in base's search language (S93-04): `knowledge/language.py` maps each to a PostgreSQL configuration
 SearchLanguage = Literal["simple", "french", "english", "german", "spanish", "italian", "dutch", "portuguese"]
-DocumentStatus = Literal["pending", "converting", "ready", "failed"]
+DocumentStatus = Literal["pending", "converting", "ready", "failed", "index_failed"]
 
 
 def _scope_names_its_members(scope: str | None, projects: list[str] | None, groups: list[str] | None) -> None:

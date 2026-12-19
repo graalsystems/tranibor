@@ -232,6 +232,10 @@ class Run(Base, PkMixin, TimestampMixin):
     agent_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
     executor_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="queued", index=True)
+    #: Why the run is `queued`, in the executor's words ("waiting for a slot ..."):
+    #: the orchestrator keeps its latest message while the run waits and clears it when the run starts or
+    #: ends (finding #3299). Null for a run that is not waiting.
+    queued_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     #: When the run was created, before any executor admitted it: its `queued_at` (ADR 0326), under the name
     #: it has always had, which every duration read so far (`duration_s`, a remote agent's declared cost)
     #: keeps.

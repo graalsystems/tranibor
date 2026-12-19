@@ -25,6 +25,7 @@ from tranibor_contracts import KnowledgeRef, knowledge_digest
 from ..db.models import KnowledgeBase, KnowledgeDocument
 from . import okf
 from .on_behalf import OnBehalf
+from .states import READABLE_STATES
 
 _UNSAFE = re.compile(r"[^a-z0-9._-]+")
 
@@ -61,7 +62,7 @@ async def _ready(session: AsyncSession, base: KnowledgeBase, ids: list[str] | No
     query = (
         select(KnowledgeDocument)
         .options(undefer(KnowledgeDocument.markdown))
-        .where(KnowledgeDocument.knowledge_base_id == base.id, KnowledgeDocument.status == "ready")
+        .where(KnowledgeDocument.knowledge_base_id == base.id, KnowledgeDocument.status.in_(READABLE_STATES))
     )
     if ids is not None:
         query = query.where(KnowledgeDocument.id.in_(ids))

@@ -3,48 +3,93 @@
 import { relative } from "./format";
 import { counted } from "./counted";
 import { renderedLocale, tl, type MessageKey } from "./i18n";
-import type { KnowledgeBase, KnowledgeDocument, KnowledgeEvalCase, KnowledgeGrant, KnowledgePermissions, KnowledgeSource, OrgConnector } from "./types";
+import type {
+  KnowledgeBase,
+  KnowledgeDocument,
+  KnowledgeEvalCase,
+  KnowledgeGrant,
+  KnowledgePermissions,
+  KnowledgeSource,
+  OrgConnector,
+} from "./types";
 
 /** Where a base is served, said in words: who reads it, which runs get it. */
-export function scopeLabel(base: Pick<KnowledgeBase, "scope" | "projects" | "groups">): string {
-  if (base.scope === "projects") return tl("lib.knowledge.scopeProjects", { projects: (base.projects ?? []).join(", ") });
-  if (base.scope === "groups") return tl("lib.knowledge.scopeGroups", { groups: (base.groups ?? []).join(", ") });
+export function scopeLabel(
+  base: Pick<KnowledgeBase, "scope" | "projects" | "groups">,
+): string {
+  if (base.scope === "projects")
+    return tl("lib.knowledge.scopeProjects", {
+      projects: (base.projects ?? []).join(", "),
+    });
+  if (base.scope === "groups")
+    return tl("lib.knowledge.scopeGroups", {
+      groups: (base.groups ?? []).join(", "),
+    });
   return tl("lib.knowledge.scopeOrg");
 }
 
 /** Whether a project's runs are served this base: an organisation-wide one, or one that names the project. */
-export function servedToProject(base: Pick<KnowledgeBase, "scope" | "projects">, slug: string): boolean {
-  return base.scope === "org" || (base.scope === "projects" && (base.projects ?? []).includes(slug));
+export function servedToProject(
+  base: Pick<KnowledgeBase, "scope" | "projects">,
+  slug: string,
+): boolean {
+  return (
+    base.scope === "org" ||
+    (base.scope === "projects" && (base.projects ?? []).includes(slug))
+  );
 }
 
 /** Whether a base is the project's own: created from it, so its owners curate it (`owner_project`). */
-export function ownedByProject(base: Pick<KnowledgeBase, "owner_project">, slug: string): boolean {
+export function ownedByProject(
+  base: Pick<KnowledgeBase, "owner_project">,
+  slug: string,
+): boolean {
   return base.owner_project === slug;
 }
 
 /** Whether the person is an administrator of the organisation (an `org_admin` role held on no project). */
 export function isOrgAdminOf(
-  memberships: readonly { org?: string | null; role?: string | null; project_slug?: string | null }[],
+  memberships: readonly {
+    org?: string | null;
+    role?: string | null;
+    project_slug?: string | null;
+  }[],
   org: string,
 ): boolean {
-  return memberships.some((m) => m.org === org && !m.project_slug && m.role === "org_admin");
+  return memberships.some(
+    (m) => m.org === org && !m.project_slug && m.role === "org_admin",
+  );
 }
 
 /** Who may create and curate a project's bases: an organisation administrator, or an owner of this project. */
 export function managesKnowledgeOf(
-  memberships: readonly { org?: string | null; role?: string | null; project_slug?: string | null }[],
+  memberships: readonly {
+    org?: string | null;
+    role?: string | null;
+    project_slug?: string | null;
+  }[],
   org: string,
   slug: string,
 ): boolean {
   return (
     isOrgAdminOf(memberships, org) ||
-    memberships.some((m) => m.org === org && m.project_slug === slug && m.role === "project_owner")
+    memberships.some(
+      (m) =>
+        m.org === org && m.project_slug === slug && m.role === "project_owner",
+    )
   );
 }
 
 /** A base the project is served without owning: an organisation's base scoped to several projects. */
-export function alsoServedToProject(base: Pick<KnowledgeBase, "scope" | "projects" | "owner_project">, slug: string): boolean {
-  return base.scope === "projects" && (base.projects ?? []).includes(slug) && !ownedByProject(base, slug);
+export function alsoServedToProject(
+  base: Pick<KnowledgeBase, "scope" | "projects" | "owner_project">,
+  slug: string,
+): boolean {
+  return (
+    base.scope === "projects" &&
+    (base.projects ?? []).includes(slug) &&
+    !ownedByProject(base, slug)
+  );
 }
 
 /** The registry's "Used by", in words: who is served, with the projects' names where known. */
@@ -52,25 +97,43 @@ export function usedByLabel(
   base: Pick<KnowledgeBase, "scope" | "projects" | "groups">,
   projectNames: Record<string, string> = {},
 ): string {
-  if (base.scope === "projects") return (base.projects ?? []).map((p) => projectNames[p] ?? p).join(", ");
-  if (base.scope === "groups") return tl("lib.knowledge.usedByGroups", { groups: (base.groups ?? []).join(", ") });
+  if (base.scope === "projects")
+    return (base.projects ?? []).map((p) => projectNames[p] ?? p).join(", ");
+  if (base.scope === "groups")
+    return tl("lib.knowledge.usedByGroups", {
+      groups: (base.groups ?? []).join(", "),
+    });
   return tl("lib.knowledge.usedByAll");
 }
 
 /** `{"ready": 3, "failed": 1}` → `3 ready · 1 failed`. */
-export function statusSummary(counts: Record<string, number> | undefined): string {
+export function statusSummary(
+  counts: Record<string, number> | undefined,
+): string {
   const order: [string, MessageKey, MessageKey][] = [
-    ["ready", "lib.knowledge.status.ready.one", "lib.knowledge.status.ready.many"],
+    [
+      "ready",
+      "lib.knowledge.status.ready.one",
+      "lib.knowledge.status.ready.many",
+    ],
     ["pending", "lib.knowledge.status.pending", "lib.knowledge.status.pending"],
-    ["converting", "lib.knowledge.status.converting", "lib.knowledge.status.converting"],
+    [
+      "converting",
+      "lib.knowledge.status.converting",
+      "lib.knowledge.status.converting",
+    ],
     ["failed", "lib.knowledge.status.failed", "lib.knowledge.status.failed"],
   ];
-  const parts = order.filter(([s]) => (counts ?? {})[s]).map(([s, one, many]) => counted(counts![s]!, one, many));
+  const parts = order
+    .filter(([s]) => (counts ?? {})[s])
+    .map(([s, one, many]) => counted(counts![s]!, one, many));
   return parts.length ? parts.join(" · ") : tl("lib.knowledge.noDocument");
 }
 
 /** Whether a conversion still runs in the background (the page then polls). */
-export function stillConverting(base: Pick<KnowledgeBase, "documents_by_status"> | undefined): boolean {
+export function stillConverting(
+  base: Pick<KnowledgeBase, "documents_by_status"> | undefined,
+): boolean {
   const counts = base?.documents_by_status ?? {};
   return Boolean(counts.pending || counts.converting);
 }
@@ -92,40 +155,69 @@ export function parseEvalSet(text: string): KnowledgeEvalCase[] {
   return text
     .split("\n")
     .map((line) => line.split("|"))
-    .filter((parts) => (parts.length === 2 || parts.length === 3) && parts[0]!.trim() && parts[1]!.trim())
+    .filter(
+      (parts) =>
+        (parts.length === 2 || parts.length === 3) &&
+        parts[0]!.trim() &&
+        parts[1]!.trim(),
+    )
     .map(([question, expected, section]) => ({
       question: question!.trim(),
-      expected: expected!.split(",").map((e) => e.trim()).filter(Boolean),
+      expected: expected!
+        .split(",")
+        .map((e) => e.trim())
+        .filter(Boolean),
       ...(section?.trim() ? { section: section.trim() } : {}),
     }));
 }
 
 export function formatEvalSet(cases: KnowledgeEvalCase[] | undefined): string {
   return (cases ?? [])
-    .map((c) => `${c.question} | ${c.expected.join(", ")}${c.section ? ` | ${c.section}` : ""}`)
+    .map(
+      (c) =>
+        `${c.question} | ${c.expected.join(", ")}${c.section ? ` | ${c.section}` : ""}`,
+    )
     .join("\n");
 }
 
 /** `0.8` → `80 %`; nothing measured yet → `not measured`. */
 export function recallLabel(recall: number | null | undefined): string {
-  return recall === null || recall === undefined ? tl("lib.knowledge.notMeasured") : `${Math.round(recall * 100)} %`;
+  return recall === null || recall === undefined
+    ? tl("lib.knowledge.notMeasured")
+    : `${Math.round(recall * 100)} %`;
 }
 
 /** The documents a sync converted with part of their content left out, one sentence each. */
-export function truncationsOf(summary: Record<string, unknown> | null | undefined): string[] {
+export function truncationsOf(
+  summary: Record<string, unknown> | null | undefined,
+): string[] {
   const reasons = summary?.truncated_reasons;
   return Array.isArray(reasons) ? reasons.map(String) : [];
 }
 
 /** What a sync did, in words: `2 added · 1 deleted`; nothing to say → `no change`. */
-export function syncSummary(summary: Record<string, unknown> | null | undefined): string {
+export function syncSummary(
+  summary: Record<string, unknown> | null | undefined,
+): string {
   if (!summary) return tl("lib.knowledge.sync.never");
   const kinds: [string, MessageKey, MessageKey][] = [
     ["added", "lib.knowledge.sync.added.one", "lib.knowledge.sync.added.many"],
     ["updated", "lib.knowledge.sync.updated", "lib.knowledge.sync.updated"],
-    ["deleted", "lib.knowledge.sync.deleted.one", "lib.knowledge.sync.deleted.many"],
-    ["skipped", "lib.knowledge.sync.skipped.one", "lib.knowledge.sync.skipped.many"],
-    ["truncated", "lib.knowledge.sync.truncated.one", "lib.knowledge.sync.truncated.many"],
+    [
+      "deleted",
+      "lib.knowledge.sync.deleted.one",
+      "lib.knowledge.sync.deleted.many",
+    ],
+    [
+      "skipped",
+      "lib.knowledge.sync.skipped.one",
+      "lib.knowledge.sync.skipped.many",
+    ],
+    [
+      "truncated",
+      "lib.knowledge.sync.truncated.one",
+      "lib.knowledge.sync.truncated.many",
+    ],
   ];
   const parts = kinds
     .filter(([k]) => Number(summary[k] ?? 0) > 0)
@@ -140,7 +232,9 @@ export function syncSummary(summary: Record<string, unknown> | null | undefined)
 export function pageIdsOf(text: string): string[] {
   const found: string[] = [];
   for (const token of text.split(/[\s,;]+/).filter(Boolean)) {
-    const id = /^\d+$/.test(token) ? token : (token.match(/\/pages\/(\d+)/) ?? token.match(/[?&]pageId=(\d+)/))?.[1];
+    const id = /^\d+$/.test(token)
+      ? token
+      : (token.match(/\/pages\/(\d+)/) ?? token.match(/[?&]pageId=(\d+)/))?.[1];
     if (id && !found.includes(id)) found.push(id);
   }
   return found;
@@ -159,36 +253,90 @@ export function headersOf(text: string): Record<string, string> {
 }
 
 /** The names a credential travels under: the API refuses them as plain headers (a connector holds them). */
-export const CREDENTIAL_HEADER = /auth|cookie|token|key|secret|session|password|signature/i;
+export const CREDENTIAL_HEADER =
+  /auth|cookie|token|key|secret|session|password|signature/i;
 
 /** The configuration a source form sends, by kind. */
 export function sourceConfig(
   kind: SourceKind,
-  fields: { site: string; folder: string; url: string; ref: string; paths: string; uriPrefix?: string; mimeTypes?: string; space?: string; pageId?: string; attachments?: boolean; exclude?: string; descendants?: boolean; pageOnly?: boolean; depth?: string; maxPages?: string; documents?: boolean; headers?: string; githubApp?: boolean },
+  fields: {
+    site: string;
+    folder: string;
+    url: string;
+    ref: string;
+    paths: string;
+    uriPrefix?: string;
+    mimeTypes?: string;
+    space?: string;
+    pageId?: string;
+    attachments?: boolean;
+    exclude?: string;
+    descendants?: boolean;
+    pageOnly?: boolean;
+    depth?: string;
+    maxPages?: string;
+    documents?: boolean;
+    headers?: string;
+    githubApp?: boolean;
+  },
 ): Record<string, unknown> {
   if (kind === "mcp") {
     // An MCP server's resources (ADR 0191): everything it lists, narrowed by a URI prefix and media types.
     const prefix = (fields.uriPrefix ?? "").trim();
-    const types = (fields.mimeTypes ?? "").split(",").map((t) => t.trim()).filter(Boolean);
-    return { ...(prefix ? { uri_prefix: prefix } : {}), ...(types.length ? { mime_types: types } : {}) };
+    const types = (fields.mimeTypes ?? "")
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+    return {
+      ...(prefix ? { uri_prefix: prefix } : {}),
+      ...(types.length ? { mime_types: types } : {}),
+    };
   }
   if (kind === "confluence") {
     const ids = pageIdsOf(fields.pageId ?? "");
-    const pages = ids.length === 1 ? { page_id: ids[0] } : ids.length > 1 ? { page_ids: ids } : {};
+    const pages =
+      ids.length === 1
+        ? { page_id: ids[0] }
+        : ids.length > 1
+          ? { page_ids: ids }
+          : {};
     // Sub-pages are the default; only "no" is sent, and only when a page was chosen.
-    const alone = ids.length > 0 && fields.descendants === false ? { descendants: false } : {};
-    return { space_key: (fields.space ?? "").trim(), ...pages, ...alone, include_attachments: Boolean(fields.attachments) };
+    const alone =
+      ids.length > 0 && fields.descendants === false
+        ? { descendants: false }
+        : {};
+    return {
+      space_key: (fields.space ?? "").trim(),
+      ...pages,
+      ...alone,
+      include_attachments: Boolean(fields.attachments),
+    };
   }
   if (kind === "sharepoint") {
     const site = fields.site.trim();
     const key = site.startsWith("b!") ? "drive_id" : "site_id";
-    const exclude = (fields.exclude ?? "").split(",").map((p) => p.trim()).filter(Boolean);
-    return { [key]: site, ...(fields.folder.trim() ? { folder: fields.folder.trim() } : {}), ...(exclude.length ? { exclude } : {}) };
+    const exclude = (fields.exclude ?? "")
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    return {
+      [key]: site,
+      ...(fields.folder.trim() ? { folder: fields.folder.trim() } : {}),
+      ...(exclude.length ? { exclude } : {}),
+    };
   }
   if (kind === "web") {
-    const exclude = (fields.exclude ?? "").split(",").map((p) => p.trim()).filter(Boolean);
+    const exclude = (fields.exclude ?? "")
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
     // "This page only" is a crawl of depth 0 and one page; otherwise the depth and cap the form shows.
-    const bounded = (raw: string | undefined, fallback: number, low: number, high: number) => {
+    const bounded = (
+      raw: string | undefined,
+      fallback: number,
+      low: number,
+      high: number,
+    ) => {
       const n = Number.parseInt((raw ?? "").trim(), 10);
       return Number.isFinite(n) ? Math.max(low, Math.min(high, n)) : fallback;
     };
@@ -199,13 +347,18 @@ export function sourceConfig(
       max_pages: pageOnly ? 1 : bounded(fields.maxPages, 50, 1, 500),
       ...(exclude.length ? { exclude } : {}),
       ...(fields.documents ? { include_documents: true } : {}),
-      ...(Object.keys(headersOf(fields.headers ?? "")).length ? { headers: headersOf(fields.headers ?? "") } : {}),
+      ...(Object.keys(headersOf(fields.headers ?? "")).length
+        ? { headers: headersOf(fields.headers ?? "") }
+        : {}),
     };
   }
   return {
     url: fields.url.trim(),
     ref: fields.ref.trim() || "main",
-    paths: fields.paths.split(",").map((p) => p.trim()).filter(Boolean),
+    paths: fields.paths
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean),
     ...(fields.githubApp ? { github_app: true } : {}),
   };
 }
@@ -221,7 +374,12 @@ export function isGithubUrl(url: string): boolean {
 }
 
 /** The App is offered for a git source on github.com, to an organisation administrator, and not behind a connector. */
-export function githubAppOffered(kind: string, url: string, admin: boolean, connector?: string | null): boolean {
+export function githubAppOffered(
+  kind: string,
+  url: string,
+  admin: boolean,
+  connector?: string | null,
+): boolean {
   return admin && !connector && kind === "git" && isGithubUrl(url);
 }
 
@@ -258,22 +416,30 @@ function failureOf(code: unknown): string | undefined {
 
 /** ` · $0.92 spent`, or nothing when nothing was spent. */
 function spentSuffix(spent: number): string {
-  return spent > 0 ? tl("lib.knowledge.spent", { amount: spent.toFixed(2) }) : "";
+  return spent > 0
+    ? tl("lib.knowledge.spent", { amount: spent.toFixed(2) })
+    : "";
 }
 
 /** "map 3/8 - $0.92 spent": where a running distillation is. */
 export function distillationProgress(d: Record<string, unknown>): string {
   const total = Number(d.parts_total ?? 0);
   const phase = String(d.phase ?? "plan");
-  const where = phase === "map" && total ? `map ${Number(d.parts_done ?? 0)}/${total}` : phase;
+  const where =
+    phase === "map" && total
+      ? `map ${Number(d.parts_done ?? 0)}/${total}`
+      : phase;
   return `${where}${spentSuffix(Number(d.spent_usd ?? 0))}`;
 }
 
 /** The last distillation, in words, and the skill version it waits on. */
-export function distillationLabel(d: Record<string, unknown> | null | undefined): string {
+export function distillationLabel(
+  d: Record<string, unknown> | null | undefined,
+): string {
   if (!d) return tl("lib.knowledge.distillation.none");
   if (d.status === "running") {
-    const progress = d.phase && d.phase !== "plan" ? ` ${distillationProgress(d)}` : "";
+    const progress =
+      d.phase && d.phase !== "plan" ? ` ${distillationProgress(d)}` : "";
     return tl("lib.knowledge.distillation.running", { progress });
   }
   if (d.status === "failed") {
@@ -285,24 +451,47 @@ export function distillationLabel(d: Record<string, unknown> | null | undefined)
     });
   }
   if (d.status === "stopped") {
-    const by = d.stopped_by ? tl("lib.knowledge.distillation.stoppedBy", { who: String(d.stopped_by) }) : "";
-    return tl("lib.knowledge.distillation.stopped", { by, spent: spentSuffix(Number(d.spent_usd ?? 0)) });
+    const by = d.stopped_by
+      ? tl("lib.knowledge.distillation.stoppedBy", {
+          who: String(d.stopped_by),
+        })
+      : "";
+    return tl("lib.knowledge.distillation.stopped", {
+      by,
+      spent: spentSuffix(Number(d.spent_usd ?? 0)),
+    });
   }
   const dropped = Array.isArray(d.dropped) ? d.dropped.length : 0;
   return tl("lib.knowledge.distillation.waiting", {
     skill: String(d.skill),
     version: String(d.version),
     principles: String(d.principles),
-    dropped: dropped ? counted(dropped, "lib.knowledge.distillation.dropped.one", "lib.knowledge.distillation.dropped.many") : "",
+    dropped: dropped
+      ? counted(
+          dropped,
+          "lib.knowledge.distillation.dropped.one",
+          "lib.knowledge.distillation.dropped.many",
+        )
+      : "",
   });
 }
 
-const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+];
 /**
  * The days of a weekly refresh, in the console's order (Monday first); cron numbers them from Sunday = 0.
  * `short` is English: `weekdayShort(day)` follows the locale.
  */
-export const WEEK: { day: number; short: string }[] = [1, 2, 3, 4, 5, 6, 0].map((day) => ({ day, short: WEEKDAYS[day]!.slice(0, 3) }));
+export const WEEK: { day: number; short: string }[] = [1, 2, 3, 4, 5, 6, 0].map(
+  (day) => ({ day, short: WEEKDAYS[day]!.slice(0, 3) }),
+);
 
 const DAY_NAMES: MessageKey[] = [
   "lib.knowledge.day.0",
@@ -336,11 +525,20 @@ export function weekdayShort(day: number): string {
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** A cron the console offers as a choice, read back from its five fields; anything else stays a cron. */
-function presetOf(cron: string): Pick<RefreshDraft, "mode" | "time" | "days" | "dayOfMonth"> | null {
+function presetOf(
+  cron: string,
+): Pick<RefreshDraft, "mode" | "time" | "days" | "dayOfMonth"> | null {
   const match = cron.trim().split(/\s+/);
   if (match.length !== 5) return null;
-  const [minute, hour, dom, month, dow] = match as [string, string, string, string, string];
-  if (!/^\d{1,2}$/.test(minute) || !/^\d{1,2}$/.test(hour) || month !== "*") return null;
+  const [minute, hour, dom, month, dow] = match as [
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+  if (!/^\d{1,2}$/.test(minute) || !/^\d{1,2}$/.test(hour) || month !== "*")
+    return null;
   const m = Number(minute);
   const h = Number(hour);
   if (m > 59 || h > 23) return null;
@@ -348,8 +546,19 @@ function presetOf(cron: string): Pick<RefreshDraft, "mode" | "time" | "days" | "
   const base = { time, days: [1], dayOfMonth: "1" };
   if (dom === "*" && dow === "*") return { ...base, mode: "daily" };
   if (dom === "*" && dow === "1-5") return { ...base, mode: "weekdays" };
-  if (dom === "*" && /^[0-6](,[0-6])*$/.test(dow)) return { ...base, mode: "weekly", days: [...new Set(dow.split(",").map(Number))] };
-  if (/^\d{1,2}$/.test(dom) && Number(dom) >= 1 && Number(dom) <= 28 && dow === "*") return { ...base, mode: "monthly", dayOfMonth: dom };
+  if (dom === "*" && /^[0-6](,[0-6])*$/.test(dow))
+    return {
+      ...base,
+      mode: "weekly",
+      days: [...new Set(dow.split(",").map(Number))],
+    };
+  if (
+    /^\d{1,2}$/.test(dom) &&
+    Number(dom) >= 1 &&
+    Number(dom) <= 28 &&
+    dow === "*"
+  )
+    return { ...base, mode: "monthly", dayOfMonth: dom };
   return null;
 }
 
@@ -360,39 +569,59 @@ export function describeRefresh(draft: RefreshDraft): string {
     case "manual":
       return tl("lib.knowledge.refresh.manual");
     case "minutes":
-      return tl("lib.knowledge.refresh.everyMinutes", { n: Number(draft.interval) || 60 });
+      return tl("lib.knowledge.refresh.everyMinutes", {
+        n: Number(draft.interval) || 60,
+      });
     case "hours": {
       const n = Number(draft.hours) || 1;
-      return n === 1 ? tl("lib.knowledge.refresh.everyHour") : tl("lib.knowledge.refresh.everyHours", { n });
+      return n === 1
+        ? tl("lib.knowledge.refresh.everyHour")
+        : tl("lib.knowledge.refresh.everyHours", { n });
     }
     case "daily":
       return tl("lib.knowledge.refresh.everyDay", { at });
     case "weekdays":
       return tl("lib.knowledge.refresh.everyWeekday", { at });
     case "weekly": {
-      const names = WEEK.filter((w) => draft.days.includes(w.day)).map((w) => weekdayName(w.day));
+      const names = WEEK.filter((w) => draft.days.includes(w.day)).map((w) =>
+        weekdayName(w.day),
+      );
       const list =
         names.length > 1
-          ? tl("lib.knowledge.refresh.and", { head: names.slice(0, -1).join(", "), last: names.at(-1)! })
+          ? tl("lib.knowledge.refresh.and", {
+              head: names.slice(0, -1).join(", "),
+              last: names.at(-1)!,
+            })
           : (names[0] ?? weekdayName(1));
       return tl("lib.knowledge.refresh.everyDays", { days: list, at });
     }
     case "monthly":
-      return tl("lib.knowledge.refresh.monthly", { day: Number(draft.dayOfMonth) || 1, at });
+      return tl("lib.knowledge.refresh.monthly", {
+        day: Number(draft.dayOfMonth) || 1,
+        at,
+      });
     default:
-      return tl("lib.knowledge.refresh.cron", { cron: draft.cron.trim() || "…" });
+      return tl("lib.knowledge.refresh.cron", {
+        cron: draft.cron.trim() || "…",
+      });
   }
 }
 
 /** How a source refreshes, in words: `every hour`, `every weekday … at 06:00 (Europe/Paris)`, `cron …` or `manual`. */
 export function refreshLabel(
-  source: Pick<KnowledgeSource, "refresh_mode" | "refresh_cron" | "refresh_timezone" | "interval_minutes">,
+  source: Pick<
+    KnowledgeSource,
+    "refresh_mode" | "refresh_cron" | "refresh_timezone" | "interval_minutes"
+  >,
 ): string {
-  if (source.refresh_mode === "manual") return tl("lib.knowledge.refresh.manualShort");
+  if (source.refresh_mode === "manual")
+    return tl("lib.knowledge.refresh.manualShort");
   if (source.refresh_mode === "cron") {
     const zone = source.refresh_timezone ?? "UTC";
     const preset = presetOf(source.refresh_cron ?? "");
-    return preset ? `${describeRefresh({ ...draftOf(), ...preset })} (${zone})` : `cron ${source.refresh_cron} (${zone})`;
+    return preset
+      ? `${describeRefresh({ ...draftOf(), ...preset })} (${zone})`
+      : `cron ${source.refresh_cron} (${zone})`;
   }
   return intervalLabel(source.interval_minutes);
 }
@@ -401,15 +630,25 @@ export function refreshLabel(
 export function intervalLabel(minutes: number | null | undefined): string {
   const m = Number(minutes) || 60;
   const day = 24 * 60;
-  if (m % day === 0) return m === day ? tl("lib.knowledge.refresh.everyDay", { at: "" }) : tl("lib.knowledge.refresh.everyNDays", { n: m / day });
-  if (m % 60 === 0) return m === 60 ? tl("lib.knowledge.refresh.everyHour") : tl("lib.knowledge.refresh.everyHours", { n: m / 60 });
+  if (m % day === 0)
+    return m === day
+      ? tl("lib.knowledge.refresh.everyDay", { at: "" })
+      : tl("lib.knowledge.refresh.everyNDays", { n: m / day });
+  if (m % 60 === 0)
+    return m === 60
+      ? tl("lib.knowledge.refresh.everyHour")
+      : tl("lib.knowledge.refresh.everyHours", { n: m / 60 });
   return tl("lib.knowledge.refresh.everyMinutes", { n: m });
 }
 
 /** When it syncs next (an estimate: the worker may be down): `next in 23 minutes`; manual → `—`. */
-export function nextSyncLabel(source: Pick<KnowledgeSource, "refresh_mode" | "next_sync_at">): string {
+export function nextSyncLabel(
+  source: Pick<KnowledgeSource, "refresh_mode" | "next_sync_at">,
+): string {
   if (source.refresh_mode === "manual") return "—";
-  return source.next_sync_at ? tl("lib.knowledge.nextSync", { when: relative(source.next_sync_at) }) : tl("lib.knowledge.dueNow");
+  return source.next_sync_at
+    ? tl("lib.knowledge.nextSync", { when: relative(source.next_sync_at) })
+    : tl("lib.knowledge.dueNow");
 }
 
 /**
@@ -417,7 +656,15 @@ export function nextSyncLabel(source: Pick<KnowledgeSource, "refresh_mode" | "ne
  * that the API stores as one of its three modes — an interval, a cron in a time zone, or manual.
  */
 export type RefreshDraft = {
-  mode: "minutes" | "hours" | "daily" | "weekdays" | "weekly" | "monthly" | "cron" | "manual";
+  mode:
+    | "minutes"
+    | "hours"
+    | "daily"
+    | "weekdays"
+    | "weekly"
+    | "monthly"
+    | "cron"
+    | "manual";
   /** `minutes`: every N minutes, at least 5. */
   interval: string;
   /** `hours`: every N hours. */
@@ -456,7 +703,10 @@ export function draftOf(source?: Partial<KnowledgeSource>): RefreshDraft {
     days: [1],
     dayOfMonth: "1",
     cron: source?.refresh_cron ?? "",
-    timezone: source?.refresh_timezone && source.refresh_timezone !== "UTC" ? source.refresh_timezone : browserTimezone(),
+    timezone:
+      source?.refresh_timezone && source.refresh_timezone !== "UTC"
+        ? source.refresh_timezone
+        : browserTimezone(),
   };
   if (source?.refresh_mode === "manual") return { ...draft, mode: "manual" };
   if (source?.refresh_mode === "cron") {
@@ -475,7 +725,9 @@ export type RefreshBody = {
 
 /** The five cron fields of a choice made by time of day. */
 function cronOf(draft: RefreshDraft): string {
-  const [h, m] = (draft.time || "00:00").split(":").map((part) => Number.parseInt(part, 10));
+  const [h, m] = (draft.time || "00:00")
+    .split(":")
+    .map((part) => Number.parseInt(part, 10));
   const minute = Number.isFinite(m) ? m : 0;
   const hour = Number.isFinite(h) ? h : 0;
   if (draft.mode === "daily") return `${minute} ${hour} * * *`;
@@ -484,38 +736,70 @@ function cronOf(draft: RefreshDraft): string {
     const days = [...new Set(draft.days)].sort((a, b) => a - b);
     return `${minute} ${hour} * * ${days.length ? days.join(",") : "1"}`;
   }
-  if (draft.mode === "monthly") return `${minute} ${hour} ${Math.max(1, Math.min(28, Number(draft.dayOfMonth) || 1))} * *`;
+  if (draft.mode === "monthly")
+    return `${minute} ${hour} ${Math.max(1, Math.min(28, Number(draft.dayOfMonth) || 1))} * *`;
   return draft.cron.trim();
 }
 
 /** The body of a create or a patch: only the fields the mode uses. */
 export function refreshBody(draft: RefreshDraft): RefreshBody {
   if (draft.mode === "manual") return { refresh_mode: "manual" };
-  if (draft.mode === "minutes") return { refresh_mode: "interval", interval_minutes: Number(draft.interval) || 60 };
-  if (draft.mode === "hours") return { refresh_mode: "interval", interval_minutes: (Number(draft.hours) || 1) * 60 };
-  return { refresh_mode: "cron", refresh_cron: cronOf(draft), refresh_timezone: draft.timezone };
+  if (draft.mode === "minutes")
+    return {
+      refresh_mode: "interval",
+      interval_minutes: Number(draft.interval) || 60,
+    };
+  if (draft.mode === "hours")
+    return {
+      refresh_mode: "interval",
+      interval_minutes: (Number(draft.hours) || 1) * 60,
+    };
+  return {
+    refresh_mode: "cron",
+    refresh_cron: cronOf(draft),
+    refresh_timezone: draft.timezone,
+  };
 }
 
-const EVERYTHING: KnowledgePermissions = { edit: true, distill: true, share: true, archive: true, widen: true, hide_from_ask: true };
+const EVERYTHING: KnowledgePermissions = {
+  edit: true,
+  distill: true,
+  share: true,
+  archive: true,
+  widen: true,
+  hide_from_ask: true,
+};
 
 /**
  * What the caller may do with a base, as the server said (`can`, S42-11). A response without it
  * (an older API) allows everything: the console never hides a gesture on a guess, and the server
  * refuses what the caller may not do anyway.
  */
-export function permissionsOf(base: Pick<KnowledgeBase, "can">): KnowledgePermissions {
+export function permissionsOf(
+  base: Pick<KnowledgeBase, "can">,
+): KnowledgePermissions {
   return base.can ?? EVERYTHING;
 }
 
 /** Who may read the base, in words: the reach, and whether people need a grant. */
-export function accessLabel(base: Pick<KnowledgeBase, "restricted" | "scope" | "projects" | "groups">): string {
-  return base.restricted ? tl("lib.knowledge.access.restricted") : tl("lib.knowledge.access.readableBy", { scope: scopeLabel(base) });
+export function accessLabel(
+  base: Pick<KnowledgeBase, "restricted" | "scope" | "projects" | "groups">,
+): string {
+  return base.restricted
+    ? tl("lib.knowledge.access.restricted")
+    : tl("lib.knowledge.access.readableBy", { scope: scopeLabel(base) });
 }
 
-export const GRANT_ROLES: KnowledgeGrant["role"][] = ["viewer", "editor", "owner"];
+export const GRANT_ROLES: KnowledgeGrant["role"][] = [
+  "viewer",
+  "editor",
+  "owner",
+];
 
 /** What a role lets one do, for the role select's hint. */
-export function roleHint(role: KnowledgeGrant["role"] | string | null | undefined): string {
+export function roleHint(
+  role: KnowledgeGrant["role"] | string | null | undefined,
+): string {
   if (role === "owner") return tl("lib.knowledge.role.owner");
   if (role === "editor") return tl("lib.knowledge.role.editor");
   if (role === "viewer") return tl("lib.knowledge.role.viewer");
@@ -523,16 +807,24 @@ export function roleHint(role: KnowledgeGrant["role"] | string | null | undefine
 }
 
 /** A grant's name on screen: the server's display, else its subject. */
-export function grantName(grant: Pick<KnowledgeGrant, "subject" | "display" | "subject_type">): string {
+export function grantName(
+  grant: Pick<KnowledgeGrant, "subject" | "display" | "subject_type">,
+): string {
   return grant.display || grant.subject;
 }
 
 /** The key of a grant in a list: one per (type, subject). */
-export const grantKey = (g: Pick<KnowledgeGrant, "subject_type" | "subject">): string => `${g.subject_type}:${g.subject}`;
+export const grantKey = (
+  g: Pick<KnowledgeGrant, "subject_type" | "subject">,
+): string => `${g.subject_type}:${g.subject}`;
 
 /** The grants as the PUT sends them: only what the server reads. */
 export function grantsBody(grants: KnowledgeGrant[]): KnowledgeGrant[] {
-  return grants.map((g) => ({ subject_type: g.subject_type, subject: g.subject, role: g.role }));
+  return grants.map((g) => ({
+    subject_type: g.subject_type,
+    subject: g.subject,
+    role: g.role,
+  }));
 }
 
 /** One finished run of the history, in words: `failed (the model gateway failed) \u00b7 $1.20 \u00b7 by a@b.c`. */
@@ -541,9 +833,14 @@ export function runLabel(run: Record<string, unknown>): string {
   const why = failureOf(run.code);
   const spent = Number(run.spent_usd ?? 0);
   const parts = Number(run.parts_total ?? 0)
-    ? tl("lib.knowledge.run.parts", { done: Number(run.parts_done ?? 0), total: Number(run.parts_total) })
+    ? tl("lib.knowledge.run.parts", {
+        done: Number(run.parts_done ?? 0),
+        total: Number(run.parts_total),
+      })
     : "";
-  const by = run.requested_by ? tl("lib.knowledge.run.by", { who: String(run.requested_by) }) : "";
+  const by = run.requested_by
+    ? tl("lib.knowledge.run.by", { who: String(run.requested_by) })
+    : "";
   return `${status}${why && status !== "pending_review" ? ` (${why})` : ""}${parts} \u00b7 $${spent.toFixed(2)}${by}`;
 }
 
@@ -563,7 +860,8 @@ export type BaseHealth = {
 };
 
 /** `1 document`, `3 documents`: the same word in English and French, whose singular also says zero in French. */
-const documents = (n: number) => `${n} ${n === 1 || (n === 0 && renderedLocale() === "fr") ? "document" : "documents"}`;
+const documents = (n: number) =>
+  `${n} ${n === 1 || (n === 0 && renderedLocale() === "fr") ? "document" : "documents"}`;
 
 /**
  * One state for the whole base, worst first: archived, then something to fix (a failed document,
@@ -571,19 +869,32 @@ const documents = (n: number) => `${n} ${n === 1 || (n === 0 && renderedLocale()
  * ready. What is ready is served even while the rest converts or failed, and the sentence says so.
  */
 export function baseHealth(
-  base: Pick<KnowledgeBase, "status" | "documents_by_status" | "sources" | "serving_mode"> &
+  base: Pick<
+    KnowledgeBase,
+    "status" | "documents_by_status" | "sources" | "serving_mode"
+  > &
     Partial<Pick<KnowledgeBase, "index_backend" | "index">>,
 ): BaseHealth {
   const counts = base.documents_by_status ?? {};
   const ready = counts.ready ?? 0;
   const failed = counts.failed ?? 0;
+  // Converted, but the search index refused them (#3370): not searchable, so not ready.
+  const unindexed = counts.index_failed ?? 0;
+  const embeddingRefusal =
+    base.serving_mode === "index" ? base.index?.embedding_refusal : null;
   const busy = (counts.pending ?? 0) + (counts.converting ?? 0);
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const sources = base.sources ?? [];
-  const broken = sources.filter((s) => s.status === "failed" || Boolean(s.last_error));
+  const broken = sources.filter(
+    (s) => s.status === "failed" || Boolean(s.last_error),
+  );
   const syncing = sources.filter((s) => s.status === "syncing");
   const served = ready
-    ? counted(ready, "lib.knowledge.health.served.one", "lib.knowledge.health.served.many")
+    ? counted(
+        ready,
+        "lib.knowledge.health.served.one",
+        "lib.knowledge.health.served.many",
+      )
     : tl("lib.knowledge.health.servedNone");
   if (base.status !== "active") {
     return {
@@ -611,26 +922,54 @@ export function baseHealth(
       detail: tl("lib.knowledge.health.externalDetail"),
     };
   }
-  if (failed || broken.length) {
+  if (failed || unindexed || broken.length || embeddingRefusal) {
     const what = [
-      failed ? counted(failed, "lib.knowledge.health.failedDocs.one", "lib.knowledge.health.failedDocs.many") : "",
-      broken.length
-        ? counted(broken.length, "lib.knowledge.health.brokenSources.one", "lib.knowledge.health.brokenSources.many", {
-            names: broken.map((s) => s.name).join(", "),
+      embeddingRefusal
+        ? tl("lib.knowledge.health.embeddingRefused", {
+            reason: embeddingRefusal,
           })
+        : "",
+      unindexed
+        ? counted(
+            unindexed,
+            "lib.knowledge.health.unindexedDocs.one",
+            "lib.knowledge.health.unindexedDocs.many",
+          )
+        : "",
+      failed
+        ? counted(
+            failed,
+            "lib.knowledge.health.failedDocs.one",
+            "lib.knowledge.health.failedDocs.many",
+          )
+        : "",
+      broken.length
+        ? counted(
+            broken.length,
+            "lib.knowledge.health.brokenSources.one",
+            "lib.knowledge.health.brokenSources.many",
+            {
+              names: broken.map((s) => s.name).join(", "),
+            },
+          )
         : "",
     ].filter(Boolean);
     return {
       state: "attention",
       tone: "danger",
       title: tl("lib.knowledge.health.attentionTitle"),
-      detail: tl("lib.knowledge.health.attentionDetail", { what: what.join(" · "), served }),
+      detail: tl("lib.knowledge.health.attentionDetail", {
+        what: what.join(" · "),
+        served,
+      }),
     };
   }
   if (busy || syncing.length) {
     const doing = busy
       ? tl("lib.knowledge.health.converting", { ready, total })
-      : tl("lib.knowledge.health.syncing", { names: syncing.map((s) => s.name).join(", ") });
+      : tl("lib.knowledge.health.syncing", {
+          names: syncing.map((s) => s.name).join(", "),
+        });
     return {
       state: "converting",
       tone: "running",
@@ -647,12 +986,21 @@ export function baseHealth(
       detail: tl("lib.knowledge.health.emptyDetail"),
     };
   }
-  const how = tl(base.serving_mode === "index" ? "lib.knowledge.health.howIndex" : "lib.knowledge.health.howFiles");
+  const how = tl(
+    base.serving_mode === "index"
+      ? "lib.knowledge.health.howIndex"
+      : "lib.knowledge.health.howFiles",
+  );
   return {
     state: "ready",
     tone: "ok",
     title: tl("lib.knowledge.health.readyTitle"),
-    detail: counted(ready, "lib.knowledge.health.readyDetail.one", "lib.knowledge.health.readyDetail.many", { how }),
+    detail: counted(
+      ready,
+      "lib.knowledge.health.readyDetail.one",
+      "lib.knowledge.health.readyDetail.many",
+      { how },
+    ),
   };
 }
 
@@ -662,7 +1010,9 @@ export function baseHealth(
  * an organisation role; `restricted` withdraws the reach and leaves only the grants. An
  * organisation administrator reads every base.
  */
-export function readersLabel(base: Pick<KnowledgeBase, "restricted" | "scope" | "projects" | "groups">): {
+export function readersLabel(
+  base: Pick<KnowledgeBase, "restricted" | "scope" | "projects" | "groups">,
+): {
   open: boolean;
   text: string;
 } {
@@ -673,39 +1023,61 @@ export function readersLabel(base: Pick<KnowledgeBase, "restricted" | "scope" | 
     const projects = base.projects ?? [];
     return {
       open: true,
-      text: tl(projects.length === 1 ? "lib.knowledge.readers.projects.one" : "lib.knowledge.readers.projects.many", {
-        projects: projects.join(", "),
-      }),
+      text: tl(
+        projects.length === 1
+          ? "lib.knowledge.readers.projects.one"
+          : "lib.knowledge.readers.projects.many",
+        {
+          projects: projects.join(", "),
+        },
+      ),
     };
   }
   if (base.scope === "groups") {
     const groups = base.groups ?? [];
     return {
       open: true,
-      text: tl(groups.length === 1 ? "lib.knowledge.readers.groups.one" : "lib.knowledge.readers.groups.many", {
-        groups: groups.join(", "),
-      }),
+      text: tl(
+        groups.length === 1
+          ? "lib.knowledge.readers.groups.one"
+          : "lib.knowledge.readers.groups.many",
+        {
+          groups: groups.join(", "),
+        },
+      ),
     };
   }
   return { open: true, text: tl("lib.knowledge.readers.org") };
 }
 
 /** Which runs may be served the base: those of the projects its scope names, and never a group's. */
-export function servedRunsLabel(base: Pick<KnowledgeBase, "scope" | "projects" | "restricted">): string {
+export function servedRunsLabel(
+  base: Pick<KnowledgeBase, "scope" | "projects" | "restricted">,
+): string {
   const projects = base.projects ?? [];
   const who =
     base.scope === "groups"
       ? tl("lib.knowledge.servedRuns.groups")
       : base.scope === "projects"
-        ? tl(projects.length === 1 ? "lib.knowledge.servedRuns.projects.one" : "lib.knowledge.servedRuns.projects.many", {
-            projects: projects.join(", "),
-          })
+        ? tl(
+            projects.length === 1
+              ? "lib.knowledge.servedRuns.projects.one"
+              : "lib.knowledge.servedRuns.projects.many",
+            {
+              projects: projects.join(", "),
+            },
+          )
         : tl("lib.knowledge.servedRuns.org");
-  return base.restricted && base.scope !== "groups" ? tl("lib.knowledge.servedRuns.restricted", { who }) : who;
+  return base.restricted && base.scope !== "groups"
+    ? tl("lib.knowledge.servedRuns.restricted", { who })
+    : who;
 }
 
 /** What a serving mode does, said as a choice and never as a limit. English: `servingMode(mode)` follows the locale. */
-export const SERVING_MODES: Record<"files" | "index", { label: string; text: string }> = {
+export const SERVING_MODES: Record<
+  "files" | "index",
+  { label: string; text: string }
+> = {
   files: {
     label: "Files",
     text: "The documents are copied into the run's workspace and the agent reads them whole. Suits a small corpus, below about 200k tokens: a larger one would crowd the agent's context.",
@@ -717,11 +1089,20 @@ export const SERVING_MODES: Record<"files" | "index", { label: string; text: str
 };
 
 /** `SERVING_MODES[mode]` in the rendered locale. */
-export function servingMode(mode: "files" | "index"): { label: string; text: string } {
+export function servingMode(mode: "files" | "index"): {
+  label: string;
+  text: string;
+} {
   // "Index" is the same word in English and French.
   return mode === "index"
-    ? { label: SERVING_MODES.index.label, text: tl("lib.knowledge.serving.index.text") }
-    : { label: tl("lib.knowledge.serving.files.label"), text: tl("lib.knowledge.serving.files.text") };
+    ? {
+        label: SERVING_MODES.index.label,
+        text: tl("lib.knowledge.serving.index.text"),
+      }
+    : {
+        label: tl("lib.knowledge.serving.files.label"),
+        text: tl("lib.knowledge.serving.files.text"),
+      };
 }
 
 /** The index in one line: `14 documents in 230 passages · hybrid search`. */
@@ -737,17 +1118,25 @@ export function indexLine(index: KnowledgeBase["index"]): string {
           : (index.mode ?? tl("lib.knowledge.index.search"));
   return tl("lib.knowledge.index.line", {
     documents: documents(index.documents ?? 0),
-    passages: counted(index.chunks ?? 0, "lib.knowledge.passages.one", "lib.knowledge.passages.many"),
+    passages: counted(
+      index.chunks ?? 0,
+      "lib.knowledge.passages.one",
+      "lib.knowledge.passages.many",
+    ),
     how,
   });
 }
 
 /** A document's status, said in words and in a tone. English: `documentStatus(status)` follows the locale. */
-export const DOCUMENT_STATUS: Record<string, { label: string; tone: HealthTone }> = {
+export const DOCUMENT_STATUS: Record<
+  string,
+  { label: string; tone: HealthTone }
+> = {
   ready: { label: "Ready", tone: "ok" },
   pending: { label: "Waiting", tone: "running" },
   converting: { label: "Converting", tone: "running" },
   failed: { label: "Failed", tone: "danger" },
+  index_failed: { label: "Not indexed", tone: "danger" },
 };
 
 const DOCUMENT_STATUS_KEYS: Record<string, MessageKey> = {
@@ -755,29 +1144,41 @@ const DOCUMENT_STATUS_KEYS: Record<string, MessageKey> = {
   pending: "lib.knowledge.document.pending",
   converting: "lib.knowledge.document.converting",
   failed: "lib.knowledge.document.failed",
+  index_failed: "lib.knowledge.document.indexFailed",
 };
 
 /** `DOCUMENT_STATUS[status]` in the rendered locale; `undefined` for a status the console does not know. */
-export function documentStatus(status: string): { label: string; tone: HealthTone } | undefined {
+export function documentStatus(
+  status: string,
+): { label: string; tone: HealthTone } | undefined {
   const known = DOCUMENT_STATUS[status];
   const key = DOCUMENT_STATUS_KEYS[status];
   return known && key ? { label: tl(key), tone: known.tone } : undefined;
 }
 
 /** A source's state: up to date, syncing, failed, or never synced. */
-export function sourceState(source: Pick<KnowledgeSource, "status" | "last_error" | "last_synced_at">): {
+export function sourceState(
+  source: Pick<KnowledgeSource, "status" | "last_error" | "last_synced_at">,
+): {
   label: string;
   tone: HealthTone;
 } {
-  if (source.status === "syncing") return { label: tl("lib.knowledge.source.syncing"), tone: "running" };
-  if (source.status === "failed" || source.last_error) return { label: tl("lib.knowledge.source.failed"), tone: "danger" };
-  if (source.last_synced_at) return { label: tl("lib.knowledge.source.upToDate"), tone: "ok" };
+  if (source.status === "syncing")
+    return { label: tl("lib.knowledge.source.syncing"), tone: "running" };
+  if (source.status === "failed" || source.last_error)
+    return { label: tl("lib.knowledge.source.failed"), tone: "danger" };
+  if (source.last_synced_at)
+    return { label: tl("lib.knowledge.source.upToDate"), tone: "ok" };
   return { label: tl("lib.knowledge.source.never"), tone: "neutral" };
 }
 
 export type SourceKind = "sharepoint" | "confluence" | "web" | "git" | "mcp";
 /** The kinds that cannot sync without a connector: `documents/<kind>`, or an `mcp` one for `mcp`. */
-export const CONNECTED_KINDS: SourceKind[] = ["sharepoint", "confluence", "mcp"];
+export const CONNECTED_KINDS: SourceKind[] = [
+  "sharepoint",
+  "confluence",
+  "mcp",
+];
 
 /** The connector kind a source kind is served by (ADR 0191: an `mcp` source reads an `mcp` connector). */
 export function connectorKindOf(kind: SourceKind): "documents" | "mcp" {
@@ -785,8 +1186,15 @@ export function connectorKindOf(kind: SourceKind): "documents" | "mcp" {
 }
 
 /** Whether `connector` can serve a source of `kind`: the API's `SOURCE_CONNECTOR_TYPES`, kept in step. */
-export function servesSource(kind: SourceKind, connector: Pick<OrgConnector, "kind" | "type">): boolean {
-  if (kind === "mcp") return connector.kind === "mcp" && (connector.type === "mcp" || connector.type === "mcp-gateway");
+export function servesSource(
+  kind: SourceKind,
+  connector: Pick<OrgConnector, "kind" | "type">,
+): boolean {
+  if (kind === "mcp")
+    return (
+      connector.kind === "mcp" &&
+      (connector.type === "mcp" || connector.type === "mcp-gateway")
+    );
   return connector.kind === "documents" && connector.type === kind;
 }
 
@@ -794,8 +1202,11 @@ export function servesSource(kind: SourceKind, connector: Pick<OrgConnector, "ki
  * The kind the "add a source" form opens on: the first connected kind the organisation has a
  * connector for, else a web site (which needs none). Never a kind that could not be saved.
  */
-export function firstUsableKind(connectors: Pick<OrgConnector, "kind" | "type">[] | undefined): SourceKind {
-  const has = (kind: SourceKind) => (connectors ?? []).some((c) => servesSource(kind, c));
+export function firstUsableKind(
+  connectors: Pick<OrgConnector, "kind" | "type">[] | undefined,
+): SourceKind {
+  const has = (kind: SourceKind) =>
+    (connectors ?? []).some((c) => servesSource(kind, c));
   // Not `mcp`: an organisation declares MCP servers for its runs, and a run's server is no reason to
   // open the form on reading one's resources.
   return CONNECTED_KINDS.filter((k) => k !== "mcp").find(has) ?? "web";
@@ -806,14 +1217,31 @@ export function firstUsableKind(connectors: Pick<OrgConnector, "kind" | "type">[
  * withdrawn (served to no run, no conversation, no search), a draft, or past its `stale_after`. `null`
  * when there is nothing to say: no header, or a current stable document.
  */
-export function okfBadge(doc: Pick<KnowledgeDocument, "okf">): { label: string; tone: HealthTone; title: string } | null {
+export function okfBadge(
+  doc: Pick<KnowledgeDocument, "okf">,
+): { label: string; tone: HealthTone; title: string } | null {
   const okf = doc.okf;
   if (!okf) return null;
   if (okf.status === "deprecated")
-    return { label: tl("lib.knowledge.okf.withdrawn"), tone: "neutral", title: tl("lib.knowledge.okf.withdrawnTitle") };
+    return {
+      label: tl("lib.knowledge.okf.withdrawn"),
+      tone: "neutral",
+      title: tl("lib.knowledge.okf.withdrawnTitle"),
+    };
   if (okf.stale)
-    return { label: tl("lib.knowledge.okf.stale"), tone: "warn", title: tl("lib.knowledge.okf.staleTitle", { after: okf.stale_after ?? "?" }) };
-  if (okf.status === "draft") return { label: tl("lib.knowledge.okf.draft"), tone: "neutral", title: tl("lib.knowledge.okf.draftTitle") };
+    return {
+      label: tl("lib.knowledge.okf.stale"),
+      tone: "warn",
+      title: tl("lib.knowledge.okf.staleTitle", {
+        after: okf.stale_after ?? "?",
+      }),
+    };
+  if (okf.status === "draft")
+    return {
+      label: tl("lib.knowledge.okf.draft"),
+      tone: "neutral",
+      title: tl("lib.knowledge.okf.draftTitle"),
+    };
   return null;
 }
 

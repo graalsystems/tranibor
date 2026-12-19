@@ -120,6 +120,7 @@ def run_summary(run: Run) -> RunSummary:
         cost_usd=run.cost_usd,
         started_at=run.started_at,
         imported=run.imported,
+        queued_reason=run.queued_reason if run.status == "queued" else None,
     )
 
 
@@ -147,6 +148,7 @@ def run_dto(run: Run, project_slug: str, tool_connectors: list[ToolConnector] | 
         model=run.model,
         cost_usd=run.cost_usd,
         started_at=run.started_at,
+        queued_reason=run.queued_reason if run.status == "queued" else None,
         work_item_id=run.work_item_id,
         project_slug=project_slug,
         transition_id=run.transition_id,

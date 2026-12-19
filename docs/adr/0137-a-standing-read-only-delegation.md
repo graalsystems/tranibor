@@ -64,3 +64,18 @@ The market hits the same wall: a platform that imposes the user's identity on a 
 ## Amendment, 2026-11-29: a background run is started by the subscriber, not by the person (ADR 0273)
 
 "The subscriber as initiator" (§1) is written `subscriber:<email>`, never `person:<email>`, for the runs of `schedule`, `poll` and `trigger` (§2), and for those a person's own event rule starts (ADR 0273 §9); `on_demand` keeps the session's identity, `person:<email>`. A `subscriber` names the person, for restricted and delegated reads, only while the run's task is backed by a delegation of §3 that `assistant_delegations.check` accepts at that read; otherwise the run acts for nobody (ADR 0273 §12). `trigger` is delivered for systems that sign with the task door's key and name the subscriber by an e-mail at a JSON pointer (S63-21), and is also reached by the person's own rule `task`, from a chat event addressed through a chat account the person proved and written by the person themself; a chat event written by someone else may only notify or propose (ADR 0273 §10), and an e-mail read in a chat payload never names a subscriber.
+
+## Amendment, 2026-12-19: a run nobody started by hand reads a person's mode only under a valid delegation, for every task (#3404)
+
+Point 5 ("a task with `delegation: none` reads only `service` needs") held for a recipe alone since S102-03
+(ADR 0334 §3): `task_reads.acting_for_read` judged a scheduled run only when `is_recipe(found)`. Any other task
+started with no delegation read a need bound to a person's mode (`user_exchange`, `user_consent`) as the owner of
+the personal space, whoever started it. The rule is now the same for every task: a run whose initiator names no
+member's gesture (`subscriber:`, a schedule, a poll or an event) with no delegation reaches only what needs no
+person. A person's mode, or a server that asks each member for a secret, is refused `identity_unavailable` (422)
+before anything leaves, never made as the owner and never under the connector's own account, and the task's
+subscription stops: `enabled` becomes `false` and `last_refusal` carries the sentence, which says which operation
+was refused and why. The person subscribes again once they agree to a delegation that covers the read
+(`POST /me/delegations`). A run the person started by hand (`person:`, `on_demand`) keeps the session's identity
+(point 2); a run under a delegation stays judged by `guard_read` at each read.
+

@@ -265,7 +265,16 @@ def _plan_uploads(
     for upload in uploads:
         docs = by_name.pop(upload.filename, [])
         if any(d["digest"] == upload.digest for d in docs):
-            plan.add("=", f"upload {upload.filename}")
+            failed = next((d for d in docs if d.get("status") == "index_failed"), None)
+            if failed is not None:
+                # The file is there but the index refused it: it answers nothing (#3370). Not "unchanged".
+                plan.add(
+                    "!",
+                    f"upload {upload.filename} is not searchable: indexing failed "
+                    f"({failed.get('error') or 'no reason given'}); fix the cause, then reindex the base",
+                )
+            else:
+                plan.add("=", f"upload {upload.filename}")
             for stale in (d for d in docs if d["digest"] != upload.digest):
                 url = f"{base_path}/documents/{stale['id']}"
                 plan.add("-", f"upload {upload.filename} (older version)", partial(api.delete, url))
@@ -324,6 +333,12 @@ def build_plan(api: Client, org: str, manifest: Manifest, uploads: list[Upload],
             raise
         current = None
     _plan_base(plan, api, root, manifest, current)
+    refusal = ((current or {}).get("index") or {}).get("embedding_refusal")
+    if refusal:
+        plan.add(
+            "!",
+            f"base {manifest.slug}: its embedding model cannot embed, no upload can be indexed: {refusal}",
+        )
     known = current or {"sources": [], "documents": [], "eval_set": []}
     if current is not None:
         known = {**current, "documents": _documents(api, base_path, current)}
@@ -441,6 +456,18 @@ def eval_(
             f"indexing in progress: {waiting} document(s) are still being converted and are not in the "
             "index yet, so this score is not final. Run `knowledge eval` again once they are ready."
         )
+    if result.get("passages") == 0:
+        # Nothing was indexed: a recall of 0.0 would read as a poor index, not as an empty one (#3370).
+        failed = int(result.get("index_failed") or 0)
+        why = (
+            f" {failed} document(s) failed to index (see `knowledge apply` or the base's page)."
+            if failed
+            else " No document is indexed yet."
+        )
+        console.print(
+            f"[red]the base has no passages: nothing can be found, so no recall is reported.[/red]{why}"
+        )
+        return
     console.print(f"recall@{result.get('k', 5)} = {result.get('recall')} (mode: {result.get('mode')})")
     if result.get("hit_at_1") is not None:
         console.print(f"hit@1 = {result['hit_at_1']}")

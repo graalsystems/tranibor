@@ -18,6 +18,7 @@ from .. import index, okf
 from ..embeddings import Embedder
 from ..principals import Reader
 from ..reading import read as read_text
+from ..states import READABLE_STATES
 from .base import BUILTIN, BUILTIN_CAPABILITIES, ReadDocument
 
 
@@ -48,7 +49,7 @@ class BuiltinBackend:
                 .where(
                     KnowledgeDocument.id == document_id,
                     KnowledgeDocument.knowledge_base_id == base.id,
-                    KnowledgeDocument.status == "ready",
+                    KnowledgeDocument.status.in_(READABLE_STATES),
                 )
             )
         ).scalar_one_or_none()
@@ -79,4 +80,7 @@ class BuiltinBackend:
             "mode": await index.search_mode(session),
             # Vectors of a former embedding model: ranked by words until a reindex (#2854).
             "to_reindex": await index.to_reindex(session, base.id),
+            # The catalogue does not let the embedding model embed: no document can be indexed, and an
+            # upload would be `index_failed` (#3370). None when it may.
+            "embedding_refusal": await index.embedding_refusal(session, base.org_id),
         }

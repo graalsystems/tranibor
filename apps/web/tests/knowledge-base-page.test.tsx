@@ -1,12 +1,30 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import KnowledgeBasePage from "@/app/knowledge/[slug]/page";
 import { DOCUMENTS_PAGE } from "@/components/knowledge-base-view";
 import { api } from "@/lib/api";
-import { SERVING_MODES, baseHealth, indexLine, okfBadge, readersLabel, servedRunsLabel } from "@/lib/knowledge";
-import type { KnowledgeBase, KnowledgeDocument, KnowledgeSource } from "@/lib/types";
+import {
+  SERVING_MODES,
+  baseHealth,
+  indexLine,
+  okfBadge,
+  readersLabel,
+  servedRunsLabel,
+} from "@/lib/knowledge";
+import type {
+  KnowledgeBase,
+  KnowledgeDocument,
+  KnowledgeSource,
+} from "@/lib/types";
 import { documentsServer, pageOf } from "./page";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
@@ -14,11 +32,23 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...real,
-    api: { ...real.api, knowledgeBase: vi.fn(), knowledgeDocuments: vi.fn(), orgConnectors: vi.fn(), members: vi.fn(), projects: vi.fn(), exportKnowledgeBase: vi.fn() },
+    api: {
+      ...real.api,
+      knowledgeBase: vi.fn(),
+      knowledgeDocuments: vi.fn(),
+      orgConnectors: vi.fn(),
+      members: vi.fn(),
+      projects: vi.fn(),
+      exportKnowledgeBase: vi.fn(),
+    },
   };
 });
 
-const doc = (id: string, status: KnowledgeDocument["status"], extra: Partial<KnowledgeDocument> = {}): KnowledgeDocument => ({
+const doc = (
+  id: string,
+  status: KnowledgeDocument["status"],
+  extra: Partial<KnowledgeDocument> = {},
+): KnowledgeDocument => ({
   id,
   filename: `${id}.md`,
   title: `Document ${id}`,
@@ -65,10 +95,16 @@ const base: KnowledgeBase = {
 
 async function show(value: KnowledgeBase) {
   vi.mocked(api.knowledgeBase).mockResolvedValue(value);
-  vi.mocked(api.knowledgeDocuments).mockImplementation(documentsServer(value.documents ?? []));
+  vi.mocked(api.knowledgeDocuments).mockImplementation(
+    documentsServer(value.documents ?? []),
+  );
   await act(async () => {
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
         <Suspense fallback="…">
           <KnowledgeBasePage params={Promise.resolve({ slug: value.slug })} />
         </Suspense>
@@ -81,54 +117,106 @@ async function show(value: KnowledgeBase) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.orgConnectors).mockResolvedValue(pageOf([]));
-  vi.mocked(api.members).mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } });
+  vi.mocked(api.members).mockResolvedValue({
+    items: [],
+    meta: { has_more: false, next_cursor: null },
+  });
   vi.mocked(api.projects).mockResolvedValue({ items: [] } as never);
 });
 
 describe("whether the base can be used now", () => {
   it("is ready when every document is converted and no source failed", () => {
-    expect(baseHealth(base)).toMatchObject({ state: "ready", tone: "ok", title: "Ready" });
-    expect(baseHealth({ ...base, serving_mode: "index" }).detail).toMatch(/searched as an index/);
+    expect(baseHealth(base)).toMatchObject({
+      state: "ready",
+      tone: "ok",
+      title: "Ready",
+    });
+    expect(baseHealth({ ...base, serving_mode: "index" }).detail).toMatch(
+      /searched as an index/,
+    );
   });
 
   it("is converting while documents wait or convert, with how many are ready out of all", () => {
-    const health = baseHealth({ ...base, documents_by_status: { ready: 3, pending: 1, converting: 1 } });
-    expect(health).toMatchObject({ state: "converting", tone: "running", title: "Converting: 3 of 5 documents ready" });
+    const health = baseHealth({
+      ...base,
+      documents_by_status: { ready: 3, pending: 1, converting: 1 },
+    });
+    expect(health).toMatchObject({
+      state: "converting",
+      tone: "running",
+      title: "Converting: 3 of 5 documents ready",
+    });
     expect(health.progress).toEqual({ done: 3, total: 5 });
     expect(health.detail).toMatch(/3 ready documents are served/);
-    expect(baseHealth({ ...base, sources: [source({ status: "syncing" })] })).toMatchObject({
+    expect(
+      baseHealth({ ...base, sources: [source({ status: "syncing" })] }),
+    ).toMatchObject({
       state: "converting",
       title: "Syncing Public handbook",
     });
   });
 
   it("needs attention for a failed document or a source whose sync failed, worst first", () => {
-    const failed = baseHealth({ ...base, documents_by_status: { ready: 2, failed: 1, converting: 1 } });
-    expect(failed).toMatchObject({ state: "attention", tone: "danger", title: "Needs attention" });
-    expect(failed.detail).toMatch(/^1 document failed to convert\. The 2 ready documents are served/);
-    const broken = baseHealth({ ...base, sources: [source({ status: "failed", last_error: "401" })] });
-    expect(broken.detail).toMatch(/1 source failed to sync \(Public handbook\)/);
+    const failed = baseHealth({
+      ...base,
+      documents_by_status: { ready: 2, failed: 1, converting: 1 },
+    });
+    expect(failed).toMatchObject({
+      state: "attention",
+      tone: "danger",
+      title: "Needs attention",
+    });
+    expect(failed.detail).toMatch(
+      /^1 document failed to convert\. The 2 ready documents are served/,
+    );
+    const broken = baseHealth({
+      ...base,
+      sources: [source({ status: "failed", last_error: "401" })],
+    });
+    expect(broken.detail).toMatch(
+      /1 source failed to sync \(Public handbook\)/,
+    );
   });
 
   it("is empty with the next step, and archived serves nothing", () => {
-    expect(baseHealth({ ...base, documents_by_status: {} })).toMatchObject({ state: "empty", tone: "neutral" });
-    expect(baseHealth({ ...base, documents_by_status: {} }).detail).toMatch(/upload files or add a source/);
-    expect(baseHealth({ ...base, status: "archived" })).toMatchObject({ state: "archived", title: "Archived" });
+    expect(baseHealth({ ...base, documents_by_status: {} })).toMatchObject({
+      state: "empty",
+      tone: "neutral",
+    });
+    expect(baseHealth({ ...base, documents_by_status: {} }).detail).toMatch(
+      /upload files or add a source/,
+    );
+    expect(baseHealth({ ...base, status: "archived" })).toMatchObject({
+      state: "archived",
+      title: "Archived",
+    });
   });
 
   it("the page opens on the banner, in the state's colour, with a progress bar while converting", async () => {
-    const banner = await show({ ...base, documents_by_status: { ready: 1, converting: 1 }, documents: [doc("a", "ready"), doc("b", "converting")] });
+    const banner = await show({
+      ...base,
+      documents_by_status: { ready: 1, converting: 1 },
+      documents: [doc("a", "ready"), doc("b", "converting")],
+    });
     expect(banner).toHaveAttribute("data-state", "converting");
     expect(banner.className).toContain("bg-running-soft");
-    expect(within(banner).getByTestId("knowledge-status-title")).toHaveTextContent("Converting: 1 of 2 documents ready");
-    expect(within(banner).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+    expect(
+      within(banner).getByTestId("knowledge-status-title"),
+    ).toHaveTextContent("Converting: 1 of 2 documents ready");
+    expect(within(banner).getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "1",
+    );
   });
 
   it("a failed document turns the banner red", async () => {
     const banner = await show({
       ...base,
       documents_by_status: { ready: 1, failed: 1 },
-      documents: [doc("a", "ready"), doc("b", "failed", { error: "the document holds no text" })],
+      documents: [
+        doc("a", "ready"),
+        doc("b", "failed", { error: "the document holds no text" }),
+      ],
     });
     expect(banner).toHaveAttribute("data-state", "attention");
     expect(banner.className).toContain("bg-failed-soft");
@@ -138,9 +226,14 @@ describe("whether the base can be used now", () => {
 
 describe("who uses it", () => {
   it("names the agents whose current revision reads it, each a link", async () => {
-    await show({ ...base, used_by: [{ agent: "support", display_name: "Support desk", version: 3 }] });
+    await show({
+      ...base,
+      used_by: [{ agent: "support", display_name: "Support desk", version: 3 }],
+    });
     const agents = screen.getByTestId("knowledge-agents");
-    expect(within(agents).getByRole("link", { name: /Support desk/ })).toHaveAttribute("href", "/agents/support");
+    expect(
+      within(agents).getByRole("link", { name: /Support desk/ }),
+    ).toHaveAttribute("href", "/agents/support");
     expect(agents).toHaveTextContent("v3");
     expect(screen.getByTestId("knowledge-used-by")).toHaveTextContent(
       "A run is served this base only when its agent names it. A direct conversation with an agent is not.",
@@ -155,10 +248,20 @@ describe("who uses it", () => {
   });
 
   it("says which runs may be served it, and never a group's", () => {
-    expect(servedRunsLabel(base)).toBe("Runs of every project of the organisation.");
-    expect(servedRunsLabel({ ...base, scope: "projects", projects: ["billing-api"] })).toBe("Runs of project billing-api.");
+    expect(servedRunsLabel(base)).toBe(
+      "Runs of every project of the organisation.",
+    );
+    expect(
+      servedRunsLabel({
+        ...base,
+        scope: "projects",
+        projects: ["billing-api"],
+      }),
+    ).toBe("Runs of project billing-api.");
     expect(servedRunsLabel({ ...base, scope: "groups" })).toMatch(/^No run/);
-    expect(servedRunsLabel({ ...base, restricted: true })).toMatch(/only for a work item started by someone who reads it/);
+    expect(servedRunsLabel({ ...base, restricted: true })).toMatch(
+      /only for a work item started by someone who reads it/,
+    );
   });
 });
 
@@ -171,10 +274,18 @@ describe("who reads it", () => {
   });
 
   it("a project base, a group base and a restricted one, said precisely", () => {
-    expect(readersLabel({ ...base, scope: "projects", projects: ["billing-api", "checkout-web"] }).text).toBe(
+    expect(
+      readersLabel({
+        ...base,
+        scope: "projects",
+        projects: ["billing-api", "checkout-web"],
+      }).text,
+    ).toBe(
       "The members of projects billing-api, checkout-web, and everyone with a role in the organisation.",
     );
-    expect(readersLabel({ ...base, scope: "groups", groups: ["auditors"] }).text).toBe(
+    expect(
+      readersLabel({ ...base, scope: "groups", groups: ["auditors"] }).text,
+    ).toBe(
       "People in the identity-provider group auditors who also hold a role in the organisation.",
     );
     expect(readersLabel({ ...base, restricted: true })).toEqual({
@@ -186,9 +297,15 @@ describe("who reads it", () => {
   it("an open base wears a green badge, a restricted one an amber lock", async () => {
     await show({ ...base, restricted: true });
     const readers = screen.getByTestId("knowledge-readers");
-    expect(within(readers).getByText("Restricted").className).toContain("text-waiting-ink");
-    expect(screen.getByTestId("knowledge-readable")).toHaveTextContent("Only the people granted a role below");
-    expect(screen.getByTestId("knowledge-access")).not.toHaveTextContent("readable by whole organisation");
+    expect(within(readers).getByText("Restricted").className).toContain(
+      "text-waiting-ink",
+    );
+    expect(screen.getByTestId("knowledge-readable")).toHaveTextContent(
+      "Only the people granted a role below",
+    );
+    expect(screen.getByTestId("knowledge-access")).not.toHaveTextContent(
+      "readable by whole organisation",
+    );
   });
 
   it("the grant editor shows each role as a badge with what it lets one do", async () => {
@@ -209,19 +326,45 @@ describe("how runs read it", () => {
   });
 
   it("shows both options, marks the current one, and the index in one line", async () => {
-    await show({ ...base, serving_mode: "index", index: { chunks: 230, documents: 14, mode: "hybrid" } });
+    await show({
+      ...base,
+      serving_mode: "index",
+      index: { chunks: 230, documents: 14, mode: "hybrid" },
+    });
     const serving = screen.getByTestId("knowledge-serving");
     expect(serving).not.toHaveTextContent("recommended above");
-    expect(screen.getByTestId("serving-index")).toHaveTextContent("Index · current");
-    expect(screen.getByTestId("serving-files")).not.toHaveTextContent("current");
-    expect(screen.getByTestId("knowledge-index-line")).toHaveTextContent("Index: 14 documents in 230 passages · hybrid search");
-    expect(indexLine({ chunks: 1, documents: 1, mode: "full-text" })).toBe("1 document in 1 passage · full-text search only");
+    expect(screen.getByTestId("serving-index")).toHaveTextContent(
+      "Index · current",
+    );
+    expect(screen.getByTestId("serving-files")).not.toHaveTextContent(
+      "current",
+    );
+    expect(screen.getByTestId("knowledge-index-line")).toHaveTextContent(
+      "Index: 14 documents in 230 passages · hybrid search",
+    );
+    expect(indexLine({ chunks: 1, documents: 1, mode: "full-text" })).toBe(
+      "1 document in 1 passage · full-text search only",
+    );
   });
 
   it("a reader cannot switch the mode, and is told why", async () => {
-    await show({ ...base, can: { edit: false, distill: false, share: false, archive: false, widen: false, hide_from_ask: false }, cannot_reason: "Viewers read only." });
+    await show({
+      ...base,
+      can: {
+        edit: false,
+        distill: false,
+        share: false,
+        archive: false,
+        widen: false,
+        hide_from_ask: false,
+      },
+      cannot_reason: "Viewers read only.",
+    });
     expect(screen.getByLabelText("serving mode")).toBeDisabled();
-    expect(screen.getByLabelText("serving mode")).toHaveAttribute("title", "Viewers read only.");
+    expect(screen.getByLabelText("serving mode")).toHaveAttribute(
+      "title",
+      "Viewers read only.",
+    );
   });
 });
 
@@ -230,28 +373,57 @@ describe("the documents", () => {
     ...base,
     document_count: 4,
     documents_by_status: { ready: 2, failed: 1, pending: 1 },
-    documents: [doc("a", "ready"), doc("b", "ready"), doc("c", "failed", { error: "no text" }), doc("d", "pending")],
+    documents: [
+      doc("a", "ready"),
+      doc("b", "ready"),
+      doc("c", "failed", { error: "no text" }),
+      doc("d", "pending"),
+    ],
   };
 
   it("colours each status and counts them in filters", async () => {
     await show(mixed);
     const table = await screen.findByTestId("knowledge-documents");
-    expect(within(table).getByText("Failed").className).toContain("text-failed-ink");
-    expect(within(table).getAllByText("Ready")[0]!.className).toContain("text-succeeded-ink");
-    expect(within(table).getByText("Waiting").className).toContain("text-running-ink");
+    expect(within(table).getByText("Failed").className).toContain(
+      "text-failed-ink",
+    );
+    expect(within(table).getAllByText("Ready")[0]!.className).toContain(
+      "text-succeeded-ink",
+    );
+    expect(within(table).getByText("Waiting").className).toContain(
+      "text-running-ink",
+    );
     const filters = screen.getByTestId("knowledge-document-filter");
-    expect(within(filters).getByRole("button", { name: /All\s*4/ })).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(within(filters).getByRole("button", { name: /Failed\s*1/ }));
-    await waitFor(() => expect(screen.getByTestId("knowledge-documents").querySelectorAll("tbody tr")).toHaveLength(1));
-    expect(api.knowledgeDocuments).toHaveBeenLastCalledWith("northwind", "handbook", expect.objectContaining({ status: ["failed"] }));
-    expect(screen.getByTestId("knowledge-documents")).toHaveTextContent("no text");
+    expect(
+      within(filters).getByRole("button", { name: /All\s*4/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(
+      within(filters).getByRole("button", { name: /Failed\s*1/ }),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("knowledge-documents").querySelectorAll("tbody tr"),
+      ).toHaveLength(1),
+    );
+    expect(api.knowledgeDocuments).toHaveBeenLastCalledWith(
+      "northwind",
+      "handbook",
+      expect.objectContaining({ status: ["failed", "index_failed"] }),
+    );
+    expect(screen.getByTestId("knowledge-documents")).toHaveTextContent(
+      "no text",
+    );
   });
 
   it("deleting is said in the danger tone, and the main action of the card is the upload", async () => {
     await show(mixed);
     await screen.findByTestId("knowledge-documents");
-    expect(screen.getAllByRole("button", { name: "Delete" })[0]!.className).toContain("text-failed-ink");
-    expect(screen.getByLabelText("Documents to upload").closest("label")!.className).toContain("bg-inverse");
+    expect(
+      screen.getAllByRole("button", { name: "Delete" })[0]!.className,
+    ).toContain("text-failed-ink");
+    expect(
+      screen.getByLabelText("Documents to upload").closest("label")!.className,
+    ).toContain("bg-inverse");
   });
 });
 
@@ -263,20 +435,30 @@ describe("finding a document in a large base (ADR 0206)", () => {
     documents_by_status: { ready: 119, converting: 1 },
     documents: Array.from({ length: 120 }, (_, n) =>
       n === 117
-        ? doc("cos-charter", "ready", { title: "COS charter", filename: "Charte_COS_2026.pdf" })
+        ? doc("cos-charter", "ready", {
+            title: "COS charter",
+            filename: "Charte_COS_2026.pdf",
+          })
         : doc(`d${n}`, n === 3 ? "converting" : "ready"),
     ),
   };
-  const rows = () => screen.getByTestId("knowledge-documents").querySelectorAll("tbody tr");
+  const rows = () =>
+    screen.getByTestId("knowledge-documents").querySelectorAll("tbody tr");
 
   it("shows one page, says how many are left, and reads the next one with More", async () => {
     await show(many);
     await screen.findByTestId("knowledge-documents");
     expect(rows()).toHaveLength(DOCUMENTS_PAGE);
-    expect(screen.getByTestId("knowledge-documents-shown")).toHaveTextContent(`${DOCUMENTS_PAGE} shown of 120`);
+    expect(screen.getByTestId("knowledge-documents-shown")).toHaveTextContent(
+      `${DOCUMENTS_PAGE} shown of 120`,
+    );
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     await waitFor(() => expect(rows()).toHaveLength(2 * DOCUMENTS_PAGE));
-    expect(api.knowledgeDocuments).toHaveBeenLastCalledWith("northwind", "handbook", expect.objectContaining({ cursor: String(DOCUMENTS_PAGE) }));
+    expect(api.knowledgeDocuments).toHaveBeenLastCalledWith(
+      "northwind",
+      "handbook",
+      expect.objectContaining({ cursor: String(DOCUMENTS_PAGE) }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "More" }));
     await waitFor(() => expect(rows()).toHaveLength(120));
     expect(screen.queryByRole("button", { name: "More" })).toBeNull();
@@ -286,19 +468,33 @@ describe("finding a document in a large base (ADR 0206)", () => {
     await show(many);
     await screen.findByTestId("knowledge-documents");
     expect(screen.queryByRole("button", { name: "COS charter" })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Search documents by name"), { target: { value: "charte_cos" } });
+    fireEvent.change(screen.getByLabelText("Search documents by name"), {
+      target: { value: "charte_cos" },
+    });
     await waitFor(() => expect(rows()).toHaveLength(1));
-    expect(screen.getByRole("button", { name: "COS charter" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "COS charter" }),
+    ).toBeInTheDocument();
     // the server searched, not the page: the text went with the request
-    expect(api.knowledgeDocuments).toHaveBeenLastCalledWith("northwind", "handbook", expect.objectContaining({ q: "charte_cos" }));
-    fireEvent.change(screen.getByLabelText("Search documents by name"), { target: { value: "nothing like it" } });
-    expect(await screen.findByText("No document matches “nothing like it”")).toBeInTheDocument();
+    expect(api.knowledgeDocuments).toHaveBeenLastCalledWith(
+      "northwind",
+      "handbook",
+      expect.objectContaining({ q: "charte_cos" }),
+    );
+    fireEvent.change(screen.getByLabelText("Search documents by name"), {
+      target: { value: "nothing like it" },
+    });
+    expect(
+      await screen.findByText("No document matches “nothing like it”"),
+    ).toBeInTheDocument();
   });
 
   it("asks the server for the work still running when Converting is chosen", async () => {
     await show(many);
     const filters = await screen.findByTestId("knowledge-document-filter");
-    fireEvent.click(within(filters).getByRole("button", { name: /Converting\s*1/ }));
+    fireEvent.click(
+      within(filters).getByRole("button", { name: /Converting\s*1/ }),
+    );
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(api.knowledgeDocuments).toHaveBeenLastCalledWith(
       "northwind",
@@ -311,23 +507,66 @@ describe("finding a document in a large base (ADR 0206)", () => {
 describe("the Open Knowledge Format (ADR 0174)", () => {
   it("says what a document's own header declares: withdrawn first, then out of date, then draft", () => {
     expect(okfBadge({ okf: null })).toBeNull();
-    expect(okfBadge({ okf: { type: "Table", status: "stable", stale_after: null, stale: false } })).toBeNull();
-    expect(okfBadge({ okf: { type: null, status: "deprecated", stale_after: "2020-01-01T00:00:00Z", stale: true } })).toMatchObject({
+    expect(
+      okfBadge({
+        okf: {
+          type: "Table",
+          status: "stable",
+          stale_after: null,
+          stale: false,
+        },
+      }),
+    ).toBeNull();
+    expect(
+      okfBadge({
+        okf: {
+          type: null,
+          status: "deprecated",
+          stale_after: "2020-01-01T00:00:00Z",
+          stale: true,
+        },
+      }),
+    ).toMatchObject({
       label: "Withdrawn",
     });
-    expect(okfBadge({ okf: { type: null, status: "draft", stale_after: "2020-01-01T00:00:00Z", stale: true } })).toMatchObject({
+    expect(
+      okfBadge({
+        okf: {
+          type: null,
+          status: "draft",
+          stale_after: "2020-01-01T00:00:00Z",
+          stale: true,
+        },
+      }),
+    ).toMatchObject({
       label: "Out of date",
       tone: "warn",
     });
-    expect(okfBadge({ okf: { type: null, status: "draft", stale_after: null, stale: false } })).toMatchObject({ label: "Draft" });
+    expect(
+      okfBadge({
+        okf: { type: null, status: "draft", stale_after: null, stale: false },
+      }),
+    ).toMatchObject({ label: "Draft" });
   });
 
   it("badges a withdrawn document in the list and leaves a plain one alone", async () => {
     await show({
       ...base,
-      documents: [doc("a", "ready"), doc("b", "ready", { okf: { type: "Policy", status: "deprecated", stale_after: null, stale: false } })],
+      documents: [
+        doc("a", "ready"),
+        doc("b", "ready", {
+          okf: {
+            type: "Policy",
+            status: "deprecated",
+            stale_after: null,
+            stale: false,
+          },
+        }),
+      ],
     });
-    expect(await screen.findByTestId("document-okf-b")).toHaveTextContent("Withdrawn");
+    expect(await screen.findByTestId("document-okf-b")).toHaveTextContent(
+      "Withdrawn",
+    );
     expect(screen.queryByTestId("document-okf-a")).toBeNull();
   });
 
@@ -335,13 +574,31 @@ describe("the Open Knowledge Format (ADR 0174)", () => {
     const created = vi.fn(() => "blob:bundle");
     const revoked = vi.fn();
     Object.assign(URL, { createObjectURL: created, revokeObjectURL: revoked });
-    const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
-    vi.mocked(api.exportKnowledgeBase).mockResolvedValue(new Blob(["zip"], { type: "application/zip" }));
-    await show({ ...base, can: { edit: false, distill: false, share: false, archive: false, widen: false, hide_from_ask: false }, my_role: "viewer" });
+    const clicked = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+    vi.mocked(api.exportKnowledgeBase).mockResolvedValue(
+      new Blob(["zip"], { type: "application/zip" }),
+    );
+    await show({
+      ...base,
+      can: {
+        edit: false,
+        distill: false,
+        share: false,
+        archive: false,
+        widen: false,
+        hide_from_ask: false,
+      },
+      my_role: "viewer",
+    });
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /Download \(OKF\)/ }));
     });
-    expect(api.exportKnowledgeBase).toHaveBeenCalledWith("northwind", "handbook");
+    expect(api.exportKnowledgeBase).toHaveBeenCalledWith(
+      "northwind",
+      "handbook",
+    );
     const link = clicked.mock.contexts[0] as HTMLAnchorElement;
     expect(link.download).toBe("handbook.okf.zip");
     expect(revoked).toHaveBeenCalledWith("blob:bundle");
@@ -349,7 +606,40 @@ describe("the Open Knowledge Format (ADR 0174)", () => {
   });
 
   it("offers no download for an empty base", async () => {
-    await show({ ...base, document_count: 0, documents_by_status: {}, documents: [] });
-    expect(screen.queryByRole("button", { name: /Download \(OKF\)/ })).toBeNull();
+    await show({
+      ...base,
+      document_count: 0,
+      documents_by_status: {},
+      documents: [],
+    });
+    expect(
+      screen.queryByRole("button", { name: /Download \(OKF\)/ }),
+    ).toBeNull();
+  });
+});
+
+describe("a document the index refused (#3370)", () => {
+  it("is not ready: the banner needs attention and says so, before and after an upload", () => {
+    const refused = baseHealth({
+      ...base,
+      documents_by_status: { index_failed: 2 },
+    });
+    expect(refused).toMatchObject({ state: "attention", tone: "danger" });
+    expect(refused.detail).toMatch(/2 documents could not be indexed/);
+    const model = baseHealth({
+      ...base,
+      serving_mode: "index",
+      documents_by_status: {},
+      index: {
+        chunks: 0,
+        documents: 0,
+        mode: "hybrid",
+        embedding_refusal: "not enabled for `embed`",
+      },
+    });
+    expect(model).toMatchObject({ state: "attention", tone: "danger" });
+    expect(model.detail).toMatch(
+      /embedding model is not allowed for this base.*not enabled for `embed`/,
+    );
   });
 });

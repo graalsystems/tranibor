@@ -99,21 +99,31 @@ def refresh_secret_name(user_id: str) -> str:
     return f"user/{user_id}/oidc_refresh"
 
 
-#: What a member of an organisation with its own identity provider is told (issue 2958).
+#: What a member of an organisation whose sign-in gives no token to exchange is told (issue 2958).
 TENANT_PROVIDER_LIMIT: Final = (
-    "your organisation signs in through its own identity provider; token exchange is only set up for the "
-    "instance's provider, so this source cannot be reached under your identity"
+    "your organisation signs in through its own identity provider, which gives this platform no token it "
+    "could exchange, so this source cannot be reached under your identity"
 )
 
 
-async def _signs_in_through_own_provider(session: AsyncSession, user_id: str) -> bool:
-    """Whether the person's identity is bound to a tenant's own provider (`tenant:<org>:<sub>`, ADR 0108).
-    Their refresh token is never sealed: it is the tenant provider's, and the exchange settings are the
-    instance's, so it could not be exchanged there. Signing in again cannot change that."""
-    from ..db.models import User
+async def tenant_provider(session: AsyncSession, user_id: str) -> Any | None:
+    """The OIDC provider of the organisation the person signs in through (`tenant:<org id>:<sub>`, ADR 0108),
+    or `None` for a person of the instance's own provider. A tenant whose sign-in has no OIDC provider (SAML,
+    or a resolver that no longer answers) raises `IdentityUnavailable`: there is no token to exchange. The
+    person's refresh token is the TENANT provider's, so it is refreshed and exchanged there, never at the
+    instance's provider (issue 2958)."""
+    from ..db.models import Organization, User
+    from ..tenant_sign_in import SignInHint, resolve
 
     user = await session.get(User, user_id)
-    return bool(user is not None and (user.oidc_sub or "").startswith("tenant:"))
+    stored = (user.oidc_sub or "") if user is not None else ""
+    if not stored.startswith("tenant:"):
+        return None
+    org = await session.get(Organization, stored.split(":", 2)[1])
+    found = await resolve(session, SignInHint(org=org.slug)) if org is not None else None
+    if found is None or found.oidc is None:
+        raise IdentityUnavailable(TENANT_PROVIDER_LIMIT)
+    return found.oidc
 
 
 _DISCOVERED: dict[str, str] = {}
@@ -138,7 +148,22 @@ async def _discovered_token_endpoint(issuer: str) -> str:
     return _DISCOVERED[issuer]
 
 
-async def _client(settings: Settings) -> TokenExchangeClient:
+async def _client(settings: Settings, provider: Any | None = None) -> TokenExchangeClient:
+    """The client of the exchange: the instance's provider, or `provider` (a tenant's, issue 2958) with its
+    own token endpoint (or the one its issuer's discovery document names) and its own client. The
+    deployment's audiences and scopes still bound what is asked of either."""
+    if provider is not None:
+        endpoint = provider.token_endpoint
+        if not endpoint and not settings.fakes:
+            endpoint = await _discovered_token_endpoint(provider.issuer)
+        from tranibor_adapters.fakes.identity_provider import ENDPOINT as FAKE_ENDPOINT
+
+        return TokenExchangeClient(
+            endpoint or FAKE_ENDPOINT,
+            client_id=provider.client_id,
+            client_secret=provider.client_secret,
+            transport=_transport(settings),
+        )
     endpoint = settings.token_exchange_endpoint or settings.oidc_token_endpoint
     if not endpoint and not settings.fakes:
         endpoint = await _discovered_token_endpoint(settings.oidc_issuer)
@@ -183,17 +208,16 @@ async def subject_token(
     if secret_name is None and door is not None and door[0] == user_id:
         remember_secret(door[1])
         return door[1]
+    provider = await tenant_provider(session, user_id)
     name = secret_name or refresh_secret_name(user_id)
     try:
         sealed = (await get_secret_store().get_many(session, org_id, [name])).get(name)
     except SecretNotFound:
         sealed = None
     if not sealed:
-        if secret_name is None and await _signs_in_through_own_provider(session, user_id):
-            raise IdentityUnavailable(TENANT_PROVIDER_LIMIT)
         raise SignInAgain("no token of the person is available: they must sign in again")
     try:
-        drawn: ExchangedToken = await (await _client(settings)).refresh(sealed)
+        drawn: ExchangedToken = await (await _client(settings, provider)).refresh(sealed)
     except (AdapterError, httpx.HTTPError) as failure:
         raise SignInAgain("the identity provider did not renew the person's token") from failure
     remember_secret(drawn.access_token)
@@ -206,6 +230,15 @@ async def subject_token(
             raise IdentityUnavailable("the person's token was withdrawn while it was renewed")
         await get_secret_store().put(session, org_id, name, drawn.refresh_token, user_id)
     return drawn.access_token
+
+
+def _door_serves_user(user_id: str) -> bool:
+    door = _DOOR.get()
+    return door is not None and door[0] == user_id
+
+
+def _door_serves(acting: Any) -> bool:
+    return not acting.refresh_secret and _door_serves_user(acting.user_id)
 
 
 async def _still_sealed(session: AsyncSession, org_id: str, name: str) -> bool:
@@ -255,8 +288,9 @@ async def exchanged_token(session: AsyncSession, connector: Any, acting: Acting)
     subject = await subject_token(
         session, acting.org_id, acting.user_id, settings, secret_name=acting.refresh_secret or None
     )
+    provider = None if _door_serves(acting) else await tenant_provider(session, acting.user_id)
     try:
-        issued = await (await _client(settings)).exchange(
+        issued = await (await _client(settings, provider)).exchange(
             subject,
             audience=audience,
             actor=acting.actor,
@@ -294,8 +328,9 @@ async def issue_offline_token(session: AsyncSession, org_id: str, user_id: str) 
     bearer in this request). The caller seals it; this function never stores it."""
     settings = get_settings()
     subject = await subject_token(session, org_id, user_id, settings)
+    provider = None if _door_serves_user(user_id) else await tenant_provider(session, user_id)
     try:
-        offline = await (await _client(settings)).offline(subject)
+        offline = await (await _client(settings, provider)).offline(subject)
         remember_secret(offline)
         return offline
     except (AdapterError, httpx.HTTPError) as failure:

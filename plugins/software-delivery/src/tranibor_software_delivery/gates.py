@@ -309,6 +309,18 @@ NO_DOCS_NEEDED = (
 )
 
 
+def _docs_detail(params: Mapping[str, Any]) -> str:
+    """What `docs_updated` holds a step to, for the agent that writes the documentation (#3252)."""
+    docs = [str(p) for p in params.get("docs") or DOCS_PATHS]
+    minimum = int(params.get("min_files", 1))
+    return (
+        f"when the change touches a file that is not documentation or a test, at least {minimum} "
+        f"documentation file ({', '.join(docs)}) must gain text. "
+        "A changelog line is enough; docstrings in code do not count, and a report that nothing needed "
+        "saying is not taken: add the line"
+    )
+
+
 def _docs_updated(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     """The work item's whole branch updates its documentation when it changes anything else.
 
@@ -342,7 +354,8 @@ def _docs_updated(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
         "docs_updated",
         False,
         detail=f"{len(needing)} file(s) changed outside documentation and tests, and "
-        f"{len(updated)} documentation file(s) updated, {minimum} expected ({', '.join(docs)})",
+        f"{len(updated)} documentation file(s) updated, {minimum} expected ({', '.join(docs)}): add a line "
+        "to a documentation page or to the changelog, even a short one",
         annotations=needing[:20],
     )
 
@@ -758,7 +771,9 @@ GATES: dict[str, _Declared] = {
         _adr_number_free, "the decision record's number is not already taken on the default branch"
     ),
     "docs_updated": _Declared(
-        _docs_updated, "the change updates its documentation when it changes anything else"
+        _docs_updated,
+        "the change updates its documentation when it changes anything else",
+        detail=_docs_detail,
     ),
     # The coverage the runner MEASURES in the cloned repository: a repository, not a CI (S21-23). It
     # reads the stage result, not the provider.

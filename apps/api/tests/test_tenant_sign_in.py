@@ -454,3 +454,96 @@ def test_the_mapped_groups_ignore_a_claim_that_is_not_a_list() -> None:
     assert provider.mapped_groups("a") == []
     assert provider.mapped_groups(["a", "b"]) == ["viewers"]
     assert OidcProvider(issuer=ACME, client_id="c").mapped_groups(["x"]) == ["x"]
+
+
+# ───────────────── the person's token, sealed and exchanged at the tenant's provider ─────────────────
+
+
+@pytest.fixture
+def sealed_store(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
+    """An in-memory secret store, so a sign-in's sealed refresh token can be read back."""
+    from tranibor_api import secret_store
+
+    store = secret_store.FakeSecretStore()
+    monkeypatch.setattr(secret_store, "_OVERRIDE", [store])
+    yield store
+
+
+async def _acme_sign_in_with_refresh(client: AsyncClient) -> tuple[str, str]:
+    """A whole sign-in through Acme's provider, which hands a refresh token. Returns (user id, org id)."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import Organization, User
+    from tranibor_api.db.session import session_scope
+
+    with respx.mock(assert_all_called=False) as mock:
+        _mock_discovery(mock)
+        mock.post(f"{ACME}/token").mock(
+            return_value=Response(200, json={"access_token": "acme-access", "refresh_token": "acme-refresh"})
+        )
+        mock.get(f"{ACME}/userinfo").mock(
+            return_value=Response(200, json={"sub": "u-1", "email": "bob@acme.example", "name": "Bob"})
+        )
+        start = await client.get("/api/v1/auth/login", params={"login_hint": "bob@acme.example"})
+        state = _query(start)["state"][0]
+        done = await client.get("/api/v1/auth/callback", params={"code": "the-code", "state": state})
+    assert done.status_code == 307, done.text
+    async with session_scope(orgs="*") as session:
+        acme = (await session.execute(select(Organization).where(Organization.slug == "acme"))).scalar_one()
+        user = (await session.execute(select(User).where(User.email == "bob@acme.example"))).scalar_one()
+    return user.id, acme.id
+
+
+async def test_a_tenant_sign_in_seals_the_providers_refresh_token_in_its_organisation_only(
+    client: AsyncClient, directory: Directory, sealed_store: Any
+) -> None:
+    """Issue 2958: only the instance provider's branch sealed the token, so `user_exchange` could never find
+    a tenant member's."""
+    from tranibor_api.services.identity_exchange import refresh_secret_name
+
+    user_id, org_id = await _acme_sign_in_with_refresh(client)
+
+    assert list(sealed_store.values) == [(org_id, refresh_secret_name(user_id))]
+    assert sealed_store.values[(org_id, refresh_secret_name(user_id))][0] == "acme-refresh"
+
+
+async def test_a_tenant_members_token_is_refreshed_and_exchanged_at_the_tenants_provider(
+    client: AsyncClient, directory: Directory, sealed_store: Any
+) -> None:
+    """The refresh token is Acme's: it goes to Acme's token endpoint with Acme's client, never to the
+    instance's issuer, which could not honour it."""
+    from types import SimpleNamespace
+
+    from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
+    from tranibor_adapters.token_exchange import claims_of
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.identity_exchange import (
+        USER_EXCHANGE,
+        Acting,
+        exchanged_token,
+        set_exchange_transport,
+    )
+
+    user_id, org_id = await _acme_sign_in_with_refresh(client)
+    connector = SimpleNamespace(
+        name="supplier",
+        config={"identity_modes": ["user_exchange"], "token_exchange": {"audience": "supplier-mcp"}},
+    )
+    idp = FakeIdentityProvider(refresh_tokens={"acme-refresh": "u-1"})
+    set_exchange_transport(idp.transport())
+    try:
+        async with session_scope(orgs="*") as session:
+            token = await exchanged_token(
+                session, connector, Acting(mode=USER_EXCHANGE, user_id=user_id, org_id=org_id)
+            )
+    finally:
+        set_exchange_transport(None)
+
+    assert claims_of(token)["aud"] == "supplier-mcp"
+    # Acme's client asked, both for the refresh and for the exchange: the instance's client would be
+    # refused by Acme's provider, and Acme's refresh token means nothing to the instance's.
+    assert [f["grant_type"] for f in idp.requests] == [
+        "refresh_token",
+        "urn:ietf:params:oauth:grant-type:token-exchange",
+    ]
+    assert all(f["client_id"] == "acme-client" and f["client_secret"] == "acme-secret" for f in idp.requests)
+    assert idp.requests[0]["refresh_token"] == "acme-refresh"

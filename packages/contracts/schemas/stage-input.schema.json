@@ -179,6 +179,34 @@
             "type": "object"
           },
           "default": {}
+        },
+        "gates": {
+          "type": "array",
+          "description": "The guarantees the step is held to, with the rule each checks, so the agent is told them in its task instead of finding them when one fails. Absent when the step declares none. A runner built before the field refuses a stage input that carries it.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "summary"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "summary": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What the gate checks."
+              },
+              "detail": {
+                "type": "string",
+                "description": "What it holds the step to, with its thresholds."
+              }
+            }
+          },
+          "default": []
         }
       }
     },
@@ -1033,6 +1061,34 @@
         "outputs": {
           "type": "object",
           "description": "Its inline outputs as it wrote them."
+        },
+        "gate_failures": {
+          "type": "array",
+          "description": "The guarantees that refused that run although it ended `done`, with each verdict's detail: what the next attempt must change. Absent when none did.",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "detail": {
+                "type": "string"
+              },
+              "annotations": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": []
         }
       }
     },

@@ -52,6 +52,7 @@ from .base import (
     db,
     load_work_item,
     project_bundle,
+    project_key,
     tell_project,
     tracker_for,
     tracker_owns_items,
@@ -977,7 +978,7 @@ async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
     reopened: list[str] = []
     skipped: list[str] = []
     async with db() as session:
-        bundle = await project_bundle(session, payload["project_slug"])
+        bundle = await project_bundle(session, await project_key(session, payload))
         if bundle.project.status in {"archived", "suspended"}:
             # An archived project's loop is stopped, a suspended one starts nothing: should the
             # signal have missed, a pass still takes nothing on.

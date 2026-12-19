@@ -63,6 +63,8 @@ export function seedActivity(): ActivityList {
         steps: 0,
         spend: spend(0, 0, 0),
         can_stop: false,
+        queued_reason:
+          "waiting for a slot (3 of 3 runner slots taken in the namespace; 2 queued before it)",
       },
       {
         kind: "session",

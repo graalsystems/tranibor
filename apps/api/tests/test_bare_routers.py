@@ -20,6 +20,18 @@ from tranibor_core.domain import utcnow
 from .conftest import login
 
 
+async def _reconcile_id(slug: str) -> str:
+    """The id of the project's catch-up loop: it carries its organisation (two may share a slug)."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.temporal import reconciliation_id
+
+    async with session_scope(orgs="*") as session:
+        org_id = (await session.execute(select(Project.org_id).where(Project.slug == slug))).scalar_one()
+    return reconciliation_id(slug, org_id)
+
+
 async def _loop_id(slug: str) -> str:
     """The id of the project's memory loop: it carries its organisation (two may share a slug)."""
     from sqlalchemy import select
@@ -600,7 +612,7 @@ async def test_a_project_without_template_or_repository_is_activated_without_a_w
     assert (await client.get(f"/api/v1/projects/{project['id']}")).json()["status"] == "draft"
     done = await client.post(f"/api/v1/projects/{project['id']}/provision", json={})
     assert done.status_code == 202 and done.json()["status"] == "succeeded"
-    assert list(get_temporal().started) == ["reconcile-hr-desk", await _loop_id("hr-desk")], (
+    assert list(get_temporal().started) == [await _reconcile_id("hr-desk"), await _loop_id("hr-desk")], (
         "no GitHub · Tekton · Argo steps for a project with no repository; only its tracker catch-up "
         "and its memory loop"
     )

@@ -8735,7 +8735,7 @@ paths:
         running). Both are applied before the page is cut. A member who may read the base may list it.
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 300 } }
-        - { name: status, in: query, schema: { type: string, maxLength: 200 }, description: "comma-separated: pending, converting, ready, failed" }
+        - { name: status, in: query, schema: { type: string, maxLength: 200 }, description: "comma-separated: pending, converting, ready, failed, index_failed" }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
@@ -14667,7 +14667,7 @@ components:
         size_bytes: { type: integer }
         digest: { type: string, description: sha256 of the uploaded bytes }
         source: { type: string, description: "`upload`" }
-        status: { type: string, enum: [pending, converting, ready, failed] }
+        status: { type: string, enum: [pending, converting, ready, failed, index_failed], description: "`index_failed`: converted, but the search index refused it (`error` says why, for example the embedding model is not enabled for the usage `embed`); it is not searchable until a reindex" }
         error: { type: [string, "null"] }
         warnings:
           type: array
@@ -14792,6 +14792,7 @@ components:
             last_ingest_at: { type: [string, "null"], format: date-time, description: "an `external` base: when the index last ingested a document, as it says; absent when the index does not answer" }
             error: { type: [string, "null"], description: "an `external` base: why the index does not answer (misconfigured connector, refusal, outage), told to the administrators who read the page; absent when it answers" }
             to_reindex: { type: boolean, description: "a built-in base holds vectors another embedding model computed than the deployment's (#2854): its search ranks them by their words alone until a reindex (`POST .../reindex`) records the current model; absent for an `external` base" }
+            embedding_refusal: { type: [string, "null"], description: "a built-in base: the sentence of the model catalogue when the embedding model is not enabled for the usage `embed`, so that no upload can be indexed (#3370; change it in `/admin/models`); null when it may embed; absent for an `external` base" }
         eval_set: { type: array, items: { $ref: "#/components/schemas/KnowledgeEvalCase" } }
         sources: { type: [array, "null"], items: { $ref: "#/components/schemas/KnowledgeSource" }, description: returned by the reading of one base }
         sources_count: { type: integer, description: "how many sources the base is synced from; a listing carries it too" }
@@ -14839,6 +14840,8 @@ components:
             section_recall: { type: [number, "null"], description: "questions whose expected section is found in the top k / questions that name a section; null when none does" }
             mode: { type: string }
             ran_at: { type: string }
+            passages: { type: integer, description: "how many passages the base holds when the eval ran (#3370): 0 means nothing can be found, so `recall` says nothing about the index's quality" }
+            index_failed: { type: integer, description: "how many documents the index refused when the eval ran (status `index_failed`)" }
             cases:
               type: array
               items:
@@ -18323,6 +18326,7 @@ components:
         cost_usd: { type: number, default: 0 }
         started_at: { type: [string, "null"], format: date-time }
         imported: { type: boolean, default: false, description: "true for a row a demonstration history import wrote (ADR 0216): nothing measured it" }
+        queued_reason: { type: [string, "null"], description: "why a `queued` run waits, in its executor's words, kept while it is queued and cleared when it starts (finding #3299); null for any other status" }
     Run:
       allOf:
         - $ref: "#/components/schemas/RunSummary"
@@ -18919,6 +18923,7 @@ components:
         failure:
           oneOf: [{ $ref: "#/components/schemas/ActivityFailure" }, { type: "null" }]
           description: "why a run ended `failed`; null for any other status (S67-19)"
+        queued_reason: { type: [string, "null"], description: "why a `queued` run waits, in its executor's words (finding #3299); null for any other status" }
     ActivityFailure:
       type: object
       required: [reason, summary]

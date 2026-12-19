@@ -8,6 +8,8 @@ call, and a write is refused (`write_under_delegation`: a task has no conversati
 the person started on demand reads under the session's identity (ADR 0137 point 2): a need bound in a
 person's mode (`user_exchange`, `user_consent`) reads as the person whose space it is, from the token sealed
 at their sign-in, exactly as their conversation does; it never falls back to the connector's own account.
+A run nobody started by hand (`subscriber:`) with no delegation never reads as the owner, whatever the task
+(#3404): see the recipe rule below, which applies to it too; what stops is then its subscription.
 Every read of a task run, delegated or not, is a line of the reads journal naming the work item (and the
 delegation), never the content.
 
@@ -48,6 +50,7 @@ from ..db.models import (
     Delegation,
     Project,
     Run,
+    TaskSubscription,
     User,
     WorkItem,
 )
@@ -229,20 +232,44 @@ async def unattended_why(session: AsyncSession, installation_id: str, tool: Brok
 async def _refuse_unattended(
     session: AsyncSession, found: TaskRun, tool: BrokerTool, acting: Acting | None, *, delegated: bool
 ) -> None:
-    """A recipe's run nobody started by hand reaches only what needs no person; otherwise `NobodyBehind`,
-    before anything leaves, and the schedule that started the run stops, saying which operation and why."""
+    """A run nobody started by hand reaches only what needs no person; otherwise `NobodyBehind`, before
+    anything leaves, and what started the run stops, saying which operation and why: a recipe's schedule
+    (`make_again.stop_for`), or a task's subscription (`_stop_subscription`)."""
     why = _why_a_person(tool, acting, delegated=delegated)
     if why is None:
         return
+    recipe = is_recipe(found)
     sentence = (
         f"a scheduled run cannot call `{tool.name}`: {why}, and nobody stands behind a scheduled run; "
-        "it was not called under the connector's own account either. Run it by hand, or set the schedule "
-        "again once the recipe reaches only what needs no person"
+        "it was not called under the connector's own account either. "
+        + (
+            "Run it by hand, or set the schedule again once the recipe reaches only what needs no person"
+            if recipe
+            else "Run it on demand, or agree to a standing delegation that covers it "
+            "(POST /me/delegations) and subscribe again"
+        )
     )
-    from .make_again import stop_for  # `make_again` reaches the task loop, which reaches the broker
+    if recipe:
+        from .make_again import stop_for  # `make_again` reaches the task loop, which reaches the broker
 
-    await stop_for(session, found.item, sentence)
+        await stop_for(session, found.item, sentence)
+    else:
+        await _stop_subscription(session, found.item, sentence)
     raise NobodyBehind(sentence)
+
+
+async def _stop_subscription(session: AsyncSession, item: WorkItem, sentence: str) -> bool:
+    """The subscription that started a task's run stops and says why (`enabled` false, `last_refusal` the
+    sentence the person reads). Only while it is on; False when the run has none (ADR 0137 amendment)."""
+    task = (item.documents or {}).get("task")
+    subscription_id = task.get("subscription_id") if isinstance(task, dict) else None
+    sub = await session.get(TaskSubscription, str(subscription_id)) if subscription_id else None
+    if sub is None or not sub.enabled:
+        return False
+    sub.enabled = False
+    sub.last_refusal = sentence[:500]
+    await session.flush()
+    return True
 
 
 async def acting_for_read(
@@ -266,12 +293,18 @@ async def acting_for_read(
         return None, None, ""
     binding = await _binding(session, found.installation.id, tool.connector.id)
     need = binding.need if binding is not None else tool.connector.name
-    # A recipe's run nobody started by hand (ADR 0334 §3) is judged at each call, delegated or not.
+    # A run nobody started by hand (`subscriber:`: ADR 0334 §3 for a recipe, ADR 0137 point 5 for any other
+    # task, #3404) has no person behind it: it reads a person's mode only under a valid delegation, never as
+    # the owner by default. A recipe is judged at each call, delegated or not; a task whose delegation is
+    # valid is judged by `guard_read` below.
     recipe = recipe or is_recipe(found)
-    unattended = recipe and not await started_by_hand(session, found, run)
+    unattended = not await started_by_hand(session, found, run)
     if found.delegation is None:  # on demand: the session's identity (ADR 0137 point 2)
         if not recipe:
-            return await _the_person(session, found, binding), found, need
+            acting = await _the_person(session, found, binding)
+            if unattended:
+                await _refuse_unattended(session, found, tool, acting, delegated=False)
+            return acting, found, need
         acting = await _recipe_person(session, found, binding, tool)
         if unattended:
             await _refuse_unattended(session, found, tool, acting, delegated=False)
@@ -300,7 +333,7 @@ async def acting_for_read(
             actor=acting.actor if acting is not None else None,
             person=found.delegation.user_id,
         )
-    if unattended:
+    if unattended and recipe:
         await _refuse_unattended(session, found, tool, acting, delegated=True)
     return acting, found, need
 
