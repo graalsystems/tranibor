@@ -24,6 +24,7 @@ from .agent_scopes_kit import add_member, as_user
 from .kits.discussion_offers import plugins  # noqa: F401
 from .kits.make_again import API, DAILY, _drop_file_grants, _made_once, _next_seven, _pass
 from .kits.make_jobs import PAGE, _deliver, _job, _makes, _revisions, checker, store  # noqa: F401
+from .kits.recipe_tools import INTERNAL, READ
 from .kits.user_exchange import EMAIL, idp, source  # noqa: F401
 from .kits.write_batches import (  # noqa: F401
     BATCHES,
@@ -36,7 +37,6 @@ from .kits.write_batches import (  # noqa: F401
     ready,
 )
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_recipe_tools import INTERNAL, READ
 
 SECRET = "sk-live-0123456789abcdefghij"  # gitleaks:allow - an invented key a script printed
 
