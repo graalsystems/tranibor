@@ -296,3 +296,101 @@ async def test_replaying_the_stage_closes_the_question_it_makes_moot(
 
     assert replayed.status_code == 202, replayed.text
     assert await _open(item_id) == ["t-abandon"]
+
+
+async def test_once_one_request_is_decided_the_other_is_refused_until_the_work_item_moves(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """On prod, 2026-12-18: COMPUTE-OFFLOAD-1's question was answered, and its abandon approved six seconds
+    later. The answer replayed the step, the interpreter closed the abandon as superseded, and the approval
+    the API had accepted moved nothing: a job nobody wanted ran, and nobody was told. The second decision is
+    refused while the work item acts on the first, and says why."""
+    item_id, question = await _parked(client, project, question="Which identity may the job run as?")
+    await _opened_an_hour_ago(item_id)
+    answered = await client.post(
+        f"/api/v1/work-items/{item_id}/decisions",
+        json={"kind": "answer", "answer": "drop it", "request_id": question},
+    )
+    assert answered.status_code == 202, answered.text
+    abandon = await _request_of(item_id, "t-abandon")
+
+    late = await client.post(
+        f"/api/v1/work-items/{item_id}/decisions", json={"kind": "approve", "request_id": abandon}
+    )
+
+    assert late.status_code == 409, late.text
+    assert "already decided another request" in late.text
+    assert await _open(item_id) == ["t-abandon"], "the interpreter closes it, as moot"
+
+
+async def test_an_abandon_decided_first_refuses_the_answer_that_follows(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """The other order: the abandon is on its way, an answer would replay a step of an ending work item."""
+    item_id, question = await _parked(client, project, question="Which identity may the job run as?")
+    await _opened_an_hour_ago(item_id)
+    abandon = await _request_of(item_id, "t-abandon")
+    abandoned = await client.post(
+        f"/api/v1/work-items/{item_id}/decisions", json={"kind": "approve", "request_id": abandon}
+    )
+    assert abandoned.status_code == 202, abandoned.text
+
+    late = await client.post(
+        f"/api/v1/work-items/{item_id}/decisions",
+        json={"kind": "answer", "answer": "use the agent's own", "request_id": question},
+    )
+
+    assert late.status_code == 409, late.text
+    assert await _open(item_id) == ["t-implement"]
+
+
+async def test_a_request_opened_after_the_last_decision_is_decided(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """A decision of an earlier parking does not hold a later one: only what was decided since the request
+    was opened refuses it."""
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    item_id, question = await _parked(client, project, question="Which identity may the job run as?")
+    abandon = await _request_of(item_id, "t-abandon")
+    async with session_scope() as session:
+        earlier = await session.get(HumanRequest, question)
+        later = await session.get(HumanRequest, abandon)
+        assert earlier is not None and later is not None
+        earlier.decided_at = utcnow() - timedelta(hours=1)
+        earlier.decided_by = "someone@example.com"
+        later.requested_at = utcnow()
+
+    decided = await client.post(
+        f"/api/v1/work-items/{item_id}/decisions", json={"kind": "approve", "request_id": abandon}
+    )
+
+    assert decided.status_code == 202, decided.text
+
+
+async def _request_of(item_id: str, transition_id: str) -> str:
+    from sqlalchemy import select
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        found = await session.execute(
+            select(HumanRequest.id).where(
+                HumanRequest.work_item_id == item_id, HumanRequest.transition_id == transition_id
+            )
+        )
+        return str(found.scalar_one())
+
+
+async def _opened_an_hour_ago(item_id: str) -> None:
+    """Both requests opened in the past, as on prod (the abandon is opened a moment after the question)."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        rows = await session.execute(select(HumanRequest).where(HumanRequest.work_item_id == item_id))
+        for row in rows.scalars():
+            row.requested_at = row.requested_at - timedelta(hours=1)

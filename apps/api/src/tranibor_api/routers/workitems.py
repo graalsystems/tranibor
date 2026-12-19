@@ -84,6 +84,7 @@ from ..services.human_assignee import (
 )
 from ..services.pending_requests import (
     ParkedStage,
+    already_answered_here,
     is_parking_request,
     pending_request,
     sends_back_to_the_parked_stage,
@@ -698,6 +699,12 @@ async def _request_to_decide(
         raise conflict("no human request is pending on this work item")
     if row.decided_at is not None:
         raise conflict("this request has already been decided")
+    if (earlier := await already_answered_here(session, workflow, item, row)) is not None:
+        raise conflict(
+            f"{earlier.decided_by or 'someone'} already decided another request of this work item at "
+            f"{earlier.decided_at:%H:%M:%S} UTC, and the work item is acting on it: this request no longer "
+            "applies. Wait for the work item to move, then decide what it asks next."
+        )
     return row
 
 

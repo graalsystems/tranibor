@@ -18,6 +18,13 @@ step is then the only request, and it read "Approve the move to Abandoned?" with
 - the abandon step of a parked work item carries why it waits (`parked_stage`), and sending it back replays
   the step that parked it (`sends_back_to_the_parked_stage`): it used to leave the work item where it stood,
   and the same request came back.
+
+Both requests stay open until the interpreter acts on the first decision, a few seconds later. A fourth rule:
+
+- once one of them is decided, the other is not decided in that gap (`already_answered_here`). On prod,
+  2026-12-18, a person answered COMPUTE-OFFLOAD-1's question and, six seconds later, approved its abandon: the
+  answer replayed the step, the interpreter closed the abandon as superseded, and the approval the API had
+  accepted moved nothing. The work item ran a job nobody wanted, and nobody was told.
 """
 
 from __future__ import annotations
@@ -197,3 +204,27 @@ async def supersede_parking_requests(session: AsyncSession, item: WorkItem, by: 
             row.decided_at = utcnow()
             row.decided_by = by
             row.decision = {"approved": False, "superseded": "the stage was replayed"}
+
+
+async def already_answered_here(
+    session: AsyncSession, workflow: Workflow, item: WorkItem, row: HumanRequest
+) -> HumanRequest | None:
+    """Another request of the work item, decided since `row` was opened, while the work item still stands
+    in the question state: the interpreter has not acted on it yet, and will close `row` as moot when it does
+    (an answer replays the step, an abandon ends the work item). A decision on `row` in that gap would be
+    accepted here and do nothing there."""
+    question = WorkflowEngine(workflow).question_state()
+    if question is None or item.state != question:
+        return None
+    decided = await session.execute(
+        select(HumanRequest)
+        .where(
+            HumanRequest.work_item_id == item.id,
+            HumanRequest.id != row.id,
+            HumanRequest.decided_at.is_not(None),
+            HumanRequest.decided_at >= row.requested_at,
+        )
+        .order_by(HumanRequest.decided_at.desc())
+        .limit(1)
+    )
+    return decided.scalar_one_or_none()
