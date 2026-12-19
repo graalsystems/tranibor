@@ -557,6 +557,7 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             run.executor_kind = str(ref.kind)
             run.executor_ref = ref.name
             run.status = "queued" if in_queue else "running"
+            run.queued_reason = _bounded(queue_reason) if in_queue else None
             # Its admission (ADR 0326): at once without a queue, else when its executor says it has a slot.
             admitted_at_start(run, capabilities)
             if state is not None and not in_queue:
@@ -698,6 +699,34 @@ def _resumed_wait() -> _Resumed:
     return _Resumed(in_queue, ran)
 
 
+#: The longest waiting message kept on a run: an executor's sentence is short, a column is not a log.
+QUEUED_REASON_MAX = 500
+
+
+def _bounded(message: str) -> str | None:
+    return message.strip()[:QUEUED_REASON_MAX] or None
+
+
+def keep_the_queue_reason(run: Run | None, status: ExecStatus) -> bool:
+    """Keep the executor's latest waiting message on a queued run, so that the console can say why it waits
+    (finding #3299). Written only when it changes (a poll that says the same thing writes nothing), and
+    cleared the moment the run is not waiting any more. Replayable (ADR 0008): the row says what the last
+    poll said. True when the row changed."""
+    if run is None:
+        return False
+    if run.status != "queued":
+        wanted = None
+    elif status.state == "pending":
+        # The executor said nothing this time: the last words stay.
+        wanted = _bounded(status.message or "") or run.queued_reason
+    else:
+        wanted = run.queued_reason
+    if run.queued_reason == wanted:
+        return False
+    run.queued_reason = wanted
+    return True
+
+
 async def _say_the_wait_for_capacity(
     session: Any, bundle: Any, run: Run | None, ref: ExecRef, status: ExecStatus, said: str
 ) -> str:
@@ -816,12 +845,14 @@ async def _await_run(payload: dict[str, Any]) -> dict[str, Any]:
             ):
                 await _renew_queued_run(session, bundle, run, ref, timeout_minutes)
             capacity_said = await _say_the_wait_for_capacity(session, bundle, run, ref, status, capacity_said)
+            keep_the_queue_reason(run, status)
             # The run was waiting for a slot and has just got it: without this switch, it would
             # stay "queued" until its end, although it runs. It shows here, because this is where the
             # executor is queried.
             if run is not None and run.status == "queued" and status.state == "running":
                 run.status = "running"
                 run.started_at = run.started_at or utcnow()
+                run.queued_reason = None
                 await persist_event(
                     session,
                     EventType.RUN_STARTED,
@@ -1011,6 +1042,8 @@ async def _closed(
     told = result.model_dump(mode="json", by_alias=True)
     if run is not None and not close_run(run, result, status=status):
         return {"status": "finished", "result": run.result}
+    if run is not None:
+        run.queued_reason = None
     return {"status": outcome, "result": told}
 
 

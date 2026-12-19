@@ -38,7 +38,7 @@ to: it says which run goes first, not how much of the namespace one project may 
 
 A waiting run says why: `waiting for a slot (20 of 20 runner slots taken in the namespace; its project holds
 8 of its 8)` under `agent_sandbox`, `waiting for a slot (cap 20 per namespace, 8 per project)` under
-`k8s_job`.
+`k8s_job`. The console shows it beside "Queued" (`queued_reason`, finding #3299; ADR 0332).
 
 ## Consequences
 

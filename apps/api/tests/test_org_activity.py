@@ -525,3 +525,19 @@ async def test_only_a_failed_run_carries_a_failure(client: AsyncClient, project:
     assert entries["r-live"]["failure"] is None
     assert entries["r-bare"]["failure"] is None, "a failed run without a result says nothing, not a guess"
     assert (await _from_stream("r-ok", status="succeeded"))["failure"] is None
+
+
+async def test_a_queued_run_says_why_it_waits_in_the_list_and_the_stream_alike(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """Finding #3299: six runs stayed queued for hours and the console said "queued" and nothing else."""
+    why = "waiting for a slot (3 of 3 runner slots taken in the namespace; 2 queued before it)"
+    await _run(project["id"], "r-wait", status="queued", queued_reason=why)
+    await _run(project["id"], "r-going", status="running", queued_reason="a stale message")
+    body = (await client.get(ACTIVITY)).json()
+    entries = {e["id"]: e for e in body["in_flight"]}
+    assert entries["r-wait"]["queued_reason"] == why
+    assert entries["r-going"]["queued_reason"] is None, "only a queued run waits for anything"
+    assert (await _from_stream("r-wait", status="queued"))["queued_reason"] == why
+    declared = contracts.load_openapi()["components"]["schemas"]["ActivityEntry"]["properties"]
+    assert "queued_reason" in declared, "the contract says it"

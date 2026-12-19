@@ -588,6 +588,16 @@ instant not reached yet. The run's page and the work item's timeline say them in
 runner slot · started in 20 s · worked 3 min · settled in 45 s"). A work item's `totals.duration_s` still sums
 `started_at` → `ended_at`, the wait included.
 
+**Why a run is queued** (finding #3299). While a run is `queued`, the orchestrator keeps its executor's latest
+waiting message on the run, `queued_reason` ("waiting for a slot (3 of 3 runner slots taken in the namespace; 2
+queued before it)", [ADR 0332](adr/0332-the-run-of-a-work-item-further-along-is-admitted-first-and-a-job-step-takes-no-agent-slot.md),
+[ADR 0333](adr/0333-one-project-holds-at-most-its-share-of-a-shared-namespace-s-agent-slots.md)). It is written
+at the start and then at each poll of the wait, only when the message changes, and cleared when the run starts or
+ends. `GET /runs/{id}`, the lists of runs, the work item's runs and the activity list and stream serve it as an
+optional field, `null` for a run that is not queued; the runs page, the work item's runs and the Activity screen
+show it beside "Queued", so a full namespace is told from a stuck executor. A run queued before this field existed
+has none until its next poll.
+
 A work item can be given its own budget, which only **tightens** the others: `budget_usd` when it
 is created (API, MCP door, the board's form), or a workflow's `budget: {ticket_usd, on_exceeded}`
 block. Wider than the workflow's or the policy's ticket budget is refused (422). `on_exceeded` names

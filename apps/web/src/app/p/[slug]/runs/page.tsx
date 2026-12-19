@@ -11,6 +11,7 @@ import {
   type DataColumn,
 } from "@/components/data-table";
 import { ImportedBadge } from "@/components/imported-badge";
+import { QueuedReason } from "@/components/queued-reason";
 import {
   Card,
   ReadState,
@@ -170,7 +171,12 @@ export default function ProjectRunsPage({
     {
       key: "status",
       header: t("project.runs.status"),
-      cell: (run) => <StateBadge state={run.status} />,
+      cell: (run) => (
+        <span className="flex flex-col items-start gap-1">
+          <StateBadge state={run.status} />
+          <QueuedReason status={run.status} reason={run.queued_reason} />
+        </span>
+      ),
       sortValue: (run) => run.status,
     },
     {

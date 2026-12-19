@@ -3,6 +3,7 @@
 
 import { DiscussionsAbout } from "@/components/ask/discussions-about";
 import { ImportedBadge } from "@/components/imported-badge";
+import { QueuedReason } from "@/components/queued-reason";
 import { RunPhases } from "@/components/run-phases";
 import {
   useInfiniteQuery,
@@ -584,6 +585,11 @@ export default function WorkItemPage({
                     <td className="text-right">{usd(run.cost_usd)}</td>
                     <td className="max-w-96 text-xs">
                       <RunOutcomeChip run={run} />
+                      <QueuedReason
+                        status={run.status}
+                        reason={run.queued_reason}
+                        className="mt-1"
+                      />
                       {run.result?.summary ? (
                         <p
                           className="mt-1 line-clamp-3 text-ink-muted"

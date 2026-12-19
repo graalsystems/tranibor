@@ -88,6 +88,9 @@ and usually lasts seconds.
 - A job step on a busy namespace starts at once (with no jobs' cap) or behind other jobs only.
 - A run's status says what it waits for: "waiting for a slot (N of M runner slots taken …; K queued before
   it)", "job slots" for a job, where K counts the runs ranked before it in its own slot.
+  The console shows it: the orchestrator keeps the latest message on the run (`queued_reason`) while it is
+  queued, and the run's API, the activity stream, the runs page and the work item's runs serve it beside
+  "Queued" (finding #3299, `docs/concepts.md`).
 - The cap stays soft (ADR 0013): two workers may admit in the same window and exceed a slot's cap by one.
 - Not decided here: a priority a project or a person sets by hand; an age that promotes a waiting
   finding; a cap per project or per organisation inside a namespace (another ADR, layered as Decision 3

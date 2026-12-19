@@ -288,6 +288,7 @@ async def _run_entries(
                 can_stop=in_flight
                 and reader.principal.can(Permission.ITEM_CONTROL, reader.org_slug, project.slug),
                 failure=_failure(run),
+                queued_reason=(run.queued_reason or None) if run.status == "queued" else None,
             )
         )
     return entries
