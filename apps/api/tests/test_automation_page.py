@@ -25,7 +25,17 @@ from .kits.ask_sources import SUPPLIER
 from .kits.conversations import ME
 from .kits.discussion_offers import plugins  # noqa: F401
 from .kits.make_again import API, DAILY, PAGE_2, _made_once, _next_seven, _pass
-from .kits.make_jobs import PAGE, QUESTION, _deliver, _job, _makes, _revisions, checker, store  # noqa: F401
+from .kits.make_jobs import (  # noqa: F401
+    PAGE,
+    QUESTION,
+    _deliver,
+    _job,
+    _makes,
+    _read_in_discussion,
+    _revisions,
+    checker,
+    store,
+)
 from .kits.recipe_tools import READ
 from .kits.task_inputs import _actions
 from .kits.task_inputs import _call as propose
@@ -141,6 +151,7 @@ async def _binding(identity: str) -> None:
 
 
 async def _made_with_tools(client: AsyncClient, conversation: str) -> str:
+    await _read_in_discussion(conversation, READ)  # a recipe names only the reads its discussion called
     told = await propose(
         conversation, {"task": "make", "inputs": {"question": QUESTION, "script": SCRIPT_2, "tools": TOOLS}}
     )
