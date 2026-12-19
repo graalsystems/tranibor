@@ -434,3 +434,37 @@ async def test_a_person_starts_a_finished_work_item_again_from_the_start(
     assert len(_temporal().restarted) == restarted + 1
     (event,) = await _reopenings(item_id)
     assert event["door"] == "console" and event["why"].startswith("started again by ")
+
+
+async def test_a_new_pass_closes_what_the_ended_pass_asked(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """A question the ended pass left open stayed the request a person was shown, next to the new pass's
+    own, and a decision on it changed nothing (LEARNING-65 and LEARNING-67, 2026-12-19). The new pass
+    closes it as superseded."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
+
+    item_id = await _ended(project["id"], KEY, state="in_progress")
+    async with session_scope() as session:
+        session.add(
+            HumanRequest(
+                work_item_id=item_id,
+                project_id=project["id"],
+                transition_id="t-implement",
+                kind="question",
+                payload={"question": "Which bucket?"},
+                requested_at=datetime.now(UTC),
+            )
+        )
+
+    answer = await client.post(f"/api/v1/work-items/{item_id}/actions", json={"action": "mark_agent_ready"})
+
+    assert answer.status_code == 202, answer.text
+    async with session_scope() as session:
+        (row,) = (
+            await session.execute(select(HumanRequest).where(HumanRequest.work_item_id == item_id))
+        ).scalars()
+        assert row.decided_at is not None and row.decided_by == "tranibor"
+        assert row.decision == {"approved": False, "superseded": "pass 1 began"}

@@ -35,7 +35,7 @@ from tranibor_core import utcnow
 from tranibor_core.domain import aware
 from tranibor_core.temporal_connection import organisation_scope
 
-from ..db.models import Project, WorkItem
+from ..db.models import HumanRequest, Project, WorkItem
 from .decision_ledger import record_reopened
 from .definitions import work_item_workflow, workflow_model
 from .events import persist_event
@@ -150,6 +150,19 @@ async def reopen_work_item(
     )
     if not claimed.rowcount:
         return None
+    # What the pass that ended asked is moot: the new pass's interpreter waits for none of it. Left open, a
+    # question of the old pass stayed the request a person was shown, next to the new pass's own, and a
+    # decision on it changed nothing (LEARNING-65 and LEARNING-67, 2026-12-19).
+    await session.execute(
+        update(HumanRequest)
+        .where(HumanRequest.work_item_id == item.id, HumanRequest.decided_at.is_(None))
+        .values(
+            decided_at=now,
+            decided_by="tranibor",
+            decision={"approved": False, "superseded": f"pass {seen + 1} began"},
+        )
+        .execution_options(synchronize_session=False)
+    )
     await session.refresh(item)
     # The decisions of the pass that ended were not right: the ticket came back (ADR 0121 §6).
     await record_reopened(session, item.id)
