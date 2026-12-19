@@ -82,7 +82,7 @@ x-with-run-token-key: &with-run-token-key
 x-pulled-by-release-tag: [TRANIBOR_VERSION]
 
 x-platform-image: &platform-image
-  image: ghcr.io/graalsystems/tranibor-api-local:${TRANIBOR_VERSION:-0.33.2}
+  image: ghcr.io/graalsystems/tranibor-api-local:${TRANIBOR_VERSION:-0.33.3}
   build:
     context: .
     dockerfile: docker/api.Dockerfile
@@ -271,7 +271,7 @@ services:
 
   worker:
     <<: *with-run-token-key
-    image: ghcr.io/graalsystems/tranibor-orchestrator-local:${TRANIBOR_VERSION:-0.33.2}
+    image: ghcr.io/graalsystems/tranibor-orchestrator-local:${TRANIBOR_VERSION:-0.33.3}
     build:
       context: .
       dockerfile: docker/api.Dockerfile
@@ -317,7 +317,7 @@ services:
     restart: "no"
 
   web:
-    image: ghcr.io/graalsystems/tranibor-web-local:${TRANIBOR_VERSION:-0.33.2}
+    image: ghcr.io/graalsystems/tranibor-web-local:${TRANIBOR_VERSION:-0.33.3}
     build:
       context: .
       dockerfile: docker/web.Dockerfile
