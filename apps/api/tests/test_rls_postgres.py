@@ -763,12 +763,12 @@ async def test_github_installations_are_isolated(two_organisations: dict[str, st
 
     async with session_scope(orgs="*") as session:
         ids = {o.slug: o.id for o in (await session.execute(select(Organization))).scalars()}
-        for number, (login, org) in enumerate([("a-inc", "a"), ("b-inc", "b"), ("free-co", None)], start=1):
+        for number, (account, org) in enumerate([("a-inc", "a"), ("b-inc", "b"), ("free-co", None)], start=1):
             session.add(
                 GitHubInstallation(
                     id=number,
-                    account_login=login,
-                    account_key=login,
+                    account_login=account,
+                    account_key=account,
                     account_id=number,
                     account_type="Organization",
                     org_id=ids[org] if org else None,

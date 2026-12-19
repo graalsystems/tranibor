@@ -9,7 +9,7 @@ license = { text = "Apache-2.0" }
 # import it, and an architecture test holds that (`tests/architecture/test_no_page_in_the_api.py`).
 dependencies = [
   # The same Playwright as the console's browser tests (`apps/web/package.json`), so one Chromium build serves both.
-  "playwright==1.65.3",
+  "playwright==1.66.0",
   # The geometry of a slide's shapes, for overlaps; what the API's exporter writes with.
   "python-pptx==1.0.2",
 ]
