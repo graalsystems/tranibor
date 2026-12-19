@@ -394,7 +394,8 @@ class HostedCall(Strict):
     #: Non-secret variables the version declares; reserved prefixes were refused at publication.
     env: dict[str, str] = Field(default_factory=dict)
     agent_slug: str = Field(min_length=1)
-    agent_version: int = Field(ge=1)
+    #: The published version; `0` for a draft tried before publication (S32-03), which has none yet.
+    agent_version: int = Field(ge=0)
     #: The container serves `/invocations_ws`: a session's pod relays the caller's socket to it
     #: (S41-21). A workflow step never opens it.
     socket: bool = False
