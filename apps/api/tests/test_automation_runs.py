@@ -70,8 +70,8 @@ async def test_a_run_says_how_it_started_what_it_read_and_proposed_and_as_whom_n
     client: AsyncClient, ready: str
 ) -> None:
     item_id, run_id, auth = await _run(client, ready)
-    for numero in ("N-7731", "N-7732"):
-        read = await client.post(f"{INTERNAL}/{run_id}/tools/{READ}", json={"numero": numero}, headers=auth)
+    for order in ("N-7731", "N-7732"):
+        read = await client.post(f"{INTERNAL}/{run_id}/tools/{READ}", json={"numero": order}, headers=auth)
         assert read.status_code == 200 and read.json()["status_code"] == 200, read.text
     await _call(client, run_id, auth, {"modele": "model-Q9", "key": "A1"})
     await _ended(item_id)
