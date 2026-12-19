@@ -20,6 +20,10 @@ What this router guarantees, and why each guarantee exists:
   answer 404 there, `GET /auth/methods` names the methods of the request's door, and `POST /auth/owner`
   exchanges an owner ticket for a session on the loopback door (`owner_sign_in.py`). Each door has its own
   session cookie (`doors.py`).
+- **A standing delegation's consent** (ADR 0137, amendment of 2026-12-19): `/auth/login?consent=<ticket>` runs
+  the same round trip, asking `offline_access` too, for the person whose session asked it; the callback grants
+  the delegation with the offline token of the code exchange, and neither opens a session nor touches the one
+  the person has.
 """
 
 from __future__ import annotations
@@ -37,9 +41,11 @@ from urllib.parse import quote, urlencode, urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy import String, cast, func, not_, or_, select
+from tranibor_adapters.token_exchange import OFFLINE_SCOPE, is_offline_token
 from tranibor_contracts import Role, wire
 from tranibor_core import utcnow
 from tranibor_core.production import is_personal
+from tranibor_core.redaction import remember_secret
 
 from .. import idp_recheck
 from ..audit import record
@@ -47,7 +53,7 @@ from ..browser_sessions import end_session, open_session
 from ..config import Settings, get_settings
 from ..db.models import ApiToken, Membership, Organization, User, UserSession
 from ..db.org_aliases import current_slugs, organisation_by_slug_or_alias
-from ..deps import Config, Db, Me, Pagination, PlatformDb, resolve_project
+from ..deps import Config, Db, Me, Pagination, PlatformDb, current_principal, resolve_project
 from ..doors import (
     LOOPBACK,
     RELAY,
@@ -68,6 +74,7 @@ from ..schemas import ApiTokenCreate, ApiTokenCreated, ApiTokenPage, MeDto, Memb
 from ..schemas.identity import AuthMethodsDto, OwnerTicketExchangeDto, SignInMethod
 from ..security import generate_api_token, read_session, sign_session
 from ..services.api_tokens import api_token_dto, linked_projects
+from ..services.assistant_delegations import Consented, PendingConsent, read_consent_ticket
 from ..services.avatars import avatar_url
 from ..services.identity_relink import normalised_issuer, relink_candidates
 from ..services.responsibility import MEMBERSHIP_REMOVED, ROLE_LOWERED, release_after_membership
@@ -243,9 +250,12 @@ SILENT_REFUSALS = frozenset(
 )
 
 
-def _without_code(target: str, error: str | None) -> RedirectResponse:
+def _without_code(target: str, error: str | None, pending: PendingConsent | None = None) -> RedirectResponse:
     """The IdP answered without a code. A `prompt=none` it could not answer silently (S63-12) goes back to
-    the page, which offers a button; any other answer is a refusal."""
+    the page, which offers a button; a delegation's consent goes back to its tasks, refused; any other answer
+    is a refusal."""
+    if pending is not None:
+        return _consent_outcome(target, pending, refused=f"the identity provider did not agree: {error}")
     if error not in SILENT_REFUSALS:
         raise unauthorized(f"the identity provider refused the sign-in: {error or 'no code'}")
     joiner = "&" if "?" in target else "?"
@@ -265,11 +275,13 @@ def _handshake(
     reauth: bool = False,
     org: str | None = None,
     host: str | None = None,
+    consent: PendingConsent | None = None,
 ) -> tuple[str, str, str, str]:
     """Return (signed state, signed cookie, code_challenge, nonce); the nonce binds the two, sent to the IdP.
 
     `reauth` travels in the signed cookie: the IdP's answer must know that a FRESH authentication
-    was asked for, so that it is required (see `callback`).
+    was asked for, so that it is required (see `callback`). `consent`, the pending agreement of a standing
+    delegation, travels in the signed state: the callback grants it instead of opening a session.
     """
     nonce = secrets.token_urlsafe(24)
     verifier, challenge = _pkce()
@@ -281,6 +293,8 @@ def _handshake(
     # The verified tenant host the sign-in runs on (ADR 0175), signed: the callback must come back to it.
     if host:
         claims["h"] = host
+    if consent is not None:
+        claims["d"] = consent.claims()
     state = sign_session(claims, settings, purpose="oidc-state")
     handshake: dict[str, Any] = {"n": nonce, "v": verifier, "exp": expiry}
     if reauth:
@@ -346,8 +360,107 @@ def _poser_cookie_oidc(response: Response, cookie: str, settings: Settings) -> N
     )
 
 
+def _pending_consent(request: Request, settings: Settings, ticket: str) -> PendingConsent:
+    """The pending agreement a consent link carries, for the person this browser is signed in as only."""
+    pending = read_consent_ticket(ticket, settings)
+    if pending is None:
+        raise unauthorized(
+            "this consent link is invalid or expired: agree to the delegation again in the console"
+        )
+    signed_in = read_session_cookie(request, settings)
+    if not signed_in or signed_in.get("sub") != pending.user_id:
+        raise unauthorized(
+            "this consent was asked by another session: sign in, then agree again in the console"
+        )
+    return pending
+
+
+def _consent_in(expected: Mapping[str, Any], code: str | None) -> PendingConsent | None:
+    """The delegation's consent a sign-in state carries, if it carries one. Only the instance's provider
+    answers one: never the development sign-in, nor a tenant's provider."""
+    if "d" not in expected:
+        return None
+    pending = PendingConsent.of(expected["d"])
+    if pending is None:
+        raise unauthorized("invalid sign-in state: agree to the delegation again in the console")
+    if (code or "").startswith("dev:") or expected.get("o"):
+        raise unauthorized("a delegation's consent is answered by the instance's identity provider only")
+    return pending
+
+
+def _consent_outcome(target: str, pending: PendingConsent, *, refused: str = "") -> RedirectResponse:
+    """Back to the assistant's tasks, saying whether the delegation was agreed, and why not. The handshake
+    cookie goes: the state served once."""
+    said = {"delegation": "refused" if refused else "agreed", "task": pending.task}
+    if refused:
+        said["reason"] = refused[:300]
+    joiner = "&" if "?" in target else "?"
+    response = RedirectResponse(
+        url=f"{target}{joiner}{urlencode(said)}", status_code=status.HTTP_307_TEMPORARY_REDIRECT
+    )
+    response.delete_cookie(OIDC_COOKIE)
+    return response
+
+
+async def _grant_consented(
+    request: Request,
+    session: Any,
+    settings: Settings,
+    pending: PendingConsent,
+    *,
+    sub: str,
+    tokens: Mapping[str, Any],
+    target: str,
+) -> RedirectResponse:
+    """The end of a consent round trip: the same person, an offline token, then the delegation granted with
+    it.
+
+    No session is opened and none is changed: the person's cookie, their sealed sign-in token, their
+    profile and their roles stay as they are. A refusal stores nothing (the grant runs in a savepoint) and
+    says why."""
+    from ..services.assistant_delegations import grant
+
+    try:
+        principal = await current_principal(request, session, settings, None)
+    except ApiError:
+        return _consent_outcome(
+            target, pending, refused="your console session ended: sign in, then agree again"
+        )
+    user = await session.get(User, principal.user_id)
+    if principal.kind != "user" or principal.user_id != pending.user_id or user is None:
+        return _consent_outcome(target, pending, refused="this consent was asked by another session")
+    if (
+        sub.startswith(("dev|", "tenant:"))
+        or user.oidc_sub != sub
+        or _of_another_issuer(user, normalised_issuer(settings.oidc_issuer))
+    ):
+        # Someone else is signed in at the provider in this browser: their token is not kept.
+        logger.warning("delegation consent refused: another person at the provider", user=user.id)
+        return _consent_outcome(
+            target,
+            pending,
+            refused="the identity provider signed in another person than you: nothing was agreed",
+        )
+    refresh = str(tokens.get("refresh_token") or "")
+    if refresh:
+        remember_secret(refresh)
+    if not is_offline_token(refresh, str(tokens.get("scope") or "")):
+        return _consent_outcome(
+            target,
+            pending,
+            refused="the identity provider did not issue an offline token (`offline_access` is not a scope "
+            "this client may request): nothing was agreed",
+        )
+    try:
+        async with session.begin_nested():
+            await grant(session, principal, pending.body(), consented=Consented(pending, refresh))
+    except ApiError as refusal:
+        return _consent_outcome(target, pending, refused=refusal.detail or refusal.title)
+    return _consent_outcome(target, pending)
+
+
 @router.get("/auth/login", operation_id="authLogin", dependencies=[Depends(no_identity_provider_here)])
-async def login(
+async def login(  # noqa: PLR0913 - the sign-in's query parameters, one by one
     request: Request,
     session: PlatformDb,
     settings: Config,
@@ -356,6 +469,7 @@ async def login(
     org: Annotated[str | None, Query(max_length=120)] = None,
     login_hint: Annotated[str | None, Query(max_length=320)] = None,
     silent: Annotated[bool, Query()] = False,
+    consent: Annotated[str | None, Query(max_length=4096)] = None,
 ) -> RedirectResponse:
     """Redirect to the IdP. In dev, `?as=email` opens a session directly.
 
@@ -369,6 +483,10 @@ async def login(
     `org` (a sign-in link per organisation) and `login_hint` (the address typed on the sign-in
     page) choose the tenant's own provider when an extension declared one (ADR 0108); otherwise
     the instance's. `login_hint` is passed on to the provider, which may prefill its form.
+
+    `consent` (the `consent_url` of a 409 `offline_consent_required`, ADR 0137): the signed pending agreement
+    of a standing delegation, for the person signed in to this browser only. The provider is asked
+    `offline_access` beside the usual scopes, and the person comes back to the assistant's tasks.
     """
     # A verified tenant host implies its organisation (ADR 0175 point 6): whatever `org` says.
     door = await tenant_door(session, request.headers)
@@ -376,11 +494,23 @@ async def login(
         org = door.org
     target = redirection_sure(redirect_to, settings, door.host if door else None)
     as_user = request.query_params.get("as")
+    pending: PendingConsent | None = None
+    if consent is not None:
+        pending = _pending_consent(request, settings, consent)
+        target = redirection_sure(pending.return_path(), settings, door.host if door else None)
+        # Only the provider answers a consent: never the development sign-in, nor a silent or forced one.
+        as_user, reauth, silent = None, False, False
     tenant: TenantSignIn | None = None
     if not (as_user and settings.dev_login_enabled):
         tenant = await resolve(session, SignInHint(org=org, email_domain=email_domain(login_hint)))
         if tenant is not None and org and not await _same_organisation(session, tenant.org, org):
             raise unauthorized(f"the sign-in resolver answered organisation {tenant.org!r} for {org!r}")
+    if pending is not None and tenant is not None:
+        # The offline token is the exchange client's, which is the instance provider's (issue 2958).
+        raise unprocessable(
+            "your organisation signs in through its own identity provider; a standing delegation's offline "
+            "token is only issued by the instance's provider"
+        )
     if tenant is not None and tenant.start_path is not None:
         # Another protocol (SAML…), started by the extension's own route.
         # SAML keeps the instance's host (ADR 0175 point 4, amended): its entity id and assertion consumer
@@ -404,6 +534,7 @@ async def login(
         reauth=reauth,
         org=tenant.org if tenant is not None else None,
         host=door.host if door else None,
+        consent=pending,
     )
     if as_user and settings.dev_login_enabled:
         response = RedirectResponse(
@@ -418,6 +549,8 @@ async def login(
     else:
         endpoints = await oidc_endpoints(settings)
         client_id, scopes = settings.oidc_client_id, settings.oidc_scopes
+    if pending is not None and OFFLINE_SCOPE not in scopes.split():
+        scopes = f"{scopes} {OFFLINE_SCOPE}"
     params = {
         "client_id": client_id,
         "response_type": "code",
@@ -954,17 +1087,21 @@ async def callback(
     code: Annotated[str | None, Query()] = None,
     error: Annotated[str | None, Query(max_length=80)] = None,
 ) -> RedirectResponse:
-    """Check `state` and the nonce, exchange the code (PKCE), open the session, set the signed cookie."""
+    """Check `state` and the nonce, exchange the code (PKCE), open the session, set the signed cookie.
+
+    A state that carries a delegation's consent (`d`) opens no session: the delegation is granted with the
+    offline token of the exchange, for the person whose session asked it (`_grant_consented`)."""
     expected = read_session(state, settings, purpose="oidc-state")
     handshake = read_session(request.cookies.get(OIDC_COOKIE, ""), settings, purpose="oidc-handshake")
     if not expected or not handshake or expected.get("n") != handshake.get("n"):
         raise unauthorized("invalid or expired sign-in state: start the sign-in again")
+    pending = _consent_in(expected, code)
     # The sign-in must come back to the host it started on, and that host must still be verified: the
     # handshake cookie is host-only, and a claim withdrawn since refuses the sign-in (ADR 0175).
     door, state_host = await _callback_door(session, request, expected)
     target = redirection_sure(str(expected.get("r") or ""), settings, state_host)
     if code is None:
-        return _without_code(target, error)
+        return _without_code(target, error, pending)
     reauth = bool(handshake.get("a"))
 
     if code.startswith("dev:") and settings.dev_login_enabled:
@@ -1027,13 +1164,11 @@ async def callback(
             info = (
                 await client.get(endpoints["userinfo"], headers={"Authorization": f"Bearer {access_token}"})
             ).json()
-        sub = info.get("sub")
-        if not isinstance(sub, str) or not sub:
-            raise unauthorized("the identity provider did not provide a subject (`sub`)")
-        if claims is not None and claims.get("sub") != sub:
-            raise unauthorized("the identity provider names two different subjects (ID token and userinfo)")
-        if not info.get("email"):
-            raise unauthorized("the IdP did not provide an e-mail: the `email` scope is missing")
+        sub = _subject_of(info, claims)
+        if pending is not None:
+            return await _grant_consented(
+                request, session, settings, pending, sub=sub, tokens=tokens, target=target
+            )
         if provider is not None:
             if provider.require_email_verified and info.get("email_verified") is False:
                 raise unauthorized("the identity provider says this address is not verified")
@@ -1064,6 +1199,18 @@ async def callback(
     )
     response.delete_cookie(OIDC_COOKIE)
     return response
+
+
+def _subject_of(info: Mapping[str, Any], claims: Mapping[str, Any] | None) -> str:
+    """The person's subject, the same in the userinfo and the ID token, with an e-mail."""
+    sub = info.get("sub")
+    if not isinstance(sub, str) or not sub:
+        raise unauthorized("the identity provider did not provide a subject (`sub`)")
+    if claims is not None and claims.get("sub") != sub:
+        raise unauthorized("the identity provider names two different subjects (ID token and userinfo)")
+    if not info.get("email"):
+        raise unauthorized("the IdP did not provide an e-mail: the `email` scope is missing")
+    return sub
 
 
 async def _callback_door(

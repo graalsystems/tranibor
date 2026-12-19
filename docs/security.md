@@ -1175,13 +1175,31 @@ is narrow and visible:
   by a route, and used as the refresh token of each delegated read, which then exchanges for the source's
   audience exactly as a conversation's call does. A `user_consent` need uses the person's connected account.
   A `service` need is read as before.
+- **Consented at the provider when it will not exchange it** (ADR 0137, amended 2026-12-19). Keycloak refuses an
+  offline token by exchange (`requested_token_type unsupported`, seen in production): `POST /me/delegations` then
+  answers 409 `offline_consent_required` with a `consent_url`, and the console sends the person there. It is the
+  console's own sign-in (`/auth/login?consent=…`) and callback, on the one redirect URI the provider knows, asking
+  `offline_access` beside the usual scopes. The pending agreement (organisation, assistant, task, the needs and
+  their digest, the expiry asked) travels signed, valid ten minutes, and is honoured for the person whose session
+  asked it only: another browser session is refused at the start (401), and a provider that signs in someone else
+  agrees to nothing (their token is not kept). The callback requires an offline token (Keycloak's `typ: Offline`,
+  or `offline_access` in the granted scope), grants the delegation with it in a savepoint, and opens no session:
+  the person's cookie, their sealed sign-in token, their profile and their roles are not touched. A consent serves
+  once: a delegation of the task granted since it was asked refuses it, and the handshake cookie goes with the
+  first answer. A delegation agreed for longer than the provider's offline session maximum (Keycloak's
+  `offlineSessionMaxLifespan`) stops holding at that limit: the provider no longer renews the token, each delegated
+  read is refused (`identity_unavailable`), and the person agrees again; the console still shows the expiry chosen.
 - **Refused at every read and every run** (`assistant_delegations.check`, nothing cached): revoked, expired,
   the person left the audience (their groups, from their user row) or the organisation, or the digest of the
   task's needs in the installed manifest changed (a new agreement is then needed). A refused delegation is
   marked `suspended` with the reason; one refused only for the audience resumes when the person returns.
-- **Revocation is immediate.** `DELETE /me/delegations/{id}` revokes the offline token at the provider (RFC 7009,
-  `TRANIBOR_TOKEN_REVOCATION_ENDPOINT`; without one only the sealed copy is deleted and the token lives until the
-  provider's own lifetime) and deletes the sealed secret. Erasing a person from an assistant does the same.
+- **Revocation is immediate.** `DELETE /me/delegations/{id}` deletes the sealed secret and revokes the offline token
+  at the provider (RFC 7009, `TRANIBOR_TOKEN_REVOCATION_ENDPOINT`; without one only the sealed copy is deleted and
+  the token lives until the provider's own lifetime). Erasing a person from an assistant does the same. A provider
+  such as Keycloak keeps ONE offline session per person and client, which all their offline tokens share, so
+  revoking one there ends them all: the provider is told only when no other live delegation of the person (not
+  revoked, not expired) still holds a sealed offline token. The others' tokens keep reading; the revoked one is
+  gone from the store at once, and the provider ends the session with the person's last delegation.
 - **The steps of the run.** The workflow's own agent steps read under it too (`task_reads`): a read of a
   connector bound to a need is judged by the same `guard_read` at each call and made as the person; a write by such
   a step is refused (`write_under_delegation`). A connector the installation binds to no need keeps the run's

@@ -251,6 +251,7 @@ paths:
         - { name: org, in: query, schema: { type: string, maxLength: 120 } }
         - { name: login_hint, in: query, schema: { type: string, maxLength: 320 } }
         - { name: silent, in: query, schema: { type: boolean, default: false }, description: "`prompt=none` (the embedded component, S63-12): the IdP answers without showing anything; the callback returns to `redirect_to` with `?signin=required` when nobody is signed in." }
+        - { name: consent, in: query, schema: { type: string, maxLength: 4096 }, description: "The signed pending agreement of a standing delegation, as the `consent_url` of `createMyDelegation`'s 409 `offline_consent_required` carries it (ADR 0137, amended 2026-12-19). Valid ten minutes, for the person signed in to this browser only (401 otherwise). The instance's provider is asked `offline_access` beside the usual scopes; the callback opens no session and changes none: it grants the delegation with the offline token of the code exchange when the provider signed in the same person, and returns to `/assistants/{org}/{slug}?tab=Tasks` with `delegation=agreed` or `delegation=refused` and `reason`, and `task`. 422 for a person whose organisation signs in through its own provider." }
       responses:
         "307": { description: Redirect to the IdP, or to an extension's sign-in route }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -5234,6 +5235,10 @@ paths:
         cannot be delegated (422). The expiry is 90 days by default, capped by `policy_overrides.delegation.max_days`
         of the installation. For `user_exchange` needs an offline token of the identity provider is obtained and
         sealed (never returned); the delegation is linked to the caller's subscription to the task, which must exist.
+        When the provider will not issue the offline token by token exchange (Keycloak never does), 409 with
+        `code: offline_consent_required` and `consent_url`, a relative path of `authLogin` the browser opens: the
+        person agrees at the provider, and the delegation is granted on the way back (ADR 0137, amended
+        2026-12-19).
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/DelegationCreate" } } }

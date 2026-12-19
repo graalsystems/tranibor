@@ -7,6 +7,12 @@ delegation's id; it is refused after expiry (a simulated clock), after revocatio
 the provider and the sealed copy is gone), after the person left the audience, after the task's needs
 changed in the installed manifest; a write under a delegation is a typed refusal that reaches no source; and
 on PostgreSQL another person never reads someone's delegation.
+
+Against a provider that refuses an offline token by exchange, as Keycloak does (found in production on
+2026-12-19), the agreement is a 409 `offline_consent_required` whose `consent_url` runs the console's own
+sign-in asking `offline_access`; the callback grants the delegation with that offline token, for the same
+person only, once, without touching their session. A person's offline tokens share one offline session at
+such a provider: a revocation tells the provider only when no other live delegation holds one.
 """
 
 from __future__ import annotations
@@ -16,8 +22,10 @@ from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 import pytest
+import respx
 import yaml
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
@@ -983,3 +991,253 @@ async def test_the_person_is_reminded_once_before_the_delegation_ends(
         assert again["id"] != granted["id"] and len(notifier.sent) == 2
     finally:
         set_notifier_factory(None)
+
+
+# ──────────────────── the offline token consented at the provider (2026-12-19) ────────────────────
+
+#: The person's subject at a provider like Keycloak (a development sign-in's `dev|…` never answers a consent).
+KC_SUBJECT = "kc-traveller"
+SESSION = "tranibor_session"
+HANDSHAKE = "tranibor_oidc"
+
+
+@pytest.fixture
+def keycloak(monkeypatch: pytest.MonkeyPatch, idp: FakeIdentityProvider) -> Iterator[FakeIdentityProvider]:
+    """The instance's provider is the fake one, behaving as Keycloak 26 did in production on 2026-12-19: it
+    refuses an offline token by exchange, and a person's offline tokens share one offline session."""
+    from tranibor_adapters.fakes import identity_provider as fake
+    from tranibor_api.config import reset_settings_cache
+
+    monkeypatch.setenv("TRANIBOR_OIDC_ISSUER", fake.ISSUER)
+    monkeypatch.setenv("TRANIBOR_OIDC_AUTHORIZATION_ENDPOINT", fake.AUTHORIZATION_ENDPOINT)
+    monkeypatch.setenv("TRANIBOR_OIDC_TOKEN_ENDPOINT", fake.ENDPOINT)
+    monkeypatch.setenv("TRANIBOR_OIDC_USERINFO_ENDPOINT", fake.USERINFO_ENDPOINT)
+    reset_settings_cache()
+    idp.refuse_offline_exchange = True
+    idp.shared_offline_session = True
+    idp.people[KC_SUBJECT] = {"email": EMAIL, "name": "Traveller", "email_verified": True}
+    idp.signed_in = KC_SUBJECT
+    yield idp
+    reset_settings_cache()
+
+
+async def _bound_to_the_provider() -> None:
+    """The person's account is bound to their subject at the provider, as an OIDC sign-in leaves it."""
+    from tranibor_adapters.fakes.identity_provider import ISSUER
+    from tranibor_api.db.models import User
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        user = (await session.execute(select(User).where(User.email == EMAIL))).scalar_one()
+        user.oidc_sub, user.oidc_issuer = KC_SUBJECT, ISSUER
+
+
+async def _consent_url(person: AsyncClient) -> str:
+    refused = await person.post(f"{ME}/delegations", json=_agreement(expires_in_days=LONG))
+    assert refused.status_code == 409, refused.text
+    problem = refused.json()
+    assert problem["code"] == "offline_consent_required", problem
+    url: str = problem["consent_url"]
+    assert url.startswith("/api/v1/auth/login?consent=") and url in problem["detail"]
+    return url
+
+
+async def _at_the_provider(person: AsyncClient, url: str, idp: FakeIdentityProvider) -> dict[str, str]:
+    """The browser: the console's sign-in, then the provider, which sends it back with a code."""
+    import httpx
+    from tranibor_adapters.fakes.identity_provider import AUTHORIZATION_ENDPOINT
+
+    start = await person.get(url)
+    assert start.status_code == 307, start.text
+    location = start.headers["location"]
+    assert location.startswith(f"{AUTHORIZATION_ENDPOINT}?"), location
+    back = idp.respond(httpx.Request("GET", location))
+    query = parse_qs(urlparse(back.headers["location"]).query)
+    return {k: v[0] for k, v in query.items()}
+
+
+async def _callback(person: AsyncClient, answer: dict[str, str], idp: FakeIdentityProvider) -> Any:
+    """The provider's redirect reaches the callback, which exchanges the code with the provider."""
+    with respx.mock(assert_all_called=False) as mock:
+        mock.route(host="fake-idp.test").mock(side_effect=idp.respond)
+        return await person.get("/api/v1/auth/callback", params=answer)
+
+
+def _outcome(response: Any) -> dict[str, str]:
+    assert response.status_code == 307, response.text
+    target = urlparse(response.headers["location"])
+    assert target.path == f"/assistants/northwind/{SLUG}", "back to the assistant's tasks"
+    return {k: v[0] for k, v in parse_qs(target.query).items()}
+
+
+async def test_against_keycloak_the_offline_token_is_consented_at_the_provider_and_reads_while_away(
+    client: AsyncClient, org: str, app: Any, offline: Path, markets: Any, keycloak: FakeIdentityProvider
+) -> None:
+    await _ready(client)
+    person = await _traveller(client, app)
+    await _bound_to_the_provider()
+    user_id, _ = await _user_id()
+    url = await _consent_url(person)
+    assert keycloak.offline_tokens == set() and (await person.get(f"{ME}/delegations")).json()["items"] == []
+    session_before = person.cookies.get(SESSION)
+    sign_in_token = await _sealed(f"user/{user_id}/oidc_refresh")
+    assert sign_in_token == SIGN_IN_REFRESH
+
+    answer = await _at_the_provider(person, url, keycloak)
+    (asked,) = keycloak.authorizations
+    assert set(asked["scope"].split()) >= {"openid", "email", "offline_access"}, "offline_access is asked"
+    assert asked["redirect_uri"].endswith("/api/v1/auth/callback"), "the one redirect URI the provider knows"
+    done = await _callback(person, answer, keycloak)
+    assert _outcome(done) == {"tab": "Tasks", "delegation": "agreed", "task": "poll_alert"}
+
+    # The person's session is not touched: no new cookie, the same session, the same sealed sign-in token.
+    assert SESSION not in done.headers.get("set-cookie", "")
+    assert person.cookies.get(SESSION) == session_before
+    assert (await person.get(ME)).json()["email"] == EMAIL
+    assert await _sealed(f"user/{user_id}/oidc_refresh") == sign_in_token
+    (granted,) = (await person.get(f"{ME}/delegations")).json()["items"]
+    assert granted["status"] == "active" and granted["task"] == "poll_alert"
+    sealed = await _sealed(f"user/{user_id}/delegation/{granted['id']}")
+    assert sealed in keycloak.offline_tokens and claims_of(sealed or "")["typ"] == "Offline"
+
+    # Away: the sign-in token is gone, the consented offline token reads as the person.
+    await _forget_sign_in()
+    assert list((await _pass(at(9, 0))).values()) == ["poll:e1"]
+    (headers,) = _calls(markets)
+    claims = claims_of(headers["authorization"].removeprefix("Bearer "))
+    assert claims["sub"] == KC_SUBJECT and claims["aud"] == AUDIENCE_OF_SOURCE
+
+
+async def test_a_consent_answered_by_another_person_at_the_provider_agrees_to_nothing(
+    client: AsyncClient, org: str, app: Any, offline: Path, markets: Any, keycloak: FakeIdentityProvider
+) -> None:
+    await _ready(client)
+    person = await _traveller(client, app)
+    await _bound_to_the_provider()
+    url = await _consent_url(person)
+    keycloak.people["kc-someone-else"] = {"email": "someone@northwind.dev"}
+    keycloak.signed_in = "kc-someone-else"
+    session_before = person.cookies.get(SESSION)
+
+    done = await _callback(person, await _at_the_provider(person, url, keycloak), keycloak)
+    outcome = _outcome(done)
+    assert outcome["delegation"] == "refused" and "another person" in outcome["reason"], outcome
+    assert (await person.get(f"{ME}/delegations")).json()["items"] == []
+    assert person.cookies.get(SESSION) == session_before
+    assert (await person.get(ME)).json()["email"] == EMAIL, "still the person's own session"
+
+
+async def test_a_consent_without_an_offline_token_or_without_the_provider_s_answer_agrees_to_nothing(
+    client: AsyncClient, org: str, app: Any, offline: Path, markets: Any, keycloak: FakeIdentityProvider
+) -> None:
+    await _ready(client)
+    person = await _traveller(client, app)
+    await _bound_to_the_provider()
+    url = await _consent_url(person)
+
+    keycloak.offline_scope_granted = False  # `offline_access` is not a scope the client may be granted
+    outcome = _outcome(await _callback(person, await _at_the_provider(person, url, keycloak), keycloak))
+    assert outcome["delegation"] == "refused" and "did not issue an offline token" in outcome["reason"]
+    assert keycloak.offline_tokens == set()
+
+    keycloak.signed_in = None  # the provider answers with an error, not a code
+    outcome = _outcome(await _callback(person, await _at_the_provider(person, url, keycloak), keycloak))
+    assert outcome["delegation"] == "refused" and "login_required" in outcome["reason"], outcome
+    assert (await person.get(f"{ME}/delegations")).json()["items"] == []
+
+
+async def test_a_consent_link_serves_its_own_session_only_and_a_forged_or_expired_one_is_refused(
+    client: AsyncClient, org: str, app: Any, offline: Path, markets: Any, keycloak: FakeIdentityProvider
+) -> None:
+    import time
+
+    from tranibor_api.security import sign_session
+    from tranibor_api.services.assistant_delegations import CONSENT_PURPOSE, read_consent_ticket
+
+    await _ready(client)
+    person = await _traveller(client, app)
+    await _bound_to_the_provider()
+    url = await _consent_url(person)
+    ticket = parse_qs(urlparse(url).query)["consent"][0]
+
+    await _member(client, "colleague@northwind.dev", [AUDIENCE])
+    colleague = await _as(app, "colleague@northwind.dev")
+    assert (await colleague.get(url)).status_code == 401, "another person's session cannot answer it"
+    assert (await person.get(f"{url}x")).status_code == 401, "a forged link"
+    pending = read_consent_ticket(ticket)
+    assert pending is not None
+    stale = sign_session(pending.claims() | {"exp": int(time.time()) - 1}, purpose=CONSENT_PURPOSE)
+    assert (await person.get("/api/v1/auth/login", params={"consent": stale})).status_code == 401, "expired"
+    assert keycloak.authorizations == []
+
+    answer = await _at_the_provider(person, url, keycloak)
+    forged = await _callback(person, {**answer, "state": answer["state"] + "x"}, keycloak)
+    assert forged.status_code == 401
+    expired_state = sign_session(
+        {"n": "n", "r": "/", "exp": int(time.time()) - 1, "d": pending.claims()}, purpose="oidc-state"
+    )
+    assert (await _callback(person, {**answer, "state": expired_state}, keycloak)).status_code == 401
+    assert (await person.get(f"{ME}/delegations")).json()["items"] == []
+
+
+async def test_a_consent_serves_once(
+    client: AsyncClient, org: str, app: Any, offline: Path, markets: Any, keycloak: FakeIdentityProvider
+) -> None:
+    import httpx
+
+    await _ready(client)
+    person = await _traveller(client, app)
+    await _bound_to_the_provider()
+    url = await _consent_url(person)
+    start = await person.get(url)
+    handshake = person.cookies.get(HANDSHAKE)
+    location = start.headers["location"]
+    answer = {
+        k: v[0]
+        for k, v in parse_qs(
+            urlparse(keycloak.respond(httpx.Request("GET", location)).headers["location"]).query
+        ).items()
+    }
+    assert _outcome(await _callback(person, answer, keycloak))["delegation"] == "agreed"
+
+    # Replayed as is: the handshake cookie went with the first answer.
+    assert (await _callback(person, answer, keycloak)).status_code == 401
+    # Replayed with a copy of the handshake cookie and a new code for the same state: the consent was used.
+    again = {
+        k: v[0]
+        for k, v in parse_qs(
+            urlparse(keycloak.respond(httpx.Request("GET", location)).headers["location"]).query
+        ).items()
+    }
+    replayer = AsyncClient(
+        transport=ASGITransport(app=app),
+        base_url="http://test",
+        headers={"cookie": f"{SESSION}={person.cookies.get(SESSION)}; {HANDSHAKE}={handshake}"},
+    )
+    outcome = _outcome(await _callback(replayer, again, keycloak))
+    assert outcome["delegation"] == "refused" and "serves once" in outcome["reason"], outcome
+    assert len((await person.get(f"{ME}/delegations")).json()["items"]) == 1
+
+
+async def test_a_new_agreement_does_not_revoke_the_offline_session_the_new_token_shares(
+    client: AsyncClient, org: str, app: Any, offline: Path, markets: Any, idp: FakeIdentityProvider
+) -> None:
+    # A provider that issues offline tokens by exchange, but keeps one offline session per person, as Keycloak
+    # does: revoking the replaced delegation's token there would end the new one.
+    idp.shared_offline_session = True
+    await _ready(client)
+    person = await _traveller(client, app)
+    first = await _agree(person, expires_in_days=LONG)
+    second = await _agree(person, expires_in_days=LONG)
+    user_id, _ = await _user_id()
+    assert (await _delegation(first["id"])).status == "revoked"
+    assert await _sealed(f"user/{user_id}/delegation/{first['id']}") is None, "the sealed copy is deleted"
+    assert idp.revoked == [], "the provider is not told: the new delegation shares the offline session"
+
+    await _forget_sign_in()
+    assert list((await _pass(at(9, 0))).values()) == ["poll:e1"], "the new delegation still reads"
+
+    kept = await _sealed(f"user/{user_id}/delegation/{second['id']}")
+    assert (await person.delete(f"{ME}/delegations/{second['id']}")).status_code == 204
+    assert idp.revoked == [kept], "the last one held: the provider ends the offline session"
+    assert idp.offline_tokens == set()

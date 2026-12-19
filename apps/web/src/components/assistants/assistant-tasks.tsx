@@ -2,7 +2,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Badge,
   Button,
@@ -15,6 +15,9 @@ import {
 import { ApiError } from "@/lib/api";
 import {
   assistantsApi,
+  delegationConsentOutcome,
+  offlineConsentUrl,
+  withoutDelegationConsentOutcome,
   type Delegation,
   type TaskSubscription,
 } from "@/lib/assistants-api";
@@ -56,7 +59,9 @@ function needsOf(delegation: Delegation): string {
 
 /**
  * The standing delegation of a task that reads on the person's behalf: what it covers, until when, and the
- * two gestures: agree to the exact list of needs the API shows, and revoke at once.
+ * two gestures: agree to the exact list of needs the API shows, and revoke at once. When the identity provider
+ * will not issue the offline token by exchange, agreeing goes to the provider and back (ADR 0137): the page then
+ * says whether the provider agreed.
  */
 function DelegationControls({
   org,
@@ -79,7 +84,26 @@ function DelegationControls({
       d.status !== "revoked",
   );
   const [needs, setNeeds] = useState<NeedShown[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Back from the identity provider (ADR 0137): what it answered, said once.
+  const [arrived] = useState(() =>
+    typeof window === "undefined"
+      ? null
+      : delegationConsentOutcome(window.location.search, task),
+  );
+  const [error, setError] = useState<string | null>(
+    arrived && !arrived.agreed
+      ? arrived.reason || t("assistants.common.refused")
+      : null,
+  );
+  useEffect(() => {
+    // Dropped from the address, so that a reload does not say it again.
+    if (!arrived) return;
+    window.history.replaceState(
+      window.history.state,
+      "",
+      withoutDelegationConsentOutcome(window.location.href),
+    );
+  }, [arrived]);
 
   async function agree(agreeTo: string[]) {
     setError(null);
@@ -93,6 +117,12 @@ function DelegationControls({
       setNeeds(null);
       await client.invalidateQueries({ queryKey: key });
     } catch (cause) {
+      // The provider issues the offline token only to a person who agrees at the provider: go there.
+      const consent = offlineConsentUrl(cause);
+      if (consent) {
+        window.location.assign(consent);
+        return;
+      }
       // The 409 of a first agreement carries the exact needs: they are shown, then agreed to.
       const extra =
         cause instanceof ApiError

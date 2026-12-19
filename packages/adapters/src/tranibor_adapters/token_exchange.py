@@ -57,6 +57,17 @@ def claims_of(token: str) -> dict[str, Any]:
     return decoded if isinstance(decoded, dict) else {}
 
 
+def is_offline_token(refresh_token: str, scope: str = "") -> bool:
+    """Whether a refresh token answered by a code exchange is an OFFLINE one: Keycloak writes `typ: Offline`
+    in its claims, and a provider that says nothing of the token's type grants `offline_access` in the
+    response's `scope` (RFC 6749 section 5.1)."""
+    if not refresh_token:
+        return False
+    if str(claims_of(refresh_token).get("typ") or "").lower() == "offline":
+        return True
+    return OFFLINE_SCOPE in scope.split()
+
+
 class TokenExchangeClient:
     def __init__(
         self,
@@ -121,7 +132,11 @@ class TokenExchangeClient:
     async def offline(self, subject_token: str) -> str:
         """An OFFLINE refresh token of the person (scope `offline_access`), asked of the provider by
         exchanging the person's access token (RFC 8693, `requested_token_type` refresh token). It is issued
-        to this client only: it can be refreshed and exchanged by it and by no other. The caller seals it."""
+        to this client only: it can be refreshed and exchanged by it and by no other. The caller seals it.
+
+        Keycloak refuses it (`requested_token_type unsupported`: its standard token exchange issues no offline
+        token), so a standing delegation then asks the person's consent at the provider instead, by an
+        authorization-code sign-in that requests `offline_access` (ADR 0137, amendment of 2026-12-19)."""
         body = await self._post(
             {
                 "grant_type": GRANT_EXCHANGE,
