@@ -38,7 +38,7 @@
     "@lezer/yaml": "1.1.0",
     "@tanstack/react-query": "^5.108.7",
     "clsx": "^2.1.1",
-    "lucide-react": "^1.92.0",
+    "lucide-react": "^1.93.0",
     "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
