@@ -8735,7 +8735,7 @@ paths:
         running). Both are applied before the page is cut. A member who may read the base may list it.
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 300 } }
-        - { name: status, in: query, schema: { type: string, maxLength: 200 }, description: "comma-separated: pending, converting, ready, failed" }
+        - { name: status, in: query, schema: { type: string, maxLength: 200 }, description: "comma-separated: pending, converting, ready, failed, index_failed" }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
@@ -14667,7 +14667,7 @@ components:
         size_bytes: { type: integer }
         digest: { type: string, description: sha256 of the uploaded bytes }
         source: { type: string, description: "`upload`" }
-        status: { type: string, enum: [pending, converting, ready, failed] }
+        status: { type: string, enum: [pending, converting, ready, failed, index_failed], description: "`index_failed`: converted, but the search index refused it (`error` says why, for example the embedding model is not enabled for the usage `embed`); it is not searchable until a reindex" }
         error: { type: [string, "null"] }
         warnings:
           type: array

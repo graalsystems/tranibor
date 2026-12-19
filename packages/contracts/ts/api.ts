@@ -4702,7 +4702,8 @@ export type KnowledgeDocument = {
   digest: string;
   /** `upload` */
   source: string;
-  status: "pending" | "converting" | "ready" | "failed";
+  /** `index_failed`: converted, but the search index refused it (`error` says why, for example the embedding model is not enabled for the usage `embed`); it is not searchable until a reindex */
+  status: "pending" | "converting" | "ready" | "failed" | "index_failed";
   error?: string | null;
   /** what the conversion left out of a ready document, one sentence each (a spreadsheet read up to its row cap: `Sheet "Q3": 1200 more rows not shown`); empty when nothing was cut */
   warnings?: Array<string>;
