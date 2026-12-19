@@ -5,8 +5,8 @@
   GitLab, Azure Repos, the fake); the `enqueue_merge` activity and the `merge_conflict` document
   (`source_control.py`, `dsl/flow.py`); the interpreter's merge (`interpreter_parts/system.py`, marker
   `merge-conflict-follows-on-fail`); the stage input's declared inputs (`activities/stage.py` `held_inputs`); the
-  runner's workspace (`Workspace._merge_the_base`, `fetch_base`, `brought_from_the_base`), its scope check (`check_scope`)
-  and its `conflicts` check; builds on [ADR 0171](0171-what-is-merged-is-what-was-judged.md)
+  runner's workspace (`Workspace._merge_the_base`, `fetch_base`, `brought_from_the_base`, `commit`), its scope
+  check (`check_scope`) and its `conflicts` check; builds on [ADR 0171](0171-what-is-merged-is-what-was-judged.md)
 
 ## Context
 
@@ -62,6 +62,18 @@ reached it. And no step could have resolved it anyway:
    (`scope.from_base`). A file the agent changed on top of the base's version is the run's and is judged as before,
    as is every file the base did not touch. In a scope of several repositories (ADR 0275) each `write` member is
    compared with its own base; a `read` member is never changed, whoever brought the change.
+7. **The run's commit records the base it brought in, and only then.** The runner commits the agent's tree on the
+   work branch; when that tree holds the base's changes, the commit is a merge whose parents are the work branch's
+   head and the base commit, so the work branch shares the base's history and the pull request (`<base>...<work>`),
+   the change-size gate and the `diff` artifact show the run's work alone, not every file of the base's again. A base
+   commit counts — the base as fetched first, then as the run started — when the head does not already hold it and
+   every file it changed since the commit both share is, in the tree, either its version (or absent from both) or
+   changed by the run from both the shared commit's and the head's version (edited or resolved on top of the base).
+   One such file still at its earlier version means the base was not merged: no merge is claimed, since a false
+   parent would make a later merge drop the base's changes, and the commit is an ordinary one as before. The base is
+   fetched before the commit when the scope check did not fetch it. The journal says it (`git.base_merged`: the base
+   and the commit). In a scope of several repositories each `write` member's commit follows the same rule with its
+   own base; a `read` member is never committed.
 
 A workflow opts in by giving its merge transition an `on_fail` to a step that declares `inputs: [merge_conflict]` and
 whose agent knows what to do with it (its instructions read `{{ inputs.merge_conflict }}`). A workflow that does not
@@ -80,6 +92,9 @@ escalates once the attempts are spent.
 - A head that moved after the gates (`HeadMoved`, ADR 0171) still stops the interpreter; it is not a conflict and is
   not changed here.
 - A run whose agent merged or rebased onto the base no longer has the base's files reverted, nor stops to ask a
-  person how the branch should receive them (§6). The runner still commits the tree as one commit on the work
-  branch: the base's files arrive with it, not as a merge commit. A base that cannot be fetched again, or whose
-  history the runner cannot connect to the run's start, attributes nothing: the check is as strict as before.
+  person how the branch should receive them (§6). A base that cannot be fetched again, or whose history the runner
+  cannot connect to the run's start, attributes nothing: the check is as strict as before.
+- Such a run's commit is a merge with the base (§7): its pull request no longer counts the base's files, nor fails
+  the change-size gate on them. A run that brought the base in but put one of the base's files back to its earlier
+  version commits as before, the base's files charged to its diff. A commit costs one more fetch of the base when
+  the scope check made none.
