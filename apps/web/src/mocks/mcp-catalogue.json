@@ -1,10 +1,10 @@
 {
  "meta": {
-  "catalogue_version": "2026.12.1",
-  "generated_at": "2026-12-09T00:00:00Z",
+  "catalogue_version": "2026.12.2",
+  "generated_at": "2026-12-19T00:00:00Z",
   "sources": {
-   "registry": "https://registry.modelcontextprotocol.io (fetched 2026-12-09)",
-   "github_stars_as_of": "2026-12-09"
+   "registry": "https://registry.modelcontextprotocol.io (fetched 2026-12-19)",
+   "github_stars_as_of": "2026-12-19"
   }
  },
  "entries": [
@@ -16,7 +16,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.upstash/context7",
-   "registry_version": "4.9.8",
+   "registry_version": "4.9.15",
    "repo": "https://github.com/upstash/context7",
    "licence": "MIT",
    "terms_url": null,
@@ -33,10 +33,10 @@
     "developer-tools",
     "documentation"
    ],
-   "stars": 66158,
-   "stars_as_of": "2026-12-09",
+   "stars": 66629,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -53,7 +53,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.github/github-mcp-server",
-   "registry_version": "2.3.0",
+   "registry_version": "2.4.1",
    "repo": "https://github.com/github/github-mcp-server",
    "licence": "MIT",
    "terms_url": null,
@@ -70,10 +70,10 @@
     "developer-tools",
     "source-control"
    ],
-   "stars": 35092,
-   "stars_as_of": "2026-12-09",
+   "stars": 35373,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -90,7 +90,7 @@
    "official": true,
    "reference": false,
    "registry_name": "com.apify/apify-mcp-server",
-   "registry_version": "0.23.5",
+   "registry_version": "0.25.1",
    "repo": "https://github.com/apify/apify-mcp-server",
    "licence": "MIT",
    "terms_url": null,
@@ -107,10 +107,10 @@
     "data",
     "search"
    ],
-   "stars": 19989,
-   "stars_as_of": "2026-12-09",
+   "stars": 21493,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -143,10 +143,10 @@
    "categories": [
     "search"
    ],
-   "stars": 5314,
-   "stars_as_of": "2026-12-09",
+   "stars": 5349,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": {
     "query_retention_days": null,
     "query_reuse": null,
@@ -185,10 +185,10 @@
     "cloud",
     "documentation"
    ],
-   "stars": 4523,
-   "stars_as_of": "2026-12-09",
+   "stars": 4547,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -205,7 +205,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.grafana/mcp-grafana",
-   "registry_version": "v2.6.0",
+   "registry_version": "v2.10.0",
    "repo": "https://github.com/grafana/mcp-grafana",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -221,10 +221,10 @@
    "categories": [
     "observability"
    ],
-   "stars": 3746,
-   "stars_as_of": "2026-12-09",
+   "stars": 3800,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -241,7 +241,7 @@
    "official": true,
    "reference": false,
    "registry_name": "com.supabase/mcp",
-   "registry_version": "0.21.0",
+   "registry_version": "0.22.0",
    "repo": "https://github.com/supabase/mcp",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -258,10 +258,10 @@
     "cloud",
     "databases"
    ],
-   "stars": 3045,
-   "stars_as_of": "2026-12-09",
+   "stars": 3062,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -295,10 +295,10 @@
     "commerce",
     "finance"
    ],
-   "stars": 2123,
-   "stars_as_of": "2026-12-09",
+   "stars": 2142,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -332,10 +332,10 @@
     "cloud",
     "documentation"
    ],
-   "stars": 2037,
-   "stars_as_of": "2026-12-09",
+   "stars": 2054,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -369,10 +369,10 @@
     "documentation",
     "project-management"
    ],
-   "stars": 1211,
-   "stars_as_of": "2026-12-09",
+   "stars": 1221,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -406,10 +406,10 @@
     "cloud",
     "databases"
    ],
-   "stars": 671,
-   "stars_as_of": "2026-12-09",
+   "stars": 674,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -426,7 +426,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.mapbox/mcp-server",
-   "registry_version": "0.19.0",
+   "registry_version": "0.20.0",
    "repo": "https://github.com/mapbox/mcp-server",
    "licence": "MIT",
    "terms_url": null,
@@ -443,10 +443,10 @@
     "data",
     "search"
    ],
-   "stars": 378,
-   "stars_as_of": "2026-12-09",
+   "stars": 381,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -479,10 +479,10 @@
    "categories": [
     "developer-tools"
    ],
-   "stars": 337,
-   "stars_as_of": "2026-12-09",
+   "stars": 339,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -516,10 +516,10 @@
     "ai-ml",
     "search"
    ],
-   "stars": 329,
-   "stars_as_of": "2026-12-09",
+   "stars": 332,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -536,7 +536,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.comet-ml/opik-mcp",
-   "registry_version": "3.0.15",
+   "registry_version": "3.0.17",
    "repo": "https://github.com/comet-ml/opik-mcp",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -554,9 +554,9 @@
     "observability"
    ],
    "stars": 226,
-   "stars_as_of": "2026-12-09",
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -573,7 +573,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.serpapi/serpapi-mcp",
-   "registry_version": "2.3.1",
+   "registry_version": "2.4.0",
    "repo": "https://github.com/serpapi/serpapi-mcp",
    "licence": "MIT",
    "terms_url": null,
@@ -589,10 +589,10 @@
    "categories": [
     "search"
    ],
-   "stars": 194,
-   "stars_as_of": "2026-12-09",
+   "stars": 198,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -627,9 +627,9 @@
     "finance"
    ],
    "stars": 13,
-   "stars_as_of": "2026-12-09",
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -666,7 +666,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -703,7 +703,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -740,7 +740,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -777,7 +777,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -814,7 +814,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -851,7 +851,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -888,7 +888,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -925,7 +925,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -962,7 +962,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -999,7 +999,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1035,7 +1035,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1072,7 +1072,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1109,7 +1109,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1146,7 +1146,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1183,7 +1183,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1200,7 +1200,7 @@
    "official": true,
    "reference": false,
    "registry_name": "com.teamwork/mcp",
-   "registry_version": "2.1.0",
+   "registry_version": "2.3.2",
    "repo": null,
    "licence": null,
    "terms_url": null,
@@ -1219,7 +1219,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1255,7 +1255,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1292,7 +1292,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1326,10 +1326,10 @@
     "knowledge",
     "productivity"
    ],
-   "stars": 4744,
-   "stars_as_of": "2026-12-09",
+   "stars": 4756,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1363,10 +1363,10 @@
     "cloud",
     "developer-tools"
    ],
-   "stars": 4523,
-   "stars_as_of": "2026-12-09",
+   "stars": 4547,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1400,10 +1400,10 @@
     "cloud",
     "observability"
    ],
-   "stars": 4523,
-   "stars_as_of": "2026-12-09",
+   "stars": 4547,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1437,10 +1437,10 @@
     "observability",
     "security"
    ],
-   "stars": 4523,
-   "stars_as_of": "2026-12-09",
+   "stars": 4547,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1473,10 +1473,10 @@
    "categories": [
     "design"
    ],
-   "stars": 2508,
-   "stars_as_of": "2026-12-09",
+   "stars": 2644,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1493,7 +1493,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.getsentry/sentry-mcp",
-   "registry_version": "4.7.0",
+   "registry_version": "4.9.0",
    "repo": "https://github.com/getsentry/toolkit",
    "licence": null,
    "terms_url": null,
@@ -1510,10 +1510,10 @@
     "developer-tools",
     "observability"
    ],
-   "stars": 989,
-   "stars_as_of": "2026-12-09",
+   "stars": 1005,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1546,10 +1546,10 @@
    "categories": [
     "productivity"
    ],
-   "stars": 469,
-   "stars_as_of": "2026-12-09",
+   "stars": 474,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1582,10 +1582,10 @@
    "categories": [
     "project-management"
    ],
-   "stars": 440,
-   "stars_as_of": "2026-12-09",
+   "stars": 443,
+   "stars_as_of": "2026-12-19",
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1622,7 +1622,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1659,7 +1659,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1696,7 +1696,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1732,7 +1732,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1768,7 +1768,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1804,7 +1804,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1840,7 +1840,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1877,7 +1877,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1894,7 +1894,7 @@
    "official": true,
    "reference": false,
    "registry_name": "com.basecamp/mcp",
-   "registry_version": "0.2.26",
+   "registry_version": "0.2.55",
    "repo": null,
    "licence": null,
    "terms_url": null,
@@ -1914,7 +1914,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1950,7 +1950,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1986,7 +1986,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2023,7 +2023,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2059,7 +2059,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2095,7 +2095,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2131,7 +2131,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2167,7 +2167,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2203,7 +2203,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2239,7 +2239,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2275,7 +2275,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2292,7 +2292,7 @@
    "official": true,
    "reference": false,
    "registry_name": "com.cloudinary/asset-management-mcp",
-   "registry_version": "0.11.11",
+   "registry_version": "0.11.13",
    "repo": null,
    "licence": null,
    "terms_url": null,
@@ -2312,7 +2312,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2348,7 +2348,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2384,7 +2384,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2420,7 +2420,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2457,7 +2457,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2494,7 +2494,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2530,7 +2530,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2567,7 +2567,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2584,7 +2584,7 @@
    "official": true,
    "reference": false,
    "registry_name": "ai.fireflies/fireflies",
-   "registry_version": "1.1.0",
+   "registry_version": "1.2.2",
    "repo": null,
    "licence": null,
    "terms_url": null,
@@ -2604,7 +2604,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2621,7 +2621,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.frame.mcp/frameio",
-   "registry_version": "1.6.7",
+   "registry_version": "1.10.8",
    "repo": null,
    "licence": null,
    "terms_url": null,
@@ -2640,7 +2640,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2677,7 +2677,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2714,7 +2714,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2750,7 +2750,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2788,7 +2788,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2824,7 +2824,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2860,7 +2860,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2896,7 +2896,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2933,7 +2933,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2969,7 +2969,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3005,7 +3005,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3041,7 +3041,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3078,7 +3078,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3115,7 +3115,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3151,7 +3151,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3187,7 +3187,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3224,7 +3224,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3261,7 +3261,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3297,7 +3297,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3334,7 +3334,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3371,7 +3371,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3408,7 +3408,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3444,7 +3444,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3481,7 +3481,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3518,7 +3518,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3555,7 +3555,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3592,7 +3592,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3628,7 +3628,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3665,7 +3665,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3702,7 +3702,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3738,7 +3738,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3775,7 +3775,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3811,7 +3811,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3848,7 +3848,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3885,7 +3885,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3922,7 +3922,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3958,7 +3958,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3995,7 +3995,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4032,7 +4032,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4069,7 +4069,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4105,7 +4105,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4142,7 +4142,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4178,7 +4178,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4215,7 +4215,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4251,7 +4251,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4287,7 +4287,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4324,7 +4324,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4361,7 +4361,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4398,7 +4398,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4434,7 +4434,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4470,7 +4470,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4507,7 +4507,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4544,7 +4544,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4581,7 +4581,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4617,7 +4617,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4653,7 +4653,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4690,7 +4690,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4727,7 +4727,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4764,7 +4764,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4801,7 +4801,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4838,7 +4838,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4874,7 +4874,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-09",
+   "probed_at": "2026-12-19",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4891,9 +4891,9 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.ChromeDevTools/chrome-devtools-mcp",
-   "registry_version": "1.15.0",
+   "registry_version": "1.17.0",
    "repo": "https://github.com/ChromeDevTools/chrome-devtools-mcp",
-   "licence": "Apache-2.0",
+   "licence": "BSD-3-Clause",
    "terms_url": null,
    "transport": "stdio",
    "remote": null,
@@ -4903,11 +4903,11 @@
     "browser",
     "developer-tools"
    ],
-   "stars": 62584,
-   "stars_as_of": "2026-12-09",
+   "stars": 63928,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:chrome-devtools-mcp",
-    "version": "1.15.0"
+    "version": "1.17.0"
    },
    "probed_at": null,
    "data_handling": null,
@@ -4938,8 +4938,8 @@
     "browser",
     "developer-tools"
    ],
-   "stars": 40813,
-   "stars_as_of": "2026-12-09",
+   "stars": 41221,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@playwright/mcp",
     "version": null
@@ -4961,7 +4961,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.googleapis/mcp-toolbox",
-   "registry_version": "1.19.0",
+   "registry_version": "1.21.0",
    "repo": "https://github.com/googleapis/mcp-toolbox",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -4973,10 +4973,10 @@
     "cloud",
     "databases"
    ],
-   "stars": 17176,
-   "stars_as_of": "2026-12-09",
+   "stars": 17300,
+   "stars_as_of": "2026-12-19",
    "hosting": {
-    "package": "oci:us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:1.19.0@sha256:c5a44dfd8750b6a0150a23e41b25396bf4c2f49bbaa71bd1dd3bf22dcdd344c3",
+    "package": "oci:us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:1.21.0@sha256:66d7c88632396bc803930cfe2d3a056df7a50bace5ffee68019c99cf8283bab2",
     "version": null
    },
    "probed_at": null,
@@ -4996,7 +4996,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.brightdata/brightdata-mcp",
-   "registry_version": "5.0.0",
+   "registry_version": "5.1.0",
    "repo": "https://github.com/brightdata/brightdata-mcp",
    "licence": "MIT",
    "terms_url": null,
@@ -5008,11 +5008,11 @@
     "browser",
     "search"
    ],
-   "stars": 2804,
-   "stars_as_of": "2026-12-09",
+   "stars": 2811,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@brightdata/mcp",
-    "version": "5.0.0"
+    "version": "5.1.0"
    },
    "probed_at": null,
    "data_handling": null,
@@ -5043,8 +5043,8 @@
     "ai-ml",
     "search"
    ],
-   "stars": 2690,
-   "stars_as_of": "2026-12-09",
+   "stars": 2702,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@perplexity-ai/mcp-server",
     "version": "0.7.0"
@@ -5084,8 +5084,8 @@
    "categories": [
     "search"
    ],
-   "stars": 2512,
-   "stars_as_of": "2026-12-09",
+   "stars": 2532,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:tavily-mcp",
     "version": "0.2.15"
@@ -5124,8 +5124,8 @@
     "cloud",
     "developer-tools"
    ],
-   "stars": 2311,
-   "stars_as_of": "2026-12-09",
+   "stars": 2342,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:kubernetes-mcp-server",
     "version": "0.1.0"
@@ -5160,8 +5160,8 @@
    "categories": [
     "search"
    ],
-   "stars": 1623,
-   "stars_as_of": "2026-12-09",
+   "stars": 1643,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@brave/brave-search-mcp-server",
     "version": "2.2.0"
@@ -5200,8 +5200,8 @@
     "ai-ml",
     "databases"
    ],
-   "stars": 1586,
-   "stars_as_of": "2026-12-09",
+   "stars": 1592,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:mcp-server-qdrant",
     "version": null
@@ -5235,8 +5235,8 @@
     "cloud",
     "developer-tools"
    ],
-   "stars": 1564,
-   "stars_as_of": "2026-12-09",
+   "stars": 1571,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "oci:docker.io/hashicorp/terraform-mcp-server:1.4.1",
     "version": null
@@ -5270,8 +5270,8 @@
     "data",
     "developer-tools"
    ],
-   "stars": 1341,
-   "stars_as_of": "2026-12-09",
+   "stars": 1349,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:jupyter-mcp-server",
     "version": null
@@ -5293,7 +5293,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.mongodb-js/mongodb-mcp-server",
-   "registry_version": "3.4.0",
+   "registry_version": "3.6.0",
    "repo": "https://github.com/mongodb-js/mongodb-mcp-server",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -5304,11 +5304,11 @@
    "categories": [
     "databases"
    ],
-   "stars": 1170,
-   "stars_as_of": "2026-12-09",
+   "stars": 1173,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:mongodb-mcp-server",
-    "version": "3.4.0"
+    "version": "3.6.0"
    },
    "probed_at": null,
    "data_handling": null,
@@ -5338,8 +5338,8 @@
    "categories": [
     "databases"
    ],
-   "stars": 997,
-   "stars_as_of": "2026-12-09",
+   "stars": 1000,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:mcp-neo4j-cypher",
     "version": "0.5.1"
@@ -5361,7 +5361,7 @@
    "official": true,
    "reference": false,
    "registry_name": "io.github.ClickHouse/mcp-clickhouse",
-   "registry_version": "0.9.0",
+   "registry_version": "0.10.0",
    "repo": "https://github.com/ClickHouse/mcp-clickhouse",
    "licence": "Apache-2.0",
    "terms_url": null,
@@ -5373,11 +5373,11 @@
     "data",
     "databases"
    ],
-   "stars": 923,
-   "stars_as_of": "2026-12-09",
+   "stars": 934,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:mcp-clickhouse",
-    "version": "0.9.0"
+    "version": "0.10.0"
    },
    "probed_at": null,
    "data_handling": null,
@@ -5408,8 +5408,8 @@
     "data",
     "search"
    ],
-   "stars": 741,
-   "stars_as_of": "2026-12-09",
+   "stars": 752,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "oci:docker.elastic.co/mcp/elasticsearch",
     "version": null
@@ -5442,8 +5442,8 @@
    "categories": [
     "databases"
    ],
-   "stars": 646,
-   "stars_as_of": "2026-12-09",
+   "stars": 651,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:redis-mcp-server",
     "version": "0.5.1"
@@ -5477,8 +5477,8 @@
     "data",
     "developer-tools"
    ],
-   "stars": 626,
-   "stars_as_of": "2026-12-09",
+   "stars": 627,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:dbt-mcp",
     "version": null
@@ -5512,8 +5512,8 @@
     "cloud",
     "developer-tools"
    ],
-   "stars": 617,
-   "stars_as_of": "2026-12-09",
+   "stars": 623,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:argocd-mcp",
     "version": null
@@ -5548,7 +5548,7 @@
     "databases"
    ],
    "stars": 605,
-   "stars_as_of": "2026-12-09",
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:chroma-mcp",
     "version": null
@@ -5581,8 +5581,8 @@
    "categories": [
     "communication"
    ],
-   "stars": 589,
-   "stars_as_of": "2026-12-09",
+   "stars": 593,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:resend-mcp",
     "version": null
@@ -5615,8 +5615,8 @@
    "categories": [
     "search"
    ],
-   "stars": 584,
-   "stars_as_of": "2026-12-09",
+   "stars": 587,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:kagimcp",
     "version": null
@@ -5655,8 +5655,8 @@
     "data",
     "databases"
    ],
-   "stars": 547,
-   "stars_as_of": "2026-12-09",
+   "stars": 548,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:mcp-server-motherduck",
     "version": "1.1.1"
@@ -5689,8 +5689,8 @@
    "categories": [
     "finance"
    ],
-   "stars": 401,
-   "stars_as_of": "2026-12-09",
+   "stars": 403,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@xeroapi/xero-mcp-server",
     "version": null
@@ -5723,8 +5723,8 @@
    "categories": [
     "observability"
    ],
-   "stars": 251,
-   "stars_as_of": "2026-12-09",
+   "stars": 253,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "oci:ghcr.io/victoriametrics/mcp-victoriametrics:1.120.1",
     "version": null
@@ -5758,8 +5758,8 @@
     "ai-ml",
     "databases"
    ],
-   "stars": 245,
-   "stars_as_of": "2026-12-09",
+   "stars": 246,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:mcp-server-milvus",
     "version": null
@@ -5794,7 +5794,7 @@
     "developer-tools"
    ],
    "stars": 173,
-   "stars_as_of": "2026-12-09",
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@docker/hub-mcp",
     "version": null
@@ -5829,7 +5829,7 @@
     "data"
    ],
    "stars": 172,
-   "stars_as_of": "2026-12-09",
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@confluentinc/mcp-confluent",
     "version": null
@@ -5863,8 +5863,8 @@
     "data",
     "search"
    ],
-   "stars": 162,
-   "stars_as_of": "2026-12-09",
+   "stars": 163,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:opensearch-mcp-server-py",
     "version": null
@@ -5898,7 +5898,7 @@
     "observability"
    ],
    "stars": 161,
-   "stars_as_of": "2026-12-09",
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:logfire-mcp",
     "version": null
@@ -5920,7 +5920,7 @@
    "official": true,
    "reference": false,
    "registry_name": "com.auth0/mcp",
-   "registry_version": "0.1.0-beta.10",
+   "registry_version": "0.1.0-beta.19",
    "repo": "https://github.com/auth0/auth0-mcp-server",
    "licence": "MIT",
    "terms_url": null,
@@ -5932,11 +5932,11 @@
     "developer-tools",
     "security"
    ],
-   "stars": 125,
-   "stars_as_of": "2026-12-09",
+   "stars": 126,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@auth0/auth0-mcp-server",
-    "version": "0.1.0-beta.10"
+    "version": "0.1.0-beta.19"
    },
    "probed_at": null,
    "data_handling": null,
@@ -5966,8 +5966,8 @@
    "categories": [
     "communication"
    ],
-   "stars": 115,
-   "stars_as_of": "2026-12-09",
+   "stars": 114,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@twilio-alpha/mcp",
     "version": null
@@ -6002,7 +6002,7 @@
     "finance"
    ],
    "stars": 113,
-   "stars_as_of": "2026-12-09",
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:square-mcp-server",
     "version": null
@@ -6036,7 +6036,7 @@
     "cloud"
    ],
    "stars": 83,
-   "stars_as_of": "2026-12-09",
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@heroku/mcp-server",
     "version": null
@@ -6070,8 +6070,8 @@
     "ai-ml",
     "databases"
    ],
-   "stars": 72,
-   "stars_as_of": "2026-12-09",
+   "stars": 73,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@pinecone-database/mcp",
     "version": null
@@ -6105,7 +6105,7 @@
     "communication"
    ],
    "stars": 66,
-   "stars_as_of": "2026-12-09",
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@mailgun/mcp-server",
     "version": null
@@ -6139,8 +6139,8 @@
     "commerce",
     "documentation"
    ],
-   "stars": 63,
-   "stars_as_of": "2026-12-09",
+   "stars": 64,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@contentful/mcp-server",
     "version": null
@@ -6173,8 +6173,8 @@
    "categories": [
     "security"
    ],
-   "stars": 61,
-   "stars_as_of": "2026-12-09",
+   "stars": 63,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "oci:ghcr.io/aquasecurity/trivy-mcp",
     "version": null
@@ -6208,7 +6208,7 @@
     "security"
    ],
    "stars": 44,
-   "stars_as_of": "2026-12-09",
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:ggmcp",
     "version": null
@@ -6241,8 +6241,8 @@
    "categories": [
     "developer-tools"
    ],
-   "stars": 27,
-   "stars_as_of": "2026-12-09",
+   "stars": 28,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@launchdarkly/mcp-server",
     "version": null
@@ -6520,8 +6520,8 @@
     "developer-tools",
     "productivity"
    ],
-   "stars": 23363,
-   "stars_as_of": "2026-12-09",
+   "stars": 23428,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:n8n-mcp",
     "version": null
@@ -6555,8 +6555,8 @@
     "design",
     "developer-tools"
    ],
-   "stars": 16417,
-   "stars_as_of": "2026-12-09",
+   "stars": 16459,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:figma-developer-mcp",
     "version": null
@@ -6590,8 +6590,8 @@
     "documentation",
     "project-management"
    ],
-   "stars": 6198,
-   "stars_as_of": "2026-12-09",
+   "stars": 6228,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:mcp-atlassian",
     "version": null
@@ -6625,8 +6625,8 @@
     "knowledge",
     "productivity"
    ],
-   "stars": 4572,
-   "stars_as_of": "2026-12-09",
+   "stars": 4586,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:mcp-obsidian",
     "version": null
@@ -6660,8 +6660,8 @@
     "communication",
     "productivity"
    ],
-   "stars": 3647,
-   "stars_as_of": "2026-12-09",
+   "stars": 3676,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:workspace-mcp",
     "version": null
@@ -6694,8 +6694,8 @@
    "categories": [
     "databases"
    ],
-   "stars": 3527,
-   "stars_as_of": "2026-12-09",
+   "stars": 3554,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:postgres-mcp",
     "version": null
@@ -6729,8 +6729,8 @@
     "knowledge",
     "search"
    ],
-   "stars": 3335,
-   "stars_as_of": "2026-12-09",
+   "stars": 3348,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:arxiv-mcp-server",
     "version": null
@@ -6763,8 +6763,8 @@
    "categories": [
     "communication"
    ],
-   "stars": 1923,
-   "stars_as_of": "2026-12-09",
+   "stars": 1932,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:slack-mcp-server",
     "version": null
@@ -6786,7 +6786,7 @@
    "official": false,
    "reference": false,
    "registry_name": "io.github.Softeria/ms-365-mcp-server",
-   "registry_version": "0.203.1",
+   "registry_version": "0.207.0",
    "repo": "https://github.com/Softeria/ms-365-mcp-server",
    "licence": "MIT",
    "terms_url": null,
@@ -6798,11 +6798,11 @@
     "communication",
     "productivity"
    ],
-   "stars": 1204,
-   "stars_as_of": "2026-12-09",
+   "stars": 1228,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "npm:@softeria/ms-365-mcp-server",
-    "version": "0.203.1"
+    "version": "0.207.0"
    },
    "probed_at": null,
    "data_handling": null,
@@ -6833,7 +6833,7 @@
     "observability"
    ],
    "stars": 528,
-   "stars_as_of": "2026-12-09",
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:prometheus-mcp-server",
     "version": null
@@ -6866,8 +6866,8 @@
    "categories": [
     "communication"
    ],
-   "stars": 471,
-   "stars_as_of": "2026-12-09",
+   "stars": 473,
+   "stars_as_of": "2026-12-19",
    "hosting": {
     "package": "pypi:mcp-teams-server",
     "version": null
