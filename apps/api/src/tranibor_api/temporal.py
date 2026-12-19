@@ -569,12 +569,14 @@ def set_temporal(gateway: TemporalGateway | None) -> None:
     _gateway = gateway
 
 
-def reconciliation_id(project_slug: str) -> str:
+def reconciliation_id(project_slug: str, org_id: str | None = "") -> str:
     """The id of a project's tracker catch-up loop, the one the orchestrator's worker starts."""
-    return f"reconcile-{project_slug}"
+    from tranibor_core.reconciliation_scope import reconciliation_loop_id
+
+    return reconciliation_loop_id(project_slug, org_id or "")
 
 
-async def start_tracker_reconciliation(project_slug: str) -> None:
+async def start_tracker_reconciliation(project_slug: str, org_id: str = "") -> None:
     """Start the tracker catch-up loop of a project that just became active.
 
     The orchestrator's worker starts one loop per ACTIVE project when it starts: a project activated
@@ -587,18 +589,23 @@ async def start_tracker_reconciliation(project_slug: str) -> None:
         return
     try:
         await get_temporal().start_reconciliation(
-            reconciliation_id(project_slug), {"project_slug": project_slug, "interval_seconds": interval}
+            reconciliation_id(project_slug, org_id),
+            {
+                "project_slug": project_slug,
+                **({"project_org_id": org_id} if org_id else {}),
+                "interval_seconds": interval,
+            },
         )
     except Exception as exc:  # the activation is saved; the worker start catches up
         logger.warning("tracker catch-up not started", project=project_slug, reason=str(exc))
 
 
-async def stop_tracker_reconciliation(project_slug: str) -> None:
+async def stop_tracker_reconciliation(project_slug: str, org_id: str = "") -> None:
     """Stop an archived project's tracker catch-up loop. A loop that does not run is fine."""
     from temporalio.service import RPCError, RPCStatusCode
 
     try:
-        await get_temporal().signal(reconciliation_id(project_slug), "stop", {})
+        await get_temporal().signal(reconciliation_id(project_slug, org_id), "stop", {})
     except RPCError as exc:
         if exc.status != RPCStatusCode.NOT_FOUND:
             logger.warning("tracker catch-up not stopped", project=project_slug, reason=str(exc))

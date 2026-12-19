@@ -106,7 +106,7 @@ async def _stop_what_runs(session: AsyncSession, project: Project) -> None:
             await temporal.cancel(workflow_id)
         except Exception as exc:  # ended, unknown, or Temporal away: nothing of it outlives the rows
             log.info("project.erase.not_cancelled", workflow=workflow_id, reason=str(exc)[:200])
-    await stop_tracker_reconciliation(project.slug)
+    await stop_tracker_reconciliation(project.slug, project.org_id)
     await stop_memory_ingestion(project.slug, project.org_id)
 
 

@@ -245,3 +245,93 @@ async def test_each_firing_is_recorded_among_the_project_s_received_events(setup
     ]
     refused = next(r for r in rows if r.outcome == "refused")
     assert refused.event_type == "schedule.fired" and "refused" in refused.summary
+
+
+async def test_two_personal_spaces_with_a_same_slug_each_fire_and_reconcile(setup: Fixture) -> None:
+    """#3222: a person held by two organisations has one personal space in each, under one slug. The loop
+    carries its organisation, so each space's schedule fires and its tracker is reconciled; the slug alone
+    stays refused as ambiguous (a running loop has no organisation)."""
+    from tranibor_api.db.models import Organization, Project
+    from tranibor_api.db.session import session_scope
+
+    await _schedule(setup, WEEKLY)
+    async with session_scope(orgs="*") as session:
+        mine = await session.get(Project, setup.project_id)
+        assert mine is not None
+        org_id, config = mine.org_id, dict(mine.config)
+    async with session_scope() as session:
+        other = Organization(slug="acme", name="Acme")
+        session.add(other)
+        await session.flush()
+        twin = Project(org_id=other.id, slug=setup.project_slug, name="Twin", status="active", config=config)
+        session.add(twin)
+        await session.flush()
+        twin_org_id = other.id
+
+    now = MONDAY.isoformat()
+    with pytest.raises(ValueError, match="ambiguous project"):
+        await schedules.fire_schedules({"project_slug": setup.project_slug, "now": now})
+    with pytest.raises(ValueError, match="ambiguous project"):
+        await tracker_activities.reconcile_tracker({"project_slug": setup.project_slug})
+
+    for owner in (org_id, twin_org_id):
+        payload = {"project_slug": setup.project_slug, "project_org_id": owner}
+        fired = await schedules.fire_schedules({**payload, "now": now})
+        assert fired.get("error") is None and len(fired["opened"]) == 1, (owner, fired)
+        reconciled = await tracker_activities.reconcile_tracker(payload)
+        assert "error" not in reconciled, (owner, reconciled)
+
+
+async def test_a_loop_that_carries_its_organisation_hands_it_to_each_activity(temporal_env: Any) -> None:
+    """#3222: the loop's input names the project's organisation; both activities of a pass receive it, and
+    `continue_as_new` keeps it. The history replays (`tests/replay/histories/reconcile-org-3222.json`)."""
+    import uuid
+
+    from temporalio import activity
+    from temporalio.worker import Replayer, Worker
+    from tranibor_orchestrator.extension_parts import all_workflows
+    from tranibor_orchestrator.workflows.reconciliation import TrackerReconciliation
+
+    seen: list[dict[str, Any]] = []
+
+    @activity.defn(name="fire_schedules")
+    async def fire(payload: dict[str, Any]) -> dict[str, Any]:
+        seen.append(payload)
+        return {"opened": [], "served": [], "refused": {}}
+
+    @activity.defn(name="reconcile_tracker")
+    async def reconcile(payload: dict[str, Any]) -> dict[str, Any]:
+        seen.append(payload)
+        return {"created": [], "started": []}
+
+    client = temporal_env.client
+    async with (
+        Worker(client, task_queue="tracker", activities=[fire, reconcile]),
+        Worker(client, task_queue="test", workflows=[TrackerReconciliation]),
+    ):
+        handle = await client.start_workflow(
+            "TrackerReconciliation",
+            {
+                "project_slug": "personal-0a1b",
+                "project_org_id": "org-7",
+                "interval_seconds": 1,
+                "max_passes": 1,
+            },
+            id=f"reconcile-{uuid.uuid4()}",
+            task_queue="test",
+        )
+        for _ in range(200):
+            if len(seen) >= 4:  # two passes: the second one runs after `continue_as_new`
+                break
+            await temporal_env.sleep(1)
+        await handle.signal("stop")
+        await handle.result()
+        history = await handle.fetch_history()
+
+    assert len(seen) >= 4, seen
+    assert all(p == {"project_slug": "personal-0a1b", "project_org_id": "org-7"} for p in seen), seen
+    await Replayer(workflows=all_workflows()).replay_workflow(history)
+    if recording_history():
+        histories = Path(__file__).resolve().parents[3] / "tests" / "replay" / "histories"
+        target = histories / "reconcile-org-3222.json"
+        target.write_text(json.dumps(json.loads(history.to_json()), indent=1) + "\n", encoding="utf-8")

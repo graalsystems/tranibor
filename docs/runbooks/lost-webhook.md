@@ -21,8 +21,12 @@ starts (for every active project) and when a project becomes active; archiving t
 and a pass on an archived or suspended project takes nothing on. **Waiting one minute before acting**
 settles most cases.
 
+The loop's id carries its project's organisation (`reconcile-<org id>-<slug>`, #3222: one slug may name a
+project in two organisations, for instance a person's personal space in each). A loop started before that
+carries `reconcile-<slug>` alone; the worker retires it at its next start and starts the new one.
+
 ```bash
-temporal workflow query --workflow-id reconcile-<slug> --type status
+temporal workflow query --workflow-id reconcile-<org id>-<slug> --type status
 # {"passes": 412, "last": {"candidates": 3, "created": [], "started": []}, "stopped": false}
 ```
 
@@ -34,7 +38,7 @@ label is set, the problem is in the tracker or the connector, not here.
 **1. Force an immediate catch-up**
 
 ```bash
-temporal workflow signal --workflow-id reconcile-<slug> --name reconcile_now --input '{}'
+temporal workflow signal --workflow-id reconcile-<org id>-<slug> --name reconcile_now --input '{}'
 ```
 
 **2. The loop does not exist or stopped** (`stopped: true`, or workflow not found):
