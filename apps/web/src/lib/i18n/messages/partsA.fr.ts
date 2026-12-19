@@ -667,6 +667,12 @@ export const partsA: Record<keyof typeof english, string> = {
     "Résultat incomplet : l'index de {bases} n'a pas répondu, ses passages manquent. Cela ne prouve pas que la connaissance se tait. Réessayez plus tard.", // lang: fr-ok
   "partsA.knowledgeIndex.lexicalOnly":
     "Classé par les mots seuls : le classement sémantique n'était pas disponible pour cette recherche (la question n'a pas pu être vectorisée, ou la base attend une réindexation).", // lang: fr-ok
+  "partsA.knowledgeIndex.embeddingRefused":
+    "Le modèle d'embedding n'est pas autorisé pour cette base : aucun document ne peut être indexé et la base ne répondra rien : {reason}", // lang: fr-ok
+  "partsA.knowledgeIndex.indexFailed":
+    "{count} document(s) n'ont pas pu être indexés et ne sont pas consultables. Leur raison est dans la liste des documents ; une fois corrigée, réindexez la base.", // lang: fr-ok
+  "partsA.knowledgeIndex.noPassages":
+    "Cette base ne contient aucun passage : rien ne peut y être trouvé, le rappel ci-dessous ne mesure donc pas sa qualité.", // lang: fr-ok
   "partsA.knowledgeIndex.toReindex":
     "À réindexer : les passages de cette base ont été vectorisés par un autre modèle que celui du déploiement, sa recherche les classe donc par leurs mots seuls. Réindexez-la pour les comparer de nouveau par le sens.", // lang: fr-ok
   "partsA.knowledgeIndex.atSource": "Ouvrir à la source", // lang: fr-ok

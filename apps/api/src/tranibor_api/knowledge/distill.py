@@ -67,6 +67,7 @@ from ..db.session import session_scope
 from ..logging import get_logger
 from ..services.model_catalogue import Price, price_of
 from .chunking import _HEADING, _pack, _paragraphs, chunk
+from .states import READABLE_STATES
 
 logger = get_logger("choregos.knowledge.distill")
 
@@ -728,7 +729,9 @@ async def load_corpus(session: Any, base: KnowledgeBase) -> list[Source]:
         await session.execute(
             select(KnowledgeDocument)
             .options(undefer(KnowledgeDocument.markdown))
-            .where(KnowledgeDocument.knowledge_base_id == base.id, KnowledgeDocument.status == "ready")
+            .where(
+                KnowledgeDocument.knowledge_base_id == base.id, KnowledgeDocument.status.in_(READABLE_STATES)
+            )
             .order_by(KnowledgeDocument.filename, KnowledgeDocument.id)
         )
     ).scalars()
@@ -765,7 +768,9 @@ async def estimate_for(session: Any, base: KnowledgeBase, exclude: list[str] | t
         await session.execute(
             select(KnowledgeDocument)
             .options(undefer(KnowledgeDocument.markdown))
-            .where(KnowledgeDocument.knowledge_base_id == base.id, KnowledgeDocument.status == "ready")
+            .where(
+                KnowledgeDocument.knowledge_base_id == base.id, KnowledgeDocument.status.in_(READABLE_STATES)
+            )
             .order_by(KnowledgeDocument.filename, KnowledgeDocument.id)
         )
     ).scalars()

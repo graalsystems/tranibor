@@ -86,7 +86,7 @@ const STATES: Record<Filter, string[] | undefined> = {
   all: undefined,
   ready: ["ready"],
   working: ["pending", "converting"],
-  failed: ["failed"],
+  failed: ["failed", "index_failed"],
 };
 /** A page of the documents table: the server answers the next one by its cursor ("More"). */
 export const DOCUMENTS_PAGE = 50;
@@ -95,7 +95,10 @@ const SEARCH_PAUSE_MS = 300;
 const countOf = (counts: Record<string, number>, key: Filter): number =>
   key === "working"
     ? (counts.pending ?? 0) + (counts.converting ?? 0)
-    : (counts[key] ?? 0);
+    : key === "failed"
+      ? // A document the index refused (#3370) is a failure the reader must see, not a ready one.
+        (counts.failed ?? 0) + (counts.index_failed ?? 0)
+      : (counts[key] ?? 0);
 
 /**
  * One knowledge base: first whether it can be used now (a status banner), which agents read it and

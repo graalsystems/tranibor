@@ -340,3 +340,36 @@ def test_eval_says_indexing_is_in_progress_instead_of_a_bare_score() -> None:
     assert waiting.exit_code == 0
     assert "indexing in progress: 3 document(s)" in waiting.output and "recall@5 = 0.0" in waiting.output
     assert settled.exit_code == 0 and "indexing in progress" not in settled.output
+
+
+def test_apply_shows_a_document_the_index_refused_instead_of_calling_it_unchanged(manifest: Path) -> None:
+    """#3370: the file is there, but its indexing failed: it answers nothing, so it is not `unchanged`."""
+    existing = _existing()
+    existing["documents"][0] = {
+        **existing["documents"][0],
+        "status": "index_failed",
+        "error": "the model `platform/embed` is not enabled for the usage `embed`",
+    }
+    existing["index"] = {"embedding_refusal": "the model `platform/embed` is not enabled for `embed`"}
+    with respx.mock(assert_all_called=False) as mock:
+        _serve(mock, existing)
+        result = _run("knowledge", "apply", "-f", str(manifest))
+        assert result.exit_code == 0, result.output
+        assert _mutations(mock) == []
+    assert "upload offers.md is not searchable: indexing failed" in result.output
+    assert "not enabled for the usage" in result.output and "= 5 unchanged" in result.output
+    assert "its embedding model cannot embed" in result.output
+
+
+def test_eval_says_a_base_has_no_passages_instead_of_printing_zero() -> None:
+    def answer(passages: int, failed: int) -> Response:
+        result = {"k": 5, "recall": 0.0, "mode": "hybrid", "cases": [], "passages": passages}
+        return Response(200, json={"eval_result": {**result, "index_failed": failed}})
+
+    with respx.mock(assert_all_called=False) as mock:
+        mock.post(KB + "/acme/eval/run").mock(side_effect=[answer(0, 2), answer(0, 0), answer(4, 0)])
+        refused, empty, indexed = (_run("knowledge", "eval", "acme") for _ in range(3))
+    assert "the base has no passages" in refused.output and "2 document(s) failed to index" in refused.output
+    assert "recall@5" not in refused.output
+    assert "no document is indexed yet" in " ".join(empty.output.lower().split())
+    assert "recall@5 = 0.0" in indexed.output and "no passages" not in indexed.output

@@ -10,7 +10,7 @@ from fastapi import status
 from sqlalchemy import func, select
 
 from ...audit import record
-from ...db.models import KnowledgeDocument
+from ...db.models import KnowledgeChunk, KnowledgeDocument
 from ...deps import Db, Me
 from ...errors import conflict, unprocessable, upstream
 from ...knowledge.access import (
@@ -124,6 +124,26 @@ async def run_knowledge_eval(org: str, slug: Slug, session: Db, principal: Me) -
         .group_by(KnowledgeDocument.status)
     )
     waiting = dict(counted.tuples().all())
+    # A base with no passage answers nothing, whatever the questions: say that, and why when it is known,
+    # instead of a recall of 0.0 that reads as a poor index (#3370).
+    passages = int(
+        (
+            await session.execute(
+                select(func.count(KnowledgeChunk.id)).where(KnowledgeChunk.knowledge_base_id == base.id)
+            )
+        ).scalar_one()
+    )
+    failed = int(
+        (
+            await session.execute(
+                select(func.count(KnowledgeDocument.id)).where(
+                    KnowledgeDocument.knowledge_base_id == base.id, KnowledgeDocument.status == "index_failed"
+                )
+            )
+        ).scalar_one()
+    )
+    result["passages"] = passages
+    result["index_failed"] = failed
     result["indexing"] = {
         "in_progress": bool(waiting),
         "pending": waiting.get("pending", 0),

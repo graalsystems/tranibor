@@ -31,6 +31,7 @@ from ...knowledge.backends.configure import check_external, config_dict
 from ...knowledge.conversion import conversions
 from ...knowledge.index import refill_language, reindex_base
 from ...knowledge.serving import files_of
+from ...knowledge.states import READABLE_STATES
 from ...rbac import Permission
 from ...schemas.knowledge import (
     KnowledgeBaseCreate,
@@ -245,7 +246,10 @@ async def export_knowledge_base(org: str, slug: Slug, session: Db, principal: Me
             await session.execute(
                 select(KnowledgeDocument)
                 .options(undefer(KnowledgeDocument.markdown))
-                .where(KnowledgeDocument.knowledge_base_id == base.id, KnowledgeDocument.status == "ready")
+                .where(
+                    KnowledgeDocument.knowledge_base_id == base.id,
+                    KnowledgeDocument.status.in_(READABLE_STATES),
+                )
             )
         ).scalars()
     )

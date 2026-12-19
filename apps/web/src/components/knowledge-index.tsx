@@ -4,7 +4,13 @@
 import { useState } from "react";
 import { KnowledgeLanguage } from "@/components/knowledge-language";
 import { KnowledgeSearch } from "@/components/knowledge-search";
-import { Alert, Card, ErrorNote, Textarea, buttonClasses } from "@/components/ui";
+import {
+  Alert,
+  Card,
+  ErrorNote,
+  Textarea,
+  buttonClasses,
+} from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import {
@@ -81,6 +87,24 @@ export function KnowledgeIndex({
                 })
               : t("partsA.knowledgeIndex.notIndexed")}
           </p>
+          {index?.embedding_refusal && (
+            <Alert tone="warn">
+              <span data-testid="knowledge-embedding-refused">
+                {t("partsA.knowledgeIndex.embeddingRefused", {
+                  reason: index.embedding_refusal,
+                })}
+              </span>
+            </Alert>
+          )}
+          {(base.documents_by_status?.index_failed ?? 0) > 0 && (
+            <Alert tone="warn">
+              <span data-testid="knowledge-index-failed">
+                {t("partsA.knowledgeIndex.indexFailed", {
+                  count: base.documents_by_status?.index_failed ?? 0,
+                })}
+              </span>
+            </Alert>
+          )}
           {index?.to_reindex && (
             <Alert tone="warn">
               <span data-testid="knowledge-to-reindex">
@@ -99,6 +123,13 @@ export function KnowledgeIndex({
       </Card>
       <Card title={t("partsA.knowledgeIndex.evalSet")}>
         <div className="space-y-2 text-sm">
+          {evaluation?.passages === 0 && (
+            <Alert tone="warn">
+              <span data-testid="knowledge-no-passages">
+                {t("partsA.knowledgeIndex.noPassages")}
+              </span>
+            </Alert>
+          )}
           <p data-testid="knowledge-recall">
             {t("partsA.knowledgeIndex.recall", { k: evaluation?.k ?? 5 })}{" "}
             <strong>{recallLabel(evaluation?.recall)}</strong>
