@@ -530,6 +530,15 @@ SINGLE_REPOSITORY_GIT = [
     ":(top,literal).tranibor/job.json :(top,literal)<former>/job.json "
     ":(top,literal).tranibor/outputs :(top,literal)<former>/outputs "
     ":(top,literal).mcp.json",
+    # The base fetched again, unless the scope check did, and whether the tree holds its changes, which the
+    # commit would then record as its second parent (ADR 0315 §7): here the branch already holds it.
+    "rev-parse --is-shallow-repository",
+    "fetch origin main",
+    "rev-parse --verify --quiet HEAD^{commit}",
+    "write-tree",
+    "rev-parse --verify --quiet refs/remotes/origin/main^{commit}",
+    "rev-parse --verify --quiet refs/heads/main^{commit}",
+    "merge-base --is-ancestor <sha> <sha>",
     "commit --no-verify -m feat(1): fix applied",
     "rev-parse HEAD",
     "log --format=%s <sha>..HEAD",
@@ -576,7 +585,7 @@ async def test_a_scope_of_one_keeps_the_root_layout_byte_for_byte(
     branch = stage_input.delivery.repo.work_branch
     seen = [_normalised(command, tmp_path, runner_settings, branch) for command in ran]
     assert [command for command in seen if command != SWEEP] == SINGLE_REPOSITORY_GIT
-    assert seen.count(SWEEP) == 30, "every command but `config --unset core.worktree` is swept for drivers"
+    assert seen.count(SWEEP) == 37, "every command but `config --unset core.worktree` is swept for drivers"
     assert client.git_token_calls == 1 and client.git_grants_calls == 0
     assert [set(push) for push in _pushes(client)] == [{"ok", "output"}]
     root = Path(runner_settings.workspace)
