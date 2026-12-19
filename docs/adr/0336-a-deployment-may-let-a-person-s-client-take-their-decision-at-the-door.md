@@ -1,6 +1,6 @@
 # 0336 — A deployment may let a person's client take their decision at the door
 
-- **Status**: proposed, 2026-12-19 (asked for by the product owner on 2026-12-19, for the Diametral prod)
+- **Status**: proposed, 2026-12-19 (asked for by the product owner on 2026-12-19, for an operator's production instance)
 - **Concerns**: the MCP door (`mcp/tools.py`: `take_decision`, `instructions()`; `mcp/transport.py`), the
   decision route (`routers/workitems.py` `post_decision`, unchanged); amends [ADR 0030](0030-an-mcp-door-for-external-clients.md)
   point 5 and [ADR 0163](0163-a-client-prepares-a-person-s-decision-the-person-decides.md) point 2 and its
