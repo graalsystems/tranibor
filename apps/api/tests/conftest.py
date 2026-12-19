@@ -6,6 +6,9 @@ API tests; this suite adds its own kits' fixtures.
 
 from __future__ import annotations
 
+import sys
+from collections.abc import Iterator
+
 import pytest
 from tranibor_testkit import cli_width
 from tranibor_testkit.api import *  # noqa: F403 - the suite's fixtures, and the names its tests import
@@ -23,6 +26,17 @@ def _cli_consoles_at_the_suites_width(monkeypatch: pytest.MonkeyPatch) -> None:
     at one width: a console the CLI built while another test had set `COLUMNS` kept it, and whether that test
     ran first in the worker depended on xdist's split (#2356)."""
     cli_width.cli_consoles_follow_the_environment(monkeypatch)
+
+
+@pytest.fixture(autouse=True)
+def _the_knowledge_worker_ends_with_its_test() -> Iterator[None]:
+    """The offload's worker pool belongs to the process: one a test started outlived its event loop, and a
+    teardown that waited for its child waited for ever (#3184). It ends with the test that started it: the
+    child is killed and the pool dropped, the next job starts a new one."""
+    yield
+    offload = sys.modules.get("tranibor_api.knowledge.offload")
+    if offload is not None and offload._pool is not None:
+        offload.shutdown()
 
 
 @pytest.fixture(autouse=True)

@@ -48,6 +48,7 @@ from .events import PostgresRelay
 from .former_cookies import FormerCookiesMiddleware
 from .internal_api_guard import announce as announce_the_internal_api_guard
 from .internal_api_guard import install_internal_api_guard
+from .knowledge import offload
 from .knowledge.conversion import conversions
 from .logging import bind, clear, configure_logging, get_logger
 from .metrics import expose, http_requests, refresh_loop
@@ -353,6 +354,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await task
+    offload.shutdown()  # the knowledge worker: its child is killed, nothing waits for it
     await dispose_engine()
     telemetry.shutdown_tracing()
     logger.info("API stopping")
