@@ -110,6 +110,7 @@ from .stage_backend import (
     _require_backend_enabled,
     _reviewer_backend,
 )
+from .stage_gates import gate_rules
 from .stage_placement import place_stage
 from .stage_playbook import _body_with_its_reporter, _render_playbook_text  # noqa: F401 - re-exported
 from .stage_refusals import (
@@ -397,6 +398,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                 inputs=held_inputs(plan.inputs or [], item.documents or {}),
                 output_types=plan.output_types or {},
                 artifact_displays=await declared_artifact_displays(session, item, plan.outputs or []),
+                gates=await gate_rules(session, item, plan),
             ),
             # The repositories of the work item's scope and the DoD commands of its lead (ADR 0124, ADR
             # 0275): the software-delivery plugin's section (ADR 0181 C2).

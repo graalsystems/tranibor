@@ -1232,6 +1232,24 @@ def _repositories_lines(stage_input: StageInput) -> list[str]:
     ]
 
 
+def _gate_lines(stage_input: StageInput) -> list[str]:
+    """The guarantees this step is held to, each with the rule it checks (#3252). They are judged on the
+    work item's branch, never on the agent's report: a step that reports `done` and breaks one is refused
+    and runs again, so the agent is told them before it ends. Nothing when the step declares none."""
+    gates = stage_input.transition.gates
+    if not gates:
+        return []
+    lines = [
+        "## Guarantees checked after this step",
+        "These are judged on the work item's branch and its results, not on what you report: a step that "
+        "ends `done` and breaks one is refused and run again. Satisfy them before you finish.",
+    ]
+    for gate in gates:
+        extra = f" ({gate.detail})" if gate.detail else ""
+        lines.append(f"- `{gate.name}`: {gate.summary}{extra}")
+    return [*lines, ""]
+
+
 def _diff_bound_lines(stage_input: StageInput) -> list[str]:
     """The bound on the work item's whole change, as `diff_size_max` will hold it, for the agent to plan
     within it: a change that goes over is refused after the work is done. Nothing when the workflow
@@ -1351,6 +1369,7 @@ def _task_markdown(
             else []
         ),
         *_diff_bound_lines(stage_input),
+        *_gate_lines(stage_input),
         "## Budget",
         _budget_line(stage_input, subscription=subscription),
         "",

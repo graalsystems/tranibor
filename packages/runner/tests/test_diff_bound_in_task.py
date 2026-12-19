@@ -39,3 +39,59 @@ def test_a_step_without_a_bound_is_told_none(stage_input: StageInput) -> None:
 
     assert "## Size of the change" not in task
     assert "diff_bound" not in _bounded(stage_input, None).model_dump(mode="json")["delivery"]
+
+
+def _with_gates(stage_input: StageInput) -> StageInput:
+    from tranibor_contracts import GateRule
+
+    rule = GateRule(
+        name="docs_updated",
+        summary="the change updates its documentation when it changes anything else",
+        detail="a changelog line is enough",
+    )
+    return stage_input.model_copy(
+        update={"transition": stage_input.transition.model_copy(update={"gates": [rule]})}
+    )
+
+
+def test_the_task_lists_the_guarantees_the_step_is_held_to(stage_input: StageInput) -> None:
+    """#3252: a docs writer never knew `docs_updated` wants a line, and was refused twice."""
+    task = _task_markdown(_with_gates(stage_input))
+
+    assert "## Guarantees checked after this step" in task
+    assert (
+        "- `docs_updated`: the change updates its documentation when it changes anything else "
+        "(a changelog line is enough)"
+    ) in task
+    assert task.index("## Allowed paths") < task.index("## Guarantees checked") < task.index("## Budget")
+
+
+def test_a_step_with_no_guarantee_lists_none(stage_input: StageInput) -> None:
+    assert "## Guarantees checked" not in _task_markdown(stage_input)
+
+
+def test_a_retry_after_a_refusal_is_told_the_verdict(stage_input: StageInput) -> None:
+    from tranibor_contracts import GateFailure, PreviousRun
+    from tranibor_runner.previous_run import previous_run_markdown
+
+    previous = PreviousRun(
+        run_id="run-1",
+        attempt=1,
+        transition="t-docs",
+        gate_failures=[
+            GateFailure(
+                name="docs_updated",
+                detail="0 documentation file(s) updated, 1 expected",
+                annotations=["src/job.py"],
+            )
+        ],
+    )
+    text = previous_run_markdown(stage_input.model_copy(update={"previous_run": previous}))
+
+    assert "A guarantee refused that run" in text
+    assert "- `docs_updated`: 0 documentation file(s) updated, 1 expected" in text
+    assert "  - `src/job.py`" in text
+    clean = previous_run_markdown(
+        stage_input.model_copy(update={"previous_run": previous.model_copy(update={"gate_failures": []})})
+    )
+    assert "A guarantee refused" not in clean
