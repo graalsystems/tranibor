@@ -3732,10 +3732,11 @@ is missing where it is stored, not where it is read.
 ## Upgrading past 0.33.2: `docker compose up` pulls the release's images instead of building them
 
 (#3219.) Each platform service of `compose.yaml` now names the release's image beside its `build:`: the API, the
-migrations and the seed `ghcr.io/graalsystems/tranibor-api`, the workers `tranibor-orchestrator-local` and the console
+migrations and the seed `ghcr.io/graalsystems/tranibor-api-local` (the production API image under another name), the workers `tranibor-orchestrator-local` and the console
 `tranibor-web-local`, all at `TRANIBOR_VERSION` (the repository's version, written by `tools/bump_version.py`; set it in
 `.env` to pin another). Without a `pull_policy`, Compose tries to pull first and builds from source if the registry does
-not have the image: once a release has published them, the first `up` pulls (no account needed) and is ready in the time
+not have the image. The three `-local` images are pulled or built together, never mixed (the API's schema and the
+workers stay one version): once a release has published them, the first `up` pulls (no account needed) and is ready in the time
 a download takes; before that, it builds as it always did. `docker compose up --build` forces the build from your working
 copy. The two `-local` images are new, published beside `tranibor-web` and `tranibor-orchestrator`, which do not change:
 the production console is still built without development sign-in, and the production workers without the Docker CLI.

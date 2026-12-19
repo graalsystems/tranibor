@@ -26,7 +26,7 @@ VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["
 #: The services that run this repository's own platform code.
 PLATFORM = {"migrate", "api", "seed", "worker", "web", "keys", "litellm-config", "demo-fakes", "mcp-gateway"}
 #: The image each is, as a component of the release (the API's, unless listed).
-COMPONENT = {"worker": "orchestrator-local", "web": "web-local"}
+COMPONENT = {"worker": "orchestrator-local", "web": "web-local"}  # the others: api-local
 
 
 def _published(image: str) -> tuple[str, str]:
@@ -49,7 +49,7 @@ def test_every_platform_service_has_a_release_image_and_a_build_to_fall_back_on(
     for name in sorted(PLATFORM):
         service = services[name]
         component, version = _published(str(service["image"]))
-        assert component == COMPONENT.get(name, "api"), name
+        assert component == COMPONENT.get(name, "api-local"), name
         assert component in published, f"{name}: {component} is not an image the release publishes"
         assert version == VERSION, f"{name}: defaults to {version}, the repository is {VERSION}"
         assert "pull_policy" not in service, f"{name}: a policy would stop the pull-then-build fallback"
@@ -68,10 +68,20 @@ def test_every_image_compose_names_is_built_and_signed_by_the_release() -> None:
         for s in COMPOSE["services"].values()
         if str(s.get("image", "")).startswith(registry)
     }
-    assert {"api", "orchestrator-local", "web-local"} <= named
+    assert named == set(LOCAL_IMAGE_COMPONENTS), f"compose names {sorted(named)}: all three `-local` or none"
     for component in sorted(named):
         assert component in release_matrix, f"{component}: named by compose, not built by the release"
         assert component in sign_matrix, f"{component}: built but not signed"
+
+
+def test_api_local_is_built_exactly_as_api_is() -> None:
+    """One version of the three `-local` images per release: `api-local` is `api` under its own name."""
+    entries = _build_entries()
+    same = {k: v for k, v in entries["api"].items() if k != "image"}
+    assert same == {k: v for k, v in entries["api-local"].items() if k != "image"}
+    assert (entries["api-local"]["file"], entries["api-local"]["target"]) == ("docker/api.Dockerfile", "api")
+    built = COMPOSE["services"]["api"]["build"]
+    assert (built["dockerfile"], built["target"]) == ("docker/api.Dockerfile", "api")
 
 
 def test_the_published_local_images_are_built_as_compose_builds_them() -> None:

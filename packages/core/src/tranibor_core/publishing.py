@@ -28,10 +28,11 @@ PLUGIN_BRANCH = "refs/heads/main"
 #: The images a release builds, signs and pushes, each as `<registry>/<prefix>-<component>`
 #: (the `images` matrix of the release workflow).
 IMAGE_COMPONENTS = ("api", "orchestrator", "tools", "web", "runner", "laya", "outpost", "relay")
-#: The two images only the local install runs (`compose.yaml`, #3219): the console built with development
-#: sign-in and the workers with the Docker CLI. Published beside the production images, never in their place:
-#: `web` and `orchestrator` stay what they were, without a one-click sign-in and without a Docker CLI.
-LOCAL_IMAGE_COMPONENTS = ("web-local", "orchestrator-local")
+#: The three images only the local install runs (`compose.yaml`, #3219): the API (`api` again, so the set is
+#: from one release), the console built with development sign-in and the workers with the Docker CLI.
+#: Published beside the production images, never in their place: `web` and `orchestrator` stay what they were,
+#: without a one-click sign-in and without a Docker CLI.
+LOCAL_IMAGE_COMPONENTS = ("api-local", "web-local", "orchestrator-local")
 #: The charts a release pushes to `oci://<registry>/charts`, by the suffix of their name: the
 #: platform's, named by the prefix alone, and the outpost's, `<prefix>-outpost` (ADR 0147), each
 #: packaged from its directory.

@@ -307,7 +307,7 @@ jobs:
       matrix:
         # `image` carries its own keys through `include`; `platform` is a dimension. Two
         # `include`s that add the same key to every combination would overlap.
-        image: [api, orchestrator, tools, web, runner, laya, outpost, relay, web-local, orchestrator-local]
+        image: [api, orchestrator, tools, web, runner, laya, outpost, relay, api-local, web-local, orchestrator-local]
         platform: [amd64, arm64]
         include:
           - { image: api, file: docker/api.Dockerfile, target: api }
@@ -336,6 +336,9 @@ jobs:
               TRANIBOR_API_URL=http://api:8000
               NEXT_PUBLIC_DEV_LOGIN=true
               NEXT_PUBLIC_DEV_LOGIN_NEXT=/p/demo
+          # The local install's API: `api` again under its own name, so the three `-local` images come from one
+          # release or none (#3219). Same Dockerfile, target and arguments as `api`: the build cache makes it free.
+          - { image: api-local, file: docker/api.Dockerfile, target: api }
           - { image: orchestrator-local, file: docker/api.Dockerfile, target: worker-local }
     env:
       # Pushed by digest; the manifest job gives it its tags.
@@ -421,7 +424,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [api, orchestrator, tools, web, runner, laya, outpost, relay, web-local, orchestrator-local]
+        image: [api, orchestrator, tools, web, runner, laya, outpost, relay, api-local, web-local, orchestrator-local]
     env:
       IMAGE: ghcr.io/graalsystems/tranibor-${{ matrix.image }}
     steps:

@@ -30,7 +30,7 @@ from typing import Any
 
 import pytest
 import yaml
-from tranibor_core.publishing import CHARTS, IMAGE_COMPONENTS, PUBLISHING
+from tranibor_core.publishing import CHARTS, IMAGE_COMPONENTS, LOCAL_IMAGE_COMPONENTS, PUBLISHING
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 # The tool the release runs (`tests/tools/conftest.py` puts the repository on the path for its own
@@ -128,8 +128,9 @@ def test_the_release_builds_tags_and_signs_each_image_under_its_one_name() -> No
     release = yaml.safe_load(text)
     images, manifest = release["jobs"]["images"], release["jobs"]["manifest"]
     # Every image the identity knows is built and signed, and no other (quant is a command, #1847).
-    assert images["strategy"]["matrix"]["image"] == list(IMAGE_COMPONENTS)
-    assert manifest["strategy"]["matrix"]["image"] == list(IMAGE_COMPONENTS)
+    built = [*IMAGE_COMPONENTS, *LOCAL_IMAGE_COMPONENTS]  # the local install's three too (#3219)
+    assert images["strategy"]["matrix"]["image"] == built
+    assert manifest["strategy"]["matrix"]["image"] == built
     current = PUBLISHING.image(f"{PUBLISHING.image_prefix}-${{{{ matrix.image }}}}")
     assert images["env"] == {"IMAGE": current}
     assert manifest["env"] == {"IMAGE": current}

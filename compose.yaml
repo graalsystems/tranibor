@@ -82,7 +82,7 @@ x-with-run-token-key: &with-run-token-key
 x-pulled-by-release-tag: [TRANIBOR_VERSION]
 
 x-platform-image: &platform-image
-  image: ghcr.io/graalsystems/tranibor-api:${TRANIBOR_VERSION:-0.33.2}
+  image: ghcr.io/graalsystems/tranibor-api-local:${TRANIBOR_VERSION:-0.33.2}
   build:
     context: .
     dockerfile: docker/api.Dockerfile
