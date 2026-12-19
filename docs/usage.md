@@ -4731,6 +4731,17 @@ not declare is refused with a `422` naming the workflow and the allowed types, a
 name declared twice or one the platform or a plugin already owns. The findings list returns the declared
 title as `type_title`.
 
+**A finding the project already has open is not filed again** (#3251). Before it opens a work item, the platform
+compares the finding to the project's open work items (not closed). Two findings of the same type are the same
+when they share a key: the same title (lowercased, without its `[type]` tag and punctuation, 12 characters at
+least), the same dependency at the same three-part version (`name 7.18.4`, `name@7.18.4`, `name==7.18.4`) in the
+title or the evidence, or the same file and rule (`path/file.py:LINE` with `rule: ID` in the evidence). A work item
+no finding filed is compared by its title alone. On a match the finding is a `duplicate`: one more occurrence,
+its evidence added as a comment on the open work item (`the same dependency at the same version`), no new work
+item. Findings worded alike but sharing no key still go through the bag-of-words threshold
+(`findings.dedupe_threshold`). A triage step reads the project's open work items (the 50 newest, never a
+restricted one) among its related items, with their state and what filed them, so that `duplicate_of` can name one.
+
 ### Hiding a workflow from discussions
 
 By default a person's discussion may propose to start a work item of any workflow of a project where the

@@ -13,19 +13,13 @@ from __future__ import annotations
 from typing import Any
 
 import structlog
-from sqlalchemy import select
-from tranibor_api.db.models import RunEvent
-from tranibor_contracts import GateFailure, GateRule, Workflow
+from tranibor_contracts import GateRule, Workflow
 from tranibor_core.gates import gate_detail_of, gate_summary_of
-from tranibor_core.run_journal import GATE_OUTCOME
 
 from .base import work_item_workflow
 from .plan import StagePlan
 
 logger = structlog.get_logger(__name__)
-
-#: The most `detail` characters of one refusal handed to the next attempt.
-DETAIL_MAX_CHARS = 1_000
 
 
 def gate_rules_of(workflow: Workflow, transition_id: str) -> list[GateRule]:
@@ -58,29 +52,4 @@ async def gate_rules(session: Any, item: Any, plan: StagePlan) -> list[GateRule]
     return gate_rules_of(workflow, plan.transition_id)
 
 
-async def gate_failures_of(session: Any, run_id: str) -> list[GateFailure]:
-    """The guarantees whose last verdict on the run was a refusal, with the verdict's detail.
-
-    The journal holds each evaluation of a gate (`gate.outcome`): a guarantee judged again once a pending
-    one resolved is read at its last line. A pending verdict is no refusal."""
-    rows = await session.execute(
-        select(RunEvent.payload)
-        .where(RunEvent.run_id == run_id, RunEvent.type == GATE_OUTCOME)
-        .order_by(RunEvent.seq)
-    )
-    last: dict[str, dict[str, Any]] = {}
-    for payload in rows.scalars():
-        if isinstance(payload, dict) and payload.get("name"):
-            last[str(payload["name"])] = payload
-    return [
-        GateFailure(
-            name=name,
-            detail=str(payload.get("detail") or "")[:DETAIL_MAX_CHARS],
-            annotations=[str(a) for a in (payload.get("annotations") or [])][:20],
-        )
-        for name, payload in last.items()
-        if not payload.get("passed") and not payload.get("pending")
-    ]
-
-
-__all__ = ["gate_failures_of", "gate_rules", "gate_rules_of"]
+__all__ = ["gate_rules", "gate_rules_of"]

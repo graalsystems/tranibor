@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import math
 import re
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import select
@@ -13,6 +14,7 @@ from tranibor_api.db.models import Finding, WorkItem
 from tranibor_api.services import WorkItemBirth, new_work_item, persist_event, work_item_dependencies
 from tranibor_api.services.initiator import initiator
 from tranibor_contracts import EventType
+from tranibor_contracts.stage import RelatedItem
 from tranibor_core import NewItem, notice_events, utcnow
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, is_marked, mark
 
@@ -25,6 +27,13 @@ from .base import (
     tracker_for,
     tracker_owns_items,
 )
+from .finding_match import describe, finding_keys, shared_key, title_keys
+
+#: The most open work items of a project a finding is compared to (the oldest first).
+CANDIDATES_MAX = 500
+#: The most open work items listed to a triage, the newest first, and the longest title kept of each (#3251).
+OPEN_ITEMS_MAX = 50
+TITLE_MAX_CHARS = 160
 
 TOKEN_RE = re.compile(r"[a-zà-ÿ0-9_]+")
 
@@ -80,40 +89,20 @@ async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
             .scalars()
             .all()
         )
+        # The deterministic test first (#3251): the same title, dependency at a version, or file and rule
+        # as an open work item. The bag of words below only catches findings worded alike.
+        same = await _same_as_an_open_item(session, bundle.project.id, row)
+        if same is not None:
+            return await _file_as_duplicate(session, bundle, row, same.finding, same.item, same.key)
         for candidate in candidates:
             other = embed(f"{candidate.title} {candidate.evidence} {candidate.suggested_fix or ''}")
             if cosine(signature, other) >= threshold:
-                row.status = "duplicate"
-                row.duplicate_of = candidate.id
-                candidate.occurrences += 1
                 origin = (
                     await session.get(WorkItem, candidate.created_work_item_id)
                     if candidate.created_work_item_id
                     else None
                 )
-                if origin is not None:
-                    source = (
-                        await session.get(WorkItem, row.origin_work_item_id)
-                        if row.origin_work_item_id
-                        else None
-                    )
-                    evidence = WITHHELD if is_marked(origin) or is_marked(source) else row.evidence
-                    # A fan-out's child is not in an external tracker: its comment goes nowhere (ADR 0199).
-                    await tracker_for(bundle, origin).comment(
-                        origin.tracker_key,
-                        f"<!-- tranibor:finding-duplicate -->\nOne more occurrence "
-                        f"({candidate.occurrences}) reported by an agent: {evidence}",
-                    )
-                await persist_event(
-                    session,
-                    EventType.FINDING_DUPLICATE,
-                    project_id=bundle.project.id,
-                    project_slug=bundle.slug,
-                    subject=row.id,
-                    finding_id=row.id,
-                    duplicate_of=candidate.id,
-                )
-                return {"status": "duplicate", "duplicate_of": candidate.id}
+                return await _file_as_duplicate(session, bundle, row, candidate, origin, None)
 
         origin = await session.get(WorkItem, row.origin_work_item_id) if row.origin_work_item_id else None
         restricted = list(origin.restricted_knowledge or []) if origin is not None else []
@@ -239,6 +228,152 @@ async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
             "notified": notified,
             "remembered": remembered,
         }
+
+
+@dataclass(slots=True, frozen=True)
+class _Same:
+    """The open work item a finding repeats, the finding that filed it (none for an item no finding filed) and
+    the key they share."""
+
+    item: WorkItem
+    finding: Finding | None
+    key: str
+
+
+async def _same_as_an_open_item(session: Any, project_id: str, row: Finding) -> _Same | None:
+    """The oldest open work item of the project this finding repeats by `finding_match`, or `None`.
+
+    An item a finding of the same type filed is read by every key; any other open item by its title alone.
+    Closed items are not candidates: a finding about something fixed is a regression, not a repeat."""
+    own = finding_keys(row.title, row.evidence)
+    if not own:
+        return None
+    query = select(WorkItem).where(WorkItem.project_id == project_id, WorkItem.closed_at.is_(None))
+    if row.origin_work_item_id:
+        query = query.where(WorkItem.id != row.origin_work_item_id)
+    items = (
+        await session.execute(query.order_by(WorkItem.created_at, WorkItem.id).limit(CANDIDATES_MAX))
+    ).scalars()
+    open_items = list(items)
+    filed = (
+        (
+            await session.execute(
+                select(Finding).where(
+                    Finding.created_work_item_id.in_([item.id for item in open_items]),
+                    Finding.id != row.id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+        if open_items
+        else []
+    )
+    by_item = {finding.created_work_item_id: finding for finding in filed}
+    for item in open_items:
+        candidate = by_item.get(item.id)
+        if candidate is not None and candidate.type != row.type:
+            continue
+        keys = finding_keys(candidate.title, candidate.evidence) if candidate else title_keys(item.title)
+        key = shared_key(own, keys)
+        if key is not None:
+            return _Same(item, candidate, key)
+    return None
+
+
+async def _file_as_duplicate(
+    session: Any,
+    bundle: Any,
+    row: Finding,
+    candidate: Finding | None,
+    origin: WorkItem | None,
+    key: str | None,
+) -> dict[str, Any]:
+    """Record `row` as a repeat of `candidate` (the finding already filed) or of `origin` (the open work item,
+    which no finding may have filed): one more occurrence, and the evidence as a comment on the work item
+    instead of a new one. `key` says why when the match was deterministic (`finding_match`)."""
+    row.status = "duplicate"
+    occurrences: int | None = None
+    if candidate is not None:
+        row.duplicate_of = candidate.id
+        candidate.occurrences += 1
+        occurrences = candidate.occurrences
+    if origin is not None:
+        source = await session.get(WorkItem, row.origin_work_item_id) if row.origin_work_item_id else None
+        evidence = WITHHELD if is_marked(origin) or is_marked(source) else row.evidence
+        counted = f" ({occurrences})" if occurrences is not None else ""
+        why = f" ({describe(key)})" if key is not None else ""
+        # A fan-out's child is not in an external tracker: its comment goes nowhere (ADR 0199).
+        await tracker_for(bundle, origin).comment(
+            origin.tracker_key,
+            f"<!-- tranibor:finding-duplicate -->\nOne more occurrence{counted} reported by an agent{why}: "
+            f"{evidence}",
+        )
+    await persist_event(
+        session,
+        EventType.FINDING_DUPLICATE,
+        project_id=bundle.project.id,
+        project_slug=bundle.slug,
+        subject=row.id,
+        finding_id=row.id,
+        duplicate_of=candidate.id if candidate is not None else None,
+        **(
+            {"duplicate_of_work_item": origin.tracker_key, "match": key} if key and origin is not None else {}
+        ),
+    )
+    return {
+        "status": "duplicate",
+        "duplicate_of": candidate.id if candidate is not None else None,
+        **(
+            {"duplicate_of_work_item": origin.tracker_key, "match": key} if key and origin is not None else {}
+        ),
+    }
+
+
+async def open_items_of(session: Any, item: Any) -> list[RelatedItem]:
+    """The project's open work items other than `item`, newest first, as the triage reads them."""
+    rows = (
+        (
+            await session.execute(
+                select(WorkItem)
+                .where(
+                    WorkItem.project_id == item.project_id,
+                    WorkItem.closed_at.is_(None),
+                    WorkItem.id != item.id,
+                )
+                .order_by(WorkItem.created_at.desc(), WorkItem.id.desc())
+                .limit(OPEN_ITEMS_MAX)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    shown = [row for row in rows if not is_marked(row)]
+    findings = (
+        {
+            finding.created_work_item_id: finding
+            for finding in (
+                await session.execute(
+                    select(Finding).where(Finding.created_work_item_id.in_([row.id for row in shown]))
+                )
+            ).scalars()
+        }
+        if shown
+        else {}
+    )
+    return [
+        RelatedItem(
+            key=row.tracker_key,
+            title=row.title[:TITLE_MAX_CHARS],
+            state=row.state,
+            summary=_filed_by(findings.get(row.id)),
+        )
+        for row in shown
+    ]
+
+
+def _filed_by(finding: Finding | None) -> str | None:
+    return f"filed from a finding: {finding.type}, {finding.severity}" if finding is not None else None
 
 
 async def _already_triaged(session: Any, bundle: Any, row: Finding) -> dict[str, Any]:

@@ -27,7 +27,7 @@ SUMMARY = "the change adds a line to the changelog"
 DETAIL = "1 file(s) changed outside documentation, 0 documentation file(s) updated: add a changelog line"
 
 WORKFLOW = f"""\
-apiVersion: choregos/v1
+apiVersion: tranibor/v1
 kind: Workflow
 metadata:
   name: told-gates

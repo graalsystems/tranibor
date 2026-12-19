@@ -101,7 +101,7 @@ async def with_previous_run(
     earlier, head = previous_run_from((await session.execute(query)).scalars(), plan.transition_id)
     if earlier is not None:
         # A step refused by a guarantee after it ended `done` runs again with the refusal (#3252).
-        from .stage_gates import gate_failures_of
+        from .gates import gate_failures_of
 
         earlier = earlier.model_copy(
             update={"gate_failures": await gate_failures_of(session, earlier.run_id)}
