@@ -24,10 +24,10 @@ from tranibor_core import utcnow
 from .agent_scopes_kit import add_member, as_user
 from .kits.discussion_offers import plugins  # noqa: F401
 from .kits.make_jobs import QUESTION, SCRIPT, _makes, checker, store  # noqa: F401
+from .kits.recipe_tools import CLAIMED, INTERNAL, _ready, _recipe_run
 from .kits.task_inputs import _actions, _call
 from .kits.user_exchange import EMAIL, _calls, idp, source  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_recipe_tools import CLAIMED, INTERNAL, _ready, _recipe_run
 
 ORG = "/api/v1/orgs/northwind"
 GRANTS = f"{ORG}/automation-grants"
@@ -71,13 +71,10 @@ async def _granted_run(
     client: AsyncClient, monkeypatch: pytest.MonkeyPatch, *, initiated_by: str | None = None
 ) -> tuple[str, dict[str, str], dict[str, Any]]:
     """The ledger granted to the person's automations (one order), and a recipe's run that names it."""
-    from . import test_recipe_tools
-
     conversation = await _ready(client, monkeypatch)
     await _ledger(client)
     grant = await _granted(client)
-    monkeypatch.setattr(test_recipe_tools, "TOOLS", TOOLS)
-    run_id, auth = await _recipe_run(client, conversation, initiated_by=initiated_by)
+    run_id, auth = await _recipe_run(client, conversation, initiated_by=initiated_by, tools=TOOLS)
     return run_id, auth, grant
 
 

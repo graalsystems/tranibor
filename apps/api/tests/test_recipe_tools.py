@@ -27,7 +27,6 @@ from .kits.ask_sources import SUPPLIER
 from .kits.conversations import ME
 from .kits.discussion_offers import _house, plugins  # noqa: F401
 from .kits.make_jobs import (
-    MAKE_REF,
     PAGE,
     QUESTION,
     SCRIPT,
@@ -38,7 +37,7 @@ from .kits.make_jobs import (
     checker,  # noqa: F401
     store,  # noqa: F401
 )
-from .kits.recipe_tools import INTERNAL, READ, _confirmed, _ready
+from .kits.recipe_tools import CLAIMED, INTERNAL, READ, _confirmed, _ready, _recipe_run
 from .kits.task_inputs import _actions, _call
 from .kits.user_exchange import (  # noqa: F401
     SUBJECT,
@@ -52,43 +51,6 @@ from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 ARTIFACTS = "/api/v1/artifacts"
 TOOLS = [{"connector": SUPPLIER, "operations": ["suivi_commande"]}]
-#: What the bridge sends with each call: the script's digest as the client computed it. The API keeps its own.
-CLAIMED = {"X-Tranibor-Tool-Origin": "script", "X-Tranibor-Script": "5c" * 32}
-
-
-async def _recipe_run(
-    client: AsyncClient, conversation: str, *, initiated_by: str | None = None
-) -> tuple[str, dict[str, str]]:
-    """The confirmed make, its job step in the `make` image, and its run's token."""
-    from tranibor_api.db.models import Project, Run, WorkItem
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.security import mint_run_token
-
-    confirmed = await _confirmed(client, conversation, TOOLS)
-    assert confirmed.status_code == 200, confirmed.text
-    (item,) = await _makes()
-    run_id = f"run-recipe-{item.id[-12:]}"
-    async with session_scope(orgs="*") as session:
-        row = await session.get(WorkItem, item.id)
-        assert row is not None
-        session.add(
-            Run(
-                id=run_id,
-                work_item_id=row.id,
-                project_id=row.project_id,
-                stage_role="make",
-                status="running",
-                backend="job",
-                stage_input={"job": {"command": ["tranibor-make"], "image": MAKE_REF}},
-            )
-        )
-        if initiated_by is not None:
-            row.initiated_by = initiated_by
-        project = await session.get(Project, row.project_id)
-        assert project is not None
-        slug, key = project.slug, row.tracker_key
-    token = mint_run_token(run_id, project_slug=slug, work_item_key=key, ttl_minutes=30)
-    return run_id, {"Authorization": f"Bearer {token}"}
 
 
 async def _journal(run_id: str) -> tuple[list[dict[str, Any]], list[Any]]:
