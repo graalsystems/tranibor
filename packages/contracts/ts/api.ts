@@ -8179,6 +8179,8 @@ export type RunSummary = {
   started_at?: string | null;
   /** true for a row a demonstration history import wrote (ADR 0216): nothing measured it */
   imported?: boolean;
+  /** why a `queued` run waits, in its executor's words, kept while it is queued and cleared when it starts (finding #3299); null for any other status */
+  queued_reason?: string | null;
 };
 
 export type Run = RunSummary & {
@@ -8731,6 +8733,8 @@ export type ActivityEntry = {
   can_stop: boolean;
   /** why a run ended `failed`; null for any other status (S67-19) */
   failure?: ActivityFailure | null;
+  /** why a `queued` run waits, in its executor's words (finding #3299); null for any other status */
+  queued_reason?: string | null;
 };
 
 export type ActivityFailure = {
