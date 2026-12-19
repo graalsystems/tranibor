@@ -32,6 +32,8 @@ PASSES_BEFORE_CONTINUE = 200
 @dataclass
 class ReconciliationInput:
     project_slug: str
+    #: The project's organisation (#3222). A running loop has none: it resolves its slug alone, as before.
+    project_org_id: str = ""
     interval_seconds: int = 60
     passes: int = 0
     max_passes: int = PASSES_BEFORE_CONTINUE
@@ -75,7 +77,7 @@ class TrackerReconciliation:
                 try:
                     self.fired = await execute_on_its_queue(
                         schedule_activities.fire_schedules,
-                        {"project_slug": params.project_slug},
+                        _project_payload(params),
                         start_to_close_timeout=timedelta(minutes=2),
                         retry_policy=RETRY,
                     )
@@ -84,7 +86,7 @@ class TrackerReconciliation:
             try:
                 self.last = await execute_on_its_queue(
                     tracker_activities.reconcile_tracker,
-                    {"project_slug": params.project_slug},
+                    _project_payload(params),
                     start_to_close_timeout=timedelta(minutes=5),
                     retry_policy=RETRY,
                 )
@@ -99,12 +101,22 @@ class TrackerReconciliation:
         workflow.continue_as_new(
             {
                 "project_slug": params.project_slug,
+                **({"project_org_id": params.project_org_id} if params.project_org_id else {}),
                 "interval_seconds": params.interval_seconds,
                 "passes": self.passes,
                 "max_passes": params.max_passes,
             }
         )
         return None
+
+
+def _project_payload(params: ReconciliationInput) -> dict[str, Any]:
+    """What an activity loads the project by: the slug, and its organisation when the loop knows it.
+    Not a command change: the activity is the same, only its input has one more key."""
+    return {
+        "project_slug": params.project_slug,
+        **({"project_org_id": params.project_org_id} if params.project_org_id else {}),
+    }
 
 
 async def _wait(condition: Any, timeout: timedelta) -> bool:  # noqa: ASYNC109

@@ -48,7 +48,7 @@ async def start_reconciliation_loops() -> list[str]:
     from tranibor_api.services.projects import active_projects
     from tranibor_core.temporal_connection import organisation_scope
 
-    from .train_client import start_reconciliation_loop
+    from .train_client import retire_legacy_reconciliation_loop, start_reconciliation_loop
 
     settings = get_settings()
     if settings.reconcile_interval_seconds <= 0:
@@ -59,7 +59,9 @@ async def start_reconciliation_loops() -> list[str]:
     for slug, org_id in slugs:
         # The loop's payloads under its organisation's key (ADR 0225).
         with organisation_scope(org_id):
-            fresh = await start_reconciliation_loop(slug)
+            fresh = await start_reconciliation_loop(slug, org_id)
+            # A loop started before the id carried the organisation would poll beside the new one.
+            await retire_legacy_reconciliation_loop(slug, org_id)
         if fresh:
             started.append(slug)
     logger.info("tracker catch-up", projects=len(slugs), started=len(started))

@@ -353,9 +353,25 @@ async def test_the_catch_up_loop_of_a_project_starts_with_the_configured_interva
     clear_fake_signals()
     monkeypatch.setattr(get_settings(), "reconcile_interval_seconds", 45)
 
-    assert await start_reconciliation_loop("billing") is True
-    assert await start_reconciliation_loop("billing") is False, "one loop per project"
-    assert fake_starts() == {"reconcile-billing": {"project_slug": "billing", "interval_seconds": 45}}
+    assert await start_reconciliation_loop("billing", "org-1") is True
+    assert await start_reconciliation_loop("billing", "org-1") is False, "one loop per project"
+    assert await start_reconciliation_loop("billing", "org-2") is True, (
+        "the same slug in another organisation"
+    )
+    assert fake_starts() == {
+        "reconcile-org-1-billing": {
+            "project_slug": "billing",
+            "project_org_id": "org-1",
+            "interval_seconds": 45,
+        },
+        "reconcile-org-2-billing": {
+            "project_slug": "billing",
+            "project_org_id": "org-2",
+            "interval_seconds": 45,
+        },
+    }
+    assert await start_reconciliation_loop("legacy") is True, "without an organisation: the id before #3222"
+    assert fake_starts()["reconcile-legacy"] == {"project_slug": "legacy", "interval_seconds": 45}
 
     monkeypatch.setattr(get_settings(), "reconcile_interval_seconds", 0)
     assert await start_reconciliation_loop("quiet") is False, "0 disables the catch-up"
@@ -376,11 +392,19 @@ async def test_a_project_activated_by_its_provisioning_is_polled_at_once(
 
     await finish_provisioning({"project_id": setup.project_id})
 
-    loop = f"reconcile-{setup.project_slug}"
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        project = await session.get(Project, setup.project_id)
+        assert project is not None
+        org_id = project.org_id
+    loop = f"reconcile-{org_id}-{setup.project_slug}"
     if failed:
         assert loop not in fake_starts(), "a failed provisioning leaves a draft: nothing to poll"
     else:
         assert fake_starts()[loop]["project_slug"] == setup.project_slug
+        assert fake_starts()[loop]["project_org_id"] == org_id
 
 
 async def test_a_caught_up_issue_keeps_who_filed_it(setup: Fixture) -> None:

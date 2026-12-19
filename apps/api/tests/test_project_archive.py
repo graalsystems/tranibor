@@ -74,18 +74,20 @@ async def test_archiving_stops_the_tracker_catch_up_loop(client: AsyncClient, ad
 
     project = await _project(client, "polled")
     assert (await client.post(f"/api/v1/projects/{project['id']}/provision", json={})).status_code == 202
-    assert "reconcile-polled" in get_temporal().started, "activation starts the project's catch-up loop"
+    assert await _reconcile_id("polled") in get_temporal().started, (
+        "activation starts the project's catch-up loop"
+    )
 
     assert (await client.delete(f"/api/v1/projects/{project['id']}")).status_code == 204
 
-    assert ("reconcile-polled", "stop", {}) in get_temporal().signals
+    assert (await _reconcile_id("polled"), "stop", {}) in get_temporal().signals
 
 
 async def test_a_loop_that_does_not_run_does_not_stop_the_archive(client: AsyncClient, admin: str) -> None:
     from tranibor_api.temporal import get_temporal
 
     project = await _project(client, "never-polled")
-    get_temporal().gone.add("reconcile-never-polled")  # Temporal answers NOT_FOUND to the signal
+    get_temporal().gone.add(await _reconcile_id("never-polled"))  # Temporal answers NOT_FOUND to the signal
 
     assert (await client.delete(f"/api/v1/projects/{project['id']}")).status_code == 204
     assert await _status(client, project["id"]) == "archived"
@@ -103,7 +105,7 @@ async def test_with_the_catch_up_disabled_activation_starts_no_loop(
     assert (await client.post(f"/api/v1/projects/{project['id']}/provision", json={})).status_code == 202
 
     assert await _status(client, project["id"]) == "active"
-    assert "reconcile-quiet" not in get_temporal().started
+    assert not [k for k in get_temporal().started if k.startswith("reconcile-")]
 
 
 # ── the memory loop (S51-02) ──
@@ -124,6 +126,18 @@ async def _disable_memory(project_id: str) -> None:
             **row.json_doc,
             "memory": {**dict(row.json_doc.get("memory") or {}), "enabled": False},
         }
+
+
+async def _reconcile_id(slug: str) -> str:
+    """The id of the project's catch-up loop: it carries its organisation (two may share a slug)."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.temporal import reconciliation_id
+
+    async with session_scope(orgs="*") as session:
+        org_id = (await session.execute(select(Project.org_id).where(Project.slug == slug))).scalar_one()
+    return reconciliation_id(slug, org_id)
 
 
 async def _loop_id(slug: str) -> str:
@@ -162,7 +176,7 @@ async def test_a_policy_without_memory_starts_no_memory_loop(client: AsyncClient
     assert (await client.post(f"/api/v1/projects/{project['id']}/provision", json={})).status_code == 202
 
     assert await _status(client, project["id"]) == "active"
-    assert "reconcile-forgets" in get_temporal().started
+    assert await _reconcile_id("forgets") in get_temporal().started
     assert not [k for k in get_temporal().started if k.startswith("mem-")]
 
 

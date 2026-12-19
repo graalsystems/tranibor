@@ -22,7 +22,7 @@ from tranibor_core import Fact, Provenance, memory_namespace, notice_events, utc
 from tranibor_core.memory_scope import parse_namespace
 from tranibor_core.restricted import is_marked
 
-from .base import console_base, db, org_memory, project_bundle, tell_organisation
+from .base import console_base, db, org_memory, project_bundle, project_key, tell_organisation
 
 
 def _write_target(project: str, run: Any) -> tuple[str | None, bool]:
@@ -239,23 +239,6 @@ async def ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
     elif "skipped" not in result:
         await _record_ingestion(key, org, facts=int(result["facts"]))
     return result
-
-
-async def project_key(session: Any, payload: dict[str, Any]) -> str:
-    """What to load the payload's project by: its id when the payload names its organisation
-    (`project_org_id`, or `org`, its slug), else its slug. A slug alone may name a project in several
-    organisations, and `project_bundle` refuses it as ambiguous."""
-    slug = str(payload["project_slug"])
-    org_id, org = str(payload.get("project_org_id") or ""), str(payload.get("org") or "")
-    if not (org_id or org):
-        return slug
-    query = select(Project.id).where(Project.slug == slug)
-    if org_id:
-        query = query.where(Project.org_id == org_id)
-    else:
-        query = query.join(Organization, Organization.id == Project.org_id).where(Organization.slug == org)
-    found = (await session.execute(query)).scalars().all()
-    return found[0] if len(found) == 1 else slug
 
 
 async def _record_ingestion(

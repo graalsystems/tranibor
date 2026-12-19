@@ -124,6 +124,23 @@ async def queue_activities_for_connections(seconds: int) -> int:
     return await wait_for_a_connection_up_to(seconds)
 
 
+async def project_key(session: Any, payload: dict[str, Any]) -> str:
+    """What to load the payload's project by: its id when the payload names its organisation
+    (`project_org_id`, or `org`, its slug), else its slug. A slug alone may name a project in several
+    organisations, and `project_bundle` refuses it as ambiguous."""
+    slug = str(payload["project_slug"])
+    org_id, org = str(payload.get("project_org_id") or ""), str(payload.get("org") or "")
+    if not (org_id or org):
+        return slug
+    query = select(Project.id).where(Project.slug == slug)
+    if org_id:
+        query = query.where(Project.org_id == org_id)
+    else:
+        query = query.join(Organization, Organization.id == Project.org_id).where(Organization.slug == org)
+    found = (await session.execute(query)).scalars().all()
+    return found[0] if len(found) == 1 else slug
+
+
 async def load_project(session: AsyncSession, project_id: str) -> ProjectBundle:
     project = await session.get(Project, project_id)
     if project is None:

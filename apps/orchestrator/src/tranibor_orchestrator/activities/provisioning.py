@@ -400,7 +400,7 @@ async def finish_provisioning(payload: dict[str, Any]) -> dict[str, Any]:
 
         try:
             with organisation_scope(org_id):
-                await start_reconciliation_loop(slug)
+                await start_reconciliation_loop(slug, org_id)
         except Exception as exc:  # the project is active; the worker start catches up
             activity.logger.warning("tracker catch-up not started for %s: %s", slug, exc)
         # The memory is fed from activation on (S51-02), unless the project's policy disables it.

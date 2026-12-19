@@ -582,7 +582,7 @@ async def delete_project(ctx: ProjectCtx, session: Db) -> None:
     )
     from ..temporal import stop_memory_ingestion, stop_tracker_reconciliation
 
-    await stop_tracker_reconciliation(ctx.slug)
+    await stop_tracker_reconciliation(ctx.slug, ctx.project.org_id)
     await stop_memory_ingestion(ctx.slug, ctx.project.org_id)
 
 
@@ -670,7 +670,7 @@ async def _activate_without_steps(ctx: ProjectCtx, session: Db, *, dry_run: bool
 
     memory = (await policy_engine(session, ctx.id)).memory_enabled()
     with organisation_scope(ctx.project.org_id):
-        await start_tracker_reconciliation(ctx.slug)
+        await start_tracker_reconciliation(ctx.slug, ctx.project.org_id)
         # The memory is fed from activation on (S51-02), unless the project's policy disables it.
         if memory:
             await start_memory_ingestion(ctx.slug, ctx.project.org_id)

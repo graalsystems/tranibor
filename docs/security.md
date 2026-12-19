@@ -1219,6 +1219,13 @@ side against a fake provider, not a real provider's offline-session behaviour.
 
 ### A recipe's calls (ADR 0334 §3-4, S102-03)
 
+The rule below on a run nobody started by hand is not the recipe's alone (#3404, ADR 0137 amendment of
+2026-12-19): any task of an assistant (ADR 0137) started by `subscriber:` with no delegation is judged by the
+same `acting_for_read`. A need bound to a person's mode is refused `identity_unavailable` rather than read as the
+owner, and what stops is the task's subscription (`task_subscriptions.enabled` false, the sentence in
+`last_refusal`), where a recipe's run stops its artifact schedule
+(`apps/api/tests/test_recipe_identity.py`).
+
 A run of a recipe (a work item of the `make` task, S97-08 and S97-11) calls a connector with the identity of
 whoever stands behind it, judged at each call by `task_reads.acting_for_read`, the one rule of a recipe's
 reads whatever door the call came through: the tool bridge of its job step (S102-02) or any other step of its

@@ -185,6 +185,118 @@ async def test_a_schedule_that_already_moved_on_is_not_stopped_by_an_older_run(
     assert (await _schedule(found["artifact"])).enabled is True
 
 
+# ───────────────────── a task that is not a recipe (ADR 0137 point 5, #3404) ─────────────────────
+
+
+async def _task_not_a_recipe(client: AsyncClient, *, initiated_by: str) -> dict[str, str]:
+    """The scene of `_recipe`, but its work item is a plain assistant task (ADR 0137) started with no
+    delegation, its need bound in `user_exchange`, and its subscription the one that started the run."""
+    from tranibor_api.db.models import (
+        AssistantToolBinding,
+        OrgConnector,
+        Project,
+        Run,
+        TaskSubscription,
+        WorkItem,
+    )
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.services.identity_exchange import USER_EXCHANGE
+
+    found = await _recipe(client, initiated_by=initiated_by, member_secrets=False)
+    async with session_scope(orgs=ALL_ORGS) as session:
+        item = await session.get(WorkItem, found["item"])
+        assert item is not None
+        task = dict((item.documents or {})["task"])
+        installation_id = task["installation_id"]
+        connector = (await session.execute(select(OrgConnector))).scalar_one()
+        connector.config = {
+            **(connector.config or {}),
+            "identity_modes": [USER_EXCHANGE],
+            "token_exchange": {"audience": "ledger"},
+        }
+        session.add(
+            AssistantToolBinding(
+                org_id=connector.org_id,
+                installation_id=installation_id,
+                need="ledger",
+                connector_id=connector.id,
+                operations=["stock"],
+                identity=USER_EXCHANGE,
+            )
+        )
+        sub = TaskSubscription(
+            org_id=connector.org_id,
+            installation_id=installation_id,
+            user_id=found["owner"],
+            task="brief",
+            trigger={"kind": "schedule", "cron": "0 7 * * *", "timezone": "UTC"},
+            delegation_id=None,
+        )
+        session.add(sub)
+        await session.flush()
+        item.documents = {"task": {**task, "task": "brief", "subscription_id": sub.id}}
+        run = (await session.execute(select(Run))).scalars().one()
+        project = await session.get(Project, run.project_id)
+        assert project is not None
+        project.kind, project.owner_user_id = "personal", found["owner"]
+        found["subscription"] = sub.id
+    return found
+
+
+async def _read_as_task(*, expect_refusal: bool = False) -> Any:
+    """The task's step reads `CALL`; a refusal is caught inside the session, as the broker's route does, so
+    that what the refusal wrote (the stopped subscription) is committed."""
+    from tranibor_api.db.models import OrgConnector, Run
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.services.broker import BrokerTool
+    from tranibor_api.services.task_reads import NobodyBehind, acting_for_read
+
+    async with session_scope(orgs=ALL_ORGS) as session:
+        connector = (await session.execute(select(OrgConnector))).scalar_one()
+        run = (await session.execute(select(Run))).scalars().one()
+        tool = BrokerTool(CALL, connector, SimpleNamespace(name="stock"))  # type: ignore[arg-type]
+        if not expect_refusal:
+            return await acting_for_read(session, run, tool)
+        with pytest.raises(NobodyBehind) as refused:
+            await acting_for_read(session, run, tool)
+        return refused.value
+
+
+async def test_a_scheduled_task_with_no_delegation_never_reads_as_its_owner_and_its_subscription_stops(
+    client: AsyncClient, seeded: tuple[str, dict[str, str]]
+) -> None:
+    from tranibor_api.db.models import TaskSubscription
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+
+    found = await _task_not_a_recipe(client, initiated_by=f"subscriber:{ADMIN}")
+
+    refused = await _read_as_task(expect_refusal=True)
+    assert refused.code == "identity_unavailable" and refused.status == 422
+    assert "reads as you" in str(refused) and "standing delegation" in str(refused)
+    async with session_scope(orgs=ALL_ORGS) as session:
+        sub = await session.get(TaskSubscription, found["subscription"])
+        assert sub is not None
+        assert sub.enabled is False
+        assert CALL in str(sub.last_refusal) and "reads as you" in str(sub.last_refusal)
+
+
+async def test_a_task_the_person_started_by_hand_still_reads_as_them_with_no_delegation(
+    client: AsyncClient, seeded: tuple[str, dict[str, str]]
+) -> None:
+    from tranibor_api.db.models import TaskSubscription
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_api.services.identity_exchange import USER_EXCHANGE
+
+    found = await _task_not_a_recipe(client, initiated_by=f"person:{ADMIN}")
+
+    acting, task_run, _ = await _read_as_task()
+    assert task_run is not None
+    assert acting is not None and acting.mode == USER_EXCHANGE and acting.user_id == found["owner"]
+    async with session_scope(orgs=ALL_ORGS) as session:
+        sub = await session.get(TaskSubscription, found["subscription"])
+        assert sub is not None and sub.enabled is True
+
+
 # ───────────────────────── a confirmed action ─────────────────────────
 
 
