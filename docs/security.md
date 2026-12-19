@@ -1091,6 +1091,22 @@ it is never stored, logged, journaled or handed to a run or a pod. The subject t
 door validated for that person, or a refresh token the console's sign-in sealed per person
 (`user/<id>/oidc_refresh`, ADR 0058), forgotten at sign-out.
 
+**Which issuer.** The exchange goes to the issuer that vouched for the person at sign-in. A person of the
+instance's own provider is refreshed and exchanged at `TRANIBOR_TOKEN_EXCHANGE_ENDPOINT` (by default the
+console's token endpoint) with `TRANIBOR_TOKEN_EXCHANGE_CLIENT_ID`. A member of an organisation that signs in
+through its own OIDC provider ([ADR 0108](adr/0108-each-organisation-signs-in-with-its-own-identity-provider.md))
+has that tenant provider's refresh token sealed at sign-in, in their organisation only, and the platform
+refreshes and exchanges it at the tenant provider's token endpoint (the one the provider declares, else the one
+its issuer's discovery document names) with the tenant provider's own client: the tenant's token is never sent
+to the instance's issuer. What stays the deployment's, for every provider, is the list of audiences
+(`TRANIBOR_TOKEN_EXCHANGE_AUDIENCES`) and the scope per audience (`TRANIBOR_TOKEN_EXCHANGE_SCOPES`): there are
+no per-tenant exchange settings. The tenant provider must allow token exchange for its client, as the
+instance's must. A tenant whose sign-in gives no OIDC token (SAML, or a provider that is no longer
+resolved) is refused with `identity_unavailable`, and a member who signed in before the refresh token was
+sealed signs in again. A standing delegation's offline token is revoked at the instance's revocation endpoint
+only (`TRANIBOR_TOKEN_REVOCATION_ENDPOINT`): a tenant's is not revoked at its provider, which does not expire
+it any sooner than the provider's own lifetime.
+
 **No fallback.** Without a valid subject token, a refused exchange, or a connector that does not declare
 the mode, the call fails with the typed tool error `identity_unavailable` and nothing reaches the source.
 The `TOOL_CALLED` event carries `as: person:<subject>` (or `assigned:<connector>`) and `identity_mode`.
@@ -1272,13 +1288,14 @@ no handshake cookie. Two cases stay `identity_unavailable`, with no link: an exc
 refuses (a rights decision: signing in again would not change it) and a delegation's missing offline token (it
 is the delegator's, not the caller's, to renew).
 
-**Limit: an organisation that signs in through its own identity provider (ADR 0108).** The sign-in token of
-such a member is the tenant provider's, and the exchange client, endpoint, audiences and scopes are the
-instance's (`TRANIBOR_TOKEN_EXCHANGE_*`): the tenant provider's record carries no exchange settings, and
-a token of one provider cannot be exchanged at another. The platform therefore does not seal it, and a
-`user_exchange` call for that member is refused with "your organisation signs in through its own identity
-provider; token exchange is only set up for the instance's provider", not with a sign-in link that could
-never succeed. Such members' sources stay on `service` or `user_consent` identities.
+**An organisation that signs in through its own identity provider (ADR 0108).** The sign-in token of such a
+member is the tenant provider's, so it is sealed (in their organisation only) and refreshed and exchanged at
+that provider's token endpoint with its client, never at the instance's issuer (see "Which issuer" above, issue
+2958). The audiences and scopes stay the deployment's (`TRANIBOR_TOKEN_EXCHANGE_AUDIENCES`, `_SCOPES`): a
+tenant provider's record carries no exchange settings of its own. A tenant whose sign-in gives no OIDC token
+(SAML) gets "your organisation signs in through its own identity provider, which gives this platform no token
+it could exchange", not a sign-in link that could never succeed; its sources stay on `service` or
+`user_consent` identities.
 
 The MCP servers an administrator opens to Ask are reached only under this person's identity: a connector that
 declares neither `user_consent` nor `user_exchange`, a connector at an outpost, one behind the MCP gateway and
