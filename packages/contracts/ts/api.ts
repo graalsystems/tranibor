@@ -6310,7 +6310,7 @@ export type WorkItemCreate = {
   force?: boolean;
 };
 
-/** What changes: `fields`, `blocked_by` or both; an empty body is 422. */
+/** What changes: `fields`, `blocked_by`, `size` or several; an empty body is 422. */
 export type WorkItemUpdate = {
   /** The fields that change; `null` removes one. `repository` (ADR 0124) must name a repository of the project (422), and may not change once the work item is fixed to one (409). */
   fields?: {
@@ -6318,6 +6318,8 @@ export type WorkItemUpdate = {
   };
   /** Replaces the work items it waits for (ADR 0308 §1), by key or id; `[]` clears them. A reference that names no work item of the project, the work item itself, or one that already waits for it (directly or through others: a cycle) is 422, and nothing changes. Audited in `workitem.blocked_by`. */
   blocked_by?: Array<string>;
+  /** The size the platform judges the work item by from its next step on: the diff bound of `diff_size_max` and the stage budgets (ADR 0337). The same size writes nothing; a change is audited in `workitem.size` with `before` and `after`. */
+  size?: "S" | "M" | "L" | "XL";
 };
 
 export type Integrations = {

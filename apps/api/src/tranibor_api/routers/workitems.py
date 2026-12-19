@@ -220,7 +220,9 @@ async def get_work_item(id: str, session: Db, principal: Me) -> WorkItemDto:
 async def update_work_item(id: str, body: WorkItemUpdate, session: Db, principal: Me) -> WorkItemDto:
     """The fields of a ticket change (ADR 0031, S20-05): validated by ITS workflow, the one it is
     pinned to, and the interpreter learns of it — a moved arrival date re-arms the action waiting on it.
-    `blocked_by` replaces the work items it waits for (ADR 0308 §1)."""
+    `blocked_by` replaces the work items it waits for (ADR 0308 §1). `size` changes the size the platform
+    judges it by: the next step reads it, so a stage parked on `diff_size_max` is replayed under the new
+    bound (ADR 0337)."""
     item, project = await _load(session, id, principal)
     _, org_slug = await resolve_project(session, project.id)
     if not principal.can(Permission.ITEM_CONTROL, org_slug, project.slug):
@@ -240,6 +242,18 @@ async def update_work_item(id: str, body: WorkItemUpdate, session: Db, principal
             # Nothing it waits for is open any more: no blocker will close to make the start asked, and the
             # board offers to start it by hand (ADR 0308 §2-3).
             item.start_when_unblocked = None
+    if body.size is not None and body.size != item.size:
+        await record(
+            session,
+            principal,
+            "workitem.size",
+            org_id=project.org_id,
+            target_type="work_item",
+            target_id=item.id,
+            before=item.size,
+            after=body.size,
+        )
+        item.size = body.size
     if body.fields is not None:
         await _change_fields(session, principal, project, item, body.fields)
     return await work_item_dto(session, item, project, with_temporal=True)

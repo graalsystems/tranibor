@@ -156,23 +156,34 @@ async def _update_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[st
     from .tools import _url, _work_item
 
     item, project, _ = await _work_item(ctx, arguments.get("work_item"))
-    if not isinstance(arguments.get("fields"), dict):
-        raise _refused("argument `fields` missing: the fields to change, `null` removing one")
-    body = body_of(WorkItemUpdate, {"fields": arguments["fields"]})
+    fields, size = arguments.get("fields"), arguments.get("size")
+    if fields is not None and not isinstance(fields, dict):
+        raise _refused("argument `fields` must be an object: the fields to change, `null` removing one")
+    if fields is None and size is None:
+        raise _refused("nothing to change: give `fields`, `size` or both")
+    body = body_of(WorkItemUpdate, {"fields": fields, "size": size})
     workitems = _routes("workitems")
     principal = ctx.caller.principal
     dto = await call_route(ctx, lambda: workitems.update_work_item(item.id, body, ctx.session, principal))
     waiting = await _waiting(ctx, item, project)
     link = _url(ctx, project, f"/items/{item.id}")
-    changed = ", ".join(sorted(arguments["fields"]))
-    text = (
-        f"Fields of {item.tracker_key} changed: {changed}. Its workflow checked them and its interpreter is "
-        f"told. Follow it at {link}" + _said(waiting, item.tracker_key)
-    )
+    said = []
+    if fields is not None:
+        said.append(
+            f"Fields of {item.tracker_key} changed: {', '.join(sorted(fields))}. Its workflow checked them "
+            "and its interpreter is told."
+        )
+    if size is not None:
+        said.append(
+            f"{item.tracker_key} is now size {dto.size}: the next step is judged and budgeted by it. A step "
+            "parked on its diff bound takes it when it is replayed."
+        )
+    text = " ".join(said) + f" Follow it at {link}" + _said(waiting, item.tracker_key)
     return text, {
         "work_item": item.id,
         "key": item.tracker_key,
         "fields": dict(dto.fields),
+        "size": dto.size,
         "waiting_for_decision": waiting,
         "console_url": link,
     }
@@ -221,15 +232,21 @@ def work_item_tools() -> list[Tool]:
         ),
         Tool(
             UPDATE_WORK_ITEM,
-            "Change a work item's fields",
+            "Change a work item's fields or size",
             "Change the fields of a work item, as its workflow's `metadata.inputs` describes them: the "
             "values given replace its own, `null` removes one, the others stay. Its workflow checks them (a "
             "wrong value is refused in the API's words) and a waiting step that reads a date is re-armed. "
-            "`fields.tracker` is the tracker's and is refused.",
+            "`fields.tracker` is the tracker's and is refused. `size` (S, M, L, XL) is the size the "
+            "platform judges it by: the diff bound of `diff_size_max` and the stage budgets. Change it when "
+            "the person asked, for example to accept a diff over the bound, then replay the parked step.",
             {
                 "type": "object",
-                "properties": {"work_item": reference, "fields": {"type": "object"}},
-                "required": ["work_item", "fields"],
+                "properties": {
+                    "work_item": reference,
+                    "fields": {"type": "object"},
+                    "size": {"type": "string", "enum": ["S", "M", "L", "XL"]},
+                },
+                "required": ["work_item"],
                 "additionalProperties": False,
             },
             True,

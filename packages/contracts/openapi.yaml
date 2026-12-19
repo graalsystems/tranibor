@@ -2323,7 +2323,9 @@ paths:
         pinned workflow's `metadata.inputs`. The interpreter is told (`fields_changed`): a moved
         start date re-arms the action waiting for it (S20-05). `fields.repository` is the project's,
         not the workflow's (ADR 0124): an unknown name is refused (422), and a change once the work
-        item is fixed to its repository too (409).
+        item is fixed to its repository too (409). `size` changes the size the platform judges the work item by
+        (the diff bound of `diff_size_max`, the stage budgets), audited `workitem.size` with the size before and
+        after (ADR 0337); the next step reads it, so a step parked on its diff bound takes it when replayed.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemUpdate" } } }
@@ -16328,7 +16330,7 @@ components:
       type: object
       additionalProperties: false
       minProperties: 1
-      description: "What changes: `fields`, `blocked_by` or both; an empty body is 422."
+      description: "What changes: `fields`, `blocked_by`, `size` or several; an empty body is 422."
       properties:
         fields:
           type: object
@@ -16345,6 +16347,13 @@ components:
             that names no work item of the project, the work item itself, or one that already waits for it
             (directly or through others: a cycle) is 422, and nothing changes. Audited in
             `workitem.blocked_by`.
+        size:
+          type: string
+          enum: [S, M, L, XL]
+          description: >-
+            The size the platform judges the work item by from its next step on: the diff bound of
+            `diff_size_max` and the stage budgets (ADR 0337). The same size writes nothing; a change is
+            audited in `workitem.size` with `before` and `after`.
     Integrations:
       type: object
       required: [mcp_url, protocol_versions, oauth, version]
