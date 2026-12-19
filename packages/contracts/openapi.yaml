@@ -18323,6 +18323,7 @@ components:
         cost_usd: { type: number, default: 0 }
         started_at: { type: [string, "null"], format: date-time }
         imported: { type: boolean, default: false, description: "true for a row a demonstration history import wrote (ADR 0216): nothing measured it" }
+        queued_reason: { type: [string, "null"], description: "why a `queued` run waits, in its executor's words, kept while it is queued and cleared when it starts (finding #3299); null for any other status" }
     Run:
       allOf:
         - $ref: "#/components/schemas/RunSummary"
@@ -18919,6 +18920,7 @@ components:
         failure:
           oneOf: [{ $ref: "#/components/schemas/ActivityFailure" }, { type: "null" }]
           description: "why a run ended `failed`; null for any other status (S67-19)"
+        queued_reason: { type: [string, "null"], description: "why a `queued` run waits, in its executor's words (finding #3299); null for any other status" }
     ActivityFailure:
       type: object
       required: [reason, summary]

@@ -143,3 +143,23 @@ async def test_a_run_measured_before_its_phases_were_says_they_are_unknown(
     run = (await client.get("/api/v1/runs/RN-4-t-notes-1")).json()
     assert run["phases"] == {"waited_s": None, "start_s": None, "work_s": None, "settle_s": None}
     assert run["admitted_at"] is None and run["settled_at"] is None
+
+
+async def test_a_queued_run_serves_why_it_waits_and_a_started_one_serves_none(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """Finding #3299: the orchestrator keeps the executor's waiting message on the row; the run, its work
+    item's runs and the project's runs all serve it while the run is queued, and not after."""
+    why = "waiting for a slot (3 of 3 runner slots taken in the namespace; 2 queued before it)"
+    item = await _item(client, project)
+    await _run(item, project, "RN-5-t-notes-1", started_at=T0)
+    await _update("RN-5-t-notes-1", status="queued", queued_reason=why)
+
+    assert (await client.get("/api/v1/runs/RN-5-t-notes-1")).json()["queued_reason"] == why
+    [listed] = (await client.get(f"/api/v1/work-items/{item['id']}/runs")).json()["items"]
+    assert listed["queued_reason"] == why
+    [row] = (await client.get(f"/api/v1/projects/{project['id']}/runs")).json()["items"]
+    assert row["queued_reason"] == why
+
+    await _update("RN-5-t-notes-1", status="running")
+    assert (await client.get("/api/v1/runs/RN-5-t-notes-1")).json()["queued_reason"] is None

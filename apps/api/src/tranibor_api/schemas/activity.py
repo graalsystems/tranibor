@@ -60,6 +60,8 @@ class ActivityEntry(Dto):
     can_stop: bool
     #: Only a run whose status is `failed`; `None` for any other entry.
     failure: ActivityFailure | None = None
+    #: Only a run whose status is `queued`: why it waits, in its executor's words (finding #3299).
+    queued_reason: str | None = None
 
 
 class ActivityList(Dto):

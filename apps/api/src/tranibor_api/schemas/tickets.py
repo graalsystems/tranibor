@@ -111,6 +111,8 @@ class RunSummary(Dto):
     started_at: datetime | None = None
     #: True for a run a demonstration history import wrote (ADR 0216): no agent ran it, nothing measured it.
     imported: bool = False
+    #: Why a `queued` run waits, in its executor's words (finding #3299); null when it is not queued.
+    queued_reason: str | None = None
 
 
 class HumanRequestAssignee(Dto):

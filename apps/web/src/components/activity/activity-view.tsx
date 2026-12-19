@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { StopWithReason } from "@/components/activity/stop";
+import { QueuedReason } from "@/components/queued-reason";
 import { RunActivityView } from "@/components/run-activity";
 import {
   Card,
@@ -308,6 +309,7 @@ function EntryRow({
           {entry.kind === "turn" && (
             <TurnOf entry={entry} names={names} narrow={narrow} />
           )}
+          <QueuedReason status={entry.status} reason={entry.queued_reason} />
         </span>
         <span
           className="text-ink-muted"

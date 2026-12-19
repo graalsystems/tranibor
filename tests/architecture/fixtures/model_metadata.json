@@ -17494,6 +17494,13 @@
     "server_default": null
    },
    {
+    "name": "queued_reason",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "started_at",
     "type": "DateTime(timezone=True)",
     "nullable": true,
