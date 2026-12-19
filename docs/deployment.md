@@ -3729,6 +3729,25 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.33.2: `docker compose up` pulls the release's images instead of building them
+
+(#3219.) `compose.yaml` no longer has a `build:` for the platform: the API, the migrations and the seed run
+`ghcr.io/graalsystems/tranibor-api`, the workers `tranibor-orchestrator-local` and the console `tranibor-web-local`,
+all at `TRANIBOR_VERSION` (the repository's version, written by `tools/bump_version.py`; set it in `.env` to pin another).
+The first `up` pulls (no account needed) and the install is ready in the time a download takes, not a build. The two
+`-local` images are new, published beside `tranibor-web` and `tranibor-orchestrator`, which do not change: the
+production console is still built without development sign-in, and the production workers without the Docker CLI.
+`web-local` is `docker/web.Dockerfile` built with development sign-in for the demo administrator
+(the same one the compose file sets, then `/p/demo`) and the API at `http://api:8000`, because Next.js bakes `NEXT_PUBLIC_*`
+when it builds; the API itself refuses development sign-in outside `dev` and `test`.
+
+To build from your working copy, as before, add the override: `docker compose -f compose.yaml -f compose.build.yaml up --build`
+(or `COMPOSE_FILE=compose.yaml:compose.build.yaml` in `.env`). Do that too when you change `TRANIBOR_ADMIN_EMAIL`
+(the published console fills in the default administrator), for a build behind a TLS-inspecting proxy, and for any
+change of your own. The CI's `local-install` job runs the from-source path. Nothing to migrate: the volumes are the same.
+The published images exist from the first release after 0.33.2: before it, set `TRANIBOR_VERSION` to a release that
+has them or use the override.
+
 ## Upgrading past 0.32.10: a step's prompt holds the spec and the plan it declares
 
 (#909, ADR 0077 §4.) An agent step's prompt embedded the work item's `spec_markdown` and `plan_markdown` whatever

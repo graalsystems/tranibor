@@ -18,6 +18,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+from typing import Any
 
 import pytest
 import yaml
@@ -95,8 +96,10 @@ def test_no_shipped_stage_carries_the_authority(dockerfile: str) -> None:
 
 
 def test_compose_hands_the_context_the_proxy_and_the_network_to_every_build() -> None:
-    compose = yaml.safe_load((ROOT / "compose.yaml").read_text(encoding="utf-8"))
-    services = compose["services"]
+    # The platform's builds live in the from-source override (#3219), Laya's in the compose file itself.
+    services: dict[str, Any] = {}
+    for name in ("compose.yaml", "compose.build.yaml"):
+        services.update(yaml.safe_load((ROOT / name).read_text(encoding="utf-8"))["services"])
     built = {name: svc["build"] for name, svc in services.items() if isinstance(svc.get("build"), dict)}
     assert {"api", "worker", "web", "laya"} <= set(built), set(built)
     for name, build in built.items():

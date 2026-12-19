@@ -132,7 +132,8 @@ Open **http://localhost:3000** and click *enter*. You land on a demo project wit
 `DEMO-1`, already waiting for your approval. A second project, `sourcing-demo`, carries a purchasing
 consultation with three supplier offers.
 
-No model key? Agents are simulated and cost nothing. Everything else is real: the orchestrator, the
+The first start pulls the release's images (no build, no account); `docker compose -f compose.yaml -f
+compose.build.yaml up --build` builds them from your checkout instead. No model key? Agents are simulated and cost nothing. Everything else is real: the orchestrator, the
 database, the gates and the human decision.
 
 **Next steps:** [Getting started](docs/getting-started.md) takes you from there to a real project

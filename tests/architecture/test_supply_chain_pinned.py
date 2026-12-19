@@ -20,6 +20,14 @@ it starts (S89-28): compose refuses to start without each, and a value that is n
 reference. Nothing broader: an optional or defaulted variable, an undeclared one, a third-party image or a
 digest without a tag is still a reference that moves.
 
+One more form, for the local install's `compose.yaml` alone (#3219): it pulls this repository's own release
+by default, and its digest cannot be written before the release exists. Its image is
+`<registry>/<prefix>-<component>:${TRANIBOR_VERSION:-<x.y.z>}`, a release tag the file declares in
+`x-pulled-by-release-tag` and `tools/bump_version.py` keeps at the repository's version, a signed image of
+this repository (the cluster's admission policy verifies it; this install verifies nothing). It is a
+tag, not a digest: the loosest pin here, accepted for a development install that does not leave a laptop,
+and ONLY for the release's own images.
+
 Not a pin, so not checked here, each for a written reason:
 
 - `runs-on: ubuntu-latest` is GitHub's runner label, the machine the job runs on, not an artifact
@@ -43,7 +51,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from tranibor_core.publishing import IMAGE_COMPONENTS, PUBLISHING
+from tranibor_core.publishing import IMAGE_COMPONENTS, LOCAL_IMAGE_COMPONENTS, PUBLISHING
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -78,6 +86,8 @@ ALLOWED: dict[tuple[str, str], str] = {}
 
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 #: A release image's digest named by a required variable (the one form above): `@${NAME_DIGEST:?message}`.
+#: A release image's tag from a defaulted version variable (the local install's form): `${NAME:-1.2.3}`.
+RELEASE_TAG = re.compile(r":\$\{(?P<variable>[A-Z][A-Z0-9_]*):-\d+\.\d+\.\d+\}$")
 RELEASE_DIGEST = re.compile(r":[^@]+@\$\{(?P<variable>[A-Z][A-Z0-9_]*_DIGEST):\?[^${}]*\}$")
 ACTION = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@[0-9a-f]{40}$")
 USES = re.compile(r"^\s*-?\s*uses:\s*(\S+)(.*)$")
@@ -177,10 +187,19 @@ def unpinned_dockerfile_images(text: str, arguments_allowed: bool = False) -> li
 
 def _pinned_by_its_release(image: str, document: dict[str, Any]) -> bool:
     """This repository's own image, its tag then a required digest variable that `x-release-env` declares."""
-    own = any(image.startswith(f"{PUBLISHING.image_name(c)}:") for c in IMAGE_COMPONENTS)
+    own = any(
+        image.startswith(f"{PUBLISHING.image_name(c)}:") for c in (*IMAGE_COMPONENTS, *LOCAL_IMAGE_COMPONENTS)
+    )
     found = RELEASE_DIGEST.search(image)
     declared = document.get("x-release-env") or []
-    return own and found is not None and found.group("variable") in declared
+    if own and found is not None and found.group("variable") in declared:
+        return True
+    tagged = RELEASE_TAG.search(image)
+    return (
+        own
+        and tagged is not None
+        and tagged.group("variable") in (document.get("x-pulled-by-release-tag") or [])
+    )
 
 
 def unpinned_compose_images(document: dict[str, Any]) -> list[str]:
@@ -471,6 +490,24 @@ def test_a_release_image_is_pinned_by_the_required_digest_its_file_declares_and_
     assert unpinned_compose_images(document) == list(loose.values())
     # The same reference in a file that does not declare its variable moves.
     assert unpinned_compose_images({"services": {"pinned": {"image": pinned}}}) == [pinned]
+
+
+def test_the_local_install_pulls_a_release_tag_it_declares_and_nothing_looser() -> None:
+    """#3219: `compose.yaml` pulls the release's own images by a defaulted version tag; near misses move."""
+    local = f"{PUBLISHING.image_name('web-local')}:${{TRANIBOR_VERSION:-1.2.3}}"
+    loose = {
+        "no default": f"{PUBLISHING.image_name('web-local')}:${{TRANIBOR_VERSION}}",
+        "latest": f"{PUBLISHING.image_name('web-local')}:${{TRANIBOR_VERSION:-latest}}",
+        "not a release": f"{PUBLISHING.image_name('web-local')}:${{TRANIBOR_VERSION:-1.2}}",
+        "other variable": f"{PUBLISHING.image_name('web-local')}:${{TRANIBOR_OTHER:-1.2.3}}",
+        "third party": "postgres:${TRANIBOR_VERSION:-1.2.3}",
+        "an agent image": f"{PUBLISHING.registry}/tranibor-agents/x:${{TRANIBOR_VERSION:-1.2.3}}",
+    }
+    declared = {"x-pulled-by-release-tag": ["TRANIBOR_VERSION"]}
+    document = declared | {"services": {"ok": {"image": local}} | {n: {"image": i} for n, i in loose.items()}}
+    assert unpinned_compose_images(document) == list(loose.values())
+    # A file that does not declare it gets no such latitude (the personal bundle, the dev stack).
+    assert unpinned_compose_images({"services": {"ok": {"image": local}}}) == [local]
 
 
 def test_an_exception_whose_reference_is_gone_is_stale() -> None:

@@ -36,8 +36,8 @@ from a template, connect its repository, open an issue, let agents work, approve
    docker compose up
    ```
 
-   The first start builds the images and pulls the others. Count a few minutes, more on a slow
-   connection.
+   The first start pulls the release's images. Count the download, more on a slow connection. To build
+   them from your checkout instead, add `-f compose.yaml -f compose.build.yaml` and `up --build`.
 
 2. Open **http://localhost:3000**. The sign-in page shows a development sign-in with the demo
    administrator, `admin@choregos.local`, already filled in. Press **Enter**.

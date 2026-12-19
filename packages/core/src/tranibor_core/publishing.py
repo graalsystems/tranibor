@@ -28,6 +28,10 @@ PLUGIN_BRANCH = "refs/heads/main"
 #: The images a release builds, signs and pushes, each as `<registry>/<prefix>-<component>`
 #: (the `images` matrix of the release workflow).
 IMAGE_COMPONENTS = ("api", "orchestrator", "tools", "web", "runner", "laya", "outpost", "relay")
+#: The two images only the local install runs (`compose.yaml`, #3219): the console built with development
+#: sign-in and the workers with the Docker CLI. Published beside the production images, never in their place:
+#: `web` and `orchestrator` stay what they were, without a one-click sign-in and without a Docker CLI.
+LOCAL_IMAGE_COMPONENTS = ("web-local", "orchestrator-local")
 #: The charts a release pushes to `oci://<registry>/charts`, by the suffix of their name: the
 #: platform's, named by the prefix alone, and the outpost's, `<prefix>-outpost` (ADR 0147), each
 #: packaged from its directory.
@@ -90,9 +94,10 @@ class Publishing:
 
     def image_name(self, component: str) -> str:
         """The one name a release pushes an image under: `<registry>/<image_prefix>-<component>`."""
-        if component not in IMAGE_COMPONENTS:
+        if component not in (*IMAGE_COMPONENTS, *LOCAL_IMAGE_COMPONENTS):
             raise ValueError(
-                f"{component!r} is not an image the release builds: {', '.join(IMAGE_COMPONENTS)}"
+                f"{component!r} is not an image the release builds: "
+                f"{', '.join((*IMAGE_COMPONENTS, *LOCAL_IMAGE_COMPONENTS))}"
             )
         return self.image(f"{self.image_prefix}-{component}")
 

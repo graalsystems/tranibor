@@ -125,8 +125,10 @@ def local_install() -> list[tuple[pathlib.Path, list[tuple[re.Pattern[str], str]
     """
     in_compose = re.compile(r"(\$\{TRANIBOR_RUNNER_VERSION:-)[^}]+(\})")
     in_env = re.compile(r"^(TRANIBOR_RUNNER_VERSION=).*$", re.M)
+    # The platform's own images, pulled by default (#3219): the API, `-orchestrator-local`, `-web-local`.
+    in_platform = re.compile(r"(\$\{TRANIBOR_VERSION:-)[^}]+(\})")
     return [
-        (ROOT / "compose.yaml", [(in_compose, r"\g<1>{v}\g<2>")]),
+        (ROOT / "compose.yaml", [(in_compose, r"\g<1>{v}\g<2>"), (in_platform, r"\g<1>{v}\g<2>")]),
         (ROOT / ".env.example", [(in_env, r"\g<1>{v}")]),
     ]
 

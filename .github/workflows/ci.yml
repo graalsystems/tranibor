@@ -163,6 +163,7 @@ jobs:
             # the merge queue whatever changed, so that nothing merges past a broken compose.
             local-install:
               - 'compose.yaml'
+              - 'compose.build.yaml'
               - '.env.example'
               - '.dockerignore'
               - 'dev/local/**'
@@ -904,6 +905,10 @@ jobs:
       || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # The from-source path: `compose.yaml` alone pulls the release's images (#3219), which cannot contain
+      # the change under test. `compose.build.yaml` builds them from this checkout, as a contributor does.
+      COMPOSE_FILE: compose.yaml:compose.build.yaml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: build the images

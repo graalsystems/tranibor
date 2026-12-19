@@ -11,7 +11,7 @@ import pathlib
 from typing import Any
 
 import yaml
-from tranibor_core.publishing import IMAGE_COMPONENTS, PUBLISHING
+from tranibor_core.publishing import IMAGE_COMPONENTS, LOCAL_IMAGE_COMPONENTS, PUBLISHING
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
@@ -37,7 +37,9 @@ def test_relay_is_an_image_component() -> None:
 
 def test_every_release_matrix_builds_every_component() -> None:
     for matrix in _matrices():
-        assert sorted(matrix["image"]) == sorted(IMAGE_COMPONENTS), matrix["image"]
+        assert sorted(matrix["image"]) == sorted([*IMAGE_COMPONENTS, *LOCAL_IMAGE_COMPONENTS]), matrix[
+            "image"
+        ]
 
 
 def test_the_build_matrix_names_the_relay_s_dockerfile() -> None:
