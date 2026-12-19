@@ -509,7 +509,10 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         run.playbook_checksum = stage_input.playbook.ref
         # A trial is no agent's run: it counts in no registry agent's metrics (S32-03).
         registre = agent is not None and plan.trial_spec is None
-        run.agent_slug, run.agent_version = (agent.agent.slug, agent.version) if registre else (None, None)
+        # A trial keeps its draft: the broker serves it the draft's own tools, else it reaches none (S91-28).
+        run.agent_slug, run.agent_version, run.trial_spec = (
+            (agent.agent.slug, agent.version, None) if registre else (None, None, plan.trial_spec)
+        )
         run.allowed_paths = allowed_paths
         # Queued now (ADR 0326): its admission, its runner's first call and its settling are this run's own.
         run.started_at, run.admitted_at, run.ready_at, run.settled_at = utcnow(), None, None, None

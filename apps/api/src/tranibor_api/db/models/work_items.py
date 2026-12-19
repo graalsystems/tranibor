@@ -230,6 +230,9 @@ class Run(Base, PkMixin, TimestampMixin):
     #: The registry agent that made this run, and its version (ADR 0033); empty for a playbook.
     agent_slug: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     agent_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: The draft a trial runs (S32-03), as the API checked it: a trial is no registry agent's run, so its
+    #: tools are read from here (the broker, the run's access). Written by the orchestrator, never by a run.
+    trial_spec: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     executor_ref: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="queued", index=True)
     #: When the run was created, before any executor admitted it: its `queued_at` (ADR 0326), under the name

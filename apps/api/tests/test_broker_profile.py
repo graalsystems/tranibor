@@ -322,3 +322,63 @@ async def test_a_workflow_names_a_profile_s_tool_an_installed_plugin_declares(
     profile = tool.removeprefix("profile:").rsplit("/", 1)[0]
     assert refused in saved.text and f"`{profile}`" in saved.text, saved.text
     assert saved.json()["errors"][0]["code"] == "gate.profile_tool"
+
+
+async def _trial_run(
+    project: dict[str, Any], trial_spec: dict[str, Any] | None
+) -> tuple[str, dict[str, str]]:
+    """A trial's run as the orchestrator writes it (S32-03): no registry agent, the draft beside it."""
+    from tranibor_api.db.models import Run, WorkItem
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.security import mint_run_token
+
+    async with session_scope() as session:
+        item = WorkItem(project_id=project["id"], tracker_key="northwind/x#2", title="T", state="ready")
+        session.add(item)
+        await session.flush()
+        session.add(
+            Run(
+                id="run-trial-1",
+                work_item_id=item.id,
+                project_id=project["id"],
+                stage_role="trial",
+                transition_id="t-trial",
+                status="running",
+                trial_spec=trial_spec,
+            )
+        )
+    token = mint_run_token(
+        "run-trial-1", project_slug="billing-api", work_item_key="northwind/x#2", ttl_minutes=30
+    )
+    return "/api/v1/internal/runs/run-trial-1/tools", {"Authorization": f"Bearer {token}"}
+
+
+async def test_a_trial_reaches_the_instances_its_draft_names(
+    client: AsyncClient, project: dict[str, Any], server: Any, notes_installed: None
+) -> None:
+    """A draft is tried with its own tools (S91-28): before, a trial had no registry agent, so the broker
+    found no version and the draft's profile entries opened nothing."""
+    await _install_notes(client)
+    await _instance(client, "notes-a")
+    base, headers = await _trial_run(project, {"mcp_servers": [{"profile": PROFILE, "tools": ["list_*"]}]})
+    assert await _names(client, base, headers) == ["notes-a__list_notes"]
+    answered = await client.post(f"{base}/notes-a__list_notes", headers=headers, json={})
+    assert answered.status_code == 200, answered.text
+    # The call goes through the broker to the instance (refused by the harness's fake, as above): the
+    # ledger names it, so the draft's entry opened the call, not only the listing.
+    from sqlalchemy import select
+    from tranibor_api.db.models import CostLedger
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        rows = (await session.execute(select(CostLedger).where(CostLedger.run_id == "run-trial-1"))).scalars()
+        assert [(r.provider, r.model) for r in rows] == [("mcp:notes-a", "notes-a__list_notes")]
+
+
+async def test_a_run_with_no_agent_and_no_draft_reaches_no_instance(
+    client: AsyncClient, project: dict[str, Any], server: Any, notes_installed: None
+) -> None:
+    await _install_notes(client)
+    await _instance(client, "notes-a")
+    base, headers = await _trial_run(project, None)
+    assert await _names(client, base, headers) == []
