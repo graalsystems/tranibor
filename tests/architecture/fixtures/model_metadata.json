@@ -17480,6 +17480,13 @@
     "server_default": null
    },
    {
+    "name": "trial_spec",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "executor_ref",
     "type": "String(length=255)",
     "nullable": true,

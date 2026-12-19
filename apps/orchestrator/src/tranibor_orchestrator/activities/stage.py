@@ -135,6 +135,7 @@ from .stage_tools import (
     _mcp_servers,
     _memory_bindings,
     _skill_exists,
+    agent_of_run,
     production_indicator_sources,
 )
 
@@ -507,9 +508,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         run.context_pack = context_pack.model_dump(mode="json", by_alias=True)
         run.context_pack_url = stage_input.context_pack_url
         run.playbook_checksum = stage_input.playbook.ref
-        # A trial is no agent's run: it counts in no registry agent's metrics (S32-03).
-        registre = agent is not None and plan.trial_spec is None
-        run.agent_slug, run.agent_version = (agent.agent.slug, agent.version) if registre else (None, None)
+        run.agent_slug, run.agent_version, run.trial_spec = agent_of_run(agent, plan.trial_spec)
         run.allowed_paths = allowed_paths
         # Queued now (ADR 0326): its admission, its runner's first call and its settling are this run's own.
         run.started_at, run.admitted_at, run.ready_at, run.settled_at = utcnow(), None, None, None

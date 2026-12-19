@@ -57,6 +57,7 @@ from .broker import (
     broker_tools,
     profile_entries_of_spec,
     selection_of_spec,
+    spec_of_run_in,
     tools_of_selection,
 )
 from .connector_persons import groups_of_run
@@ -87,21 +88,11 @@ class ToolReach:
 
 
 async def spec_of_run(session: AsyncSession, run: Run, project: Project) -> dict[str, Any] | None:
-    """The stored spec of the version a run of a registry agent runs; None for a run with no registry
-    agent (a playbook, a job step, a trial), whose tools are the project's as before."""
-    if not run.agent_slug or not run.agent_version:
-        return None
-    return (
-        await session.execute(
-            select(AgentVersion.spec)
-            .join(Agent, Agent.id == AgentVersion.agent_id)
-            .where(
-                Agent.org_id == project.org_id,
-                Agent.slug == run.agent_slug,
-                AgentVersion.version == run.agent_version,
-            )
-        )
-    ).scalar_one_or_none()
+    """The stored spec of the version a run of a registry agent runs, or of the draft a trial runs (S32-03,
+    S91-28: a trial reaches the tools its draft names, as the version would); None for a run with neither
+    (a playbook, a job step), whose tools are the project's as before. The broker's own lookup, so the
+    listing, the access page and a call read the same spec."""
+    return await spec_of_run_in(session, run, project.org_id)
 
 
 def _tools_of(spec: dict[str, Any] | None) -> dict[str, Any]:
