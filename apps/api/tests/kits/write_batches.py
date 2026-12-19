@@ -14,8 +14,11 @@ from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
 
 from ..test_agent_sessions import Upstream
 from .ask_sources import SUPPLIER
-from .make_jobs import MAKE_REF, PAGE, _deliver, _job, _makes
-from .recipe_tools import INTERNAL, _confirmed, _ready
+from .conversations import ME
+from .make_jobs import MAKE_REF, PAGE, QUESTION, _deliver, _job, _makes, _read_in_discussion, _revisions
+from .recipe_tools import INTERNAL, READ, _confirmed, _ready
+from .task_inputs import _actions
+from .task_inputs import _call as propose
 
 ORG = "/api/v1/orgs/northwind"
 BATCHES = "/api/v1/me/write-batches"
@@ -131,3 +134,20 @@ async def _waiting(client: AsyncClient, conversation: str, *keys: str) -> tuple[
     batch = next(b for b in await _batches(client) if b["run_id"] == run_id)
     assert batch["state"] == "waiting"
     return str(batch["id"]), run_id
+
+
+async def _made_with_tools(client: AsyncClient, conversation: str, script: str) -> str:
+    """An artifact a recipe with tools made: the house assistant read the supplier in the discussion, proposed
+    a make of `script` naming its read and its write, the person confirmed it and it was delivered. Its id."""
+    await _read_in_discussion(conversation, READ)  # a recipe names only the reads its discussion called
+    told = await propose(
+        conversation, {"task": "make", "inputs": {"question": QUESTION, "script": script, "tools": TOOLS}}
+    )
+    assert "NOTHING was started" in told, told
+    (action,) = [a for a in await _actions(conversation) if a.status == "proposed"]
+    assert (await client.post(f"{ME}/{conversation}/actions/{action.id}/confirm")).status_code == 200
+    (item,) = await _makes()
+    await _job(item.id, {"totals.html": ("html", PAGE)})
+    await _deliver()
+    await _deliver()
+    return str((await _revisions(conversation))["totals.html"].head_id)

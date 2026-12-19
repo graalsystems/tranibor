@@ -1018,7 +1018,20 @@ of a recipe's reads ([security](security.md#a-recipes-calls-adr-0334-3-4-s102-03
 started the run, in Ask's identity mode for that connector; a run nobody started by hand (a schedule's)
 reaches only what needs no person (`identity_unavailable` otherwise, and its schedule stops), never under the
 connector's own identity. A recipe that names no tools runs exactly as before: no socket, no client, no
-variable. The organisation's `automations` setting of ADR 0334 §8 is not read yet.
+variable.
+
+A recipe names tools only where the organisation's administrator turned the setting **`automations`** on (ADR
+0334 §8, S102-10): `PATCH /orgs/{org}` with `automations: "on"`, or *Administration › Ask*, **Automations**;
+`null` goes back to the default, `off`, and a stored value that is not `on` reads as `off`. Off, a make that
+names `tools` is refused before anything starts with `403 automations_off` and a sentence that names the
+setting: the house assistant's proposal (its `run_task` is told the setting is off, and its refusal reads the
+same sentence), a proposal confirmed after the setting was turned off, `POST /artifacts/{id}/again` and `PUT
+/artifacts/{id}/schedule` of a recipe that names tools. A schedule set while it was on stops at its next window
+and says why (`stopped`, its owner told); turning the setting on again does not restart it until its owner sets
+it again. A run started while it was on is offered no tool once it is off. A make without tools is the same
+either way. The automation's page (`GET /artifacts/{id}/recipe`, `automations`) says the setting is off instead
+of offering to run or schedule it, and the administrators' grants of a service connector's reads (S102-09) are
+kept and take effect only while it is on.
 
 A recipe's **writes are proposed as one batch** (ADR 0334 §4, S102-04). During the run, a write its script
 calls never reaches the server: the API records it in the run's batch (`write_batches`, one per run, created

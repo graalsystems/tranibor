@@ -321,13 +321,17 @@ class ArtifactRecipeRevision(Dto):
 class ArtifactRecipe(Dto):
     """An artifact's recipe as its owner manages it (S102-06, ADR 0334 §1, §6): its revisions, newest first,
     the version a run by hand runs (`current_version`), the one the schedule runs (`scheduled_version`, null
-    without a schedule), and its last batch of writes (`last_batch_id`, read under `/me/write-batches`)."""
+    without a schedule), its last batch of writes (`last_batch_id`, read under `/me/write-batches`), and
+    whether its organisation runs recipes that name tools (`automations`)."""
 
     artifact_id: str
     current_version: int
     scheduled_version: int | None = None
     revisions: list[ArtifactRecipeRevision]
     last_batch_id: str | None = None
+    #: The organisation's `automations` (S102-10, ADR 0334 §8): `off`, a revision that names tools is neither
+    #: run nor scheduled (403 `automations_off`); a recipe without tools runs whatever it says.
+    automations: Literal["on", "off"] = "off"
 
 
 class AutomationRun(Dto):

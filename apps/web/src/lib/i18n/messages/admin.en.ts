@@ -1617,6 +1617,20 @@ export const admin = {
   "admin.askSources.overrideFailed":
     "The server was not opened. Give a reason (it is required), then try again.",
   "admin.automationGrants.title": "Reads granted to automations",
+  "admin.automations.title": "Automations",
+  "admin.automations.intro":
+    "An automation is a person's recipe that calls their connectors: the house assistant writes its script from reads it called in the discussion, and every write it would make is proposed as one batch its owner confirms.",
+  "admin.automations.label": "Recipes may call connectors",
+  "admin.automations.option.off": "No",
+  "admin.automations.option.on": "Yes",
+  "admin.automations.meaning.off":
+    "A make reads the discussion's files only, as before. A recipe that names connectors is refused when it is proposed, run again or scheduled, and its schedule stops.",
+  "admin.automations.meaning.on":
+    "The house assistant may propose a recipe that reads the connectors its owner reaches in Ask and proposes writes; members run it by hand or on a schedule.",
+  "admin.automations.save": "Save",
+  "admin.automations.saved": "Saved",
+  "admin.automationGrants.whenOff":
+    "Automations are off in this organisation: these grants are kept, and take effect only once an administrator turns automations on above.",
   "admin.automationGrants.intro":
     "A connector that answers under its own identity only is never offered to Ask. Grant chosen read operations of it to named members or groups for their automations: each call is checked against the grant before it leaves and made in the connector's own identity, by hand and on a schedule. A write is never granted. A grant expires within a year and can be revoked; every grant and revocation is journaled.",
   "admin.automationGrants.error": "The grants could not be read.",

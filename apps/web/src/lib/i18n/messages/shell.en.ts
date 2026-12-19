@@ -868,6 +868,7 @@ export const shell = {
   "shell.automation.recipeTitle": "Recipe",
   "shell.automation.lead": "The script that makes this artifact reads through your connectors and proposes its writes as one batch you confirm. Run it now, set when it runs on its own, choose which revision runs.",
   "shell.automation.recipeLead": "The script that makes this artifact. Run it now, set when it runs on its own, choose which revision runs.",
+  "shell.automation.off": "Automations are off in this organisation: this recipe calls connectors, so it is neither run nor scheduled until an administrator turns automations on. Its revisions, runs and last batch stay here.",
   "shell.automation.runNow": "Run it now",
   "shell.automation.started": "Started ({key}): its next version appears here once it ends. Nothing is written until you confirm its batch.",
   "shell.automation.startedEarlier": "Started ({key}): what this revision makes becomes the newest version, and the revision is current again.",

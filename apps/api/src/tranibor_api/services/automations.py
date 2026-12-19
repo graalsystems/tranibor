@@ -13,7 +13,9 @@ module reads, for the artifact's owner only (`person_artifacts.owned_head`: 404 
   again here: a name the owner may not call in Ask now is refused at the start (`recipe_tools.refusal_of`), a
   write is proposed into the run's batch (`write_batches`), and a read is reached only when it needs no person
   (`task_reads.unattended_why`, the rule `acting_for_read` applies at the call);
-- **its last batch of writes**, which the page reads and decides through `/me/write-batches`.
+- **its last batch of writes**, which the page reads and decides through `/me/write-batches`;
+- **the organisation's `automations`** (ADR 0334 §8, S102-10): while it is off, the page says so instead of
+  offering to run or schedule a revision that names tools, which the API refuses (403 `automations_off`).
 
 The runs of a recipe (`run_items`) are the make work items of its owner's personal space that wrote one of its
 versions or ran it again (`make_jobs.again_of`).
@@ -29,6 +31,7 @@ from typing import Final, Literal
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import EventType, wire
+from tranibor_core.automations_setting import automations_enabled_of
 from tranibor_core.make import TASK, Recipe, tool_names
 
 from ..db.models import (
@@ -93,6 +96,9 @@ class Overview:
     scheduled_version: int | None
     revisions: list[Revision]
     last_batch_id: str | None
+    #: The organisation's `automations` (ADR 0334 §8, S102-10): `off`, a revision that names tools neither
+    #: runs nor is scheduled, and the page says so instead of offering it.
+    automations: Literal["on", "off"] = "off"
 
 
 def _with_recipes(rows: list[ArtifactRecord]) -> list[tuple[ArtifactRecord, Recipe]]:
@@ -217,7 +223,10 @@ async def overview(session: AsyncSession, principal: Principal, artifact_id: str
     current = made[-1][0].version
     scheduled = (schedule.version or current) if schedule is not None else None
     items = await run_items(session, Owned(head.id, head.org_id, head.owner_user_id), made)
-    return Overview(head.id, current, scheduled, revisions, await _last_batch(session, items))
+    on = automations_enabled_of(organisation.settings if organisation is not None else None)
+    return Overview(
+        head.id, current, scheduled, revisions, await _last_batch(session, items), "on" if on else "off"
+    )
 
 
 async def _last_batch(session: AsyncSession, items: list[WorkItem]) -> str | None:

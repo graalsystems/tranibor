@@ -13,6 +13,7 @@ from tranibor_core.agent_completeness import OrgCompleteAgents
 from tranibor_core.artifact_pages import ArtifactPages
 from tranibor_core.artifact_records_setting import ArtifactRecords
 from tranibor_core.artifact_sharing import ArtifactSharing
+from tranibor_core.automations_setting import Automations
 from tranibor_core.project_subscriptions_switch import OrgProjectSubscriptions
 from tranibor_core.start_workflows import StartWorkflows
 from tranibor_core.tool_scripts_switch import OrgToolScripts
@@ -219,6 +220,10 @@ class OrgDto(Dto):
     #: `off` (the default) or `on`. A page that runs can still send out what it holds by WebRTC, which no
     #: browser blocks (ADR 0301 finding 5). Its administrator changes it.
     artifacts_records: ArtifactRecords = "off"
+    #: Whether its members' recipes may name tools, the operations their script calls through the tool bridge
+    #: (S102-10, ADR 0334 §8): `off` (the default: a make, a run again or a schedule naming tools is refused,
+    #: 403 `automations_off`) or `on`. Its administrator changes it.
+    automations: Automations = "off"
 
 
 class OrgPage(Dto):
@@ -267,6 +272,9 @@ class OrgUpdate(Dto):
     #: Absent: unchanged. `on` or `off`: whether a page reaches its records (ADR 0314 §6). `null`: back to
     #: the default (`off`), like `tool_scripts`.
     artifacts_records: ArtifactRecords | None = None
+    #: Absent: unchanged. `on` or `off`: whether a recipe may name tools (ADR 0334 §8). `null`: back to the
+    #: default (`off`), like `tool_scripts`.
+    automations: Automations | None = None
 
 
 class OAuthClientDto(Dto):

@@ -330,7 +330,7 @@ does (`apps/api/tests/test_person_artifacts_sharing_postgres.py`, in plain SQL):
 | A revision of a head (`artifacts`) | A reader's session selects the row whose `version` is the head's `published_version`, and no other; written by the head's owner only | — |
 | A grant (`artifact_grants`) | Selected by the head's owner and by a session whose stated subjects name it: a reader never selects the grants that name someone else. Written by the owner, on a head they own: nobody grants themselves a head | Who may be named (a member, a group of the organisation, a project the owner reads, never a personal space, at most 100) |
 | A first-read mark (`artifact_reads`) | Its reader's own row, written only for a version the session reads as the published one | — |
-| A schedule (`artifact_schedules`, S97-11) | Selected and written by the artifact's owner and the platform scope only (a restrictive policy as `task_subscriptions`'s; no PostgreSQL test reads it yet) | Each window runs as the owner with their rights at that moment, and stops when they left the organisation or the assistant's audience, or no longer read an input; it also stops when its run calls an operation that needs a person (ADR 0334 §3, below), or when the revision it is set on (`version`, S102-06) is not a recipe's; it runs that revision until its owner moves it; what it makes is the owner's alone until they publish it (ADR 0295 §9) |
+| A schedule (`artifact_schedules`, S97-11) | Selected and written by the artifact's owner and the platform scope only (a restrictive policy as `task_subscriptions`'s; no PostgreSQL test reads it yet) | Each window runs as the owner with their rights at that moment, and stops when they left the organisation or the assistant's audience, or no longer read an input; it also stops when its run calls an operation that needs a person (ADR 0334 §3, below), or when the revision it is set on (`version`, S102-06) is not a recipe's, or names tools while the organisation's `automations` is off (S102-10); it runs that revision until its owner moves it; what it makes is the owner's alone until they publish it (ADR 0295 §9) |
 | A recipe's parameter values (`artifact_heads.recipe_params`, S102-05) | The head's own policy: selected and written by its owner and the platform scope | `GET\|PUT /artifacts/{id}/recipe/params` take the owner's door (404 to anyone else) and the owner's session to change them; the values are checked against the recipe's form (ADR 0334 §5, 422 `params_refused`) and never touch the script, its digest or a revision; a reader's view never names them. `GET /artifacts/{id}/recipe/options` calls only the read the recipe's own `options_from` names, as the owner (ADR 0282), and refuses a write without calling it (422 `options_from_write`) |
 | Who the caller is | — | The session's organisations, its user and, for a reader, the subjects it holds (`app.current_subjects`) are stated by the API, as `app.current_user` is: the database trusts them. A grant's subject is qualified by its organisation's id, so a subject held in one organisation opens nothing in another |
 | The organisation's setting (`artifacts.sharing`) | — | Read on every share, every publish and every read. No choice made reads as `all`; a stored value that is not one of the three, and an organisation that cannot be read, read as `off` |
@@ -1425,6 +1425,19 @@ on every call (`apps/api/tests/test_member_secret_mode.py`).
 - **A scheduled run reaches it only under a delegation.** A recipe's run its schedule started has nobody behind it:
   the call is `identity_unavailable`, its schedule stops (`task_reads._why_a_person`). Under a valid standing
   delegation, the delegator's own token is the one sent.
+
+### The organisation's switch for automations (ADR 0334 §8, S102-10)
+
+A recipe reaches a connector only where the organisation's administrator turned the setting `automations` on
+(`Organization.settings`, read only by `tranibor_core.automations_setting.automations_enabled_of`;
+`apps/api/tests/test_org_automations.py`). It is `off` by default and for any stored value but `on`, and only an
+organisation administrator changes it (`403` for anyone else, a platform administrator who is not one included),
+audited in `org.update`. Off: a make, a run again or a schedule whose recipe names `tools` is refused before
+anything starts (`403 automations_off`, `recipe_tools.check_at_start`, which every start goes through, and
+`make_again.put_schedule`); a schedule set while it was on stops at its next window; a run started while it was
+on is offered no tool (`recipe_tools.reach_of_run`), so its next call is refused before it leaves; the house
+assistant is told not to propose one. The grants below are kept and take effect only while it is on. A make
+without tools is unchanged.
 
 ### Reads granted to automations (ADR 0334 §10, S102-09)
 

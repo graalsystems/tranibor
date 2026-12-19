@@ -10251,3 +10251,15 @@ stories:
       - "An administrator grants read operations of a connector in its own identity to named members or groups, with argument constraints and an expiry; a granted member's recipe names them and each call is checked against the grant"
       - "A scheduled run reaches a granted operation; a write is never granted; a revoked or expired grant refuses the next call"
     notes: "ADR 0334 point 10."
+  - id: S102-10
+    title: "feat(api, web): the organisation setting automations opens a recipe's tools, off by default"
+    stream: S102
+    sprint: 2
+    priority: 5
+    size: S
+    depends_on: [S102-02, S102-06, S102-09]
+    acceptance:
+      - "The organisation setting `automations` is `off` by default and for any value but `on`; only an organisation administrator changes it, and every change is audited"
+      - "Off, a make, a run again or a schedule whose recipe names tools is refused before anything starts (403 `automations_off`, a sentence naming the setting), a schedule set while it was on stops at its next window, a run started while it was on is offered no tool, and the house assistant is told not to propose one; a make without tools is unchanged"
+      - "The automation's page says the setting is off instead of offering to run or schedule it; the automation grants card says grants take effect only when automations are on"
+    notes: "ADR 0334 point 8."

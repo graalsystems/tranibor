@@ -6241,6 +6241,8 @@ export type Org = {
   artifacts_pages?: "all" | "not_sourced" | "off";
   /** whether a page a model wrote reaches the records its manifest declares, through the console's relay (S97-09e, ADR 0314 §4 and §6), the organisation setting `artifacts.records`: `off` (the default: the console refuses the page's channel, and the page's library says that records are not available here) or `on`. What `on` leaves open is ADR 0301's finding 5: a page that runs can send what it holds, its readers' records included, out through a WebRTC data channel, which no browser engine blocks yet. A page made after a restricted or file read never runs, and a reader other than its owner gets a channel only once the owner has opened that version. Read each time a page's address is asked for. A stored value that is not `on` is `off`. */
   artifacts_records?: "on" | "off";
+  /** whether the recipes of its members may name tools, the operations of their connectors their script calls through the tool bridge (S102-10, ADR 0334 §8), the organisation setting `automations`: `off` (the default: a make, a run again or a schedule whose recipe names `tools` is refused with 403 `automations_off` before anything starts, the house assistant is told not to propose one, and an administrator's automation grants take effect only once it is on) or `on`. A make without tools is the same either way. A stored value that is not `on` is `off`. */
+  automations?: "on" | "off";
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
   language?: "en" | "fr" | null;
   /** how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`. */
@@ -6274,6 +6276,8 @@ export type OrgUpdate = {
   artifacts_pages?: "all" | "not_sourced" | "off" | null;
   /** whether a page reaches its records (S97-09e, ADR 0314 §6); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`. */
   artifacts_records?: "on" | "off" | null;
+  /** whether a recipe may name tools (S102-10, ADR 0334 §8); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`. */
+  automations?: "on" | "off" | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
   language?: "en" | "fr" | null;
   /** how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`. */
@@ -9574,6 +9578,8 @@ export type ArtifactRecipe = {
   revisions: Array<ArtifactRecipeRevision>;
   /** Its last batch of writes, under `/me/write-batches`. */
   last_batch_id?: string | null;
+  /** The organisation's setting `automations` (S102-10, ADR 0334 §8): `off`, a revision that names tools is neither run nor scheduled (403 `automations_off`), and the page says so; a recipe without tools runs either way. */
+  automations?: "on" | "off";
 };
 
 /** One run of an artifact's recipe, as its owner's page lists it (S102-08, ADR 0334 §9). */

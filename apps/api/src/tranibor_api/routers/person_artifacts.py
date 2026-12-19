@@ -456,6 +456,7 @@ async def get_artifact_recipe(id: str, session: Db, principal: Me) -> ArtifactRe
         current_version=found.current_version,
         scheduled_version=found.scheduled_version,
         last_batch_id=found.last_batch_id,
+        automations=found.automations,
         revisions=[
             ArtifactRecipeRevision(
                 version=r.version,

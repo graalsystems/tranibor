@@ -1655,6 +1655,20 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.askSources.overrideFailed":
     "Le serveur n'a pas été ouvert. Indiquez une raison (elle est obligatoire), puis réessayez.", // lang: fr-ok
   "admin.automationGrants.title": "Lectures accordées aux automatisations", // lang: fr-ok
+  "admin.automations.title": "Automatisations", // lang: fr-ok
+  "admin.automations.intro":
+    "Une automatisation est la recette d'une personne qui appelle ses connecteurs : l'assistant maison écrit son script à partir des lectures qu'il a faites dans la discussion, et chaque écriture qu'elle ferait est proposée en un lot que sa propriétaire confirme.", // lang: fr-ok
+  "admin.automations.label": "Les recettes peuvent appeler des connecteurs", // lang: fr-ok
+  "admin.automations.option.off": "Non", // lang: fr-ok
+  "admin.automations.option.on": "Oui", // lang: fr-ok
+  "admin.automations.meaning.off":
+    "Une fabrication ne lit que les fichiers de la discussion, comme avant. Une recette qui nomme des connecteurs est refusée quand elle est proposée, relancée ou planifiée, et son calendrier s'arrête.", // lang: fr-ok
+  "admin.automations.meaning.on":
+    "L'assistant maison peut proposer une recette qui lit les connecteurs que sa propriétaire atteint dans Ask et propose des écritures ; les membres la lancent à la main ou sur un calendrier.", // lang: fr-ok
+  "admin.automations.save": "Enregistrer", // lang: fr-ok
+  "admin.automations.saved": "Enregistré", // lang: fr-ok
+  "admin.automationGrants.whenOff":
+    "Les automatisations sont désactivées dans cette organisation : ces autorisations sont conservées, et ne prennent effet qu'une fois qu'un administrateur active les automatisations ci-dessus.", // lang: fr-ok
   "admin.automationGrants.intro":
     "Un connecteur qui ne répond que sous sa propre identité n'est jamais proposé à Ask. Accordez certaines de ses opérations de lecture à des membres ou des groupes nommés, pour leurs automatisations : chaque appel est vérifié contre l'autorisation avant de partir et fait sous l'identité du connecteur, à la main comme sur un calendrier. Une écriture n'est jamais accordée. Une autorisation expire dans l'année et peut être révoquée ; chaque autorisation et chaque révocation est journalisée.", // lang: fr-ok
   "admin.automationGrants.error": "Les autorisations n'ont pas pu être lues.", // lang: fr-ok

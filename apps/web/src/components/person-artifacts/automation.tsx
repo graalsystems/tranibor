@@ -52,7 +52,8 @@ function asksToSignInAgain(error: unknown): boolean {
  * nothing of it), and its last batch of writes line by line, which they confirm or refuse. Confirming needs a recent
  * sign-in: the console goes through it and comes back here, as for a decision. Sentences only, never raw JSON. An
  * artifact without a recipe draws nothing. Its parameters are the form beside it (`RecipeParams`). Its runs (S102-08,
- * ADR 0334 §9) are listed under it; `run` opens one, as its owner's notice of it does.
+ * ADR 0334 §9) are listed under it; `run` opens one, as its owner's notice of it does. While the organisation's
+ * `automations` is off (S102-10), an automation's page says so instead of offering to run or schedule it.
  */
 export function Automation({ artifact, run }: { artifact: string; run?: string }) {
   const read = useQuery({ queryKey: recipeKey(artifact), queryFn: () => assistantsApi.artifactRecipe(artifact), retry: false });
@@ -66,18 +67,29 @@ function AutomationOf({ artifact, recipe, run }: { artifact: string; recipe: Art
   const current = revisionOf(recipe, recipe.current_version) ?? recipe.revisions[0];
   const isAutomation = recipe.revisions.some((r) => r.tools.length > 0);
   const title = isAutomation ? t("shell.automation.title") : t("shell.automation.recipeTitle");
+  // The organisation's `automations` is off (S102-10, ADR 0334 §8): a recipe that calls connectors is neither run nor
+  // scheduled, so the page says so instead of offering it. A recipe without tools keeps its controls.
+  const locked = isAutomation && recipe.automations !== "on";
   return (
     <section aria-label={title} data-testid="automation" className="space-y-5 rounded-md border border-line bg-surface p-4">
       <div className="space-y-1">
         <h2 className="text-sm font-semibold text-ink">{title}</h2>
         <p className="text-xs text-ink-muted">{t(isAutomation ? "shell.automation.lead" : "shell.automation.recipeLead")}</p>
       </div>
-      <RunNow artifact={artifact} />
-      <ScheduleOf artifact={artifact} recipe={recipe} />
+      {locked ? (
+        <p role="status" className="text-sm text-ink-muted" data-testid="automation-off">
+          {t("shell.automation.off")}
+        </p>
+      ) : (
+        <>
+          <RunNow artifact={artifact} />
+          <ScheduleOf artifact={artifact} recipe={recipe} />
+        </>
+      )}
       {current && current.tools.length > 0 && <Reaches artifact={artifact} recipe={recipe} />}
-      <Revisions artifact={artifact} recipe={recipe} />
+      <Revisions artifact={artifact} recipe={recipe} locked={locked} />
       {recipe.last_batch_id && <LastBatch id={recipe.last_batch_id} />}
-      <Runs artifact={artifact} opened={run} />
+      <Runs artifact={artifact} opened={run} locked={locked} />
     </section>
   );
 }
@@ -236,7 +248,7 @@ function Reaches({ artifact, recipe }: { artifact: string; recipe: ArtifactRecip
   );
 }
 
-function Revisions({ artifact, recipe }: { artifact: string; recipe: ArtifactRecipe }) {
+function Revisions({ artifact, recipe, locked }: { artifact: string; recipe: ArtifactRecipe; locked: boolean }) {
   const { t } = useMessages();
   const client = useQueryClient();
   const current = revisionOf(recipe, recipe.current_version);
@@ -266,6 +278,7 @@ function Revisions({ artifact, recipe }: { artifact: string; recipe: ArtifactRec
             <p className="text-xs text-ink-muted" data-verbatim>
               {revision.question}
             </p>
+            {!locked && (
             <div className="flex flex-wrap gap-2">
               {revision !== current && (
                 <Button size="sm" disabled={run.isPending} onClick={() => run.mutate(revision.last_version)}>
@@ -278,6 +291,7 @@ function Revisions({ artifact, recipe }: { artifact: string; recipe: ArtifactRec
                 </Button>
               )}
             </div>
+            )}
           </li>
         ))}
       </ol>
@@ -387,7 +401,7 @@ function runSentences(t: T, run: AutomationRun): string[] {
 }
 
 /** The recipe's runs, newest first; one opens on the page with its calls, its failure and its batch. */
-function Runs({ artifact, opened }: { artifact: string; opened?: string }) {
+function Runs({ artifact, opened, locked }: { artifact: string; opened?: string; locked: boolean }) {
   const { t } = useMessages();
   const [open, setOpen] = useState<string | undefined>(opened);
   const read = useQuery({ queryKey: runsKey(artifact), queryFn: () => assistantsApi.artifactRuns(artifact), retry: false });
@@ -412,7 +426,7 @@ function Runs({ artifact, opened }: { artifact: string; opened?: string }) {
                 {run.failure}
               </p>
             )}
-            {open === run.work_item_id && <RunOf artifact={artifact} run={run} />}
+            {open === run.work_item_id && <RunOf artifact={artifact} run={run} locked={locked} />}
           </li>
         ))}
       </ol>
@@ -435,7 +449,7 @@ function callSentence(t: T, call: AutomationRunCall): string {
 }
 
 /** An open run: its calls by operation, the last lines its script printed when it failed, its batch, and running it again. */
-function RunOf({ artifact, run }: { artifact: string; run: AutomationRun }) {
+function RunOf({ artifact, run, locked }: { artifact: string; run: AutomationRun; locked: boolean }) {
   const { t } = useMessages();
   const client = useQueryClient();
   const read = useQuery({ queryKey: ["artifact-run", artifact, run.work_item_id], queryFn: () => assistantsApi.artifactRun(artifact, run.work_item_id), retry: false });
@@ -471,6 +485,7 @@ function RunOf({ artifact, run }: { artifact: string; run: AutomationRun }) {
         </>
       )}
       {run.batch_id && run.batch_state !== "recording" && <LastBatch id={run.batch_id} />}
+      {!locked && (
       <div className="space-y-1">
         <Button size="sm" disabled={again.isPending} onClick={() => again.mutate()}>
           {t("shell.automation.run.again")}
@@ -482,6 +497,7 @@ function RunOf({ artifact, run }: { artifact: string; run: AutomationRun }) {
           </p>
         )}
       </div>
+      )}
     </div>
   );
 }

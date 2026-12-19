@@ -31,6 +31,7 @@ const NEEDS_YOU = "A scheduled run cannot read it: it reads as you (`user_exchan
 const PROPOSES = "It writes: a scheduled run proposes it in its batch, and nothing is written until you confirm the batch, as you.";
 const RECIPE = {
   artifact_id: "a9",
+  automations: "on" as "on" | "off" | undefined,
   current_version: 3,
   scheduled_version: null as number | null,
   last_batch_id: "b1" as string | null,
@@ -187,6 +188,32 @@ describe("the page of an automation", () => {
     fireEvent.click(within(batch).getByRole("button", { name: "Refuse the batch" }));
     await waitFor(() => expect(mocks.refuseWriteBatch).toHaveBeenCalledWith("b1"));
     expect(await within(batch).findByText("Refused")).toBeInTheDocument();
+  });
+
+  it("says automations are off instead of offering to run or schedule a recipe that calls connectors (S102-10)", async () => {
+    for (const automations of ["off", undefined] as const) {
+      mocks.artifactRecipe.mockResolvedValue({ ...RECIPE, automations });
+      const { unmount } = draw();
+      const page = await screen.findByRole("region", { name: "Automation" });
+      expect(within(page).getByTestId("automation-off")).toHaveTextContent("Automations are off in this organisation");
+      expect(within(page).queryByRole("button", { name: "Run it now" })).toBeNull();
+      expect(within(page).queryByTestId("automation-schedule")).toBeNull();
+      const revisions = within(page).getByTestId("automation-revisions");
+      expect(within(revisions).getByTestId("revision-1")).toBeInTheDocument();
+      expect(within(revisions).queryAllByRole("button")).toEqual([]);
+      expect(await within(page).findByTestId("automation-batch")).toBeInTheDocument();
+      unmount();
+    }
+    expect(mocks.makeArtifactAgain).not.toHaveBeenCalled();
+  });
+
+  it("keeps the controls of a recipe that calls no connector when automations are off", async () => {
+    mocks.artifactRecipe.mockResolvedValue({ ...RECIPE, automations: "off", last_batch_id: null, revisions: RECIPE.revisions.map((r) => ({ ...r, tools: [] })) });
+    draw();
+    const page = await screen.findByRole("region", { name: "Recipe" });
+    expect(within(page).queryByTestId("automation-off")).toBeNull();
+    fireEvent.click(within(page).getByRole("button", { name: "Run it now" }));
+    await waitFor(() => expect(mocks.makeArtifactAgain).toHaveBeenCalledWith("a9"));
   });
 
   it("draws nothing for an answer that is not a recipe, as the demo's catch-all `{}`", async () => {

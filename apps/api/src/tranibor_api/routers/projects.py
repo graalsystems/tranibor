@@ -18,6 +18,8 @@ from tranibor_core.artifact_records_setting import ORG_SETTING as ARTIFACT_RECOR
 from tranibor_core.artifact_records_setting import records_enabled_of
 from tranibor_core.artifact_sharing import ORG_SETTING as ARTIFACT_SHARING_SETTING
 from tranibor_core.artifact_sharing import artifact_sharing_of
+from tranibor_core.automations_setting import ORG_SETTING as AUTOMATIONS_SETTING
+from tranibor_core.automations_setting import automations_of
 from tranibor_core.memory_scope import MEMORY_KEY_SETTING, memory_key
 from tranibor_core.project_subscriptions_switch import ORG_SETTING as PROJECT_SUBSCRIPTIONS_SETTING
 from tranibor_core.project_subscriptions_switch import org_project_subscriptions
@@ -191,6 +193,7 @@ def _display_fields(organisation: Organization) -> dict[str, Any]:
         "artifacts_sharing": artifact_sharing_of(organisation.settings),
         "artifacts_pages": artifact_pages_of(organisation.settings),
         "artifacts_records": "on" if records_enabled_of(organisation.settings) else "off",
+        "automations": automations_of(organisation.settings),
     }
 
 
@@ -238,14 +241,16 @@ def _audited(organisation: Organization) -> dict[str, Any]:
         "artifacts_sharing": artifact_sharing_of(organisation.settings),
         "artifacts_pages": artifact_pages_of(organisation.settings),
         "artifacts_records": "on" if records_enabled_of(organisation.settings) else "off",
+        "automations": automations_of(organisation.settings),
     }
 
 
 def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
     """The organisation's switches are its org_admin's alone, like its policy ceiling: tool scripts
     (S57-05b), complete agents (S60-05, ADR 0127), who starts workflows from a discussion (S63-60), what
-    its members share of their artifacts (S95-05, ADR 0295 §10), whether pages run (S95-15, ADR 0301) and
-    whether they reach their records (S97-09e, ADR 0314 §6)."""
+    its members share of their artifacts (S95-05, ADR 0295 §10), whether pages run (S95-15, ADR 0301),
+    whether they reach their records (S97-09e, ADR 0314 §6) and whether a recipe may name tools (S102-10,
+    ADR 0334 §8)."""
     if "tool_scripts" in body.model_fields_set:
         raise forbidden(f"the tool scripts of {org} are switched by its org_admin")
     if "complete_agents" in body.model_fields_set:
@@ -264,6 +269,8 @@ def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
         raise forbidden(f"whether a page a model wrote runs in {org} is its org_admin's choice")
     if "artifacts_records" in body.model_fields_set:
         raise forbidden(f"whether a page reaches its records in {org} is its org_admin's choice")
+    if "automations" in body.model_fields_set:
+        raise forbidden(f"whether the recipes of {org}'s members may call tools is its org_admin's choice")
 
 
 @router.patch("/orgs/{org}", response_model=OrgDto, operation_id="updateOrg")
@@ -352,6 +359,7 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
         ("artifacts_sharing", ARTIFACT_SHARING_SETTING),
         ("artifacts_pages", ARTIFACT_PAGES_SETTING),
         ("artifacts_records", ARTIFACT_RECORDS_SETTING),
+        ("automations", AUTOMATIONS_SETTING),
     ):
         if field in body.model_fields_set:
             settings = {k: v for k, v in (organisation.settings or {}).items() if k != key}

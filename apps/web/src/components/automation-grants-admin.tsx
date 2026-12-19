@@ -13,6 +13,7 @@ import {
   Select,
   Textarea,
 } from "@/components/ui";
+import type { Automations } from "@/components/admin/automations";
 import { ApiError, api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import type { AutomationGrant, GrantableConnector } from "@/lib/types";
@@ -30,9 +31,18 @@ function day(offset: number): string {
  * An administrator grants a service connector's reads to named members' automations (ADR 0334 §10): the grants
  * with their state and a revoke button, and a form that names a connector in its own identity, its read
  * operations (each with an optional argument constraint, ADR 0128), the members and groups, and an expiry of
- * at most a year. A write is never offered; the API refuses what the form lets through, and the page says why.
+ * at most a year. A write is never offered; the API refuses what the form lets through, and the page says why. While
+ * the organisation's `automations` is off (S102-10), the grants stay and the card says they take effect only once it
+ * is on.
  */
-export function AutomationGrantsAdmin({ org }: { org: string }) {
+export function AutomationGrantsAdmin({
+  org,
+  automations,
+}: {
+  org: string;
+  /** The organisation's `automations` (S102-10): `off`, the card says the grants wait for it. */
+  automations?: Automations;
+}) {
   const { t } = useMessages();
   const client = useQueryClient();
   const list = useQuery({
@@ -123,6 +133,11 @@ export function AutomationGrantsAdmin({ org }: { org: string }) {
   return (
     <div className="space-y-4 text-sm" data-testid="automation-grants">
       <p>{t("admin.automationGrants.intro")}</p>
+      {automations === "off" ? (
+        <p role="status" className="text-ink-muted" data-testid="automation-grants-off">
+          {t("admin.automationGrants.whenOff")}
+        </p>
+      ) : null}
       {error ? <ErrorNote>{error}</ErrorNote> : null}
       {grants.length === 0 ? (
         <p className="text-ink-muted">{t("admin.automationGrants.empty")}</p>

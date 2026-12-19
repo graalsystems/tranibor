@@ -896,6 +896,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.recipeTitle": "Recette", // lang: fr-ok
   "shell.automation.lead": "Le script qui fabrique cet artefact lit par vos connecteurs et propose ses écritures en un lot que vous confirmez. Lancez-le maintenant, réglez quand il tourne seul, choisissez la révision qui tourne.", // lang: fr-ok
   "shell.automation.recipeLead": "Le script qui fabrique cet artefact. Lancez-le maintenant, réglez quand il tourne seul, choisissez la révision qui tourne.", // lang: fr-ok
+  "shell.automation.off": "Les automatisations sont désactivées dans cette organisation : cette recette appelle des connecteurs, elle n'est donc ni lancée ni planifiée tant qu'un administrateur n'active pas les automatisations. Ses révisions, ses exécutions et son dernier lot restent ici.", // lang: fr-ok
   "shell.automation.runNow": "Lancer maintenant", // lang: fr-ok
   "shell.automation.started": "Lancé ({key}) : sa prochaine version apparaît ici quand il finit. Rien n'est écrit avant que vous confirmiez son lot.", // lang: fr-ok
   "shell.automation.startedEarlier": "Lancé ({key}) : ce que cette révision fabrique devient la version la plus récente, et la révision redevient courante.", // lang: fr-ok

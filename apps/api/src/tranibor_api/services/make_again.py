@@ -64,7 +64,7 @@ from ..decision_session import require_person_session
 from ..errors import ApiError, not_found, unprocessable
 from ..logging import get_logger
 from ..rbac import Permission, Principal
-from . import assistants, discussion_files, make_jobs, person_artifacts
+from . import assistants, discussion_files, make_jobs, person_artifacts, recipe_tools
 from .assistant_access import holds
 from .assistant_tasks import ON_DEMAND, latest_window, over_budget, start_run, task_declaration
 from .conversation_web import is_tainted
@@ -92,8 +92,12 @@ OWNER_GONE: Final = "owner_gone"
 NOT_A_RECIPE: Final = "revision_not_a_recipe"
 #: A run named to run again after that is not one of the artifact's (S102-08).
 NOT_A_RUN: Final = "not_a_run"
+#: A recipe that names tools where the organisation's `automations` is not `on` (ADR 0334 §8, S102-10): its
+#: schedule stops and says so, and turning the setting on again does not start it without its owner.
+AUTOMATIONS_OFF: Final = recipe_tools.AUTOMATIONS_OFF
 STOPS: Final = frozenset(
     {
+        AUTOMATIONS_OFF,
         NO_RECIPE,
         DISCUSSION_GONE,
         INPUT_GONE,
@@ -351,7 +355,8 @@ async def put_schedule(
     now: datetime | None = None,
 ) -> ArtifactSchedule:
     """The owner sets when the artifact is made again: a cron read in `timezone`, at most once an hour. Their
-    session only; refused as running it now would be (no recipe, an input gone or unreadable). A new or
+    session only; refused as running it now would be (no recipe, an input gone or unreadable, a recipe naming
+    tools while the organisation's `automations` is off: 403 `automations_off`). A new or
     changed schedule starts at the window after `now`, and setting it again clears why it stopped.
 
     It runs one revision (ADR 0334 §6): `version` when named (moving the schedule to it), else the one it was
@@ -364,6 +369,9 @@ async def put_schedule(
     found = await schedule_of(session, head.id)
     pinned = version if version is not None else (found.version if found is not None else None)
     ready = await prepared(session, principal, artifact_id, version=pinned)
+    if ready.recipe.tools:
+        # An automation is scheduled only where the organisation turned `automations` on (ADR 0334 §8).
+        await recipe_tools.refuse_when_off(session, ready.organisation.id)
     _checked_cron(cron, timezone, now)
     if found is None:
         found = ArtifactSchedule(
@@ -575,6 +583,7 @@ async def run_due(session: AsyncSession, now: datetime | None = None) -> dict[st
 
 
 __all__ = [
+    "AUTOMATIONS_OFF",
     "MIN_GAP",
     "NOT_A_RECIPE",
     "NOT_A_RUN",

@@ -132,6 +132,7 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
         "result comes back where the task says, never in this call. Tasks: "
         + "; ".join(f"{t['name']} (its result comes back {comes_back(t)})" for t in tasks)
         + ". To the person, say what the task does in plain words, never its name."
+        + await _automations_note(session, record, names)
     )
     parameters = {
         "type": "object",
@@ -148,6 +149,27 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
         "additionalProperties": False,
     }
     return {TOOL: LoopTool(TOOL, description, parameters)}
+
+
+#: What the agent is told where the organisation's `automations` is off (ADR 0334 §8, S102-10): its own
+#: instructions teach a recipe with tools, which this organisation does not run.
+AUTOMATIONS_OFF_NOTE = (
+    " Automations are off in this organisation (the setting `automations`, which its administrator turns "
+    "on): "
+    "a `make` names no `tools`, so never propose a recipe that calls a source. When the person asks for a "
+    "repeated piece of work between sources, say that automations are off here and that an administrator of "
+    "the organisation turns them on; a make on the discussion's files still runs."
+)
+
+
+async def _automations_note(session: AsyncSession, record: AgentSessionRecord, names: list[str]) -> str:
+    """The sentence `run_task` adds when it offers `make` where the organisation's `automations` is off; a
+    make proposed with tools there is refused all the same (`recipe_tools.check_at_start`)."""
+    from .recipe_tools import automations_on
+
+    if make_jobs.TASK not in names or await automations_on(session, record.org_id):
+        return ""
+    return AUTOMATIONS_OFF_NOTE
 
 
 async def _principal(session: AsyncSession, record: AgentSessionRecord) -> Principal | None:

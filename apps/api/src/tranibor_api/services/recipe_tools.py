@@ -19,6 +19,9 @@ the run reaches:
   fields say: `reach_of_run` reads the set again at every listing and every call.
 - **Journaled with the origin `recipe`** and the recipe's script digest, which the API computes from the
   work item's own `script` field, never from what the call sends (`RecipeRun.digest`).
+- **Only where the organisation turned `automations` on** (ADR 0334 §8, S102-10, `automations_off`): off (the
+  default), a make, a run again or a schedule that names tools is refused before anything starts, and a run
+  started while it was on is offered nothing once it is turned off. A make without tools is unchanged.
 - **At most `MAX_TOOL_CALLS` calls** per run (ADR 0334 §8), whatever the policy's own cap says.
 - **As the person who started it**, by the one rule of a recipe's reads (`task_reads.acting_for_read`,
   S102-03): a run started by its owner's gesture (`person:`) calls in the identity Ask calls that connector
@@ -38,9 +41,11 @@ from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core.automations_setting import ORG_SETTING as AUTOMATIONS_SETTING
+from tranibor_core.automations_setting import automations_enabled_of
 from tranibor_core.make import MAX_TOOL_CALLS, recipe_tools, tool_names
 
-from ..db.models import Membership, OrgConnector, Project, Run, User, WorkItem
+from ..db.models import Membership, Organization, OrgConnector, Project, Run, User, WorkItem
 from ..errors import ApiError
 from .broker import BrokerTool, is_job_step
 from .network import made_by_a_script
@@ -51,10 +56,13 @@ ORIGIN = "recipe"
 REFUSED = "recipe_tools_refused"
 NOT_OFFERED = "recipe_tool_not_offered"
 INVALID = "recipe_tools_invalid"
+#: The refusal of a recipe that names tools where the organisation's `automations` is not `on` (ADR 0334 §8).
+AUTOMATIONS_OFF = "automations_off"
 #: The initiators a recipe's person is read from: the owner's gesture, or their schedule (S97-11).
 _PERSON_KINDS = frozenset({"person", "subscriber"})
 
 __all__ = [
+    "AUTOMATIONS_OFF",
     "INVALID",
     "MAX_TOOL_CALLS",
     "NOT_OFFERED",
@@ -64,11 +72,13 @@ __all__ = [
     "call_cap",
     "check_at_start",
     "check_grant",
+    "names_tools",
     "needs_a_grant",
     "owner_reach",
     "reach_of_run",
     "recipe_of_run",
     "refusal_of",
+    "refuse_when_off",
 ]
 
 
@@ -95,6 +105,33 @@ def recipe_of_run(run: Run, item: WorkItem | None) -> RecipeRun | None:
     script = fields.get("script")
     text = script if isinstance(script, str) else ""
     return RecipeRun(names, hashlib.sha256(text.encode("utf-8")).hexdigest())
+
+
+def names_tools(fields: dict[str, Any]) -> bool:
+    """Whether a make's fields name tools: what makes it a recipe the setting `automations` governs. An
+    absent, null or empty `tools` names none, and such a make is one of before ADR 0334."""
+    return bool(fields.get("tools"))
+
+
+async def automations_on(session: AsyncSession, org_id: str) -> bool:
+    """Whether the organisation `org_id` turned `automations` on; False for one the session does not see."""
+    organisation = await session.get(Organization, org_id)
+    return automations_enabled_of(organisation.settings if organisation is not None else None)
+
+
+async def refuse_when_off(session: AsyncSession, org_id: str) -> None:
+    """403 `automations_off` unless the organisation turned `automations` on (ADR 0334 §8): a recipe that
+    names tools is refused before anything starts, with the sentence a person and the house assistant
+    read."""
+    if await automations_on(session, org_id):
+        return
+    raise ApiError(
+        403,
+        "Forbidden",
+        f"automations are off in this organisation: a recipe may not name tools until an administrator turns "
+        f"the organisation setting `{AUTOMATIONS_SETTING}` on; a make without tools still runs",
+        extra={"code": AUTOMATIONS_OFF},
+    )
 
 
 def call_cap(cap: int, recipe: RecipeRun | None) -> int:
@@ -241,9 +278,12 @@ async def refusal_of(
 async def check_at_start(session: AsyncSession, space: Project, user: User, fields: dict[str, Any]) -> None:
     """A make whose fields name `tools` starts only when each is a read its person may call in Ask, or a write
     they may propose there that the organisation's policy does not forbid (422 `recipe_tools_refused`
-    otherwise, one error per name, nothing started). Fields without `tools`: nothing."""
+    otherwise, one error per name, nothing started), and only where the organisation turned `automations` on
+    (403 `automations_off` otherwise, ADR 0334 §8). Fields without `tools`: nothing."""
     if "tools" not in fields:
         return
+    if names_tools(fields):
+        await refuse_when_off(session, space.org_id)
     try:
         names = tool_names(recipe_tools(fields["tools"]))
     except ValueError as bad:
@@ -279,8 +319,8 @@ async def reach_of_run(session: AsyncSession, run: Run, project: Project) -> dic
     recipe = recipe_of_run(run, item)
     if recipe is None or item is None:
         return None
-    if not recipe.names:
-        return {}
+    if not recipe.names or not await automations_on(session, project.org_id):
+        return {}  # turned off since it started: offered nothing (ADR 0334 §8)
     person = await _person(session, item.initiated_by, project.org_id)
     found = await _reads(session, project, person.id if person is not None else None, live_only=False)
     return {name: found[name] for name in recipe.names if await _offered(session, project, found, name)}

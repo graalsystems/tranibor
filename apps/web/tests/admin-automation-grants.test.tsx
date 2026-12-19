@@ -60,14 +60,14 @@ const list = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function show() {
+function show(automations?: "on" | "off") {
   return render(
     <QueryClientProvider
       client={
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <AutomationGrantsAdmin org="northwind" />
+      <AutomationGrantsAdmin org="northwind" automations={automations} />
     </QueryClientProvider>,
   );
 }
@@ -185,6 +185,18 @@ describe("Reads granted to automations, on the Ask page of the administration (S
     expect(
       await screen.findByText("`get_line` writes: a write is never granted"),
     ).toBeInTheDocument();
+  });
+
+  it("says the grants take effect only once automations are on, and keeps them (S102-10)", async () => {
+    const { unmount } = show("off");
+    expect(await screen.findByTestId("automation-grants-off")).toHaveTextContent(
+      "take effect only once an administrator turns automations on",
+    );
+    expect(await screen.findByTestId("automation-grant-g1")).toBeInTheDocument();
+    unmount();
+    show("on");
+    expect(await screen.findByTestId("automation-grant-g1")).toBeInTheDocument();
+    expect(screen.queryByTestId("automation-grants-off")).toBeNull();
   });
 
   it("offers no form to whoever may not grant", async () => {

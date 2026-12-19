@@ -4786,6 +4786,16 @@ after it the person is brought back to their discussion. Until then Ask says wha
 without that source. To prepare a product's tickets, Ask reads the tracker and the documents as the member, then
 proposes the request with the card the member confirms.
 
+### Automations
+
+On *Administration › Ask*, **Automations** says whether the recipes of the organisation's members may call their
+connectors (ADR 0334 §8): **No** (the default) or **Yes**, changed by an organisation administrator only. With
+**No**, the house assistant makes documents from the discussion's files as before, but proposes no recipe that
+calls a connector (it says that automations are off here); an automation made before is neither run nor
+scheduled, its page says that automations are off, and its schedule stops at its next window. With **Yes**, a
+member asks the house assistant for a repeated piece of work between sources and confirms its card; every write
+it would make is proposed as one batch they confirm.
+
 ### Reads granted to automations
 
 A connector that answers under its own identity only (one organisation token) is never offered to Ask. Below the
@@ -4797,7 +4807,8 @@ number), the members' addresses and the groups, an expiry within a year, and why
 then name those operations; each call is checked against the grant before it leaves and made in the connector's
 own identity, by hand and on its schedule. **Revoke** stops it at the next call; an expired grant stops it too, and
 the automation's run says why (`grant_constraint`, `grant_expired`, `not_granted`). Every grant and revocation is
-in the audit log.
+in the audit log. While **Automations** is **No**, the grants are kept and the card says they take effect only
+once it is turned on.
 
 ### Handing files to a work item
 

@@ -12,6 +12,7 @@ import pytest
 from httpx import AsyncClient
 
 from .ask_sources import SUPPLIER, _open_to_ask
+from .automations import automations_turned
 from .conversations import ME
 from .discussion_offers import _house
 from .make_jobs import MAKE_REF, QUESTION, SCRIPT, _conversation, _makes, _read_in_discussion
@@ -58,11 +59,13 @@ NEXT: dict[str, Any] = {
 
 
 async def _ready(client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> str:
-    """The house assistant, the supplier opened to Ask and called as the person, a discussion."""
+    """The house assistant, the supplier opened to Ask and called as the person, a discussion, in an
+    organisation whose administrator turned `automations` on (S102-10)."""
     from tranibor_api.config import get_settings
 
     monkeypatch.setattr(get_settings(), "job_images", {"make": MAKE_REF})
     await _house(client)
+    await automations_turned("on")
     await _declare(client)
     await _open_to_ask(client)
     await _sign_in_sealed()

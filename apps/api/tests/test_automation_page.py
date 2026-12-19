@@ -22,7 +22,6 @@ from tranibor_adapters.fakes.render_check import FakeRenderChecker
 
 from .agent_scopes_kit import add_member, as_user
 from .kits.ask_sources import SUPPLIER
-from .kits.conversations import ME
 from .kits.discussion_offers import plugins  # noqa: F401
 from .kits.make_again import API, DAILY, PAGE_2, _made_once, _next_seven, _pass
 from .kits.make_jobs import (  # noqa: F401
@@ -37,10 +36,8 @@ from .kits.make_jobs import (  # noqa: F401
     store,
 )
 from .kits.recipe_tools import READ
-from .kits.task_inputs import _actions
-from .kits.task_inputs import _call as propose
 from .kits.user_exchange import EMAIL, idp, source  # noqa: F401
-from .kits.write_batches import CAROL, TOOLS, WRITE, _policy, _waiting, ready  # noqa: F401
+from .kits.write_batches import CAROL, WRITE, _made_with_tools, _policy, _waiting, ready  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 SCRIPT_2 = "open('out/totals.html', 'w').write('<h1>Totals, the second way</h1>')\n"
@@ -150,25 +147,10 @@ async def _binding(identity: str) -> None:
             )
 
 
-async def _made_with_tools(client: AsyncClient, conversation: str) -> str:
-    await _read_in_discussion(conversation, READ)  # a recipe names only the reads its discussion called
-    told = await propose(
-        conversation, {"task": "make", "inputs": {"question": QUESTION, "script": SCRIPT_2, "tools": TOOLS}}
-    )
-    assert "NOTHING was started" in told, told
-    (action,) = [a for a in await _actions(conversation) if a.status == "proposed"]
-    assert (await client.post(f"{ME}/{conversation}/actions/{action.id}/confirm")).status_code == 200
-    (item,) = await _makes()
-    await _job(item.id, {"totals.html": ("html", PAGE)})
-    await _deliver()
-    await _deliver()
-    return str((await _revisions(conversation))["totals.html"].head_id)
-
-
 async def test_the_page_says_what_a_scheduled_run_reaches_by_the_rules_of_its_calls(
     client: AsyncClient, ready: str
 ) -> None:
-    artifact = await _made_with_tools(client, ready)
+    artifact = await _made_with_tools(client, ready, SCRIPT_2)
     (revision,) = (await _recipe(client, artifact))["revisions"]
     reach = {f"{t['connector']}__{t['operation']}": t for t in revision["tools"]}
     assert reach[READ]["access"] == "read" and reach[READ]["on_schedule"] == "needs_you", reach
