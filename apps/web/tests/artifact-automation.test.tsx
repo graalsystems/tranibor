@@ -7,7 +7,7 @@
  * JSON. An artifact without a recipe draws nothing.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Automation, DEFAULT_CRON } from "@/components/person-artifacts/automation";
 
@@ -185,6 +185,28 @@ describe("the page of an automation", () => {
     fireEvent.click(within(batch).getByRole("button", { name: "Refuse the batch" }));
     await waitFor(() => expect(mocks.refuseWriteBatch).toHaveBeenCalledWith("b1"));
     expect(await within(batch).findByText("Refused")).toBeInTheDocument();
+  });
+
+  it("draws nothing for an answer that is not a recipe, as the demo's catch-all `{}`", async () => {
+    mocks.artifactRecipe.mockResolvedValue({});
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { container } = draw();
+    await waitFor(() => expect(mocks.artifactRecipe).toHaveBeenCalled());
+    await act(() => new Promise((settle) => setTimeout(settle, 50)));
+    expect(container).toBeEmptyDOMElement();
+    expect(logged).not.toHaveBeenCalled(); // the page did not break: a render error empties it too
+    logged.mockRestore();
+  });
+
+  it("the demo answers a recipe's reads as the API does for an artifact no script made: 409 `no_recipe`", async () => {
+    const { mockApi } = await import("@/mocks/data");
+    const { ApiError } = await import("@/lib/api");
+    for (const path of ["/artifacts/a-release-notes/recipe", "/artifacts/a-release-notes/recipe/params"]) {
+      const refused = await mockApi(path).catch((cause: unknown) => cause);
+      expect(refused).toBeInstanceOf(ApiError);
+      expect((refused as InstanceType<typeof ApiError>).status).toBe(409);
+      expect((refused as InstanceType<typeof ApiError>).problem).toMatchObject({ code: "no_recipe" });
+    }
   });
 
   it("draws nothing for an artifact no make wrote", async () => {

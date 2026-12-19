@@ -45,7 +45,8 @@ function asksToSignInAgain(error: unknown): boolean {
  */
 export function Automation({ artifact }: { artifact: string }) {
   const read = useQuery({ queryKey: recipeKey(artifact), queryFn: () => assistantsApi.artifactRecipe(artifact), retry: false });
-  if (!read.data) return null;
+  // Nothing to draw without a recipe: a refusal (404, 409 `no_recipe`) or an answer that is not one.
+  if (!Array.isArray(read.data?.revisions) || read.data.revisions.length === 0) return null;
   return <AutomationOf artifact={artifact} recipe={read.data} />;
 }
 

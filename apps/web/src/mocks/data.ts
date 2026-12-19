@@ -4414,6 +4414,11 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (method === "POST" && /^\/(artifacts\/[^/]+\/versions|work-items\/[^/]+\/artifacts)\/[^/]+\/page$/.test(bare)) {
     throw new ApiError(409, { title: "The page does not run", detail: "this deployment declares no host for pages (TRANIBOR_CONTENT_ORIGIN)", code: "no_content_origin" });
   }
+  // No demo artifact was made by a script (S102-06): it has no recipe, as the API answers, and so no automation.
+  const recipeOf = /^\/artifacts\/([^/]+)\/recipe(\/params)?$/.exec(bare);
+  if (method === "GET" && recipeOf && mockArtifacts.some((a) => a.id === recipeOf[1])) {
+    throw new ApiError(409, { title: "Conflict", detail: "this artifact was not made by a script: it has no recipe", code: "no_recipe" });
+  }
   const myArtifact = /^\/artifacts\/([^/]+)(\/keep)?$/.exec(bare);
   const heldArtifact = myArtifact && mockArtifacts.find((a) => a.id === myArtifact[1]);
   if (heldArtifact && myArtifact) {
