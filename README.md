@@ -190,7 +190,8 @@ without touching the outside world.
 ## 🚪 Ways in
 
 - **The console** (Next.js): board, inbox, runs, findings, memory, admin.
-- **The terminal**: the [`tranibor` CLI](docs/cli.md) — sign in as yourself, follow runs, decide what waits.
+- **The terminal**: the [`tranibor` CLI](docs/cli.md) — sign in as yourself, follow runs, decide what waits
+  (`brew install graalsystems/tap/tranibor`, or one file from the release).
 - **Your coding assistant**: Claude Code, Claude Desktop, Cursor, VS Code or any MCP client, through
   the [MCP door](docs/integrations.md); a [VS Code extension](apps/vscode) too.
 - **Other systems and agents**: the REST API and the [A2A door](docs/starting-a-workflow-from-outside.md).

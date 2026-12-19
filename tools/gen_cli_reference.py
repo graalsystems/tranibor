@@ -72,6 +72,15 @@ install -m 0755 tranibor-linux-x86_64 ~/.local/bin/tranibor
 tranibor --version
 ```
 
+On macOS and Linux, Homebrew installs the same file for your platform:
+
+```sh
+brew install graalsystems/tap/tranibor
+```
+
+The formula ([graalsystems/homebrew-tap](https://github.com/graalsystems/homebrew-tap)) takes each file's
+name and digest from the release's `manifest.json` and follows a new release within six hours.
+
 `cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity
 __RELEASE_IDENTITY__
 --certificate-oidc-issuer __ISSUER__ SHA256SUMS` proves the sums

@@ -63,3 +63,14 @@ def test_the_issue_forms_parse_and_send_a_vulnerability_elsewhere() -> None:
     urls = {link["url"] for link in config["contact_links"]}
     assert f"{IDENTITY['source_repository']}/security/advisories/new" in urls
     assert IDENTITY["documentation"] in urls
+
+
+#: The Homebrew tap (graalsystems/homebrew-tap) installs the CLI from the release's own manifest.
+BREW_INSTALL = "brew install graalsystems/tap/tranibor"
+
+
+def test_the_readme_and_the_cli_reference_say_how_to_install_with_homebrew() -> None:
+    assert BREW_INSTALL in README, "the README lost the Homebrew install line"
+    cli = (ROOT / "docs" / "cli.md").read_text(encoding="utf-8")
+    assert BREW_INSTALL in cli, "docs/cli.md lost the Homebrew install line"
+    assert "https://github.com/graalsystems/homebrew-tap" in cli
