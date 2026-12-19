@@ -899,7 +899,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.runNow": "Lancer maintenant", // lang: fr-ok
   "shell.automation.started": "Lancé ({key}) : sa prochaine version apparaît ici quand il finit. Rien n'est écrit avant que vous confirmiez son lot.", // lang: fr-ok
   "shell.automation.startedEarlier": "Lancé ({key}) : ce que cette révision fabrique devient la version la plus récente, et la révision redevient courante.", // lang: fr-ok
-  "shell.automation.revision.one": "Version {n}, {date}", // lang: fr-ok
+  "shell.automation.revision.one": "Version {n}, du {date}", // lang: fr-ok
   "shell.automation.revision.many": "Versions {first} à {last}, depuis le {date}", // lang: fr-ok
   "shell.automation.schedule.title": "Planification", // lang: fr-ok
   "shell.automation.schedule.none": "Il ne tourne que quand vous le lancez.", // lang: fr-ok
