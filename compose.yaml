@@ -58,7 +58,7 @@ x-platform-env: &platform-env
   TRANIBOR_OBJECT_STORE_SECRET_KEY: local-dev-only
   # The job image a workflow names `procurement` (ADR 0202): the command that reads the offers and
   # computes the totals. It carries the runner of its own release, so it follows the runner's version.
-  TRANIBOR_JOB_IMAGES: '{"procurement": "ghcr.io/graalsystems/tranibor-procurement:${TRANIBOR_RUNNER_VERSION:-0.33.3}"}'
+  TRANIBOR_JOB_IMAGES: '{"procurement": "ghcr.io/graalsystems/tranibor-procurement:${TRANIBOR_RUNNER_VERSION:-0.33.4}"}'
 
 # Where a page written by a model is served from (ADR 0301): the API's own listener under its other name.
 # The console is `localhost`, so a browser keeps its session cookie from `127.0.0.1`, where the API then
@@ -288,7 +288,7 @@ services:
       <<: *platform-env
       # A project with no runtime connector runs its agents as local containers.
       TRANIBOR_EXECUTOR_KIND: local_docker
-      TRANIBOR_RUNNER_IMAGE: ghcr.io/graalsystems/tranibor-runner:${TRANIBOR_RUNNER_VERSION:-0.33.3}
+      TRANIBOR_RUNNER_IMAGE: ghcr.io/graalsystems/tranibor-runner:${TRANIBOR_RUNNER_VERSION:-0.33.4}
     depends_on:
       keys: { condition: service_completed_successfully }
       migrate: { condition: service_completed_successfully }
