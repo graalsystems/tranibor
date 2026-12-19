@@ -52,6 +52,10 @@ updates:
       # (12 of 48 fail, the artifact is never read); 31.0 passes. Lift the pin once that test passes on 31.3.
       - dependency-name: "jsdom"
         versions: [">=31.1.0"]
+      # Playwright 1.66 brings Firefox 162, on which e2e-pages/hostile-page.spec.ts "when the page pastes" never
+      # sees the press (Firefox 159, Playwright 1.65, passes). Lift the pin once that test passes on 162.
+      - dependency-name: "@playwright/test"
+        versions: [">=1.66.0"]
 
   # The desktop app's end-to-end test (pnpm, S89-49): test tooling, never shipped.
   - package-ecosystem: npm

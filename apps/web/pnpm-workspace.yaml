@@ -11,3 +11,8 @@ allowBuilds:
 # our own and are released together with the console: a same-day bump must be installable.
 minimumReleaseAgeExclude:
   - "@graalsystems/*"
+
+# One Playwright: @axe-core/playwright would otherwise take the newest playwright-core, whose Page is not
+# the one the tests get from @playwright/test. Moves with @playwright/test (held on 1.65, dependabot.yml).
+overrides:
+  playwright-core: "~1.65.2"
