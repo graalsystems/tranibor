@@ -9,7 +9,7 @@ the platform scope reads it when a recipe's run calls. It goes with its connecto
 table and the grants with it: a recipe that named a granted operation is then refused at its next call.
 
 Revision ID: 8d3a5f1c7b29
-Revises: 2b7e5d3c9a41
+Revises: 6c1d4e8a2f70
 Create Date: 2026-12-18 18:00:00+00:00
 """
 
@@ -22,7 +22,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "8d3a5f1c7b29"
-down_revision: str | None = "2b7e5d3c9a41"
+down_revision: str | None = "6c1d4e8a2f70"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
