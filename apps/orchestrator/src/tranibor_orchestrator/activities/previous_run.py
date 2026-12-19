@@ -99,4 +99,11 @@ async def with_previous_run(
         query = query.where(run.created_at >= item.recurred_at)
     query = query.order_by(run.ended_at.desc(), run.id.desc()).limit(LOOKED_AT)
     earlier, head = previous_run_from((await session.execute(query)).scalars(), plan.transition_id)
+    if earlier is not None:
+        # A step refused by a guarantee after it ended `done` runs again with the refusal (#3252).
+        from .gates import gate_failures_of
+
+        earlier = earlier.model_copy(
+            update={"gate_failures": await gate_failures_of(session, earlier.run_id)}
+        )
     return earlier, with_head(delivery, head)

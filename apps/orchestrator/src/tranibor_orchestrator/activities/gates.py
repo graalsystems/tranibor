@@ -6,15 +6,19 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
+from sqlalchemy import select
 from temporalio import activity
 from tranibor_api.db.models import CostLedger, OrgConnector, Run, RunEvent
-from tranibor_contracts import StageResult
+from tranibor_contracts import GateFailure, StageResult
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import GateContext, GateOutcome, evaluate
 from tranibor_core.gates import ProviderRequest, after_judgment, profile_tool_names, provide_facts
 from tranibor_core.run_journal import GATE_OUTCOME
 
 from .base import db, load_work_item, project_bundle
+
+#: The most `detail` characters of one refusal handed to the next attempt.
+DETAIL_MAX_CHARS = 1_000
 
 
 @activity.defn(name="evaluate_gates")
@@ -169,3 +173,28 @@ async def _journal(session: Any, run: Run, outcomes: list[GateOutcome], head: st
                 ts=utcnow(),
             )
         )
+
+
+async def gate_failures_of(session: Any, run_id: str) -> list[GateFailure]:
+    """The guarantees whose last verdict on the run was a refusal, with the verdict's detail.
+
+    The journal holds each evaluation of a gate (`gate.outcome`): a guarantee judged again once a pending
+    one resolved is read at its last line. A pending verdict is no refusal."""
+    rows = await session.execute(
+        select(RunEvent.payload)
+        .where(RunEvent.run_id == run_id, RunEvent.type == GATE_OUTCOME)
+        .order_by(RunEvent.seq)
+    )
+    last: dict[str, dict[str, Any]] = {}
+    for payload in rows.scalars():
+        if isinstance(payload, dict) and payload.get("name"):
+            last[str(payload["name"])] = payload
+    return [
+        GateFailure(
+            name=name,
+            detail=str(payload.get("detail") or "")[:DETAIL_MAX_CHARS],
+            annotations=[str(a) for a in (payload.get("annotations") or [])][:20],
+        )
+        for name, payload in last.items()
+        if not payload.get("passed") and not payload.get("pending")
+    ]

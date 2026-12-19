@@ -58,3 +58,18 @@ def test_custom_docs_and_min_files() -> None:
 def test_the_gate_is_registered_and_reads_the_scm() -> None:
     assert "docs_updated" in known_gates()
     assert gate_needs("docs_updated") == {"scm"}
+
+
+def test_the_gate_tells_the_writer_what_satisfies_it() -> None:
+    """#3252: a docs writer that found nothing to document was refused twice, never told that a changelog
+    line is enough nor that its own report is not taken."""
+    from tranibor_core.gates import gate_detail_of, gate_summary_of
+
+    assert gate_summary_of("docs_updated")
+    detail = gate_detail_of("docs_updated", {"min_files": 2})
+    assert detail is not None
+    assert "A changelog line is enough" in detail
+    assert "at least 2 documentation file" in detail
+    assert "not taken" in detail
+    refused = evaluate("docs_updated", _ctx(["src/a.py"]))
+    assert "add a line to a documentation page or to the changelog" in refused.detail

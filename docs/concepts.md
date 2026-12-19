@@ -385,9 +385,16 @@ documentation files must be updated. A documentation file counts when the diff a
 changes it with no patch, which GitHub does for big files); a file that is only deleted does not. A
 changelog line is enough. A change that touches nothing but tests, lockfiles and CI passes. It reads
 the branch, not the writer's report, so a developer who already documented lets the writer change
-nothing and still pass; it never takes an agent's word that nothing needed saying. The
-`dev-complex` workflow of the `github-software-delivery` template (version 2) uses it on its
+nothing and still pass; it never takes an agent's word that nothing needed saying, and says so to the
+agent (#3252). The `dev-complex` workflow of the `github-software-delivery` template (version 2) uses it on its
 documentation step.
+
+**Every step is told its gates.** The agent's task (`.tranibor/task.md`) lists, under "Guarantees checked after
+this step", each gate of the step's transition with its `summary` and `detail` (the sentences the process
+view reads; a gate that says nothing of itself is left out), so that a writer knows "a changelog line is
+enough" before it ends. When a step ended `done` and a gate refused it, the next attempt's task carries the
+verdict's `detail` and annotations under "Your previous run" (`previous_run.gate_failures`), instead of a
+blind retry.
 
 `already_fixed_proven` closes a ticket whose fix is already on the default branch, on measured
 evidence only. It guards a `system` transition from the state an agent step starts from — the

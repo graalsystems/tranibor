@@ -87,6 +87,17 @@ class WorkItemRef(Strict):
     links: WorkItemLinks = Field(default_factory=WorkItemLinks)
 
 
+class GateRule(Strict):
+    """A guarantee the step is held to (ADR 0316 amendment): its name and the rule it checks, in a
+    sentence, for the agent to satisfy beforehand instead of discovering it when the gate fails."""
+
+    name: str = Field(min_length=1)
+    #: What the gate checks, as its declaration reads (`gate_summary_of`).
+    summary: str = Field(min_length=1)
+    #: What it holds the step to, with its thresholds (`gate_detail_of`); absent when it says nothing more.
+    detail: str | None = Field(default=None, exclude_if=lambda value: value is None)
+
+
 class TransitionRef(Strict):
     id: str
     role: str
@@ -99,6 +110,10 @@ class TransitionRef(Strict):
     #: What the workflow's `artifacts:` block declares of the step's outputs (ADR 0129): the runner
     #: checks the values, the platform records how they are shown.
     artifact_displays: dict[str, ArtifactDisplay] = Field(default_factory=dict)
+    #: The guarantees the step is held to, with their rule, so the agent is told them in its task. Not
+    #: written when the step declares none. A runner built before the field refuses a stage input that
+    #: carries it (`extra=forbid`): loud.
+    gates: list[GateRule] = Field(default_factory=list, exclude_if=lambda value: not value)
 
     model_config = Strict.model_config | {"populate_by_name": True}
 
@@ -421,6 +436,16 @@ class PromptCall(Strict):
 PREVIOUS_OUTPUT_MAX_CHARS = 20_000
 
 
+class GateFailure(Strict):
+    """A guarantee that refused the previous run, with the verdict's detail: what the next attempt must
+    change to pass it, instead of a blind retry."""
+
+    name: str = Field(min_length=1)
+    detail: str = ""
+    #: What the verdict points at (the files it refused), at most 20.
+    annotations: list[str] = Field(default_factory=list, max_length=20)
+
+
 class PreviousRun(Strict):
     """The last run of the same step on the work item that ended with a result (ADR 0329 §2): the same
     transition, or the same actor on another one. Given to a step that runs again — a review after the
@@ -437,6 +462,8 @@ class PreviousRun(Strict):
     ended_at: str | None = None
     #: Its inline outputs as it wrote them, each text cut at `PREVIOUS_OUTPUT_MAX_CHARS`.
     outputs: dict[str, Any] = Field(default_factory=dict)
+    #: The guarantees that refused that run although it ended `done`; not written when none did.
+    gate_failures: list[GateFailure] = Field(default_factory=list, exclude_if=lambda value: not value)
 
 
 class StageInput(Strict):
