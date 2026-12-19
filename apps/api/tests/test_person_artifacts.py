@@ -331,12 +331,17 @@ async def test_every_route_asks_the_one_function(
         "/publish": {"version": 1},
         "/share": share,
         "/schedule": {"cron": "0 7 * * *"},
+        "/recipe/params": {"params": {}},
     }
     # S97-11: what the owner of an artifact no make wrote is answered, past the door: no recipe, no schedule.
     past_the_door = {
         ("/again", "POST"): (409, "no_recipe"),
         ("/schedule", "PUT"): (409, "no_recipe"),
         ("/schedule", "GET"): (404, None),
+        # S102-05: a recipe's values and a column's options, of an artifact no make wrote.
+        ("/recipe/params", "GET"): (409, "no_recipe"),
+        ("/recipe/params", "PUT"): (409, "no_recipe"),
+        ("/recipe/options", "GET"): (409, "no_recipe"),
     }
 
     async def grant_of(artifact: str) -> str:
@@ -357,6 +362,8 @@ async def test_every_route_asks_the_one_function(
             .replace("{ref}", "report")
             .replace("{version}", "1")
             .replace("{grant_id}", grant)
+            # S102-05: the column whose options are asked is named in the query.
+            + ("?parameter=mapping&column=kind" if path.endswith("/recipe/options") else "")
         )
 
     def body_of(path: str, method: str) -> dict[str, Any] | None:
