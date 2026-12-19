@@ -1050,6 +1050,11 @@ async def callback(
                 issuer=provider.issuer,
                 profile=provider_profile(info, provider),
             )
+            # The tenant provider's own refresh token, under the same name: the exchange then goes to
+            # that provider's issuer, not the instance's (issue 2958).
+            await _seal_refresh_token(
+                session, user, refresh_token, org_ids=[(user.oidc_sub or "").split(":", 2)[1]]
+            )
         else:
             if sub.startswith(("dev|", "tenant:")):
                 raise unauthorized("the identity provider gave a subject reserved for another sign-in")
@@ -1112,15 +1117,21 @@ async def _org_ids_of(session: Any, user_id: str) -> list[str]:
     return [str(org_id) for (org_id,) in rows.all()]
 
 
-async def _seal_refresh_token(session: Any, user: User, refresh_token: str) -> None:
+async def _seal_refresh_token(
+    session: Any, user: User, refresh_token: str, *, org_ids: list[str] | None = None
+) -> None:
     """The provider's refresh token of the person, sealed per person (ADR 0135 point 2): a conversation
-    draws a fresh access token from it to exchange. A failure here never fails the sign-in."""
+    draws a fresh access token from it to exchange. A failure here never fails the sign-in. A tenant
+    provider's token is sealed in its own organisation only (`org_ids`): it is no use, and not to be kept,
+    anywhere else."""
     if not refresh_token:
         return
     from ..services.identity_exchange import seal_refresh_token
 
     try:
-        await seal_refresh_token(session, await _org_ids_of(session, user.id), user.id, refresh_token)
+        await seal_refresh_token(
+            session, org_ids or await _org_ids_of(session, user.id), user.id, refresh_token
+        )
     except Exception as failure:  # the sign-in stands; the exchange will say `identity_unavailable`
         logger.warning("refresh token not sealed", user=user.id, error=type(failure).__name__)
 
