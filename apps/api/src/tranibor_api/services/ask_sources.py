@@ -763,7 +763,7 @@ async def person_sources(
             # ADR 0334 §10: ready once the member gave every token the server requires, in My account.
             given = await _gave_their_token(session, organisation.id, user_id, connector)
             state = "ready" if given else "connect"
-            url = member_secrets.account_url(organisation.slug)
+            url = await member_secrets.account_url(organisation.slug)
         elif mode == USER_CONSENT:
             account = await consent_account_state(session, organisation.id, user_id, connector)
             state = "ready" if account == CONNECTED else "reconnect" if account == RECONNECT else "connect"

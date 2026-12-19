@@ -1119,7 +1119,7 @@ async def _refuse_without_the_member_token(
             f"`{instance.name}` answers only with a member's own token, and nobody stands behind this call"
         )
     org = await session.get(Organization, instance.org_id)
-    member_secrets.refuse_missing(instance, sent, org.slug if org is not None else "")
+    await member_secrets.refuse_missing(instance, sent, org.slug if org is not None else "")
 
 
 async def _client_for(

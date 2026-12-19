@@ -19,6 +19,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
+from .kits.recipe_identity import CALL, _recipe, _schedule, seeded  # noqa: F401
 from .test_broker import supplier  # noqa: F401 - a fixture imported for its use here
 from .test_member_secrets import (  # noqa: F401 - fixtures imported for their use here
     ADMIN,
@@ -29,7 +30,6 @@ from .test_member_secrets import (  # noqa: F401 - fixtures imported for their u
     sealed_store,
     server,
 )
-from .test_recipe_identity import CALL, _recipe, _schedule, seeded  # noqa: F401
 
 ORG = "/api/v1/orgs/northwind"
 #: The server answers no call without the member's user token; their key stays optional.

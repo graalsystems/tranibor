@@ -130,22 +130,24 @@ def identifies_the_person(instance: Any) -> bool:
     return bool(required(instance))
 
 
-def account_url(org_slug: str) -> str:
-    """The console's page where a member types their own secrets, for `member_secret_missing`."""
+async def account_url(org_slug: str) -> str:
+    """The console's page where a member types their own secrets, for `member_secret_missing`: on the
+    organisation's own host when it has one (ADR 0175)."""
     from urllib.parse import urlencode
 
-    from ..config import get_settings
+    from ..tenant_host import org_base_url
 
-    base = get_settings().public_url.rstrip("/")
+    base = await org_base_url(org_slug or None)
     path, _, anchor = ACCOUNT_PAGE.partition("#")
     return f"{base}{path}?{urlencode({'org': org_slug})}#{anchor}"
 
 
-def refuse_missing(instance: Any, sent: list[str], org_slug: str) -> None:
+async def refuse_missing(instance: Any, sent: list[str], org_slug: str) -> None:
     """`MemberSecretMissing` when a field the server requires was not sent with this call."""
     missing = [name for name in required(instance) if name not in sent]
     if missing:
-        raise MemberSecretMissing(str(getattr(instance, "name", "")), missing, account_url(org_slug))
+        url = await account_url(org_slug)
+        raise MemberSecretMissing(str(getattr(instance, "name", "")), missing, url)
 
 
 async def _values(session: AsyncSession, org_id: str, names: dict[str, str]) -> dict[str, str]:
