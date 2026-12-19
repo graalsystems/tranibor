@@ -22,6 +22,7 @@ import json
 import os
 import pathlib
 import sys
+from collections.abc import Callable
 from typing import Any
 
 from tranibor_contracts import (
@@ -106,6 +107,9 @@ class InMemoryApi:
 
     async def fetch_egress_token(self) -> str:
         return "s87-egress"
+
+    def on_scope_granted(self, listener: Callable[[list[str]], None]) -> None:
+        """Nobody grants a scope change during this run (#3262): the listener is never called."""
 
     async def fetch_input(self) -> StageInput:
         return self.stage_input
