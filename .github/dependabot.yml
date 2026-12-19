@@ -138,3 +138,6 @@ updates:
       # `>=1.109.0` did not stop #3352 from proposing 1.110.4. Patches of 1.108 still come.
       - dependency-name: "ghcr.io/berriai/litellm-database"
         update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      # ecphoria is our own memory store: the chart and every local install run the same one
+      # (tests/charts/test_ecphoria_image.py), so it moves everywhere at once, by hand, never in this group.
+      - dependency-name: "ghcr.io/graalsystems/ecphoria"
