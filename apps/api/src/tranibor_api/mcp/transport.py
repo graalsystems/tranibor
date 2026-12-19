@@ -45,11 +45,11 @@ from .caller import Caller, Refusal, identify
 from .limits import RATE_LIMITER, WRITES_PER_DAY, truncate, writes_today
 from .oauth import metadata
 from .tools import (
-    INSTRUCTIONS,
     Context,
     ToolRefused,
     announced_tools,
     file_under_the_callers_organisation,
+    instructions,
 )
 
 router = APIRouter(include_in_schema=False)
@@ -231,7 +231,7 @@ async def _answer(ctx: Context, message: dict[str, Any], request: Request) -> di
                 },
                 # `tranibor` (ADR 0226); a client's configuration keys servers by its own name, not by this.
                 "serverInfo": {"name": wire.MCP_SERVER_NAME, "title": "Tranibor", "version": __version__},
-                "instructions": INSTRUCTIONS,
+                "instructions": instructions(),
             },
         )
     if method == "ping":
