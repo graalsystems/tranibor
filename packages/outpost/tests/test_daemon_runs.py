@@ -330,7 +330,8 @@ async def test_an_ended_run_is_reported_in_the_next_poll_with_its_exit_code(
     b.host.finish(offer.id, 3)
     await until(lambda: offer.exit_code is not None)
     await b.door.polled(2)
-    await until(lambda: b.logged("run.ended"))  # logged after the audit line: not yet when the door saw the end
+    # Logged after the audit line: not yet there when the door has seen the end.
+    await until(lambda: b.logged("run.ended"))
     await b.stop()
     assert (offer.state, offer.exit_code) == ("ended", 3)
     _listed_until_reported(b, offer.id, 3)
