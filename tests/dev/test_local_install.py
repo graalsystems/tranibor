@@ -16,16 +16,10 @@ from tranibor_core.publishing import PUBLISHING
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 COMPOSE = ROOT / "compose.yaml"
-BUILD = ROOT / "compose.build.yaml"
 
 
 def _services() -> dict[str, Any]:
     return dict(yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))["services"])
-
-
-def _build_services() -> dict[str, Any]:
-    """The from-source override (`compose.build.yaml`, #3219): where the platform's `build:` sections live."""
-    return dict(yaml.safe_load(BUILD.read_text(encoding="utf-8"))["services"])
 
 
 def _platform_env() -> dict[str, str]:
@@ -108,7 +102,7 @@ def test_no_health_check_of_the_api_uses_the_content_hosts_name() -> None:
 
 
 def test_every_image_is_built_here_or_pinned() -> None:
-    for name, service in {**_services(), **_build_services()}.items():
+    for name, service in _services().items():
         if "build" in service:
             dockerfile = ROOT / service["build"]["dockerfile"]
             assert dockerfile.exists(), f"{name}: {dockerfile} is missing"
@@ -126,7 +120,7 @@ def test_the_api_and_the_workers_share_the_run_token_key() -> None:
 
 
 def test_the_console_is_built_with_development_sign_in_and_the_api_address() -> None:
-    args = _build_services()["web"]["build"]["args"]
+    args = _services()["web"]["build"]["args"]
     assert args["NEXT_PUBLIC_DEV_LOGIN"] == "true"
     assert args["TRANIBOR_API_URL"] == "http://api:8000"
     dockerfile = (ROOT / "docker/web.Dockerfile").read_text(encoding="utf-8")
@@ -177,7 +171,7 @@ def test_the_workers_run_agents_as_local_containers() -> None:
 
     compose = yaml.safe_load(COMPOSE.read_text(encoding="utf-8"))
     worker = compose["services"]["worker"]
-    assert _build_services()["worker"]["build"]["target"] == "worker-local"
+    assert worker["build"]["target"] == "worker-local"
     assert "/var/run/docker.sock:/var/run/docker.sock" in worker["volumes"]
     env = _env(worker)
     assert env["TRANIBOR_EXECUTOR_KIND"] == "local_docker"
@@ -316,8 +310,9 @@ def test_the_default_runner_is_the_repositorys_release() -> None:
 
 
 def test_the_default_platform_version_is_the_repositorys_release() -> None:
-    """#3219: `docker compose up` pulls the release's api, `-orchestrator-local` and `-web-local`: the default
-    version is written by `tools/bump_version.py` with the rest, like the runner's."""
+    """#3219: `docker compose up` pulls the release's api, `-orchestrator-local` and `-web-local` when the
+    registry has them: the default version is written by `tools/bump_version.py` with the rest, like the
+    runner's. The `build:` under each is what the pull falls back on."""
     import tomllib
 
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]

@@ -329,12 +329,12 @@ jobs:
           - image: web-local
             file: docker/web.Dockerfile
             target: ""
-            # The arguments `compose.build.yaml` passes: the API on the compose network, the demo admin
-            # (`TRANIBOR_ADMIN_EMAIL` unset) and the demo project.
+            # The arguments `compose.yaml` passes, but the email: the API on the compose network, development
+            # sign-in and the demo project. No `NEXT_PUBLIC_DEV_LOGIN_EMAIL`: it only prefills the login form
+            # (`apps/web/src/app/login/page.tsx`), so the pulled console asks for the admin's email.
             args: |
               TRANIBOR_API_URL=http://api:8000
               NEXT_PUBLIC_DEV_LOGIN=true
-              NEXT_PUBLIC_DEV_LOGIN_EMAIL=admin@choregos.local
               NEXT_PUBLIC_DEV_LOGIN_NEXT=/p/demo
           - { image: orchestrator-local, file: docker/api.Dockerfile, target: worker-local }
     env:

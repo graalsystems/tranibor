@@ -5,7 +5,7 @@
 | Level | Command | What you get | What you need |
 | :-- | :-- | :-- | :-- |
 | demonstration | `make demo` | the whole chain in memory, one ticket to production | nothing |
-| local install | `docker compose up` | the whole platform from the release's images (`-f compose.build.yaml`: from your working copy), a demo project, real agents with a key in `.env` — see [getting started](getting-started.md) | Docker |
+| local install | `docker compose up` | the whole platform from the release's images (`up --build`: from your working copy), a demo project, real agents with a key in `.env` — see [getting started](getting-started.md) | Docker |
 | local services | `make api` and `pnpm -C apps/web dev` | the API and the front end from your working copy, on fakes: the API records the workflows it would start and runs none of them | uv, Node |
 | cluster | `make dev-up` | kind + Tekton + Argo + Tilt, hot reload | kind, kubectl, helm, tilt |
 | bench | `make demo-up`, `make demo-images`, `make demo-seed` | real agents on a one-node kind, all dependencies embedded | Docker, kind, helm, an agent credential |
@@ -159,7 +159,7 @@ otherwise, and its connectors are simulated. Starting a work item records the wo
 nothing: no worker can see it, even one connected to a real Temporal (#441).
 
 For the real API, workers and Temporal, use the [local install](getting-started.md):
-`docker compose -f compose.yaml -f compose.build.yaml up --build` at the root of the repository builds them from your working copy (plain `docker compose up` pulls the release's).
+`docker compose up --build` at the root of the repository builds them from your working copy (plain `docker compose up` pulls the release's images, and builds only those the registry does not have).
 `make compose-up` (`dev/compose.yaml`) starts only the dependencies — Postgres, Temporal, LiteLLM,
 Keycloak, Ecphoria — for whoever runs the API and the workers against them by hand; `make api` does
 not.

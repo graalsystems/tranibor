@@ -37,12 +37,12 @@ the first gate stops the work item at a person: that is the guarantee at work, n
 | Memory at rest, the whole install | about 1.85 GB, LiteLLM alone 1.2 GB |
 | A work item through its agent stage, fakes mode | 2 seconds |
 
-The first start pulls the release's images (the platform's included: nothing is built) and the
-third-party ones: count the download, depending on your connection (the time from `docker compose up` to a
-healthy console on a cold machine has not been measured yet). To build the platform from your working copy
-instead, use the override, `docker compose -f compose.yaml -f compose.build.yaml up --build`. The
-published console is built for the demo administrator named above: a `TRANIBOR_ADMIN_EMAIL` of
-your own needs that build.
+The first start pulls the release's images when the registry has them (the platform's included: nothing is
+built) and the third-party ones: count the download, depending on your connection (the time from
+`docker compose up` to a healthy console on a cold machine has not been measured yet). An image the registry
+does not have is built from your checkout. To build the platform from your working copy anyway, use
+`docker compose up --build`. The pulled console asks for the admin's email: type `TRANIBOR_ADMIN_EMAIL` (the default of
+`compose.yaml` and `.env.example`); a console you build fills it in.
 
 What runs: PostgreSQL (the platform connects through a non-superuser role, so row-level
 security applies), Temporal, the migrations, the API, the workers, the console, LiteLLM, an object
@@ -99,12 +99,12 @@ Ports taken on your machine? `TRANIBOR_PORT_WEB`, `TRANIBOR_PORT_API` and
 keep nothing in this install that you cannot recreate.
 
 Behind a proxy that inspects TLS (a corporate proxy that re-signs certificates), the first `up` fails
-while it builds the images (the override `compose.build.yaml` builds; the default `up` only pulls): `uv`, `curl`, `git` or `pnpm` refuse the proxy's certificate
+while it builds the images (`up --build` builds; a plain `up` builds only what the registry lacks): `uv`, `curl`, `git` or `pnpm` refuse the proxy's certificate
 (`UnknownIssuer`, `self-signed certificate in certificate chain`). Give the build your proxy's
 authority, then build again:
 
 ```bash
-TRANIBOR_BUILD_CA_DIR=/path/to/a/directory/holding/your-proxy-ca.crt docker compose -f compose.yaml -f compose.build.yaml up --build
+TRANIBOR_BUILD_CA_DIR=/path/to/a/directory/holding/your-proxy-ca.crt docker compose up --build
 ```
 
 `TRANIBOR_BUILD_CA_DIR` is a directory of `*.pem` or `*.crt` files (the whole bundle your machine trusts

@@ -3731,22 +3731,22 @@ is missing where it is stored, not where it is read.
 
 ## Upgrading past 0.33.2: `docker compose up` pulls the release's images instead of building them
 
-(#3219.) `compose.yaml` no longer has a `build:` for the platform: the API, the migrations and the seed run
-`ghcr.io/graalsystems/tranibor-api`, the workers `tranibor-orchestrator-local` and the console `tranibor-web-local`,
-all at `TRANIBOR_VERSION` (the repository's version, written by `tools/bump_version.py`; set it in `.env` to pin another).
-The first `up` pulls (no account needed) and the install is ready in the time a download takes, not a build. The two
-`-local` images are new, published beside `tranibor-web` and `tranibor-orchestrator`, which do not change: the
-production console is still built without development sign-in, and the production workers without the Docker CLI.
-`web-local` is `docker/web.Dockerfile` built with development sign-in for the demo administrator
-(the same one the compose file sets, then `/p/demo`) and the API at `http://api:8000`, because Next.js bakes `NEXT_PUBLIC_*`
-when it builds; the API itself refuses development sign-in outside `dev` and `test`.
+(#3219.) Each platform service of `compose.yaml` now names the release's image beside its `build:`: the API, the
+migrations and the seed `ghcr.io/graalsystems/tranibor-api`, the workers `tranibor-orchestrator-local` and the console
+`tranibor-web-local`, all at `TRANIBOR_VERSION` (the repository's version, written by `tools/bump_version.py`; set it in
+`.env` to pin another). Without a `pull_policy`, Compose tries to pull first and builds from source if the registry does
+not have the image: once a release has published them, the first `up` pulls (no account needed) and is ready in the time
+a download takes; before that, it builds as it always did. `docker compose up --build` forces the build from your working
+copy. The two `-local` images are new, published beside `tranibor-web` and `tranibor-orchestrator`, which do not change:
+the production console is still built without development sign-in, and the production workers without the Docker CLI.
+`web-local` is `docker/web.Dockerfile` built with development sign-in and the demo project (`/p/demo`) and the API at
+`http://api:8000`, because Next.js bakes `NEXT_PUBLIC_*` when it builds; the API itself refuses development sign-in
+outside `dev` and `test`.
 
-To build from your working copy, as before, add the override: `docker compose -f compose.yaml -f compose.build.yaml up --build`
-(or `COMPOSE_FILE=compose.yaml:compose.build.yaml` in `.env`). Do that too when you change `TRANIBOR_ADMIN_EMAIL`
-(the published console fills in the default administrator), for a build behind a TLS-inspecting proxy, and for any
-change of your own. The CI's `local-install` job runs the from-source path. Nothing to migrate: the volumes are the same.
-The published images exist from the first release after 0.33.2: before it, set `TRANIBOR_VERSION` to a release that
-has them or use the override.
+The pulled console does not prefill the email: it asks for the administrator's (`TRANIBOR_ADMIN_EMAIL`, default as in
+`compose.yaml`). A console you build (`up --build`) fills it in, including a `TRANIBOR_ADMIN_EMAIL` of your own. Build
+too for a TLS-inspecting proxy and for any change of your own. The CI's `local-install` job runs the from-source path.
+Nothing to migrate: the volumes are the same.
 
 ## Upgrading past 0.32.10: a step's prompt holds the spec and the plan it declares
 

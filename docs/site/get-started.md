@@ -36,11 +36,12 @@ from a template, connect its repository, open an issue, let agents work, approve
    docker compose up
    ```
 
-   The first start pulls the release's images. Count the download, more on a slow connection. To build
-   them from your checkout instead, add `-f compose.yaml -f compose.build.yaml` and `up --build`.
+   The first start pulls the release's images when the registry has them, and builds them otherwise. Count the
+   download, more on a slow connection. To build them from your checkout, run `docker compose up --build`.
 
-2. Open **http://localhost:3000**. The sign-in page shows a development sign-in with the demo
-   administrator, `admin@choregos.local`, already filled in. Press **Enter**.
+2. Open **http://localhost:3000**. The sign-in page shows a development sign-in. A pulled console asks for the
+   demo administrator's email, `admin@choregos.local` (`TRANIBOR_ADMIN_EMAIL` in your `.env`); one you built
+   has it already filled in. Press **Enter**.
 
 3. You land on the **demo** project. Open **Board** in the sidebar. One work item, "Plan the team
    offsite", waits in the column **Plan to approve**: an agent has written a plan.

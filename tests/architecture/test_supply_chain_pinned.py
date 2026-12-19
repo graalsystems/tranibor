@@ -26,7 +26,9 @@ by default, and its digest cannot be written before the release exists. Its imag
 `x-pulled-by-release-tag` and `tools/bump_version.py` keeps at the repository's version, a signed image of
 this repository (the cluster's admission policy verifies it; this install verifies nothing). It is a
 tag, not a digest: the loosest pin here, accepted for a development install that does not leave a laptop,
-and ONLY for the release's own images.
+ONLY for the release's own images, and ONLY on a service that also has a `build:`: Compose pulls the image
+when the registry has it and builds from the Dockerfile this test checks otherwise, so the tag is a shortcut
+over a build from source the repository pins, never the only thing there is.
 
 Not a pin, so not checked here, each for a written reason:
 
@@ -185,11 +187,16 @@ def unpinned_dockerfile_images(text: str, arguments_allowed: bool = False) -> li
     return bad
 
 
-def _pinned_by_its_release(image: str, document: dict[str, Any]) -> bool:
-    """This repository's own image, its tag then a required digest variable that `x-release-env` declares."""
-    own = any(
+def _is_own_release_image(image: str) -> bool:
+    return any(
         image.startswith(f"{PUBLISHING.image_name(c)}:") for c in (*IMAGE_COMPONENTS, *LOCAL_IMAGE_COMPONENTS)
     )
+
+
+def _pinned_by_its_release(image: str, document: dict[str, Any], built_here: bool = False) -> bool:
+    """This repository's own image, its tag then a required digest variable that `x-release-env` declares;
+    or, for a service that ALSO has a `build:`, a defaulted version tag the file declares."""
+    own = _is_own_release_image(image)
     found = RELEASE_DIGEST.search(image)
     declared = document.get("x-release-env") or []
     if own and found is not None and found.group("variable") in declared:
@@ -197,6 +204,7 @@ def _pinned_by_its_release(image: str, document: dict[str, Any]) -> bool:
     tagged = RELEASE_TAG.search(image)
     return (
         own
+        and built_here
         and tagged is not None
         and tagged.group("variable") in (document.get("x-pulled-by-release-tag") or [])
     )
@@ -206,9 +214,11 @@ def unpinned_compose_images(document: dict[str, Any]) -> list[str]:
     bad = []
     for service in (document.get("services") or {}).values():
         image = service.get("image")
-        if image is None or "build" in service:
+        built_here = "build" in service
+        if image is None or (built_here and not _is_own_release_image(str(image))):
             continue  # built here, from a Dockerfile this test checks
-        if not DIGEST.search(str(image)) and not _pinned_by_its_release(str(image), document):
+        # A built service that names the release's image pulls it first (#3219): that reference is checked.
+        if not DIGEST.search(str(image)) and not _pinned_by_its_release(str(image), document, built_here):
             bad.append(str(image))
     return bad
 
@@ -493,21 +503,39 @@ def test_a_release_image_is_pinned_by_the_required_digest_its_file_declares_and_
 
 
 def test_the_local_install_pulls_a_release_tag_it_declares_and_nothing_looser() -> None:
-    """#3219: `compose.yaml` pulls the release's own images by a defaulted version tag; near misses move."""
-    local = f"{PUBLISHING.image_name('web-local')}:${{TRANIBOR_VERSION:-1.2.3}}"
+    """#3219: `compose.yaml` pulls the release's own images by a defaulted version tag, over a `build:`."""
+    web = PUBLISHING.image_name("web-local")
+    local = f"{web}:${{TRANIBOR_VERSION:-1.2.3}}"
+    build = {"context": "."}
     loose = {
-        "no default": f"{PUBLISHING.image_name('web-local')}:${{TRANIBOR_VERSION}}",
-        "latest": f"{PUBLISHING.image_name('web-local')}:${{TRANIBOR_VERSION:-latest}}",
-        "not a release": f"{PUBLISHING.image_name('web-local')}:${{TRANIBOR_VERSION:-1.2}}",
-        "other variable": f"{PUBLISHING.image_name('web-local')}:${{TRANIBOR_OTHER:-1.2.3}}",
+        "no default": f"{web}:${{TRANIBOR_VERSION}}",
+        "latest": f"{web}:${{TRANIBOR_VERSION:-latest}}",
+        "not a release": f"{web}:${{TRANIBOR_VERSION:-1.2}}",
+        "other variable": f"{web}:${{TRANIBOR_OTHER:-1.2.3}}",
+    }
+    # Not built here, and not the release's: nothing lets them through.
+    foreign = {
         "third party": "postgres:${TRANIBOR_VERSION:-1.2.3}",
         "an agent image": f"{PUBLISHING.registry}/tranibor-agents/x:${{TRANIBOR_VERSION:-1.2.3}}",
     }
     declared = {"x-pulled-by-release-tag": ["TRANIBOR_VERSION"]}
-    document = declared | {"services": {"ok": {"image": local}} | {n: {"image": i} for n, i in loose.items()}}
-    assert unpinned_compose_images(document) == list(loose.values())
+    services = {"ok": {"image": local, "build": build}}
+    services |= {n: {"image": i, "build": build} for n, i in loose.items()}
+    services |= {n: {"image": i} for n, i in foreign.items()}
+    assert unpinned_compose_images(declared | {"services": services}) == [*loose.values(), *foreign.values()]
     # A file that does not declare it gets no such latitude (the personal bundle, the dev stack).
-    assert unpinned_compose_images({"services": {"ok": {"image": local}}}) == [local]
+    undeclared = {"services": {"ok": {"image": local, "build": build}}}
+    assert unpinned_compose_images(undeclared) == [local]
+
+
+def test_a_release_tag_without_a_build_to_fall_back_on_moves() -> None:
+    """#3219: the tag is only a shortcut over a build from source the repository pins. A service that has the
+    tag and no `build:` would have nothing under it but a mutable tag."""
+    local = f"{PUBLISHING.image_name('web-local')}:${{TRANIBOR_VERSION:-1.2.3}}"
+    declared = {"x-pulled-by-release-tag": ["TRANIBOR_VERSION"]}
+    assert unpinned_compose_images(declared | {"services": {"s": {"image": local}}}) == [local]
+    built = {"services": {"s": {"image": local, "build": {"context": "."}}}}
+    assert unpinned_compose_images(declared | built) == []
 
 
 def test_an_exception_whose_reference_is_gone_is_stale() -> None:

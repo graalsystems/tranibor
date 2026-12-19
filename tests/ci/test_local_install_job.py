@@ -30,7 +30,8 @@ def _runs() -> str:
 
 def test_the_job_starts_the_compose_and_drives_a_work_item() -> None:
     runs = _runs()
-    assert "docker compose up -d --wait" in runs
+    assert "docker compose up -d --build --wait" in runs, "from source: the release's images lack the change"
+    assert "docker compose build" in runs
     assert "tools/local_install_check.py" in runs
     assert "--console-only" not in runs, "the console answering is not a work item running"
     assert "--skip-procurement" not in runs, "the seeded procurement consultation is started too (S85-11)"

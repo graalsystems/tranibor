@@ -72,14 +72,28 @@ x-content-origin: &content-origin http://127.0.0.1:${TRANIBOR_PORT_API:-8000}
 x-with-run-token-key: &with-run-token-key
   volumes: ["run-token-key:/keys:ro"]
 
-# The platform's images are the release's, pulled (#3219): `docker compose up` builds nothing. The version is the
-# repository's own (`tools/bump_version.py` writes it), `TRANIBOR_VERSION=<x.y.z>` pins another. To build from
-# this checkout instead (a contributor, an unreleased change, a build behind a TLS-inspecting proxy), add the
-# override: `docker compose -f compose.yaml -f compose.build.yaml up --build`.
+# Each platform service names BOTH the release's image and the `build:` that makes it from this checkout (#3219).
+# Without a `pull_policy`, Compose with build support first tries to pull the image and builds from source if the
+# registry does not have it: the quick start pulls once the release published it (a few seconds) and builds
+# before that, as it always did. `docker compose up --build` forces the build from this checkout (a contributor,
+# an unreleased change; the `local-install` CI job). The version is the repository's own (`tools/bump_version.py`
+# writes it); `TRANIBOR_VERSION=<x.y.z>` pins another. `web-local` and `orchestrator-local` are the `web` image
+# with development sign-in and the `worker-local` target: see `.github/workflows/release.yml`.
 x-pulled-by-release-tag: [TRANIBOR_VERSION]
 
 x-platform-image: &platform-image
   image: ghcr.io/graalsystems/tranibor-api:${TRANIBOR_VERSION:-0.33.2}
+  build:
+    context: .
+    dockerfile: docker/api.Dockerfile
+    target: api
+    # Behind a TLS-inspecting proxy (`docs/deployment.md`): its authority (`TRANIBOR_BUILD_CA_DIR`, a
+    # directory of `*.pem`/`*.crt`), the proxy (`HTTPS_PROXY`, `NO_PROXY`, passed only when set) and,
+    # when the proxy listens on the host's loopback, `TRANIBOR_BUILD_NETWORK=host`.
+    additional_contexts:
+      build-ca: ${TRANIBOR_BUILD_CA_DIR:-./docker/build-ca}
+    network: ${TRANIBOR_BUILD_NETWORK:-default}
+    args: [HTTPS_PROXY, NO_PROXY]
 
 services:
   postgres:
@@ -257,8 +271,16 @@ services:
 
   worker:
     <<: *with-run-token-key
-    # `worker-local`: the published workers plus the Docker CLI, for the local Docker executor.
     image: ghcr.io/graalsystems/tranibor-orchestrator-local:${TRANIBOR_VERSION:-0.33.2}
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+      # `worker` plus the Docker CLI, for the local Docker executor.
+      target: worker-local
+      additional_contexts:
+        build-ca: ${TRANIBOR_BUILD_CA_DIR:-./docker/build-ca}
+      network: ${TRANIBOR_BUILD_NETWORK:-default}
+      args: [HTTPS_PROXY, NO_PROXY]
     # The Docker socket: the workers start each agent run as a container next to this one.
     # SECURITY: whoever controls this socket controls the host's Docker, which is root on the host.
     # The workers run as root here for the socket's sake, and that changes little: the socket
@@ -295,9 +317,22 @@ services:
     restart: "no"
 
   web:
-    # Built with development sign-in (the demo admin, one click, the demo project) and the API's address on
-    # this network, which Next.js bakes at build time: the production `tranibor-web` is built without them.
     image: ghcr.io/graalsystems/tranibor-web-local:${TRANIBOR_VERSION:-0.33.2}
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+      additional_contexts:
+        build-ca: ${TRANIBOR_BUILD_CA_DIR:-./docker/build-ca}
+      network: ${TRANIBOR_BUILD_NETWORK:-default}
+      args:
+        HTTPS_PROXY:
+        NO_PROXY:
+        # Baked at build time: Next.js computes its rewrites and `NEXT_PUBLIC_*` when it builds.
+        TRANIBOR_API_URL: http://api:8000
+        NEXT_PUBLIC_DEV_LOGIN: "true"
+        # One click: the demo admin filled in, and the first sign-in lands on the demo project.
+        NEXT_PUBLIC_DEV_LOGIN_EMAIL: ${TRANIBOR_ADMIN_EMAIL:-admin@choregos.local}
+        NEXT_PUBLIC_DEV_LOGIN_NEXT: /p/demo
     environment:
       TRANIBOR_API_URL: http://api:8000
       TRANIBOR_CONTENT_ORIGIN: *content-origin
