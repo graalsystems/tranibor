@@ -342,6 +342,10 @@ async def test_every_route_asks_the_one_function(
         ("/recipe/params", "GET"): (409, "no_recipe"),
         ("/recipe/params", "PUT"): (409, "no_recipe"),
         ("/recipe/options", "GET"): (409, "no_recipe"),
+        # S102-06: the page of an automation, of an artifact no make wrote.
+        ("/recipe", "GET"): (409, "no_recipe"),
+        # S102-08: one run of an artifact's recipe, when the work item named is not one of its runs.
+        ("/runs/{run_id}", "GET"): (404, None),
     }
 
     async def grant_of(artifact: str) -> str:
@@ -362,6 +366,7 @@ async def test_every_route_asks_the_one_function(
             .replace("{ref}", "report")
             .replace("{version}", "1")
             .replace("{grant_id}", grant)
+            .replace("{run_id}", "not-one-of-its-runs")
             # S102-05: the column whose options are asked is named in the query.
             + ("?parameter=mapping&column=kind" if path.endswith("/recipe/options") else "")
         )
