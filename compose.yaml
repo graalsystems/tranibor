@@ -162,7 +162,7 @@ services:
     restart: "no"
 
   litellm:
-    image: ghcr.io/berriai/litellm-database:v1.108.12@sha256:1a5e629eee10f0a38a4eb276afea812411ed6c27031b826525134730c57f05ce
+    image: ghcr.io/berriai/litellm-database:1.110.4@sha256:d8cd8c5b8bde7e3959b22f5adbd5492d5a12be143173ebb1c7a4f30d07028005
     command: ["--config", "/litellm/config.yaml", "--port", "4000"]
     environment:
       LITELLM_MASTER_KEY: sk-local-install-only
@@ -341,7 +341,7 @@ services:
     # Optional: `docker compose --profile memory up`. Its embeddings need an OpenAI key in `.env`:
     # LiteLLM serves `platform/embed` only then (Anthropic has no embeddings), #438.
     profiles: [memory]
-    image: ghcr.io/graalsystems/ecphoria:0.2.10-memory@sha256:eea8ae6dcd6c7c6b4898a034b2d05f5ee56db7b65e3c798c68fbda249841d399
+    image: ghcr.io/graalsystems/ecphoria:0.3.3-memory@sha256:fb89a446a65c33118f0a5de6321d5b25ebc58bae734b5380e84dcd459b9e44cc
     environment:
       ECPHORIA_EMBEDDING__PROVIDER: openai_compatible
       ECPHORIA_EMBEDDING__OPENAI_BASE_URL: http://litellm:4000/v1
