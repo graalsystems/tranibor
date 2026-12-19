@@ -240,9 +240,13 @@ async def _check_implementers(
                         f"{ref}: `{other.name}` requires `{plugin.name}` {required[plugin.name]},"
                         f" outside which {plugin.version} falls"
                     )
+            # Only the profiles of the plugin being upgraded: a server that also implements another
+            # plugin's profile (`boondmanager`: time-billing, hr-admin and crm) is not re-checked against
+            # that one here, and its owner is not this plugin's to require.
             problems += server_problems(
-                server, ref, plugin=other.name, requires={plugin.name}, own={}, foreign=plugin.profiles
-            )
+                {**server, "implements": ours}, ref, plugin=other.name, requires={plugin.name}, own={},
+                foreign=plugin.profiles,
+            )  # fmt: skip
     if problems:
         raise conflict(
             f"upgrading `{plugin.name}` to {plugin.version} breaks the installed servers that implement its "

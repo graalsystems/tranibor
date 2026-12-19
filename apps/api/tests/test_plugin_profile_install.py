@@ -173,3 +173,42 @@ async def test_upgrading_the_profile_plugin_is_allowed_when_every_installed_serv
     await _install_shelf(client)
     done = await client.post(f"{ORG}/plugins/notes/upgrade", json={"version": "1.1.0"})
     assert done.status_code == 200, done.text
+
+
+async def test_upgrading_a_profile_plugin_checks_only_its_own_profiles_of_a_server_that_implements_several(
+    client: AsyncClient, admin: str, offline: Path
+) -> None:
+    # A server implementing the profiles of two plugins (BoondManager: time-billing, hr-admin and crm):
+    # upgrading one of them was refused because the other plugin is not one it requires (409, 2026-12-19).
+    memos = offline / "memos" / "1.0.0"
+    shutil.copytree(offline / "notes" / "1.0.0", memos)
+    _edit(memos / "plugin.yaml", lambda d: d["metadata"].update(name="memos"))
+    _edit(memos / "profiles" / "notes.yaml", lambda d: d.update(name="memos"))
+    both = offline / "shelf" / "1.2.0"
+    shutil.copytree(offline / "shelf" / "1.0.0", both)
+    _edit(
+        both / "plugin.yaml",
+        lambda d: (
+            d["metadata"].update(version="1.2.0"),
+            d["requires"]["plugins"].append({"name": "memos", "version": ">=1.0.0"}),
+        ),
+    )
+    _edit(both / "servers" / "shelf.yaml", lambda d: d["implements"].append("memos/memos@1"))
+    _edit(
+        offline / "notes" / "1.1.0" / "profiles" / "notes.yaml",
+        lambda d: d["tools"][1]["input"]["properties"]["limit"].update(maximum=100),
+    )
+    await _notes(client, "1.0.0")
+    installed = await client.post(
+        f"{ORG}/plugins/install", json={"source": "offline", "name": "memos", "version": "1.0.0"}
+    )
+    assert installed.status_code == 201, installed.text
+    asked = await _ask_shelf(client, "1.2.0")
+    assert asked.status_code == 202, asked.text
+    await add_member(client, SECOND, "org_admin")
+    await as_user(client, SECOND)
+    approved = await client.post(f"{ORG}/plugin-approvals/{asked.json()['approval_id']}/approve")
+    assert approved.status_code == 200, approved.text
+    await as_user(client, "admin@northwind.dev")
+    done = await client.post(f"{ORG}/plugins/notes/upgrade", json={"version": "1.1.0"})
+    assert done.status_code == 200, done.text

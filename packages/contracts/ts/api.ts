@@ -9536,6 +9536,50 @@ export type ArtifactSchedule = {
   updated_at: string;
 };
 
+/** A recipe's batch of writes, as its owner reads it (ADR 0334 §4, S102-04): `waiting` once its run ended, decided once (`confirmed`, `refused`), `expired` after 7 days, or `void` when the run proposed nothing (`reason`: it failed, it wanted more than 200 writes, every write was already done). */
+export type WriteBatch = {
+  id: string;
+  state: "waiting" | "confirmed" | "refused" | "expired" | "void";
+  reason?: string | null;
+  /** The recipe's run (a work item of the owner's personal space). */
+  work_item_id: string;
+  run_id: string;
+  /** The SHA-256 of the recipe's script, what each line's `action_key` is derived from. */
+  recipe_digest: string;
+  proposed_at?: string | null;
+  expires_at?: string | null;
+  decided_at?: string | null;
+  /** The address of the person who confirmed or refused it. */
+  decided_by?: string | null;
+  lines: Array<WriteBatchLine>;
+  created_at: string;
+};
+
+/** One write of a batch, in the order the script called it. `state`: `proposed`, `already_done` (an earlier write of its key was made), `played`, `not_played` (its batch was refused or expired), `refused` (at play: forbidden since, or no longer offered). `outcome`: once played, its governed action's: `written`, `failed`, `refused`, `in_doubt`, else `playing`; before, `waiting` or the state. */
+export type WriteBatchLine = {
+  position: number;
+  connector: string;
+  operation: string;
+  /** The source's id of the line, as the script gave it. */
+  key: string;
+  /** SHA-256 of the recipe's digest, the connector, the operation and the key: the same line proposed again has the same one, and is written once. */
+  action_key: string;
+  summary: string;
+  arguments: {
+    [key: string]: unknown;
+  };
+  state: "proposed" | "already_done" | "played" | "not_played" | "refused";
+  outcome: "waiting" | "already_done" | "not_played" | "refused" | "playing" | "written" | "failed" | "in_doubt";
+  /** Why it was not played, or the server's answer when it failed. */
+  sentence?: string | null;
+  /** The governed action that played it. */
+  action_id?: string | null;
+};
+
+export type WriteBatchList = {
+  items: Array<WriteBatch>;
+};
+
 /** Where the console frames one revision that runs (S95-15, ADR 0301 point 6). Never kept: a new one is asked for each time the page is opened. */
 export type ArtifactPageAddress = {
   /** On the deployment's content origin. */
@@ -9906,6 +9950,7 @@ export interface Operations {
   completeMyLinkedAccount: { method: "GET"; path: "/auth/linked-accounts/callback"; body: never; response: void };
   confirmMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/confirm"; body: ConversationActionConfirmation; response: ConversationAction };
   confirmMyEventProposal: { method: "POST"; path: "/me/event-proposals/{proposal_id}/confirm"; body: never; response: EventProposal };
+  confirmMyWriteBatch: { method: "POST"; path: "/me/write-batches/{batch_id}/confirm"; body: never; response: WriteBatch };
   connectCatalogueClient: { method: "POST"; path: "/orgs/{org}/agent-catalogue/{slug}/connect"; body: AgentCatalogueConnect; response: AgentCatalogueConnection };
   connectMyAccount: { method: "POST"; path: "/me/connected-accounts/{connector}/connect"; body: never; response: ConnectedAccountConnect };
   convertKnowledgeDocument: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}/convert"; body: never; response: KnowledgeDocument };
@@ -10090,6 +10135,7 @@ export interface Operations {
   getMyEventProposal: { method: "GET"; path: "/me/event-proposals/{proposal_id}"; body: never; response: EventProposal };
   getMyNoticeChannels: { method: "GET"; path: "/me/notice-channels"; body: never; response: NoticeChannels };
   getMyTaskSubscription: { method: "GET"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: TaskSubscription };
+  getMyWriteBatch: { method: "GET"; path: "/me/write-batches/{batch_id}"; body: never; response: WriteBatch };
   getNamedWorkflow: { method: "GET"; path: "/projects/{id}/workflows/{name}"; body: never; response: WorkflowDef };
   getNetworkActivity: { method: "GET"; path: "/orgs/{org}/network-activity"; body: never; response: NetworkActivity };
   getOrgConnector: { method: "GET"; path: "/orgs/{org}/connectors/{name}"; body: never; response: OrgConnector };
@@ -10313,6 +10359,7 @@ export interface Operations {
   listMyTokens: { method: "GET"; path: "/me/tokens"; body: never; response: ApiTokenPage };
   listMyWaiting: { method: "GET"; path: "/me/waiting"; body: never; response: WaitingList };
   listMyWorkItems: { method: "GET"; path: "/me/work-items"; body: never; response: WorkItemPage };
+  listMyWriteBatches: { method: "GET"; path: "/me/write-batches"; body: never; response: WriteBatchList };
   listOrgActions: { method: "GET"; path: "/orgs/{org}/actions"; body: never; response: ActionPage };
   listOrgActivity: { method: "GET"; path: "/orgs/{org}/activity"; body: never; response: ActivityList };
   listOrgAgentCredentials: { method: "GET"; path: "/orgs/{org}/agent-credentials"; body: never; response: AgentCredentialPage };
@@ -10468,6 +10515,7 @@ export interface Operations {
   refuseMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/refuse"; body: McpRequestDecision; response: McpRequest };
   refuseMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/refuse"; body: ConversationActionRefusal; response: ConversationAction };
   refuseMyEventProposal: { method: "POST"; path: "/me/event-proposals/{proposal_id}/refuse"; body: EventProposalRefusal; response: EventProposal };
+  refuseMyWriteBatch: { method: "POST"; path: "/me/write-batches/{batch_id}/refuse"; body: never; response: WriteBatch };
   refuseOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/refuse"; body: EgressDecision; response: EgressRule };
   refuseWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/refuse"; body: WorkItemResponsibilityReason; response: WorkItem };
   registerMcpOAuthClient: { method: "POST"; path: "/orgs/{org}/mcp-servers/oauth-client"; body: McpOAuthClientRequest; response: McpCatalogueUserConsent };
