@@ -21,6 +21,7 @@ PostgreSQL only (`TRANIBOR_TEST_SUITE_ON_POSTGRES=1`): SQLite writes one transac
 from __future__ import annotations
 
 import asyncio
+import os
 from collections.abc import AsyncIterator, Iterator
 from contextlib import AsyncExitStack
 from pathlib import Path
@@ -115,19 +116,56 @@ async def _every_file_is_there(store: FakeObjectStore) -> None:
     assert {row.storage_key for row in rows} == _copied(store)
 
 
-async def _waiting() -> None:
-    """Until a session of the application waits for a lock, or three seconds: a code that takes no lock waits
-    for nothing, and what the test then finds says so."""
+async def _waiting() -> bool:
+    """Until another session of this database waits for a lock, or three seconds. `True` when one did: a code
+    that takes no lock waits for nothing, and a test that needs the wait asserts it.
+
+    Only this database's sessions count: the workers of a parallel run share one server, a database each, and
+    a lock wait of another worker must not stand for this test's (#3311)."""
     from tranibor_api.db.session import session_scope
 
     for _ in range(150):
         async with session_scope(orgs="*") as session:
-            waiting = await session.execute(
-                text("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
-            )
+            waiting = await session.execute(text(_LOCK_WAITS))
             if waiting.scalar_one():
-                return
+                return True
         await asyncio.sleep(0.02)
+    return False
+
+
+_LOCK_WAITS = (
+    "SELECT count(*) FROM pg_stat_activity "
+    "WHERE wait_event_type = 'Lock' AND datname = current_database() AND pid <> pg_backend_pid()"
+)
+
+
+async def test_a_lock_wait_of_another_database_is_not_this_tests_wait(client: AsyncClient) -> None:
+    """Two sessions of the server's maintenance database, one waiting for the other's advisory lock: the wait
+    is on the server and not in this database, so `_waiting` does not see it, and counts the same wait when
+    it is here."""
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from tranibor_api.db.session import session_scope
+    from tranibor_testkit.api import APP_PASSWORD, APP_ROLE
+
+    async with session_scope(orgs="*") as session:
+        ours = (await session.execute(text("SELECT current_database()"))).scalar_one()
+    url = make_url(os.environ["TRANIBOR_TEST_DATABASE_URL"])
+    for database, seen in (("postgres", False), (ours, True)):
+        # As the application's own role: a session sees the waits of its own role's sessions only.
+        engine = create_async_engine(url.set(database=database, username=APP_ROLE, password=APP_PASSWORD))
+        try:
+            async with engine.connect() as holder, engine.connect() as waiter:
+                await holder.execute(text("SELECT pg_advisory_lock(3311)"))
+                blocked = asyncio.create_task(waiter.execute(text("SELECT pg_advisory_lock(3311)")))
+                try:
+                    assert await _waiting() is seen, database
+                finally:
+                    await holder.execute(text("SELECT pg_advisory_unlock(3311)"))
+                    await blocked
+                    await waiter.execute(text("SELECT pg_advisory_unlock(3311)"))
+        finally:
+            await engine.dispose()
 
 
 # ───────────────────────── the file of a copy ─────────────────────────
@@ -501,7 +539,7 @@ async def test_an_erasure_holds_the_work_items_before_any_artifact(
         if not publishing:
             url = f"{API}/artifacts/{head}/publish"
             publishing.append(asyncio.create_task(client.post(url, json={"source_version": 2})))
-            await _waiting()
+            assert await _waiting(), "the publication was not blocked by the erasure"
 
     monkeypatch.setattr(person_artifacts, "lock_heads", then_a_publication)
     erased = await _erase_by(client, by)
