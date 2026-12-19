@@ -23,17 +23,22 @@ checks, and only the person's fresh session waived. The CLI then decides; the MC
    `TRANIBOR_LEGACY_DECISION_ROUTES` names `post_decision`. Anywhere else, ADR 0030 point 5 and ADR 0163
    stand unchanged: no tool decides, and the door's instructions forbid deciding.
 2. **The route itself decides.** `take_decision(work_item, request_id?, kind, answer?, reason?, values?,
-   transition_id?, granted_paths?)` calls `post_decision` with the caller's principal: the same request
+   transition_id?, granted_paths?, attested?)` calls `post_decision` with the caller's principal: the same request
    lookup (the one named, else the one the console shows), rank (`item:decide`), addressee (ADR 0153),
    gesture policy, decision ledger, audit and delivery to the interpreter. There is no second decision path.
-3. **A client never attests.** The decision is sent with `attested: false`: a task that asks for an
-   attestation is refused by the route, and stays the person's, in the console.
+3. **An attestation only on the person's word.** A task that asks for an attestation ("I have read the
+   specification") is sent with `attested: true` only when the client passes `attested`, which the tool
+   tells it to do only when the person told it to attest in their name; otherwise the route refuses it and
+   the task stays the person's. The decision's audit carries `canal: mcp` and the token's name, so an
+   attestation made through a client is told apart from one ticked in the console. The person asked for
+   this on 2026-12-19: specifications their client reviewed and they delegated are approved without a page
+   per work item.
 4. **The guards of a write.** `mcp:write` and `item:decide`, like `draft_decision`; it counts in the
    person's writes of the day through the door, and each call is audited as `mcp.call` beside the decision's
    own audit.
 5. **The instructions say it.** Where the tool is offered, the door's instructions replace "You can NEVER
    approve, reject or answer a decision" with: take only the decisions the person asked you to take, never
-   attest in their place, otherwise draft.
+   attest only when they told you to, otherwise draft.
 
 ## Alternatives rejected
 

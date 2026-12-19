@@ -100,8 +100,8 @@ INSTRUCTIONS = (
 #: Where the deployment lets a token decide (ADR 0336), this replaces the sentence that forbids deciding.
 TAKES_DECISIONS = (
     "This deployment lets you take a decision with take_decision, as the person you act for and audited as "
-    "theirs: take only the decisions they asked you to take, and never attest in their place. Otherwise "
-    "draft it with draft_decision and give them the decision_url."
+    "theirs: take only the decisions they asked you to take, and attest only when they told you to. "
+    "Otherwise draft it with draft_decision and give them the decision_url."
 )
 
 
@@ -1668,13 +1668,13 @@ _TAKE_DECISION_DESCRIPTION = (
     "`approve` or `reject` (with a `reason`) for an approval or a scope change, `answer` (with the `answer`) "
     "for a question, `complete` (with the form's `values`) or `reject` for a task. `request_id` names one "
     "request when the work item holds several (see list_pending_decisions); without it, the one the console "
-    "shows. Offered only where the deployment lets a client decide. A task that asks for an attestation is "
-    "refused: the person attests in the console. Decide only what the person asked you to decide."
+    "shows. Offered only where the deployment lets a client decide. Set `attested` only when the person told "
+    "you to attest a task's sentence in their name. Decide only what the person asked you to decide."
 )
 
 
 def takes_decisions() -> bool:
-    """The door takes a person's decision only where the deployment lets a token decide (ADR 0349): the same
+    """The door takes a person's decision only where the deployment lets a token decide (ADR 0336): the same
     opening as `POST /work-items/{id}/decisions` (`TRANIBOR_LEGACY_DECISION_ROUTES` names `post_decision`)."""
     from ..decision_session import POST_DECISION
 
@@ -1682,9 +1682,9 @@ def takes_decisions() -> bool:
 
 
 async def _take_decision(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
-    """The person's decision, taken by their own client through the decision route itself (ADR 0349): the
+    """The person's decision, taken by their own client through the decision route itself (ADR 0336): the
     rank, the addressee, the gesture, the audit and the delivery to the interpreter are the console's. A
-    client never attests: a task that asks for an attestation is refused, and stays the person's."""
+    task's attestation is sent only when the client says the person told it to attest (`attested`)."""
     from ..schemas.tickets import DecisionRequest
     from .admin_tools import _routes
     from .route_calls import body_of, call_route
@@ -1704,7 +1704,7 @@ async def _take_decision(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
             "kind": arguments.get("kind"),
             "values": dict(arguments.get("values") or {}),
             "granted_paths": list(arguments.get("granted_paths") or []),
-            "attested": False,
+            "attested": arguments.get("attested") is True,
             **fields,
         },
     )
@@ -2191,6 +2191,10 @@ def core_tools(ctx: Context) -> list[Tool]:
                             "transition_id": {
                                 "type": "string",
                                 "description": "The transition taken, of those offered.",
+                            },
+                            "attested": {
+                                "type": "boolean",
+                                "description": "Only when the person told you to attest a task.",
                             },
                             "granted_paths": {
                                 "type": "array",
