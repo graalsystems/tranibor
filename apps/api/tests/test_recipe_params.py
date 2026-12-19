@@ -37,6 +37,7 @@ from .kits.make_jobs import (
     checker,  # noqa: F401
     store,  # noqa: F401
 )
+from .kits.recipe_tools import NEXT, PARAMETERS, VALUES
 from .kits.user_exchange import _calls, _declare, _sign_in_sealed, idp, source  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 from .test_broker import TOOLS
@@ -45,31 +46,6 @@ API = "/api/v1"
 #: The supplier's read and its write, as the fake server declares them.
 READ = "stock"
 WRITE = str(TOOLS[1]["name"])
-PARAMETERS: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "since": {"type": "string", "format": "date", "title": "From"},
-        "mapping": {
-            "type": "array",
-            "title": "Category to kind",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "category": {"type": "string", "maxLength": 100},
-                    "kind": {"type": "string", "options_from": {"connector": SUPPLIER, "operation": READ}},
-                    "other": {"type": "string", "options_from": {"connector": SUPPLIER, "operation": WRITE}},
-                },
-                "required": ["category", "kind"],
-            },
-        },
-    },
-    "required": ["since"],
-}
-VALUES: dict[str, Any] = {"since": "2026-12-01", "mapping": [{"category": "fuel", "kind": "travel"}]}
-NEXT: dict[str, Any] = {
-    "since": "2026-12-08",
-    "mapping": [{"category": "fuel", "kind": "travel"}, {"category": "meals", "kind": "food"}],
-}
 
 
 async def _start(client: AsyncClient, conversation: str, **extra: Any) -> Any:

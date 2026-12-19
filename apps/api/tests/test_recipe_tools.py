@@ -23,7 +23,7 @@ import pytest
 from httpx import AsyncClient
 from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
 
-from .kits.ask_sources import SUPPLIER, _open_to_ask
+from .kits.ask_sources import SUPPLIER
 from .kits.conversations import ME
 from .kits.discussion_offers import _house, plugins  # noqa: F401
 from .kits.make_jobs import (
@@ -31,7 +31,6 @@ from .kits.make_jobs import (
     PAGE,
     QUESTION,
     SCRIPT,
-    _conversation,
     _deliver,
     _job,
     _makes,
@@ -40,6 +39,7 @@ from .kits.make_jobs import (
     checker,  # noqa: F401
     store,  # noqa: F401
 )
+from .kits.recipe_tools import READ, _ready
 from .kits.task_inputs import _actions, _call
 from .kits.user_exchange import (  # noqa: F401
     SUBJECT,
@@ -53,22 +53,9 @@ from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 INTERNAL = "/api/v1/internal/runs"
 ARTIFACTS = "/api/v1/artifacts"
-READ = f"{SUPPLIER}__suivi_commande"
 TOOLS = [{"connector": SUPPLIER, "operations": ["suivi_commande"]}]
 #: What the bridge sends with each call: the script's digest as the client computed it. The API keeps its own.
 CLAIMED = {"X-Tranibor-Tool-Origin": "script", "X-Tranibor-Script": "5c" * 32}
-
-
-async def _ready(client: AsyncClient, monkeypatch: pytest.MonkeyPatch) -> str:
-    """The house assistant, the supplier opened to Ask and called as the person, a discussion."""
-    from tranibor_api.config import get_settings
-
-    monkeypatch.setattr(get_settings(), "job_images", {"make": MAKE_REF})
-    await _house(client)
-    await _declare(client)
-    await _open_to_ask(client)
-    await _sign_in_sealed()
-    return await _conversation(client)
 
 
 async def _confirmed(client: AsyncClient, conversation: str, tools: Any) -> Any:
