@@ -24,14 +24,14 @@ from .agent_scopes_kit import add_member, as_user
 from .kits.ask_sources import SUPPLIER
 from .kits.conversations import ME
 from .kits.discussion_offers import plugins  # noqa: F401
+from .kits.make_again import API, DAILY, PAGE_2, _made_once, _next_seven, _pass
 from .kits.make_jobs import PAGE, QUESTION, _deliver, _job, _makes, _revisions, checker, store  # noqa: F401
+from .kits.recipe_tools import READ
 from .kits.task_inputs import _actions
 from .kits.task_inputs import _call as propose
 from .kits.user_exchange import EMAIL, idp, source  # noqa: F401
+from .kits.write_batches import CAROL, TOOLS, WRITE, _policy, _waiting, ready  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_make_again import API, DAILY, PAGE_2, _made_once, _next_seven, _pass
-from .test_recipe_tools import READ
-from .test_recipe_write_batches import CAROL, TOOLS, WRITE, _policy, _waiting, ready  # noqa: F401
 
 SCRIPT_2 = "open('out/totals.html', 'w').write('<h1>Totals, the second way</h1>')\n"
 SCRIPT_3 = "open('out/totals.html', 'w').write('<h1>Totals, the third way</h1>')\n"
