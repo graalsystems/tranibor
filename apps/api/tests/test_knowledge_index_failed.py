@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-from .test_model_catalogue import Scripted, gateway  # noqa: F401 - the fixture
+from .kits.model_gateway import Scripted, gateway  # noqa: F401 - the fixture
 
 BASE = "/api/v1/orgs/northwind/knowledge"
 MODELS = "/api/v1/orgs/northwind/models"

@@ -10,42 +10,10 @@ from httpx import AsyncClient
 from tranibor_core import GatewayModel
 
 from .conftest import login
+from .kits.model_gateway import MODELS, Scripted, gateway  # noqa: F401 - the fixture
 
 BASE = "/api/v1/orgs/northwind/models"
-MODELS = [
-    GatewayModel(
-        model_name="platform/standard", litellm_model="anthropic/claude-sonnet-5", provider="anthropic"
-    ),
-    GatewayModel(model_name="platform/strong", litellm_model="anthropic/claude-opus-5", provider="anthropic"),
-]
 SPEC: dict[str, Any] = {"instructions": "Do the work.", "model": "profile:standard"}
-
-
-class Scripted:
-    """A gateway that lists what the test says; a different type from LiteLLM on purpose."""
-
-    capabilities = frozenset({"list_models"})
-
-    def __init__(self, models: list[GatewayModel]) -> None:
-        self.models = models
-
-    async def list_models(self) -> list[GatewayModel]:
-        return list(self.models)
-
-
-@pytest.fixture
-def gateway(monkeypatch: pytest.MonkeyPatch) -> Scripted:
-    scripted = Scripted(list(MODELS))
-
-    async def org_gateway(session: Any, org_id: str) -> Scripted:
-        return scripted
-
-    async def with_type(session: Any, org_id: str) -> tuple[str, Scripted]:
-        return "scripted", scripted
-
-    monkeypatch.setattr("tranibor_api.routers.model_catalogue.org_gateway", org_gateway)
-    monkeypatch.setattr("tranibor_api.routers.model_catalogue.org_gateway_and_type", with_type)
-    return scripted
 
 
 class _Recording:
@@ -66,7 +34,9 @@ async def _entries(client: AsyncClient) -> dict[str, dict[str, Any]]:
 
 
 async def test_the_catalogue_names_the_gateway_and_what_it_can_do(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     body = (await client.get(BASE)).json()
     assert body["mode"] == "open"
@@ -80,7 +50,9 @@ async def test_the_catalogue_names_the_gateway_and_what_it_can_do(
 
 
 async def test_the_deployment_gateway_is_an_environment_setting_whose_address_only_the_platform_reads(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     """Owner review of 2026-11-03: the page did not show the gateway, set by the deployment's
     environment. Its address is an operator's internal one: a platform administrator reads it, a member
@@ -102,7 +74,10 @@ async def test_the_deployment_gateway_is_an_environment_setting_whose_address_on
 
 
 async def test_the_organisations_own_gateway_shows_its_address_to_its_members(
-    client: AsyncClient, admin: str, gateway: Scripted, monkeypatch: pytest.MonkeyPatch
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def brings(session: Any, org_id: str) -> bool:
         return True
@@ -123,7 +98,9 @@ async def test_the_organisations_own_gateway_shows_its_address_to_its_members(
 
 
 async def test_sync_enables_new_models_in_open_mode_and_disables_them_in_curated(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     synced = await client.post(f"{BASE}/sync")
     assert synced.json() == {"added": 2, "missing": 0, "seen": 2}
@@ -138,7 +115,9 @@ async def test_sync_enables_new_models_in_open_mode_and_disables_them_in_curated
 
 
 async def test_a_decision_model_arrives_for_decision_steps_only(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     """ADR 0121: a model the gateway lists as `evaluation` (Laya, Jev) is not an agent model by default."""
     gateway.models.append(
@@ -158,7 +137,9 @@ async def test_a_decision_model_arrives_for_decision_steps_only(
 
 
 async def test_the_catalogue_exposes_the_upstream_model_and_context_window_of_each_entry(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     gateway.models[:] = [
         GatewayModel(
@@ -178,7 +159,9 @@ async def test_the_catalogue_exposes_the_upstream_model_and_context_window_of_ea
 
 
 async def test_the_catalogue_keeps_the_provider_model_behind_an_alias(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     """OR-1204-03: the console shows the provider's model, not the alias another gateway serves it under."""
     gateway.models[:] = [
@@ -196,7 +179,9 @@ async def test_the_catalogue_keeps_the_provider_model_behind_an_alias(
 
 
 async def test_the_catalogue_says_whether_a_model_reasons_only_when_the_gateway_said_it(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     gateway.models[:] = [
         GatewayModel(
@@ -214,7 +199,9 @@ async def test_the_catalogue_says_whether_a_model_reasons_only_when_the_gateway_
 
 
 async def test_a_model_gone_from_the_gateway_is_marked_and_keeps_its_settings(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     await client.post(f"{BASE}/sync")
     entry = (await _entries(client))["platform/strong"]
@@ -230,7 +217,9 @@ async def test_a_model_gone_from_the_gateway_is_marked_and_keeps_its_settings(
 
 
 async def test_a_manual_entry_can_be_added_and_deleted_a_gateway_entry_cannot(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     await client.post(f"{BASE}/sync")
     added = await client.post(
@@ -246,7 +235,9 @@ async def test_a_manual_entry_can_be_added_and_deleted_a_gateway_entry_cannot(
 
 
 async def test_the_audio_prices_are_synced_and_a_per_minute_rate_is_set_and_cleared(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     """S41-15: what a voice session is measured and capped at."""
     gateway.models.append(
@@ -280,7 +271,9 @@ async def test_the_audio_prices_are_synced_and_a_per_minute_rate_is_set_and_clea
 
 
 async def test_only_an_org_admin_changes_the_catalogue_and_every_change_is_audited(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     await client.post(f"{BASE}/sync")
     entry = (await _entries(client))["platform/standard"]
@@ -303,7 +296,9 @@ async def test_only_an_org_admin_changes_the_catalogue_and_every_change_is_audit
 
 
 async def test_publishing_an_agent_on_a_disabled_model_is_refused_naming_it(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     await client.post(f"{BASE}/sync")
     entry = (await _entries(client))["platform/standard"]
@@ -321,7 +316,9 @@ async def test_publishing_an_agent_on_a_disabled_model_is_refused_naming_it(
 
 
 async def test_a_profile_is_checked_through_the_tier_it_resolves_to(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     await client.post(f"{BASE}/sync")
     await client.post(f"{BASE}", json={"model_name": "acme/tiered"})
@@ -337,7 +334,9 @@ async def test_a_profile_is_checked_through_the_tier_it_resolves_to(
 
 
 async def test_a_trial_on_a_disabled_model_is_refused(
-    client: AsyncClient, project: dict[str, Any], gateway: Scripted
+    client: AsyncClient,
+    project: dict[str, Any],
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     await client.post(f"{BASE}/sync")
     entry = (await _entries(client))["platform/standard"]
@@ -350,7 +349,9 @@ async def test_a_trial_on_a_disabled_model_is_refused(
 
 
 async def test_a_project_profile_mapped_to_a_disabled_model_is_refused(
-    client: AsyncClient, project: dict[str, Any], gateway: Scripted
+    client: AsyncClient,
+    project: dict[str, Any],
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     await client.post(f"{BASE}/sync")
     await client.post(f"{BASE}", json={"model_name": "acme/off", "enabled": False})
@@ -363,7 +364,9 @@ async def test_a_project_profile_mapped_to_a_disabled_model_is_refused(
 
 
 async def test_the_curation_preview_lists_what_would_be_refused(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     await client.post(f"{BASE}/sync")
     entry = (await _entries(client))["platform/standard"]
@@ -376,7 +379,9 @@ async def test_the_curation_preview_lists_what_would_be_refused(
 
 
 async def test_usable_models_follow_the_catalogue_roles_and_usages(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     await client.post(f"{BASE}/sync")
     entries = await _entries(client)
@@ -402,7 +407,9 @@ async def test_usable_models_follow_the_catalogue_roles_and_usages(
 
 
 async def test_decision_and_embedding_models_are_not_offered_to_an_agent(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     """ADR 0121: the decision model answers a workflow's decision steps and an embedding model returns
     vectors; neither is offered to an agent, even when the gateway lists the decision model as a chat model
@@ -453,7 +460,9 @@ async def test_decision_and_embedding_models_are_not_offered_to_an_agent(
 
 
 async def test_switching_to_curated_needs_enabled_tier_models(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     refused = await client.put(
         f"{BASE}/settings", json={"mode": "curated", "tiers": {"standard": "platform/standard"}}
@@ -471,7 +480,9 @@ async def test_switching_to_curated_needs_enabled_tier_models(
 
 
 async def test_indexing_is_refused_when_the_embedding_model_lost_its_usage(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     from sqlalchemy import select
     from tranibor_api.config import get_settings
@@ -516,7 +527,9 @@ async def test_indexing_is_refused_when_the_embedding_model_lost_its_usage(
 
 
 async def test_distillation_is_refused_when_its_model_lost_its_usage(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     from tranibor_api.knowledge.conversion import conversions
 
@@ -534,7 +547,9 @@ async def test_distillation_is_refused_when_its_model_lost_its_usage(
 
 
 async def test_the_cache_multipliers_are_set_read_back_with_their_effective_value_and_cleared(
-    client: AsyncClient, admin: str, gateway: Scripted
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
 ) -> None:
     """S4-12: the entry carries its own multipliers; the entry also says what applies (the provider
     family's defaults for the ones it leaves null)."""
