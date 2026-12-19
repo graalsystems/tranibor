@@ -14,7 +14,7 @@ import pytest
 from httpx import AsyncClient
 
 from .kits.human_actor import _member
-from .test_mcp_decision_drafts import OTHER, PERSON, _decided_events, _row, _rpc, _setup, _token, _tool
+from .kits.mcp_decisions import OTHER, PERSON, _decided_events, _row, _rpc, _setup, _token, _tool
 
 
 @pytest.fixture
