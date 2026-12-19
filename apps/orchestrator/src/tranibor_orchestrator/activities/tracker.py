@@ -398,7 +398,7 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
         # the API filed one per `request_scope_change` until it merged them, and a work item with two such
         # rows failed this activity at every retry. The oldest, because it stays the same while rows are
         # added (a retried activity answers the same id, ADR 0008) and it is the one a person was told of.
-        existing = (
+        open_rows = list(
             (
                 await session.execute(
                     select(HumanRequest)
@@ -410,13 +410,15 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
                     )
                     .order_by(HumanRequest.requested_at.asc(), HumanRequest.id.asc())
                 )
-            )
-            .scalars()
-            .first()
+            ).scalars()
         )
-        if existing is not None:
+        if open_rows:
+            existing, *duplicates = open_rows
             if payload["kind"] == HumanRequestKind.SCOPE_CHANGE.value:
+                for duplicate in duplicates:
+                    _merge_paths(existing, list((duplicate.payload or {}).get("paths") or []))
                 _merge_paths(existing, list(payload["payload"]["paths"]))
+            _supersede(duplicates, existing.id)
             return {"request_id": existing.id, "reused": True}
 
         sla_hours = int(payload.get("sla_hours") or 24)
@@ -482,6 +484,20 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
             **_via(bundle),
         )
         return {"request_id": row.id, "reused": False, "notified": notified}
+
+
+def _supersede(duplicates: list[HumanRequest], kept: str) -> None:
+    """The newer open requests of a step the interpreter does not wait for, closed as superseded by the one it
+    does. Left open, the console showed the newest by default, and a person's decision on it was dropped as
+    stale (`_is_stale`): LEARNING-22 and LEARNING-41 waited on a request nobody was shown (2026-12-19)."""
+    now = utcnow()
+    for duplicate in duplicates:
+        duplicate.decided_at = now
+        duplicate.decided_by = "tranibor"
+        duplicate.decision = {
+            "approved": False,
+            "superseded": f"a duplicate of request {kept}, which stays open",
+        }
 
 
 async def _with_why_it_is_parked(session: Any, item: WorkItem, payload: dict[str, Any]) -> dict[str, Any]:
