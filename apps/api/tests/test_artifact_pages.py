@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -678,23 +680,57 @@ async def test_only_the_token_of_an_address_opens_a_page(
     await _refused(client, token)
 
 
+def _says_nothing_readable(token: str, claims: dict[str, Any]) -> None:
+    """Neither the token nor the bytes it encodes carry a claim's value, nor its key as the JSON writes it.
+
+    A key is searched quoted, as the sealed JSON writes it: a bare `exp` turns up by chance in the base64 of
+    random bytes (the nonce), which says nothing about what is sealed (#3313).
+    """
+    import base64
+
+    raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
+    with pytest.raises(ValueError):  # not JSON: sealed
+        json.loads(raw)
+    for value in (v for v in claims.values() if isinstance(v, str) and v):
+        assert value not in token and value.encode() not in raw, value
+    for key in claims:
+        written = json.dumps(key)
+        assert written not in token and written.encode() not in raw, key
+
+
 async def test_an_address_tells_the_page_nothing_about_who_reads_it(
     people: Enter, page_store: FakeObjectStore
 ) -> None:
     """The page reads its own address: no part of it decodes to the person, their session, the artifact or the
     console, and two addresses for the same page share nothing."""
-    import base64
-
     owner = await people(OWNER)
     org_id, user_id = await _ids(OWNER)
     head = await a_page(page_store)
     first, second = token_of(await ask(owner, head)), token_of(await ask(owner, head))
     page = tokens.read(first, get_settings())
     assert page is not None and page.user_id == user_id and page.holder_id == head
-    raw = base64.urlsafe_b64decode(first + "=" * (-len(first) % 4))
-    for said in (user_id, org_id, head, page.session_id, page.digest, CONSOLE, "user_id", "session", "exp"):
-        assert said not in first and said.encode() not in raw, said
+    claims = {**asdict(page), "exp": 1, "org_id": org_id}
+    assert {"user_id", "session_id", "exp"} <= claims.keys() and CONSOLE in claims.values()
+    _says_nothing_readable(first, claims)
     assert first[:12] != second[:12] and first[-24:] != second[-24:]
+
+
+async def test_a_token_whose_encoding_happens_to_spell_a_claim_name_still_tells_nothing(
+    people: Enter, page_store: FakeObjectStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The nonce is random: one whose base64 reads `exp` made the substring check fail about 1 time in 50."""
+    import base64
+
+    nonce = base64.urlsafe_b64decode("MexpjGMexpjGAAAA")
+    real = os.urandom
+    monkeypatch.setattr(tokens.os, "urandom", lambda size: nonce if size == len(nonce) else real(size))
+    owner = await people(OWNER)
+    head = await a_page(page_store)
+    token = token_of(await ask(owner, head))
+    assert "exp" in token  # what the old check tripped on
+    page = tokens.read(token, get_settings())
+    assert page is not None
+    _says_nothing_readable(token, {**asdict(page), "exp": 1})
 
 
 async def test_the_previous_session_secret_still_opens_what_it_sealed(
