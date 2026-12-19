@@ -47,6 +47,11 @@ updates:
       web-minor:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+    ignore:
+      # jsdom 31.3 leaves the artifact viewer's share button disabled in tests/artifact-share-dialog.test.tsx
+      # (12 of 48 fail, the artifact is never read); 31.0 passes. Lift the pin once that test passes on 31.3.
+      - dependency-name: "jsdom"
+        versions: [">=31.1.0"]
 
   # The desktop app's end-to-end test (pnpm, S89-49): test tooling, never shipped.
   - package-ecosystem: npm
