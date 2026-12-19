@@ -184,9 +184,16 @@ async def open_requests(session: AsyncSession, work_item_id: str) -> list[HumanR
 
 
 def by_default(workflow: Workflow, newest_first: Sequence[HumanRequest]) -> HumanRequest | None:
-    """The request a person sees and decides by default: the newest open one, the abandon step last."""
-    others = (row for row in newest_first if not leads_to_abandon(workflow, row))
-    return next(others, newest_first[0] if newest_first else None)
+    """The request a person sees and decides by default: the newest open one, the abandon step last.
+
+    Of several open requests of one step and kind, the oldest: it is the one the interpreter waits for
+    (`create_human_request` reuses it), and a decision on a newer one was dropped as stale (2026-12-19)."""
+    oldest: dict[tuple[str | None, str], HumanRequest] = {}
+    for row in newest_first:
+        oldest[(row.transition_id, str(row.kind))] = row
+    rows = [row for row in newest_first if oldest[(row.transition_id, str(row.kind))] is row]
+    others = (row for row in rows if not leads_to_abandon(workflow, row))
+    return next(others, rows[0] if rows else None)
 
 
 async def pending_request(session: AsyncSession, item: WorkItem, workflow: Workflow) -> HumanRequest | None:

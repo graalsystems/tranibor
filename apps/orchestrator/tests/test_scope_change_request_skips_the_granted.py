@@ -112,3 +112,47 @@ async def test_two_open_requests_of_the_step_never_fail_the_activity(setup: Fixt
     assert first == again == {"request_id": oldest, "reused": True}
     by_id = {row.id: row for row in await _requests()}
     assert by_id[oldest].payload["paths"] == ["README.md", "docs/guide.md"], "what the result adds joins it"
+
+
+async def test_the_newer_open_requests_of_the_step_are_closed_as_superseded(setup: Fixture) -> None:
+    """The interpreter waits for the oldest; a newer open one, shown to a person by default, took a decision
+    the interpreter dropped as stale (LEARNING-22, 2026-12-19). It is closed, superseded by the oldest, and
+    what it asked joins the oldest."""
+    from datetime import timedelta
+
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    await _scoped(setup, ["src/a.py"])
+    now = utcnow()
+    async with session_scope() as session:
+        older = HumanRequest(
+            work_item_id=setup.work_item_id,
+            project_id=setup.project_id,
+            transition_id="t-implement",
+            kind="scope_change",
+            payload={"paths": ["README.md"], "justification": "first"},
+            requested_at=now - timedelta(minutes=5),
+        )
+        newer = HumanRequest(
+            work_item_id=setup.work_item_id,
+            project_id=setup.project_id,
+            transition_id="t-implement",
+            kind="scope_change",
+            payload={"paths": ["docs/adr/0006-x.md"], "justification": "second"},
+            requested_at=now,
+        )
+        session.add_all([older, newer])
+        await session.flush()
+        older_id, newer_id = older.id, newer.id
+
+    answered = await _ask(setup, ["README.md"])
+
+    assert answered == {"request_id": older_id, "reused": True}
+    by_id = {row.id: row for row in await _requests()}
+    assert by_id[older_id].decided_at is None, "the one the interpreter waits for stays open"
+    assert by_id[newer_id].decided_at is not None
+    assert by_id[newer_id].decided_by == "tranibor"
+    assert by_id[newer_id].decision["superseded"].endswith(f"{older_id}, which stays open")
+    assert by_id[older_id].payload["paths"] == ["README.md", "docs/adr/0006-x.md"]
