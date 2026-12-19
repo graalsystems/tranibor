@@ -690,7 +690,7 @@ Facts carry their organisation and sit under forced row-level security.
 
 **Memory through MCP.** An agent that binds `project:shared` reaches that project's memory (Ecphoria's MCP) through the
 runner's loopback, never directly ([ADR 0146](adr/0146-the-runner-and-the-agent-do-not-share-a-container.md) §7, S65-04j).
-Ecphoria's key is held by the runner; the agent sees a loopback address and no header. The runner overwrites `tenant_id`
+Ecphoria's key is held by the runner; the agent sees a loopback address and no header. The key travels to the runner in the run's input (`tools.mcp.memory.env`), and is sealed wherever that input is kept: on `runs.stage_input` and in the Temporal payloads, each value under the envelope of `org_secrets`, bound to its run, server and variable (`tranibor_api.services.run_input_secrets`); only `GET /internal/runs/{id}/input` opens it, for the run's own token. A deployment without `TRANIBOR_SECRETS_KEKS` has nothing to seal it with and keeps it in clear, as before 2026-12-19; rows written before then still hold it in clear, and a rotated key makes them worthless. The runner overwrites `tenant_id`
 with the run's project in every call and relays only `search_memory`, `get_memories`, `list_contradictions`, plus
 `add_memory` and `remember` when the binding is `write`. Everything else Ecphoria exposes is refused, because with a
 tenantless key it would cross tenants (`query`, `ingest`, `set_state`, the graph tools): that is an Ecphoria limit,

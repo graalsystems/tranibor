@@ -28,7 +28,14 @@ from tranibor_adapters.registry import default_memory_type
 from tranibor_api.adapter_wiring import attach_dependencies, attach_lexical_memory, attach_outposts
 from tranibor_api.db.models import Connector, Organization, OrgConnector, PolicyDef, Project, WorkItem
 from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connection_up_to
-from tranibor_api.services import default_workflow, org_base_url, place_notices, policy_model, workflow_model
+from tranibor_api.services import (
+    default_workflow,
+    org_base_url,
+    place_notices,
+    policy_model,
+    run_input_secrets,
+    workflow_model,
+)
 from tranibor_api.services import work_item_workflow as _workflow_du_ticket
 from tranibor_api.services.definitions import ceiling_of
 from tranibor_api.services.github_app import pin_for_runtime
@@ -506,11 +513,14 @@ def notification_target(bundle: Any) -> str:
 
 
 def without_secrets(stage_input: dict[str, Any] | None, *, keep_gateway_key: bool) -> dict[str, Any]:
-    """A `StageInput` payload with no run token, and with no gateway key unless asked (#519).
+    """A `StageInput` payload with no run token, with no gateway key unless asked (#519), and with its MCP
+    credentials sealed (`run_input_secrets`).
 
-    Neither needs to be stored: `start_run` mints both for the run's Secret, and a resumed run gets
-    fresh ones through the same Secret (#523). A row written before #523 may still hold a key: it
-    is scrubbed when the run starts or ends. A Temporal payload never carries either.
+    Neither the token nor the key needs to be stored: `start_run` mints both for the run's Secret, and a
+    resumed run gets fresh ones through the same Secret (#523). A row written before #523 may still hold a
+    key: it is scrubbed when the run starts or ends. A Temporal payload never carries either. An MCP
+    credential is read back by the runner from the row, so it is kept there, but sealed: only
+    `GET /internal/runs/{id}/input` opens it.
     """
     from tranibor_core.redaction import REDACTED
 
@@ -519,4 +529,4 @@ def without_secrets(stage_input: dict[str, Any] | None, *, keep_gateway_key: boo
         cleaned["callbacks"] = {**dict(cleaned.get("callbacks") or {}), "run_token": REDACTED}
     if not keep_gateway_key and cleaned.get("gateway_key") is not None:
         cleaned["gateway_key"] = None
-    return cleaned
+    return run_input_secrets.seal_mcp_env(cleaned)

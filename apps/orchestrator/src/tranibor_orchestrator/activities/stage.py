@@ -503,7 +503,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             else (f"a2a:{agent.agent.slug}", None)
         )
         run.status = "queued"
-        run.stage_input = payload
+        run.stage_input = without_secrets(payload, keep_gateway_key=False)  # MCP credentials sealed
         run.context_pack = context_pack.model_dump(mode="json", by_alias=True)
         run.context_pack_url = stage_input.context_pack_url
         run.playbook_checksum = stage_input.playbook.ref

@@ -149,3 +149,36 @@ async def test_a_gateway_that_cannot_revoke_does_not_fail_the_stage(
             await session.execute(select(GatewayKeyRow).where(GatewayKeyRow.key_id == key_id))
         ).scalar_one()
         assert row.revoked is False, "the row says the truth: the key dies at its TTL"
+
+
+async def test_the_memory_key_is_sealed_in_the_row_and_in_the_temporal_payload(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On production, on 2026-12-16, the row of every run bound to its project's memory held the
+    deployment's Ecphoria key in clear (`tools.mcp.memory.env`). It is sealed now, and only the run's
+    input route opens it (`run_input_secrets`)."""
+    import base64
+    import json
+    import os
+
+    from tranibor_api.services.run_input_secrets import is_sealed, open_mcp_env
+    from tranibor_contracts.stage import McpServerRef
+    from tranibor_orchestrator.activities import stage as activities
+
+    monkeypatch.setenv("TRANIBOR_SECRETS_KEKS", "k1:" + base64.b64encode(os.urandom(32)).decode())
+    memory = McpServerRef(
+        url="http://ecphoria:8432/mcp",
+        env={"Authorization": "Bearer the-memory-key"},  # gitleaks:allow
+        scope_arguments={"tenant_id": "billing-api"},
+    )
+    monkeypatch.setattr(activities, "_mcp_servers", lambda *_args, **_kw: {"memory": memory})
+
+    prepared = await _prepare(setup)
+    stored = await _stored(prepared["run_id"])
+
+    for where in (stored, prepared["stage_input"]):
+        assert "the-memory-key" not in json.dumps(where)
+        assert is_sealed(where["tools"]["mcp"]["memory"]["env"]["Authorization"])
+    assert open_mcp_env(stored)["tools"]["mcp"]["memory"]["env"] == memory.env, "the runner gets it back"
+    again = await _prepare(setup)  # an activity retried after its commit
+    assert "the-memory-key" not in json.dumps(again["stage_input"])
