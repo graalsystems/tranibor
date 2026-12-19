@@ -35,6 +35,7 @@ ALLOWED_SOURCES = {
     "test_lost_run",
     "test_placement",
     "test_project_day_team",
+    "test_queue_wait",
     "test_remote_agent_step",
     "test_resolver_sees_the_gateway",
     "test_restarted_interpreter_resumes",
