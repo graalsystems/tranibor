@@ -20,12 +20,13 @@ already keeps, and adds no recording of its own:
   a line only for a search that was booked.
 
 Each source says whether it is restricted: a `knowledge` source whose base is restricted now (ADR 0114 reads a
-mark against the bases as they are). The revision is `restricted` when the discussion made a restricted read
-(`conversation_web.read_restricted`: a restricted passage or a marked work item, whichever marked the
-discussion first) or when one of its sources is restricted. A work item marked by a restricted base makes the
-revision restricted without flagging a source: its `turn.source` row does not hold the work item's id.
-`tainted` is the discussion's mark itself (ADR 0238 §5: a restricted read or a file read), kept inside the
-document: it is a fact of the discussion at the write, like the sources, and nothing filters on it.
+mark against the bases as they are), and every read of a project's code (ADR 0300). The revision is
+`restricted` when the discussion made a restricted read (`conversation_web.read_restricted`: a restricted
+passage or a marked work item, whichever marked the discussion first) or when one of its sources is
+restricted. A work item marked by a restricted base makes the revision restricted without flagging a source:
+its `turn.source` row does not hold the work item's id. `tainted` is the discussion's mark itself (ADR 0238
+§5: a restricted read or a file read), kept inside the document: it is a fact of the discussion at the write,
+like the sources, and nothing filters on it.
 
 The list is deduplicated, in the order things were first read, and bounded: past `MAX_SOURCES` the restricted
 ones are kept first and `truncated` says the list was cut.
@@ -124,12 +125,16 @@ def _from_source(sources: _Sources, payload: dict[str, Any]) -> None:
             label_params=payload.get("params"),
         )
     elif str(payload.get("title_key") or "").startswith(CODE_SOURCES):
+        # A project's code is read with the project's rights (ADR 0300): a document written from it is
+        # restricted, so that sharing it beyond the project asks its owner a second confirmation, and an
+        # organisation whose `artifacts.sharing` is `not_restricted` keeps it unshared.
         sources.add(
             "platform",
             {"type": "code", "name": title},
             title,
             label_key=payload.get("title_key"),
             label_params=payload.get("params"),
+            restricted=True,
         )
     # Another `document`, or a `file`, is named by its `knowledge.cited` row, which holds its base and its id.
 

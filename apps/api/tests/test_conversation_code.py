@@ -121,12 +121,15 @@ async def test_a_document_written_after_a_code_read_says_it_was_made_from_that_c
     async with session_scope(orgs="*") as session:
         record = await session.get(AgentSessionRecord, conversation)
         assert record is not None
-        sources = (await snapshot(session, record)).provenance["sources"]
+        made = await snapshot(session, record)
+    sources = made.provenance["sources"]
     assert [(s["kind"], s["ref"]["type"], s["label_key"]) for s in sources] == [
         ("platform", "code", "ask.source.code_searched"),
         ("platform", "code", "ask.source.code_read"),
     ]
     assert sources[1]["label_params"]["path"] == "api/app.py" and "zanzibar" not in str(sources)
+    # Written from the project's code: sharing it beyond the project asks a second confirmation.
+    assert made.restricted and all(s["restricted"] for s in sources)
 
 
 class _Unindexed(_Forge):

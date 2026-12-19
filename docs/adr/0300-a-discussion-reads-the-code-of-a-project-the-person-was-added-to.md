@@ -34,7 +34,9 @@ The project already holds what is needed: a source control connector, tested on 
 6. **Like any read**: booked and guarded against injection (ADR 0235), redacted of the secrets it visibly holds, a
    file read being a numbered source that opens on the forge. The words searched do not enter the source. A
    document the discussion then writes names that code in what it was made from (ADR 0295 §10): its reader may
-   have no right on the project.
+   have no right on the project. Amended 2026-12-19: each code source is therefore `restricted`, and so is the
+   version written after it, so that sharing it asks its owner the second confirmation of ADR 0295 §10, and an
+   organisation whose `artifacts.sharing` is `not_restricted` keeps it unshared.
 7. **Ask reads before it proposes** a ticket that changes an application, and says when what the person speaks
    of is not there.
 
