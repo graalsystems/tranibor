@@ -241,3 +241,14 @@ def test_a_mirror_that_would_lose_the_digest_stops_the_worker(monkeypatch: pytes
     monkeypatch.setenv("TRANIBOR_HOSTED_IMAGE_MIRRORS", '{"ghcr.io/acme": "harbor.example/acme:1"}')
     with pytest.raises(ValidationError, match="TRANIBOR_HOSTED_IMAGE_MIRRORS"):
         OrchestratorSettings()
+
+
+async def test_a_trial_of_a_hosted_draft_runs_its_pinned_image(setup: Fixture) -> None:
+    """A draft tried before publication (S32-03) has no version yet: its step still carries the
+    container, under version 0, instead of failing the preparation on every retry."""
+    plan = {k: v for k, v in _plan(setup).items() if k != "agent"}
+    draft = {"instructions": "Try me.", "runtime": _hosted(protocols=["responses"])}
+    prepared = await stage_activities.prepare_stage({**plan, "trial_spec": draft, "trial_budget_usd": 0.5})
+    hosted = prepared["stage_input"]["hosted"]
+    assert hosted["image"] == PINNED
+    assert hosted["agent_slug"] == "trial" and hosted["agent_version"] == 0, "a draft has no version yet"

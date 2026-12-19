@@ -2728,6 +2728,7 @@ export type StageInput = {
       [key: string]: string;
     };
     agent_slug: string;
+    /** The published version; 0 for a draft tried before publication (S32-03), which has none yet. */
     agent_version: number;
     /** The container serves `/invocations_ws`: a session's pod relays the caller's socket to it (S41-21). A workflow step never opens it. */
     socket?: boolean;

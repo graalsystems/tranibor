@@ -955,7 +955,8 @@
         },
         "agent_version": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 0,
+          "description": "The published version; 0 for a draft tried before publication (S32-03), which has none yet."
         },
         "socket": {
           "type": "boolean",
