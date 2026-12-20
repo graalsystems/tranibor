@@ -7,14 +7,16 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
 import {
+  ModelFacts,
   SeenState,
   STAGE_ROLES,
   USAGES,
-  UpstreamFacts,
   modelEntryHref,
   price,
+  upstreamName,
+  vendorOf,
 } from "@/components/model-catalogue";
-import { ProviderLogo } from "@/components/provider-logo";
+import { ModelLabel } from "@/components/model-label";
 import {
   Badge,
   Button,
@@ -28,6 +30,7 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
+import { entryModel } from "@/lib/model-resolution";
 import { useSession } from "@/lib/session";
 import type { ModelCatalogueEntry } from "@/lib/types";
 
@@ -139,18 +142,18 @@ export function ModelEntryPanel({ id }: { id: string }) {
         }
       >
         <div className="space-y-4 text-sm" data-testid={`model-entry-${entry.model_name}`}>
-          <p className="flex flex-wrap items-center gap-2">
-            <ProviderLogo provider={entry.gateway?.provider} size="sm" />
-            <span className="font-mono text-xs" data-verbatim>
-              {entry.model_name}
-            </span>
-            {entry.source === "manual" && (
-              <Badge tone="neutral">{t("partsB.modelCatalogue.byHand")}</Badge>
-            )}
-          </p>
+          <div>
+            <p className="flex flex-wrap items-center gap-2">
+              <ModelLabel row={entryModel(entry)} />
+              {entry.source === "manual" && (
+                <Badge tone="neutral">{t("partsB.modelCatalogue.byHand")}</Badge>
+              )}
+            </p>
+            <ModelFacts entry={entry} />
+          </div>
           <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-3">
-            <Row label={t("partsB.modelCatalogue.col.upstream")}>
-              <UpstreamFacts entry={entry} />
+            <Row label={t("partsB.modelCatalogue.col.vendor")}>
+              <span data-testid="entry-vendor">{vendorOf(entry) ?? "—"}</span>
             </Row>
             <Row label={t("partsB.modelCatalogue.col.seen")}>
               <SeenState entry={entry} />
@@ -186,7 +189,7 @@ export function ModelEntryPanel({ id }: { id: string }) {
                 )}
               </label>
             </Row>
-            <Row label={t("partsB.modelCatalogue.provider")}>
+            <Row label={t("partsB.modelCatalogue.col.servedBy")}>
               <ProviderChoice
                 entry={entry}
                 canEdit={canEdit}
@@ -194,6 +197,14 @@ export function ModelEntryPanel({ id }: { id: string }) {
                 act={act}
                 org={org}
               />
+              {upstreamName(entry) && (
+                <span className="mt-1 block text-xs text-ink-muted" data-testid="entry-upstream">
+                  {t("partsB.modelCatalogue.calledUpstream")}{" "}
+                  <span className="font-mono" data-verbatim>
+                    {upstreamName(entry)}
+                  </span>
+                </span>
+              )}
             </Row>
             <Row label={t("partsB.modelCatalogue.col.price")}>
               <PriceEditor entry={entry} canEdit={canEdit} act={act} org={org} />

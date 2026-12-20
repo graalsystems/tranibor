@@ -224,6 +224,9 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.col.roles": "Rôles", // lang: fr-ok
   "partsB.modelCatalogue.col.usages": "Usages autorisés", // lang: fr-ok
   "partsB.modelCatalogue.col.seen": "Vu", // lang: fr-ok
+  "partsB.modelCatalogue.col.vendor": "Fournisseur", // lang: fr-ok
+  "partsB.modelCatalogue.col.servedBy": "Servi par", // lang: fr-ok
+  "partsB.modelCatalogue.calledUpstream": "nom en amont :", // lang: fr-ok
   "partsB.modelCatalogue.col.actions": "Gestes", // lang: fr-ok
   "partsB.modelCatalogue.listed": "Listés par la passerelle", // lang: fr-ok
   "partsB.modelCatalogue.readListed": "les modèles de la passerelle", // lang: fr-ok
@@ -242,12 +245,10 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.enable": "Activer {model}", // lang: fr-ok
   "partsB.modelCatalogue.enabled": "{model} activé", // lang: fr-ok
   "partsB.modelCatalogue.disabled": "{model} désactivé", // lang: fr-ok
-  "partsB.modelCatalogue.runs": "exécute", // lang: fr-ok
   "partsB.modelCatalogue.tools": "Outils", // lang: fr-ok
   "partsB.modelCatalogue.vision": "Vision", // lang: fr-ok
   "partsB.modelCatalogue.byHand": "ajouté à la main", // lang: fr-ok
-  "partsB.modelCatalogue.provider": "Fournisseur", // lang: fr-ok
-  "partsB.modelCatalogue.providerOf": "Fournisseur de {model}", // lang: fr-ok
+  "partsB.modelCatalogue.providerOf": "Passerelle qui sert {model}", // lang: fr-ok
   "partsB.modelCatalogue.orgGateway": "passerelle de l'organisation", // lang: fr-ok
   "partsB.modelCatalogue.nowRunsThrough":
     "{model} passe désormais par {provider}", // lang: fr-ok
@@ -275,7 +276,6 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.added": "{model} ajouté", // lang: fr-ok
   "partsB.modelCatalogue.addLabel":
     "Un modèle que la passerelle route sans le lister", // lang: fr-ok
-  "partsB.modelCatalogue.col.upstream": "Modèle en amont", // lang: fr-ok
   "partsB.modelCatalogue.stateOn": "activé", // lang: fr-ok
   "partsB.modelCatalogue.stateOff": "désactivé", // lang: fr-ok
   "partsB.modelCatalogue.search": "Rechercher un modèle", // lang: fr-ok
@@ -285,7 +285,7 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.bulkEnabled": "Activés : {models}", // lang: fr-ok
   "partsB.modelCatalogue.bulkDisabled": "Désactivés : {models}", // lang: fr-ok
   "partsB.modelCatalogue.removeQuestion": "Retirer {models} du catalogue ? Les agents et les paliers qui les nomment ne peuvent plus s'en servir ; ajoutez-les de nouveau à la main pour les retrouver.", // lang: fr-ok
-  "partsB.modelCatalogue.providersBefore": "Le fournisseur qui sert un modèle se choisit dans", // lang: fr-ok
+  "partsB.modelCatalogue.providersBefore": "La passerelle qui sert un modèle se choisit dans", // lang: fr-ok
   "partsB.modelCatalogue.providersLink": "Modèles › Fournisseurs", // lang: fr-ok
   "partsB.modelEntry.notFoundTitle": "Modèle introuvable", // lang: fr-ok
   "partsB.modelEntry.notFound": "Ce catalogue ne contient pas ce modèle : il a peut-être été retiré.", // lang: fr-ok
