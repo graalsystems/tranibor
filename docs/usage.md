@@ -4763,6 +4763,21 @@ item. Findings worded alike but sharing no key still go through the bag-of-words
 (`findings.dedupe_threshold`). A triage step reads the project's open work items (the 50 newest, never a
 restricted one) among its related items, with their state and what filed them, so that `duplicate_of` can name one.
 
+**A problem of the platform goes to the platform's project** ([ADR 0342](adr/0342-a-platform-finding-is-filed-in-the-project-the-policy-names.md)).
+An agent files what it meets of the platform it runs on, not of the project (the workspace it was given, the
+runner, a tool missing from the sandbox, a token refused), with `type: platform`. Where the project's policy names
+a project of the same organisation, the finding is filed there instead:
+
+```yaml
+findings:
+  platform_project: platform-ops
+```
+
+It is compared to that project's open work items (a repeat is one more occurrence), labelled
+`found-in:<project>`, and never started by its triage. The work item it was found in gets a comment with its key.
+Without the setting, with a name no project of the organisation holds, or from a restricted work item, it stays in
+the project where it was found.
+
 ### Hiding a workflow from discussions
 
 By default a person's discussion may propose to start a work item of any workflow of a project where the

@@ -38,7 +38,9 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
         "name": "report_finding",
         "description": (
             "Reports a problem found **outside the scope** of this work item. Do not fix it: "
-            "Tranibor will turn it into a related work item, with your evidence."
+            "Tranibor will turn it into a related work item, with your evidence. A problem of the "
+            "platform you run on, not of the project (the workspace you were given, the runner, a tool "
+            "missing from the sandbox, a token refused), is of type `platform`."
         ),
         "inputSchema": {
             "type": "object",
@@ -47,7 +49,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
                 "title": {"type": "string", "maxLength": 200},
                 "type": {
                     "type": "string",
-                    "enum": ["perf", "bug", "security", "tech-debt", "docs", "flaky-test", "ux"],
+                    "enum": ["perf", "bug", "security", "tech-debt", "docs", "flaky-test", "ux", "platform"],
                 },
                 "severity": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
                 "evidence": {"type": "string", "description": "path:line, test output, query…"},

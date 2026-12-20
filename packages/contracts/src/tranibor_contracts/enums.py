@@ -90,6 +90,9 @@ class FindingType(StrEnum):
     SECURITY = "security"
     DOCS = "docs"
     UX = "ux"
+    #: A problem of the platform the run works on, not of the project: its workspace, its runner, the
+    #: tools of its sandbox, its tokens. Filed in the project the policy names (ADR 0342).
+    PLATFORM = "platform"
 
 
 class Severity(StrEnum):

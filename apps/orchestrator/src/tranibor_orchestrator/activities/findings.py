@@ -10,10 +10,10 @@ from typing import Any
 
 from sqlalchemy import select
 from temporalio import activity
-from tranibor_api.db.models import Finding, WorkItem
+from tranibor_api.db.models import Finding, Project, WorkItem
 from tranibor_api.services import WorkItemBirth, new_work_item, persist_event, work_item_dependencies
 from tranibor_api.services.initiator import initiator
-from tranibor_contracts import EventType
+from tranibor_contracts import EventType, FindingType
 from tranibor_contracts.stage import RelatedItem
 from tranibor_core import NewItem, notice_events, utcnow
 from tranibor_core.restricted import RESTRICTED_TITLE, WITHHELD, is_marked, mark
@@ -71,6 +71,10 @@ async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
             return {"status": "unknown"}
         if row.status != "pending":
             return await _already_triaged(session, bundle, row)
+        # A problem of the platform, not of the project, is filed where the policy says (ADR 0342).
+        home = await _platform_home(session, bundle, row)
+        if home is not None:
+            return await _file_in_platform_project(session, bundle, home, row)
 
         threshold = bundle.engine.dedupe_threshold()
         signature = embed(f"{row.title} {row.evidence} {row.suggested_fix or ''}")
@@ -385,20 +389,25 @@ async def _already_triaged(session: Any, bundle: Any, row: Finding) -> dict[str,
     if row.status == "created" and row.created_work_item_id:
         item = await session.get(WorkItem, row.created_work_item_id)
         if item is not None:
+            # A work item filed in another project (ADR 0342) is that project's to start.
+            here = item.project_id == bundle.project.id
             return {
                 "status": "created",
                 "work_item_key": item.tracker_key,
                 "work_item_id": item.id,
-                "agent_ready": bundle.engine.auto_agent_ready(row.estimate) and not item.start_held,
+                "agent_ready": here and bundle.engine.auto_agent_ready(row.estimate) and not item.start_held,
                 "reused": True,
             }
     return {"status": row.status, "reused": True}
 
 
-def _ticket_body(row: Finding, origin: WorkItem | None, public_url: str, slug: str) -> str:
+def _ticket_body(
+    row: Finding, origin: WorkItem | None, public_url: str, slug: str, project: str | None = None
+) -> str:
     return "\n".join(
         [
             "## Origin",
+            *([f"- Project: `{project}`"] if project else []),
             f"- Work item: {origin.tracker_key if origin else '—'}",
             f"- Run: {public_url}/p/{slug}/runs/{row.origin_run_id}" if row.origin_run_id else "- Run: —",
             "",
@@ -416,6 +425,124 @@ def _ticket_body(row: Finding, origin: WorkItem | None, public_url: str, slug: s
             "and made the review harder.",
         ]
     )
+
+
+async def _platform_home(session: Any, bundle: Any, row: Finding) -> Any | None:
+    """The bundle of the project a `platform` finding is filed in (ADR 0342), or `None` to file it here.
+
+    Only a `platform` finding moves, only to a project of the same organisation that the policy names
+    (`findings.platform_project`), and never one a restricted work item found: its content stays with the
+    readers of that work item (ADR 0114). A name that matches no project is logged and the finding stays."""
+    if row.type != FindingType.PLATFORM:
+        return None
+    slug = bundle.engine.platform_project()
+    if not slug or slug == bundle.slug:
+        return None
+    origin = await session.get(WorkItem, row.origin_work_item_id) if row.origin_work_item_id else None
+    if origin is not None and is_marked(origin):
+        return None
+    target = (
+        await session.execute(
+            select(Project).where(Project.org_id == bundle.project.org_id, Project.slug == slug)
+        )
+    ).scalar_one_or_none()
+    if target is None:
+        activity.logger.warning(
+            "platform finding %s stays in %s: no project `%s` in its organisation", row.id, bundle.slug, slug
+        )
+        return None
+    return await project_bundle(session, target.id)
+
+
+async def _file_in_platform_project(session: Any, bundle: Any, home: Any, row: Finding) -> dict[str, Any]:
+    """`row`, a `platform` finding of `bundle`'s project, filed in `home`'s (ADR 0342): one more occurrence of
+    an open work item there that it repeats, else a new work item there, never started by itself. The work
+    item it was found in is told where it went."""
+    origin = await session.get(WorkItem, row.origin_work_item_id) if row.origin_work_item_id else None
+    same = await _same_as_an_open_item(session, home.project.id, row)
+    if same is not None:
+        return await _file_as_duplicate(session, home, row, same.finding, same.item, same.key)
+    found_in = f"{bundle.org_slug}:{bundle.slug}"
+    body = _ticket_body(row, origin, await console_base(bundle), bundle.slug, project=found_in)
+    labels = [
+        "finding",
+        "source:agent",
+        f"type:{row.type}",
+        f"severity:{row.severity}",
+        "needs-triage",
+        f"found-in:{bundle.slug}",
+    ]
+    if tracker_owns_items(home.adapters.tracker):
+        key = await home.adapters.tracker.create_item(
+            NewItem(title=f"[{row.type}] {row.title}", body=body, labels=labels)
+        )
+    else:
+        key = await internal_ticket_key(session, home)
+    created = await new_work_item(
+        session,
+        home.project,
+        WorkItemBirth(
+            tracker_key=key,
+            title=row.title,
+            body=body,
+            size=row.estimate,
+            risk="high" if row.severity == "critical" else "low",
+            labels=tuple(labels),
+            initiated_by=initiator("finding", row.id),
+        ),
+    )
+    row.created_work_item_id = created.id
+    row.status = "created"
+    filed_in = f"{home.org_slug}:{home.slug}"
+    await persist_event(
+        session,
+        EventType.FINDING_CREATED,
+        project_id=bundle.project.id,
+        project_slug=bundle.slug,
+        subject=row.id,
+        finding_id=row.id,
+        work_item_key=key,
+        severity=row.severity,
+        filed_in=filed_in,
+    )
+    notified: bool | None = None
+    if home.engine.notify_finding(row.severity):
+        notified = await tell_project(
+            session,
+            home,
+            notice_events.FINDING_RECORDED,
+            row.id,
+            title=f"Finding {row.severity} — {key}",
+            line=row.title,
+            path="findings",
+            severity="error" if row.severity == "critical" else "warning",
+            level=row.severity,
+            item=None,
+        )
+    # Committed before the courtesy below, as a finding filed here is (#744).
+    await session.commit()
+    told: bool | None = None
+    if origin is not None:
+        try:
+            await tracker_for(bundle, origin).comment(
+                origin.tracker_key,
+                f"<!-- tranibor:finding -->\nPlatform finding filed in `{filed_in}` during this work item: "
+                f"{key} ({row.severity}).",
+            )
+            told = True
+        except Exception as exc:
+            activity.logger.warning("finding %s NOT told to %s: %s", key, origin.tracker_key, exc)
+            told = False
+    return {
+        "status": "created",
+        "work_item_key": key,
+        "work_item_id": created.id,
+        # Started by the people of the project it was filed in, not by this project's triage.
+        "agent_ready": False,
+        "filed_in": filed_in,
+        "linked": told,
+        "notified": notified,
+    }
 
 
 @activity.defn(name="finding_quality_ratio")

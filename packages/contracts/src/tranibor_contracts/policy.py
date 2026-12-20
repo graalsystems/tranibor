@@ -163,6 +163,9 @@ class FindingsPolicy(Strict):
     auto_agent_ready_sizes: list[Size] = Field(default_factory=list)
     notify_severities: list[Severity] = Field(default_factory=lambda: [Severity.CRITICAL])
     false_positive_alert_ratio: float = Field(default=0.3, ge=0, le=1)
+    #: The project of the same organisation where a `platform` finding is filed (ADR 0342), by its slug;
+    #: `None`: in the project where it was found, as any other finding.
+    platform_project: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")
 
 
 class MemoryPolicy(Strict):

@@ -154,6 +154,10 @@ class PolicyEngine:
     def dedupe_threshold(self) -> float:
         return self.policy.findings.dedupe_threshold
 
+    def platform_project(self) -> str | None:
+        """The slug of the project of the same organisation where a `platform` finding is filed (ADR 0342)."""
+        return self.policy.findings.platform_project
+
     def auto_agent_ready(self, size: Size | str | None) -> bool:
         return str(size or Size.M) in {str(s) for s in self.policy.findings.auto_agent_ready_sizes}
 

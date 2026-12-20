@@ -170,7 +170,9 @@
           "default": [] },
         "notify_severities": { "type": "array", "items": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
           "default": ["critical"] },
-        "false_positive_alert_ratio": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.3 }
+        "false_positive_alert_ratio": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.3 },
+        "platform_project": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "default": null,
+          "description": "The project of the same organisation where a `platform` finding is filed, by its slug (ADR 0342). Absent: the project where it was found." }
       }
     },
     "memory": {

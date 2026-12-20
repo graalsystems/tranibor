@@ -808,7 +808,7 @@ export type Event = {
 /** A problem an agent found outside its scope. */
 export type Finding = {
   title: string;
-  /** An open list (ADR 0181): the core's types, security, docs, ux, the types an installed extension declares, and the types the work item's workflow declares (`metadata.finding_types`, ADR 0217). The platform refuses any other, naming the workflow. */
+  /** An open list (ADR 0181): the core's types, security, docs, ux and platform (a problem of the platform the run works on, filed in the project the policy names, ADR 0342), the types an installed extension declares, and the types the work item's workflow declares (`metadata.finding_types`, ADR 0217). The platform refuses any other, naming the workflow. */
   type: string;
   severity: "low" | "medium" | "high" | "critical";
   /** path:line, test output, query… */
@@ -1810,6 +1810,8 @@ export type Policy = {
     auto_agent_ready_sizes?: Array<"S" | "M" | "L" | "XL">;
     notify_severities?: Array<"low" | "medium" | "high" | "critical">;
     false_positive_alert_ratio?: number;
+    /** The project of the same organisation where a `platform` finding is filed, by its slug (ADR 0342). Absent: the project where it was found. */
+    platform_project?: string | null;
   };
   memory?: {
     enabled?: boolean;
