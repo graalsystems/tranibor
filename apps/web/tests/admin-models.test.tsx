@@ -101,6 +101,13 @@ async function showEntry(id: string) {
   });
 }
 
+/** What a sighted person reads in an element: its text without what only a screen reader hears. */
+function seen(el: HTMLElement): string {
+  const copy = el.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll(".sr-only").forEach((n) => n.remove());
+  return copy.textContent ?? "";
+}
+
 /** The table row that holds a model. */
 const rowOf = (name: string) => screen.getByTestId(`model-${name}`).closest("tr")!;
 
@@ -121,7 +128,7 @@ describe("the Models page", () => {
     show();
     await screen.findByTestId("model-platform/standard");
     const row = rowOf("platform/standard");
-    expect(row).toHaveTextContent("anthropic");
+    expect(row).toHaveTextContent("Anthropic");
     expect(row).toHaveTextContent("0.003 / 0.015");
     expect(rowOf("platform/old")).toHaveTextContent("gone since");
     expect(rowOf("platform/old")).toHaveTextContent("0.1 / 0.2");
@@ -129,23 +136,66 @@ describe("the Models page", () => {
     expect(screen.getByTestId("gateway")).toHaveTextContent("hard_budget");
   });
 
-  it("shows which upstream model a row runs, its context window and capabilities", async () => {
+  it("shows the model a row runs, who makes it, what serves it, its context window and capabilities", async () => {
     show();
     await screen.findByTestId("model-platform/standard");
     const row = rowOf("platform/standard");
-    expect(within(row).getByTestId("upstream-platform/standard")).toHaveTextContent(
-      "runs anthropic/claude-sonnet-5-20261001 via anthropic",
+    expect(seen(within(row).getByTestId("model-platform/standard"))).toMatch(/^Claude Sonnet 5\(alias platform\/standard\)/);
+    expect(within(row).getByTestId("vendor-platform/standard")).toHaveTextContent("Anthropic");
+    expect(within(row).getByTestId("served-platform/standard")).toHaveTextContent(
+      "organisation's gatewaycalled upstream: claude-sonnet-5-20261001",
     );
     expect(row).toHaveTextContent("200k tokens");
     expect(row).toHaveTextContent("Tools");
     expect(row).toHaveTextContent("Vision");
-    expect(rowOf("platform/old")).not.toHaveTextContent("runs"); // no facts: nothing invented
+    // No facts: nothing invented.
+    expect(within(rowOf("platform/old")).getByTestId("vendor-platform/old")).toHaveTextContent("—");
+    expect(rowOf("platform/old")).not.toHaveTextContent("called upstream");
+  });
+
+  it("behind a second gateway, names the provider's model and its maker, never the aliases twice nor the wire (owner review, 2026-12-20)", async () => {
+    // The deployment's LiteLLM routes `platform/claude-opus` to `tranibor-claude-opus`, an alias at the inference
+    // gateway, over Anthropic's protocol; the operator names the model behind it in `model_info.provider_model`.
+    const behind = (id: string, name: string, display: string, upstream: string, providerModel: string, usages: ModelCatalogue["entries"][number]["usages"]) => ({
+      ...catalogue().entries[0]!,
+      id,
+      model_name: name,
+      display_name: display,
+      usages,
+      gateway: { provider: upstream.split("/", 1)[0]!, upstream_model: upstream, provider_model: providerModel },
+    });
+    vi.mocked(api.modelCatalogue).mockResolvedValue(
+      catalogue({
+        entries: [
+          behind("o1", "platform/claude-opus", "platform/claude-opus", "anthropic/tranibor-claude-opus", "anthropic/claude-opus-5-5", ["agent"]),
+          behind("d1", "platform/decide", "gpt-6-luna (decision model)", "openai/tranibor-decide", "openai/gpt-6-luna", ["decide"]),
+        ],
+      }),
+    );
+    show();
+    await screen.findByTestId("model-platform/claude-opus");
+    const opus = rowOf("platform/claude-opus");
+    expect(seen(within(opus).getByTestId("model-platform/claude-opus"))).toBe("Claude Opus 5.5(alias platform/claude-opus)");
+    expect(within(opus).getByTestId("vendor-platform/claude-opus")).toHaveTextContent(/^Anthropic$/);
+    expect(within(opus).getByTestId("served-platform/claude-opus")).toHaveTextContent(
+      /^organisation's gatewaycalled upstream: tranibor-claude-opus$/,
+    );
+    expect(seen(opus)).not.toContain("anthropic/");
+    // The whole route stays one hover (and one screen reader's sentence) away.
+    expect(within(opus).getByTestId("model-label")).toHaveAttribute(
+      "title",
+      "platform/claude-opus → anthropic/tranibor-claude-opus → anthropic/claude-opus-5-5",
+    );
+    const decide = rowOf("platform/decide");
+    expect(seen(within(decide).getByTestId("model-platform/decide"))).toBe("GPT-6 Luna(alias platform/decide)");
+    expect(within(decide).getByTestId("vendor-platform/decide")).toHaveTextContent(/^OpenAI$/);
+    expect(seen(decide)).not.toContain("openai/");
   });
 
   it("says what the platform alias of a tier resolves to, and when it is not synced", async () => {
     show();
     expect(await screen.findByTestId("tier-alias-standard")).toHaveTextContent(
-      "platform/standard runs anthropic/claude-sonnet-5-20261001",
+      "platform/standard runs Claude Sonnet 5",
     );
     expect(screen.getByTestId("tier-alias-strong")).toHaveTextContent("platform/strong runs not synced yet");
   });
@@ -321,6 +371,28 @@ describe("the Models page", () => {
     await waitFor(() => expect(api.deleteModelCatalogueEntry).toHaveBeenCalledWith("acme", "e3"));
   });
 
+  it("an entry's page names the provider's model, its maker, and the name it is called upstream", async () => {
+    vi.mocked(api.modelCatalogue).mockResolvedValue(
+      catalogue({
+        entries: [
+          {
+            ...catalogue().entries[0]!,
+            id: "o1",
+            model_name: "platform/claude-opus",
+            display_name: "platform/claude-opus",
+            gateway: { provider: "anthropic", upstream_model: "anthropic/tranibor-claude-opus", provider_model: "anthropic/claude-opus-5-5" },
+          },
+        ],
+      }),
+    );
+    await showEntry("o1");
+    const page = await screen.findByTestId("model-entry-platform/claude-opus");
+    expect(seen(within(page).getByTestId("model-label"))).toBe("Claude Opus 5.5(alias platform/claude-opus)");
+    expect(screen.getByTestId("entry-vendor")).toHaveTextContent(/^Anthropic$/);
+    expect(screen.getByTestId("entry-upstream")).toHaveTextContent(/^called upstream: tranibor-claude-opus$/);
+    expect(screen.getByLabelText("Gateway serving platform/claude-opus")).toHaveValue("");
+  });
+
   it("an entry's page says when the model is gone, and links back", async () => {
     await showEntry("e2");
     expect(await screen.findByTestId("model-entry-platform/old")).toHaveTextContent("gone since");
@@ -345,7 +417,7 @@ describe("the Models page", () => {
     await showEntry("e1");
     expect(await screen.findByLabelText("Enable platform/standard")).toBeDisabled();
     expect(screen.queryByLabelText("Input price of platform/standard")).toBeNull();
-    expect(screen.getByLabelText("Provider of platform/standard")).toBeDisabled();
+    expect(screen.getByLabelText("Gateway serving platform/standard")).toBeDisabled();
   });
 
   it("says the gateway is the deployment's, and offers an administrator to connect the organisation's (S44-04)", async () => {

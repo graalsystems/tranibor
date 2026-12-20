@@ -60,6 +60,8 @@ NAMES_THE_MODEL: dict[str, frozenset[str]] = {
     "services/person_artifacts.py": MODELS,
     # S97-09b: an artifact's records point at their head (a foreign key); the model names no head model
     "db/models/artifact_records.py": frozenset({MODEL}),
+    # S102-12: a delegation of an automation points at its head (a foreign key); the model names no head model
+    "db/models/tasks.py": frozenset({MODEL}),
 }
 #: Where `head_id` may be named: `None` for a whole module, else the functions that may.
 NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
@@ -124,6 +126,8 @@ DOORS = frozenset(
         "read_again",
         # S103-02: whether a version still waits for its owner to publish it, when their notice is delivered
         "awaits_publishing",
+        # S102-11: the caller's own copies of offered tools, by the offers they follow
+        "taken_by",
     }
 )
 #: What the owner decides: each asks `artifact_access.owns` of the head a door returned.
@@ -188,6 +192,14 @@ INTERNAL: dict[str, dict[str, str]] = {
         # S102-06: the revisions of a recipe, of the head the owner's door returned, to run or schedule one
         "made_revision_at": "one revision a make wrote of the head a door returned to its owner",
         "made_revisions": "the revisions a make wrote of the head a door returned to its owner",
+        # S102-11: a tool taken from an offer (ADR 0338 §1)
+        "taken_offer_of": "a field of the head it is handed",
+        "write_taken_revision": "a write under the member who takes an offer, for themself: `tool_offers` "
+        "asked whether the offer is approved for one of their groups and whether they reach its tools",
+        "follow_offer": "a write on the head the member's door returned, from its own latest revision",
+        "copies_taken": "ids, owners and dates of the copies that follow the offers it is handed; no head, "
+        "no content: who took an offer, for its owner, and whose schedule stops when it is revoked",
+        "holds_a_taken_tool": "whether the discussion it is handed holds a copy of an offered tool",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",
@@ -293,7 +305,24 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         ),
         # S97-11: a recipe run again, by its owner or on their schedule, from the head the owner's door hands
         "services/make_again.py": frozenset(
-            {"made_revision", "made_revision_at", "owned_head", "recipe_params_of"}
+            {"made_revision", "made_revision_at", "owned_head", "recipe_params_of", "taken_offer_of"}
+        ),
+        # S102-11: a tool offered to groups and taken by members (ADR 0338 §1), from the heads the owners'
+        # doors hand, and the copies' ids and owners only for the offer's owner and its administrators
+        "services/tool_offers.py": frozenset(
+            {
+                "copies_taken",
+                "follow_offer",
+                "holds_a_taken_tool",
+                "keep_recipe_params",
+                "made_revision",
+                "made_revision_at",
+                "owned_head",
+                "recipe_params_of",
+                "taken_by",
+                "taken_offer_of",
+                "write_taken_revision",
+            }
         ),
         # S102-05: the form of a recipe, read and set on the head the owner's door hands
         "services/recipe_params.py": frozenset(
@@ -301,6 +330,11 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         ),
         # S102-06: an automation's page, from the head the owner's door hands
         "services/automations.py": frozenset({"made_revisions", "owned_head"}),
+        # S102-12: the agreement to an automation's reads, on the head the owner's door hands (also to the
+        # owner's principal when a scheduled run or a read judges it)
+        "services/automation_delegations.py": frozenset(
+            {"made_revision", "made_revision_at", "made_revisions", "owned_head"}
+        ),
         # S97-10: the link to an application a person keeps, written once its proposal is confirmed
         "services/conversation_applications.py": frozenset({"write_revision"}),
         "services/conversations.py": frozenset({"erase_of_conversation"}),

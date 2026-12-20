@@ -97,7 +97,7 @@ describe("the organisation's members, as a table (OR-1204-14)", () => {
     expect(within(table).queryByRole("combobox")).toBeNull();
     expect(within(table).queryByRole("button", { name: /Remove/ })).toBeNull();
     // No linked accounts on the list any more: they are on the member's page.
-    expect(screen.queryByText("Linked forge accounts")).toBeNull();
+    expect(screen.queryByText("Linked accounts")).toBeNull();
     // A row opens the member's page.
     expect(within(lea).getAllByRole("link")[0]!.getAttribute("href")).toBe("/admin/members/id-lea%40acme.dev");
     fireEvent.click(within(lea).getAllByRole("cell")[3]!);

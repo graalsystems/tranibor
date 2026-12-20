@@ -36,7 +36,11 @@ the discussion); a budget spent or an assistant not ready skips that window only
 the run that would need a person stops it too, at the call (`stop_for`, ADR 0334 §3, `task_reads`). The
 schedule is the owner's standing confirmation of a script they confirmed once, so the task's `confirm:
 proposal` is met by it and nobody rewrites the script in between; its run's initiator is `subscriber:<email>`
-(ADR 0273 §12).
+(ADR 0273 §12). A revision that reads in its owner's name starts only under their delegation of it (S102-12,
+ADR 0338 §2, `automation_delegations`): without one that holds, the window is not started and the schedule
+stops saying "agree to the reads on its page"; the run's work item names the delegation, under which each of
+its reads in their name is judged. Moving the schedule to a revision the delegation does not cover asks for a
+new agreement first.
 """
 
 from __future__ import annotations
@@ -92,12 +96,21 @@ OWNER_GONE: Final = "owner_gone"
 NOT_A_RECIPE: Final = "revision_not_a_recipe"
 #: A run named to run again after that is not one of the artifact's (S102-08).
 NOT_A_RUN: Final = "not_a_run"
+#: A scheduled run of a revision that reads in its owner's name with no delegation that holds for it (S102-12,
+#: ADR 0338 §2): not started, and its schedule stops ("agree to the reads on its page").
+DELEGATION_REQUIRED: Final = "delegation_required"
 #: A recipe that names tools where the organisation's `automations` is not `on` (ADR 0334 §8, S102-10): its
 #: schedule stops and says so, and turning the setting on again does not start it without its owner.
 AUTOMATIONS_OFF: Final = recipe_tools.AUTOMATIONS_OFF
+#: A copy of an offered tool runs only the revision of the offer it follows, while its approval holds (ADR
+#: 0338 §1, S102-11, `tool_offers.copy_refusal`): a revoked approval stops its schedule.
+TAKEN_TOOL: Final = "taken_tool"
+OFFER_REVOKED: Final = "offer_revoked"
 STOPS: Final = frozenset(
     {
         AUTOMATIONS_OFF,
+        TAKEN_TOOL,
+        OFFER_REVOKED,
         NO_RECIPE,
         DISCUSSION_GONE,
         INPUT_GONE,
@@ -106,6 +119,7 @@ STOPS: Final = frozenset(
         NOT_IN_AUDIENCE,
         OWNER_GONE,
         NOT_A_RECIPE,
+        DELEGATION_REQUIRED,
     }
 )
 
@@ -160,6 +174,11 @@ async def prepared(
         )
     if made is None or recipe is None:
         raise _refused(NO_RECIPE, "this artifact was not made by a script: it has no recipe to run again")
+    from .tool_offers import copy_refusal  # `tool_offers` stops this module's schedules
+
+    refused = await copy_refusal(session, person_artifacts.taken_offer_of(head), recipe)
+    if refused is not None:
+        raise refused
     record = await session.get(AgentSessionRecord, head.origin)
     if record is None or record.user_id != head.owner_user_id or record.org_id != head.org_id:
         raise _refused(
@@ -372,6 +391,12 @@ async def put_schedule(
     if ready.recipe.tools:
         # An automation is scheduled only where the organisation turned `automations` on (ADR 0334 §8).
         await recipe_tools.refuse_when_off(session, ready.organisation.id)
+    if found is not None and version is not None and found.version != ready.version and ready.version:
+        # Moved to a revision whose reads in its owner's name the delegation does not cover: a new agreement
+        # first (S102-12, ADR 0338 §2, 409 `agreement_required`).
+        from .automation_delegations import require_for_move  # it reads this module's schedules
+
+        await require_for_move(session, principal, ready.artifact_id, ready.version, ready.recipe)
     _checked_cron(cron, timezone, now)
     if found is None:
         found = ArtifactSchedule(
@@ -489,6 +514,18 @@ async def stop_for(session: AsyncSession, item: WorkItem, reason: str) -> bool:
     return True
 
 
+async def stop_schedule(session: AsyncSession, artifact_id: str, reason: str) -> bool:
+    """The schedule of the artifact `artifact_id` stops and says why, its owner told in person (ADR 0338 §1:
+    the approval of the tool a copy was taken from was revoked); False when it has none or it is off. The
+    caller holds the platform scope: a schedule is its owner's alone."""
+    found = await schedule_of(session, artifact_id)
+    if found is None or not found.enabled:
+        return False
+    await _say_stopped(session, found, reason)
+    await session.flush()
+    return True
+
+
 async def _held(session: AsyncSession, found: ArtifactSchedule) -> tuple[str, str] | None:
     """The discussion and the name of the artifact, read through its owner's door: `None` once they no
     longer hold it."""
@@ -523,6 +560,13 @@ async def _fire(session: AsyncSession, found: ArtifactSchedule, now: datetime) -
     try:
         ready = await prepared(session, principal, found.artifact_id, version=found.version)
         declared = await _declared(session, principal, ready)
+        from .automation_delegations import for_scheduled_start  # it reads this module's schedules
+
+        # A revision that reads in its owner's name starts only under a delegation that holds for it
+        # (S102-12, ADR 0338 §2): refused before it starts, the schedule stops (`delegation_required`).
+        delegation = await for_scheduled_start(
+            session, ready.artifact_id, ready.user, ready.recipe, ready.row.id
+        )
         item, created = await _start(
             session,
             ready,
@@ -533,6 +577,7 @@ async def _fire(session: AsyncSession, found: ArtifactSchedule, now: datetime) -
                 by=make_jobs.ON_SCHEDULE,
                 window=stamp,
                 version=ready.version,
+                delegation=delegation,
             ),
             key_suffix=f"again-{ready.artifact_id[:12]}-{stamp}",
             trigger=SCHEDULE,
@@ -584,10 +629,13 @@ async def run_due(session: AsyncSession, now: datetime | None = None) -> dict[st
 
 __all__ = [
     "AUTOMATIONS_OFF",
+    "DELEGATION_REQUIRED",
     "MIN_GAP",
     "NOT_A_RECIPE",
     "NOT_A_RUN",
+    "OFFER_REVOKED",
     "STOPS",
+    "TAKEN_TOOL",
     "Prepared",
     "code_of",
     "delete_schedule",
@@ -599,4 +647,5 @@ __all__ = [
     "run_due",
     "schedule_of",
     "stop_for",
+    "stop_schedule",
 ]

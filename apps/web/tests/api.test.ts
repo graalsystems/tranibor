@@ -192,7 +192,8 @@ describe("section upload (S42-13)", () => {
       expect(url).toBe("/api/v1/orgs/acme/theme/ressources");
       expect(init.method).toBe("POST");
       expect(init.body).toBe(file);
-      expect(init.headers).toEqual({ "Content-Type": "image/png" });
+      // The file's name goes along (S95-21), so a route can keep it.
+      expect(init.headers).toEqual({ "Content-Type": "image/png", "X-File-Name": "logo.png" });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -203,9 +204,45 @@ describe("section upload (S42-13)", () => {
     vi.stubGlobal("fetch", fetchMock);
     try {
       const { api } = await import("@/lib/api");
-      await api.sectionUpload("/orgs/acme/up", new File(["x"], "blob"));
+      await api.sectionUpload("/orgs/acme/up", new File(["x"], ""));
       const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
       expect(init.headers).toEqual({ "Content-Type": "application/octet-stream" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("names the file in X-File-Name, UTF-8 percent-encoded (S95-21)", async () => {
+    const fetchMock = vi.fn(async (..._args: unknown[]) => new Response(JSON.stringify({ ref: "r" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { api } = await import("@/lib/api");
+      const name = "R\u00e9sum\u00e9 2026 #1.docx";
+      await api.sectionUpload("/orgs/acme/up", new File(["x"], name, { type: "application/octet-stream" }));
+      const headers = (fetchMock.mock.calls[0]?.[1] as RequestInit).headers as Record<string, string>;
+      expect(headers["X-File-Name"]).toBe("R%C3%A9sum%C3%A9%202026%20%231.docx");
+      expect(decodeURIComponent(headers["X-File-Name"]!)).toBe(name);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reads an asset's details as JSON and its bytes as a blob, at the paths given (S95-21)", async () => {
+    const fetchMock = vi.fn(async (url: unknown) =>
+      String(url).endsWith("/details")
+        ? new Response(JSON.stringify({ name: "a.docx", bytes: 3 }), { status: 200 })
+        : new Response("abc", { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { api } = await import("@/lib/api");
+      expect(await api.sectionAssetDetails("/orgs/acme/files/r%3A1/details")).toEqual({ name: "a.docx", bytes: 3 });
+      const blob = await api.sectionFile("/orgs/acme/files/r%3A1");
+      expect(await blob.text()).toBe("abc");
+      expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
+        "/api/v1/orgs/acme/files/r%3A1/details",
+        "/api/v1/orgs/acme/files/r%3A1",
+      ]);
     } finally {
       vi.unstubAllGlobals();
     }

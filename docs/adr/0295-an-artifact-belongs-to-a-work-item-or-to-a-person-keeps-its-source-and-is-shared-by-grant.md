@@ -301,6 +301,18 @@ Claude in its public documentation):
     file dresses an export and costs only the design when it fails; a retention provider, which says a number
     of days (30 at least) and erases nothing itself. A refusal does not reach back: what was shared before
     the check stays shared.
+    Amended (S95-22): the template provider is also asked for `xlsx`, and the core announces the formats it
+    may be asked for in `extensions.EXPORT_TEMPLATE_FORMATS` (`docx`, `pptx`, `xlsx`), so that an extension
+    detects it without a version. A workbook template is a `.xlsx` saved by Excel; it is refused, beside what
+    is refused of the others (10 MiB, the same check in a child process), for a macro (`vbaProject.bin`, a
+    macro-enabled content type), an embedded object, another workbook it links to (`externalLinks/`) or a
+    picture its header names outside the file. Its theme, fonts, named styles and cell styles are kept, its
+    sheets are not: the export's sheets replace them. Its first worksheet lends the style (font, fill,
+    border, alignment) of cell A1, or of row 1 styled whole, to every table's header row, and that of A2 to
+    every body cell (without one: the header's style without its fill; without either, a bold header and the
+    plain body); and its page setup, margins, print options, orientation and header and footer, with the
+    pictures the header shows, to every sheet. The columns keep the export's widths, and the accent is not
+    applied. Without a template the workbook is the plain one, unchanged.
 
 ## Not decided here
 

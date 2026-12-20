@@ -1192,6 +1192,13 @@ it for the server, it sends it with the call.
   delegation. Without `required`, the server stays a connector in its own identity whose member secrets are
   optional, and Ask never offers it.
 
+- **`member_email: true`: the address of the person, to check the secret is theirs** (ADR 0339). A server that
+  declares it receives, on every call that carries a person's member secrets, that person's address in
+  `X-Tranibor-Member-Email`. It is never sent without a secret, without a person, or to a server that does not
+  declare it. The server compares it with the owner the source gives for the token (BoondManager:
+  `GET /application/current-user`) and refuses a call made with someone else's; whether it checks may be an
+  option of its configuration. The address is not a secret and is not listed in the audit's `member_secrets`.
+
 ### Named instances of a server
 
 The connector the install creates is the server's **default instance**. An administrator of the organisation

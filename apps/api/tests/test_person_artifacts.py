@@ -332,6 +332,7 @@ async def test_every_route_asks_the_one_function(
         "/share": share,
         "/schedule": {"cron": "0 7 * * *"},
         "/recipe/params": {"params": {}},
+        "/delegation": {"agree_to": []},
     }
     # S97-11: what the owner of an artifact no make wrote is answered, past the door: no recipe, no schedule.
     past_the_door = {
@@ -346,6 +347,9 @@ async def test_every_route_asks_the_one_function(
         ("/recipe", "GET"): (409, "no_recipe"),
         # S102-08: one run of an artifact's recipe, when the work item named is not one of its runs.
         ("/runs/{run_id}", "GET"): (404, None),
+        # S102-12: the delegation an automation reads under, of an artifact no make wrote.
+        ("/delegation", "GET"): (409, "no_recipe"),
+        ("/delegation", "POST"): (409, "no_recipe"),
     }
 
     async def grant_of(artifact: str) -> str:

@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from tranibor_contracts import (
     CHECKED_TYPES,
     STAGE_RESULT_SCHEMA,
+    UNASKED_DECISION_ERROR,
     ArtifactDisplay,
     Artifacts,
     Diagnostics,
@@ -23,6 +24,7 @@ from tranibor_contracts import (
     StageResult,
     StageStatus,
     coerce_value,
+    unasked_decision,
     unrecommended_error,
     unrecommended_questions,
 )
@@ -45,8 +47,9 @@ class ResultLoad:
     result: StageResult | None
     error: str | None = None
     raw: str | None = None
-    #: What a usable result still lacks (a question's recommended option, LEARNING-49): the runner asks the
-    #: agent for it while it has repairs left, then keeps the result as it is rather than fail the step.
+    #: What a usable result still lacks (a question's recommended option, LEARNING-49; the question of a
+    #: `needs_human` result that asks none, LEARNING-173): the runner asks the agent for it while it has
+    #: repairs left, then keeps the result as it is rather than fail the step.
     nudge: str | None = None
 
     @property
@@ -136,6 +139,10 @@ def load_result(
     # an agent whose instructions predate `recommended` still gets its question to the person.
     unrecommended = unrecommended_questions(parsed.questions)
     nudge = unrecommended_error(unrecommended) if unrecommended else None
+    # A `needs_human` result that asks nothing is asked the same way (LEARNING-173): its request carried the
+    # summary alone, with no option and no recommendation, and the person read a wall of prose.
+    if unasked_decision(parsed):
+        nudge = UNASKED_DECISION_ERROR
     # Only the runner says a run's subscription stopped it (ADR 0264 §8): an agent's own result never does,
     # on a gateway run or on a subscription run, for an ACP agent, a hosted agent or a prompt step alike.
     return ResultLoad(disowned(parsed), raw=raw, nudge=nudge)

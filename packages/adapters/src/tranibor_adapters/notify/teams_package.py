@@ -21,10 +21,11 @@ from .teams_bot import check_config
 
 #: Teams refuses a manifest whose links are not https: one served over http names the product's site.
 SITE: Final = "https://graal.systems/en/docs/agentic"
-#: The schema of the manifest: the oldest that every Teams client of today reads.
-_VERSION: Final = "1.16"
+#: The schema of the manifest. Teams refuses an application in the `team` scope whose manifest does not
+#: declare `supportsChannelFeatures` (December 2026, "UnableToParseTeamsAppManifest"), a property of 1.25 on.
+_VERSION: Final = "1.25"
 #: What Teams compares when a package is uploaded again: raise it when the manifest or the icons change.
-APP_VERSION: Final = "1.1.0"
+APP_VERSION: Final = "1.1.1"
 #: One date for every file: the same connector gives the same bytes.
 _DATE: Final = (2026, 1, 1, 0, 0, 0)
 
@@ -52,6 +53,8 @@ def manifest(app_id: str, console: str) -> dict[str, Any]:
         "icons": {"color": "color.png", "outline": "outline.png"},
         "accentColor": "#0B1020",
         "bots": [{"botId": app_id, "scopes": ["personal", "team"], "isNotificationOnly": True}],
+        # The first tier: the bot posts in a channel without reading its members, files or messages.
+        "supportsChannelFeatures": "tier1",
         "validDomains": [],
     }
 

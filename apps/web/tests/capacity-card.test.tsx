@@ -22,8 +22,8 @@ const platform: PlatformCapacity = {
   queued: 3,
   oldest_queued_at: "2026-12-20T11:48:00Z",
   projects: [
-    { org: "diametral", project: "learning", agents_running: 8, jobs_running: 1, queued: 3, oldest_queued_at: "2026-12-20T11:48:00Z" },
-    { org: "diametral", project: "iris", agents_running: 1 },
+    { org: "acme", project: "atlas", agents_running: 8, jobs_running: 1, queued: 3, oldest_queued_at: "2026-12-20T11:48:00Z" },
+    { org: "acme", project: "orion", agents_running: 1 },
   ],
   executors: [
     {
@@ -72,10 +72,10 @@ describe("the capacity card", () => {
     expect(within(totals).getByText("1 / 4")).toBeInTheDocument();
     expect(within(totals).getByText("3")).toBeInTheDocument();
     expect(within(totals).getByText("12 min")).toBeInTheDocument();
-    const learning = screen.getByTestId("capacity-diametral-learning");
-    expect(within(learning).getByText("8 / 8")).toBeInTheDocument();
-    expect(within(learning).getByText("at its share")).toBeInTheDocument();
-    expect(within(screen.getByTestId("capacity-diametral-iris")).queryByText("at its share")).toBeNull();
+    const atlas = screen.getByTestId("capacity-acme-atlas");
+    expect(within(atlas).getByText("8 / 8")).toBeInTheDocument();
+    expect(within(atlas).getByText("at its share")).toBeInTheDocument();
+    expect(within(screen.getByTestId("capacity-acme-orion")).queryByText("at its share")).toBeNull();
     const settings = screen.getByTestId("capacity-executor-agent_sandbox");
     expect(within(settings).getByText("gvisor")).toBeInTheDocument();
     expect(within(settings).getByText("2 ready of 2")).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe("the capacity card", () => {
     expect(screen.getByText(/The instance's settings are for the platform administrator/)).toBeInTheDocument();
     expect(screen.queryByTestId("capacity-executor-agent_sandbox")).toBeNull();
     expect(screen.queryByText(/No executor has reported/)).toBeNull();
-    expect(within(screen.getByTestId("capacity-diametral-iris")).getByText("1")).toBeInTheDocument();
+    expect(within(screen.getByTestId("capacity-acme-orion")).getByText("1")).toBeInTheDocument();
   });
 
   it("says when no executor has reported, and when a report is stale", async () => {

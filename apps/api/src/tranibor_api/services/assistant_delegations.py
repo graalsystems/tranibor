@@ -31,6 +31,12 @@ every case.
 from the rows: revoked, expired, the person left the audience or the organisation, or the digest of the
 task's needs changed (a new agreement is then needed) all refuse it and mark it `suspended`, with the
 reason. Nothing is cached.
+
+A delegation may cover an automation instead of a task (S102-12, ADR 0338 §2): `artifact_id` and
+`script_digest` name it, and `automation_delegations` grants it and reads under it. It shares this module's
+consent round trip (its pending agreement names the artifact and the revision instead of the task), its
+sealing, its revocation and the rule of the shared offline session, its reminder and `check`, whose last
+conditions are then the automation's (`automation_delegations.reason_of`).
 """
 
 from __future__ import annotations
@@ -66,8 +72,8 @@ from ..db.models import (
 )
 from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import Permission, Principal
+from ..schemas.delegations import AutomationDelegationCreate, DelegationCreate, DelegationNeed
 from ..schemas.delegations import Delegation as DelegationView
-from ..schemas.delegations import DelegationCreate, DelegationNeed
 from ..secret_store import SecretStoreUnavailable, get_secret_store
 from ..security import read_session, sign_session
 from . import assistants
@@ -134,6 +140,9 @@ class PendingConsent:
     expires_in_days: int | None
     digest: str
     asked_at: float
+    #: An automation's agreement (S102-12): its artifact and the version of the revision, instead of a task.
+    artifact: str | None = None
+    version: int | None = None
 
     def body(self) -> DelegationCreate:
         return DelegationCreate(
@@ -144,9 +153,14 @@ class PendingConsent:
             expires_in_days=self.expires_in_days,
         )
 
+    def automation_body(self) -> AutomationDelegationCreate:
+        return AutomationDelegationCreate(
+            version=self.version, agree_to=self.agree_to, expires_in_days=self.expires_in_days
+        )
+
     def claims(self) -> dict[str, Any]:
         """What the sign-in's signed `state` carries."""
-        return {
+        claims: dict[str, Any] = {
             "u": self.user_id,
             "o": self.org,
             "a": self.assistant,
@@ -156,6 +170,9 @@ class PendingConsent:
             "h": self.digest,
             "s": self.asked_at,
         }
+        if self.artifact is not None:
+            claims |= {"r": self.artifact, "v": self.version}
+        return claims
 
     @classmethod
     def of(cls, claims: object) -> PendingConsent | None:
@@ -164,7 +181,12 @@ class PendingConsent:
         try:
             agree_to = claims["g"]
             days = claims.get("e")
+            artifact, version = claims.get("r"), claims.get("v")
             if not isinstance(agree_to, list) or not (days is None or isinstance(days, int)):
+                return None
+            if not (artifact is None or isinstance(artifact, str)) or not (
+                version is None or isinstance(version, int)
+            ):
                 return None
             return cls(
                 user_id=str(claims["u"]),
@@ -175,12 +197,16 @@ class PendingConsent:
                 expires_in_days=days,
                 digest=str(claims["h"]),
                 asked_at=float(claims["s"]),
+                artifact=artifact,
+                version=version,
             )
         except (KeyError, TypeError, ValueError):
             return None
 
     def return_path(self) -> str:
-        """The console page the person agreed on: the assistant's tasks."""
+        """The console page the person agreed on: the assistant's tasks, or the automation's page."""
+        if self.artifact is not None:
+            return f"/artifacts/{quote(self.artifact, safe='')}"
         return f"/assistants/{quote(self.org, safe='')}/{quote(self.assistant, safe='')}?tab=Tasks"
 
 
@@ -333,6 +359,8 @@ def view_of(row: Delegation, org: str, assistant: str, now: datetime) -> Delegat
         suspended_reason=row.suspended_reason,
         manifest_digest=row.manifest_digest,
         reminded_at=row.reminded_at,
+        artifact=row.artifact_id,
+        script_digest=row.script_digest,
     )
 
 
@@ -434,6 +462,7 @@ async def grant(
                     Delegation.installation_id == row.id,
                     Delegation.user_id == principal.user_id,
                     Delegation.task == body.task,
+                    Delegation.artifact_id.is_(None),
                     Delegation.id != delegation.id,
                     Delegation.revoked_at.is_(None),
                 )
@@ -474,6 +503,7 @@ async def _require_fresh_consent(
                 Delegation.installation_id == row.id,
                 Delegation.user_id == user_id,
                 Delegation.task == pending.task,
+                Delegation.artifact_id.is_(None),
             )
         )
     ).scalars()
@@ -599,6 +629,29 @@ async def _revoke(session: AsyncSession, delegation: Delegation, now: datetime) 
     return confirmed
 
 
+async def end_for_artifacts(session: AsyncSession, artifact_ids: list[str]) -> int:
+    """Every delegation of these automations still standing is revoked (sealed token deleted, provider told
+    when it may be), before their artifacts are erased (S102-12): the foreign key's cascade would leave the
+    sealed token behind. Returns how many."""
+    if not artifact_ids:
+        return 0
+    now = utcnow()
+    rows = (
+        (
+            await session.execute(
+                select(Delegation).where(
+                    Delegation.artifact_id.in_(artifact_ids), Delegation.revoked_at.is_(None)
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for delegation in rows:
+        await _revoke(session, delegation, now)
+    return len(rows)
+
+
 async def end_all_of(session: AsyncSession, user_id: str) -> int:
     """Every delegation of one person still standing is revoked (sealed token deleted, provider told), by
     an administrator's gesture on the account: merging it into another (ADR 0325). Returns how many."""
@@ -705,6 +758,10 @@ async def _reason(session: AsyncSession, delegation: Delegation, now: datetime) 
     )
     if not holds(principal, Permission.ASSISTANT_USE, organisation.slug, row):
         return "the person is no longer in the assistant's audience"
+    if delegation.artifact_id is not None:
+        from .automation_delegations import reason_of  # it reads this module's delegations
+
+        return await reason_of(session, delegation, user)
     document = await assistants.manifest(session, row)
     declared = declared_task(document, delegation.task)
     if document is None or declared is None or declared.get("delegation") != "read_only":
@@ -862,19 +919,28 @@ async def remind_expiring(session: AsyncSession, now: datetime | None = None) ->
         notifier = notifier_for(installation, "email")
         if notifier is None:
             continue
-        try:
-            await notifier.send(
-                user.email,
-                Message(
-                    title=f"Your delegation of {delegation.task} ends soon",
-                    body=(
-                        f"The standing delegation that lets `{delegation.task}` of `{installation.slug}` "
-                        f"read on your behalf ends on {expires:%Y-%m-%d}. Agree to it again to keep the "
-                        "task running while you are away."
-                    ),
-                    context={"task": delegation.task, "delegation": delegation.id},
+        if delegation.artifact_id is not None:  # an automation's (S102-12)
+            message = Message(
+                title="Your agreement to an automation's reads ends soon",
+                body=(
+                    "The standing delegation that lets one of your automations read in your name on its "
+                    f"schedule ends on {expires:%Y-%m-%d}. Agree to its reads again on its page to keep its "
+                    "schedule running."
                 ),
+                context={"artifact": delegation.artifact_id, "delegation": delegation.id},
             )
+        else:
+            message = Message(
+                title=f"Your delegation of {delegation.task} ends soon",
+                body=(
+                    f"The standing delegation that lets `{delegation.task}` of `{installation.slug}` "
+                    f"read on your behalf ends on {expires:%Y-%m-%d}. Agree to it again to keep the "
+                    "task running while you are away."
+                ),
+                context={"task": delegation.task, "delegation": delegation.id},
+            )
+        try:
+            await notifier.send(user.email, message)
         except Exception as failure:  # a failed send is tried again at the next pass
             log.warning("delegation.reminder_failed", delegation=delegation.id, error=str(failure)[:200])
             continue

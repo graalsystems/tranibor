@@ -162,7 +162,7 @@ async def _scene(setup: Fixture) -> None:
         )
 
 
-async def _request(setup: Fixture, step: str) -> dict[str, Any]:
+async def _request(setup: Fixture, step: str, kind: str = "approval") -> dict[str, Any]:
     from tranibor_api.db.models import HumanRequest
     from tranibor_api.db.session import session_scope
     from tranibor_orchestrator.activities.tracker import create_human_request
@@ -172,7 +172,7 @@ async def _request(setup: Fixture, step: str) -> dict[str, Any]:
             "project_id": setup.project_id,
             "work_item_id": setup.work_item_id,
             "transition_id": step,
-            "kind": "approval",
+            "kind": kind,
             "payload": {"summary": "Approve the move to Pull request approved?"},
         }
     )
@@ -207,3 +207,18 @@ async def test_a_pull_request_approval_carries_the_brief(setup: Fixture) -> None
 async def test_another_approval_carries_none(setup: Fixture) -> None:
     await _scene(setup)
     assert BRIEF_KEY not in await _request(setup, "t-approve-spec")
+
+
+async def test_a_pull_request_approval_asked_as_a_task_carries_the_brief(setup: Fixture) -> None:
+    """A human step with a form asks a task, not an approval: LEARNING-187's `t-approve-pr` (maintainers, a
+    form and an attestation) carried no brief while only an approval's was read."""
+    await _scene(setup)
+    brief = (await _request(setup, "t-approve-pr", kind="task"))[BRIEF_KEY]
+    assert (brief["risk"], brief["size"]) == ("low", "S")
+    assert [v["value"] for v in brief["verdicts"]] == ["approve", "approve"]
+    assert len(brief["suggestions"]) == 2
+
+
+async def test_a_question_on_the_pull_request_step_carries_none(setup: Fixture) -> None:
+    await _scene(setup)
+    assert BRIEF_KEY not in await _request(setup, "t-approve-pr", kind="question")

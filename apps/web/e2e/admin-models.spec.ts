@@ -14,7 +14,8 @@ test("a model disabled in /admin/models is not offered when creating an agent", 
   await expect(page.getByRole("heading", { name: "Models", exact: true })).toBeVisible();
   const row = rowOf(page, "platform/cheap");
   await expect(row).toBeVisible();
-  await expect(row.getByTestId("upstream-platform/cheap")).toContainText("runs anthropic/claude-haiku-4-5");
+  await expect(row.getByTestId("model-platform/cheap")).toContainText("Claude Haiku 4.5");
+  await expect(row.getByTestId("vendor-platform/cheap")).toHaveText("Anthropic");
   await expect(row).toContainText("200k tokens");
   await row.getByRole("link").click();
   await expect(page.getByTestId("model-entry-platform/cheap")).toBeVisible();
@@ -36,7 +37,7 @@ test("a model is served by a declared provider the administrator names, and can 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/admin/models");
   await rowOf(page, "platform/standard").getByRole("link").click();
-  const provider = page.getByTestId("model-entry-platform/standard").getByLabel("Provider of platform/standard");
+  const provider = page.getByTestId("model-entry-platform/standard").getByLabel("Gateway serving platform/standard");
   await expect(provider).toHaveValue("");
   await provider.selectOption("openrouter");
   await expect(page.getByText("platform/standard now runs through openrouter")).toBeVisible();

@@ -113,7 +113,7 @@ agent pod is scheduled beside it. The `cluster-proof` CI job runs both, on kind 
 
 ```bash
 helm upgrade --install tranibor oci://ghcr.io/graalsystems/charts/tranibor \
-  --version 0.33.5 --namespace tranibor --create-namespace \
+  --version 0.33.6 --namespace tranibor --create-namespace \
   -f my-values.yaml
 ```
 
@@ -1031,7 +1031,7 @@ connector's own identity. A recipe that names no tools runs exactly as before: n
 variable.
 
 A recipe names tools only where the organisation's administrator turned the setting **`automations`** on (ADR
-0334 §8, S102-10): `PATCH /orgs/{org}` with `automations: "on"`, or *Administration › Ask*, **Automations**;
+0334 §8, S102-10): `PATCH /orgs/{org}` with `automations: "on"`, or *Administration › Automations*;
 `null` goes back to the default, `off`, and a stored value that is not `on` reads as `off`. Off, a make that
 names `tools` is refused before anything starts with `403 automations_off` and a sentence that names the
 setting: the house assistant's proposal (its `run_task` is told the setting is off, and its refusal reads the
@@ -1097,7 +1097,8 @@ version no make wrote is refused, `409 revision_not_a_recipe`, and stops a sched
 operation a revision names, the page says what a scheduled run does with it, by the rules that judge each
 call: `reaches` (a read that needs no person behind it), `proposes` (a write, into the run's batch),
 `needs_you` (a read in a person's mode with no delegation, or of a server that asks each member for a secret
-of their own: the run stops at it and the schedule with it) or `not_offered` (not an operation the owner may
+of their own: the run stops at it and the schedule with it; a read the owner's delegation of the automation
+covers is `reaches`, in their name, S102-12) or `not_offered` (not an operation the owner may
 call in Ask now, or a write the policy forbids: a run that names it is refused at its start), each with its
 sentence. `last_batch_id` names the last batch of its runs, which the page shows line by line and its owner
 confirms there; a confirmation in a session older than 15 minutes goes through the sign-in again and back to
@@ -1420,7 +1421,11 @@ itself with `tranibor_api.theme.validate_theme`. The radii a theme may set are `
 `radius.surface` (0 to 12 px) and `radius.pill` (0 to 999 px, on badges, chips, counters and bars; absent
 keeps them round, 0 makes them square; dots and avatars always stay round, S39-03d, ADR 0210). A theme cannot change the mono font, the layout or
 the attribution line. Fonts and images are served by the API under `/api/v1/` so that the console's
-CSP stays unchanged; hand files to a plugin with `tranibor-api.extraVolumes` (S39-03c).
+CSP stays unchanged; hand files to a plugin with `tranibor-api.extraVolumes` (S39-03c). A page the platform
+shows (an `html` artifact, a report) carries the title font too (S102-15): the content host reads each face
+through the API's own public route, keeps a woff2 file of at most 512 KiB, and serves it at
+`/libs/theme/<org>/<sha256>.woff2` with `--g-font-title` naming the family, so no font policy changes. A face
+must therefore be readable at its `/api/v1/` path without a session, as the sign-in page reads it.
 The console reads the instance theme on the server before drawing anything (`TRANIBOR_API_URL`,
 1.5 s timeout, cached 60 s; any failure gives the default look) and applies it as CSS variables in
 the page, so the first paint is already themed; the person's organisation theme replaces it right
@@ -1914,7 +1919,8 @@ front must hand over `Host` as it received it: the API tells the content host by
 not read `X-Forwarded-Host` for it.
 
 **What answers there.** The API's process, but none of its routes: the shell that frames a page (`/s/…`), the
-page (`/p/…`) and the scripts and fonts the platform serves to pages (`/libs/…`), by GET and HEAD. Everything else is a
+page (`/p/…`) and the scripts and fonts the platform serves to pages (`/libs/…`, an organisation's title font
+under `/libs/theme/…`), by GET and HEAD. Everything else is a
 404, `/api`, `/mcp`, `/docs`, `/healthz` and `/metrics` included. No cookie is read or set, and nothing
 redirects. A page's address carries a token, and the API cuts it (`/s/{token}`) in all it writes: its log, its
 metrics and the server's own access line, however the process is started and whatever host the request came
@@ -3065,7 +3071,7 @@ and Ecphoria the chart already carried, the two pieces a bare cluster lacked:
 | The egress proxy and NetworkPolicies | **On**, with the egress gate; the object store and Keycloak are walled like the PostgreSQL (the store admits only the API, the backup and its bucket Job; a runner reaches neither) |
 
 ```bash
-helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.33.5 \
+helm install tranibor oci://ghcr.io/graalsystems/charts/tranibor --version 0.33.6 \
   -n tranibor --create-namespace \
   -f values/all-in-one.yaml -f my-site.yaml     # all-in-one.yaml is in charts/tranibor/values/ of the chart
 ```
@@ -3624,7 +3630,7 @@ being killed by its liveness probe (#2139) can return to the defaults.
 
 ```bash
 curl -s https://<api-host>/edition
-{"edition":"community","features":[],"version":"0.33.5","publisher":null,"edition_version":null}
+{"edition":"community","features":[],"version":"0.33.6","publisher":null,"edition_version":null}
 ```
 
 `version` is the core's. `publisher` and `edition_version` are announced by the edition's plugin:

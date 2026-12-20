@@ -180,10 +180,15 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // new dependency of the console's own.
 // 2026-12-19, later: 4560 -> 4400 kB again. The 163 kB were not Next: #3405 left a second @codemirror/view (6.44.2
 // beside 6.44.3) in the lock, and the editor's view shipped twice. #3413 deduplicated it; main measures 4373 kB.
-// 2026-12-20 (S90-23): 4400 -> 4425 kB. Main measured 4391 kB at 2855ecec1 and about 4400 at 04a584e29 (#3466); the
-// agent's Contents tab (its view, its messages in both languages, a small YAML writer) adds 9 kB, 4409 on that main.
-// No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4425);
+// 2026-12-20 (S102-21): 4400 -> 4425 kB. The administration's page of its own for automations (a route of its own and
+// its entry) measures 4404 kB on main at 7e7d206aa, 4 kB over the line. No new dependency.
+// 2026-12-20 (ADR 0338, ADR 0341): 4425 -> 4460 kB. Main reached the budget on its own (4373 kB on 12-19, then the
+// schedule as a sentence, S102-13, and the night's console pages); this PR's card of a script change measured 4405 kB.
+// The rest of the stack adds the console of a tool offered to groups, its delegation, its run's figures, its replay
+// and its way back to the discussion (S102-11/12/16/18/19), about 50 kB of forms and views. No new dependency.
+// 2026-12-20 (S90-23): the agent's Contents tab (its view, its messages in both languages, a small YAML writer) adds
+// 9 kB on top of the line above: 4460 -> 4470 kB. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4470);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

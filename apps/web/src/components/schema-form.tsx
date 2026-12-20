@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { FileCheck2 } from "lucide-react";
-import { useId, useState } from "react";
+import { Download, FileCheck2 } from "lucide-react";
+import { useEffect, useId, useState } from "react";
 import { DataHandlingField } from "@/components/data-handling-field";
 import { GitHubRepoField } from "@/components/github-repo-field";
 import { Button, Input, Select, Textarea, buttonClasses } from "@/components/ui";
-import { api } from "@/lib/api";
+import { api, type SectionAssetDetails } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { intlLocale } from "@/lib/format";
 import { translate, useMessages } from "@/lib/i18n";
 import type { Translate } from "@/lib/next-step";
 import { safeAsset } from "@/lib/served-theme";
@@ -37,6 +38,9 @@ export type JsonSchema = {
   "x-upload"?: string;
   "x-accept"?: string[];
   "x-max-bytes"?: number;
+  /** `format: "asset"` (S95-21): where the current file is described (JSON) and downloaded, `{org}` and `{ref}` filled in. */
+  "x-details"?: string;
+  "x-download"?: string;
   /** Where the project's configuration declares this repository, and the others it also covers (ADR 0298). */
   "x-from-project"?: string;
   "x-covers"?: string;
@@ -427,6 +431,7 @@ function Field({
         disabled={disabled}
         describedBy={aide}
         org={org}
+        name={name}
         onChange={onChange}
       />
     );
@@ -865,6 +870,39 @@ export function uploadPath(
   return /[{}]/.test(template) ? null : template;
 }
 
+/**
+ * The path that describes or serves an asset field's current file (`x-details`, `x-download`, S95-21): `{org}`
+ * and `{ref}` filled in, each encoded; null when it cannot be (no org, no file, or another placeholder).
+ */
+export function assetPath(
+  template: string | undefined,
+  org: string | undefined,
+  ref: string | null,
+): string | null {
+  if (!template || !ref) return null;
+  return uploadPath(
+    template.replaceAll("{ref}", encodeURIComponent(ref)),
+    org,
+  );
+}
+
+/** A file's size in the reader's words: bytes, KiB or MiB. */
+export function sizeLabel(bytes: number, t: Translate = english): string {
+  if (bytes < 1024) return t("partsB.schemaForm.bytes", { n: bytes });
+  if (bytes < 1024 * 1024)
+    return t("partsB.schemaForm.kib", { n: Math.round(bytes / 1024) });
+  const mib = new Intl.NumberFormat(intlLocale(), {
+    maximumFractionDigits: 1,
+  }).format(bytes / (1024 * 1024));
+  return t("partsB.schemaForm.mib", { n: mib });
+}
+
+/** The name a downloaded file is saved under when none is known: the field's, with the reference's extension. */
+export function fallbackFileName(field: string, ref: string): string {
+  const extension = /\.([A-Za-z0-9]{1,10})$/.exec(ref.split(/[/?#]/).pop() ?? "");
+  return extension ? `${field}.${extension[1]!.toLowerCase()}` : field;
+}
+
 /** Why a file cannot be offered, from the schema's limits, or null. A courtesy: the upload route is the judge. */
 export function fileRefusal(
   file: { type: string; size: number },
@@ -891,7 +929,8 @@ export function fileRefusal(
  * A file the person uploads (`format: "asset"`, S42-13): the current one as a thumbnail, a file
  * input, and "Remove". The file goes to the field's `x-upload` as the raw body; the `ref` the
  * answer carries becomes the field's value, and the form's own Save writes it. Removing writes
- * `null`: an explicit "no file", not a field left out.
+ * `null`: an explicit "no file", not a field left out. When the field declares them (S95-21), its
+ * `x-details` says when, by whom and how large the file in place is, and its `x-download` gets it back.
  */
 function AssetField({
   id,
@@ -900,6 +939,7 @@ function AssetField({
   disabled,
   describedBy,
   org,
+  name,
   onChange,
 }: {
   id: string;
@@ -908,6 +948,8 @@ function AssetField({
   disabled?: boolean;
   describedBy?: string;
   org?: string;
+  /** The field's key: the name a downloaded file falls back to. */
+  name: string;
   onChange: (value: unknown) => void;
 }) {
   const { t } = useMessages();
@@ -915,17 +957,65 @@ function AssetField({
   const [erreur, setErreur] = useState<string | null>(null);
   const path = uploadPath(propriete["x-upload"], org);
   const actuel = typeof value === "string" && value !== "" ? value : null;
+  const detailsPath = assetPath(propriete["x-details"], org, actuel);
+  const downloadPath = assetPath(propriete["x-download"], org, actuel);
+  // What the extension says of the file in place; a read that fails shows nothing more, the field still works.
+  const [details, setDetails] = useState<{
+    path: string;
+    of: SectionAssetDetails;
+  } | null>(null);
+  useEffect(() => {
+    if (!detailsPath) return;
+    let current = true;
+    api.sectionAssetDetails(detailsPath).then(
+      (of) => {
+        if (current) setDetails({ path: detailsPath, of });
+      },
+      () => {
+        if (current) setDetails(null);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [detailsPath]);
+  const said = details && details.path === detailsPath ? details.of : null;
   // Only a same-origin served file is drawn; any other reference is shown as text, never loaded.
   const image = actuel ? safeAsset(actuel) : undefined;
   // A reference that is a digest says nothing to a person: the file's name while it is known, else that one is there.
   const digest = actuel ? /^[a-z]+:[0-9a-f]{64}(\.[a-z0-9]+)?$/.exec(actuel) : null;
   const [chosen, setChosen] = useState<{ ref: string; name: string } | null>(null);
-  const named =
+  const known =
     chosen && chosen.ref === actuel
       ? chosen.name
-      : digest
-        ? t("partsB.schemaForm.fileInPlace", { kind: digest[1] ?? "" })
+      : typeof said?.name === "string" && said.name !== ""
+        ? said.name
         : null;
+  const named =
+    known ??
+    (digest
+      ? t("partsB.schemaForm.fileInPlace", { kind: digest[1] ?? "" })
+      : null);
+  const uploaded = said ? uploadedLine(said, t) : null;
+
+  async function download() {
+    if (!downloadPath || !actuel) return;
+    setErreur(null);
+    try {
+      const blob = await api.sectionFile(downloadPath);
+      const link = window.document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = known ?? fallbackFileName(name, actuel);
+      link.click();
+      URL.revokeObjectURL(link.href);
+    } catch (cause) {
+      setErreur(
+        cause instanceof Error
+          ? cause.message
+          : t("partsB.schemaForm.downloadRefused"),
+      );
+    }
+  }
 
   async function choose(file: File | undefined) {
     setErreur(null);
@@ -962,13 +1052,18 @@ function AssetField({
         ) : named ? (
           <p className="flex items-center gap-2 text-sm text-ink">
             <FileCheck2 aria-hidden className="size-4 shrink-0 text-ink-muted" />
-            <span data-verbatim={chosen?.ref === actuel || undefined} className="min-w-0 break-all">
+            <span data-verbatim={known !== null || undefined} className="min-w-0 break-all">
               {named}
             </span>
           </p>
         ) : (
           <p className="break-all font-mono text-xs text-ink-muted">{actuel}</p>
         ))}
+      {actuel && uploaded && (
+        <p className="text-xs text-ink-muted" data-testid={`asset-details-${id}`}>
+          {uploaded}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <input
           id={id}
@@ -1005,6 +1100,18 @@ function AssetField({
             {t("partsB.schemaForm.remove")}
           </Button>
         )}
+        {actuel && downloadPath && (
+          <Button
+            size="sm"
+            tone="default"
+            type="button"
+            disabled={envoi}
+            onClick={() => void download()}
+          >
+            <Download aria-hidden className="size-4" />
+            {t("partsB.schemaForm.download")}
+          </Button>
+        )}
         {envoi && (
           <span className="text-xs text-ink-muted">
             {t("partsB.schemaForm.uploading")}
@@ -1018,4 +1125,24 @@ function AssetField({
       )}
     </div>
   );
+}
+
+/** "Uploaded on <date> by <who> · <size>", from what the extension said of the file in place (S95-21). */
+function uploadedLine(said: SectionAssetDetails, t: Translate): string | null {
+  const moment = new Date(said.uploaded_at);
+  const parts: string[] = [];
+  if (!Number.isNaN(moment.getTime())) {
+    const date = new Intl.DateTimeFormat(intlLocale(), {
+      dateStyle: "long",
+      timeStyle: "short",
+    }).format(moment);
+    parts.push(
+      typeof said.uploaded_by === "string" && said.uploaded_by !== ""
+        ? t("partsB.schemaForm.uploadedBy", { date, who: said.uploaded_by })
+        : t("partsB.schemaForm.uploadedOn", { date }),
+    );
+  }
+  if (Number.isFinite(said.bytes) && said.bytes >= 0)
+    parts.push(sizeLabel(said.bytes, t));
+  return parts.length > 0 ? parts.join(" · ") : null;
 }

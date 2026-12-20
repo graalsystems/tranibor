@@ -391,7 +391,11 @@ def _consent_in(expected: Mapping[str, Any], code: str | None) -> PendingConsent
 def _consent_outcome(target: str, pending: PendingConsent, *, refused: str = "") -> RedirectResponse:
     """Back to the assistant's tasks, saying whether the delegation was agreed, and why not. The handshake
     cookie goes: the state served once."""
-    said = {"delegation": "refused" if refused else "agreed", "task": pending.task}
+    said = {"delegation": "refused" if refused else "agreed"}
+    if pending.artifact is not None:  # an automation's (S102-12): back to its page
+        said["artifact"] = pending.artifact
+    else:
+        said["task"] = pending.task
     if refused:
         said["reason"] = refused[:300]
     joiner = "&" if "?" in target else "?"
@@ -419,6 +423,7 @@ async def _grant_consented(
     profile and their roles stay as they are. A refusal stores nothing (the grant runs in a savepoint) and
     says why."""
     from ..services.assistant_delegations import grant
+    from ..services.automation_delegations import grant as grant_automation
 
     try:
         principal = await current_principal(request, session, settings, None)
@@ -453,7 +458,16 @@ async def _grant_consented(
         )
     try:
         async with session.begin_nested():
-            await grant(session, principal, pending.body(), consented=Consented(pending, refresh))
+            if pending.artifact is not None:  # an automation's (S102-12, ADR 0338 §2)
+                await grant_automation(
+                    session,
+                    principal,
+                    pending.artifact,
+                    pending.automation_body(),
+                    consented=Consented(pending, refresh),
+                )
+            else:
+                await grant(session, principal, pending.body(), consented=Consented(pending, refresh))
     except ApiError as refusal:
         return _consent_outcome(target, pending, refused=refusal.detail or refusal.title)
     return _consent_outcome(target, pending)

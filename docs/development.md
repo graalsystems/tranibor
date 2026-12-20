@@ -751,7 +751,7 @@ section's permission still applies first; `GET /api/v1/ui/admin-sections` then l
 caller lacks, and lists the section only if at least one block remains. Start-up stops on an unknown
 block permission, as on a section's. Nested `row_actions`, `bulk_actions` and `create` have no permission of their own. An extension
 detects the feature without parsing versions: `tranibor_api.extensions.SECTION_FEATURES` is a frozenset,
-currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list", "form_facts", "form_excludes", "section_page", "section_texts"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
+currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list", "form_facts", "form_excludes", "section_page", "section_texts", "asset_details"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S95-21: it may also declare `x-details` and `x-download`, below; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
 
 A `table` block is the console's list ([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md),
 announced as `table_list`): a search box over every column, 25 rows a page, every column sortable, and a
@@ -771,6 +771,15 @@ A section may complete a page of the core, once the core announces `section_page
 `/admin/artifacts`, after the core's own cards, with no entry of its own. It may carry its words in the
 console's other languages, once the core announces `section_texts`: `"texts": {"fr": {"<text as written>":
 "<its translation>"}}`. A text without an entry is shown as written. An older core refuses both fields.
+
+A file field (`format: "asset"`) may say what is in place and give it back, once the core announces
+`asset_details` ([ADR 0032](adr/0032-admin-sections-by-manifest.md), addendum S95-21): `x-details` is a `GET`
+path answering `{"name": string|null, "bytes": int, "media_type": string, "uploaded_at": ISO-8601 string,
+"uploaded_by": string|null}`, and `x-download` a `GET` path answering the file's bytes with
+`Content-Disposition: attachment; filename*=UTF-8''...`. Their only placeholders are `{org}` and `{ref}` (the
+field's value, URL-encoded), and start-up checks that a route serves each. The console shows "Uploaded on ... by
+... · size" and a **Download** button; a details read that fails shows nothing more. An upload carries the
+chosen file's name in `X-File-Name` (UTF-8, percent-encoded), which a route may keep as `name`.
 
 A `form` block may also declare, once the core announces `form_facts` and `form_excludes`
 ([ADR 0032](adr/0032-admin-sections-by-manifest.md), addendum #2955/#2956), `facts`: read-only values its
@@ -1039,18 +1048,25 @@ Beside the check `artifact.share` above, two providers (ADR 0295 §15); each is 
 declaration stops the start.
 
 - **`declare_export_template_provider(fn)`**: `fn(session_db, org, format) -> bytes | None`, sync or async,
-  for `pptx` and `docx`. The export is written in that file: its text is dropped, its layouts, styles, header
-  and footer are kept, and the theme's accent only fills the header of a table. A deck's text goes in the
+  for each format of `tranibor_api.extensions.EXPORT_TEMPLATE_FORMATS` (`docx`, `pptx` and, since S95-22,
+  `xlsx`: an extension reads the set, never a version). The export is written in that file: its text is
+  dropped, its layouts, styles, header and footer are kept, and the theme's accent only fills the header of a
+  table. A deck's text goes in the
   title and text placeholders of the template's layouts; a designed `.pptx` whose layouts hold none (pictures
   and free text boxes, as most corporate decks are) has its layouts used as backgrounds, and the title and the
   text are text boxes where its own slides put them, in their size, face and colour: the first slide gives the
   cover, the first later slide with a title box (the largest type) and a text box (the largest other box)
   gives the content, and a layout's own text boxes are read when no slide shows any
-  (`documents/backgrounds.py`, S97-07). A provider that fails, or a file that cannot be used, costs the design
-  and never the export. Before it stores a template, an extension
+  (`documents/backgrounds.py`, S97-07). A workbook keeps the template's theme and styles but none of its
+  sheets: the style of cell A1 of its first worksheet dresses every table's header row, that of A2 every body
+  cell (without one, the header's style without its fill), and that sheet's page setup, margins and header
+  and footer, a logo included, go on every sheet; the columns keep the export's widths and no accent is
+  applied (`documents/xlsx_template.py`). A provider that fails, or a file that cannot be used, costs the
+  design and never the export. Before it stores a template, an extension
   asks `await tranibor_api.documents.template.check_in_child(data, ".pptx", timeout_s=...)`: it raises
-  `DocumentError`, with a sentence to show, for a file that is not a plain `.pptx` or `.docx` (10 MiB at
-  most), that holds a macro or an embedded object, or that links to something outside itself, and for a deck
+  `DocumentError`, with a sentence to show, for a file that is not a plain `.pptx`, `.docx` or `.xlsx` (10 MiB
+  at most), that holds a macro or an embedded object, or that links to something outside itself (another
+  workbook, a header's picture), and for a deck
   that shows nowhere for a slide's title and text (neither placeholders, nor a slide or a layout with a title
   box and a text box of at least 3 by 1.5 inches).
 - **`declare_kept_artifact_retention(fn)`**: `fn(session_db, org) -> int | None`, the days an organisation
@@ -1059,6 +1075,7 @@ declaration stops the start.
   of days erases nothing. Nobody is told before: an extension that sets one says so where it is set.
 
 `apps/api/tests/test_documents_template.py`, `test_documents_designed_template.py`,
+`test_documents_xlsx_template.py`,
 `test_person_artifacts_sharing.py` and
 `test_person_artifacts_erasure.py` prove them.
 

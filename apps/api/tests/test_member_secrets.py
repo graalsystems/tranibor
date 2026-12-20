@@ -487,6 +487,47 @@ async def test_the_exchanged_bearer_does_not_drop_the_members_secrets(
     assert call.headers["x-tranibor-member-secret-user-token"] == TOKEN
 
 
+async def _ask_for_the_address(name: str = "boond", asks: bool = True) -> None:
+    """The connector's server declares `member_email` (ADR 0339), or stops declaring it."""
+    from tranibor_api.db.models import OrgConnector
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+
+    async with session_scope(orgs=ALL_ORGS) as session:
+        connector = (
+            await session.execute(select(OrgConnector).where(OrgConnector.name == name))
+        ).scalar_one()
+        connector.plugin_server = {**(connector.plugin_server or {}), "member_email": asks}
+
+
+async def test_a_server_that_asks_for_it_is_sent_the_persons_address_with_their_secret_and_only_then(
+    client: AsyncClient, seeded: None, server: Server
+) -> None:
+    """ADR 0339: the address of the person a call is made for travels next to their secret, to a server that
+    declares `member_email`; never to one that does not, never without a secret, never without a person."""
+    assert (await _put(client)).status_code == 200
+
+    # A server that does not ask is sent no address, as before ADR 0339.
+    status, _, audit = await _call(f"person:{ADMIN}")
+    assert status == 200
+    assert "x-tranibor-member-email" not in server.calls[0].headers
+
+    await _ask_for_the_address()
+    server.requests.clear()
+    status, body, audit = await _call(f"person:{ADMIN}")
+    assert status == 200, body
+    (sent,) = server.calls
+    assert sent.headers["x-tranibor-member-email"] == ADMIN
+    assert sent.headers["x-tranibor-member-secret-user-token"] == TOKEN
+    assert audit == {"member_secrets": ["user_token"]}, "the address is not a field the audit names"
+    assert former_header("Member-Email").lower() not in sent.headers
+
+    # A member who typed nothing, and a call nobody stands behind, carry no address.
+    for initiated_by in (f"person:{CAROL}", "schedule:nightly", None):
+        server.requests.clear()
+        assert (await _call(initiated_by))[0] == 200
+        assert "x-tranibor-member-email" not in server.calls[0].headers, initiated_by
+
+
 async def test_a_secret_a_server_echoes_is_masked_before_the_model_reads_the_result(
     client: AsyncClient, seeded: None, server: Server
 ) -> None:
@@ -560,6 +601,8 @@ async def test_the_declaration_keeps_the_members_fields_and_the_console_view_car
     }
     declared_doc = declare("boond", "0.1.0", doc, "org-id", get_settings(), None)
     assert declared_doc["member_secret_fields"] == FIELDS
+    assert declared_doc["member_email"] is False, "no address is sent unless the server asks (ADR 0339)"
+    assert declare("boond", "0.1.0", {**doc, "member_email": True}, "o", get_settings(), None)["member_email"]
     assert declared_doc["secret_fields"] == ["client_key"], "the organisation's secrets stay its own"
     assert (
         declare("boond", "0.1.0", {**doc, "member_secret_fields": None}, "o", get_settings(), None)[

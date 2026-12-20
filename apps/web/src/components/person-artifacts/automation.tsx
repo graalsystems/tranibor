@@ -13,14 +13,16 @@ import type {
 } from "@tranibor/contracts/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Badge, Button, Input, LEGENDE, Select, type Tone } from "@/components/ui";
+import { Badge, Button, LEGENDE, Select, type Tone } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { assistantsApi } from "@/lib/assistants-api";
+import { SchedulePicker } from "@/components/schedule/schedule-picker";
 import { fullDate, shortDate } from "@/lib/format";
+import { ReadsInYourName } from "./automation-delegation";
 import { useMessages, type MessageKey } from "@/lib/i18n";
+import { browserTimezone, DEFAULT_CRON, describeSchedule, runDate } from "@/lib/schedule";
 
-/** The schedule a person starts from: every Monday at seven. */
-export const DEFAULT_CRON = "0 7 * * 1";
+export { DEFAULT_CRON };
 
 const recipeKey = (artifact: string) => ["artifact-recipe", artifact];
 const scheduleKey = (artifact: string) => ["artifact-schedule", artifact];
@@ -87,6 +89,7 @@ function AutomationOf({ artifact, recipe, run }: { artifact: string; recipe: Art
         </>
       )}
       {current && current.tools.length > 0 && <Reaches artifact={artifact} recipe={recipe} />}
+      {isAutomation && !locked && <ReadsInYourName artifact={artifact} />}
       <Revisions artifact={artifact} recipe={recipe} locked={locked} />
       {recipe.last_batch_id && <LastBatch id={recipe.last_batch_id} />}
       <Runs artifact={artifact} opened={run} locked={locked} />
@@ -143,11 +146,12 @@ function ScheduleOf({ artifact, recipe }: { artifact: string; recipe: ArtifactRe
 }
 
 function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string; recipe: ArtifactRecipe; schedule: ArtifactSchedule | null; onDone: () => void }) {
-  const { t } = useMessages();
+  const { t, locale } = useMessages();
   const client = useQueryClient();
   const scheduled = revisionOf(recipe, schedule?.version ?? recipe.scheduled_version);
-  const [cron, setCron] = useState(schedule?.cron ?? DEFAULT_CRON);
-  const [timezone, setTimezone] = useState(schedule?.timezone ?? "UTC");
+  // Chosen as a sentence (ADR 0338 §3), in the person's own time zone until they pick another.
+  const [when, setWhen] = useState({ cron: schedule?.cron ?? DEFAULT_CRON, timezone: schedule?.timezone ?? browserTimezone() });
+  const { cron, timezone } = when;
   const [version, setVersion] = useState<number>((scheduled ?? recipe.revisions[0])?.last_version ?? recipe.current_version);
   const save = useMutation({
     mutationFn: () => assistantsApi.setArtifactSchedule(artifact, { cron, timezone, enabled: true, version }),
@@ -170,8 +174,11 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
       {schedule ? (
         <p className="text-sm text-ink" data-testid="automation-schedule-state">
           {schedule.enabled && schedule.next_run_at
-            ? t("shell.automation.schedule.next", { when: fullDate(schedule.next_run_at), cron: schedule.cron, timezone: schedule.timezone })
-            : t("shell.automation.schedule.off", { cron: schedule.cron, timezone: schedule.timezone })}{" "}
+            ? t("shell.automation.schedule.next", {
+                schedule: describeSchedule(schedule.cron, schedule.timezone, locale).sentence,
+                when: runDate(schedule.next_run_at, schedule.timezone, locale),
+              })
+            : t("shell.automation.schedule.off", { schedule: describeSchedule(schedule.cron, schedule.timezone, locale).sentence })}{" "}
           {scheduled && t("shell.automation.schedule.runs", { revision: revisionLabel(t, scheduled) })}
         </p>
       ) : (
@@ -183,15 +190,8 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
         </p>
       )}
       {schedule?.last_refusal && <p className="text-xs text-ink-muted">{t("shell.automation.schedule.skipped", { why: schedule.last_refusal })}</p>}
+      <SchedulePicker value={when} onChange={setWhen} />
       <div className="grid gap-2 sm:grid-cols-3">
-        <label className="space-y-1 text-xs text-ink-muted">
-          <span>{t("shell.automation.schedule.cron")}</span>
-          <Input value={cron} onChange={(event) => setCron(event.target.value)} />
-        </label>
-        <label className="space-y-1 text-xs text-ink-muted">
-          <span>{t("shell.automation.schedule.timezone")}</span>
-          <Input value={timezone} onChange={(event) => setTimezone(event.target.value)} />
-        </label>
         <label className="space-y-1 text-xs text-ink-muted">
           <span>{t("shell.automation.schedule.revision")}</span>
           <Select value={String(version)} onChange={(event) => setVersion(Number(event.target.value))}>

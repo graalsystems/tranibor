@@ -4,15 +4,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import {
-  Badge,
-  Button,
-  Card,
-  Empty,
-  ErrorNote,
-  Input,
-  Select,
-} from "@/components/ui";
-import { ApiError } from "@/lib/api";
+  SchedulePicker,
+  ScheduleText,
+  type ScheduleValue,
+} from "@/components/schedule/schedule-picker";
+import { Badge, Button, Card, Empty, ErrorNote, Select } from "@/components/ui";
+import { api, ApiError } from "@/lib/api";
 import {
   assistantsApi,
   delegationConsentOutcome,
@@ -23,6 +20,7 @@ import {
 } from "@/lib/assistants-api";
 import { relative } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { browserTimezone, DEFAULT_CRON, nextRun } from "@/lib/schedule";
 import { rich } from "./rich";
 
 type Ref = { org: string; slug: string };
@@ -40,15 +38,62 @@ async function subscription(
   }
 }
 
-function browserZone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-  } catch {
-    return "UTC";
-  }
+type NeedShown = { need: string; operations: string[] };
+
+/**
+ * The signed-in person's name, from the session's `/me` (the console already holds it): the reads of a task are
+ * made in their name. Their address when the name is empty; `null` while it is not known.
+ */
+function useOwnName(): string | null {
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: () => api.me(),
+    retry: false,
+  });
+  return me.data?.display_name || me.data?.email || null;
 }
 
-type NeedShown = { need: string; operations: string[] };
+/** Whether a delegation no longer holds by its date, whatever status the list last gave it. */
+function expired(delegation: Delegation): boolean {
+  return (
+    delegation.status === "expired" ||
+    (delegation.status === "active" &&
+      Date.parse(delegation.expires_at) <= Date.now())
+  );
+}
+
+/**
+ * As whom a task reads and the state of its delegation (ADR 0338 §4), from the delegations the console already
+ * lists: in the person's name under an active delegation until a date, or none, suspended or expired, with what to
+ * do; the needs a delegation reads with the organisation's own account are said apart.
+ */
+function ReadsAs({ current }: { current: Delegation | undefined }) {
+  const { t } = useMessages();
+  const own = useOwnName();
+  const who = own ?? t("assistants.tasks.yourAccount");
+  const until = current
+    ? new Date(current.expires_at).toLocaleDateString()
+    : "";
+  const sentence = !current
+    ? t("assistants.tasks.identity.missing", { who })
+    : expired(current)
+      ? t("assistants.tasks.identity.expired", { who, until })
+      : current.status === "active"
+        ? t("assistants.tasks.identity.active", { who, until })
+        : t("assistants.tasks.identity.suspended", { who });
+  const service = (current?.needs ?? []).filter(
+    (n) => n.identity === "service",
+  );
+  return (
+    <p className="text-sm text-ink" data-testid="task-identity">
+      {sentence}
+      {service.length > 0 &&
+        ` ${t("assistants.tasks.identity.service", {
+          needs: service.map((n) => n.need).join(", "),
+        })}`}
+    </p>
+  );
+}
 
 /** The needs a delegation covers, as one line. */
 function needsOf(delegation: Delegation): string {
@@ -154,11 +199,18 @@ function DelegationControls({
       className="space-y-2 rounded border border-line p-2 text-sm"
       aria-label={t("assistants.tasks.delegation")}
     >
+      {all.isSuccess && <ReadsAs current={current} />}
       {current ? (
         <>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge tone={current.status === "active" ? "succeeded" : "waiting"}>
-              {current.status}
+            <Badge
+              tone={
+                current.status === "active" && !expired(current)
+                  ? "succeeded"
+                  : "waiting"
+              }
+            >
+              {expired(current) ? "expired" : current.status}
             </Badge>
             <span className="text-ink-muted">
               {t("assistants.tasks.reads", {
@@ -171,7 +223,7 @@ function DelegationControls({
             <ErrorNote>{current.suspended_reason}</ErrorNote>
           )}
           <div className="flex flex-wrap gap-2">
-            {current.status !== "active" && (
+            {(current.status !== "active" || expired(current)) && (
               <Button
                 size="sm"
                 tone="default"
@@ -217,9 +269,6 @@ function DelegationControls({
         </>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-ink-muted">
-            {t("assistants.tasks.noDelegation")}
-          </span>
           <Button
             size="sm"
             tone="default"
@@ -247,8 +296,10 @@ function TaskCard({ org, slug, task }: Ref & { task: Decl }) {
   const [kind, setKind] = useState<"on_demand" | "schedule" | "poll">(
     "on_demand",
   );
-  const [cron, setCron] = useState("");
-  const [timezone, setTimezone] = useState(browserZone());
+  const [when, setWhen] = useState<ScheduleValue>({
+    cron: DEFAULT_CRON,
+    timezone: browserTimezone(),
+  });
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -279,9 +330,25 @@ function TaskCard({ org, slug, task }: Ref & { task: Decl }) {
                   : t("assistants.tasks.paused")}
               </Badge>
               <span className="text-ink-muted">
-                {sub.trigger.kind === "on_demand"
-                  ? t("assistants.tasks.onDemand")
-                  : `${sub.trigger.cron} (${sub.trigger.timezone})`}
+                {sub.trigger.kind === "on_demand" ? (
+                  t("assistants.tasks.onDemand")
+                ) : sub.trigger.cron ? (
+                  // The API gives no next run for a subscription: the console estimates it from the cron and zone.
+                  <ScheduleText
+                    cron={sub.trigger.cron}
+                    timezone={sub.trigger.timezone ?? "UTC"}
+                    next={
+                      sub.enabled
+                        ? nextRun(
+                            sub.trigger.cron,
+                            sub.trigger.timezone ?? "UTC",
+                          )
+                        : null
+                    }
+                  />
+                ) : (
+                  sub.trigger.kind
+                )}
               </span>
               {sub.last_run_at && (
                 <span className="text-xs text-ink-muted">
@@ -294,15 +361,12 @@ function TaskCard({ org, slug, task }: Ref & { task: Decl }) {
           ) : (
             <Badge tone="neutral">{t("assistants.tasks.notSubscribed")}</Badge>
           )}
-          <span className="text-xs text-ink-muted">
-            {t("assistants.tasks.delegationLine", {
-              what:
-                task.delegation === "read_only"
-                  ? t("assistants.tasks.readsOnBehalf")
-                  : t("assistants.tasks.none"),
-            })}
-          </span>
         </div>
+        {task.delegation !== "read_only" && (
+          <p className="text-xs text-ink-muted" data-testid="task-identity">
+            {t("assistants.tasks.identity.serviceOnly")}
+          </p>
+        )}
         {task.delegation === "read_only" && (
           <DelegationControls
             org={org}
@@ -335,23 +399,9 @@ function TaskCard({ org, slug, task }: Ref & { task: Decl }) {
               </Select>
             </label>
             {effectiveKind === "schedule" && (
-              <>
-                <label className="space-y-1 text-xs text-ink-muted">
-                  {t("assistants.tasks.cron")}
-                  <Input
-                    value={cron}
-                    onChange={(e) => setCron(e.target.value)}
-                    placeholder="30 7 * * 1-5"
-                  />
-                </label>
-                <label className="space-y-1 text-xs text-ink-muted">
-                  {t("assistants.tasks.timeZone")}
-                  <Input
-                    value={timezone}
-                    onChange={(e) => setTimezone(e.target.value)}
-                  />
-                </label>
-              </>
+              <div className="w-full">
+                <SchedulePicker value={when} onChange={setWhen} />
+              </div>
             )}
           </div>
         )}
@@ -366,8 +416,8 @@ function TaskCard({ org, slug, task }: Ref & { task: Decl }) {
                 void run(async () => {
                   await assistantsApi.putTask(org, slug, task.name, {
                     kind,
-                    cron: kind === "schedule" ? cron : null,
-                    timezone: kind === "schedule" ? timezone : null,
+                    cron: kind === "schedule" ? when.cron : null,
+                    timezone: kind === "schedule" ? when.timezone : null,
                     enabled: true,
                   });
                 })
@@ -426,7 +476,7 @@ function TaskCard({ org, slug, task }: Ref & { task: Decl }) {
   );
 }
 
-/** The tasks an assistant offers: subscribe on a cron and a time zone, run now, unsubscribe. */
+/** The tasks an assistant offers: subscribe on a schedule chosen as a sentence, run now, unsubscribe. */
 export function AssistantTasks({ org, slug, tasks }: Ref & { tasks: Decl[] }) {
   const { t } = useMessages();
   if (tasks.length === 0)

@@ -397,8 +397,18 @@ async def test_a_runs_report_opens_without_the_setting_that_a_runs_page_needs(
         data=json.dumps(_example("two-scenarios")).encode(),
     )
     await pages_run("not_sourced")
-    page = await opened(client, token_of(await ask_item(client, item["id"], "margins")))
+    asked = await ask_item(client, item["id"], "margins")
+    # Made from a source like a run's page, it is not shown inert (ADR 0338 §5): its renderer runs.
+    assert asked.json()["inert"] is False
+    token = token_of(asked)
+    page = await opened(client, token)
     assert page.status_code == 200 and "+10,190 EUR" in json.dumps(_data_of(page.text), ensure_ascii=False)
+    origin = f"https://{CONTENT}"
+    assert (
+        page.headers["content-security-policy"]
+        == (policy.report_headers(origin, CONSOLE, RENDERER)["Content-Security-Policy"])
+    )
+    assert 'sandbox="allow-scripts"' in (await opened(client, token, "s")).text
 
 
 async def test_a_report_needs_a_content_origin(

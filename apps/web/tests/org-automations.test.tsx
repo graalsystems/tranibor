@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { OrgAutomationsCard } from "@/components/admin/automations";
 import { ApiError, api } from "@/lib/api";
 
-/** The organisation's "Automations" card on /admin/ask (S102-10, ADR 0334 §8): `off` (the default) or `on`. */
+/** The organisation's "Automations" card on /admin/automations (S102-10, ADR 0334 §8): `off` (the default) or `on`. */
 type Setting = "on" | "off";
 const session = vi.hoisted(() => ({ orgs: [] as { slug: string; name: string; automations?: Setting | string }[] }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", orgs: session.orgs }) }));
