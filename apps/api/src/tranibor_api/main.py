@@ -46,6 +46,7 @@ from .doors import install_door_guard
 from .errors import REQUEST_ID_PATTERN, install_error_handlers, internal_error
 from .events import PostgresRelay
 from .former_cookies import FormerCookiesMiddleware
+from .framing import never_framed
 from .internal_api_guard import announce as announce_the_internal_api_guard
 from .internal_api_guard import install_internal_api_guard
 from .knowledge import offload
@@ -622,8 +623,8 @@ def create_app() -> FastAPI:
             logger.exception("unhandled error", path=request.url.path)
             response = internal_error(request, request_id)
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
-        response.headers["X-Response-Time-Ms"] = str(duration_ms)
-        response.headers["X-Request-Id"] = request_id
+        response.headers.update({"X-Response-Time-Ms": str(duration_ms), "X-Request-Id": request_id})
+        never_framed(response.headers)
         route = getattr(request.scope.get("route"), "path", redact_page_addresses(request.url.path))
         http_requests.labels(request.method, route, str(response.status_code)).inc()
         if not request.url.path.startswith(("/healthz", "/readyz")):
