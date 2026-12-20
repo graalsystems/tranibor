@@ -154,12 +154,12 @@ export const admin = {
   "admin.memberSecrets.adminDeleteQuestion":
     "Delete the {field} of {member} for this connector?",
   "admin.memberSecrets.adminReading": "the members' secrets",
-  "admin.accounts.title": "Linked forge accounts",
+  "admin.accounts.title": "Linked accounts",
   "admin.accounts.linked": "Your {provider} account is linked.",
   "admin.accounts.notLinked": "The account was not linked.",
   "admin.accounts.linkCouldNotStart": "The link could not start",
   "admin.accounts.myIntro":
-    "Your accounts on code forges. Linking one signs you in to the forge once: the platform keeps its numeric id and login, never a token, and takes a signed comment from that account as yours.",
+    "Your accounts on code forges and chat tools. Linking one signs you in there once: the platform keeps its id and login, never a token. On a forge, a comment signed by that account counts as yours; on a chat tool, it is how your notifications reach you.",
   "admin.accounts.yours": "Your linked accounts",
   "admin.accounts.noneYet": "No account linked yet.",
   "admin.accounts.link": "Link {forge}",

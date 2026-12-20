@@ -23,7 +23,7 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.memberProfile.forbidden":
     "Lire le profil d'un membre nécessite d'être membre de {org}.", // lang: fr-ok
   "partsB.memberProfile.readWhat": "le profil", // lang: fr-ok
-  "partsB.memberProfile.linkedAccounts": "Comptes de forge liés", // lang: fr-ok
+  "partsB.memberProfile.linkedAccounts": "Comptes liés", // lang: fr-ok
   "partsB.memberProfile.linkFromBefore": "Vous liez vos comptes depuis", // lang: fr-ok
   "partsB.memberProfile.linkFromLink": "Mon compte", // lang: fr-ok
   "partsB.memberProfile.active": "Actif", // lang: fr-ok

@@ -17,7 +17,7 @@ export const partsB = {
   "partsB.memberProfile.forbidden":
     "Reading a member's profile requires being a member of {org}.",
   "partsB.memberProfile.readWhat": "the profile",
-  "partsB.memberProfile.linkedAccounts": "Linked forge accounts",
+  "partsB.memberProfile.linkedAccounts": "Linked accounts",
   "partsB.memberProfile.linkFromBefore": "You link your accounts from",
   "partsB.memberProfile.linkFromLink": "My account",
   "partsB.memberProfile.active": "Active",

@@ -203,6 +203,13 @@ def _connector(**fields: Any) -> Any:
         ({"type": "mcp-gateway", "config": {"server": "github"}}, "gateway"),
         ({"type": "mcp-outpost"}, "outpost"),
         ({"plugin_server": {"plugin": "dns-ovh"}}, "platform"),
+        (
+            {"type": "teams", "kind": "chat", "secret_refs": {"client_secret": "store:x"}},
+            "oauth_client_credentials",
+        ),
+        ({"kind": "runtime", "secret_refs": {"client_secret": "store:x", "token": "store:y"}}, "token"),
+        ({"kind": "chat_account", "secret_refs": {"client_secret": "store:x"}}, "oauth_per_person"),
+        ({"kind": "forge_account", "secret_refs": {"client_secret": "store:x"}}, "oauth_per_person"),
     ],
 )
 def test_the_sign_in_is_read_from_the_declaration(fields: dict[str, Any], mode: str) -> None:
