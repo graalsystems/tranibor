@@ -83,7 +83,7 @@ review, and set the connector's merge queue option to match the repository.
 ### Notifications
 
 **Settings › Connections › Notifications** holds the Slack channel and the e-mail addresses the project
-notifies: a question waiting, a release departing, a finding of high severity.
+notifies: a decision or a task waiting for someone, a decision still waiting, a finding an agent recorded.
 
 ## Declare an organisation connector
 
