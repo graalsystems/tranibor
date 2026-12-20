@@ -874,7 +874,6 @@ export const shell = {
   "shell.toolOffers.taker": "{member} (revision {n})",
   "shell.toolOffers.withdraw": "Withdraw",
   "shell.toolOffers.groupsLabel": "Groups",
-  "shell.toolOffers.groupsHint": "finance, sales",
   "shell.toolOffers.descriptionLabel": "What it does, for the people who take it",
   "shell.toolOffers.offer": "Offer the current revision",
   "shell.toolOffers.offered": "Offered: it waits for an administrator's approval.",

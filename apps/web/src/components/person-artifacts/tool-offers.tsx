@@ -4,11 +4,13 @@
 import type { ArtifactOffers, TakenFrom, ToolOffer } from "@tranibor/contracts/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Badge, Button, Input, LEGENDE, Textarea, type Tone } from "@/components/ui";
+import { GroupsPicker } from "@/components/pickers/directory";
+import { Badge, Button, Field, LEGENDE, Textarea, type Tone } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { assistantsApi } from "@/lib/assistants-api";
 import { shortDate } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 
 const offersKey = (artifact: string) => ["artifact-offers", artifact];
 
@@ -121,20 +123,21 @@ function OwnOffer({ artifact, offer }: { artifact: string; offer: ToolOffer }) {
   );
 }
 
-/** Groups typed as a list: commas or new lines, blanks dropped. */
-export function groupsOf(text: string): string[] {
-  return [...new Set(text.split(/[,\n]/).map((g) => g.trim()).filter(Boolean))];
+/** The groups picked, blanks and repeats dropped. */
+export function groupsOf(picked: string[]): string[] {
+  return [...new Set(picked.map((g) => g.trim()).filter(Boolean))];
 }
 
 function OfferForm({ artifact }: { artifact: string }) {
   const { t } = useMessages();
   const client = useQueryClient();
-  const [groups, setGroups] = useState("");
+  const { org } = useSession();
+  const [groups, setGroups] = useState<string[]>([]);
   const [description, setDescription] = useState("");
   const offer = useMutation({
     mutationFn: () => assistantsApi.offerArtifactTool(artifact, { groups: groupsOf(groups), description: description.trim() }),
     onSuccess: async () => {
-      setGroups("");
+      setGroups([]);
       setDescription("");
       await client.invalidateQueries({ queryKey: offersKey(artifact) });
     },
@@ -149,10 +152,9 @@ function OfferForm({ artifact }: { artifact: string }) {
         if (ready) offer.mutate();
       }}
     >
-      <label className="block space-y-1">
-        <span className={LEGENDE}>{t("shell.toolOffers.groupsLabel")}</span>
-        <Input value={groups} onChange={(event) => setGroups(event.target.value)} placeholder={t("shell.toolOffers.groupsHint")} />
-      </label>
+      <Field label={t("shell.toolOffers.groupsLabel")}>
+        {(props) => <GroupsPicker {...props} org={org} value={groups} onChange={setGroups} />}
+      </Field>
       <label className="block space-y-1">
         <span className={LEGENDE}>{t("shell.toolOffers.descriptionLabel")}</span>
         <Textarea value={description} maxLength={2000} rows={3} onChange={(event) => setDescription(event.target.value)} />

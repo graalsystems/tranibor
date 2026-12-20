@@ -13,8 +13,10 @@ import { ToolOffersAdmin } from "@/components/admin/tool-offers";
 import { OfferedTools } from "@/components/person-artifacts/offered-tools";
 import { groupsOf, ToolOffers } from "@/components/person-artifacts/tool-offers";
 import { ApiError, api } from "@/lib/api";
+import { pick } from "./pick";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/artifacts" }));
 
 const mocks = vi.hoisted(() => ({
@@ -33,7 +35,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...real,
-    api: { ...real.api, toolOffers: vi.fn(), approveToolOffer: vi.fn(), refuseToolOffer: vi.fn(), revokeToolOffer: vi.fn() },
+    api: { ...real.api, orgGroups: vi.fn(), toolOffers: vi.fn(), approveToolOffer: vi.fn(), refuseToolOffer: vi.fn(), revokeToolOffer: vi.fn() },
   };
 });
 
@@ -71,6 +73,13 @@ function show(node: ReactNode) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(api.orgGroups).mockResolvedValue({
+    items: [
+      { slug: "finance", name: "Finance" },
+      { slug: "sales", name: "Sales" },
+    ],
+    meta: { has_more: false },
+  } as never);
 });
 
 describe("the owner's offers", () => {
@@ -84,7 +93,8 @@ describe("the owner's offers", () => {
     show(<ToolOffers artifact="a9" />);
     const section = await screen.findByTestId("tool-offers");
     expect(within(section).getByTestId("tool-offer-takers")).toHaveTextContent("Taken by Carol (revision 1)");
-    fireEvent.change(within(section).getByLabelText("Groups"), { target: { value: "finance, sales,, finance" } });
+    await pick(within(section).getByLabelText("Groups"), "finance");
+    await pick(within(section).getByLabelText("Groups"), "sales");
     fireEvent.change(within(section).getByLabelText("What it does, for the people who take it"), { target: { value: "Totals" } });
     fireEvent.click(within(section).getByRole("button", { name: "Offer the current revision" }));
     await waitFor(() => expect(mocks.offerArtifactTool).toHaveBeenCalledWith("a9", { groups: ["finance", "sales"], description: "Totals" }));
@@ -106,8 +116,8 @@ describe("the owner's offers", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("reads groups from commas and new lines, once each", () => {
-    expect(groupsOf(" finance,\nsales , ,finance")).toEqual(["finance", "sales"]);
+  it("keeps each group picked once, blanks dropped", () => {
+    expect(groupsOf([" finance", "sales", " ", "finance"])).toEqual(["finance", "sales"]);
   });
 });
 

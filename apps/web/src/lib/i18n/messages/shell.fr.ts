@@ -902,7 +902,6 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.toolOffers.taker": "{member} (révision {n})", // lang: fr-ok
   "shell.toolOffers.withdraw": "Retirer", // lang: fr-ok
   "shell.toolOffers.groupsLabel": "Groupes", // lang: fr-ok
-  "shell.toolOffers.groupsHint": "finance, ventes", // lang: fr-ok
   "shell.toolOffers.descriptionLabel": "Ce qu'elle fait, pour ceux qui la prennent", // lang: fr-ok
   "shell.toolOffers.offer": "Proposer la révision courante", // lang: fr-ok
   "shell.toolOffers.offered": "Proposée : elle attend l'approbation d'un administrateur.", // lang: fr-ok
