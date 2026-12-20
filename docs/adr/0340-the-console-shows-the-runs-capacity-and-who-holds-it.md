@@ -51,9 +51,8 @@ executor.
   more run reserves.
 - The settings shown are those the workers run with, not those a values file says: a value not deployed yet
   does not appear, and a report older than ten minutes says its worker stopped reporting.
-- Not done here (a later lot): the cluster's own figures (the namespace's quota and what it has used, the
-  nodes' room), which need the API or the worker to read `resourcequotas`; metrics of the slots and the wait
-  for a dashboard and an alert on a run waiting too long.
+- Not done in the first round: the cluster's own figures, and metrics for a dashboard and an alert. Both
+  follow below.
 
 ## Proof
 
@@ -63,3 +62,35 @@ pool and template, what it says when it cannot read, the Job executor), `apps/or
 `executor` worker reports), `apps/api/tests/test_platform_capacity.py` (the counts, the two scopes, the
 order by wait), `apps/web/tests/capacity-card.test.tsx` (both scopes, a stale report, the gaps), and
 `apps/api/tests/test_rls_postgres.py` (the table under forced RLS). Not proved here: a real cluster's report.
+
+## Amendment, 2026-12-20: the namespace's room, series, a dashboard and two alerts (rounds 2 and 3)
+
+6. **The namespace's room.** The executor's report also carries the ResourceQuotas of the runs' namespace
+   (`hard` and `used`) and what the runs' pods (`app.kubernetes.io/component=runner`) use now, read from the
+   cluster's metrics API (`metrics.k8s.io`). The quota is the ceiling below every cap: on the instance that
+   prompted this ADR, 32 requested cores allowed 22 runner pods whatever `maxActive` said. Both are read in
+   the namespace only: the worker's Role gains `get`/`list` on `resourcequotas` and on `pods` of
+   `metrics.k8s.io` (a platform that lays the Role itself, as a tenant baseline, adds the same two rules).
+   A cluster without a metrics API answers 404: the report has no usage and says so. With one namespace per
+   project (`{slug}`) nothing is read, and that is said. The nodes' room is not read: it needs a cluster-wide
+   right, which a tenant does not hold.
+7. **Series.** `/metrics` serves the card's figures at each refresh: `tranibor_runs_holding_slot{project,slot}`,
+   `tranibor_runs_waiting_for_slot{project}`, `tranibor_run_oldest_wait_seconds{project}`, the histogram
+   `tranibor_run_admission_wait_seconds` (admitted runs of the last seven days), and from the reports
+   `tranibor_runner_slots{executor,slot}`, `tranibor_runner_namespace_quota{executor,quota,resource,kind}`,
+   `tranibor_runner_usage{executor,what}`, `tranibor_runner_report_timestamp_seconds{executor}`. A personal
+   space is `personal`, as in the other series.
+8. **A dashboard and two alerts in the chart.** `dashboards/capacity.json` (`Tranibor — Capacity`, uid
+   `tranibor-capacity`) plots them. `TraniborRunWaitingForSlot` fires when a project's oldest queued run has
+   waited 15 minutes (for 5); `TraniborCapacityReportStale`, at `info`, when no report came for 30.
+9. **The link.** `global.observability.capacityDashboardUrl` (`TRANIBOR_CAPACITY_DASHBOARD_URL` on the API)
+   names the operator's address of that dashboard; the card links to it for the platform's administrator
+   only.
+
+Proof of the amendment: `packages/adapters/tests/test_runner_capacity.py` (quotas and usage against the
+sandbox fake, no metrics API, a refused quota read, a namespace per project), `apps/api/tests/test_platform_capacity.py`
+(the room and the link served to the platform's administrator only, every series from `/metrics`),
+`apps/api/tests/test_emitted_metrics.py` (the dashboard and the alerts cite only emitted series),
+`tests/charts/test_capacity_chart.py` (the link, the dashboard, the alerts), `tests/charts/test_agent_sandbox.py`
+(the Role's two rules), `apps/web/tests/capacity-card.test.tsx` (quotas, usage, the link). Not proved here: a
+real cluster's quota and metrics, a Grafana.

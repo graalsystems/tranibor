@@ -1,0 +1,228 @@
+{
+  "title": "Tranibor — Capacity",
+  "uid": "tranibor-capacity",
+  "tags": [
+    "tranibor",
+    "capacity"
+  ],
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Slots held and caps",
+      "targets": [
+        {
+          "expr": "sum by (slot) (tranibor_runs_holding_slot)",
+          "legendFormat": "held {{slot}}"
+        },
+        {
+          "expr": "max by (slot) (tranibor_runner_slots{slot!=\"per_project\"})",
+          "legendFormat": "cap {{slot}}"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "description": "Runs holding an agent's slot or a job step's own (ADR 0332), against the executor's caps. No cap line: no ceiling."
+    },
+    {
+      "type": "timeseries",
+      "title": "Runs waiting for a slot",
+      "targets": [
+        {
+          "expr": "sum by (project) (tranibor_runs_waiting_for_slot)",
+          "legendFormat": "{{project}}"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Longest wait per project",
+      "targets": [
+        {
+          "expr": "max by (project) (tranibor_run_oldest_wait_seconds)",
+          "legendFormat": "{{project}}"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "description": "The alert TraniborRunWaitingForSlot fires past 15 minutes.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Wait for a slot, admitted runs of the last 7 days",
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5, sum by (le) (tranibor_run_admission_wait_seconds_bucket))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (tranibor_run_admission_wait_seconds_bucket))",
+          "legendFormat": "p95"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Agent slots held per project, and the share",
+      "targets": [
+        {
+          "expr": "sum by (project) (tranibor_runs_holding_slot{slot=\"agent\"})",
+          "legendFormat": "{{project}}"
+        },
+        {
+          "expr": "max(tranibor_runner_slots{slot=\"per_project\"})",
+          "legendFormat": "share per project"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "description": "A project at its share waits even with slots free (ADR 0333)."
+    },
+    {
+      "type": "timeseries",
+      "title": "Namespace quota, CPU",
+      "targets": [
+        {
+          "expr": "sum by (resource, kind) (tranibor_runner_namespace_quota{resource=~\"(requests|limits).cpu\"})",
+          "legendFormat": "{{resource}} {{kind}}"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "description": "Cores. The runs' namespace's ResourceQuotas, as the executor last read them: the quota bounds the runs below any cap.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Namespace quota, memory and storage",
+      "targets": [
+        {
+          "expr": "sum by (resource, kind) (tranibor_runner_namespace_quota{resource=~\"(requests|limits).memory|requests.storage\"})",
+          "legendFormat": "{{resource}} {{kind}}"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "What the runs' pods use now",
+      "targets": [
+        {
+          "expr": "sum(tranibor_runner_usage{what=\"cpu_cores\"})",
+          "legendFormat": "CPU (cores)"
+        },
+        {
+          "expr": "sum(tranibor_runner_usage{what=\"pods\"})",
+          "legendFormat": "pods"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "description": "From the cluster's metrics API, at each report (every five minutes)."
+    },
+    {
+      "type": "timeseries",
+      "title": "Memory the runs' pods use now",
+      "targets": [
+        {
+          "expr": "sum(tranibor_runner_usage{what=\"memory_bytes\"})",
+          "legendFormat": "memory"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Age of the executor's report",
+      "targets": [
+        {
+          "expr": "time() - max by (executor) (tranibor_runner_report_timestamp_seconds)",
+          "legendFormat": "{{executor}}"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "description": "Reported every five minutes by the executor's worker; TraniborCapacityReportStale fires past 30 minutes.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

@@ -14,6 +14,7 @@ Two sources, read apart:
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from sqlalchemy import func, select
@@ -91,6 +92,11 @@ def _known(report: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in report.items() if key in ExecutorCapacity.model_fields}
 
 
+def dashboard_url() -> str | None:
+    """The deployment's capacity dashboard (`monitoring.capacityDashboardUrl`), None when it names none."""
+    return os.environ.get("TRANIBOR_CAPACITY_DASHBOARD_URL", "") or None
+
+
 async def platform_capacity(session: AsyncSession, *, orgs: set[str] | None) -> PlatformCapacity:
     """The page's answer: the whole instance and its settings (`orgs` None), or the occupation of `orgs`."""
     if orgs is None:
@@ -111,4 +117,7 @@ async def platform_capacity(session: AsyncSession, *, orgs: set[str] | None) -> 
         projects=projects,
         executors=executors,
         report_every_s=REPORT_EVERY_SECONDS,
+        # The deployment's capacity dashboard (`monitoring.capacityDashboardUrl`): the instance's, so its
+        # administrator's only.
+        dashboard_url=dashboard_url() if orgs is None else None,
     )

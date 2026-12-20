@@ -145,3 +145,63 @@ async def test_the_job_executor_reports_its_caps_and_its_containers() -> None:
     assert report.shape is not None
     assert [c.name for c in report.shape.containers] == ["agent", "runner"]
     assert report.shape.containers[0].limits == {"cpu": "2", "memory": "4Gi"}
+
+
+QUOTA = {
+    "metadata": {"name": "tenant-quota"},
+    "spec": {"hard": {"requests.cpu": "32"}},
+    "status": {"hard": {"requests.cpu": "32", "requests.memory": "40Gi"}, "used": {"requests.cpu": "4700m"}},
+}
+
+
+def _pod(name: str, *containers: tuple[str, str]) -> dict[str, Any]:
+    return {
+        "metadata": {"name": name},
+        "containers": [
+            {"name": f"c{i}", "usage": {"cpu": cpu, "memory": memory}}
+            for i, (cpu, memory) in enumerate(containers)
+        ],
+    }
+
+
+async def test_the_sandbox_executor_reads_its_namespace_s_quotas_and_what_its_runs_use() -> None:
+    """Round 2: the quota bounds the runs below any cap, and the metrics API says what they use now."""
+    cluster = FakeSandboxCluster()
+    cluster.quotas = [QUOTA]
+    cluster.pod_metrics = [
+        _pod("tranibor-runner-a", ("1500000000n", "1Gi"), ("250m", "512Mi")),
+        _pod("tranibor-runner-b", ("250000u", "524288Ki")),
+    ]
+    report = await _executor(cluster, warm_pool="tranibor-runner").describe_capacity("tranibor")
+    (quota,) = report.quotas
+    assert quota.name == "tenant-quota"
+    assert quota.hard == {"requests.cpu": "32", "requests.memory": "40Gi"}
+    assert quota.used == {"requests.cpu": "4700m"}
+    assert report.usage is not None
+    assert (report.usage.pods, report.usage.cpu, report.usage.memory) == (2, "2", "2Gi")
+    selector = [call for call in cluster.calls if "metrics.k8s.io" in call[1]]
+    assert selector, "the runs' pods are measured through the metrics API"
+
+
+async def test_a_cluster_without_a_metrics_api_reports_no_usage_and_says_so() -> None:
+    cluster = FakeSandboxCluster()
+    cluster.pod_metrics = None
+    report = await _executor(cluster, warm_pool="tranibor-runner").describe_capacity("tranibor")
+    assert report.usage is None
+    assert "the cluster serves no metrics API (metrics.k8s.io): no usage" in report.gaps
+
+
+async def test_a_refused_quota_read_is_a_gap_and_the_rest_is_still_read() -> None:
+    cluster = FakeSandboxCluster()
+    cluster.refuse[("GET", "/resourcequotas")] = 403
+    report = await _executor(cluster, warm_pool="tranibor-runner").describe_capacity("tranibor")
+    assert report.quotas == [] and report.usage is not None
+    assert any(gap.startswith("quotas of tranibor:") and "403" in gap for gap in report.gaps)
+
+
+async def test_one_namespace_per_project_is_not_read_as_one() -> None:
+    from tranibor_adapters.executor.namespace_room import namespace_room
+
+    quotas, usage, gaps = await namespace_room(_ClusterClient(), "proj-{slug}-runners")
+    assert (quotas, usage) == ([], None)
+    assert gaps == ["one namespace per project (proj-{slug}-runners): its quotas and usage are not read"]

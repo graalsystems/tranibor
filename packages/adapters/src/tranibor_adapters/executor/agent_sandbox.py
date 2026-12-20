@@ -101,6 +101,7 @@ from ..errors import ConfigurationError, UpstreamError
 from ..sealing import key_from_log, seal
 from . import egress_gate
 from .isolation import refuse_unless_separate
+from .namespace_room import namespace_room
 from .queue_order import (
     admission_order,
     held_by_project,
@@ -401,15 +402,18 @@ class AgentSandboxExecutor:
             max_active_per_project=self.max_active_per_project,
             agent_isolation=self.agent_isolation,
         )
+        # The namespace's quotas and what the runs' pods use now (ADR 0340, round 2).
+        quotas, usage, gaps = await namespace_room(self.client, namespace)
+        capacity = capacity.model_copy(update={"quotas": quotas, "usage": usage, "gaps": gaps})
         try:
             pool = await self.client.request(
                 "GET", f"{EXTENSIONS_API}/namespaces/{namespace}/sandboxwarmpools/{self.warm_pool}"
             )
         except Exception as exc:  # a missing right or an operator not installed: said, not raised
-            return capacity.model_copy(update={"gaps": [f"warm pool {self.warm_pool}: {exc}"[:300]]})
+            return capacity.model_copy(update={"gaps": [*gaps, f"warm pool {self.warm_pool}: {exc}"[:300]]})
         if pool is None:
             return capacity.model_copy(
-                update={"gaps": [f"warm pool {self.warm_pool} not found in {namespace}"]}
+                update={"gaps": [*gaps, f"warm pool {self.warm_pool} not found in {namespace}"]}
             )
         spec, status = pool.get("spec") or {}, pool.get("status") or {}
         warm = WarmPool(
@@ -424,10 +428,10 @@ class AgentSandboxExecutor:
             )
         except Exception as exc:
             gap = f"template {template_name}: {exc}"[:300]
-            return capacity.model_copy(update={"warm_pool": warm, "gaps": [gap]})
+            return capacity.model_copy(update={"warm_pool": warm, "gaps": [*gaps, gap]})
         if template is None:
             gap = f"template {template_name} not found in {namespace}"
-            return capacity.model_copy(update={"warm_pool": warm, "gaps": [gap]})
+            return capacity.model_copy(update={"warm_pool": warm, "gaps": [*gaps, gap]})
         tspec = template.get("spec") or {}
         pod_spec = (tspec.get("podTemplate") or {}).get("spec") or {}
         shape = shape_of_pod_spec(pod_spec, tspec.get("volumeClaimTemplates"))

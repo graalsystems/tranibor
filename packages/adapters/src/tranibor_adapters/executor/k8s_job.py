@@ -42,6 +42,7 @@ from tranibor_core.runner_capacity import ContainerShape, PodShape, RunnerCapaci
 from ..errors import UnsupportedClusterError
 from . import egress_gate, separate_agent
 from .isolation import refuse_unless_separate
+from .namespace_room import namespace_room
 from .queue_order import admission_order, held_by_project, next_in_line, queue_labels, slot_label
 from .tekton import (
     CORE_API,
@@ -239,7 +240,12 @@ class KubernetesJobExecutor:
             ContainerShape(name="runner", requests=self.runner_requests, limits=self.runner_limits),
         ]
         requests, limits = pod_totals(containers)
+        # The namespace's quotas and use (ADR 0340, round 2): read only when the projects share one namespace.
+        quotas, usage, gaps = await namespace_room(self.client, namespace)
         return RunnerCapacity(
+            quotas=quotas,
+            usage=usage,
+            gaps=gaps,
             executor=str(self.kind.value),
             namespace=namespace,
             max_active=self.max_active,

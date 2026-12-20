@@ -75,6 +75,27 @@ class WarmPool(BaseModel):
     ready: int = 0
 
 
+class NamespaceQuota(BaseModel):
+    """A ResourceQuota of the runs' namespace: what it allows (`hard`) and what is taken now (`used`)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    name: str
+    hard: dict[str, str] = Field(default_factory=dict)
+    used: dict[str, str] = Field(default_factory=dict)
+
+
+class RunnerUsage(BaseModel):
+    """What the runs' pods use now, as the cluster's metrics API measured them: the pods measured, their CPU
+    and memory summed."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    pods: int = 0
+    cpu: str | None = None
+    memory: str | None = None
+
+
 class RunnerCapacity(BaseModel):
     """What the deployment's runs may hold, as its executor reported it (ADR 0340)."""
 
@@ -92,6 +113,10 @@ class RunnerCapacity(BaseModel):
     agent_isolation: str | None = None
     shape: PodShape | None = None
     warm_pool: WarmPool | None = None
+    #: The ResourceQuotas of the runs' namespace (absent when each project has its own namespace).
+    quotas: list[NamespaceQuota] = Field(default_factory=list)
+    #: What the runs' pods use now (absent without the cluster's metrics API).
+    usage: RunnerUsage | None = None
     #: When and by which process the report was made.
     reported_at: datetime | None = None
     reported_by: str | None = None
@@ -103,8 +128,23 @@ class RunnerCapacity(BaseModel):
 _UNITS = {"Ki": 2**10, "Mi": 2**20, "Gi": 2**30, "Ti": 2**40, "k": 10**3, "M": 10**6, "G": 10**9}
 
 
+#: The CPU suffixes Kubernetes writes: a quota in millicores, the metrics API in nano- or microcores.
+_CPU_UNITS = {"n": 1e-9, "u": 1e-6, "m": 1e-3}
+
+
 def _cpu(value: str) -> float:
-    return float(value[:-1]) / 1000 if value.endswith("m") else float(value)
+    factor = _CPU_UNITS.get(value[-1:]) if value else None
+    return float(value[:-1]) * factor if factor is not None else float(value)
+
+
+def cpu_cores(value: str) -> float:
+    """A Kubernetes CPU quantity (`250m`, `2`, `1234567n`) in cores."""
+    return _cpu(str(value))
+
+
+def memory_bytes(value: str) -> float:
+    """A Kubernetes memory quantity (`512Mi`, `1G`, `1048576`) in bytes."""
+    return _memory(str(value))
 
 
 def _memory(value: str) -> float:
@@ -112,6 +152,16 @@ def _memory(value: str) -> float:
         if value.endswith(unit):
             return float(value[: -len(unit)]) * factor
     return float(value)
+
+
+def format_cpu(cores: float) -> str:
+    """Cores as Kubernetes writes them: whole cores, else millicores."""
+    return _format_cpu(cores)
+
+
+def format_memory(size: float) -> str:
+    """Bytes as Kubernetes writes them: the largest binary unit that divides them, else rounded mebibytes."""
+    return _format_memory(size)
 
 
 def _format_cpu(cores: float) -> str:
@@ -208,10 +258,16 @@ def _strings(values: Any) -> dict[str, str]:
 __all__ = [
     "REPORT_EVERY_SECONDS",
     "ContainerShape",
+    "NamespaceQuota",
     "PodShape",
     "RunnerCapacity",
+    "RunnerUsage",
     "VolumeShape",
     "WarmPool",
+    "cpu_cores",
+    "format_cpu",
+    "format_memory",
+    "memory_bytes",
     "pod_totals",
     "shape_of_pod_spec",
 ]

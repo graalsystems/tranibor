@@ -97,6 +97,9 @@ class FakeSandboxCluster:
         #: what `describe_capacity` reads. Absent: the apiserver's 404.
         self.warm_pools: dict[str, dict[str, Any]] = {}
         self.templates: dict[str, dict[str, Any]] = {}
+        #: The namespace's ResourceQuotas, and the metrics API's pod measures (None: no metrics API, a 404).
+        self.quotas: list[dict[str, Any]] = []
+        self.pod_metrics: list[dict[str, Any]] | None = []
         self._ids = itertools.count(1)
         self._clock = itertools.count(1)
 
@@ -192,6 +195,10 @@ class FakeSandboxCluster:
                 raise UpstreamError("kubernetes", f"{method} {path} → {code}", status_code=code)
         body = kwargs.get("json")
         selector = (kwargs.get("params") or {}).get("labelSelector")
+        if method == "GET" and path.startswith(CORE) and path.endswith("/resourcequotas"):
+            return {"items": copy.deepcopy(self.quotas)}
+        if method == "GET" and path.startswith("/apis/metrics.k8s.io/"):
+            return None if self.pod_metrics is None else {"items": copy.deepcopy(self.pod_metrics)}
         if method == "GET" and path.startswith(CLAIMS) and "/sandboxwarmpools/" in path:
             return copy.deepcopy(self.warm_pools.get(path.rsplit("/", 1)[1]))
         if method == "GET" and path.startswith(CLAIMS) and "/sandboxtemplates/" in path:

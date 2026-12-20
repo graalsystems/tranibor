@@ -1026,6 +1026,20 @@ routes that match either name (`alertname=~"(Tranibor|Tranibor)…"`).
   labels: { severity: warning }
   annotations:
     summary: "A project's daily budget is more than 80 % consumed"
+- alert: TraniborRunWaitingForSlot
+  expr: max by (project) (tranibor_run_oldest_wait_seconds) > 900
+  for: 5m
+  labels: { severity: warning }
+  annotations:
+    summary: "A run has waited more than 15 minutes for a runner slot"
+    description: "The alert's project label names the project whose oldest queued run waits. The console's Platform page (Run capacity) says which projects hold the slots, the caps and the namespace's quota (ADR 0340): raise `runner.maxActive` within the quota, or the project's share."
+- alert: TraniborCapacityReportStale
+  expr: time() - max by (executor) (tranibor_runner_report_timestamp_seconds) > 1800
+  for: 10m
+  labels: { severity: info }
+  annotations:
+    summary: "The executor has not reported its capacity for 30 minutes"
+    description: "The `executor` worker writes its report every five minutes; its logs say `capacity.report_failed` with the cause. The console shows the last report, marked stale."
 {{- end }}
 
 {{/*

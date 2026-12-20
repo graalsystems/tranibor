@@ -1755,5 +1755,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.capacity.workspace": "Espace de travail {name} : {size} sur {storageClass}", // lang: fr-ok
   "admin.capacity.defaultClass": "la classe par défaut du cluster", // lang: fr-ok
   "admin.capacity.scratch": "Espace temporaire {name} : {size}", // lang: fr-ok
+  "admin.capacity.dashboard": "Ouvrir le tableau de bord de capacité", // lang: fr-ok
+  "admin.capacity.usage": "Les pods d'exécution utilisent", // lang: fr-ok
+  "admin.capacity.usageValue": "{cpu} CPU, {memory} sur {pods} pods", // lang: fr-ok
+  "admin.capacity.quota": "Quota {name} :", // lang: fr-ok
   "admin.capacity.gaps": "Ce que l'exécuteur n'a pas pu lire", // lang: fr-ok
 };

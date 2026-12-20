@@ -47,6 +47,15 @@ rules:
   - apiGroups: [""]
     resources: ["serviceaccounts"]
     verbs: ["get"]
+  # The executor's capacity report (ADR 0340): the namespace's quotas, and what the runs' pods use now
+  # from the cluster's metrics API. Read only; a cluster without a metrics API answers 404 and the
+  # report says so.
+  - apiGroups: [""]
+    resources: ["resourcequotas"]
+    verbs: ["get", "list"]
+  - apiGroups: ["metrics.k8s.io"]
+    resources: ["pods"]
+    verbs: ["get", "list"]
   {{- if eq (include "tranibor.executorKind" .) "agent_sandbox" }}
   # The `agent_sandbox` executor (ADR 0016): one SandboxClaim per run, created, read and
   # deleted; `patch` marks a claim once its run is assigned. `patch` on sandboxes suspends and

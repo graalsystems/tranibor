@@ -1716,5 +1716,9 @@ export const admin = {
   "admin.capacity.workspace": "Workspace {name}: {size} on {storageClass}",
   "admin.capacity.defaultClass": "the cluster's default class",
   "admin.capacity.scratch": "Scratch space {name}: {size}",
+  "admin.capacity.dashboard": "Open the capacity dashboard",
+  "admin.capacity.usage": "Runs' pods use now",
+  "admin.capacity.usageValue": "{cpu} CPU, {memory} over {pods} pods",
+  "admin.capacity.quota": "Quota {name}:",
   "admin.capacity.gaps": "What the executor could not read",
 } as const;

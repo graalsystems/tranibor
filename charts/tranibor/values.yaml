@@ -99,6 +99,11 @@ global:
   # chart refuses to render without its operator. Every other executor is chosen here, by name:
   # `k8s_job` (a Job per stage), `tekton` (a PipelineRun per stage, only where Tekton runs),
   # `aca`, `local_docker`. Upgrading from <= 0.17, which defaulted to `tekton`: set `tekton`.
+  observability:
+    # A dashboard of the runs' capacity (slots, waits, quotas, use), linked from the console's Platform page
+    # for the platform's administrator (ADR 0340). The chart ships one (`dashboards/capacity.json`, uid
+    # `tranibor-capacity`); its address depends on the operator's Grafana. Empty: no link.
+    capacityDashboardUrl: ""
   runner:
     executor: agent_sandbox
     # NOT set by default, on purpose. The RuntimeClass (gVisor, Kata) of the `agent_sandbox` warm

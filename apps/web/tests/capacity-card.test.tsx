@@ -48,9 +48,12 @@ const platform: PlatformCapacity = {
           { name: "exchange", kind: "scratch", size: "4Gi" },
         ],
       },
+      quotas: [{ name: "tenant-quota", hard: { "requests.cpu": "32", "requests.memory": "40Gi" }, used: { "requests.cpu": "4700m" } }],
+      usage: { pods: 7, cpu: "3250m", memory: "6Gi" },
       gaps: [],
     },
   ],
+  dashboard_url: "https://grafana.example/d/tranibor-capacity",
 };
 
 function show() {
@@ -83,6 +86,13 @@ describe("the capacity card", () => {
     expect(within(settings).getByText(/Workspace workspace: 5Gi on csi-rbd-sc/)).toBeInTheDocument();
     expect(within(settings).getByText(/Scratch space exchange: 4Gi/)).toBeInTheDocument();
     expect(within(settings).queryByText("stale")).toBeNull();
+    expect(within(settings).getByText("3250m CPU, 6Gi over 7 pods")).toBeInTheDocument();
+    const quotas = within(settings).getByTestId("capacity-quotas");
+    expect(within(quotas).getByText("requests.cpu 4700m / 32, requests.memory 0 / 40Gi")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open the capacity dashboard" })).toHaveAttribute(
+      "href",
+      "https://grafana.example/d/tranibor-capacity",
+    );
   });
 
   it("shows an organisation's administrator their projects' occupation and nothing of the settings", async () => {
@@ -90,6 +100,7 @@ describe("the capacity card", () => {
       ...platform,
       scope: "organisations",
       executors: [],
+      dashboard_url: null,
       projects: [platform.projects![1]!],
     });
     show();
@@ -98,6 +109,7 @@ describe("the capacity card", () => {
     expect(screen.getByText(/The instance's settings are for the platform administrator/)).toBeInTheDocument();
     expect(screen.queryByTestId("capacity-executor-agent_sandbox")).toBeNull();
     expect(screen.queryByText(/No executor has reported/)).toBeNull();
+    expect(screen.queryByRole("link", { name: "Open the capacity dashboard" })).toBeNull();
     expect(within(screen.getByTestId("capacity-acme-orion")).getByText("1")).toBeInTheDocument();
   });
 

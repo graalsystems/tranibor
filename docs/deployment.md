@@ -915,6 +915,17 @@ and its template (the rights its Role already holds), and writes them to the dat
 five minutes; a report older than ten minutes is shown stale. An organisation's administrator sees their own
 projects' occupation and wait, and nothing of the instance's settings.
 
+The report also carries the namespace's ResourceQuotas (allowed and taken: the real ceiling below
+`maxActive`) and what the runs' pods use now, from the cluster's metrics API; the worker's Role reads
+`resourcequotas` and `pods` of `metrics.k8s.io` in its namespace (a platform that lays this Role itself
+adds both rules). The same figures are series on `/metrics` (`tranibor_runs_holding_slot`,
+`tranibor_runs_waiting_for_slot`, `tranibor_run_oldest_wait_seconds`, `tranibor_run_admission_wait_seconds`,
+`tranibor_runner_slots`, `tranibor_runner_namespace_quota`, `tranibor_runner_usage`), plotted by the chart's
+`Tranibor — Capacity` dashboard (uid `tranibor-capacity`). `TraniborRunWaitingForSlot` fires when a
+project's oldest queued run has waited 15 minutes; `TraniborCapacityReportStale` when the executor has not
+reported for 30. Set `global.observability.capacityDashboardUrl` to that dashboard's address in your
+Grafana and the card links to it.
+
 **What a project may pick.** The API knows the executor (`TRANIBOR_EXECUTOR_KIND`) and the
 allowed list (`TRANIBOR_EXECUTORS_ALLOWED`, from `global.runner.allowedExecutors`). `GET
 /platform/executors` answers from them, and `PUT /projects/{id}/connectors/runtime` refuses (422)

@@ -19860,6 +19860,21 @@ components:
         name: { type: string }
         desired: { type: integer, default: 0 }
         ready: { type: integer, default: 0 }
+    NamespaceQuota:
+      type: object
+      description: A ResourceQuota of the runs' namespace, what it allows and what is taken now (ADR 0340, round 2).
+      required: [name]
+      properties:
+        name: { type: string }
+        hard: { type: object, additionalProperties: { type: string } }
+        used: { type: object, additionalProperties: { type: string } }
+    RunnerUsage:
+      type: object
+      description: What the runs' pods use now, per the cluster's metrics API.
+      properties:
+        pods: { type: integer, default: 0 }
+        cpu: { type: [string, "null"] }
+        memory: { type: [string, "null"] }
     ExecutorCapacity:
       type: object
       description: What the deployment's runs may hold, as its executor last reported it (ADR 0340). A cap of 0 is no ceiling.
@@ -19873,6 +19888,8 @@ components:
         agent_isolation: { type: [string, "null"] }
         shape: { anyOf: [{ $ref: "#/components/schemas/RunPod" }, { type: "null" }] }
         warm_pool: { anyOf: [{ $ref: "#/components/schemas/RunWarmPool" }, { type: "null" }] }
+        quotas: { type: array, items: { $ref: "#/components/schemas/NamespaceQuota" } }
+        usage: { anyOf: [{ $ref: "#/components/schemas/RunnerUsage" }, { type: "null" }] }
         reported_at: { type: [string, "null"], format: date-time }
         reported_by: { type: [string, "null"] }
         gaps: { type: array, items: { type: string } }
@@ -19904,6 +19921,7 @@ components:
         projects: { type: array, items: { $ref: "#/components/schemas/ProjectOccupancy" } }
         executors: { type: array, items: { $ref: "#/components/schemas/ExecutorCapacity" } }
         report_every_s: { type: integer }
+        dashboard_url: { type: [string, "null"], description: "The deployment's capacity dashboard (`global.observability.capacityDashboardUrl`), for the platform's administrator only." }
     GatewayKeyInfo:
       type: object
       required: [key_id, created_at]

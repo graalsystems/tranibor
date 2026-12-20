@@ -35,6 +35,7 @@ from sqlalchemy import case, func, select
 from tranibor_core import utcnow
 
 from . import __version__
+from .capacity_metrics import CapacitySeries, capacity_families, capacity_series
 from .edition import current as current_edition
 from .logging import get_logger
 from .metric_series import (  # noqa: F401 - the names `metrics` has always exposed
@@ -105,6 +106,8 @@ class Snapshot:
         #: By sink: the audit entries written and not yet accepted by it, and when its cursors last moved.
         self.audit_export_lag: dict[str, float] = {}
         self.audit_export_progress: dict[str, float] = {}
+        #: The runs' capacity and its occupation (ADR 0340, round 3).
+        self.capacity = CapacitySeries()
         self.refreshed_at: float | None = None
 
 
@@ -226,6 +229,7 @@ class PlatformCollector(Collector):
         for sink, v in s.audit_export_progress.items():
             g.add_metric([sink], v)
         yield g
+        yield from capacity_families(s.capacity)
         # The series the installed extensions declared (`declare_series`), as rendered at the last refresh.
         yield from s.extension_families
 
@@ -434,6 +438,10 @@ async def refresh() -> Snapshot:
             .group_by(Organization.slug)
         )
         fresh.outpost_poll_conflicts = {str(org): float(n) for org, n in conflicts.all()}
+
+        # The runs' capacity (ADR 0340): slots held, waits, the executors' caps, quotas and use.
+        personal = {p.slug for p in everything if is_personal(p)}
+        fresh.capacity = await capacity_series(session, now, personal)
 
         # The export's lag, from the cursors and the chains' heads, the same on every replica (ADR 0207).
         cursors = await session.execute(

@@ -53,6 +53,15 @@ CURRENT_NAMES = frozenset(
         "tranibor_audit_retention_pruned_entries_total",
         "tranibor_audit_retention_held_back_total",
         "tranibor_audit_retention_failures_total",
+        # The runs' capacity (ADR 0340, round 3).
+        "tranibor_runs_holding_slot",
+        "tranibor_runs_waiting_for_slot",
+        "tranibor_run_oldest_wait_seconds",
+        "tranibor_run_admission_wait_seconds",
+        "tranibor_runner_slots",
+        "tranibor_runner_namespace_quota",
+        "tranibor_runner_usage",
+        "tranibor_runner_report_timestamp_seconds",
     }
 )
 #: The inventory: what `/metrics` can produce, the former twins included. The dashboards test refers to it.

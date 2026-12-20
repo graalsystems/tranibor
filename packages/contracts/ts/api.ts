@@ -9398,6 +9398,24 @@ export type RunWarmPool = {
   ready?: number;
 };
 
+/** A ResourceQuota of the runs' namespace, what it allows and what is taken now (ADR 0340, round 2). */
+export type NamespaceQuota = {
+  name: string;
+  hard?: {
+    [key: string]: string;
+  };
+  used?: {
+    [key: string]: string;
+  };
+};
+
+/** What the runs' pods use now, per the cluster's metrics API. */
+export type RunnerUsage = {
+  pods?: number;
+  cpu?: string | null;
+  memory?: string | null;
+};
+
 /** What the deployment's runs may hold, as its executor last reported it (ADR 0340). A cap of 0 is no ceiling. */
 export type ExecutorCapacity = {
   executor: string;
@@ -9408,6 +9426,8 @@ export type ExecutorCapacity = {
   agent_isolation?: string | null;
   shape?: RunPod | null;
   warm_pool?: RunWarmPool | null;
+  quotas?: Array<NamespaceQuota>;
+  usage?: RunnerUsage | null;
   reported_at?: string | null;
   reported_by?: string | null;
   gaps?: Array<string>;
@@ -9434,6 +9454,8 @@ export type PlatformCapacity = {
   projects?: Array<ProjectOccupancy>;
   executors?: Array<ExecutorCapacity>;
   report_every_s: number;
+  /** The deployment's capacity dashboard (`global.observability.capacityDashboardUrl`), for the platform's administrator only. */
+  dashboard_url?: string | null;
 };
 
 export type GatewayKeyInfo = {

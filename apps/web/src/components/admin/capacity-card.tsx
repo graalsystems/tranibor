@@ -61,6 +61,13 @@ export function CapacityCard() {
       <p className="mb-3 text-xs text-ink-muted">
         {platform ? t("admin.capacity.introPlatform") : t("admin.capacity.introOrganisations")}
       </p>
+      {data?.dashboard_url && (
+        <p className="mb-3 text-xs">
+          <a className="underline" href={data.dashboard_url} target="_blank" rel="noreferrer">
+            {t("admin.capacity.dashboard")}
+          </a>
+        </p>
+      )}
       <ReadState lecture={capacity} quoi={t("admin.capacity.reading")} />
       {data && (
         <>
@@ -186,6 +193,16 @@ function ExecutorSettings({
         {shape?.runtime_class && <Setting label={t("admin.capacity.runtimeClass")} value={shape.runtime_class} />}
         {shape && <Setting label={t("admin.capacity.podRequests")} value={resources(shape.requests)} />}
         {shape && <Setting label={t("admin.capacity.podLimits")} value={resources(shape.limits)} />}
+        {report.usage && (
+          <Setting
+            label={t("admin.capacity.usage")}
+            value={t("admin.capacity.usageValue", {
+              pods: report.usage.pods ?? 0,
+              cpu: report.usage.cpu ?? "—",
+              memory: report.usage.memory ?? "—",
+            })}
+          />
+        )}
       </dl>
       {shape && (shape.containers ?? []).length > 0 && (
         <ul className="mt-2 space-y-0.5 text-ink-muted" data-testid="capacity-containers">
@@ -214,6 +231,21 @@ function ExecutorSettings({
                     size: volume.size ?? "—",
                     storageClass: volume.storage_class ?? t("admin.capacity.defaultClass"),
                   })}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(report.quotas ?? []).length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-ink-muted" data-testid="capacity-quotas">
+          {(report.quotas ?? []).map((quota) => (
+            <li key={quota.name}>
+              {t("admin.capacity.quota", { name: quota.name })}{" "}
+              <span className="font-mono" data-verbatim>
+                {Object.keys(quota.hard ?? {})
+                  .sort()
+                  .map((resource) => `${resource} ${quota.used?.[resource] ?? "0"} / ${quota.hard?.[resource]}`)
+                  .join(", ")}
+              </span>
             </li>
           ))}
         </ul>

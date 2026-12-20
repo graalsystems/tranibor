@@ -197,6 +197,9 @@ def test_the_executor_may_manage_claims_and_sandboxes() -> None:
         (("extensions.agents.x-k8s.io",), ("sandboxclaims",))
     ]
     assert {"get", "patch"} <= rules[(("agents.x-k8s.io",), ("sandboxes",))]
+    # The capacity report (ADR 0340): the namespace's quotas and the runs' pods' measures, read only.
+    assert rules[(("",), ("resourcequotas",))] == {"get", "list"}
+    assert rules[(("metrics.k8s.io",), ("pods",))] == {"get", "list"}
 
 
 @needs_helm

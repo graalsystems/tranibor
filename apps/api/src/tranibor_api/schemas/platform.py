@@ -192,6 +192,22 @@ class RunWarmPool(Dto):
     ready: int = 0
 
 
+class NamespaceQuota(Dto):
+    """A ResourceQuota of the runs' namespace: what it allows and what is taken now (ADR 0340, round 2)."""
+
+    name: str
+    hard: dict[str, str] = Field(default_factory=dict)
+    used: dict[str, str] = Field(default_factory=dict)
+
+
+class RunnerUsage(Dto):
+    """What the runs' pods use now, per the cluster's metrics API."""
+
+    pods: int = 0
+    cpu: str | None = None
+    memory: str | None = None
+
+
 class ExecutorCapacity(Dto):
     """What the deployment's runs may hold, as its executor last reported it (ADR 0340)."""
 
@@ -203,6 +219,8 @@ class ExecutorCapacity(Dto):
     agent_isolation: str | None = None
     shape: RunPod | None = None
     warm_pool: RunWarmPool | None = None
+    quotas: list[NamespaceQuota] = Field(default_factory=list)
+    usage: RunnerUsage | None = None
     reported_at: datetime | None = None
     reported_by: str | None = None
     gaps: list[str] = Field(default_factory=list)
@@ -235,3 +253,6 @@ class PlatformCapacity(Dto):
     executors: list[ExecutorCapacity] = Field(default_factory=list)
     #: How often an executor reports: a report older than twice this is stale.
     report_every_s: int
+    #: The deployment's capacity dashboard (`monitoring.capacityDashboardUrl`), for the platform's
+    #: administrator.
+    dashboard_url: str | None = None
