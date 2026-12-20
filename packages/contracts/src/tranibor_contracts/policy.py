@@ -166,6 +166,14 @@ class FindingsPolicy(Strict):
     #: The project of the same organisation where a `platform` finding is filed (ADR 0342), by its slug;
     #: `None`: in the project where it was found, as any other finding.
     platform_project: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")
+    #: The severities of a finding that is held rather than filed (ADR 0343): it stays `held`, with no work
+    #: item, until `digest_size` are held, then one digest work item gathers them. Empty: every finding is
+    #: filed, as before. A `security` or `platform` finding is never held, whatever this says.
+    hold_severities: list[Severity] = Field(default_factory=list)
+    #: The finding types a held severity applies to; empty: every type (but `security` and `platform`).
+    hold_types: list[str] = Field(default_factory=list, max_length=32)
+    #: How many held findings one digest work item gathers.
+    digest_size: int = Field(default=5, ge=2, le=50)
 
 
 class MemoryPolicy(Strict):

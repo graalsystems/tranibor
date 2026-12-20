@@ -4778,6 +4778,23 @@ It is compared to that project's open work items (a repeat is one more occurrenc
 Without the setting, with a name no project of the organisation holds, or from a restricted work item, it stays in
 the project where it was found.
 
+**A small finding waits for a digest** ([ADR 0343](adr/0343-a-small-finding-is-held-and-filed-with-others-as-one-digest.md)).
+Where the policy holds a severity, a finding of that severity opens no work item: it is `held`, listed under
+*Findings*, and the project's next findings are compared to it as to any other (a repeat is one more occurrence).
+Once `digest_size` findings are held, one work item gathers them, labelled `finding` and `finding-digest`, with
+each one's title, type, severity, origin, evidence and suggested fix in the order they were found; each held
+finding then points at it. It is routed and started as a single finding's work item is.
+
+```yaml
+findings:
+  hold_severities: [low]
+  hold_types: [docs, tech-debt, ux, flaky-test]   # optional; empty: every type
+  digest_size: 5                                  # 2 to 50, 5 by default
+```
+
+A `security` or `platform` finding is never held, nor is a finding of a restricted work item (a digest would show
+its evidence to the whole project). Without `hold_severities` every finding is filed, as before.
+
 ### Hiding a workflow from discussions
 
 By default a person's discussion may propose to start a work item of any workflow of a project where the

@@ -107,6 +107,8 @@ class FindingStatus(StrEnum):
     CREATED = "created"
     DUPLICATE = "duplicate"
     DISMISSED = "dismissed"
+    #: Below the policy's bar: kept without a work item until a digest gathers it (ADR 0343).
+    HELD = "held"
 
 
 class ProjectStatus(StrEnum):
@@ -233,6 +235,7 @@ class EventType(StrEnum):
     FINDING_CREATED = "tranibor.finding.created"
     FINDING_DUPLICATE = "tranibor.finding.duplicate"
     FINDING_DISMISSED = "tranibor.finding.dismissed"
+    FINDING_HELD = "tranibor.finding.held"
     TOOL_CALLED = "tranibor.tool.called"
     NETWORK_DENIED = "tranibor.network.denied"
     #: Prompt-injection patterns in what the agent was about to read (ticket, documents,

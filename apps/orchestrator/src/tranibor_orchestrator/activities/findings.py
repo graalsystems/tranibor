@@ -6,7 +6,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import select
 from temporalio import activity
@@ -76,40 +76,25 @@ async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
         if home is not None:
             return await _file_in_platform_project(session, bundle, home, row)
 
-        threshold = bundle.engine.dedupe_threshold()
         signature = embed(f"{row.title} {row.evidence} {row.suggested_fix or ''}")
         row.embedding = [f"{k}:{v:.4f}" for k, v in sorted(signature.items())[:64]]
-
-        candidates = (
-            (
-                await session.execute(
-                    select(Finding).where(
-                        Finding.project_id == bundle.project.id,
-                        Finding.id != row.id,
-                        Finding.status.in_(["created", "pending"]),
-                    )
-                )
-            )
-            .scalars()
-            .all()
-        )
         # The deterministic test first (#3251): the same title, dependency at a version, or file and rule
         # as an open work item. The bag of words below only catches findings worded alike.
         same = await _same_as_an_open_item(session, bundle.project.id, row)
         if same is not None:
             return await _file_as_duplicate(session, bundle, row, same.finding, same.item, same.key)
-        for candidate in candidates:
-            other = embed(f"{candidate.title} {candidate.evidence} {candidate.suggested_fix or ''}")
-            if cosine(signature, other) >= threshold:
-                origin = (
-                    await session.get(WorkItem, candidate.created_work_item_id)
-                    if candidate.created_work_item_id
-                    else None
-                )
-                return await _file_as_duplicate(session, bundle, row, candidate, origin, None)
+        alike = await _worded_alike(session, bundle, row, signature)
+        if alike is not None:
+            filed = alike.created_work_item_id
+            origin = await session.get(WorkItem, filed) if filed else None
+            return await _file_as_duplicate(session, bundle, row, alike, origin, None)
 
         origin = await session.get(WorkItem, row.origin_work_item_id) if row.origin_work_item_id else None
         restricted = list(origin.restricted_knowledge or []) if origin is not None else []
+        # Below the policy's bar: held for a digest, with no work item of its own (ADR 0343). A restricted
+        # work item's finding is filed as before: a digest would show its evidence to the whole project.
+        if not restricted and _held_by_policy(bundle, origin, row):
+            return await _hold(session, bundle, row)
         console = await console_base(bundle)
         body = _ticket_body(row, origin, console, bundle.slug)
         labels = ["finding", "source:agent", f"type:{row.type}", f"severity:{row.severity}", "needs-triage"]
@@ -425,6 +410,155 @@ def _ticket_body(
             "and made the review harder.",
         ]
     )
+
+
+async def _worded_alike(
+    session: Any, bundle: Any, row: Finding, signature: dict[str, float]
+) -> Finding | None:
+    """The first finding of the project worded like `row` by the bag of words (`findings.dedupe_threshold`).
+
+    A held finding is one too (ADR 0343): its repeat is one more occurrence, not a second held finding."""
+    threshold = bundle.engine.dedupe_threshold()
+    candidates = (
+        await session.execute(
+            select(Finding).where(
+                Finding.project_id == bundle.project.id,
+                Finding.id != row.id,
+                Finding.status.in_(["created", "pending", "held"]),
+            )
+        )
+    ).scalars()
+    for candidate in candidates:
+        other = embed(f"{candidate.title} {candidate.evidence} {candidate.suggested_fix or ''}")
+        if cosine(signature, other) >= threshold:
+            return cast(Finding, candidate)
+    return None
+
+
+def _held_by_policy(bundle: Any, origin: WorkItem | None, row: Finding) -> bool:
+    """Whether the policy holds `row` for a digest (ADR 0343); never one a marked work item found."""
+    if origin is not None and is_marked(origin):
+        return False
+    return bool(bundle.engine.holds_finding(row.type, row.severity))
+
+
+async def _hold(session: Any, bundle: Any, row: Finding) -> dict[str, Any]:
+    """Keep `row` `held` (ADR 0343); once the project holds `digest_size` findings, file them all as one
+    digest work item. Its answer is then a `created` one, which `FindingsTriage` starts as any other."""
+    row.status = "held"
+    await persist_event(
+        session,
+        EventType.FINDING_HELD,
+        project_id=bundle.project.id,
+        project_slug=bundle.slug,
+        subject=row.id,
+        finding_id=row.id,
+        severity=row.severity,
+    )
+    await session.flush()
+    held = list(
+        (
+            await session.execute(
+                select(Finding)
+                .where(Finding.project_id == bundle.project.id, Finding.status == "held")
+                .order_by(Finding.created_at, Finding.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if len(held) < bundle.engine.digest_size():
+        await session.commit()
+        return {"status": "held", "held": len(held), "digest_size": bundle.engine.digest_size()}
+    return await _file_digest(session, bundle, held)
+
+
+async def _file_digest(session: Any, bundle: Any, held: list[Finding]) -> dict[str, Any]:
+    """One work item for the held findings (ADR 0343): each one's title, type, severity, origin, evidence and
+    suggested fix, in the order they were found. Every one of them is then `created`, with this work item."""
+    origins = {
+        item.id: item.tracker_key
+        for item in (
+            await session.execute(
+                select(WorkItem).where(
+                    WorkItem.id.in_([f.origin_work_item_id for f in held if f.origin_work_item_id])
+                )
+            )
+        ).scalars()
+    }
+    title = f"{len(held)} small findings held for one pass"
+    body = _digest_body(held, origins)
+    types = sorted({f.type for f in held})
+    labels = ["finding", "finding-digest", "source:agent", "needs-triage"]
+    labels += [f"type:{kind}" for kind in types]
+    if tracker_owns_items(bundle.adapters.tracker):
+        key = await bundle.adapters.tracker.create_item(NewItem(title=title, body=body, labels=labels))
+    else:
+        key = await internal_ticket_key(session, bundle)
+    created = await new_work_item(
+        session,
+        bundle.project,
+        WorkItemBirth(
+            tracker_key=key,
+            title=title,
+            body=body,
+            size=None,
+            risk="low",
+            labels=tuple(labels),
+            initiated_by=initiator("finding", held[0].id),
+        ),
+    )
+    for finding in held:
+        finding.status = "created"
+        finding.created_work_item_id = created.id
+        await persist_event(
+            session,
+            EventType.FINDING_CREATED,
+            project_id=bundle.project.id,
+            project_slug=bundle.slug,
+            subject=finding.id,
+            finding_id=finding.id,
+            work_item_key=key,
+            severity=finding.severity,
+            digest=True,
+        )
+    # As for a single finding (#744): the work item exists, a retry must find its findings `created`.
+    await session.commit()
+    return {
+        "status": "created",
+        "work_item_key": key,
+        "work_item_id": created.id,
+        "agent_ready": bundle.engine.auto_agent_ready(None),
+        "digest": len(held),
+    }
+
+
+#: The longest evidence a digest keeps of one finding; the finding itself keeps all of it.
+DIGEST_EVIDENCE_MAX_CHARS = 1500
+
+
+def _digest_body(held: list[Finding], origins: dict[str, str]) -> str:
+    lines = [
+        "Findings the project's policy holds rather than files one by one",
+        "(`findings.hold_severities`, ADR 0343), gathered here to be judged and fixed in one pass.",
+        "Each keeps its own page under *Findings*.",
+    ]
+    for number, finding in enumerate(held, start=1):
+        origin = origins.get(finding.origin_work_item_id or "", "—")
+        evidence = finding.evidence[:DIGEST_EVIDENCE_MAX_CHARS]
+        lines += [
+            "",
+            f"## {number}. {finding.title}",
+            f"- Type: `{finding.type}` · Severity: `{finding.severity}` · Found in: {origin}",
+            f"- Occurrences: {finding.occurrences}",
+            "",
+            "```",
+            evidence,
+            "```",
+        ]
+        if finding.suggested_fix:
+            lines += ["", f"Suggested fix: {finding.suggested_fix}"]
+    return "\n".join(lines)
 
 
 async def _platform_home(session: Any, bundle: Any, row: Finding) -> Any | None:

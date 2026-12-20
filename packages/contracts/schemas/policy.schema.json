@@ -172,7 +172,14 @@
           "default": ["critical"] },
         "false_positive_alert_ratio": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.3 },
         "platform_project": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "default": null,
-          "description": "The project of the same organisation where a `platform` finding is filed, by its slug (ADR 0342). Absent: the project where it was found." }
+          "description": "The project of the same organisation where a `platform` finding is filed, by its slug (ADR 0342). Absent: the project where it was found." },
+        "hold_severities": { "type": "array", "items": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+          "default": [],
+          "description": "The severities of a finding held rather than filed: no work item until `digest_size` are held, then one digest work item gathers them (ADR 0343). A `security` or `platform` finding is never held. Empty: every finding is filed." },
+        "hold_types": { "type": "array", "items": { "type": "string" }, "maxItems": 32, "default": [],
+          "description": "The finding types a held severity applies to; empty: every type (ADR 0343)." },
+        "digest_size": { "type": "integer", "minimum": 2, "maximum": 50, "default": 5,
+          "description": "How many held findings one digest work item gathers (ADR 0343)." }
       }
     },
     "memory": {

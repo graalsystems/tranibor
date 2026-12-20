@@ -31,6 +31,8 @@ from .network import validate_pattern
 
 PRESETS_DIR = Path(__file__).parent / "presets"
 PRESET_NAMES = ("solo", "team", "regulated")
+#: The finding types a policy never holds for a digest (ADR 0343).
+NEVER_HELD = frozenset({"security", "platform"})
 
 DEFAULT_TICKET_USD: dict[str, float] = {"S": 8.0, "M": 25.0, "L": 60.0, "XL": 120.0}
 DEFAULT_STAGE_USD: dict[str, float] = {"S": 3.0, "M": 8.0, "L": 18.0, "XL": 30.0}
@@ -157,6 +159,20 @@ class PolicyEngine:
     def platform_project(self) -> str | None:
         """The slug of the project of the same organisation where a `platform` finding is filed (ADR 0342)."""
         return self.policy.findings.platform_project
+
+    def holds_finding(self, kind: str, severity: str) -> bool:
+        """Whether a finding of this type and severity is held for a digest rather than filed (ADR 0343).
+
+        A `security` or `platform` finding is never held: the first would sit unseen, the second has its
+        own home (ADR 0342)."""
+        findings = self.policy.findings
+        if kind in NEVER_HELD or severity not in {str(s) for s in findings.hold_severities}:
+            return False
+        return not findings.hold_types or kind in findings.hold_types
+
+    def digest_size(self) -> int:
+        """How many held findings one digest work item gathers (ADR 0343)."""
+        return self.policy.findings.digest_size
 
     def auto_agent_ready(self, size: Size | str | None) -> bool:
         return str(size or Size.M) in {str(s) for s in self.policy.findings.auto_agent_ready_sizes}
