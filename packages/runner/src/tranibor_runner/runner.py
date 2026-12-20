@@ -286,6 +286,12 @@ async def _journal_update(journal: EventJournal, refusals: ShimRefusals, params:
 #: `git diff $EMPTY_TREE..HEAD` therefore returns all the content as added.
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
+#: How old the run's git token may be before the runner asks for another, in seconds. A GitHub App's
+#: installation token lasts one hour, and a stage runs longer: LEARNING-173's push (2026-12-20) and its
+#: fetch of the base before the scope check were refused with "Invalid username or token" after an
+#: implementation of more than an hour. Forty minutes leaves the push (300 s) and the checks time to end.
+GIT_TOKEN_RENEW_AFTER_S = 40 * 60
+
 
 def _platform_unavailable(call: str, error: BaseException) -> RunOutcome:
     """A start-up call the platform never answered, through every try (#3233): the agent did not start,
@@ -432,6 +438,10 @@ class Runner:
         #: The token each member of a scope of several repositories is fetched and pushed with, by name
         #: (`None`: a member on this machine's file system, which no credential opens).
         self.git_tokens: dict[str, str | None] = {}
+        #: When the git token(s) were last asked for (`time.monotonic()`), and what to ask with again:
+        #: `_renew_git_tokens` asks once they are older than `GIT_TOKEN_RENEW_AFTER_S`.
+        self.git_token_at: float | None = None
+        self.git_token_source: tuple[InternalClient, StageInput] | None = None
         #: The directories, under the workspace, where the project's checks run for a scope of several
         #: repositories (ADR 0275 §3): its `write` members'. Empty: at the root, as before.
         self.check_members: list[str] = []
@@ -2115,17 +2125,47 @@ class Runner:
         `_member_tokens` then gives each member its owner's."""
         if repository_of(stage_input) is None:
             return
+        self.git_token_source = (client, stage_input)
         if stage_input.delivery is not None and stage_input.delivery.repositories is not None:
             try:
                 self.git_grants = list(await client.fetch_git_grants())
+                self.git_token_at = time.monotonic()
             except Exception as exc:
                 self.git_grants = []
                 await journal.record("git.token", {"ok": False, "error": str(exc)[:300]})
             return
         try:
             self.git_token = await client.fetch_git_token()
+            self.git_token_at = time.monotonic()
         except Exception as exc:
             await journal.record("git.token", {"ok": False, "error": str(exc)[:300]})
+
+    async def _renew_git_tokens(self, journal: EventJournal) -> None:
+        """The run's git token(s) asked for again once older than `GIT_TOKEN_RENEW_AFTER_S`, before a fetch
+        of the base or a push: the clone's token is dead after an hour, and a run that outlived it had its
+        push refused and its base not fetched. A renewal that fails keeps the token(s) the run holds, which
+        still serve a forge whose tokens last longer (GitLab's, a day); the journal says it failed."""
+        if self.git_token_source is None or self.git_token_at is None:
+            return
+        if self.git_token is None and not any(self.git_tokens.values()):
+            return  # the API minted none (no App, another forge): there is nothing to renew
+        if time.monotonic() - self.git_token_at < GIT_TOKEN_RENEW_AFTER_S:
+            return
+        client, stage_input = self.git_token_source
+        token, tokens = self.git_token, self.git_tokens
+        self.git_token = None
+        await self._ask_for_git_token(client, journal, stage_input)
+        renewed = self.git_token is not None
+        if self.git_token is None:
+            self.git_token = token
+        if stage_input.delivery is not None and stage_input.delivery.repositories is not None:
+            try:
+                self._member_tokens(stage_input)
+                renewed = True
+            except WorkspaceError:
+                self.git_tokens = tokens
+                renewed = False
+        await journal.record("git.token_renewed", {"ok": renewed})
 
     async def _check_scope(
         self, workspace: Workspace, journal: EventJournal, start_ref: str, guards: GuardRails
@@ -2153,6 +2193,7 @@ class Runner:
         what it brought in (ADR 0315 §6), or before the run's commit records it as merged (§7); `member`
         names the repository of a scope of several whose workspace is given. A failed fetch keeps the base
         the run started from: the check is then as strict as it was for a base that moved during the run."""
+        await self._renew_git_tokens(journal)
         token = self.git_tokens.get(member) if member is not None else self.git_token
         if failed := await workspace.fetch_base(token, self.git_tokens):
             named = {"repository": member} if member is not None else {}
@@ -2313,6 +2354,7 @@ class Runner:
                     "or could not be read; nothing was pushed)"
                 )[:4000]
             else:
+                await self._renew_git_tokens(journal)
                 push = await workspace.push(repository.work_branch, token=self.git_token)
                 await journal.record("git.push", {"ok": push.ok, "output": push.output[-500:]})
                 if not push.ok:
@@ -2417,6 +2459,7 @@ class Runner:
                 "credential, or could not be read; nothing of it was pushed)"
             )[:4000]
             return False
+        await self._renew_git_tokens(journal)
         push = await own.push(member.spec.work_branch, token=self.git_tokens.get(member.name))
         await journal.record(
             "git.push", {"repository": member.name, "ok": push.ok, "output": push.output[-500:]}

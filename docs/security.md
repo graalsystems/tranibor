@@ -2262,6 +2262,9 @@ migration role distinct from the API's own (each its own story).
 - External Secrets Operator ↔ the provider's vault; one hand-made `ClusterSecretStore`.
 - Git token minted **per run**, repository scope, 1 h TTL, injected in memory. It travels in
   `-c http.extraHeader`, command by command, never in `.git/config` nor on disk (S22-07).
+  A run that outlives it asks for another: before fetching the base and before pushing, a token older
+  than 40 minutes is asked for again (`git.token_renewed` in the journal); a refused renewal keeps the
+  token the run holds.
   On GitLab it is a project access token of the project's GitLab `scm` connector, minted only when the
   run's repository is that connector's project: `write_repository`, Developer, named after the run,
   expiring the next day (GitLab counts in days) and **revoked when the run ends** — `release_run_key`
