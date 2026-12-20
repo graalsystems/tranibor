@@ -153,6 +153,44 @@ describe("an imported request in the inbox (ADR 0216)", () => {
   });
 });
 
+describe("a work item others wait for, in the inbox (LEARNING, 2026-12-20)", () => {
+  it("says how many it holds back, in its row and its detail", async () => {
+    workItems.mockResolvedValue({
+      items: [
+        {
+          id: "w7",
+          project_slug: "billing-api",
+          tracker_key: "acme/billing-api#7",
+          title: "Separate content host",
+          state: "needs_human",
+          blocked_by: [],
+          pending_request: {
+            id: "r7",
+            work_item_id: "w7",
+            kind: "approval",
+            payload: { summary: "Approve the scope change?" },
+            requested_at: "2026-12-20T13:00:00Z",
+          },
+        },
+        {
+          id: "w6",
+          project_slug: "billing-api",
+          tracker_key: "acme/billing-api#6",
+          title: "DNS for the content host",
+          state: "inbox",
+          closed_at: null,
+          blocked_by: [{ id: "w7", tracker_key: "acme/billing-api#7", title: "Separate content host", closed: false }],
+        },
+      ],
+      meta: { has_more: false },
+    });
+    myPending.mockResolvedValue({ items: [step("w7", "r7")] });
+    mount("billing-api");
+    expect(await screen.findByTestId("blocks-w7")).toHaveTextContent("holds 1 back");
+    expect(within(detail()).getByText("1 open work item(s) wait for this one")).toBeInTheDocument();
+  });
+});
+
 describe("a pull request approval in the inbox (S101-06, ADR 0331)", () => {
   it("shows the risk, the verdicts and the suggestions the steps answered", async () => {
     workItems.mockResolvedValue({

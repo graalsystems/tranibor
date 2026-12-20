@@ -601,8 +601,18 @@ function EntryRow({
           )}
         </span>
         <span className="line-clamp-2 text-sm text-ink">{title}</span>
-        <span className="truncate text-xs text-ink-muted" data-verbatim>
-          {meta}
+        <span className="flex items-center gap-2 text-xs text-ink-muted">
+          <span className="truncate" data-verbatim>
+            {meta}
+          </span>
+          {entry.kind === "ticket" && entry.waiting.blocks ? (
+            <span
+              className="ml-auto whitespace-nowrap font-medium text-ink"
+              data-testid={`blocks-${entry.waiting.item.id}`}
+            >
+              {t("inbox.blocks", { count: entry.waiting.blocks })}
+            </span>
+          ) : null}
         </span>
       </button>
     </li>
@@ -716,6 +726,11 @@ function EntryDetail({
           <Fact label={t("inbox.fact.addressedTo")}>
             {addressedTo(request)}
           </Fact>
+          {entry.waiting.blocks ? (
+            <Fact label={t("inbox.fact.blocks")}>
+              {t("inbox.blocksDetail", { count: entry.waiting.blocks })}
+            </Fact>
+          ) : null}
         </dl>
         {/* What the steps answered, for a pull request's approval, an approval or a task (S101-06, ADR 0331 §5). */}
         {brief && <ChangeBrief brief={brief} />}

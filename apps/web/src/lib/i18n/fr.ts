@@ -642,6 +642,9 @@ export const fr: Messages = {
   "inbox.keysDecide":
     "↑ ↓ ou J K pour parcourir · A pour approuver · R pour le motif, la réponse ou le formulaire", // lang: fr-ok
   "inbox.showMore": "Afficher {count} de plus", // lang: fr-ok
+  "inbox.blocks": "bloque {count} dossier(s)", // lang: fr-ok
+  "inbox.fact.blocks": "Bloque", // lang: fr-ok
+  "inbox.blocksDetail": "{count} dossier(s) ouvert(s) attendent celui-ci", // lang: fr-ok
   "inbox.noMatchTitle": "Aucun résultat", // lang: fr-ok
   "inbox.noMatch": "Aucun élément en attente ne correspond à ce filtre ou à cette recherche.", // lang: fr-ok
   "inbox.showAll": "Tout afficher", // lang: fr-ok
