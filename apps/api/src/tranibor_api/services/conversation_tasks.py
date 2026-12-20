@@ -27,6 +27,7 @@ from tranibor_core.prompt_loop import LoopTool
 
 from ..db.models import (
     AgentSessionRecord,
+    ArtifactHead,
     AssistantInstallation,
     ConversationAction,
     Membership,
@@ -250,6 +251,22 @@ async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dic
     )
 
 
+async def _revised(session: AsyncSession, record: AgentSessionRecord) -> dict[str, str] | None:
+    """The tool a make proposed in this discussion revises: the one artifact of the discussion a script made
+    (ADR 0341 §3); None when it made none, or several (a revision's output names one only once it ran)."""
+    from . import person_artifacts
+
+    heads = (
+        await session.execute(
+            select(ArtifactHead).where(
+                ArtifactHead.origin == record.id, ArtifactHead.owner_user_id == (record.user_id or "")
+            )
+        )
+    ).scalars()
+    made = [head for head in heads if await person_artifacts.made_revision(session, head) is not None]
+    return {"artifact": made[0].id, "name": made[0].name} if len(made) == 1 else None
+
+
 async def _propose(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -273,6 +290,7 @@ async def _propose(
             inputs = await make_jobs.check_proposal(session, record, inputs)
     except ApiError as refused:
         return f"task not proposed: {refused.detail}"
+    revised = await _revised(session, record) if task == make_jobs.TASK else None
     action = ConversationAction(
         org_id=record.org_id,
         conversation_id=record.id,
@@ -293,6 +311,9 @@ async def _propose(
             # What the card shows of a script's change: the assistant's sentence and, for edits, the diff the
             # platform computed and the base script's digest its confirmation checks (S102-17).
             **({recipe_proposals.CHANGE: change} if change else {}),
+            # The tool this make would revise, when the discussion made one (ADR 0341 §3): what its card's
+            # "Replay on the last run" replays the proposed script on.
+            **({"revises": revised} if revised is not None else {}),
         },
     )
     marked = carry_mark(record, action)

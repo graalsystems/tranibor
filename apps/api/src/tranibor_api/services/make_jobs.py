@@ -244,6 +244,10 @@ AGAIN: Final = "again"
 #: Who ran a recipe again: its owner's gesture, or its schedule.
 BY_HAND: Final = "by_hand"
 ON_SCHEDULE: Final = "on_schedule"
+#: A replay (ADR 0341 §3, S102-18): a revision run on a previous run's recorded answers. It reads no source,
+#: writes nothing, proposes nothing, and its delivery writes no version: it tells its discussion how its
+#: figures compare with that run's.
+REPLAY: Final = "replay"
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,8 +266,18 @@ class Again:
     #: The delegation of the automation a scheduled run started under (S102-12, ADR 0338 §2): its reads in
     #: its owner's name are judged under it at each call (`automation_delegations.read_under`).
     delegation: str | None = None
+    #: A replay's (ADR 0341 §3): the previous run whose recorded answers its calls are answered from.
+    replay_of: str | None = None
+    #: A replay's of a proposed revision: the discussion's proposal whose script it runs.
+    action: str | None = None
+
+    @property
+    def is_replay(self) -> bool:
+        return self.by == REPLAY
 
     def said(self) -> str:
+        if self.is_replay:
+            return "as a replay on a previous run's recorded answers"
         return "on its owner's schedule" if self.by == ON_SCHEDULE else "by its owner's hand"
 
     def kept(self) -> dict[str, Any]:
@@ -279,6 +293,10 @@ class Again:
             kept["after"] = self.after
         if self.delegation is not None:
             kept["delegation"] = self.delegation
+        if self.replay_of is not None:
+            kept["replay_of"] = self.replay_of
+        if self.action is not None:
+            kept["action"] = self.action
         return kept
 
 
@@ -287,7 +305,9 @@ def again_of(item: WorkItem) -> Again | None:
     kept = ((item.documents or {}).get(HANDED) or {}).get(AGAIN)
     if not isinstance(kept, dict) or not kept.get("output") or not kept.get("artifact"):
         return None
-    by = ON_SCHEDULE if kept.get("by") == ON_SCHEDULE else BY_HAND
+    by = str(kept.get("by")) if kept.get("by") in {ON_SCHEDULE, REPLAY} else BY_HAND
+    if by == REPLAY and not kept.get("replay_of"):
+        by = BY_HAND  # a replay names the run it replays; one that does not is no replay
     window = str(kept["window"]) if kept.get("window") else None
     version = kept.get("version")
     return Again(
@@ -298,6 +318,8 @@ def again_of(item: WorkItem) -> Again | None:
         version=version if isinstance(version, int) and not isinstance(version, bool) else None,
         after=str(kept["after"]) if kept.get("after") else None,
         delegation=str(kept["delegation"]) if kept.get("delegation") else None,
+        replay_of=str(kept["replay_of"]) if by == REPLAY else None,
+        action=str(kept["action"]) if by == REPLAY and kept.get("action") else None,
     )
 
 
@@ -612,6 +634,16 @@ async def deliver(
         item.documents = {**(item.documents or {}), DELIVERY: {**stands, key: state}}
 
     state = dict(((item.documents or {}).get(DELIVERY) or {}).get(key) or {})
+    again = again_of(item)
+    if again is not None and again.is_replay:
+        # A replay writes no version and proposes nothing (ADR 0341 §3): it tells its discussion, once.
+        if not state.get("told"):
+            from .recipe_replays import tell
+
+            await tell(session, record, item, again, made)
+            kept({"written": True, "told": True, "revisions": {}})
+            await session.flush()
+        return
     if not state.get("written"):
         # The run has ended: its recorded writes become one proposal, or nothing (ADR 0334 §4).
         batch = await _close_batch(session, item, made)
@@ -620,7 +652,7 @@ async def deliver(
             state["batch"] = batch
         kept(state)
         await session.flush()
-        if again_of(item) is not None:
+        if again is not None:
             # A run of an automation that failed tells its owner (S102-08, ADR 0334 §9).
             from .automations import tell_failed
 
@@ -695,6 +727,7 @@ __all__ = [
     "HANDED",
     "ON_SCHEDULE",
     "PARAMS_REFUSED",
+    "REPLAY",
     "TASK",
     "WAIT_CHECKS",
     "Again",

@@ -9,6 +9,7 @@ import { sayLabel, sayPhrase, sayTitle, unmarked } from "@/components/ask/phrase
 import { Alert, Badge, Button, Card, ErrorNote, Field, Input, Select, Textarea, buttonClasses } from "@/components/ui";
 import { useSourceTitle } from "@/components/source-name";
 import { unsentForAccount } from "@/lib/assistants";
+import { assistantsApi } from "@/lib/assistants-api";
 import { connectHref } from "@/lib/connect-return";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
 import type { ActionFormField, ScriptChange } from "@tranibor/contracts/api";
@@ -126,6 +127,47 @@ export function ProposalReceipt({ action }: { action: ConversationAction }) {
  * server wrote is said through the catalogue from its keys, and a proposal drafted after a restricted read
  * shows the mark in the person's language, never the summary's English one (S63-96).
  */
+/** The tool a proposed make revises, when its discussion made one (`target.revises`, ADR 0341 §3). */
+function revisedTool(action: ConversationAction): string | null {
+  const revises = action.kind === "launch" && action.status === "proposed" ? action.target?.revises : null;
+  const artifact = revises && typeof revises === "object" ? (revises as Record<string, unknown>).artifact : null;
+  return typeof artifact === "string" && artifact !== "" ? artifact : null;
+}
+
+/**
+ * "Replay on the last run" (S102-18): the proposed script runs on the recorded answers of the tool's last run,
+ * before the person confirms it. Nothing is read from a source or written; its figures come back beside that
+ * run's in the discussion.
+ */
+function ReplayOnLastRun({ action }: { action: ConversationAction }) {
+  const { t } = useMessages();
+  const artifact = revisedTool(action);
+  const [started, setStarted] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!artifact) return null;
+  async function replay(id: string) {
+    setBusy(true);
+    setFailed(null);
+    try {
+      setStarted((await assistantsApi.replayArtifact(id, { action: action.id })).key);
+    } catch (cause) {
+      setFailed(cause instanceof Error ? cause.message : t("proposal.refused"));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mt-2 space-y-1" data-testid="proposal-replay">
+      <Button size="sm" tone="default" disabled={busy || started !== null} onClick={() => void replay(artifact)}>
+        {t("proposal.replay")}
+      </Button>
+      {started && <p className="text-xs text-ink-muted">{t("proposal.replayStarted", { key: started })}</p>}
+      {failed && <ErrorNote>{failed}</ErrorNote>}
+    </div>
+  );
+}
+
 export function ProposalCard({
   action,
   onConfirm,
@@ -232,6 +274,7 @@ export function ProposalCard({
         </Alert>
       )}
       {error && <ErrorNote>{error}</ErrorNote>}
+      <ReplayOnLastRun action={action} />
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button size="sm" tone="primary" disabled={busy || !complete} onClick={() => void confirm()}>
           {t("proposal.confirm")}

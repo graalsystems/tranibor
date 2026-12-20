@@ -6574,6 +6574,32 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: "`code` is `no_recipe`, `revision_not_a_recipe`, `discussion_gone`, `input_gone`, `assistant_gone`, `assistant_not_ready` or `over_budget`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}/replay:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [agents]
+      operationId: replayArtifact
+      description: >-
+        The owner replays the tool on a previous run's recorded answers (S102-18, ADR 0341 §3): its current
+        revision, or with `action` the revision the house assistant proposed in the artifact's discussion (before
+        anybody confirmed it), runs in a make of its own whose every tool call is answered from the trace of `run`
+        (the newest run that ended when none is named), matched on the operation and its arguments: nothing is
+        read from a source; a call that run did not make is refused with a sentence naming it (409 `not_in_trace`
+        to the script, or `cut_in_trace` for a result the trace kept cut); a write is answered `proposed` and goes
+        nowhere. Its delivery writes no version: it is never the tool's current version, never shared and never
+        scheduled; its run (`started` is `replay`) shows its figures beside that run's (`comparison`), and the
+        discussion is told the same. The owner's own gesture, from their session (403 `decision_requires_session`);
+        404 for anyone else. One audit row (`artifact.replay`).
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactReplay" } } }
+      responses:
+        "201": { description: The replay started, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactMadeAgain" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `decision_requires_session`, `input_unreadable`, `not_in_audience`, or `automations_off`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_recipe`, `no_run_to_replay`, `discussion_gone`, `input_gone`, `assistant_gone`, `assistant_not_ready` or `over_budget`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { description: "`code` is `not_a_run` (`run` is not one of its runs) or `not_a_proposed_revision` (`action` is not a make proposed in its discussion); or the body does not validate.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /artifacts/{id}/schedule:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -20313,6 +20339,12 @@ components:
       properties:
         version: { type: [integer, "null"], minimum: 1, description: "A version of the artifact a make wrote." }
         after: { type: [string, "null"], minLength: 1, maxLength: 36, description: "S102-08: the run (its work item) this one runs again after, from that run's page." }
+    ArtifactReplay:
+      type: object
+      description: "What a replay runs and on which run's recorded answers (S102-18, ADR 0341 §3)."
+      properties:
+        run: { type: [string, "null"], minLength: 1, maxLength: 36, description: "The run (its work item) whose trace answers the calls; the newest run that ended when absent." }
+        action: { type: [string, "null"], minLength: 1, maxLength: 64, description: "A make the house assistant proposed in the artifact's discussion: its script runs instead of the current revision's." }
     ArtifactRecipeReach:
       type: object
       description: "One operation a revision of the recipe names, and what a run its schedule started does with it (ADR 0334 §3, §4), in a sentence."
@@ -20354,7 +20386,7 @@ components:
       properties:
         work_item_id: { type: string }
         key: { type: string }
-        started: { type: string, enum: [discussion, by_hand, schedule, again], description: "The make the discussion asked for, its owner's hand, its schedule, or its owner's hand from an earlier run's page." }
+        started: { type: string, enum: [discussion, by_hand, schedule, again, replay], description: "The make the discussion asked for, its owner's hand, its schedule, its owner's hand from an earlier run's page, or a replay on a previous run's recorded answers (S102-18)." }
         started_at: { type: string, format: date-time }
         ended_at: { type: [string, "null"], format: date-time }
         duration_s: { type: [number, "null"] }
@@ -20369,6 +20401,7 @@ components:
         batch_id: { type: [string, "null"] }
         batch_state: { type: [string, "null"], enum: [recording, waiting, confirmed, refused, expired, void, null] }
         failure: { type: [string, "null"], description: "What went wrong, in sentences the platform writes." }
+        replay_of: { type: [string, "null"], description: "S102-18: a replay's, the run whose recorded answers it read." }
     AutomationRunList:
       type: object
       required: [items]
@@ -20402,6 +20435,18 @@ components:
             figures: { type: array, items: { $ref: "#/components/schemas/AutomationRunFigure" }, description: "S102-16: the figures the script wrote in `out/figures.json`, in its order, masked." }
             figures_refused: { type: [string, "null"], description: "S102-16: why `out/figures.json` was refused; the run is not failed for it." }
             trace: { $ref: "#/components/schemas/AutomationRunTrace" }
+            comparison: { type: array, items: { $ref: "#/components/schemas/AutomationRunFigureChange" }, description: "S102-18: a replay's figures beside those of the run it replayed; empty for any other run." }
+    AutomationRunFigureChange:
+      type: object
+      description: "One figure of a replay beside the run it replayed (S102-18, ADR 0341 §3): null where a run did not write it; `difference` only for two numbers."
+      required: [name, changed]
+      properties:
+        name: { type: string }
+        before: { type: [number, string, "null"] }
+        after: { type: [number, string, "null"] }
+        unit: { type: [string, "null"] }
+        difference: { type: [number, "null"] }
+        changed: { type: boolean }
     AutomationRunFigure:
       type: object
       description: "One figure a run's script computed (S102-16, ADR 0341 §1): its value, its unit, and the inputs it was computed from."

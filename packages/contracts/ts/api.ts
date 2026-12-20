@@ -9851,6 +9851,14 @@ export type ArtifactAgain = {
   after?: string | null;
 };
 
+/** What a replay runs and on which run's recorded answers (S102-18, ADR 0341 §3). */
+export type ArtifactReplay = {
+  /** The run (its work item) whose trace answers the calls; the newest run that ended when absent. */
+  run?: string | null;
+  /** A make the house assistant proposed in the artifact's discussion: its script runs instead of the current revision's. */
+  action?: string | null;
+};
+
 /** One operation a revision of the recipe names, and what a run its schedule started does with it (ADR 0334 §3, §4), in a sentence. */
 export type ArtifactRecipeReach = {
   connector: string;
@@ -9894,8 +9902,8 @@ export type ArtifactRecipe = {
 export type AutomationRun = {
   work_item_id: string;
   key: string;
-  /** The make the discussion asked for, its owner's hand, its schedule, or its owner's hand from an earlier run's page. */
-  started: "discussion" | "by_hand" | "schedule" | "again";
+  /** The make the discussion asked for, its owner's hand, its schedule, its owner's hand from an earlier run's page, or a replay on a previous run's recorded answers (S102-18). */
+  started: "discussion" | "by_hand" | "schedule" | "again" | "replay";
   started_at: string;
   ended_at?: string | null;
   duration_s?: number | null;
@@ -9919,6 +9927,8 @@ export type AutomationRun = {
   batch_state?: "recording" | "waiting" | "confirmed" | "refused" | "expired" | "void" | null;
   /** What went wrong, in sentences the platform writes. */
   failure?: string | null;
+  /** S102-18: a replay's, the run whose recorded answers it read. */
+  replay_of?: string | null;
 };
 
 export type AutomationRunList = {
@@ -9951,6 +9961,18 @@ export type AutomationRunDetail = AutomationRun & {
   /** S102-16: why `out/figures.json` was refused; the run is not failed for it. */
   figures_refused?: string | null;
   trace: AutomationRunTrace;
+  /** S102-18: a replay's figures beside those of the run it replayed; empty for any other run. */
+  comparison?: Array<AutomationRunFigureChange>;
+};
+
+/** One figure of a replay beside the run it replayed (S102-18, ADR 0341 §3): null where a run did not write it; `difference` only for two numbers. */
+export type AutomationRunFigureChange = {
+  name: string;
+  before?: number | string | null;
+  after?: number | string | null;
+  unit?: string | null;
+  difference?: number | null;
+  changed: boolean;
 };
 
 /** One figure a run's script computed (S102-16, ADR 0341 §1): its value, its unit, and the inputs it was computed from. */
@@ -11084,6 +11106,7 @@ export interface Operations {
   removeMachineAccount: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}"; body: never; response: void };
   removeMember: { method: "DELETE"; path: "/orgs/{org}/members/{user_id}"; body: never; response: void };
   removeOrgGroupMember: { method: "DELETE"; path: "/orgs/{org}/groups/{slug}/members/{user_id}"; body: never; response: void };
+  replayArtifact: { method: "POST"; path: "/artifacts/{id}/replay"; body: ArtifactReplay; response: ArtifactMadeAgain };
   requestMcpServer: { method: "POST"; path: "/orgs/{org}/mcp-requests"; body: McpRequestCreate; response: McpRequest };
   requestOrgEgress: { method: "POST"; path: "/orgs/{org}/egress/requests"; body: EgressRequestCreate; response: EgressRule };
   resolveProjectAgents: { method: "GET"; path: "/projects/{id}/agent-resolution"; body: never; response: Array<AgentResolution> };

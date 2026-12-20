@@ -97,6 +97,7 @@ from ..services import (
     lent_turns,
     new_human_request,
     persist_event,
+    recipe_replays,
     recipe_tools,
     recipe_traces,
     render_checks,
@@ -1315,6 +1316,16 @@ def _call_origin(origin: str | None, script: str | None) -> tuple[str, str | Non
     return origin or "model", script
 
 
+def _refuse_past_the_cap(cap: int | None, already_called: int) -> None:
+    """429 for a call past the run's cap of tool calls (S57-03)."""
+    if cap and already_called >= cap:
+        raise ApiError(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "Tool call cap reached",
+            f"this run has already called {already_called} tools (cap {cap})",
+        )
+
+
 def _attributed(
     run: Run, item: WorkItem, origin: str, script_sha256: str | None
 ) -> tuple[str, str | None, recipe_tools.RecipeRun | None]:
@@ -1434,6 +1445,18 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
     origin, script_sha256, recipe = _attributed(run, item, origin, script_sha256)
     # On the span from here on: a call refused below is a span with its door too.
     telemetry.record_tool_origin(origin, script_sha256)
+    if recipe is not None and (replay := recipe_replays.replay_of(item)) is not None:
+        # A replay's call is answered from the trace of the run it replays, and never sent (ADR 0341 §3).
+        return await recipe_replays.answer(
+            session,
+            run=run,
+            item=item,
+            project=project,
+            replay=replay,
+            recipe=recipe,
+            name=name,
+            body=body or {},
+        )
     reach = await tool_reach(
         session,
         run,
@@ -1474,12 +1497,7 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
     # made at once (a script through the tool bridge) cannot all pass at `cap - 1` (S57-03).
     slot = await take_tool_call_slot(session, run, name, cap)
     already_called = slot.already_called
-    if cap and already_called >= cap:
-        raise ApiError(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            "Tool call cap reached",
-            f"this run has already called {already_called} tools (cap {cap})",
-        )
+    _refuse_past_the_cap(cap, already_called)
 
     suspicions: list[dict[str, str]] = []
     price_usd = 0.0
@@ -1580,7 +1598,6 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
         # A call that fails is not booked, as it never was: its place is given back.
         await slot.give_back(session)
         raise
-    bound = _result_bound(run, name, catalogue_tool, brokered, from_extensions)
     # A call the organisation's network policy stopped never reached the server: it is not counted
     # against the per-host rate either, or an agent that keeps retrying would never recover (ADR 0070).
     # A search query or a fetch address refused for what it holds was not sent either (ADR 0083 §5).
@@ -1693,7 +1710,7 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
         **({"suspicions": suspicions} if suspicions else {}),
         # Said for every call, `null` when nothing was bounded: what a caller reads does not change
         # shape with its door (ADR 0122 §2).
-        "result_max_bytes": bound,
+        "result_max_bytes": _result_bound(run, name, catalogue_tool, brokered, from_extensions),
     }
 
 

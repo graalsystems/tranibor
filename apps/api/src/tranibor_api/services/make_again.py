@@ -45,7 +45,8 @@ new agreement first.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import hashlib
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Final
 
@@ -54,12 +55,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 from tranibor_core.cron import min_gap, next_fire
 from tranibor_core.make import TASK, Recipe
+from tranibor_core.make import recipe_tools as tools_of
 
 from ..audit import record as audit
 from ..db.models import (
     AgentSessionRecord,
     ArtifactSchedule,
     AssistantInstallation,
+    ConversationAction,
     Organization,
     User,
     WorkItem,
@@ -99,6 +102,10 @@ NOT_A_RUN: Final = "not_a_run"
 #: A scheduled run of a revision that reads in its owner's name with no delegation that holds for it (S102-12,
 #: ADR 0338 §2): not started, and its schedule stops ("agree to the reads on its page").
 DELEGATION_REQUIRED: Final = "delegation_required"
+#: A replay (ADR 0341 §3) with no previous run to answer its calls, or of a proposal that is not a revision of
+#: this artifact's recipe proposed in its discussion.
+NO_RUN_TO_REPLAY: Final = "no_run_to_replay"
+NOT_A_PROPOSED_REVISION: Final = "not_a_proposed_revision"
 #: A recipe that names tools where the organisation's `automations` is not `on` (ADR 0334 §8, S102-10): its
 #: schedule stops and says so, and turning the setting on again does not start it without its owner.
 AUTOMATIONS_OFF: Final = recipe_tools.AUTOMATIONS_OFF
@@ -337,6 +344,124 @@ async def make_again(
         target_id=ready.artifact_id,
         work_item=item.id,
         version=ready.version,
+    )
+    return item
+
+
+# -- a replay (ADR 0341 §3, S102-18) ------------------------------------------------------------------------
+
+
+def _proposed(ready: Prepared, action: ConversationAction | None, action_id: str) -> Prepared:
+    """`ready` with the script, tools and form of the make proposed in the artifact's discussion: what its
+    replay runs, before anybody confirmed it. Refused (422) for anything else."""
+    inputs = ((action.arguments or {}).get("inputs") if action is not None else None) or {}
+    script = inputs.get("script") if isinstance(inputs, dict) else None
+    if (
+        action is None
+        or action.conversation_id != ready.record.id
+        or action.kind != "launch"
+        or action.need != TASK
+        or not isinstance(script, str)
+        or not script
+    ):
+        raise ApiError(
+            422,
+            "Unprocessable",
+            f"`{action_id}` is not a make proposed in this artifact's discussion: a replay runs this "
+            "artifact's recipe, or a revision of it proposed there",
+            extra={"code": NOT_A_PROPOSED_REVISION},
+        )
+    try:
+        tools = tools_of(inputs.get("tools"))
+    except ValueError:
+        tools = []
+    parameters = inputs.get("parameters")
+    recipe = ready.recipe.model_copy(
+        update={
+            "question": str(inputs.get("question") or ready.recipe.question),
+            "script": script,
+            "script_digest": "sha256:" + hashlib.sha256(script.encode("utf-8")).hexdigest(),
+            "tools": tools,
+            "parameters": parameters if isinstance(parameters, dict) else None,
+        }
+    )
+    params = inputs.get("params") if isinstance(parameters, dict) else None
+    return replace(ready, recipe=recipe, params=dict(params) if isinstance(params, dict) else None)
+
+
+async def _replayed_run(
+    session: AsyncSession, principal: Principal, artifact_id: str, of: str | None
+) -> WorkItem:
+    """The run whose recorded answers a replay reads: the one named, else the newest that ended and is no
+    replay itself."""
+    from . import automations  # `automations` reads this module's schedules
+
+    items = await automations.runs_of(session, principal, artifact_id)
+    if of is not None:
+        found = next((item for item in items if item.id == of), None)
+        if found is None:
+            raise ApiError(
+                422,
+                "Unprocessable",
+                "`run` names a run of this artifact's recipe, from its page",
+                extra={"code": NOT_A_RUN},
+            )
+        return found
+    for item in items:
+        again = make_jobs.again_of(item)
+        if item.closed_at is not None and (again is None or not again.is_replay):
+            return item
+    raise _refused(
+        NO_RUN_TO_REPLAY, "this tool has not run yet: a replay answers its calls from a previous run"
+    )
+
+
+async def replay(
+    session: AsyncSession,
+    principal: Principal,
+    artifact_id: str,
+    *,
+    of: str | None = None,
+    action: str | None = None,
+    now: datetime | None = None,
+) -> WorkItem:
+    """The owner's replay (ADR 0341 §3): the artifact's current revision, or the revision `action` proposed in
+    its discussion, runs on the recorded answers of the run `of` (the newest that ended when none is named).
+    Its calls are answered from that run's trace and never reach a source (`recipe_replays.answer`); it writes
+    nothing and proposes nothing; its delivery writes no version and tells the discussion how its figures
+    compare. Their session only; 404 for anyone else."""
+    require_person_session(principal, "replaying a tool")
+    now = now or utcnow()
+    ready = await prepared(session, principal, artifact_id)
+    if action is not None:
+        ready = _proposed(ready, await session.get(ConversationAction, action), action)
+    previous = await _replayed_run(session, principal, ready.artifact_id, of)
+    declared = await _declared(session, principal, ready)
+    item, _ = await _start(
+        session,
+        ready,
+        declared,
+        again=make_jobs.Again(
+            artifact=ready.artifact_id,
+            output=ready.recipe.output,
+            by=make_jobs.REPLAY,
+            version=None if action is not None else ready.version,
+            replay_of=previous.id,
+            action=action,
+        ),
+        key_suffix=f"again-{ready.artifact_id[:8]}-replay-{_stamp(now)}-{utcnow().strftime('%S%f')}",
+        trigger=ON_DEMAND,
+    )
+    await audit(
+        session,
+        principal,
+        "artifact.replay",
+        org_id=ready.organisation.id,
+        target_type="artifact",
+        target_id=ready.artifact_id,
+        work_item=item.id,
+        replay_of=previous.id,
+        **({"proposal": action} if action is not None else {"version": ready.version}),
     )
     return item
 
