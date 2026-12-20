@@ -63,6 +63,7 @@ from ..schemas.person_artifacts import (
     ArtifactRecipeParamsSet,
     ArtifactRecipeReach,
     ArtifactRecipeRevision,
+    ArtifactReplay,
     ArtifactSchedule,
     ArtifactScheduleSet,
     ArtifactTicketSource,
@@ -70,6 +71,7 @@ from ..schemas.person_artifacts import (
     AutomationRunCall,
     AutomationRunDetail,
     AutomationRunFigure,
+    AutomationRunFigureChange,
     AutomationRunList,
     AutomationRunTrace,
     AutomationRunTraceCall,
@@ -402,6 +404,29 @@ async def make_artifact_again(
     return ArtifactMadeAgain(work_item_id=item.id, key=item.tracker_key, budget_usd=item.budget_usd)
 
 
+@router.post(
+    "/artifacts/{id}/replay",
+    response_model=ArtifactMadeAgain,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="replayArtifact",
+)
+async def replay_artifact(
+    id: str, session: Db, principal: Me, body: ArtifactReplay | None = None
+) -> ArtifactMadeAgain:
+    """The owner replays the tool on a previous run's recorded answers (ADR 0341 §3, S102-18): its current
+    revision, or the revision `action` proposed in its discussion, runs with every call answered from the
+    trace of `run` (the newest run that ended when none is named); nothing is read from a source, written or
+    proposed, and no version is made. Their session only; 404 for anyone else."""
+    item = await make_again.replay(
+        session,
+        principal,
+        id,
+        of=body.run if body is not None else None,
+        action=body.action if body is not None else None,
+    )
+    return ArtifactMadeAgain(work_item_id=item.id, key=item.tracker_key, budget_usd=item.budget_usd)
+
+
 def _schedule_dto(found: ArtifactScheduleRow) -> ArtifactSchedule:
     return ArtifactSchedule(
         artifact_id=found.artifact_id,
@@ -553,6 +578,7 @@ def _run_fields(found: automations.Run) -> dict[str, Any]:
         "batch_id": found.batch_id,
         "batch_state": found.batch_state,
         "failure": found.failure,
+        "replay_of": found.replay_of,
     }
 
 
@@ -604,6 +630,17 @@ async def get_artifact_run(
             max_call_bytes=MAX_CALL_BYTES,
             max_run_bytes=MAX_RUN_BYTES,
         ),
+        comparison=[
+            AutomationRunFigureChange(
+                name=c.name,
+                before=c.before,
+                after=c.after,
+                unit=c.unit,
+                difference=c.difference,
+                changed=c.changed,
+            )
+            for c in found.comparison
+        ],
     )
 
 

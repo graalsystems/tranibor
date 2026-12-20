@@ -4890,6 +4890,16 @@ quotes what the run read and computed, not what the script was meant to do. A `f
 `{"<name>": {"value": ..., "unit": "...", "from": [...]}}` is refused with a sentence on the run's page; the run's
 documents are delivered all the same.
 
+**Replaying a revision** (ADR 0341 §3). Before confirming a revision the house assistant proposes, **Replay on
+the last run** on its card runs the proposed script on what the tool's last run read; **Replay the current
+revision on this run** on an opened run does the same with the current revision and that run
+(`POST /artifacts/{id}/replay`, with `action` or `run`). A replay reads nothing from a source: every call of its
+script is answered from that run's trace, matched on the operation and its arguments, and a call that run did not
+make is refused with a sentence naming it (the script then fails, and the replay says so). A write is answered
+`proposed` and goes nowhere: a replay proposes nothing. It makes no version: what it writes is never the tool's
+current version, never shared and never run by the schedule. Its run is listed as a replay, with its figures
+beside the replayed run's (before, after, difference), and the discussion is told the same.
+
 ### Reads granted to automations
 
 A connector that answers under its own identity only (one organisation token) is never offered to Ask. Below the

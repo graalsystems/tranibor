@@ -758,6 +758,8 @@ export const fr: Messages = {
   "proposal.needsOk": "Votre accord est nécessaire", // lang: fr-ok
   "proposal.confirm": "Confirmer", // lang: fr-ok
   "proposal.cancel": "Annuler", // lang: fr-ok
+  "proposal.replay": "Rejouer sur la dernière exécution", // lang: fr-ok
+  "proposal.replayStarted": "Rejeu lancé sous {key} : il ne lit aucune source et ne change rien ; ses chiffres reviennent ici à côté de ceux de la dernière exécution.", // lang: fr-ok
   "proposal.cancelWhy": "Pourquoi annulez-vous ?", // lang: fr-ok
   "proposal.reasonNotNow": "Pas maintenant", // lang: fr-ok
   "proposal.reasonWrongProject": "Mauvais projet", // lang: fr-ok

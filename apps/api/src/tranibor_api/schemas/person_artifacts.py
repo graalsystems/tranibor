@@ -345,7 +345,7 @@ class AutomationRun(Dto):
 
     work_item_id: str
     key: str
-    started: Literal["discussion", "by_hand", "schedule", "again"]
+    started: Literal["discussion", "by_hand", "schedule", "again", "replay"]
     started_at: datetime
     ended_at: datetime | None = None
     duration_s: float | None = None
@@ -360,6 +360,8 @@ class AutomationRun(Dto):
     batch_id: str | None = None
     batch_state: Literal["recording", "waiting", "confirmed", "refused", "expired", "void"] | None = None
     failure: str | None = None
+    #: A replay's (`started` is `replay`, ADR 0341 §3): the run whose recorded answers it read.
+    replay_of: str | None = None
 
 
 class AutomationRunList(Dto):
@@ -407,6 +409,27 @@ class AutomationRunTrace(Dto):
     max_run_bytes: int
 
 
+class AutomationRunFigureChange(Dto):
+    """One figure of a replay beside the run it replayed (ADR 0341 §3): before, after, and their difference
+    when both are numbers; `null` where a run did not write it."""
+
+    name: str
+    before: float | int | str | None = None
+    after: float | int | str | None = None
+    unit: str | None = None
+    difference: float | int | None = None
+    changed: bool
+
+
+class ArtifactReplay(Dto):
+    """What a replay runs, and on which run's recorded answers (ADR 0341 §3): `action`, a revision the house
+    assistant proposed in the artifact's discussion, else the current revision; `run`, else the newest run
+    that ended."""
+
+    run: str | None = Field(default=None, min_length=1, max_length=36)
+    action: str | None = Field(default=None, min_length=1, max_length=64)
+
+
 class AutomationRunDetail(AutomationRun):
     """One run, on its own page: its calls by operation, the last 200 lines its script printed when it
     failed, masked; and its trace (ADR 0341 §1): the last 200 lines it printed whatever its end, its figures
@@ -418,6 +441,8 @@ class AutomationRunDetail(AutomationRun):
     figures: list[AutomationRunFigure] = Field(default_factory=list)
     figures_refused: str | None = None
     trace: AutomationRunTrace
+    #: A replay's (ADR 0341 §3, S102-18): its figures beside those of the run it replayed.
+    comparison: list[AutomationRunFigureChange] = Field(default_factory=list)
 
 
 class AutomationRunTraceCall(Dto):

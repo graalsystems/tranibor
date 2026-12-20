@@ -39,6 +39,7 @@ import type {
   ArtifactRecipeOptions,
   ArtifactRecipeParams,
   ArtifactRecipeParamsSet,
+  ArtifactReplay,
   ArtifactSchedule,
   ArtifactScheduleSet,
   AutomationDelegation,
@@ -508,6 +509,12 @@ export const assistantsApi = {
   artifactRuns: (id: string) => request<AutomationRunList>(`/artifacts/${enc(id)}/runs`),
   /** One run: its calls by operation and identity (never what they carried), and a failed script's last lines, masked. */
   artifactRun: (id: string, run: string) => request<AutomationRunDetail>(`/artifacts/${enc(id)}/runs/${enc(run)}`),
+  /**
+   * Replays the tool on a previous run's recorded answers (S102-18, ADR 0341 §3): its current revision, or the
+   * revision a card proposed (`action`); nothing is read from a source, written or proposed, and no version made.
+   */
+  replayArtifact: (id: string, body: ArtifactReplay = {}) =>
+    request<ArtifactMadeAgain>(`/artifacts/${enc(id)}/replay`, post(body)),
   /** What each call of one run answered, from its trace (S102-16, ADR 0341 §1), masked and bounded; one page at a time. */
   artifactRunCalls: (id: string, run: string, cursor?: string) =>
     request<AutomationRunTraceCallPage>(`/artifacts/${enc(id)}/runs/${enc(run)}/calls${cursor ? `?cursor=${enc(cursor)}` : ""}`),

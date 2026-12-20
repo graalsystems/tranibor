@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   artifactRuns: vi.fn(),
   artifactRun: vi.fn(),
   makeArtifactAgain: vi.fn(),
+  replayArtifact: vi.fn(),
   writeBatch: vi.fn(),
 }));
 vi.mock("@/lib/assistants-api", async (importOriginal) => {
@@ -155,6 +156,44 @@ describe("the runs of an automation", () => {
     const detail = await within(await screen.findByTestId("run-w1")).findByTestId("automation-run-detail");
     expect(await within(detail).findByText("Its figures were not kept: it is not JSON")).toBeInTheDocument();
     expect(within(detail).queryByTestId("automation-run-figures")).toBeNull();
+  });
+
+  it("replays the current revision on a run, and shows a replay's figures beside that run's (S102-18)", async () => {
+    mocks.replayArtifact.mockResolvedValue({ work_item_id: "w4", key: "TASK-make-4" });
+    mocks.artifactRun.mockResolvedValue({ ...MADE, calls: [], output: [], printed: [], figures: [], trace: { calls: 2, bytes: 1, max_call_bytes: 1, max_run_bytes: 1 } });
+    draw("w1");
+    const detail = await within(await screen.findByTestId("run-w1")).findByTestId("automation-run-detail");
+    fireEvent.click(await within(detail).findByRole("button", { name: "Replay the current revision on this run" }));
+    await waitFor(() => expect(mocks.replayArtifact).toHaveBeenCalledWith("a9", { run: "w1" }));
+    expect(await within(detail).findByText(/Replay started as TASK-make-4/)).toBeInTheDocument();
+  });
+
+  it("shows a replay's figures beside the run it replayed, and offers neither to run it again nor to replay it", async () => {
+    const REPLAY = { ...MADE, work_item_id: "w5", key: "TASK-make-5", started: "replay", made_version: null, batch_id: null, batch_state: null, replay_of: "w1" };
+    mocks.artifactRuns.mockResolvedValue({ items: [REPLAY, MADE] });
+    mocks.artifactRun.mockResolvedValue({
+      ...REPLAY,
+      calls: [],
+      output: [],
+      printed: [],
+      figures: [],
+      trace: { calls: 2, bytes: 1, max_call_bytes: 1, max_run_bytes: 1 },
+      comparison: [
+        { name: "total", before: 1150, after: 1200, unit: "EUR", difference: 50, changed: true },
+        { name: "orders", before: 2, after: 2, unit: null, difference: 0, changed: false },
+        { name: "late", before: null, after: 1, unit: null, difference: null, changed: true },
+      ],
+    });
+    draw("w5");
+    const run = await screen.findByTestId("run-w5");
+    expect(run).toHaveTextContent("Replayed on an earlier run's recorded answers");
+    const detail = await within(run).findByTestId("automation-run-detail");
+    const table = await within(detail).findByTestId("automation-run-comparison");
+    const rows = within(table).getAllByRole("row").map((row) => row.textContent);
+    expect(rows).toEqual(["BeforeAfterDifference".replace(/^/, "Figure"), "total1150 EUR1200 EUR+50", "orders220", "latenot written1"]);
+    expect(within(detail).getByText("A replay read no source, wrote nothing and made no version of the tool.")).toBeInTheDocument();
+    expect(within(detail).queryByRole("button", { name: "Run it again" })).toBeNull();
+    expect(within(detail).queryByRole("button", { name: "Replay the current revision on this run" })).toBeNull();
   });
 
   it("says when it has not run yet", async () => {

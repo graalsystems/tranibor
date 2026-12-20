@@ -382,6 +382,12 @@ function valueOf(t: T, value: unknown): string {
   return String(value);
 }
 
+/** A figure's value with its unit, or that the run did not write it. */
+function figureValue(t: T, value: number | string | null | undefined, unit: string | null | undefined): string {
+  if (value == null) return t("shell.automation.run.absent");
+  return unit ? `${value} ${unit}` : `${value}`;
+}
+
 /** What a run says of itself, in sentences: how and when it started, what it ran and made, how long, its counts. */
 function runSentences(t: T, run: AutomationRun): string[] {
   const said = [t("shell.automation.runs.when", { started: t(`shell.automation.runs.started.${run.started}`), when: fullDate(run.started_at) })];
@@ -457,7 +463,12 @@ function RunOf({ artifact, run, locked }: { artifact: string; run: AutomationRun
     mutationFn: () => assistantsApi.makeArtifactAgain(artifact, { after: run.work_item_id, ...(run.version != null ? { version: run.version } : {}) }),
     onSuccess: () => void client.invalidateQueries({ queryKey: runsKey(artifact) }),
   });
+  const replay = useMutation({
+    mutationFn: () => assistantsApi.replayArtifact(artifact, { run: run.work_item_id }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: runsKey(artifact) }),
+  });
   const detail = read.data;
+  const replayed = run.started === "replay";
   return (
     <div className="space-y-2 border-t border-line pt-2" data-testid="automation-run-detail">
       {detail && (
@@ -473,6 +484,31 @@ function RunOf({ artifact, run, locked }: { artifact: string; run: AutomationRun
                 </li>
               ))}
             </ul>
+          )}
+          {replayed && (detail.comparison ?? []).length > 0 && (
+            <>
+              <h4 className={LEGENDE}>{t("shell.automation.run.comparison")}</h4>
+              <table className="text-xs text-ink" data-testid="automation-run-comparison">
+                <thead>
+                  <tr className="text-left text-ink-muted">
+                    <th className="pr-3 font-normal">{t("shell.automation.run.figureName")}</th>
+                    <th className="pr-3 font-normal">{t("shell.automation.run.before")}</th>
+                    <th className="pr-3 font-normal">{t("shell.automation.run.after")}</th>
+                    <th className="font-normal">{t("shell.automation.run.difference")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(detail.comparison ?? []).map((change) => (
+                    <tr key={change.name} className={change.changed ? "font-medium" : undefined}>
+                      <td className="pr-3">{change.name}</td>
+                      <td className="pr-3">{figureValue(t, change.before, change.unit)}</td>
+                      <td className="pr-3">{figureValue(t, change.after, change.unit)}</td>
+                      <td>{change.difference == null ? (change.changed ? "" : t("shell.automation.run.unchanged")) : change.difference > 0 ? `+${change.difference}` : `${change.difference}`}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
           {(detail.figures ?? []).length > 0 && (
             <>
@@ -506,16 +542,28 @@ function RunOf({ artifact, run, locked }: { artifact: string; run: AutomationRun
         </>
       )}
       {run.batch_id && run.batch_state !== "recording" && <LastBatch id={run.batch_id} />}
-      {!locked && (
+      {replayed && <p className="text-xs text-ink-muted">{t("shell.automation.run.replayNote")}</p>}
+      {!locked && !replayed && (
       <div className="space-y-1">
-        <Button size="sm" disabled={again.isPending} onClick={() => again.mutate()}>
-          {t("shell.automation.run.again")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" disabled={again.isPending} onClick={() => again.mutate()}>
+            {t("shell.automation.run.again")}
+          </Button>
+          {run.state !== "running" && (
+            <Button size="sm" tone="default" disabled={replay.isPending} onClick={() => replay.mutate()}>
+              {t("shell.automation.run.replay")}
+            </Button>
+          )}
+        </div>
         {again.data && <p className="text-xs text-ink-muted">{t("shell.automation.run.startedAgain", { key: again.data.key })}</p>}
-        {again.error && (
-          <p role="alert" className="text-xs text-danger-text">
-            {said(again.error)}
-          </p>
+        {replay.data && <p className="text-xs text-ink-muted">{t("shell.automation.run.replayStarted", { key: replay.data.key })}</p>}
+        {[again.error, replay.error].map(
+          (error, index) =>
+            error && (
+              <p key={index} role="alert" className="text-xs text-danger-text">
+                {said(error)}
+              </p>
+            ),
         )}
       </div>
       )}

@@ -57,12 +57,14 @@ from . import (
     make_again,
     make_jobs,
     person_artifacts,
+    recipe_replays,
     recipe_tools,
     recipe_traces,
     task_reads,
 )
 from .broker import BrokerTool
 from .personal_spaces import find_personal_space
+from .recipe_replays import FigureChange
 
 #: What a scheduled run does with one operation its recipe names.
 REACHES: Final = "reaches"
@@ -332,6 +334,8 @@ STARTED_IN_DISCUSSION: Final = "discussion"
 STARTED_BY_HAND: Final = "by_hand"
 STARTED_ON_SCHEDULE: Final = "schedule"
 STARTED_AGAIN: Final = "again"
+#: A replay of a revision on a previous run's recorded answers (ADR 0341 §3, S102-18): it made no version.
+STARTED_REPLAY: Final = "replay"
 #: The runs a page lists, newest first.
 LISTED_RUNS: Final = 50
 #: The lines of a failed script's output a run's page shows, masked.
@@ -362,6 +366,8 @@ class Run:
     batch_id: str | None
     batch_state: str | None
     failure: str | None
+    #: A replay's (S102-18): the run whose recorded answers it read.
+    replay_of: str | None = None
 
 
 #: Who a call went out as (`broker.identity_used`), as the journal of `tool.called` keeps it.
@@ -403,6 +409,8 @@ class RunDetail:
     figures_refused: str | None = None
     traced_calls: int = 0
     traced_bytes: int = 0
+    #: A replay's (ADR 0341 §3, S102-18): its figures beside those of the run it replayed.
+    comparison: list[FigureChange] = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
@@ -431,6 +439,8 @@ def _started(item: WorkItem) -> str:
     again = make_jobs.again_of(item)
     if again is None:
         return STARTED_IN_DISCUSSION
+    if again.is_replay:
+        return STARTED_REPLAY
     if again.by == make_jobs.ON_SCHEDULE:
         return STARTED_ON_SCHEDULE
     return STARTED_AGAIN if again.after else STARTED_BY_HAND
@@ -578,6 +588,7 @@ async def _run_of(
         batch_id=batch.id if batch is not None else None,
         batch_state=batch.state if batch is not None else None,
         failure=failure,
+        replay_of=again.replay_of if again is not None and again.is_replay else None,
     )
     return run, made
 
@@ -650,6 +661,7 @@ async def run(session: AsyncSession, principal: Principal, artifact_id: str, ite
     found, made = await _run_of(session, of, item, events, batch, lines)
     figures, refused = figures_of(made)
     traced, size = await recipe_traces.summary(session, item.id)
+    _, changes = await recipe_replays.comparison(session, item)
     return RunDetail(
         found,
         _grouped(events),
@@ -659,6 +671,7 @@ async def run(session: AsyncSession, principal: Principal, artifact_id: str, ite
         figures_refused=refused,
         traced_calls=traced,
         traced_bytes=size,
+        comparison=changes,
     )
 
 
@@ -724,7 +737,8 @@ async def tell_failed(session: AsyncSession, item: WorkItem) -> bool:
     whose work item did not end in a success. The make the discussion asked for is told in its discussion."""
     again = make_jobs.again_of(item)
     owner = await _owner_of(session, item)
-    if again is None or owner is None or item.closed_at is None:
+    if again is None or again.is_replay or owner is None or item.closed_at is None:
+        # A replay's end is told in its discussion (ADR 0341 §3): its owner asked for it there.
         return False
     made = await _made_document(session, item.id)
     batch = (await _batches(session, [item.id])).get(item.id)

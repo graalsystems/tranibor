@@ -148,6 +148,23 @@ async def _data(
             }
             for c in listed
         ],
+        **(
+            {
+                "replay of run": detail.run.replay_of,
+                "figures beside that run's": [
+                    {
+                        "name": c.name,
+                        "before": c.before,
+                        "after": c.after,
+                        "unit": c.unit,
+                        "difference": c.difference,
+                    }
+                    for c in detail.comparison
+                ],
+            }
+            if detail.run.replay_of
+            else {}
+        ),
     }
 
 
@@ -182,7 +199,8 @@ async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dic
         runs = await automations.runs(session, person, artifact)
         wanted = arguments.get("run")
         chosen = next(
-            (r for r in runs if not wanted or wanted in (r.work_item_id, r.key)),
+            # The latest by default is the latest that may have made the document: a replay made none.
+            (r for r in runs if (wanted in (r.work_item_id, r.key) if wanted else r.started != "replay")),
             None,
         )
         if chosen is None:

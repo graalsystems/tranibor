@@ -1341,6 +1341,17 @@ work item (`apps/api/tests/test_recipe_identity.py`, `apps/api/tests/test_recipe
   and exported with them. The script's printed lines and its `figures.json` are kept in its `made` output and
   masked on every read. What `read_run_trace` returns enters the discussion as untrusted data and taints it
   as a file of the person's does (ADR 0238 §5); a run that read a restricted base marks it (ADR 0114).
+- **A replay reads nothing and changes nothing** (ADR 0341 §3, S102-18, `apps/api/tests/test_recipe_replay.py`).
+  `POST /artifacts/{id}/replay` is the owner's gesture from their session (404 for anyone else), on one of the
+  artifact's own runs (422 `not_a_run`) and, from a card, on a make proposed in the artifact's own discussion (422
+  `not_a_proposed_revision`). Its run's every tool call is answered by `recipe_replays.answer` before the call
+  reaches the broker: from the replayed run's trace, matched by operation and the SHA-256 of the arguments; a call
+  the trace does not hold, or holds cut, is refused (409 `not_in_trace`, `cut_in_trace`) and never sent; a tool
+  its owner no longer reaches is a 404 as for any run. A write is answered `proposed` and recorded nowhere but
+  the replay's own trace: no batch, no action. Its delivery writes no revision, so it is never the tool's current
+  version, never shared, never scheduled, and it tells no failure notice. What the replay returns to the script is
+  what the trace kept, masked: a replay is never more than the person already read. Its comparison is quoted to
+  the discussion as untrusted data.
 - **A recipe's writes are one batch its owner confirms** (ADR 0334 §4, S102-04,
   `apps/api/tests/test_recipe_write_batches.py`). A write the script calls is never sent during the run,
   whoever started it: it is recorded in the run's batch and answered `proposed`. An operation the

@@ -787,6 +787,8 @@ export const en = {
   "proposal.needsOk": "Needs your OK",
   "proposal.confirm": "Confirm",
   "proposal.cancel": "Cancel",
+  "proposal.replay": "Replay on the last run",
+  "proposal.replayStarted": "Replay started as {key}: it reads nothing from a source and changes nothing; its figures come back here beside the last run's.",
   "proposal.cancelWhy": "Why are you cancelling?",
   "proposal.reasonNotNow": "Not now",
   "proposal.reasonWrongProject": "Wrong project",

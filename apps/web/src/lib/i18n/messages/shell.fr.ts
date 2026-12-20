@@ -992,6 +992,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.runs.started.by_hand": "Lancée à la main", // lang: fr-ok
   "shell.automation.runs.started.schedule": "Lancée par sa planification", // lang: fr-ok
   "shell.automation.runs.started.again": "Relancée après une exécution précédente", // lang: fr-ok
+  "shell.automation.runs.started.replay": "Rejouée sur les réponses enregistrées d'une exécution précédente", // lang: fr-ok
   "shell.automation.runs.state.running": "En cours", // lang: fr-ok
   "shell.automation.runs.state.succeeded": "Réussie", // lang: fr-ok
   "shell.automation.runs.state.failed": "Échouée", // lang: fr-ok
@@ -1015,6 +1016,16 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.run.identity.connector": "au nom du connecteur lui-même", // lang: fr-ok
   "shell.automation.run.identity.none": "envoyé(s) au nom de personne (proposé(s), ou refusé(s) avant de partir)", // lang: fr-ok
   "shell.automation.run.output": "Les dernières lignes affichées par son script, secrets masqués", // lang: fr-ok
+  "shell.automation.run.comparison": "Ses chiffres à côté de l'exécution rejouée", // lang: fr-ok
+  "shell.automation.run.figureName": "Chiffre", // lang: fr-ok
+  "shell.automation.run.before": "Avant", // lang: fr-ok
+  "shell.automation.run.after": "Après", // lang: fr-ok
+  "shell.automation.run.difference": "Écart", // lang: fr-ok
+  "shell.automation.run.unchanged": "inchangé", // lang: fr-ok
+  "shell.automation.run.absent": "non écrit", // lang: fr-ok
+  "shell.automation.run.replay": "Rejouer la révision actuelle sur cette exécution", // lang: fr-ok
+  "shell.automation.run.replayStarted": "Rejeu lancé sous {key} : il ne lit aucune source et ses chiffres reviennent à côté de ceux de cette exécution.", // lang: fr-ok
+  "shell.automation.run.replayNote": "Un rejeu n'a lu aucune source, n'a rien écrit et n'a fait aucune version de l'outil.", // lang: fr-ok
   "shell.automation.run.figures": "Les chiffres qu'elle a calculés", // lang: fr-ok
   "shell.automation.run.figure": "{name} : {value}", // lang: fr-ok
   "shell.automation.run.figuresRefused": "Ses chiffres n'ont pas été gardés : {why}", // lang: fr-ok

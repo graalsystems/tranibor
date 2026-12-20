@@ -35,7 +35,7 @@ from ..schemas import PageMeta
 
 logger = get_logger("tranibor.recipe_traces")
 
-__all__ = ["TRACE", "TraceCall", "call_at", "calls_page", "kept_bytes", "record_call", "summary"]
+__all__ = ["TRACE", "TraceCall", "call_at", "calls_page", "kept_bytes", "record_call", "recorded", "summary"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,3 +189,18 @@ async def call_at(session: AsyncSession, item_id: str, position: int) -> TraceCa
         )
     ).scalar_one_or_none()
     return _call(row) if row is not None else None
+
+
+async def recorded(session: AsyncSession, item_id: str, tool: str, digest: str) -> TraceCall | None:
+    """The first call of the run's trace made of `tool` with the arguments whose SHA-256 is `digest` (what a
+    replay answers from, ADR 0341 §3), or None."""
+    rows = await session.execute(
+        select(ArtifactRecord)
+        .where(ArtifactRecord.work_item_id == item_id, ArtifactRecord.name == TRACE)
+        .order_by(ArtifactRecord.version)
+    )
+    for row in rows.scalars():
+        call = _call(row)
+        if call.tool == tool and call.arguments_sha256 == digest:
+            return call
+    return None
