@@ -196,6 +196,7 @@ export const project: Record<keyof typeof english, string> = {
   "project.findings.created": "Dossier créé", // lang: fr-ok
   "project.findings.duplicates": "Doublons", // lang: fr-ok
   "project.findings.dismissed": "Écartés", // lang: fr-ok
+  "project.findings.held": "En attente d'un lot", // lang: fr-ok
   "project.findings.severity": "Gravité", // lang: fr-ok
   "project.findings.type": "Genre", // lang: fr-ok
   "project.findings.titleColumn": "Titre", // lang: fr-ok

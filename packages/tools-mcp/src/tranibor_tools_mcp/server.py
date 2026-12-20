@@ -119,7 +119,14 @@ class McpServer:
         error is read BEFORE the result is handed in, not in a repair loop.
         """
         from pydantic import ValidationError
-        from tranibor_contracts import StageResult, StageStatus, unrecommended_error, unrecommended_questions
+        from tranibor_contracts import (
+            UNASKED_DECISION_ERROR,
+            StageResult,
+            StageStatus,
+            unasked_decision,
+            unrecommended_error,
+            unrecommended_questions,
+        )
 
         raw = arguments.get("result")
         try:
@@ -136,6 +143,9 @@ class McpServer:
         unrecommended = unrecommended_questions(result.questions)
         if unrecommended:
             return text_result(unrecommended_error(unrecommended), is_error=True)
+        # What the runner asks again (LEARNING-173) is said here before: `needs_human` writes its question.
+        if unasked_decision(result):
+            return text_result(UNASKED_DECISION_ERROR, is_error=True)
         # What the runner will refuse afterwards (S22-12) is said here BEFORE: a step that
         # finishes hands in each output its transition declares, at the root of `outputs` (S22-15).
         declared = await self._declared_outputs()

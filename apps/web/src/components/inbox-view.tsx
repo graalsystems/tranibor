@@ -17,7 +17,7 @@ import { orgConnectorHref } from "@/lib/connector-link";
 import { WatchedAgentsCard } from "@/components/agents/social";
 import { MemoryFailuresCard } from "@/components/project-memories";
 import { ChangeBrief } from "@/components/change-brief";
-import { changeBriefOf } from "@/lib/change-brief";
+import { requestBriefOf } from "@/lib/change-brief";
 import { DecisionBar } from "@/components/decision-bar";
 import {
   Alert,
@@ -668,7 +668,7 @@ function EntryDetail({
   if (entry.kind === "ticket") {
     const { item, request } = entry.waiting;
     const href = `/p/${item.project_slug}/items/${item.id}`;
-    const brief = changeBriefOf(request.payload);
+    const brief = requestBriefOf(request);
     return (
       <article className="space-y-5" data-testid={`waiting-${item.id}`}>
         <div className="space-y-2">
@@ -717,8 +717,8 @@ function EntryDetail({
             {addressedTo(request)}
           </Fact>
         </dl>
-        {/* What the steps answered, for a pull request's approval (S101-06, ADR 0331 §5). */}
-        {request.kind === "approval" && brief && <ChangeBrief brief={brief} />}
+        {/* What the steps answered, for a pull request's approval, an approval or a task (S101-06, ADR 0331 §5). */}
+        {brief && <ChangeBrief brief={brief} />}
         {decide && item.imported && (
           <p
             className="text-xs text-ink-muted"
