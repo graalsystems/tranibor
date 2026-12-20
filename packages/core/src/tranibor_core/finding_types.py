@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from tranibor_contracts import FINDING_TYPES, Workflow
+from tranibor_contracts import FINDING_TYPES, FindingTypeOffer, Severity, Workflow
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +52,24 @@ def allowed(workflow: Workflow | None) -> dict[str, FindingTypeView]:
     found = {name: FindingTypeView(name=name) for name in sorted(FINDING_TYPES.known())}
     found.update(declared_by(workflow))
     return found
+
+
+def offered(workflow: Workflow | None) -> list[FindingTypeOffer]:
+    """What a run of a work item of `workflow` is told it may file (the stage input's `finding_types`): every
+    type `allowed` gives, the workflow's with their title, description and severities. Empty when the
+    workflow declares none: the run's input is then what it was before the field, and `report_finding`
+    offers its own list."""
+    if not declared_by(workflow):
+        return []
+    return [
+        FindingTypeOffer(
+            name=view.name,
+            title=view.title,
+            description=view.description,
+            severities=[Severity(s) for s in view.severities] if view.severities else None,
+        )
+        for view in allowed(workflow).values()
+    ]
 
 
 def title_of(workflow: Workflow | None, finding_type: str) -> str | None:

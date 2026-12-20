@@ -81,3 +81,38 @@ def test_the_contract_reads_any_name_and_the_cores_types_come_back_as_their_memb
     assert custom.type == "duplicate-claim"
     core = Finding(title="a finding", type="security", severity="high", evidence="x")
     assert core.type is FindingType.SECURITY
+
+
+# ───────────────────────── what a run is told (ADR 0217, amendment of 2026-12-20) ─────────────────────────
+
+DEPENDENCY = (
+    "    - { name: dependency, title: Outdated dependency, severities: [low, medium],"
+    " description: A library the project pins has a newer release }"
+)
+
+
+def test_a_run_is_told_every_allowed_type_when_its_workflow_declares_some() -> None:
+    from tranibor_core.finding_types import offered
+
+    workflow = _workflow(DEPENDENCY)
+    told = offered(workflow)
+    assert [t.name for t in told] == list(allowed(workflow)), "the registry's, then the workflow's, in order"
+    own = told[-1]
+    assert (own.name, own.title, own.description) == (
+        "dependency",
+        "Outdated dependency",
+        "A library the project pins has a newer release",
+    )
+    assert [str(s) for s in own.severities or []] == ["low", "medium"]
+    assert {t.title for t in told[:-1]} == {None}, "a core or plugin type is told by its name alone"
+    # Every type a run is told is one the API accepts for that workflow: the offer and the judgement agree.
+    assert all(refusal(workflow, t.name) is None for t in told)
+    assert refusal(workflow, "dependency", "high") is not None
+
+
+def test_a_workflow_that_declares_no_type_tells_a_run_nothing() -> None:
+    from tranibor_core.finding_types import offered
+
+    plain = parse_workflow(TEMPLATE.format(types="").replace("  finding_types:\n", ""), strict=False)[0]
+    assert offered(plain) == []
+    assert offered(None) == []

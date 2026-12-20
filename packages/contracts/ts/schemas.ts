@@ -2777,6 +2777,15 @@ export type StageInput = {
       annotations?: Array<string>;
     }>;
   };
+  /** The finding types the run may file (ADR 0217, amended 2026-12-20): the core's and the plugins' (a name alone), then the ones the work item's workflow declares (with their title, description and severities). Written only when the workflow declares some; absent, `report_finding` offers its own fixed list. A runner built before the field refuses a stage input that carries it. */
+  finding_types?: Array<{
+    name: string;
+    /** The workflow's title for it; absent for a type the core or a plugin declares. */
+    title?: string;
+    description?: string;
+    /** The severities a finding of this type may carry. Absent: every severity. */
+    severities?: Array<"low" | "medium" | "high" | "critical">;
+  }>;
   /** The software-delivery plugin's section (ADR 0181 C2): the repository the stage works on and the project's commands. Absent for a project without a repository: the runner then prepares an empty directory, clones nothing, pushes nothing, and the guarantees that read a diff refuse for lack of matter (ADR 0012, limit no. 1). A work item whose scope holds several repositories (ADR 0275) also carries `repositories`, and `repo` is then its lead member. */
   delivery?: {
     repo?: {

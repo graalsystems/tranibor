@@ -467,6 +467,22 @@ class PreviousRun(Strict):
     gate_failures: list[GateFailure] = Field(default_factory=list, exclude_if=lambda value: not value)
 
 
+class FindingTypeOffer(Strict):
+    """A finding type a run may file (ADR 0217, amendment of 2026-12-20): a name the core or a plugin
+    declares (the name alone), or one the work item's workflow declares, with its title, its description
+    and the severities it allows, so the agent is told what it means."""
+
+    name: str = Field(pattern=FINDING_TYPE_PATTERN)
+    title: str | None = Field(
+        default=None, min_length=1, max_length=80, exclude_if=lambda value: value is None
+    )
+    description: str | None = Field(default=None, max_length=400, exclude_if=lambda value: value is None)
+    #: The severities a finding of this type may carry; absent: every severity.
+    severities: list[Severity] | None = Field(
+        default=None, min_length=1, exclude_if=lambda value: value is None
+    )
+
+
 class StageInput(Strict):
     """What the orchestrator hands to the runner (docs/plan/01 §1.5)."""
 
@@ -512,6 +528,12 @@ class StageInput(Strict):
     #: The step's previous run on the work item (ADR 0329 §2); absent, and not written, on its first. A
     #: runner built before the field refuses a stage input that carries it (`extra=forbid`): loud.
     previous_run: PreviousRun | None = Field(default=None, exclude_if=lambda value: value is None)
+    #: The finding types the run may file (ADR 0217, amended): the core's and the plugins', then the ones
+    #: its work item's workflow declares, as `tranibor_core.finding_types.allowed` resolves them. Written only
+    #: when the workflow declares some; absent, `report_finding` offers its own fixed list, as before. A
+    #: runner built before the field refuses a stage input that carries it (`extra=forbid`): loud, and only
+    #: for a workflow that declares its own types.
+    finding_types: list[FindingTypeOffer] = Field(default_factory=list, exclude_if=lambda value: not value)
     model_config = Strict.model_config | {"populate_by_name": True}
 
     @model_validator(mode="before")
