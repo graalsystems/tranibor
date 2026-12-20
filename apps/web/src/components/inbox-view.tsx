@@ -17,7 +17,7 @@ import { orgConnectorHref } from "@/lib/connector-link";
 import { WatchedAgentsCard } from "@/components/agents/social";
 import { MemoryFailuresCard } from "@/components/project-memories";
 import { ChangeBrief } from "@/components/change-brief";
-import { changeBriefOf } from "@/lib/change-brief";
+import { requestBriefOf } from "@/lib/change-brief";
 import { DecisionBar } from "@/components/decision-bar";
 import {
   Alert,
@@ -601,8 +601,18 @@ function EntryRow({
           )}
         </span>
         <span className="line-clamp-2 text-sm text-ink">{title}</span>
-        <span className="truncate text-xs text-ink-muted" data-verbatim>
-          {meta}
+        <span className="flex items-center gap-2 text-xs text-ink-muted">
+          <span className="truncate" data-verbatim>
+            {meta}
+          </span>
+          {entry.kind === "ticket" && entry.waiting.blocks ? (
+            <span
+              className="ml-auto whitespace-nowrap font-medium text-ink"
+              data-testid={`blocks-${entry.waiting.item.id}`}
+            >
+              {t("inbox.blocks", { count: entry.waiting.blocks })}
+            </span>
+          ) : null}
         </span>
       </button>
     </li>
@@ -668,7 +678,7 @@ function EntryDetail({
   if (entry.kind === "ticket") {
     const { item, request } = entry.waiting;
     const href = `/p/${item.project_slug}/items/${item.id}`;
-    const brief = changeBriefOf(request.payload);
+    const brief = requestBriefOf(request);
     return (
       <article className="space-y-5" data-testid={`waiting-${item.id}`}>
         <div className="space-y-2">
@@ -716,9 +726,14 @@ function EntryDetail({
           <Fact label={t("inbox.fact.addressedTo")}>
             {addressedTo(request)}
           </Fact>
+          {entry.waiting.blocks ? (
+            <Fact label={t("inbox.fact.blocks")}>
+              {t("inbox.blocksDetail", { count: entry.waiting.blocks })}
+            </Fact>
+          ) : null}
         </dl>
-        {/* What the steps answered, for a pull request's approval (S101-06, ADR 0331 §5). */}
-        {request.kind === "approval" && brief && <ChangeBrief brief={brief} />}
+        {/* What the steps answered, for a pull request's approval, an approval or a task (S101-06, ADR 0331 §5). */}
+        {brief && <ChangeBrief brief={brief} />}
         {decide && item.imported && (
           <p
             className="text-xs text-ink-muted"

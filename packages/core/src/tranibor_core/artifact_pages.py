@@ -3,7 +3,8 @@
 points 2 and 11, S95-15).
 
 `off`: none, each is a download again. `not_sourced` (the default): those whose recorded provenance names no
-source outside the discussion. `all`: those written from such sources as well. Whatever the value, a page
+source outside the discussion; an `html` page refused only for its sources opens inert, none of its
+scripts run (ADR 0338 §5). `all`: those written from such sources as well. Whatever the value, a page
 runs only where the deployment declares a content origin, and a restricted, tainted, handed or unrecorded one
 never does (`services/artifact_pages.py` of the API). A key of `Organization.settings`, read and written as
 `artifacts.sharing` is (`tranibor_core.artifact_sharing`): an absent key is the default, and a stored value

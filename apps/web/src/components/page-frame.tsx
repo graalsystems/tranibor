@@ -43,8 +43,13 @@ function inTheConsolesMode(address: ArtifactPageAddress): ArtifactPageAddress {
  * - What cannot run is shown as its source, under one sentence that says why, and where the organisation's setting
  *   is the reason, its administrator is told where it is.
  *
+ * - A page refused only for its sources opens inert (ADR 0338 §5, `inert` in its address): the console says above it
+ *   that its scripts do not run here, and its frame does not allow them.
+ *
  * The frame holds the platform's shell, whose own frame holds the page (`sandbox="allow-scripts"`, an opaque
  * origin). The shell keeps its origin (`allow-same-origin`): its policy and the page's name it, and it has no script.
+ * An inert page's frame has no `allow-scripts`: the shell needs none, and a frame inside it inherits the restriction,
+ * a third wall beside the shell's empty `sandbox` and the page's `script-src 'none'`.
  */
 export function PageFrame({
   type,
@@ -195,6 +200,18 @@ export function PageFrame({
             {t(`pages.records.closed.${channelClosed.why}`)}
           </span>
         )}
+        {address.data.inert && (
+          <span role="status" className="basis-full text-warn" data-testid="page-inert">
+            {t("pages.inert")}{" "}
+            {org && isOrgAdminOf(me?.memberships ?? [], org) ? (
+              <Link href="/admin/artifacts#running-pages" className="text-primary-text underline">
+                {t("pages.setting")}
+              </Link>
+            ) : (
+              t("pages.settingElsewhere")
+            )}
+          </span>
+        )}
         {address.data.records?.state === "owner_not_opened" && (
           <span role="status" className="basis-full" data-testid="page-records-waiting">
             {t("pages.records.ownerNotOpened")}
@@ -228,7 +245,7 @@ export function PageFrame({
           ref={frame}
           src={address.data.url}
           title={t("pages.frame", { name })}
-          sandbox="allow-scripts allow-same-origin"
+          sandbox={address.data.inert ? "allow-same-origin" : "allow-scripts allow-same-origin"}
           allow={ALLOW}
           referrerPolicy="no-referrer"
           style={{ height }}

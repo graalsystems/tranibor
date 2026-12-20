@@ -291,7 +291,9 @@ INVARIANTS = """- Write `.tranibor/result.json`, conforming to the contract, bef
 - Write in English everything a person will read — the summary, the documents you produce, your
   questions, your findings — even when the work item, its fields or its names are in another language.
 - Never widen the scope yourself: call `request_scope_change(paths, justification)`.
-- A problem out of scope is reported with `report_finding(...)`; it is not fixed.
+- A problem out of scope is reported with `report_finding(...)`; it is not fixed. A problem of the
+  platform you run on rather than of the project (the workspace you were given, the runner, a tool
+  missing from the sandbox, a token refused) is of type `platform`.
 - Prefer `ask_human(question)` to an assumption that commits the product.
 - Conventional commits (`fix(orders): …`), one commit per intent.
 - Touch no OTHER file under `.tranibor/**`: `result.json` is the only output there that
@@ -312,7 +314,7 @@ OUTPUT_CONTRACT = """Write `.tranibor/result.json` — exactly this shape (the r
     "facts": { "tests_passed": true, "tests_run": 0, "<fact named by the playbook>": 3, "<another>": true }
   },
   "findings": [
-    { "title": "…", "type": "bug | perf | security | tech-debt | docs | flaky-test | ux",
+    { "title": "…", "type": "bug | perf | security | tech-debt | docs | flaky-test | ux | platform",
       "severity": "low | medium | high | critical", "evidence": "path:line or output" }
   ],
   "scope_changes_requested": [ { "paths": ["…"], "justification": "…" } ],
@@ -326,7 +328,13 @@ strings. An empty list is `[]`.
 
 A question with options names the one you would pick in `recommended`, copied word for word
 from `options`, and says why in `reason`: what it rests on, and what the others would cost.
-Never mark it inside an option's label ("(default)", "(recommended)")."""
+Never mark it inside an option's label ("(default)", "(recommended)").
+
+`needs_human` asks a person to decide: write that decision in `questions`, never only in the
+summary — the person is shown the question, its options and your recommendation, not your
+reasoning. When they choose between courses of action (grant a scope change or not, which
+design to keep), give two options or more, `recommended` and `reason`; a question that needs a
+free-text answer (a name, a value) has no options."""
 
 __all__ = [
     "INVARIANTS",

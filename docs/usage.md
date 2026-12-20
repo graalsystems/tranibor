@@ -766,9 +766,10 @@ maintainer for the rest:
 
 No policy requires a person on a step: `approvals.*`, `delivery.approvals.merge` and
 `review.require_human_for_risk` are refused when written (ADR 0101), a person's approval is the workflow's human
-step, and saving the workflow is a maintainer's gesture. When the maintainer is asked, the request of an approval
+step, and saving the workflow is a maintainer's gesture. When the maintainer is asked, the request of the step
 after `open_pr` carries `change_brief` in its payload: the risk, the size, each step's verdict and each review's
-`## Suggestions`, read from the work item's artifacts, which the console shows above the buttons.
+`## Suggestions`, read from the work item's artifacts, which the console shows above the buttons. It does so for an
+approval and for a task alike: a human step with a form (and an attestation) is asked as a task.
 
 Validation codes are English (ADR 0046). The window in which `workflow.implicit_effect` and
 `gate.nothing_to_check` also carried their former spellings ended in S45-02. The last one, for
@@ -1703,6 +1704,12 @@ one of the options) and why (`reason`), in `ask_human` as in the `questions` of 
 console lists the options one per line, marks the recommended one and shows its reason under it;
 the person still picks and sends the answer. `ask_human` refuses a choice without them. A result
 that lacks them is asked again while the run has repairs left, then kept as it is.
+
+A step that ends `needs_human` writes the decision it asks for in `questions`, not only in its
+summary: without a question the request carried the summary alone, with no option and no
+recommendation (LEARNING-173). A `needs_human` result with no question is asked again the same way,
+and `validate_result` says so before the agent finishes; a step whose question waits for the
+actions its run proposed (`awaits_actions`) is answered by the platform and needs none.
 
 What a project has to say, in its own configuration:
 
@@ -4756,6 +4763,38 @@ item. Findings worded alike but sharing no key still go through the bag-of-words
 (`findings.dedupe_threshold`). A triage step reads the project's open work items (the 50 newest, never a
 restricted one) among its related items, with their state and what filed them, so that `duplicate_of` can name one.
 
+**A problem of the platform goes to the platform's project** ([ADR 0342](adr/0342-a-platform-finding-is-filed-in-the-project-the-policy-names.md)).
+An agent files what it meets of the platform it runs on, not of the project (the workspace it was given, the
+runner, a tool missing from the sandbox, a token refused), with `type: platform`. Where the project's policy names
+a project of the same organisation, the finding is filed there instead:
+
+```yaml
+findings:
+  platform_project: platform-ops
+```
+
+It is compared to that project's open work items (a repeat is one more occurrence), labelled
+`found-in:<project>`, and never started by its triage. The work item it was found in gets a comment with its key.
+Without the setting, with a name no project of the organisation holds, or from a restricted work item, it stays in
+the project where it was found.
+
+**A small finding waits for a digest** ([ADR 0343](adr/0343-a-small-finding-is-held-and-filed-with-others-as-one-digest.md)).
+Where the policy holds a severity, a finding of that severity opens no work item: it is `held`, listed under
+*Findings*, and the project's next findings are compared to it as to any other (a repeat is one more occurrence).
+Once `digest_size` findings are held, one work item gathers them, labelled `finding` and `finding-digest`, with
+each one's title, type, severity, origin, evidence and suggested fix in the order they were found; each held
+finding then points at it. It is routed and started as a single finding's work item is.
+
+```yaml
+findings:
+  hold_severities: [low]
+  hold_types: [docs, tech-debt, ux, flaky-test]   # optional; empty: every type
+  digest_size: 5                                  # 2 to 50, 5 by default
+```
+
+A `security` or `platform` finding is never held, nor is a finding of a restricted work item (a digest would show
+its evidence to the whole project). Without `hold_severities` every finding is filed, as before.
+
 ### Hiding a workflow from discussions
 
 By default a person's discussion may propose to start a work item of any workflow of a project where the
@@ -5039,6 +5078,26 @@ lists every fact measured. **Live** follows the work item as it moves;
 there. Clicking a step opens its panel: one tab per attempt, what the agent did (gates, access with
 refusals first, files changed), its log — live while it runs — and, for a person still awaited, the
 decision itself.
+
+### Pages and diagrams an agent wrote (`artifacts.pages`)
+
+Where the deployment declares a host for pages, an `html` page or a `mermaid` diagram that Ask or a step wrote opens in
+the console, in a closed frame ([what a page can do](security.md#a-page-a-model-wrote-and-what-it-can-do)). The
+organisation's setting `artifacts.pages` (**Administration › Artifacts**, **Web pages and diagrams**) says which run:
+
+- `not_sourced`, the default: a page made from the discussion alone runs. One made from a source (a connector, a
+  knowledge base, the web, a ticket, or written by a step) opens **inert** (S102-14, ADR 0338 §5): what it shows, in the
+  design system's look, is drawn, none of its scripts runs, and it can reach nothing. The console says above it that its
+  scripts do not run here. A table, an inline SVG chart or CSS still shows; a chart drawn by a script does not. A diagram
+  made from a source stays its source, since a script draws it.
+- `all`: such pages run their scripts as well, and can then send out what they show.
+- `off`: nothing runs; a page is a download and a diagram its text.
+
+A restricted version, one written after a file was read, one whose provenance is not recorded, a ticket's output that
+holds a handed file and a page over 2 MiB never open, inert or not. The setting is read again each time the page is
+opened: turned to `all`, the same page runs its scripts; to `off`, its address closes. `POST
+/artifacts/{id}/versions/{n}/page` and `POST /work-items/{id}/artifacts/{ref}/page` answer `inert: true` for such a page.
+A report is the platform's own page and is not affected.
 
 ### What is running, and stopping it
 
