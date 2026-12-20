@@ -44,9 +44,11 @@ with the sentences of `check_report`) when it cannot be drawn: an address is nev
 of an address answers the content host's refusal if the revision no longer resolves.
 
 **What is served** (S95-19, S97-03). The revision's own bytes, with the design system's kit written after the
-doctype (`content/look.py`): its stylesheet, its fonts from `/libs/`, and the organisation's colours as CSS
-variables. They are read when the page is, so a change of colours reaches the pages already written; an
-organisation whose colours cannot be read has its pages in the platform's.
+doctype (`content/look.py`): its stylesheet, its fonts from `/libs/`, the organisation's colours as CSS
+variables, and its title font, whose faces the content host serves under `/libs/theme/` (S102-15,
+`content/theme_fonts.py`; `theme_font` answers those). They are read when the page is, so a change of colours
+reaches the pages already written; an organisation whose colours cannot be read has its pages in the
+platform's.
 """
 
 from __future__ import annotations
@@ -63,7 +65,7 @@ from tranibor_core.artifact_pages import artifact_pages_of
 from tranibor_core.report import ReportRefusedError
 
 from ..config import Settings, get_settings
-from ..content import libraries, look, tokens
+from ..content import libraries, look, theme_fonts, tokens
 from ..content.diagram import diagram_document, library_of
 from ..content.host import ContentPage
 from ..content.origin import console_origin
@@ -72,6 +74,7 @@ from ..content.tokens import HEAD, WORK_ITEM, PageToken
 from ..db.models import ArtifactRecord, Organization, Project, WorkItem
 from ..db.session import ALL_ORGS, get_sessionmaker, limit_to_organisations
 from ..errors import ApiError
+from ..extensions import theme_provider
 from ..knowledge import marked
 from ..logging import get_logger
 from ..object_store import object_store
@@ -321,25 +324,50 @@ async def _still_runs(
     return (row, org_id) if await _why_not(session, row, org_id, settings, item) is None else None
 
 
-async def _theme_of(org_id: str) -> dict[str, Any]:
-    """The console theme of the organisation, read as `GET /theme` reads it: a provider gets the platform
-    scope, in a session that reads nothing else. Colours never keep a page from opening."""
+async def _theme_of(org_id: str) -> tuple[dict[str, Any], str | None]:
+    """The console theme of the organisation and its slug, read as `GET /theme` reads it: a provider gets the
+    platform scope, in a session that reads nothing else. Colours never keep a page from opening."""
     try:
         async with get_sessionmaker()() as session:
             await limit_to_organisations(session, ALL_ORGS)
             organisation = await session.get(Organization, org_id)
-            theme, _ = await resolve_theme(session, organisation.slug if organisation else None)
-            return theme
+            slug = organisation.slug if organisation else None
+            theme, _ = await resolve_theme(session, slug)
+            return theme, slug
     except Exception:
         logger.exception("content.theme_failed", org=org_id)
-        return DEFAULT_THEME
+        return DEFAULT_THEME, None
+
+
+async def _faces(theme: dict[str, Any], slug: str | None) -> tuple[theme_fonts.ServedFace, ...]:
+    """The title font's faces the content host serves for this theme; a face that cannot be read is left out,
+    and never keeps a page from opening."""
+    try:
+        return await theme_fonts.served_faces(theme_fonts.title_font(theme), slug)
+    except Exception:
+        logger.exception("content.theme_font_failed", org=slug)
+        return ()
 
 
 async def served(data: bytes, org_id: str, mode: Mode | None) -> bytes:
-    """A page's document as the content host serves it in `mode`: the organisation's colours after its
-    doctype. The render check opens exactly this (S97-04), so that what it judges is what a reader is
-    shown."""
-    return look.dressed(data, look.style(await _theme_of(org_id), mode))
+    """A page's document as the content host serves it in `mode`: the organisation's colours and title font
+    after its doctype. The render check opens exactly this (S97-04), so that what it judges is what a reader
+    is shown."""
+    theme, slug = await _theme_of(org_id)
+    return look.dressed(data, look.style(theme, mode, await _faces(theme, slug)))
+
+
+async def theme_font(key: str, digest: str) -> bytes | None:
+    """The content host's `FontResolver`: the face of the title font of `key`'s CURRENT theme (`_`: the
+    instance's) whose bytes have this digest, or `None`. The theme is read as `GET /theme?org=` reads it,
+    which anyone may: this serves nothing that route and the theme's own files do not already show."""
+    if theme_provider() is None:  # the default theme names no font
+        return None
+    slug = theme_fonts.slug_of(key)
+    async with get_sessionmaker()() as session:
+        await limit_to_organisations(session, ALL_ORGS)
+        theme, _ = await resolve_theme(session, slug)
+    return await theme_fonts.file_of(theme, digest)
 
 
 def _report_page(data: bytes, renderer: str) -> bytes:

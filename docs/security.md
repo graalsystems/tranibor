@@ -551,8 +551,14 @@ setting off closes the address, not the document a browser already holds.
 The only scripts a page may load are those the platform ships (`content/libs/`): Chart.js, Mermaid and the page kit
 (React and `htm` in one script, `kit-<version>.js`; ADR 0309 §4), in the versions of `manifest.json`, whose digests
 are checked at start-up. An old version stays served after an upgrade, since the pages written with it name it. The
-only fonts it may load are Geist and Geist Mono from the same place (`font-src data: <content origin>/libs/`): a
-font holds no script and reaches nothing. The design system's stylesheet and the organisation's theme, as `--g-*`
+only fonts it may load are Geist and Geist Mono from the same place (`font-src data: <content origin>/libs/`), and
+the faces of the organisation's title font under `/libs/theme/<org>/<sha256>.woff2` (S102-15): a font holds no
+script and reaches nothing. The content host serves there only a face the organisation's current theme declares
+(`fonts.title.faces`, a path under `/api/v1/`, never `/api/v1/internal/`), read through the API's own route with
+no cookie and no token, so only what that route already gives anyone, a woff2 file of at most 512 KiB, and only
+under the digest of its bytes; any other name is a 404. `--g-font-title` and `--g-font-title-weight` name the
+family, checked against the theme's schema (`[A-Za-z0-9 _-]{1,40}`), so a theme cannot write CSS through it; a
+theme without a title font changes nothing. The design system's stylesheet and the organisation's theme, as `--g-*`
 variables (`--theme-*` stays as their alias), are written by the content host after the page's doctype in what it
 serves, never in what is kept: a version's bytes and digest do not change, and a page still links no stylesheet
 (`style-src 'unsafe-inline'`). The kit, the fonts and the stylesheet are made from the console's own dependencies by

@@ -8,7 +8,9 @@ its log of paths (a page's address is in its path). It meets this module, which 
 - `/s/{token}`: the shell, a static document of the platform whose one frame holds the page;
 - `/p/{token}`: the page, in the colours of its organisation (`look.py`); a report's is the platform's own
   (`report.py`), under a policy that runs its renderer and nothing else;
-- `/libs/{file}`: a script or a font of the closed list (`libraries.py`).
+- `/libs/{file}`: a script or a font of the closed list (`libraries.py`);
+- `/libs/theme/{org}/{sha256}.woff2`: a face of the title font the organisation's theme declares
+  (`theme_fonts.py`, S102-15), and nothing else.
 
 Anything else is a 404. It answers GET and HEAD, reads no cookie, sets none and never redirects: nothing
 below is handed the request's headers but its `Sec-Fetch-Dest`. Conversely nothing here is a route of the
@@ -24,7 +26,8 @@ writes it, and the console's relay of `/api/v1` sends the name the console was o
 laptop may be the content host's own `127.0.0.1`. So a proxy in front must keep `Host`.
 
 **Where a page comes from.** `PageResolver` turns a token into what it opens, or nothing: the API installs
-`services.artifact_pages.resolve`, which asks everything again at each request.
+`services.artifact_pages.resolve`, which asks everything again at each request. `FontResolver` turns a face's
+address into its bytes, or nothing: the API installs `services.artifact_pages.theme_font`.
 """
 
 from __future__ import annotations
@@ -47,7 +50,7 @@ from ..logging import get_logger
 from ..metrics import http_requests
 from ..theme import Mode
 from . import headers as policy
-from . import libraries, look
+from . import libraries, look, theme_fonts
 from .address import keep_addresses_out_of_server_logs
 from .libraries import Library
 from .origin import ContentOrigin, console_origin
@@ -78,6 +81,9 @@ class ContentPage:
 #: A token to what it opens, `None` for anything it does not open. It is given the token and nothing else of
 #: the request: what it needs to know of the person and their session is signed in it (ADR 0301 point 6).
 PageResolver = Callable[[str], Awaitable[ContentPage | None]]
+#: A face's address (`<org>` and the digest of `/libs/theme/<org>/<digest>.woff2`) to its bytes, `None` for
+#: one the theme of `<org>` does not declare.
+FontResolver = Callable[[str, str], Awaitable[bytes | None]]
 
 
 def is_content_request(scope: Scope, origin: ContentOrigin) -> bool:
@@ -123,9 +129,11 @@ class ContentHost:
         app: ASGIApp,
         pages: PageResolver,
         library: Mapping[str, Library] | None = None,
+        fonts: FontResolver | None = None,
     ) -> None:
         self.app = app
         self.pages = pages
+        self.fonts = fonts
         self.library = libraries.load() if library is None else library
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -155,12 +163,29 @@ class ContentHost:
             part, token = frame.groups()
             family = f"/{part}/{{token}}"
             return family, await self._frame(scope, part, token, origin, console) if readable else not_allowed
+        if face := theme_fonts.ROUTE.fullmatch(path):
+            if not readable:
+                return "/libs/theme/{file}", not_allowed
+            data = await self._face(*face.groups())
+            if data is None:
+                return "/libs/theme/{file}", _response(404, b"Not Found", _TEXT, outside, head)
+            served = _response(200, data, theme_fonts.MEDIA_TYPE, policy.library_headers(), head)
+            return "/libs/theme/{file}", served
         asked = _LIBRARY.fullmatch(path)
         library = self.library.get(asked.group(1)) if asked else None
         if library is None:
             return "/*", _response(404, b"Not Found", _TEXT, outside, head)
         served = _response(200, library.content, library.media_type, policy.library_headers(), head)
         return "/libs/{file}", served if readable else not_allowed
+
+    async def _face(self, key: str, digest: str) -> bytes | None:
+        if self.fonts is None:
+            return None
+        try:
+            return await self.fonts(key, digest)
+        except Exception:
+            logger.exception("content.theme_font_failed", path="/libs/theme/{file}")
+            return None
 
     async def _frame(
         self, scope: Scope, part: str, token: str, origin: ContentOrigin, console: str
@@ -207,9 +232,11 @@ def _response(status: int, body: bytes, media_type: str, headers: dict[str, str]
     )
 
 
-def install_content_host(app: FastAPI, pages: PageResolver) -> None:
+def install_content_host(app: FastAPI, pages: PageResolver, fonts: FontResolver | None = None) -> None:
     """Add the content host to the API. Call it LAST: the middleware added last is the outermost, and this
     one must meet a request before the session, CORS or the request log do. The server's own log is kept from
-    the addresses too, whether or not an origin is declared."""
+    the addresses too, whether or not an origin is declared. A theme's faces are read through `app` itself,
+    as a browser reads them (`theme_fonts.api_reader`)."""
     keep_addresses_out_of_server_logs()
-    app.add_middleware(ContentHost, pages=pages, library=libraries.load())
+    theme_fonts.use_reader(theme_fonts.api_reader(app, get_settings().api_url))
+    app.add_middleware(ContentHost, pages=pages, library=libraries.load(), fonts=fonts)

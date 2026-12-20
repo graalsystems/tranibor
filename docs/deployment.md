@@ -1420,7 +1420,11 @@ itself with `tranibor_api.theme.validate_theme`. The radii a theme may set are `
 `radius.surface` (0 to 12 px) and `radius.pill` (0 to 999 px, on badges, chips, counters and bars; absent
 keeps them round, 0 makes them square; dots and avatars always stay round, S39-03d, ADR 0210). A theme cannot change the mono font, the layout or
 the attribution line. Fonts and images are served by the API under `/api/v1/` so that the console's
-CSP stays unchanged; hand files to a plugin with `tranibor-api.extraVolumes` (S39-03c).
+CSP stays unchanged; hand files to a plugin with `tranibor-api.extraVolumes` (S39-03c). A page the platform
+shows (an `html` artifact, a report) carries the title font too (S102-15): the content host reads each face
+through the API's own public route, keeps a woff2 file of at most 512 KiB, and serves it at
+`/libs/theme/<org>/<sha256>.woff2` with `--g-font-title` naming the family, so no font policy changes. A face
+must therefore be readable at its `/api/v1/` path without a session, as the sign-in page reads it.
 The console reads the instance theme on the server before drawing anything (`TRANIBOR_API_URL`,
 1.5 s timeout, cached 60 s; any failure gives the default look) and applies it as CSS variables in
 the page, so the first paint is already themed; the person's organisation theme replaces it right
@@ -1914,7 +1918,8 @@ front must hand over `Host` as it received it: the API tells the content host by
 not read `X-Forwarded-Host` for it.
 
 **What answers there.** The API's process, but none of its routes: the shell that frames a page (`/s/…`), the
-page (`/p/…`) and the scripts and fonts the platform serves to pages (`/libs/…`), by GET and HEAD. Everything else is a
+page (`/p/…`) and the scripts and fonts the platform serves to pages (`/libs/…`, an organisation's title font
+under `/libs/theme/…`), by GET and HEAD. Everything else is a
 404, `/api`, `/mcp`, `/docs`, `/healthz` and `/metrics` included. No cookie is read or set, and nothing
 redirects. A page's address carries a token, and the API cuts it (`/s/{token}`) in all it writes: its log, its
 metrics and the server's own access line, however the process is started and whatever host the request came

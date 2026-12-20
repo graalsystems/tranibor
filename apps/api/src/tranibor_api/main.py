@@ -632,7 +632,7 @@ def create_app() -> FastAPI:
 
     # The content host (ADR 0301): outermost, so that a request for it meets no session, no CORS, no route of
     # the API and no log of its path. Nothing is added to the middlewares after it.
-    install_content_host(app, artifact_pages.resolve)
+    install_content_host(app, artifact_pages.resolve, artifact_pages.theme_font)
 
     core_routers = (
         auth.router,
