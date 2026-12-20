@@ -8,7 +8,8 @@
   (`task_reads.acting_for_read`, S102-03), standing delegations (`assistant_delegations`, the consent of ADR 0137's
   amendment of 2026-12-19), the task cards of an assistant (`assistant-tasks.tsx`); amends
   [ADR 0334](0334-a-person-s-automation-is-a-recipe-that-reads-through-their-connectors-and-proposes-its-writes-as-one-batch.md)
-  §3 and §7 and [ADR 0137](0137-a-standing-read-only-delegation.md) §1; builds on
+  §3 and §7, [ADR 0137](0137-a-standing-read-only-delegation.md) §1 and
+  [ADR 0301](0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md) §2; builds on
   [ADR 0050](0050-skill-supply-chain-gate.md), [ADR 0135](0135-a-tool-call-may-carry-the-person-s-identity.md),
   [ADR 0295](0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md) and
   [ADR 0335](0335-a-task-s-output-keeps-one-address-and-its-owner-publishes-each-new-version.md)
@@ -29,13 +30,16 @@ operator's production instance on 2026-12-20:
 | Not knowing as whom it reads | neither the card nor the run says it |
 
 An automation (ADR 0334) answers four of the five: its page lists its runs, as whom each call was made (§9), its
-options are a form (§5), and it writes a page dressed in the organisation's look. Three things stop it:
+options are a form (§5), and it writes a page dressed in the organisation's look. Four things stop it:
 
 1. **It is its owner's alone** (§7). Offering it to others means copying it into a plugin's task, which a team lead
    does not do, and which brings back the five defects above.
 2. **On its schedule it reads nothing in a person's mode** (§3, S102-03): a schedule's run is `subscriber:`, and no
    delegation covers a recipe. The two sources of the review are read as the person.
 3. **Its schedule is a cron to type**, as a task's is.
+4. **Its page does not open where pages are `not_sourced`** (ADR 0301 §2 as corrected by S95-15, `artifact_pages.refusal`): a page made
+   from a connector's data is `sourced`, and the default refuses it, because a page whose script runs can send out
+   what it shows. A deck of tables and drawn charts needs no script.
 
 ## Decision
 
@@ -78,6 +82,12 @@ options are a form (§5), and it writes a page dressed in the organisation's loo
 4. **What a person sees about identity.** The automation's page, a task's card and a run's page say as whom the
    reads are made ("in your name", or "as the company's account" for a service connector), and the state of the
    delegation: none, active until a date, or expired, with the gesture that fixes it.
+5. **A page refused only for its sources opens inert** (amends ADR 0301 §2 and its correction S95-15). Where `artifacts.pages` is
+   `not_sourced` and the one reason a revision would not run is that it is `sourced`, its page is served under a
+   policy that runs no script at all (`script-src 'none'`, no connection, images and fonts from `data:` and
+   `/libs/` only), and says above it that its scripts do not run here. What it shows stays visible; nothing in it
+   can send it out. `off`, a restricted work item, a handed or tainted file, an unknown provenance and the size
+   limit still refuse it, and `all` still runs its scripts.
 
 ## Consequences
 
@@ -94,11 +104,14 @@ options are a form (§5), and it writes a page dressed in the organisation's loo
   through the model, and its code is a plugin only someone who publishes plugins can change. Rejected for this use.
 - **Share the owner's automation, run by each member with their values.** One artifact with many owners breaks the
   rule that an artifact belongs to one person (ADR 0295) and mixes their outputs. Rejected.
+- **Turn `artifacts.pages` to `all` for the organisation.** It runs every sourced page's scripts, so a page could
+  send out what it read; an organisation should not have to take that risk to see a deck. Rejected as the answer,
+  kept as an administrator's choice.
 - **A scheduled run with the connector's own identity.** It would read beyond what the member may read; ADR 0135
   §3 forbids that fallback. Rejected.
 
 ## Delivery
 
-Three stories, each a pull request with its tests, in the stream that carries ADR 0334's follow-ups: the offer and the
-take (point 1), the delegation of an automation (point 2) and the schedule as a sentence with the identity shown
-(points 3 and 4).
+Four stories, each a pull request with its tests, in the stream that carries ADR 0334's follow-ups: the offer and the
+take (point 1), the delegation of an automation (point 2), the schedule as a sentence with the identity shown
+(points 3 and 4) and the inert page (point 5).
