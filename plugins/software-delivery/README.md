@@ -11,7 +11,6 @@ provider `delivery` whose facts they judge. The published API and worker images 
 It deploys through a GitOps provider without an agent ([ADR 0302](../../docs/adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)):
 the planned effect `gitops.sync` and the guarantee `applications_healthy` (`gitops_sync.py`).
 
-What is left of the release train (`train/`) only drains: the workflow `ReleaseTrain` and its activities, which
-the orchestrator's workers carry through the worker seam (`tranibor_core.worker_parts`) so that a train that
-had left finishes and the recorded histories replay. Nothing starts one, and the worker ends the ones that run
-when it starts (`train/retire.py`).
+The release train is gone: its workflow `ReleaseTrain`, its activities and their recorded histories were deleted
+by S58-30d, once a 0.33 worker had ended the trains still running. What reads a version, a policy or a journey
+stored with a train stays in the core (`docs/development.md`, "What a removed release train leaves in the code").

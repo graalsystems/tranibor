@@ -80,6 +80,8 @@ Four things a reader would expect to be gone stay:
 3. **What finishes.** `ReleaseTrain` is still registered. A worker that starts ends every running train: one that
    deploys finishes its promotion, its verification or its rollback, since cutting it would leave an environment that
    nobody verified; the others stop with nothing deployed. Its code goes when no history of it is replayed (S58-30d).
+   *Done after 0.33.5 (S58-30d)*: the workflow, its activities, the worker's ending of the trains and the `train-*`
+   histories are deleted. An installation upgrades through a 0.33 release first, whose worker ends its trains.
 4. **What has another user.** The `cd` slot, its connectors and its fakes serve the provisioning steps
    `gitops.write_project_manifests` and `argocd.wait_synced`. `releases` and `deployments` are written by
    `gitops.sync` and read by the DORA figures and the memory.

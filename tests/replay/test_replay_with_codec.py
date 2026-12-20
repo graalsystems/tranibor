@@ -26,39 +26,52 @@ TICKET = "HR-77 Salary review for Jane Doe: 81500 EUR, medical leave since March
 def _stub_activities() -> list[Any]:
     from temporalio import activity
 
-    @activity.defn(name="load_train_config")
-    async def load_train_config(payload: dict[str, Any]) -> dict[str, Any]:
-        # An activity's result lands in the history as much as its input does.
-        return {"mode": "auto_sync", "summary": TICKET}
+    @activity.defn(name="fire_schedules")
+    async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
+        return {"opened": 0}
 
-    return [load_train_config]
+    @activity.defn(name="reconcile_tracker")
+    async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
+        # An activity's result lands in the history as much as its input does.
+        return {"seen": 1, "summary": TICKET}
+
+    return [fire_schedules, reconcile_tracker]
+
+
+async def _first_pass(handle: Any) -> None:
+    """The loop has called its activities once: the history holds their results."""
+    import asyncio
+
+    for _ in range(300):
+        if (await handle.query("status"))["passes"] >= 1:
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("the reconciliation never made its first pass")
 
 
 async def _record(converter: Any) -> Any:
-    """Run one ReleaseTrain under `converter`; the ticket is in its input, an activity's result and a
-    signal. Returns its history."""
+    """Run one `TrackerReconciliation` pass under `converter`; the ticket is in its input, an activity's
+    result and a signal. Returns its history."""
     from temporalio.testing import WorkflowEnvironment
     from tranibor_orchestrator.testing import workers_by_queue
-
-    ReleaseTrain = pytest.importorskip(  # noqa: N806 - the class, by its name
-        "tranibor_software_delivery.train.workflow", reason="the release train is the plugin's"
-    ).ReleaseTrain
+    from tranibor_orchestrator.workflows.reconciliation import TrackerReconciliation
 
     environment = await WorkflowEnvironment.start_time_skipping(data_converter=converter)
     try:
         async with workers_by_queue(
             environment.client,
             activities=_stub_activities(),
-            workflows=[ReleaseTrain],
+            workflows=[TrackerReconciliation],
             workflow_queue="replay",
         ):
             handle = await environment.client.start_workflow(
-                "ReleaseTrain",
-                {"project_slug": "codec", "env": "dev", "carried_items": [{"key": "HR-77", "title": TICKET}]},
-                id="train-codec-dev",
+                "TrackerReconciliation",
+                {"project_slug": TICKET, "interval_seconds": 3600},
+                id="reconcile-codec",
                 task_queue="replay",
             )
-            await handle.signal("abort", {"by": TICKET})
+            await _first_pass(handle)
+            await handle.signal("stop", {"by": TICKET})
             await handle.result()
             return await handle.fetch_history()
     finally:
@@ -91,7 +104,7 @@ async def test_a_history_recorded_with_the_codec_replays_with_the_codec_and_not_
 
     converter = data_converter(_security())
     archived = json.loads((await _record(converter)).to_json())
-    history = WorkflowHistory.from_json("train-codec-dev", archived)
+    history = WorkflowHistory.from_json("reconcile-codec", archived)
 
     await Replayer(workflows=all_workflows(), data_converter=converter).replay_workflow(history)
 

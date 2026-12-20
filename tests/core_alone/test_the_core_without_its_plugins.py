@@ -73,15 +73,12 @@ def test_the_worker_builds_its_workflows_and_activities_without_them() -> None:
         all_activities,
         all_workflows,
         extension_parts,
-        workflow_name,
     )
     from tranibor_orchestrator.worker import activities_for
 
     assert not set(declared_worker_parts()) & set(LEFT_OUT)
     assert extension_parts() == []
     assert all_workflows() and all_activities()
-    # The release train is the `software-delivery` plugin's (round D, S83-05b).
-    assert "ReleaseTrain" not in {workflow_name(cls) for cls in all_workflows()}
     assert activities_for("orchestrator") and activities_for("tracker")
 
 

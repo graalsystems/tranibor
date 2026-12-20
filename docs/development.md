@@ -609,7 +609,7 @@ to the plugin's suite and leaves `tests/core_alone/need_the_plugins.txt`, whose 
 
 `via: release_train` handed a work item to a durable workflow that was not the interpreter
 ([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md)). It was removed, and no
-extension can declare another such carrier. Four things stay, and each has its reader:
+extension can declare another such carrier. Three things stay, and each has its reader:
 
 - `Transition.via` and `.train` of the Python contracts, which the JSON schema no longer has: a stored workflow
   version is read with them (`parse_workflow(stored=True)`), and a publication is refused
@@ -618,12 +618,13 @@ extension can declare another such carrier. Four things stay, and each has its r
 - `interpreter_parts/trains.py`: recorded histories hold the boarding and the wait. Past the marker
   `release-train-removed`, a work item that reaches the step goes to a person, and one that waited for its train goes
   there two hours later at most (`LAST_DEPARTURE`).
-- `tranibor_software_delivery.train`, the `ReleaseTrain` workflow and its activities: a train that was deploying
-  finishes. `train/retire.py` ends the others when a worker starts (`WorkerParts.on_start`), and nothing starts one.
 - The `releases` and `deployments` tables, which `gitops.sync` writes and the DORA figures read.
 
-`plugins/software-delivery/tests/orchestrator/test_train_removed.py` and `test_train_retire.py` prove the second and
-the third.
+`plugins/software-delivery/tests/orchestrator/test_train_removed.py` proves the second. The `ReleaseTrain` workflow,
+its sixteen activities, `train/retire.py` (which ended the running trains when a 0.33 worker started) and the
+`train-*.json` histories were deleted by S58-30d: `plugins/software-delivery/tests/test_train_code_is_gone.py` says
+that no worker registers them any more. `WorkerParts.on_start` stays, for the next plugin whose upgrade must touch
+its running workflows.
 
 ## Extending the open lists
 

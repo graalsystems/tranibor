@@ -62,13 +62,13 @@ async def _worker() -> None:
 async def _signal() -> None:
     from tranibor_orchestrator.train_client import signal_workflow
 
-    await signal_workflow("wf-1", "abort", {})
+    await signal_workflow("wf-1", "stop", {})
 
 
 async def _start_once() -> None:
     from tranibor_orchestrator.train_client import start_workflow_once
 
-    await start_workflow_once("ReleaseTrain", "wf-1", {})
+    await start_workflow_once("TrackerReconciliation", "wf-1", {})
 
 
 async def _restart() -> None:

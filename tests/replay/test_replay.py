@@ -21,7 +21,8 @@ HISTORIES = Path(__file__).parent / "histories"
 #: round D), and the plugin. Their histories replay wherever the extension is installed (the suite's own
 #: environment); in the core alone (`TRANIBOR_TEST_CORE_ALONE=1`, the `core-without-plugins` job) they
 #: are skipped, naming the plugin, and every other history still replays.
-PLUGIN_WORKFLOWS = {"ReleaseTrain": "software-delivery"}
+#: None since S58-30d: the `software-delivery` plugin's `ReleaseTrain` was the only one (ADR 0302).
+PLUGIN_WORKFLOWS: dict[str, str] = {}
 CORE_ALONE = os.environ.get("TRANIBOR_TEST_CORE_ALONE") == "1"
 
 
@@ -90,8 +91,8 @@ def test_every_workflow_has_a_history() -> None:
 
 def test_a_workflow_without_a_history_is_reported() -> None:
     """The guard's own logic, on synthetic types: what has no history is named, what has one is not."""
-    recorded = ["WorkflowInterpreter", "ReleaseTrain", "ReleaseTrain"]
-    expected = ["WorkflowInterpreter", "ReleaseTrain", "AgentTrial", "MemoryIngestion"]
+    recorded = ["WorkflowInterpreter", "ActionWorkflow", "ActionWorkflow"]
+    expected = ["WorkflowInterpreter", "ActionWorkflow", "AgentTrial", "MemoryIngestion"]
     assert workflows_without_history(recorded, expected) == {"AgentTrial", "MemoryIngestion"}
     assert workflows_without_history(expected, expected) == set()
     assert workflows_without_history([], expected) == set(expected)
@@ -120,49 +121,62 @@ async def test_record_and_replay_roundtrip(tmp_path: Path) -> None:
     from temporalio.worker import Replayer
     from tranibor_orchestrator.extension_parts import all_workflows
     from tranibor_orchestrator.testing import workers_by_queue
-
-    ReleaseTrain = pytest.importorskip(  # noqa: N806 - the class, by its name
-        "tranibor_software_delivery.train.workflow", reason="the release train is the plugin's"
-    ).ReleaseTrain
+    from tranibor_orchestrator.workflows.reconciliation import TrackerReconciliation
 
     environment = await WorkflowEnvironment.start_time_skipping()
     try:
-        # One worker per queue: `notify` and `enqueue_merge` are scheduled on `tracker`, not on
+        # One worker per queue: `fire_schedules` and `reconcile_tracker` are scheduled on `tracker`, not on
         # the workflow's queue. A single worker would hide the split the history must carry,
         # and the replayed history would be that of a deployment that does not exist.
         async with workers_by_queue(
             environment.client,
             activities=_stub_activities(),
-            workflows=[ReleaseTrain],
+            workflows=[TrackerReconciliation],
             workflow_queue="replay",
         ):
             handle = await environment.client.start_workflow(
-                "ReleaseTrain",
-                {"project_slug": "replay", "env": "dev"},
-                id="train-replay-dev",
+                "TrackerReconciliation",
+                {"project_slug": "replay", "interval_seconds": 3600},
+                id="reconcile-replay",
                 task_queue="replay",
             )
-            await handle.signal("abort", {"by": "test"})
+            await _first_pass(handle)
+            await handle.signal("stop", {"by": "test"})
             await handle.result()
             history = await handle.fetch_history()
     finally:
         await environment.shutdown()
 
-    archived = tmp_path / "train.json"
+    archived = tmp_path / "reconcile.json"
     archived.write_text(history.to_json(), encoding="utf-8")
 
     replayer = Replayer(workflows=all_workflows())
     await replayer.replay_workflow(
-        WorkflowHistory.from_json("train-replay-dev", json.loads(archived.read_text()))
+        WorkflowHistory.from_json("reconcile-replay", json.loads(archived.read_text()))
     )
+
+
+async def _first_pass(handle: Any) -> None:
+    """The loop has called its activities once: the history holds their results."""
+    import asyncio
+
+    for _ in range(300):
+        if (await handle.query("status"))["passes"] >= 1:
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("the reconciliation never made its first pass")
 
 
 def _stub_activities() -> list[Any]:
     """Neutral activities: the replay does not replay effects, only decisions."""
     from temporalio import activity
 
-    @activity.defn(name="load_train_config")
-    async def load_train_config(payload: dict[str, Any]) -> dict[str, Any]:
-        return {"mode": "auto_sync"}
+    @activity.defn(name="fire_schedules")
+    async def fire_schedules(payload: dict[str, Any]) -> dict[str, Any]:
+        return {"opened": 0}
 
-    return [load_train_config]
+    @activity.defn(name="reconcile_tracker")
+    async def reconcile_tracker(payload: dict[str, Any]) -> dict[str, Any]:
+        return {"seen": 0}
+
+    return [fire_schedules, reconcile_tracker]

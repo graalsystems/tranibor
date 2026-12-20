@@ -27,8 +27,9 @@ from .helpers import DEFAULT_RETRY, InterpreterInput, _for_this_environment, wai
 
 #: The boarding's activity, by the name the histories carry. Nothing registers it (ADR 0302).
 BOARDING = "signal_train"
-#: How long a work item that was waiting at the upgrade leaves its train, which finishes a departure under
-#: way and takes no other (`tranibor_software_delivery.train.retire`): its promotion, soak and verification.
+#: How long a work item that was waiting at the upgrade leaves its train, which finished a departure under
+#: way and took no other: its promotion, soak and verification. A 0.33 worker ended the trains when it
+#: started; their code was deleted by S58-30d.
 LAST_DEPARTURE = timedelta(hours=2)
 REACHED = "the release train was removed and cannot take this work item"
 WAITED = "the release train was removed and did not announce the end of this work item's deployment"

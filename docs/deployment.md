@@ -3739,6 +3739,24 @@ value>` on the first model call. Nothing said the key had never resolved.
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
 
+## Upgrading past 0.33.5: the release train's workflow is deleted
+
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30d.) No database
+migration runs. The workers no longer register the `ReleaseTrain` workflow nor its sixteen activities
+(`load_train_config`, `promote`, `apply_terraform` ...), and no longer end the running trains when they start.
+
+- **Upgrade through a 0.33 release first** if you come from 0.32 or earlier. A 0.33 worker ends every train still
+  running when it starts ([Upgrading past 0.32.10](#upgrading-past-03210-the-release-train-is-gone)); this release
+  does not. Check that none is left before you upgrade: with the Temporal CLI,
+  `temporal workflow count --query "WorkflowType='ReleaseTrain' AND ExecutionStatus='Running'"` answers `0`.
+- A `ReleaseTrain` execution still running past the upgrade has no workflow to run on: its next task fails on the
+  worker (*workflow type not registered*) and Temporal retries it until you terminate it
+  (`temporal workflow terminate --workflow-id train-<project>-<env>`). Nothing it would have deployed is played.
+- **Work items pinned to a workflow version that names a train do not change**: the interpreter still hands the
+  train's step to a person, as since 0.32.10. Migrate them to a version that deploys without a train.
+- The `releases` and `deployments` the trains wrote stay, and so do their DORA figures and the journeys that show
+  their departures.
+
 ## Upgrading past 0.33.2: `docker compose up` pulls the release's images instead of building them
 
 (#3219.) Each platform service of `compose.yaml` now names the release's image beside its `build:`: the API, the
