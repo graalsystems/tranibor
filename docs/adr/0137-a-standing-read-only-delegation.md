@@ -1,5 +1,7 @@
 # 0137 — A standing, read-only, revocable delegation lets a task read on a person's behalf
 
+> **Amended by [ADR 0338](0338-a-tool-is-offered-to-a-group-reads-under-its-owner-s-delegation-on-its-schedule-and-a-schedule-is-a-sentence.md)** (2026-12-20): §1 (a delegation may cover an automation and the revision it runs).
+
 > **Amended by [ADR 0239](0239-research-is-a-background-job-of-the-discussion.md)** (2026-11-30): §2 (an on-demand task may take validated inputs and require the confirmation of a proposal, with no delegation needed).
 
 - **Status**: proposed, 2026-11-10; acceptance waits for the works council's opinion, the data protection

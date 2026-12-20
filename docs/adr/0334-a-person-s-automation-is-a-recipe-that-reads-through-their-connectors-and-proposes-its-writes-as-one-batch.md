@@ -1,5 +1,7 @@
 # 0334 — A person's automation is a recipe that reads through their connectors and proposes its writes as one batch
 
+> **Amended by [ADR 0338](0338-a-tool-is-offered-to-a-group-reads-under-its-owner-s-delegation-on-its-schedule-and-a-schedule-is-a-sentence.md)** (2026-12-20): §3 (a scheduled run reads in a person's mode under a delegation that covers the automation) and §7 (a tool is offered to groups, each member takes their own copy).
+
 - **Status**: proposed, 2026-12-18 (product owner's request of the same day: "I want to create tools and make them
   available to users", then "how could someone who does sales administration be autonomous with it?"; stream S102;
   accepted when the owner merges it)
