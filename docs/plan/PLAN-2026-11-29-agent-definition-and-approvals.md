@@ -359,6 +359,13 @@ fails in its absence.
 - **Accept**: `tests/docs/` holds `docs/cli.md` equal to the CLI; the CLI test writes a file that validates;
   the console's download is the route's body.
 
+### S90-23 · feat(web): an agent's Contents tab shows everything a version is made of, as text
+
+- **What**: asked by the owner on 2026-12-20, after this plan: the agent's page gains a Contents tab that shows,
+  read-only and as text, everything a version is made of (its instructions, its skills' files, its code agent's
+  image and command, its MCP servers, its eval cases and the whole spec as YAML).
+- **Accept**: The agent's page has a Contents tab (`?tab=contents`, `&version=N`), read-only, for the version shown; The instructions are shown whole, never folded, copyable, with the output language; Each skill the version binds shows its files through the skill version API, at the pinned version, else at the skill's current one, which it says; a skill the reader cannot read says so and the tab still shows; A code agent's image, command and digest pinning; each MCP server's connector or plugin profile, what it runs and the tools it grants and offers, from existing APIs; Each eval case's input and expectations; the whole spec as YAML, copyable, showing no more than the Definition tab; No API or contract change; no rendered or sent prompt is shown (ADR 0015, ADR 0141 §5).
+
 ---
 
 ## 4. What this plan does not do
