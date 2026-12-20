@@ -78,6 +78,25 @@ export function changeBriefOf(
   return empty ? null : found;
 }
 
+/**
+ * The requests a person decides a step by — an approval, or a task (a human step with a form): both may
+ * approve a pull request and carry its brief. LEARNING-187's `t-approve-pr`, a task with a form and an
+ * attestation, carried none while only an approval's was read.
+ */
+const JUDGING_KINDS = new Set(["approval", "task"]);
+
+/** The brief of a pending request, or `null` when its kind never carries one (a question, a scope change). */
+export function requestBriefOf(
+  request:
+    | { kind: string; payload?: Record<string, unknown> | null }
+    | null
+    | undefined,
+): ChangeBrief | null {
+  return request && JUDGING_KINDS.has(request.kind)
+    ? changeBriefOf(request.payload)
+    : null;
+}
+
 /** Whether a verdict lets the change through (`approve`), case and spaces aside. */
 export function verdictPasses(value: string): boolean {
   return PASSING.has(value.trim().toLowerCase());

@@ -766,9 +766,10 @@ maintainer for the rest:
 
 No policy requires a person on a step: `approvals.*`, `delivery.approvals.merge` and
 `review.require_human_for_risk` are refused when written (ADR 0101), a person's approval is the workflow's human
-step, and saving the workflow is a maintainer's gesture. When the maintainer is asked, the request of an approval
+step, and saving the workflow is a maintainer's gesture. When the maintainer is asked, the request of the step
 after `open_pr` carries `change_brief` in its payload: the risk, the size, each step's verdict and each review's
-`## Suggestions`, read from the work item's artifacts, which the console shows above the buttons.
+`## Suggestions`, read from the work item's artifacts, which the console shows above the buttons. It does so for an
+approval and for a task alike: a human step with a form (and an attestation) is asked as a task.
 
 Validation codes are English (ADR 0046). The window in which `workflow.implicit_effect` and
 `gate.nothing_to_check` also carried their former spellings ended in S45-02. The last one, for

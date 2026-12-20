@@ -191,6 +191,39 @@ describe("a pull request approval in the inbox (S101-06, ADR 0331)", () => {
     expect(within(brief).getByTestId("brief-verdict")).toHaveTextContent("Reviewerapprove");
     expect(within(brief).getByTestId("brief-suggestions")).toHaveTextContent("Name the constant.");
   });
+
+  it("shows them for a task too: a human step with a form approves the pull request (LEARNING-187)", async () => {
+    workItems.mockResolvedValue({
+      items: [
+        {
+          id: "w7",
+          project_slug: "billing-api",
+          tracker_key: "acme/billing-api#7",
+          title: "Separate content host",
+          state: "awaiting_pr_approval",
+          pending_request: {
+            id: "r7",
+            work_item_id: "w7",
+            kind: "task",
+            payload: {
+              title: "Approve the pull request",
+              change_brief: {
+                risk: "medium",
+                verdicts: [{ step: "t-review", by: "reviewer", output: "verdict", value: "approve" }],
+              },
+            },
+            requested_at: "2026-12-20T11:00:00Z",
+          },
+        },
+      ],
+      meta: { has_more: false },
+    });
+    myPending.mockResolvedValue({ items: [step("w7", "r7")] });
+    mount("billing-api");
+    const brief = await screen.findByTestId("change-brief");
+    expect(within(brief).getByTestId("brief-risk")).toHaveTextContent("Medium");
+    expect(within(brief).getByTestId("brief-verdict")).toHaveTextContent("Reviewerapprove");
+  });
 });
 
 describe("an imported governed action in the inbox (ADR 0216, point 14)", () => {
