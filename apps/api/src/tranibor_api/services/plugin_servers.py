@@ -240,6 +240,8 @@ def declare(
         "secret_fields": list(doc.get("secret_fields") or []),
         # What each member types for themself (ADR 0278): never delivered to the pod, sent per call.
         "member_secret_fields": [dict(field) for field in doc.get("member_secret_fields") or []],
+        # The address of the person a call is made for, to a server that asks for it (ADR 0339).
+        "member_email": doc.get("member_email") is True,
         "egress": doc.get("egress") or {},
         "operations": _operations(doc),
         # What the server is besides its operations (S43-07): a tracker, and its webhook.

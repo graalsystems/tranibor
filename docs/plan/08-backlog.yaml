@@ -5324,6 +5324,14 @@ stories:
     size: S
     depends_on: [S63-132]
     notes: "Amends ADR 0288 (§4). `remove_unlisted` on `discoverConnectorOperations`; refused on a connector that declares `lists_per_person`."
+  - id: S63-147
+    title: "contract(schemas), feat(api): a plugin server may ask for the address of the person a call is made for"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-123]
+    notes: "ADR 0339, amends ADR 0278 (§5, §8). `member_email` in `plugin-server.schema.json`; `X-Tranibor-Member-Email` next to the member's secrets, never alone."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

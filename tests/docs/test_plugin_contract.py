@@ -150,6 +150,16 @@ def test_a_malformed_member_secret_field_is_refused(field: Any) -> None:
     assert _errors("plugin-server", _example("plugin-server") | {"member_secret_fields": [field]})
 
 
+def test_a_server_may_ask_for_the_address_of_the_person_a_call_is_made_for() -> None:
+    """ADR 0339: `member_email` is optional and a boolean."""
+    doc = _example("plugin-server")
+    assert not _errors("plugin-server", doc | {"member_email": True})
+    assert not _errors("plugin-server", doc | {"member_email": False})
+    assert "member_email" not in doc or doc["member_email"] in (True, False)
+    for wrong in ("yes", 1, None, ["email"]):
+        assert _errors("plugin-server", doc | {"member_email": wrong}), wrong
+
+
 def test_a_server_asks_a_member_for_eight_secrets_at_most() -> None:
     fields = [{"name": f"token_{n}", "title": f"Token {n}"} for n in range(9)]
     assert not _errors("plugin-server", _example("plugin-server") | {"member_secret_fields": fields[:8]})

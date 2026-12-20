@@ -1446,6 +1446,8 @@ export type PluginServer = {
     /** the server answers no call without it, and no organisation-level secret answers instead (ADR 0334 §10): the member's own token is then the person's identity there, and the platform calls the connector in the person's mode `member_secret` (offered to Ask, refused before it leaves for a member who has not given it, reached by a scheduled run only under a delegation) */
     required?: boolean;
   }>;
+  /** the server is sent the e-mail address of the person a call is made for, in the header `X-Tranibor-Member-Email`, on the calls that carry that person's `member_secret_fields` (ADR 0339): what lets it check that the secret a member typed is theirs at the source. Absent or false: no address is sent */
+  member_email?: boolean;
   /** where the server may connect: hosts read from configuration fields, or fixed hosts */
   egress?: {
     from_fields?: Array<string>;
