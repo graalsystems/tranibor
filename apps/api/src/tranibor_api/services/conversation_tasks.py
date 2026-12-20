@@ -36,7 +36,7 @@ from ..db.models import (
 from ..errors import ApiError
 from ..rbac import Principal
 from ..schemas.conversation_actions import Phrase
-from . import assistant_tasks, assistants, make_jobs
+from . import assistant_tasks, assistants, make_jobs, recipe_proposals
 from .agent_sessions import journal
 from .conversation_web import MARKED_SUMMARY, carry_mark
 from .org_groups import groups_of
@@ -132,6 +132,7 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
         "result comes back where the task says, never in this call. Tasks: "
         + "; ".join(f"{t['name']} (its result comes back {comes_back(t)})" for t in tasks)
         + ". To the person, say what the task does in plain words, never its name."
+        + (MAKE_EDITS_NOTE if make_jobs.TASK in names else "")
         + await _automations_note(session, record, names)
     )
     parameters = {
@@ -149,6 +150,16 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
         "additionalProperties": False,
     }
     return {TOOL: LoopTool(TOOL, description, parameters)}
+
+
+#: How a `make` revises a script this discussion made (ADR 0341 §2, S102-17): by edits the platform applies.
+MAKE_EDITS_NOTE = (
+    " A `make` takes `script` (the whole script), or, to revise the script of an artifact a make wrote in "
+    "this discussion, `script_edits` instead: `[{old, new}, ...]`, each `old` copied exactly from that "
+    "script and found there once, applied in order by the platform to its latest version, with `summary`, "
+    "one sentence of what the change does to the calculation (and `artifact`, its name, when several "
+    "scripts made this discussion's artifacts)."
+)
 
 
 #: What the agent is told where the organisation's `automations` is off (ADR 0334 §8, S102-10): its own
@@ -250,7 +261,12 @@ async def _propose(
     task = str(declared["name"])
     if assistant_tasks.trigger_declaration(declared, "on_demand") is None:
         return f"task not proposed: the task `{task}` has no `on_demand` trigger"
+    change: dict[str, Any] | None = None
     try:
+        if task == make_jobs.TASK:
+            # A revision by edits (ADR 0341 §2): the platform applies them to the latest script, and the
+            # proposal goes on with the edited `script`, under every rule a whole script meets.
+            inputs, change = await recipe_proposals.resolve_script(session, record, inputs)
         inputs = await assistant_tasks.check_inputs(session, row, declared, inputs)
         if task == make_jobs.TASK:
             # A make names only this discussion's ready documents (S97-08): refused before any card is shown.
@@ -274,6 +290,9 @@ async def _propose(
             "description": " ".join(str(declared.get("description") or "").split()),
             "description_i18n": description_i18n(declared),
             "back": back_to(declared),
+            # What the card shows of a script's change: the assistant's sentence and, for edits, the diff the
+            # platform computed and the base script's digest its confirmation checks (S102-17).
+            **({recipe_proposals.CHANGE: change} if change else {}),
         },
     )
     marked = carry_mark(record, action)
@@ -288,9 +307,15 @@ async def _propose(
         "action.proposed",
         {"action_id": action.id, "need": task, "operation": "start", "summary": labelled, **marked},
     )
+    edited = (
+        f" The platform applied your {change['edits']} edit(s) to the script of `{change['artifact']}` "
+        f"(version {change['version']}); the card shows the person what changed and your summary."
+        if change and change.get("diff") is not None
+        else ""
+    )
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. NOTHING "
-        "was started. Tell the person what you propose and that they confirm or refuse it on the card shown "
-        f"in this discussion; once confirmed, its result comes back {comes_back(declared)}. Do not call the "
-        "tool again for the same request."
+        f"was started.{edited} Tell the person what you propose and that they confirm or refuse it on the "
+        f"card shown in this discussion; once confirmed, its result comes back {comes_back(declared)}. Do "
+        "not call the tool again for the same request."
     )

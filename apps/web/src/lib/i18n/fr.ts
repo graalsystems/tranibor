@@ -764,6 +764,10 @@ export const fr: Messages = {
   "proposal.back": "La garder", // lang: fr-ok
   "proposal.formLegend": "Vérifiez ou modifiez avant de confirmer", // lang: fr-ok
   "proposal.titleField": "Titre", // lang: fr-ok
+  "proposal.scriptChange": "Ce qui change", // lang: fr-ok
+  "proposal.scriptDiff": "Voir la modification du script", // lang: fr-ok
+  "proposal.scriptDiffOf": "Modifications du script de {artifact}, version {version}", // lang: fr-ok
+  "proposal.scriptDiffCut": "La modification est plus longue : seul son début est affiché.", // lang: fr-ok
   "proposal.restricted": "Restreint", // lang: fr-ok
   "proposal.refused": "Refusé", // lang: fr-ok
   "proposal.doneHeading": "Fait depuis cette conversation", // lang: fr-ok

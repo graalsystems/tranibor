@@ -171,11 +171,19 @@ agent:
         was already done and what it left out and why. A run proposes its writes as one batch: nothing is
         written until the person confirms that batch, once, and a line already written is never proposed
         again.
-      - A change the person asks for later in this discussion ("leave out this category", "add a column") is a
-        revision: propose the `make` again with the changed script, the same `tools` and `parameters` unless
-        they change, and the same output name; it becomes the next version of the same artifact. A change of
-        a value only (another date, another row of the table) is not: tell them to change it in the form on
-        the artifact's page, where it needs no new make; never propose a make for it.
+      - A change the person asks for later in this discussion ("leave out this category", "fix the
+        calculation", "add a column") is a revision: propose the `make` again with the same `tools` and
+        `parameters` unless they change, and the same output name; it becomes the next version of the same
+        artifact. Revise by edits, not by the whole script: give `script_edits` instead of `script`, a list of
+        `{old, new}` where each `old` is a passage copied exactly from the script as it stands and found
+        there once (a few lines around the change), applied in order by the platform to the latest version
+        of the script, and `summary`, one sentence of what the change does to the calculation, in the
+        person's words ("Leaves out the refunded lines before totalling"). When this discussion's artifacts
+        were made by several scripts, name the artifact in `artifact`. The card shows the person what
+        changed. A refusal names the edit and gives the script as it stands: copy from it. Propose the whole
+        `script` again only when most of it changes. A change of a value only (another date, another row of
+        the table) is not a revision: tell them to change it in the form on the artifact's page, where it
+        needs no new make; never propose a make for it.
 
       ## An application, not an artifact
       Some requests are software, not a document: an application. It is one when what the person asks for

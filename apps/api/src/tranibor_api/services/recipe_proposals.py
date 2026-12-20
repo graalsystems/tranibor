@@ -23,6 +23,17 @@ reach and policy):
   recipe. Values the person set in the form are kept when the revision was proposed with the values the
   previous recipe ran with (the assistant did not change them) and they still fit the new form
   (`keeps_values`).
+- **A revision is an edit** (ADR 0341 §2, S102-17). Instead of `script`, the proposal may carry
+  `script_edits`, an ordered list of `{old, new}` (`tranibor_core.text_edits`, the rule of `edit_artifact`:
+  each `old` found exactly once in the script as the edits before it left it), and `summary`, the assistant's
+  one sentence of
+  what changes in the calculation. The platform applies them to the script of the latest revision a make
+  wrote of the discussion's artifact (`artifact`, its name, when the discussion's artifacts were made by more
+  than one script), and the proposal goes on as a whole `script` would: every rule above, and every refusal of
+  a script, holds for the edited script (`resolve_script`). The card shows the diff the platform computed
+  and the sentence (`change`, kept in the proposal's target); the proposal keeps the base script's digest,
+  and its confirmation is refused (`409 revision_moved`) when a make changed that artifact's script since
+  (`check_not_moved`). A first make has no script to edit: it proposes its whole `script`.
 """
 
 from __future__ import annotations
@@ -33,7 +44,8 @@ from typing import Any, Final
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_core.make import TOOL_SEPARATOR, recipe_tools, tool_names
+from tranibor_core import text_edits
+from tranibor_core.make import SCRIPT_CHARS, TOOL_SEPARATOR, recipe_tools, tool_names
 from tranibor_core.recipe_parameters import (
     Parameters,
     ParametersError,
@@ -42,15 +54,45 @@ from tranibor_core.recipe_parameters import (
 )
 
 from ..db.models import AgentSessionRecord, AssistantRead, Organization, Project, User
-from ..errors import ApiError
+from ..errors import ApiError, conflict
 
 #: The code of a read a recipe names that its discussion never called.
 NOT_CALLED: Final = "recipe_tool_not_called"
 
+#: The inputs of a make proposal that revises a script by edits (ADR 0341 §2), which the platform resolves
+#: into the run's `script`: the run itself never receives them.
+SCRIPT_EDITS: Final = "script_edits"
+SUMMARY: Final = "summary"
+ARTIFACT: Final = "artifact"
+#: Where the proposal keeps what changes (its target), which the card shows.
+CHANGE: Final = "script_change"
+#: The most edits one proposal makes, the longest sentence, and the most of the diff the card shows.
+EDITS_MAX: Final = 50
+SUMMARY_CHARS: Final = 300
+DIFF_CHARS: Final = 20_000
+#: What a refusal shows of the script the edits were applied to, so that the next ones copy it exactly.
+SHOWN_ON_REFUSAL: Final = 8_000
+
+#: The problem codes of a revision by edits.
+SCRIPT_OR_EDITS: Final = "script_or_edits"
+EDITS_INVALID: Final = "script_edits_invalid"
+EDIT_MISSING: Final = "script_edit_missing"
+EDIT_AMBIGUOUS: Final = "script_edit_ambiguous"
+NO_SCRIPT_TO_EDIT: Final = "no_script_to_edit"
+WHICH_SCRIPT: Final = "which_script"
+SUMMARY_REFUSED: Final = "summary_refused"
+SCRIPT_TOO_LONG: Final = "script_too_long"
+SCRIPT_UNCHANGED: Final = "script_unchanged"
+REVISION_MOVED: Final = "revision_moved"
+
 __all__ = [
+    "CHANGE",
     "NOT_CALLED",
+    "REVISION_MOVED",
+    "check_not_moved",
     "check_recipe",
     "keeps_values",
+    "resolve_script",
     "revises",
     "same_recipe",
 ]
@@ -206,3 +248,179 @@ async def check_recipe(session: AsyncSession, record: AgentSessionRecord, inputs
     if "tools" not in inputs and "parameters" not in inputs:
         return
     await check_called(session, record, inputs)
+
+
+# -- a revision by edits (ADR 0341 §2, S102-17) -------------------------------------------------------------
+
+
+def _refused(code: str, detail: str, errors: list[dict[str, Any]] | None = None) -> ApiError:
+    return ApiError(422, "Unprocessable Entity", detail, errors=errors, extra={"code": code})
+
+
+def _summary(value: Any, *, required: bool) -> str | None:
+    """The assistant's sentence of what changes, whitespace folded: required with `script_edits`."""
+    if value is None and not required:
+        return None
+    text = " ".join(value.split()) if isinstance(value, str) else ""
+    if not text or len(text) > SUMMARY_CHARS:
+        raise _refused(
+            SUMMARY_REFUSED,
+            f"`{SUMMARY}` is one sentence of what the change does to the calculation, at most "
+            f"{SUMMARY_CHARS} characters"
+            + (f", and a revision by `{SCRIPT_EDITS}` gives one" if required else ""),
+        )
+    return text
+
+
+def _bounded(script: str) -> str:
+    if len(script) <= SHOWN_ON_REFUSAL:
+        return script
+    cut = f"[cut here: the first {SHOWN_ON_REFUSAL} of {len(script)} characters]"
+    return f"{script[:SHOWN_ON_REFUSAL]}\n{cut}"
+
+
+async def _made_here(session: AsyncSession, record: AgentSessionRecord) -> list[tuple[Any, Any]]:
+    """The discussion's artifacts its person owns, each with the newest revision a make wrote (its recipe):
+    what a revision by edits may revise, as `make_jobs` makes the next version of an artifact of the
+    discussion. Oldest artifact first; none when the person is no longer a member."""
+    from . import person_artifacts
+    from .conversation_launches import person_of
+
+    person = await person_of(session, record)
+    if person is None:
+        return []
+    heads = await person_artifacts.heads_of_conversation(session, person, record.id)
+    made = [(head, await person_artifacts.made_revision(session, head)) for head in heads]
+    return [(head, revision) for head, revision in made if revision is not None and revision.recipe]
+
+
+async def _base(session: AsyncSession, record: AgentSessionRecord, named: Any) -> tuple[Any, Any]:
+    """The artifact a revision by edits revises and the revision whose script it edits: the one `artifact`
+    names (by name or title), else the discussion's only script. Refused when the discussion made none (a
+    first make proposes its whole script) or made several scripts and `artifact` names none of them."""
+    made = await _made_here(session, record)
+    if not made:
+        raise _refused(
+            NO_SCRIPT_TO_EDIT,
+            f"`{SCRIPT_EDITS}` revise the script of an artifact a make wrote in this discussion, and it has "
+            "none: a first make proposes its whole `script`",
+        )
+    listed = ", ".join(f"`{head.name}`" for head, _ in made)
+    if named is not None:
+        chosen = [(h, r) for h, r in made if named in {h.name, h.title}]
+        if not chosen:
+            raise _refused(
+                WHICH_SCRIPT,
+                f"`{ARTIFACT}` names no artifact a make wrote in this discussion: name one of {listed}",
+            )
+        return chosen[0]
+    scripts = {str(revision.recipe.get("script_digest")) for _, revision in made}
+    if len(scripts) > 1:
+        raise _refused(
+            WHICH_SCRIPT,
+            f"this discussion's artifacts were made by {len(scripts)} scripts: name in `{ARTIFACT}` the one "
+            f"whose script the edits revise, one of {listed}",
+        )
+    return made[-1]
+
+
+async def resolve_script(
+    session: AsyncSession, record: AgentSessionRecord, inputs: Mapping[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """A make proposal's script, and what its card shows of the change: the inputs with `script_edits`
+    applied, by the platform, to the latest script of the artifact they revise, as `script` (the run's input),
+    and `{summary, artifact, version, base_digest, diff, truncated}`; or the inputs with their whole `script`
+    and, when the assistant gave one, `{summary}`. `summary` and `artifact` never reach the run. Refused (422,
+    with a code) when both or neither of `script` and `script_edits` are given, when an edit's `old` is
+    missing or found more than once (naming its index), when the edited script is over `SCRIPT_CHARS` or
+    unchanged, and when there is no script to edit."""
+    fields = dict(inputs)
+    edits, summary = fields.pop(SCRIPT_EDITS, None), fields.pop(SUMMARY, None)
+    named = fields.pop(ARTIFACT, None)
+    given = "script" in fields
+    if given == (edits is not None):
+        raise _refused(
+            SCRIPT_OR_EDITS,
+            f"a make proposes exactly one of `script` (the whole script) and `{SCRIPT_EDITS}` (edits of the "
+            "script of an artifact this discussion made)",
+        )
+    if edits is None:
+        said = _summary(summary, required=False)
+        return fields, ({"summary": said} if said else None)
+    try:
+        asked = text_edits.read_edits(edits, most=EDITS_MAX)
+    except ValueError as invalid:
+        raise _refused(EDITS_INVALID, f"`{SCRIPT_EDITS}`: {invalid}") from invalid
+    said = _summary(summary, required=True)
+    head, revision = await _base(session, record, named)
+    base = str(revision.recipe.get("script") or "")
+    try:
+        script = text_edits.apply_edits(base, asked)
+    except text_edits.EditRefusedError as refused:
+        missing = refused.why == text_edits.MISSING
+        why = "is not in the script: copy the passage exactly" if missing else "is found more than once: "
+        why += "" if missing else "give a longer passage, found once"
+        raise _refused(
+            EDIT_MISSING if missing else EDIT_AMBIGUOUS,
+            f"`{SCRIPT_EDITS}[{refused.index}]`: its `old` {why}, as the edits before it left the script. "
+            f"Nothing was proposed. The script of `{head.name}` (version {revision.version}):\n"
+            + _bounded(base),
+            errors=[
+                {
+                    "code": EDIT_MISSING if missing else EDIT_AMBIGUOUS,
+                    "loc": ["inputs", SCRIPT_EDITS, refused.index, "old"],
+                    "msg": str(refused),
+                }
+            ],
+        ) from refused
+    if script == base:
+        raise _refused(SCRIPT_UNCHANGED, "the edits leave the script as it is: nothing to propose")
+    if not script.strip() or len(script) > SCRIPT_CHARS:
+        raise _refused(
+            SCRIPT_TOO_LONG,
+            f"the edited script would be {'empty' if not script.strip() else f'{len(script)} characters'}: a "
+            f"make's script is at most {SCRIPT_CHARS} characters, and not empty",
+        )
+    diff, truncated = text_edits.unified(
+        base,
+        script,
+        before_name=f"{head.name} (version {revision.version})",
+        after_name=f"{head.name} (proposed)",
+        cap=DIFF_CHARS,
+    )
+    change = {
+        "summary": said,
+        "artifact": head.name,
+        "artifact_id": head.id,
+        "version": revision.version,
+        "base_digest": str(revision.recipe.get("script_digest") or _digest(base)),
+        "diff": diff,
+        "truncated": truncated,
+        "edits": len(asked),
+    }
+    return {**fields, "script": script}, change
+
+
+async def check_not_moved(
+    session: AsyncSession, record: AgentSessionRecord, change: Mapping[str, Any]
+) -> None:
+    """A revision by edits is confirmed only while the script it edited is still the latest a make wrote of
+    its artifact: refused (409 `revision_moved`) once another make changed it, or the artifact is gone."""
+    base = change.get("base_digest")
+    if not base:
+        return
+    current = next(
+        (
+            revision
+            for head, revision in await _made_here(session, record)
+            if head.id == change.get("artifact_id")
+        ),
+        None,
+    )
+    if current is None or current.recipe.get("script_digest") != base:
+        raise conflict(
+            f"the script of `{change.get('artifact')}` changed since these edits were proposed (version "
+            f"{change.get('version')}): nothing is started, the assistant must propose them again on its "
+            "latest script",
+            extra={"code": REVISION_MOVED},
+        )

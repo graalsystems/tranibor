@@ -16668,6 +16668,16 @@ components:
         warning_phrases: { type: array, items: { $ref: "#/components/schemas/Phrase" }, description: "`warnings` as phrases; `warning_phrases[i]` is `warnings[i]` (S63-95)." }
         title_i18n: { type: object, additionalProperties: { type: string }, description: "`title` translated by language, when the title is a task's own description and its manifest declares `i18n.<lang>.description`; the console picks the person's language, else `title` (S63-113)." }
         restricted: { type: boolean, default: false, description: The proposal inherits the mark of a restricted knowledge base the discussion read. }
+        script_change: { anyOf: [{ $ref: "#/components/schemas/ScriptChange" }, { type: "null" }], description: "A make that revises a recipe's script: what changes (ADR 0341 §2, S102-17); null for any other proposal." }
+    ScriptChange:
+      type: object
+      description: "What a make proposal changes in a recipe's script (ADR 0341 §2, S102-17): the assistant's sentence of what it changes in the calculation and, for a revision by `script_edits`, the unified diff the platform computed from the artifact's latest script to the proposed one."
+      properties:
+        summary: { type: [string, "null"], description: "The assistant's one sentence of what the change does to the calculation." }
+        diff: { type: [string, "null"], description: "The unified diff the platform computed, cut at a line past 20,000 characters; null for a whole script proposed again." }
+        truncated: { type: boolean, default: false, description: "The diff was cut." }
+        artifact: { type: [string, "null"], description: "The artifact whose script is revised." }
+        version: { type: [integer, "null"], description: "The version whose script the edits were applied to." }
     ActionLine:
       type: object
       required: [label, value]

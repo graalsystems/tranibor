@@ -4821,6 +4821,12 @@ scheduled, its page says that automations are off, and its schedule stops at its
 member asks the house assistant for a repeated piece of work between sources and confirms its card; every write
 it would make is proposed as one batch they confirm.
 
+To change a tool, say what is wrong in the discussion that made it ("fix the calculation", "leave out the refunds").
+The assistant proposes only what changes in the script, and the card says it in one sentence; **Show the change to
+the script** opens the lines it changes, as the platform computed them from the tool's latest version. Nothing
+changes until you confirm. If the tool's script was changed in the meantime (another revision confirmed first), the
+confirmation is refused and the assistant proposes its change again on the latest version.
+
 ### Reads granted to automations
 
 A connector that answers under its own identity only (one organisation token) is never offered to Ask. Below the

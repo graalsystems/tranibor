@@ -50,6 +50,7 @@ from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.storage import ObjectStoreError
+from tranibor_core import text_edits
 from tranibor_core.artifact_records import COLLECTION_NAME, MANIFEST_TYPE
 from tranibor_core.artifact_records_setting import records_enabled_of
 from tranibor_core.prompt_loop import LoopTool
@@ -464,7 +465,7 @@ async def _edit(
         text = (await read_content(object_store(), latest)).decode("utf-8")
     except (ArtifactCorruptedError, ObjectStoreError, UnicodeDecodeError):
         return f"{NOT_EDITED} the content of `{head.title or head.name}` could not be read."
-    found = text.count(old)
+    found = text_edits.found(text, old)
     if found != 1:
         why = (
             "`old` is not in the artifact: copy the passage exactly"

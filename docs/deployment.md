@@ -1080,6 +1080,21 @@ recipe, even when what it made is byte for byte the same; the same recipe made a
 revision proposed with the values the previous recipe ran with keeps the values the owner set in the form
 since, when they still fit; a revision proposed with new values, confirmed on its card, makes them the
 current ones. A change of a value alone is the form's (`PUT /artifacts/{id}/recipe/params`), never a make.
+A revision is **an edit** (ADR 0341 §2, S102-17): instead of `script`, the proposal gives `script_edits`, an ordered
+list of `{old, new}` (at most 50), and `summary`, one sentence of what the change does to the calculation (at most
+300 characters, required with edits, optional with a whole script). The platform applies the edits in order to the
+script of the latest revision a make wrote of the discussion's artifact, each `old` found exactly once in the
+script as the edits before it left it (the rule of `edit_artifact`, `tranibor_core.text_edits`); `artifact` names
+the artifact when the discussion's artifacts were made by more than one script. The proposal then goes on with the
+edited `script`, under every rule a whole script meets: the run receives the whole edited script and its recipe's
+digest is the edited script's. It is refused before any card (`422`, problem code) when both or neither of
+`script` and `script_edits` are given (`script_or_edits`), on a first make (`no_script_to_edit`), when an `old` is
+missing or found more than once (`script_edit_missing`, `script_edit_ambiguous`, naming `script_edits[i]`, the
+refusal giving the script as it stands), when the edited script is empty or over 60,000 characters
+(`script_too_long`) or unchanged (`script_unchanged`), and when the artifact is not named among several scripts
+(`which_script`). The card shows the sentence and the unified diff the platform computed (`preview.script_change`,
+cut at a line past 20,000 characters); the proposal keeps the base script's digest, and its confirmation answers
+`409 revision_moved`, starting nothing, when a make changed that artifact's script since.
 Ask's artifact corpus measures it with C19 (`plugins/ask/evals/artifact-corpus.yaml`), a weekly copy between
 two invented connectors. Nothing for the operator to set.
 

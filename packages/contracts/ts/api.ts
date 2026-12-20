@@ -6628,6 +6628,22 @@ export type ActionPreview = {
   };
   /** The proposal inherits the mark of a restricted knowledge base the discussion read. */
   restricted?: boolean;
+  /** A make that revises a recipe's script: what changes (ADR 0341 §2, S102-17); null for any other proposal. */
+  script_change?: ScriptChange | null;
+};
+
+/** What a make proposal changes in a recipe's script (ADR 0341 §2, S102-17): the assistant's sentence of what it changes in the calculation and, for a revision by `script_edits`, the unified diff the platform computed from the artifact's latest script to the proposed one. */
+export type ScriptChange = {
+  /** The assistant's one sentence of what the change does to the calculation. */
+  summary?: string | null;
+  /** The unified diff the platform computed, cut at a line past 20,000 characters; null for a whole script proposed again. */
+  diff?: string | null;
+  /** The diff was cut. */
+  truncated?: boolean;
+  /** The artifact whose script is revised. */
+  artifact?: string | null;
+  /** The version whose script the edits were applied to. */
+  version?: number | null;
 };
 
 export type ActionLine = {

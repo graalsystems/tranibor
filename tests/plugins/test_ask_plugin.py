@@ -352,6 +352,20 @@ def test_the_instructions_say_how_a_recipe_with_tools_is_proposed_and_revised() 
         assert said in text, said
 
 
+def test_the_instructions_revise_a_recipe_by_edits_with_one_sentence_of_what_changes() -> None:
+    """S102-17 (ADR 0341 §2): a revision gives `script_edits` and a `summary` of what changes in the
+    calculation; the whole script only when most of it changes."""
+    text = " ".join(load_directory(PLUGIN).agents["ask"]["agent"]["spec"]["instructions"].split())
+    for said in (
+        "Revise by edits, not by the whole script: give `script_edits` instead of `script`",
+        "each `old` is a passage copied exactly from the script as it stands and found there once",
+        "`summary`, one sentence of what the change does to the calculation",
+        "name the artifact in `artifact`",
+        "Propose the whole `script` again only when most of it changes",
+    ):
+        assert said in text, said
+
+
 def test_the_instructions_say_a_source_write_is_a_card_the_person_confirms() -> None:
     """S63-121: a source's write tool proposes; the model calls it once per ticket, never says it is filed."""
     agent = (PLUGIN / "agents" / "ask.yaml").read_text(encoding="utf-8")

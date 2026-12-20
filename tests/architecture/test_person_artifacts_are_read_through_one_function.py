@@ -295,6 +295,9 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/make_again.py": frozenset(
             {"made_revision", "made_revision_at", "owned_head", "recipe_params_of"}
         ),
+        # S102-17: a revision by edits applies them to the latest script a make wrote of an artifact of the
+        # discussion, from the heads the discussion's own door hands its person
+        "services/recipe_proposals.py": frozenset({"heads_of_conversation", "made_revision"}),
         # S102-05: the form of a recipe, read and set on the head the owner's door hands
         "services/recipe_params.py": frozenset(
             {"keep_recipe_params", "made_revision", "owned_head", "recipe_params_of"}
