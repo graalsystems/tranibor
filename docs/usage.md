@@ -5028,6 +5028,26 @@ there. Clicking a step opens its panel: one tab per attempt, what the agent did 
 refusals first, files changed), its log — live while it runs — and, for a person still awaited, the
 decision itself.
 
+### Pages and diagrams an agent wrote (`artifacts.pages`)
+
+Where the deployment declares a host for pages, an `html` page or a `mermaid` diagram that Ask or a step wrote opens in
+the console, in a closed frame ([what a page can do](security.md#a-page-a-model-wrote-and-what-it-can-do)). The
+organisation's setting `artifacts.pages` (**Administration › Artifacts**, **Web pages and diagrams**) says which run:
+
+- `not_sourced`, the default: a page made from the discussion alone runs. One made from a source (a connector, a
+  knowledge base, the web, a ticket, or written by a step) opens **inert** (S102-14, ADR 0338 §5): what it shows, in the
+  design system's look, is drawn, none of its scripts runs, and it can reach nothing. The console says above it that its
+  scripts do not run here. A table, an inline SVG chart or CSS still shows; a chart drawn by a script does not. A diagram
+  made from a source stays its source, since a script draws it.
+- `all`: such pages run their scripts as well, and can then send out what they show.
+- `off`: nothing runs; a page is a download and a diagram its text.
+
+A restricted version, one written after a file was read, one whose provenance is not recorded, a ticket's output that
+holds a handed file and a page over 2 MiB never open, inert or not. The setting is read again each time the page is
+opened: turned to `all`, the same page runs its scripts; to `off`, its address closes. `POST
+/artifacts/{id}/versions/{n}/page` and `POST /work-items/{id}/artifacts/{ref}/page` answer `inert: true` for such a page.
+A report is the platform's own page and is not affected.
+
 ### What is running, and stopping it
 
 **Activity** (in the *Work* group of the navigation, `/activity`) lists what is running in the

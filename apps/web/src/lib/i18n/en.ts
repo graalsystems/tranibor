@@ -479,6 +479,7 @@ export const en = {
   "pages.setting": "Choose which pages run",
   "pages.settingElsewhere": "An administrator of your organisation can change this.",
   "pages.height": "Height",
+  "pages.inert": "Its scripts do not run here: it was made from sources outside the discussion, and your organisation does not run such pages. What it shows is drawn without them, so a part that needs a script may be missing.",
   "pages.frame": "{name}, generated content",
   "pages.refused.not_a_page": "Only a page, a diagram or a report runs here. This is its source.",
   "pages.refused.no_content_origin": "This deployment has no host to run pages from, so this is its source. An operator can declare one.",

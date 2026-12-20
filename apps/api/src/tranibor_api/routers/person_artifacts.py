@@ -664,7 +664,7 @@ async def open_artifact_page(
         role="owner" if channel.rights.owner else ("editor" if channel.rights.writes_shared else "viewer"),
         writes_shared=channel.rights.writes_shared,
     )
-    return PageAddress(url=address.url, expires_at=address.expires_at, records=records)
+    return PageAddress(url=address.url, expires_at=address.expires_at, records=records, inert=address.inert)
 
 
 @router.get(

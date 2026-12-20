@@ -7,7 +7,8 @@ its log of paths (a page's address is in its path). It meets this module, which 
 
 - `/s/{token}`: the shell, a static document of the platform whose one frame holds the page;
 - `/p/{token}`: the page, in the colours of its organisation (`look.py`); a report's is the platform's own
-  (`report.py`), under a policy that runs its renderer and nothing else;
+  (`report.py`), under a policy that runs its renderer and nothing else; an inert page's runs no script at all
+  (ADR 0338 §5);
 - `/libs/{file}`: a script or a font of the closed list (`libraries.py`).
 
 Anything else is a 404. It answers GET and HEAD, reads no cookie, sets none and never redirects: nothing
@@ -68,11 +69,13 @@ class ContentPage:
     against their digest, in the colours of the mode it is given (`None`: the browser's preference), and is
     called for `/p/` only; `None` is refused as an unknown token is. `renderer` is the file of the renderer a
     report's page loads (S97-06): such a page is served under `headers.report_headers`, which runs that script
-    and nothing else."""
+    and nothing else. `inert` is a page refused only for its sources (ADR 0338 §5): its shell's frame and its
+    own policy (`headers.inert_headers`) run no script."""
 
     console_origin: str
     document: Callable[[Mode | None], Awaitable[bytes | None]]
     renderer: str | None = None
+    inert: bool = False
 
 
 #: A token to what it opens, `None` for anything it does not open. It is given the token and nothing else of
@@ -186,7 +189,7 @@ class ContentHost:
         if page is None:
             return None
         if part == "s":
-            return policy.shell_document(origin.value, token, mode), policy.shell_headers(
+            return policy.shell_document(origin.value, token, mode, inert=page.inert), policy.shell_headers(
                 origin.value, page.console_origin
             )
         document = await page.document(mode)
@@ -194,6 +197,8 @@ class ContentHost:
             return None
         if page.renderer is not None:
             return document, policy.report_headers(origin.value, page.console_origin, page.renderer)
+        if page.inert:
+            return document, policy.inert_headers(origin.value, page.console_origin)
         return document, policy.page_headers(origin.value, page.console_origin)
 
 

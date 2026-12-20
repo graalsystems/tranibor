@@ -325,7 +325,7 @@ export const admin = {
   "admin.artifactsPages.option.all": "Also run what was written from sources",
   "admin.artifactsPages.option.off": "Never run",
   "admin.artifactsPages.meaning.not_sourced":
-    "A page runs when a person asks and a diagram is drawn at once, if its version was made from nothing but the words of the discussion: no connector, knowledge base, web page, ticket or file. What a step of a workflow wrote counts as made from a source.",
+    "A page runs when a person asks and a diagram is drawn at once, if its version was made from nothing but the words of the discussion: no connector, knowledge base, web page, ticket or file. What a step of a workflow wrote counts as made from a source. A page made from sources still opens, inert: none of its scripts runs, and it says so.",
   "admin.artifactsPages.meaning.all":
     "A page that runs can send out what it shows, and no browser prevents it: choose this only if what your connectors, knowledge bases and tickets hold may leave. What was written after restricted content or a file was read still never runs.",
   "admin.artifactsPages.meaning.off":

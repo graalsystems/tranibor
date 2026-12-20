@@ -446,6 +446,7 @@ export const fr: Messages = {
   "pages.setting": "Choisir les pages qui s’exécutent", // lang: fr-ok
   "pages.settingElsewhere": "Un administrateur de votre organisation peut changer ce réglage.", // lang: fr-ok
   "pages.height": "Hauteur", // lang: fr-ok
+  "pages.inert": "Ses scripts ne s’exécutent pas ici : elle est tirée de sources extérieures à la discussion, et votre organisation n’exécute pas ces pages. Ce qu’elle montre est affiché sans eux, donc une partie qui a besoin d’un script peut manquer.", // lang: fr-ok
   "pages.frame": "{name}, contenu généré", // lang: fr-ok
   "pages.refused.not_a_page": "Seuls une page, un diagramme ou un rapport s’exécutent ici. Voici sa source.", // lang: fr-ok
   "pages.refused.no_content_origin": "Ce déploiement n’a pas d’hôte pour exécuter des pages : voici sa source. Un opérateur peut en déclarer un.", // lang: fr-ok

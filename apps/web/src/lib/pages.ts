@@ -70,7 +70,9 @@ export function knownRefusal({
   if (available === false) return "no_content_origin";
   if (type === "report") return null;
   if (setting === "off") return "pages_off";
-  const unlessAll = setting === "not_sourced" ? "sourced" : null;
+  // A page refused only for its sources opens inert (ADR 0338 §5): the server says so with its address. A diagram,
+  // drawn by a script, would show nothing inert: it stays its source.
+  const unlessAll = setting === "not_sourced" && type !== "html" ? "sourced" : null;
   if (!revision) return unlessAll;
   const from = revision.provenance;
   const sources = from?.sources ?? [];

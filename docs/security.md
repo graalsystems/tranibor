@@ -519,7 +519,7 @@ organisation's setting `artifacts.pages` says how far, and is read again each ti
 | Value | What runs |
 | :-- | :-- |
 | `off`, or a value that is not understood | nothing: a page is a download, a diagram is text |
-| `not_sourced`, the default | a page whose recorded provenance names no outside source: no connector, knowledge base, web, platform read, ticket, run or file. The person's words and the model only |
+| `not_sourced`, the default | a page whose recorded provenance names no outside source: no connector, knowledge base, web, platform read, ticket, run or file. The person's words and the model only. A page refused only for such sources opens **inert** (below) |
 | `all` | pages made from such sources as well, what a workflow's step wrote included. **Such a page can send out what it shows** |
 
 Whatever the value, these never run: a restricted version, or one written from a restricted source; one written in a
@@ -529,6 +529,19 @@ holds a file handed to it or was fanned out from one that does, since a step may
 2 MiB. A person's copy of a ticket's output runs only where that output would: the ticket is asked as it is when the page
 is opened. In a person's own space, the retention that erases a handed file leaves nothing that says it was there: a
 page written from it and not yet erased itself may run from then on, under `all`.
+
+**An inert page** (S102-14, ADR 0338 §5). Under `not_sourced`, an `html` page whose one reason not to run is
+that it was made from sources (every rule above holds, its size included) is not refused: it opens, and none of its
+scripts runs. Its policy is `sandbox` (no `allow-scripts`), `default-src 'none'`, `script-src 'none'`,
+`style-src 'unsafe-inline'`, `img-src data:`, `font-src data: <content origin>/libs/`, `form-action 'none'`,
+`base-uri 'none'` and the same `frame-ancestors` as a page that runs: no connection (no `connect-src`), no image or
+font from anywhere else, no form sent. The shell's frame for it has an empty `sandbox` and the console's frame has no
+`allow-scripts`, so three walls stop each script, inline, from a file, an event handler or a `javascript:` address;
+the shell's `frame-src` still keeps the frame from being navigated off the content host. What the page shows, in the
+design system's look, stays visible; nothing in it can send it out. The console says above it that its scripts do not
+run here, and where the choice is. Whether a page opens inert is decided again at each request: `off` closes its
+address, `all` runs the same page's scripts, a restriction, a taint or a handed file closes it. A diagram is drawn by a
+script, so a sourced one stays its source; a report is unchanged (its renderer runs, nothing of the model does).
 
 The rule reads what was recorded as a source. It does not see the assistant's own instructions, nor what it remembers of
 the person; and what a step wrote, read in a discussion from a ticket that holds a handed file, counts there as a source
@@ -541,7 +554,8 @@ and not as a file: under `all`, a page made from it runs.
 
 Each refusal of the first row has a code (`no_content_origin`, `pages_off`, `restricted`, `tainted`,
 `provenance_unknown`, `handed_file`, `sourced`, `too_large`, `too_many`, `no_browser_session`, `altered`, `not_a_page`)
-and the console a sentence for it; for `sourced` and `pages_off` it shows an administrator where the choice is. A
+and the console a sentence for it (`sourced` is the refusal of a diagram; a page opens inert); for `sourced` and
+`pages_off` it shows an administrator where the choice is. A
 browser session is issued at most 30 addresses a minute and its addresses are opened at most 120 times a minute, on
 each replica of the API. Every refusal of the second row is the same 404: an address tells nothing about why it is closed.
 
