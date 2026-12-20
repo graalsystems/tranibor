@@ -9,9 +9,10 @@ stop and `ask_human` rather than guess.
 from __future__ import annotations
 
 import os
+from collections.abc import Sequence
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, select_autoescape
 
@@ -198,17 +199,20 @@ def playbook_instructions(role: str) -> str:
     return text.strip() + "\n"
 
 
-def frame(instructions: str, language: str | None = None) -> str:
+def frame(
+    instructions: str, language: str | None = None, finding_types: Sequence[OfferedFindingType] = ()
+) -> str:
     """A registry agent's instructions, followed by the frame it cannot change (ADR 0033).
 
     An agent's author writes what to DO; how to answer the platform — the output contract, the
     invariants — is not theirs to decide. The one thing of the frame the author chooses is the
     language a person reads (`language`, ADR 0126): absent or `en`, the frame is today's, byte for byte.
+    `finding_types` are the run's, when its workflow declares some (ADR 0217): see `output_contract`.
     """
     return (
         f"{instructions.rstrip()}\n\n---\n\n"
         "## What the platform requires (this frame cannot be changed)\n\n"
-        f"{invariants_in(language)}\n\n{OUTPUT_CONTRACT}\n"
+        f"{invariants_in(language)}\n\n{output_contract(finding_types)}\n"
     )
 
 
@@ -300,7 +304,7 @@ INVARIANTS = """- Write `.tranibor/result.json`, conforming to the contract, bef
   belongs to you; the rest is the run's configuration.
 - Check `search_memory(query)` before any architecture decision."""
 
-OUTPUT_CONTRACT = """Write `.tranibor/result.json` — exactly this shape (the runner validates it against
+_CONTRACT = """Write `.tranibor/result.json` — exactly this shape (the runner validates it against
 `tranibor/StageResult/v1`; a malformed result is sent back to you for repair, and the
 `validate_result` tool tells you BEFORE you finish whether yours passes):
 
@@ -314,7 +318,7 @@ OUTPUT_CONTRACT = """Write `.tranibor/result.json` — exactly this shape (the r
     "facts": { "tests_passed": true, "tests_run": 0, "<fact named by the playbook>": 3, "<another>": true }
   },
   "findings": [
-    { "title": "…", "type": "bug | perf | security | tech-debt | docs | flaky-test | ux | platform",
+    { "title": "…", "type": "<<FINDING_TYPES>>",
       "severity": "low | medium | high | critical", "evidence": "path:line or output" }
   ],
   "scope_changes_requested": [ { "paths": ["…"], "justification": "…" } ],
@@ -336,17 +340,66 @@ reasoning. When they choose between courses of action (grant a scope change or n
 design to keep), give two options or more, `recommended` and `reason`; a question that needs a
 free-text answer (a name, a value) has no options."""
 
+#: The finding types the output contract names when the run is told none: the core's and the
+#: `software-delivery` plugin's, as `report_finding` offers them by default.
+DEFAULT_FINDING_TYPES = ("bug", "perf", "security", "tech-debt", "docs", "flaky-test", "ux", "platform")
+
+
+class OfferedFindingType(Protocol):
+    """A finding type a run may file, as the stage input's `finding_types` carries it (ADR 0217)."""
+
+    @property
+    def name(self) -> str: ...
+    @property
+    def title(self) -> str | None: ...
+    @property
+    def description(self) -> str | None: ...
+    @property
+    def severities(self) -> Sequence[str] | None: ...
+
+
+def output_contract(finding_types: Sequence[OfferedFindingType] = ()) -> str:
+    """The output contract, with the finding types the run may file (ADR 0217, amended 2026-12-20).
+
+    Told none (a workflow that declares no type of its own), it is `OUTPUT_CONTRACT`, byte for byte. Told
+    some, `type` lists them, and the ones the workflow declares are named with their title, what they mean
+    and the severities they allow: a trade's own type is offered, not only accepted."""
+    names = [t.name for t in finding_types] or list(DEFAULT_FINDING_TYPES)
+    text = _CONTRACT.replace("<<FINDING_TYPES>>", " | ".join(names))
+    own = [t for t in finding_types if t.title]
+    if not own:
+        return text
+    lines = [
+        "This work item's workflow declares finding types of its own: a problem of its trade is filed under "
+        "the one that names it, in `findings` as with `report_finding`."
+    ]
+    for t in own:
+        line = f"- `{t.name}` ({t.title})"
+        if t.description:
+            line += f": {t.description.strip()}"
+        if t.severities:
+            line += f" — severity {' or '.join(f'`{s}`' for s in t.severities)} only"
+        lines.append(line)
+    return text + "\n\n" + "\n".join(lines)
+
+
+#: The output contract a run that is told no finding type reads (`output_contract()`).
+OUTPUT_CONTRACT = output_contract()
+
 __all__ = [
+    "DEFAULT_FINDING_TYPES",
     "INVARIANTS",
     "KNOWN_ROLES",
     "LANGUAGE_NAMES",
     "OUTPUT_CONTRACT",
+    "OfferedFindingType",
     "declare_roles_dir",
     "extra_roles_dirs",
     "forget_roles_dirs",
     "frame",
     "invariants_in",
     "language_name",
+    "output_contract",
     "playbook_instructions",
     "playbook_origin",
     "playbook_path",

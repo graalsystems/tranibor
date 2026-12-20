@@ -8,6 +8,7 @@ this module re-exports them, and the interpreter and the tests keep reading them
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from hashlib import sha256
 from typing import Any
 
@@ -31,6 +32,7 @@ from tranibor_contracts import (
     Callbacks,
     ContextPack,
     EventType,
+    FindingTypeOffer,
     HostedCall,
     LaunchSpec,
     PlaybookRef,
@@ -108,6 +110,7 @@ from .stage_backend import (
     _reviewer_backend,
 )
 from .stage_context import _context_pack
+from .stage_findings import offered_finding_types
 from .stage_gates import gate_rules
 from .stage_placement import place_stage
 from .stage_playbook import _body_with_its_reporter, _render_playbook_text  # noqa: F401 - re-exported
@@ -343,6 +346,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         await guard_against_injection(session, bundle, item, run_id, plan, context_pack, agent)
         # A task run of an assistant's installation (ADR 0137) renders its `config` and its subscriber's
         # `preferences`, never the publication samples (#1784).
+        # The finding types its workflow declares, told to the agent with the others (ADR 0217, amended).
+        finding_types = await offered_finding_types(session, item)
         playbook_prompt = _render_playbook(
             plan,
             bundle,
@@ -350,6 +355,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             context_pack,
             agent,
             await task_instruction_values(session, item) if agent else None,
+            finding_types,
         )
         playbook_ref, shown_prompt = await _ref_and_shown_prompt(
             session, item, plan, agent, run_id, playbook_prompt
@@ -415,6 +421,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
             prompt=_prompt_call(agent),
             hosted=hosted,
             previous_run=earlier,
+            finding_types=finding_types,
             # In the run's Secret, never here (#523): see `start_run`.
             gateway_key=None,
             budget=budget,
@@ -688,9 +695,15 @@ async def _record_chain(
 
 
 def _render_playbook(
-    plan: StagePlan, bundle: Any, item: Any, context: ContextPack, agent: Any = None, assistant: Any = None
+    plan: StagePlan,
+    bundle: Any,
+    item: Any,
+    context: ContextPack,
+    agent: Any = None,
+    assistant: Any = None,
+    finding_types: Sequence[FindingTypeOffer] = (),
 ) -> str:
-    text = _render_playbook_text(plan, bundle, item, context, agent, assistant)
+    text = _render_playbook_text(plan, bundle, item, context, agent, assistant, finding_types)
     # A person answered the question that had stopped the work item (#313): the agent that
     # resumes reads it first, without the workflow's author having to declare it as an input.
     return with_the_answer(item.documents or {}, text)

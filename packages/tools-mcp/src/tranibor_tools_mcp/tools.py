@@ -12,8 +12,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from tranibor_contracts import Finding
+from tranibor_contracts import Finding, FindingTypeOffer
 from tranibor_contracts.open_lists import STORED
+
+#: The finding types `report_finding` offers a run that is told none (its workflow declares no type of its
+#: own, or its input cannot be read): the core's and the `software-delivery` plugin's. The API judges what
+#: is filed either way (ADR 0217).
+DEFAULT_FINDING_TYPES = ["perf", "bug", "security", "tech-debt", "docs", "flaky-test", "ux", "platform"]
 
 TOOL_SCHEMAS: list[dict[str, Any]] = [
     {
@@ -47,10 +52,7 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
             "required": ["title", "type", "severity", "evidence"],
             "properties": {
                 "title": {"type": "string", "maxLength": 200},
-                "type": {
-                    "type": "string",
-                    "enum": ["perf", "bug", "security", "tech-debt", "docs", "flaky-test", "ux", "platform"],
-                },
+                "type": {"type": "string", "enum": DEFAULT_FINDING_TYPES},
                 "severity": {"type": "string", "enum": ["low", "medium", "high", "critical"]},
                 "evidence": {"type": "string", "description": "path:line, test output, query…"},
                 "suggested_fix": {"type": "string"},
@@ -269,6 +271,9 @@ class ToolContext:
     #: The labels of the memories the run reads (`global:security-lessons`), read once from its input
     #: (S40-11). `None`: not read yet.
     memory_labels: list[str] | None = None
+    #: The finding types the run is told it may file, read once from its input (ADR 0217, amended): empty
+    #: when its workflow declares none. `None`: not read yet.
+    finding_types: list[FindingTypeOffer] | None = None
     #: The run's workspace: what `validate_nginx_config` may read, and nothing outside it.
     workspace: Path = field(default_factory=lambda: Path(os.environ.get("TRANIBOR_WORKSPACE", "/workspace")))
     #: The nginx binary; the runner image carries it (`docker/runner.Dockerfile`).
@@ -282,6 +287,43 @@ class ToolContext:
 def text_result(text: str, *, is_error: bool = False) -> dict[str, Any]:
     """An MCP `tools/call` answer: one text content, plus an error flag."""
     return {"content": [{"type": "text", "text": text}], "isError": is_error}
+
+
+def report_finding_tool(tool: dict[str, Any], finding_types: list[FindingTypeOffer]) -> dict[str, Any]:
+    """`report_finding` as a run is offered it (ADR 0217, amended 2026-12-20): `type` is one of the types
+    its input names — the core's, the plugins' and its workflow's own — and the description says what the
+    workflow's own mean. Told none, the tool as `TOOL_SCHEMAS` writes it, with `DEFAULT_FINDING_TYPES`."""
+    if not finding_types:
+        return tool
+    schema = tool["inputSchema"]
+    offered = {
+        **tool,
+        "inputSchema": {
+            **schema,
+            "properties": {
+                **schema["properties"],
+                "type": {"type": "string", "enum": [t.name for t in finding_types]},
+            },
+        },
+    }
+    own = [t for t in finding_types if t.title]
+    if own:
+        offered["description"] = (
+            f"{tool['description']} This work item's workflow declares types of its own: "
+            + "; ".join(_own_type(t) for t in own)
+            + "."
+        )
+    return offered
+
+
+def _own_type(finding_type: FindingTypeOffer) -> str:
+    """A workflow's type as the tool's description names it."""
+    text = f"`{finding_type.name}` ({finding_type.title})"
+    if finding_type.description:
+        text += f", {finding_type.description.strip().rstrip('.')}"
+    if finding_type.severities:
+        text += f" (severity {' or '.join(f'`{s}`' for s in finding_type.severities)} only)"
+    return text
 
 
 #: The tools load none of the deployment's extensions, so they cannot know the values those declare in the

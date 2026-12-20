@@ -6,18 +6,27 @@ Helpers of `stage`, which re-exports them; none of them is a Temporal activity.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
-from tranibor_contracts import ContextPack
+from tranibor_contracts import ContextPack, FindingTypeOffer
 
 from .plan import StagePlan
 from .stage_tools import production_indicator_sources
 
 
 def _render_playbook_text(
-    plan: StagePlan, bundle: Any, item: Any, context: ContextPack, agent: Any = None, assistant: Any = None
+    plan: StagePlan,
+    bundle: Any,
+    item: Any,
+    context: ContextPack,
+    agent: Any = None,
+    assistant: Any = None,
+    finding_types: Sequence[FindingTypeOffer] = (),
 ) -> str:
-    from tranibor_playbooks import frame, invariants_in, render_playbook
+    """`finding_types`: the run's, when its workflow declares some (ADR 0217): the output contract names
+    them, an agent's own instructions included (the frame is the platform's)."""
+    from tranibor_playbooks import frame, invariants_in, output_contract, render_playbook
 
     documents = item.documents or {}
     variables = {
@@ -66,7 +75,7 @@ def _render_playbook_text(
                 )
             else:
                 rendered = render_instructions(agent.spec.instructions, **variables)
-            return frame(rendered, language)
+            return frame(rendered, language, finding_types)
         except TemplateError as error:
             who = f"{agent.agent.slug}@{agent.version}"
             raise ApplicationError(
@@ -75,7 +84,12 @@ def _render_playbook_text(
                 non_retryable=True,
             ) from error
     # A registry agent without instructions runs its role's playbook, in its own language.
-    return render_playbook(plan.playbook or plan.role, **variables, invariants=invariants_in(language))
+    return render_playbook(
+        plan.playbook or plan.role,
+        **variables,
+        invariants=invariants_in(language),
+        output_contract=output_contract(finding_types),
+    )
 
 
 def _prompt_document(plan: StagePlan, documents: dict[str, Any], name: str) -> Any:

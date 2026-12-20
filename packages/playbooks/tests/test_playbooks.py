@@ -93,3 +93,38 @@ def test_a_registered_built_in_agent_says_what_the_playbook_said(role: str) -> N
     for line in played.splitlines():
         if line.strip() and line.strip() != "## Invariants":
             assert line in registered, f"{role}: the registered agent lost {line!r}"
+
+
+# ───────────── the run's finding types (ADR 0217, amendment of 2026-12-20) ─────────────
+
+
+def test_the_output_contract_names_the_runs_finding_types_and_is_unchanged_without() -> None:
+    from types import SimpleNamespace
+
+    from tranibor_playbooks import OUTPUT_CONTRACT, frame, output_contract
+
+    assert output_contract() == OUTPUT_CONTRACT
+    assert (
+        '"type": "bug | perf | security | tech-debt | docs | flaky-test | ux | platform",' in OUTPUT_CONTRACT
+    )
+    told = [
+        SimpleNamespace(name=name, title=None, description=None, severities=None)
+        for name in ("docs", "platform", "security", "ux")
+    ] + [
+        SimpleNamespace(
+            name="dependency",
+            title="Outdated dependency",
+            description="A library the project pins has a newer release.",
+            severities=["low", "medium"],
+        )
+    ]
+    text = output_contract(told)
+    assert '"type": "docs | platform | security | ux | dependency",' in text
+    assert text.startswith(OUTPUT_CONTRACT.split('"type"')[0])
+    assert text.endswith(
+        "- `dependency` (Outdated dependency): A library the project pins has a newer release."
+        " — severity `low` or `medium` only"
+    )
+    # An agent's own instructions get the same contract: the frame is the platform's.
+    assert frame("Do the work.", finding_types=told).endswith(text + "\n")
+    assert frame("Do the work.") == frame("Do the work.", finding_types=[])

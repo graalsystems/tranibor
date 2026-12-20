@@ -16,7 +16,7 @@ from tranibor_core.mcp import ok as _ok
 
 from .answer import render_answer
 from .client import InternalClient
-from .tools import TOOL_SCHEMAS, UNJUDGED, ToolContext, finding_from, text_result
+from .tools import TOOL_SCHEMAS, UNJUDGED, ToolContext, finding_from, report_finding_tool, text_result
 
 #: The only version the sidecar used to announce; it now answers the one the client asks for,
 #: when it is understood (`tranibor_core.mcp.VERSIONS`).
@@ -298,27 +298,41 @@ class McpServer:
         pack = await self.client.fetch_context()
         return text_result(pack.model_dump_json(indent=2))
 
-    async def _memory_labels(self) -> list[str]:
-        """The memories the run reads, from its input, read once. Unreadable: no labels, no harm."""
+    async def _read_input(self) -> None:
+        """What the listing says of the run, from its input, read once: the memories it reads and the finding
+        types it is told. Unreadable: nothing is filled, no harm, and the next listing reads it again."""
+        if self.context.memory_labels is not None and self.context.finding_types is not None:
+            return
+        try:
+            stage_input = await self.client.fetch_input()
+        except Exception:
+            return
         if self.context.memory_labels is None:
-            try:
-                stage_input = await self.client.fetch_input()
-                self.context.memory_labels = [m.label for m in stage_input.memories]
-            except Exception:
-                return []
-        return self.context.memory_labels
+            self.context.memory_labels = [m.label for m in stage_input.memories]
+        if self.context.finding_types is None:
+            self.context.finding_types = list(stage_input.finding_types)
+
+    async def _memory_labels(self) -> list[str]:
+        """The memories the run reads, from its input. Unreadable: no labels, no harm."""
+        await self._read_input()
+        return self.context.memory_labels or []
 
     async def _schemas(self) -> list[dict[str, Any]]:
-        """The tool schemas, with the run's memory labels in `search_memory` when they are known."""
+        """The tool schemas, with the run's memory labels in `search_memory` when they are known, and in
+        `report_finding` the finding types its input names (ADR 0217, amended), else the default ones."""
         labels = await self._memory_labels()
-        if not labels:
-            return list(TOOL_SCHEMAS)
-        return [
-            {**tool, "description": f"{tool['description']} Memories: {', '.join(labels)}."}
-            if tool["name"] == "search_memory"
-            else tool
-            for tool in TOOL_SCHEMAS
-        ]
+        finding_types = self.context.finding_types or []
+        schemas: list[dict[str, Any]] = []
+        for tool in TOOL_SCHEMAS:
+            if tool["name"] == "search_memory" and labels:
+                schemas.append(
+                    {**tool, "description": f"{tool['description']} Memories: {', '.join(labels)}."}
+                )
+            elif tool["name"] == "report_finding":
+                schemas.append(report_finding_tool(tool, finding_types))
+            else:
+                schemas.append(tool)
+        return schemas
 
     async def _tool_search_memory(self, arguments: dict[str, Any]) -> dict[str, Any]:
         """Search the run's memories live through the internal API (S40-11); on any failure, filter the
