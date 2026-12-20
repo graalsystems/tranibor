@@ -352,6 +352,8 @@ async def test_every_route_asks_the_one_function(
         ("/delegation", "POST"): (409, "no_recipe"),
         # S102-16: the calls a run made, when the work item named is not one of its runs.
         ("/runs/{run_id}/calls", "GET"): (404, None),
+        # S102-18: a replay, of an artifact no make wrote.
+        ("/replay", "POST"): (409, "no_recipe"),
     }
 
     async def grant_of(artifact: str) -> str:
