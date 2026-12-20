@@ -8,6 +8,7 @@ identity. No credential is written into the image: the token is mounted in memor
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -47,9 +48,19 @@ RUNNER_FILES = tuple(
         # A job step's (ADR 0056): the work item's fields it reads, the result it writes (S51-08).
         "fields.json",
         "job.json",
+        # The commit the run's tree started from, kept with the tree for a resumed run (ADR 0315 §8).
+        "start_commit",
     )
     for path in run_dir.excluded(name)
 )
+
+#: The run-directory file that names the commit the tree in the workspace started from (ADR 0315 §8).
+START_RECORD = "start_commit"
+#: What a commit id looks like, SHA-1 or SHA-256: a record holding anything else is no record.
+_COMMIT_ID = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
+#: The modes of a file git can merge as text; a link (120000) or a submodule (160000) is never merged.
+_FILE_MODES = frozenset({"100644", "100755"})
+_GITLINK = "160000"
 
 GIT_ENV = {
     "GIT_TERMINAL_PROMPT": "0",
@@ -436,6 +447,9 @@ class Workspace:
     #: The base commit `commit` recorded as the second parent of the run's commit, because the tree holds
     #: its changes (ADR 0315 §7); `None` while the run's commit is an ordinary one. A class default.
     merged_base: str | None = None
+    #: Whether `prepare` kept the tree it found (a replay, a run resumed after a person's answer) instead
+    #: of checking the work branch out: the tree is then carried onto the branch's head (ADR 0315 §8).
+    kept_tree: bool = False
 
     def __init__(
         self,
@@ -573,6 +587,9 @@ class Workspace:
         branch merged into it first (ADR 0315, `_merge_the_base`)."""
         self.repository = repo
         self.path.mkdir(parents=True, exist_ok=True)
+        # Where a tree kept from an earlier attempt started (ADR 0315 §8): the runner's own git directory,
+        # when it outlived that attempt (the same container), else the record that attempt left with the tree.
+        started = await self._head_left() or await asyncio.to_thread(self._recorded_start)
         # The token is written nowhere: neither in the `origin` URL (so in `.git/config`, which
         # the agent reads), nor on disk. It goes in a header, command by command (S22-07).
         url = repo.url
@@ -606,6 +623,10 @@ class Workspace:
         checkout = await self._check_out(repo.work_branch, target)
         if not checkout.ok:
             raise WorkspaceError(f"cannot check out {repo.work_branch}: {checkout.output}")
+        if self.kept_tree:
+            await self._carry_the_kept_tree(started, repo, auth)
+        # Before the base is merged: the record names a commit of the remote's, which a later pod can fetch.
+        await self._record_start()
         if merge_base and target == "FETCH_HEAD":
             self.base_merge = await self._merge_the_base(repo, auth)
         # Before the agent's copy of the repository is made, so that it holds the fetched files' bit too.
@@ -682,11 +703,196 @@ class Workspace:
         checked out, whatever its volume holds at its root. A checkout refused over files that bear the
         repository's own names (a pod that died after checking out, before seeding the agent's repository)
         keeps them as a replay does; any other refusal is returned as it is."""
+        self.kept_tree = False
         if not await asyncio.to_thread(self._is_replay):
             checkout = await self.git("checkout", "-B", branch, target)
             if checkout.ok or not await self._holds_the_repositorys_files(target):
                 return checkout
+        self.kept_tree = True
         return await self._point_at(branch, target)
+
+    async def _head_left(self) -> str | None:
+        """The commit the runner's own git directory was on before this `prepare`, when an earlier attempt
+        in the same container left it; `None` for a new git directory."""
+        if not self._initialised():
+            return None
+        head = await self.git("rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+        return head.stdout.strip() if head.ok and head.stdout.strip() else None
+
+    def _recorded_start(self) -> str | None:
+        """The commit an earlier attempt's tree started from, as it recorded it in the run directory
+        (`_record_start`); `None` when there is no such record, or it holds no commit id."""
+        try:
+            text = safe_files.read_bytes(self.path, run_dir.path(START_RECORD), limit=200).decode("ascii")
+        except (OSError, UnicodeDecodeError):
+            return None
+        recorded = text.strip()
+        return recorded if _COMMIT_ID.match(recorded) else None
+
+    async def _record_start(self) -> None:
+        """The commit the tree starts from, recorded beside it on the volume (ADR 0315 §8): a run resumed in
+        a new pod after a person's answer has lost the runner's git directory, and reads it there. A record
+        that cannot be written is no failure of the run: a resumed run without one is refused, never
+        committed over the head."""
+        head = await self.git("rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+        if not head.ok:
+            return
+        with contextlib.suppress(OSError):
+            safe_files.write_text(self.path, run_dir.path(START_RECORD), head.stdout.strip() + "\n")
+
+    async def _carry_the_kept_tree(self, started: str | None, repo: Repository, auth: list[str]) -> None:
+        """The tree kept from an earlier attempt, carried onto the work branch's head (ADR 0315 §8).
+
+        `_point_at` put the branch on its head as the remote has it now, and left the tree as the attempt
+        left it. When that head is not the commit the attempt started from, the branch moved in between (a
+        run resumed hours after its question starts from a `main` that merged other work), and the tree
+        still holds every file as it was then: committed as it is, the run's commit put the old files back
+        on the new head and reverted all that was merged meanwhile. So each file the branch changed since
+        the start is taken from the head when the run left it as it was at the start; a file the run
+        changed too is merged as text, and one git cannot merge refuses the whole carry, before anything is
+        written: the run's work stays in the volume, and the stage runs again from the branch as it is.
+        The run's own changes to any other file are kept as they are."""
+        head = (await self.git("rev-parse", "HEAD")).stdout.strip()
+        started = await self._kept_start(started, head, repo, auth)
+        moved = await self._paths_between(started, head) if started != head else set()
+        if moved is None:
+            raise WorkspaceError(f"what `{repo.work_branch}` changed since {started[:12]} cannot be read")
+        if not moved:
+            return
+        before = await self._tree_entries(started)
+        after = await self._tree_entries(head)
+        take, merged, conflicts = await self._carry_plan(sorted(moved), before, after)
+        if conflicts:
+            raise WorkspaceError(
+                f"`{repo.work_branch}` moved from {started[:12]} to {head[:12]} while the run's tree was "
+                "kept, and both changed: " + ", ".join(conflicts[:20]) + "; the tree is refused rather than "
+                "committed over the branch's head, and the stage must run again from it (ADR 0315 §8)"
+            )
+        for path in take:
+            if path not in after:
+                safe_files.remove(self.path, path)
+        present = [path for path in take if path in after]
+        for chunk in range(0, len(present), 200):
+            written = await self.git("checkout-index", "-f", "--", *present[chunk : chunk + 200])
+            if not written.ok:
+                raise WorkspaceError(f"cannot carry the kept tree onto {head[:12]}: {written.output[:500]}")
+        for path, text in merged.items():
+            safe_files.write_bytes(self.path, path, text)
+
+    async def _kept_start(self, started: str | None, head: str, repo: Repository, auth: list[str]) -> str:
+        """The commit the kept tree started from, read in this repository (fetched when the shallow history
+        does not hold it); a start that is not known or cannot be read refuses the tree (ADR 0315 §8)."""
+        if started is None:
+            raise WorkspaceError(
+                "the tree kept from an earlier attempt does not say which commit it started from: whether "
+                f"`{repo.work_branch}` moved under it cannot be told, and it is refused rather than "
+                "committed over the branch's head (ADR 0315 §8)"
+            )
+        if started == head or await self._holds_commit(started):
+            return started
+        await self.git(*auth, "fetch", "--depth", "1", "origin", started, timeout=600.0)
+        if not await self._holds_commit(started):
+            raise WorkspaceError(
+                f"the commit the kept tree started from ({started[:12]}) cannot be read: the tree is "
+                f"refused rather than committed over `{repo.work_branch}` (ADR 0315 §8)"
+            )
+        return started
+
+    async def _carry_plan(
+        self,
+        moved: list[str],
+        before: Mapping[str, tuple[str, str]],
+        after: Mapping[str, tuple[str, str]],
+    ) -> tuple[list[str], dict[str, bytes], list[str]]:
+        """For each path the branch changed: whether the head's version is taken (the tree holds the start's),
+        the text merged (the run changed it too), or a conflict; a path the tree holds as the head is left."""
+        hashing = await self.git("rev-parse", "--show-object-format")
+        algorithm = hashing.stdout.strip() if hashing.ok and hashing.stdout.strip() else "sha1"
+        take: list[str] = []
+        merged: dict[str, bytes] = {}
+        conflicts: list[str] = []
+        for path in moved:
+            was, now, then = before.get(path), self._tree_entry(path, algorithm), after.get(path)
+            if now == then:
+                continue
+            # A submodule is the branch's: the run's tree holds a directory where git records a commit.
+            if now == was or _GITLINK in {entry[0] for entry in (was, then) if entry is not None}:
+                take.append(path)
+                continue
+            text = await self._merge_text(path, was, now, then)
+            if text is None:
+                conflicts.append(path)
+            else:
+                merged[path] = text
+        return take, merged, conflicts
+
+    async def _holds_commit(self, sha: str) -> bool:
+        return (await self.git("cat-file", "-e", f"{sha}^{{commit}}")).ok
+
+    async def _tree_entries(self, commit: str) -> dict[str, tuple[str, str]]:
+        """Each file of `commit`, by path: its mode and object id."""
+        listed = await self.git("ls-tree", "-r", "-z", "--full-tree", commit)
+        if not listed.ok:
+            raise WorkspaceError(f"cannot list {commit[:12]}: {listed.output[:300]}")
+        entries: dict[str, tuple[str, str]] = {}
+        for record in listed.stdout.split("\0"):
+            meta, _, path = record.partition("\t")
+            parts = meta.split()
+            if path and len(parts) == 3:
+                entries[path] = (parts[0], parts[2])
+        return entries
+
+    def _tree_entry(self, path: str, algorithm: str) -> tuple[str, str] | None:
+        """What stands at `path` in the tree, as git would record it (mode, object id), following no link;
+        `None` when nothing does. What git would not record as a file (a directory, a file reached through a
+        link) is returned as an entry that matches no commit's."""
+        full = self.path / path
+        if full.is_symlink():
+            try:
+                target = os.fsencode(os.readlink(full))
+            except OSError:
+                return ("?", "")
+            return ("120000", _object_id(algorithm, target))
+        try:
+            content = safe_files.read_bytes(self.path, path)
+            mode = os.lstat(full).st_mode
+        except FileNotFoundError:
+            return None
+        except OSError:
+            return ("?", "") if os.path.lexists(full) else None
+        return ("100755" if mode & stat.S_IXUSR else "100644", _object_id(algorithm, content))
+
+    async def _merge_text(
+        self,
+        path: str,
+        was: tuple[str, str] | None,
+        now: tuple[str, str] | None,
+        then: tuple[str, str] | None,
+    ) -> bytes | None:
+        """The run's version of `path` and the branch's merged from the start's, as text (`git merge-file`);
+        `None` when they are not three files of text, or git leaves a conflict."""
+        if was is None or now is None or then is None or not {was[0], now[0], then[0]} <= _FILE_MODES:
+            return None
+        with tempfile.TemporaryDirectory(prefix="tranibor-carry-") as folder:
+            ours, base, theirs = (Path(folder, name) for name in ("ours", "base", "theirs"))
+            try:
+                ours.write_bytes(safe_files.read_bytes(self.path, path))
+            except OSError:
+                return None
+            if not (await self._blob_to(was[1], base) and await self._blob_to(then[1], theirs)):
+                return None
+            done = await self.git("merge-file", "-q", str(ours), str(base), str(theirs))
+            return ours.read_bytes() if done.ok else None
+
+    async def _blob_to(self, sha: str, target: Path) -> bool:
+        """The blob `sha` written, byte for byte, to `target`."""
+        flags = [*self._repository_flags(), *_config_flags(RUNNER_GIT_HARDENING)]
+        env = {**clean_git_environment(agent_base_environment(), self.path), **_git_env(self.path)}
+        with target.open("wb") as handle:
+            process = await asyncio.create_subprocess_exec(
+                "git", *flags, "cat-file", "blob", sha, cwd=str(self.path), env=env, stdout=handle
+            )
+            return await process.wait() == 0
 
     async def _holds_the_repositorys_files(self, target: str) -> bool:
         """Does the tree hold an entry of `target`'s root, beside the run's own? What a volume puts at its
@@ -1272,6 +1478,11 @@ class Workspace:
             *_auth_header(token), "push", "--no-verify", "--set-upstream", "origin", branch, timeout=300.0
         )
         return CommandResult(outcome.code, _redact(outcome.stdout, token), _redact(outcome.stderr, token))
+
+
+def _object_id(algorithm: str, content: bytes) -> str:
+    """The id git gives a blob of `content` (`git hash-object --no-filters`)."""
+    return hashlib.new(algorithm, b"blob %d\0" % len(content) + content).hexdigest()
 
 
 def _remove_without_following(path: Path) -> None:

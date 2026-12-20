@@ -5,8 +5,8 @@
   GitLab, Azure Repos, the fake); the `enqueue_merge` activity and the `merge_conflict` document
   (`source_control.py`, `dsl/flow.py`); the interpreter's merge (`interpreter_parts/system.py`, marker
   `merge-conflict-follows-on-fail`); the stage input's declared inputs (`activities/stage.py` `held_inputs`); the
-  runner's workspace (`Workspace._merge_the_base`, `fetch_base`, `brought_from_the_base`, `commit`), its scope
-  check (`check_scope`) and its `conflicts` check; builds on [ADR 0171](0171-what-is-merged-is-what-was-judged.md)
+  runner's workspace (`Workspace._merge_the_base`, `fetch_base`, `brought_from_the_base`, `commit`,
+  `_carry_the_kept_tree`), its scope check (`check_scope`) and its `conflicts` check; builds on [ADR 0171](0171-what-is-merged-is-what-was-judged.md)
 
 ## Context
 
@@ -74,6 +74,21 @@ reached it. And no step could have resolved it anyway:
    fetched before the commit when the scope check did not fetch it. The journal says it (`git.base_merged`: the base
    and the commit). In a scope of several repositories each `write` member's commit follows the same rule with its
    own base; a `read` member is never committed.
+8. **A tree kept from an earlier attempt is carried onto the branch's head, never committed over it.** A run that
+   asks a person a question waits in its sandbox and resumes in the same volume once answered, often hours later and
+   in a new pod; a replay finds the volume an earlier pod left. The runner then points the work branch at its head as
+   the remote has it now and keeps the tree as it is (`Workspace._point_at`). When the branch moved in between —
+   `main` merged other work, and a branch never pushed starts from `main` — that tree still holds every file as it
+   was when the attempt started, and committing it put those old files back on the new head: on 2026-12-20, in the
+   `learning` project, `2886ccd` (LEARNING-173, resumed at 11:54 from a run started at 09:17) and `918a7ea`
+   (LEARNING-182) deleted work merged in between. The runner now records the commit the tree starts from beside it
+   (`.tranibor/start_commit`, a runner file never committed) and, on a kept tree, reads it — its own git directory
+   first when that outlived the attempt. Each file the branch changed since that commit is taken from the head when
+   the tree holds it as it was at the start, kept when the tree already holds the head's version, and merged as text
+   (`git merge-file`) when the run changed it too. A file git cannot merge (a conflict, a binary, a link), a start
+   that is not recorded, or one that cannot be fetched refuses the preparation before anything is written: the run's
+   work stays in the volume and the stage runs again from the branch as it is. Never a rebase of anything pushed,
+   and never a merge commit: the run's commit has the head as its only parent and the run's own changes as its diff.
 
 A workflow opts in by giving its merge transition an `on_fail` to a step that declares `inputs: [merge_conflict]` and
 whose agent knows what to do with it (its instructions read `{{ inputs.merge_conflict }}`). A workflow that does not
@@ -103,3 +118,7 @@ escalates once the attempts are spent.
   run's start and the judged commit. The gate keeps, of what the run is measured to have written, only the files
   the work item's own diff against the base still holds; a file the branch no longer changes against the base is
   charged to no run. A file the run wrote out of scope and that still differs from the base fails as before.
+- A run resumed after a person's answer, or replayed on a kept volume, whose branch moved meanwhile commits its own
+  changes on the new head (§8); a file both it and the branch changed on the same lines, or a kept tree a runner
+  older than §8 left (no recorded start, its git directory gone), fails the preparation (`clone`) instead of
+  reverting the branch's work, and the stage is run again.

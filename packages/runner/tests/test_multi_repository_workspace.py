@@ -510,6 +510,8 @@ SINGLE_REPOSITORY_GIT = [
     "branch -f main FETCH_HEAD",
     "ls-remote --heads origin <branch>",
     "checkout -B <branch> main",
+    # The commit the tree starts from, recorded beside it for a run resumed in a new pod (ADR 0315 §8).
+    "rev-parse --verify --quiet HEAD^{commit}",
     # The Git LFS files of the tree, read from its attributes (#3254); nothing fetched unless asked.
     "ls-files -z -- :(attr:filter=lfs)",
     "rev-parse --verify --quiet origin/main^{commit}",
@@ -528,6 +530,7 @@ SINGLE_REPOSITORY_GIT = [
     ":(top,literal).tranibor/acp-session.json :(top,literal)<former>/acp-session.json "
     ":(top,literal).tranibor/fields.json :(top,literal)<former>/fields.json "
     ":(top,literal).tranibor/job.json :(top,literal)<former>/job.json "
+    ":(top,literal).tranibor/start_commit :(top,literal)<former>/start_commit "
     ":(top,literal).tranibor/outputs :(top,literal)<former>/outputs "
     ":(top,literal).mcp.json",
     # The base fetched again, unless the scope check did, and whether the tree holds its changes, which the
@@ -585,7 +588,7 @@ async def test_a_scope_of_one_keeps_the_root_layout_byte_for_byte(
     branch = stage_input.delivery.repo.work_branch
     seen = [_normalised(command, tmp_path, runner_settings, branch) for command in ran]
     assert [command for command in seen if command != SWEEP] == SINGLE_REPOSITORY_GIT
-    assert seen.count(SWEEP) == 37, "every command but `config --unset core.worktree` is swept for drivers"
+    assert seen.count(SWEEP) == 38, "every command but `config --unset core.worktree` is swept for drivers"
     assert client.git_token_calls == 1 and client.git_grants_calls == 0
     assert [set(push) for push in _pushes(client)] == [{"ok", "output"}]
     root = Path(runner_settings.workspace)
