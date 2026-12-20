@@ -296,5 +296,32 @@ async def test_validate_result_requires_the_outputs_the_transition_declares(
         "validate_result", {"result": {**base, "outputs": {"size": "S", "risk": "medium"}}}
     )
     assert not right.get("isError"), right
-    question = {**base, "status": "needs_human", "outputs": {}}
+    question = {**base, "status": "needs_human", "outputs": {}, "questions": [{"text": "Which table?"}]}
     assert not (await mcp.call("validate_result", {"result": question})).get("isError")
+
+
+async def test_validate_result_asks_a_needs_human_result_for_its_question(
+    server: tuple[McpServer, StubClient],
+) -> None:
+    """LEARNING-173 ended `needs_human` with its choice told in the summary and `questions: []`: the person
+    read prose, with no option and no recommendation. The agent learns it before finishing, as the runner
+    asks it afterwards."""
+    mcp, _client = server
+    base = {"schema": "tranibor/StageResult/v1", "status": "needs_human", "summary": "grant it, or not"}
+    unasked = await mcp.call("validate_result", {"result": base})
+    assert unasked["isError"] is True
+    assert "`questions` is empty" in unasked["content"][0]["text"]
+    asked = {
+        **base,
+        "questions": [
+            {
+                "text": "Grant the scope change?",
+                "options": ["Grant it", "Abandon"],
+                "recommended": "Grant it",
+                "reason": "the approved design needs it",
+            }
+        ],
+    }
+    assert not (await mcp.call("validate_result", {"result": asked})).get("isError")
+    waiting = {**base, "awaits_actions": ["01a2-action"]}
+    assert not (await mcp.call("validate_result", {"result": waiting})).get("isError")

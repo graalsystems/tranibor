@@ -93,6 +93,10 @@ class FakeSandboxCluster:
         self.quota_refusal: str | None = None
         #: No node takes a new pod, with this scheduler message; None = the pods schedule.
         self.unschedulable: str | None = None
+        #: The warm pools and templates the operator holds, by name, as the apiserver returns them (ADR 0340):
+        #: what `describe_capacity` reads. Absent: the apiserver's 404.
+        self.warm_pools: dict[str, dict[str, Any]] = {}
+        self.templates: dict[str, dict[str, Any]] = {}
         self._ids = itertools.count(1)
         self._clock = itertools.count(1)
 
@@ -188,6 +192,10 @@ class FakeSandboxCluster:
                 raise UpstreamError("kubernetes", f"{method} {path} → {code}", status_code=code)
         body = kwargs.get("json")
         selector = (kwargs.get("params") or {}).get("labelSelector")
+        if method == "GET" and path.startswith(CLAIMS) and "/sandboxwarmpools/" in path:
+            return copy.deepcopy(self.warm_pools.get(path.rsplit("/", 1)[1]))
+        if method == "GET" and path.startswith(CLAIMS) and "/sandboxtemplates/" in path:
+            return copy.deepcopy(self.templates.get(path.rsplit("/", 1)[1]))
         if path.startswith(CLAIMS) and "/sandboxclaims" in path:
             return self._claims(method, path, body, selector)
         if path.startswith(SANDBOXES) and "/sandboxes" in path:

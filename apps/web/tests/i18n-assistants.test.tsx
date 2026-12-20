@@ -75,7 +75,6 @@ const SAME = new Set<string>([
   "assistants.madeOf.plugin",
   "assistants.events.url",
   "assistants.events.version",
-  "assistants.tasks.cron",
   "assistants.detail.updateEyebrow",
   "assistants.detail.candidateEyebrow",
   "assistants.detail.assertions",

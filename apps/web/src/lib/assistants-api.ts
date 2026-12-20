@@ -31,6 +31,7 @@ import type {
   ArtifactMadeAgain,
   ArtifactAgain,
   ArtifactPublish,
+  ArtifactOffers,
   ArtifactRecipe,
   AutomationRunDetail,
   AutomationRunList,
@@ -39,6 +40,8 @@ import type {
   ArtifactRecipeParamsSet,
   ArtifactSchedule,
   ArtifactScheduleSet,
+  AutomationDelegation,
+  AutomationDelegationCreate,
   ConnectedAccountConnect,
   ConnectedAccountList,
   Conversation,
@@ -88,6 +91,11 @@ import type {
   TaskSubscription,
   TaskSubscriptionPut,
   TeamsDelivery,
+  ToolFollowed,
+  ToolOffer,
+  ToolOfferCreate,
+  ToolOfferList,
+  ToolTaken,
   UserErasure,
   WebhookSecret,
   WriteBatch,
@@ -506,6 +514,16 @@ export const assistantsApi = {
   /** Removes the schedule: the artifact is no longer made again on its own. */
   deleteArtifactSchedule: (id: string) => request<void>(`/artifacts/${enc(id)}/schedule`, { method: "DELETE" }),
   /**
+   * What a scheduled run of the automation reads and as whom, and the state of its owner's agreement to its reads in
+   * their name (S102-12, ADR 0338 §2, §4). The owner only (404 otherwise).
+   */
+  artifactDelegation: (id: string) => request<AutomationDelegation>(`/artifacts/${enc(id)}/delegation`),
+  /** Agrees to the reads of one revision in the owner's name; 409 `offline_consent_required` sends them to the provider. */
+  agreeArtifactDelegation: (id: string, body: AutomationDelegationCreate) =>
+    request<AutomationDelegation>(`/artifacts/${enc(id)}/delegation`, post(body)),
+  /** Revokes the agreement: the automation's scheduled runs no longer read in the owner's name. */
+  revokeArtifactDelegation: (id: string) => request<void>(`/artifacts/${enc(id)}/delegation`, { method: "DELETE" }),
+  /**
    * The form of the artifact's recipe (S102-05, ADR 0334 §5): its parameters (null without a form) and the values
    * its next run takes. The owner only (404 otherwise); 409 `no_recipe` when no make wrote it.
    */
@@ -516,6 +534,23 @@ export const assistantsApi = {
   /** The values offered to a table column whose `options_from` names a read, called as the owner. */
   artifactRecipeOptions: (id: string, parameter: string, column: string) =>
     request<ArtifactRecipeOptions>(`/artifacts/${enc(id)}/recipe/options?parameter=${enc(parameter)}&column=${enc(column)}`),
+  /**
+   * The offers of an automation (S102-11, ADR 0338 §1): those its owner made, with who took each and on which
+   * revision; for a copy a member took, the offer it follows and a newer approved one. 409 `no_recipe` without one.
+   */
+  artifactOffers: (id: string) => request<ArtifactOffers>(`/artifacts/${enc(id)}/offers`),
+  /** The owner offers one revision of their automation to groups; pending until an administrator approves it. */
+  offerArtifactTool: (id: string, body: ToolOfferCreate) => request<ToolOffer>(`/artifacts/${enc(id)}/offers`, post(body)),
+  /** The owner withdraws an offer: nobody takes it any more, and the copies already taken keep running. */
+  withdrawToolOffer: (id: string, offer: string) =>
+    request<ToolOffer>(`/artifacts/${enc(id)}/offers/${enc(offer)}/withdraw`, post()),
+  /** The member moves their copy to a newer approved revision of the tool it was taken from. */
+  followToolOffer: (id: string, offer: string) =>
+    request<ToolFollowed>(`/artifacts/${enc(id)}/follow`, post({ offer_id: offer })),
+  /** The tools offered to the person: approved offers that name one of their groups. */
+  toolsOfferedToMe: () => request<ToolOfferList>(`/me/tool-offers`),
+  /** Takes an offered tool: an automation of the person's own, with the offer's values and no schedule. */
+  takeToolOffer: (offer: string) => request<ToolTaken>(`/me/tool-offers/${enc(offer)}/take`, post()),
   /** The person's batches of writes a recipe's runs proposed (ADR 0334 §4), the newest first. */
   writeBatches: () => request<WriteBatchList>(`/me/write-batches`),
   /** One batch of writes and each line's outcome; 404 for anyone but its owner. */
@@ -725,10 +760,18 @@ export function delegationConsentOutcome(search: string, task: string): Delegati
   return { agreed: said === "agreed", reason: said === "refused" ? params.get("reason") ?? "" : null };
 }
 
+/** What the consent round trip says on its way back to the page of the automation `artifact` (S102-12). */
+export function automationConsentOutcome(search: string, artifact: string): DelegationConsentOutcome | null {
+  const params = new URLSearchParams(search);
+  const said = params.get("delegation");
+  if (params.get("artifact") !== artifact || (said !== "agreed" && said !== "refused")) return null;
+  return { agreed: said === "agreed", reason: said === "refused" ? params.get("reason") ?? "" : null };
+}
+
 /** The address without what the consent round trip said, so that a reload does not say it again. */
 export function withoutDelegationConsentOutcome(href: string): string {
   const url = new URL(href);
-  for (const name of ["delegation", "task", "reason"]) url.searchParams.delete(name);
+  for (const name of ["delegation", "task", "artifact", "reason"]) url.searchParams.delete(name);
   return `${url.pathname}${url.search}${url.hash}`;
 }
 

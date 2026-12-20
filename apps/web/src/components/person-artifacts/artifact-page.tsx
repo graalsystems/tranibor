@@ -15,6 +15,7 @@ import { useMessages } from "@/lib/i18n";
 import { Automation } from "./automation";
 import { RecipeParams } from "./recipe-params";
 import { SharedArtifactView } from "./shared-artifact";
+import { ToolOffers } from "./tool-offers";
 
 /**
  * An artifact on a page of its own (S95-07, ADR 0295 §9 and §11): where the notice of a share leads, and where a
@@ -82,6 +83,8 @@ function OwnedArtifact({ head, run }: { head: ArtifactHeadDetail; run?: string }
       <Automation artifact={head.id} run={run} />
       {/* The form of its recipe, when a make wrote it with parameters (S102-05, ADR 0334 §5); nothing otherwise. */}
       <RecipeParams artifact={head.id} />
+      {/* Its offers to groups, or the tool a copy follows (S102-11, ADR 0338 §1); nothing without a recipe. */}
+      <ToolOffers artifact={head.id} />
     </div>
   );
 }

@@ -122,6 +122,18 @@ def test_outputs_present_sees_a_stored_file() -> None:
     assert not outcome.passed and outcome.annotations == ["budget"]
 
 
+def test_outputs_present_takes_zero_and_false_as_answers() -> None:
+    """`advisories_closed: 0` stopped LEARNING-198: the gate read 0 as missing."""
+    ctx = GateContext(
+        result=_result({"summary_markdown": "# Q3", "budget": 0, "deck": False}, {}),
+        expected_outputs=["summary_markdown", "budget", "deck"],
+    )
+    assert evaluate("outputs_present", ctx, {}).passed
+    ctx.result = _result({"summary_markdown": "", "budget": [], "deck": {}}, {})
+    outcome = evaluate("outputs_present", ctx, {})
+    assert outcome.annotations == ["summary_markdown", "budget", "deck"]
+
+
 def _codes(text: str) -> list[str]:
     try:
         _workflow, report = parse_workflow(text, strict=False)

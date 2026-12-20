@@ -122,6 +122,9 @@ import type {
   AutomationGrant,
   AutomationGrantCreate,
   AutomationGrantList,
+  ToolOffer,
+  ToolOfferDecision,
+  ToolOfferList,
   KnowledgeBase,
   KnowledgeDistillEstimate,
   KnowledgeDistillRequest,
@@ -163,6 +166,7 @@ import type {
   AuditPage,
   ConnectorType,
   ExecutorInfo,
+  PlatformCapacity,
   PlatformIdentity,
   PlatformUser,
   PlatformUserSearch,
@@ -714,6 +718,18 @@ async function artifactContent(id: string, ref: string): Promise<Blob> {
   );
 }
 
+/**
+ * What a section's `x-details` path answers about the file an asset field holds (S95-21, ADR 0032): the
+ * extension's route declares it in the field's schema, the core serves none of its own.
+ */
+export type SectionAssetDetails = {
+  name: string | null;
+  bytes: number;
+  media_type: string;
+  uploaded_at: string;
+  uploaded_by: string | null;
+};
+
 /** The bytes the API serves at `path`, for a viewer and a download; a refusal is an `ApiError`. */
 export async function fileAt(path: string): Promise<Blob> {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -1114,13 +1130,27 @@ export const api = {
   /**
    * Upload a file to a path a section declares in a form field of `format: "asset"` (`x-upload`, S42-13):
    * the RAW body with the file's own content type, answered by `{ ref }`, the value the field then holds.
+   * The file's name goes along in `X-File-Name`, UTF-8 percent-encoded (S95-21): a route may keep it, or ignore it.
    */
   sectionUpload: (path: string, file: File) =>
     request<{ ref: string }>(path, {
       method: "POST",
       body: file,
-      headers: { "Content-Type": file.type || "application/octet-stream" },
+      headers: {
+        "Content-Type": file.type || "application/octet-stream",
+        ...(file.name ? { "X-File-Name": encodeURIComponent(file.name) } : {}),
+      },
     }),
+  /** What a section's `x-details` says of an asset field's current file (S95-21). */
+  sectionAssetDetails: (path: string) => request<SectionAssetDetails>(path),
+  /** The bytes a section's `x-download` serves for an asset field's current file (S95-21). */
+  sectionFile: async (path: string): Promise<Blob> => {
+    if (IS_MOCK) {
+      const { mockSectionFile } = await import("@/mocks/data");
+      return mockSectionFile(path);
+    }
+    return fileAt(path);
+  },
   addMember: (org: string, body: MembershipUpsert) =>
     request<Membership>(`/orgs/${org}/members`, {
       method: "POST",
@@ -1646,6 +1676,26 @@ export const api = {
       `/orgs/${org}/automation-grants/${encodeURIComponent(grantId)}`,
       { method: "DELETE" },
     ),
+  /** Every tool offered in the organisation, pending first (ADR 0338 §1): administrators only. */
+  toolOffers: (org: string) => request<ToolOfferList>(`/orgs/${org}/tool-offers`),
+  /** Approves a pending offer for the digest of the script the administrator read. */
+  approveToolOffer: (org: string, offerId: string, body: ToolOfferDecision) =>
+    request<ToolOffer>(`/orgs/${org}/tool-offers/${encodeURIComponent(offerId)}/approve`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Refuses a pending offer, saying why. */
+  refuseToolOffer: (org: string, offerId: string, body: ToolOfferDecision) =>
+    request<ToolOffer>(`/orgs/${org}/tool-offers/${encodeURIComponent(offerId)}/refuse`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Takes an approval back: every copy's schedule stops, its member told why. */
+  revokeToolOffer: (org: string, offerId: string, body: ToolOfferDecision) =>
+    request<ToolOffer>(`/orgs/${org}/tool-offers/${encodeURIComponent(offerId)}/revoke`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   updateKnowledgeBase: (org: string, slug: string, body: KnowledgeBasePatch) =>
     request<KnowledgeBase>(`/orgs/${org}/knowledge/${slug}`, {
       method: "PATCH",
@@ -2061,6 +2111,9 @@ export const api = {
   /** The images an operator named for agents written in code: names only (ADR 0063). */
   agentImages: () => request<AgentImageInfo[]>("/platform/agent-images"),
   executors: () => request<ExecutorInfo[]>("/platform/executors"),
+  // The runs' capacity and its occupation (ADR 0340): the whole instance for its administrator, an
+  // organisation's projects for theirs.
+  platformCapacity: () => request<PlatformCapacity>("/platform/capacity"),
   /** How people sign in to this instance: the deployment's sign-in configuration, secret-free (S42-03). */
   platformIdentity: () => request<PlatformIdentity>("/platform/identity"),
   searchPlatformUsers: (q: string) =>

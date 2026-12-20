@@ -190,6 +190,7 @@ export const project = {
   "project.findings.created": "Ticket created",
   "project.findings.duplicates": "Duplicates",
   "project.findings.dismissed": "Dismissed",
+  "project.findings.held": "Held for a digest",
   "project.findings.severity": "Severity",
   "project.findings.type": "Type",
   "project.findings.titleColumn": "Title",

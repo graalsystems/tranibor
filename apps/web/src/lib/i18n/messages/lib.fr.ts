@@ -709,4 +709,22 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.knowledge.language.italian": "Italien", // lang: fr-ok
   "lib.knowledge.language.dutch": "Néerlandais", // lang: fr-ok
   "lib.knowledge.language.portuguese": "Portugais", // lang: fr-ok
+  "lib.schedule.time": "{h} h {mm}", // lang: fr-ok
+  "lib.schedule.weekly": "Tous les {days} à {time}", // lang: fr-ok
+  "lib.schedule.daily": "Tous les jours à {time}", // lang: fr-ok
+  "lib.schedule.weekdays": "Du lundi au vendredi à {time}", // lang: fr-ok
+  "lib.schedule.monthly": "Le {day} de chaque mois à {time}", // lang: fr-ok
+  "lib.schedule.hourly": "Toutes les heures, à la minute {minute}", // lang: fr-ok
+  "lib.schedule.asIs": "{cron} : un cron que la console ne sait pas dire en mots, il s'exécute tel qu'écrit", // lang: fr-ok
+  "lib.schedule.day.0": "dimanches", // lang: fr-ok
+  "lib.schedule.day.1": "lundis", // lang: fr-ok
+  "lib.schedule.day.2": "mardis", // lang: fr-ok
+  "lib.schedule.day.3": "mercredis", // lang: fr-ok
+  "lib.schedule.day.4": "jeudis", // lang: fr-ok
+  "lib.schedule.day.5": "vendredis", // lang: fr-ok
+  "lib.schedule.day.6": "samedis", // lang: fr-ok
+  "lib.schedule.ordinal.one": "{n}er", // lang: fr-ok
+  "lib.schedule.ordinal.two": "{n}e", // lang: fr-ok
+  "lib.schedule.ordinal.few": "{n}e", // lang: fr-ok
+  "lib.schedule.ordinal.other": "{n}", // lang: fr-ok
 };

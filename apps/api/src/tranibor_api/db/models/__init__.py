@@ -112,6 +112,7 @@ from .projects import Connector, ModelProfileRow, OrgWorkflow, PolicyDef, Projec
 from .providers import ModelProviderRow
 from .push import PushDelivery, PushSubscription
 from .releases import Deployment, Release
+from .runner_capacity import RunnerCapacityReport
 from .runs import (
     A2aPushConfig,
     Action,
@@ -128,6 +129,7 @@ from .saml import OrgSamlIdp, SamlConsumedAssertion
 from .secrets import OrgSecret, RemoteCredential, TemporalDataKey
 from .skills import Skill, SkillVersion
 from .tasks import Delegation, TaskEvent, TaskSubscription
+from .tool_offers import ToolOffer
 from .work_item_dependencies import WorkItemDependency
 from .work_items import (
     PERSON_SESSION_CREDENTIALS,
@@ -150,6 +152,7 @@ ALL_TABLES = [
     User,
     Membership,
     Installation,
+    RunnerCapacityReport,
     Project,
     MachineAccount,
     OrgGroup,
@@ -354,6 +357,7 @@ __all__ = [
     "Run",
     "RunCapabilityGrant",
     "RunEvent",
+    "RunnerCapacityReport",
     "SamlConsumedAssertion",
     "Skill",
     "SkillVersion",
@@ -364,6 +368,7 @@ __all__ = [
     "TemporalDataKey",
     "Text",
     "TimestampMixin",
+    "ToolOffer",
     "TriggerToken",
     "UniqueConstraint",
     "User",

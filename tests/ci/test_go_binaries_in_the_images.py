@@ -105,3 +105,12 @@ def test_the_fixed_go_check_reads_versions_right() -> None:
     assert _fixed("1.26.9")
     assert _fixed("1.27.2")
     assert _fixed("1.28.0")
+
+
+def test_the_local_workers_docker_cli_is_built_with_a_fixed_go() -> None:
+    """`worker-local` is published since #3219 (`tranibor-orchestrator-local`) and scanned at release: its
+    `docker` 28.5.1-cli linked Go 1.24.8 and CVE-2025-68121 (crypto/tls, CRITICAL), which stopped 0.33.5.
+    29.10.2-cli is built with Go 1.27.5, measured with the binary's build info."""
+    body = _stages()["worker-local"][1]
+    (version,) = re.findall(r"COPY --from=docker:([\d.]+)-cli@sha256:[0-9a-f]{64} ", body)
+    assert tuple(int(part) for part in version.split(".")) >= (29, 10, 2)

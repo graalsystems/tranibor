@@ -639,6 +639,49 @@ async def test_the_model_is_told_why_a_page_does_not_run(
 
 
 @pytest.mark.usefixtures("content_host")
+@pytest.mark.parametrize(
+    ("type_", "setting", "told"),
+    [
+        ("html", None, "It opens for them without its scripts: it was made from sources outside"),
+        ("html", "all", None),
+        (
+            "mermaid",
+            None,
+            "It does not run for them, only its source is shown: this page was made from sources",
+        ),
+        ("html", "off", "It does not run for them, only its source is shown: this organisation does not run"),
+    ],
+)
+async def test_the_model_is_told_that_a_page_made_from_sources_opens_without_its_scripts(
+    type_: str, setting: str | None, told: str | None
+) -> None:
+    """ADR 0338 §5: the person sees it inert, so the model is told to draw with what still shows, HTML and
+    CSS; a diagram, drawn by a script, stays its source, and `off` still refuses it."""
+    from tranibor_api.db.models import AgentSessionRecord, ArtifactRecord, Organization
+    from tranibor_api.services.conversation_documents import _SEEN, _seen
+
+    web = {"kind": "web", "ref": {"host": "example.org"}, "label": "example.org", "restricted": False}
+    organisation = Organization(id="o1", slug="o1", name="O1", settings={"artifacts.pages": setting})
+
+    class Session:
+        async def get(self, model: Any, key: str) -> Organization:
+            assert (model, key) == (Organization, "o1")
+            return organisation
+
+    row = ArtifactRecord(
+        name="sales",
+        version=1,
+        type=type_,
+        size=100,
+        provenance={"sources": [web], "truncated": False, "tainted": False},
+    )
+    said = await _seen(Session(), AgentSessionRecord(id="c1", org_id="o1"), row)  # type: ignore[arg-type]
+    assert said == _SEEN if told is None else said.startswith(f"{_SEEN} {told}"), said
+    if told and "without its scripts" in told:
+        assert "not with a script" in said
+
+
+@pytest.mark.usefixtures("content_host")
 async def test_a_page_written_after_a_file_was_read_is_not_run(
     client: AsyncClient, org: str, plugins: Path, upstream: Upstream
 ) -> None:

@@ -1,5 +1,7 @@
 # 0301 — A page runs in a frame that reaches nothing, from an origin of its own
 
+> **Amended by [ADR 0338](0338-a-tool-is-offered-to-a-group-reads-under-its-owner-s-delegation-on-its-schedule-and-a-schedule-is-a-sentence.md)** (2026-12-20): §2, a page refused only because it is `sourced` opens inert, under a policy that runs no script and connects nowhere.
+
 - **Status**: proposed, 2026-12-13 (story S95-10, asked for by
   [ADR 0295](0295-an-artifact-belongs-to-a-work-item-or-to-a-person-keeps-its-source-and-is-shared-by-grant.md)
   "Not decided here"; a design review on paper, whose findings are listed below; accepted when the owner

@@ -149,6 +149,7 @@ from .routers import (
     skills,
     templates,
     theme,
+    tool_offers,
     triggers,
     ui,
     webhooks,
@@ -579,9 +580,9 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        # Every request header apps/web/src/lib/api.ts sets (only Content-Type), plus the credentials
-        # and tracing ones; never `*`.
-        allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-Id"],
+        # Every request header apps/web/src/lib/api.ts sets (Content-Type, and X-File-Name on a section's
+        # upload, S95-21), plus the credentials and tracing ones; never `*`.
+        allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-Id", "X-File-Name"],
         expose_headers=["X-Request-Id"],
     )
     install_error_handlers(app)
@@ -632,7 +633,7 @@ def create_app() -> FastAPI:
 
     # The content host (ADR 0301): outermost, so that a request for it meets no session, no CORS, no route of
     # the API and no log of its path. Nothing is added to the middlewares after it.
-    install_content_host(app, artifact_pages.resolve)
+    install_content_host(app, artifact_pages.resolve, artifact_pages.theme_font)
 
     core_routers = (
         auth.router,
@@ -656,6 +657,7 @@ def create_app() -> FastAPI:
         org_connectors.router,
         ask_sources.router,
         automation_grants.router,
+        tool_offers.router,
         mcp_catalogue.router,
         connector_catalogue.router,
         remote_credentials.router,

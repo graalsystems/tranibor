@@ -159,12 +159,12 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.memberSecrets.adminDeleteQuestion":
     "Supprimer le {field} de {member} pour ce connecteur ?", // lang: fr-ok
   "admin.memberSecrets.adminReading": "les secrets des membres", // lang: fr-ok
-  "admin.accounts.title": "Comptes de forge liés", // lang: fr-ok
+  "admin.accounts.title": "Comptes liés", // lang: fr-ok
   "admin.accounts.linked": "Votre compte {provider} est lié.", // lang: fr-ok
   "admin.accounts.notLinked": "Le compte n'a pas été lié.", // lang: fr-ok
   "admin.accounts.linkCouldNotStart": "La liaison n'a pas pu démarrer", // lang: fr-ok
   "admin.accounts.myIntro":
-    "Vos comptes sur les forges de code. En lier un vous connecte une fois à la forge : la plateforme conserve son identifiant numérique et son login, jamais de jeton, et considère comme vôtre un commentaire signé par ce compte.", // lang: fr-ok
+    "Vos comptes sur les forges de code et les messageries. En lier un vous connecte une fois à l'outil : la plateforme conserve son identifiant et son login, jamais de jeton. Sur une forge, un commentaire signé par ce compte compte comme le vôtre ; sur une messagerie, c'est par lui que vos notifications vous parviennent.", // lang: fr-ok
   "admin.accounts.yours": "Vos comptes liés", // lang: fr-ok
   "admin.accounts.noneYet": "Aucun compte lié pour l'instant.", // lang: fr-ok
   "admin.accounts.link": "Lier {forge}", // lang: fr-ok
@@ -333,7 +333,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.artifactsPages.option.all": "Exécuter aussi ce qui vient de sources", // lang: fr-ok
   "admin.artifactsPages.option.off": "Jamais exécutés", // lang: fr-ok
   "admin.artifactsPages.meaning.not_sourced":
-    "Une page s’exécute quand une personne le demande et un diagramme est dessiné aussitôt, si leur version n’est tirée que des mots de la discussion : ni connecteur, ni base de connaissances, ni page web, ni ticket, ni fichier. Ce qu’une étape de workflow a écrit compte comme tiré d’une source.", // lang: fr-ok
+    "Une page s’exécute quand une personne le demande et un diagramme est dessiné aussitôt, si leur version n’est tirée que des mots de la discussion : ni connecteur, ni base de connaissances, ni page web, ni ticket, ni fichier. Ce qu’une étape de workflow a écrit compte comme tiré d’une source. Une page tirée de sources s’ouvre quand même, inerte : aucun de ses scripts ne s’exécute, et elle le dit.", // lang: fr-ok
   "admin.artifactsPages.meaning.all":
     "Une page qui s’exécute peut envoyer ce qu’elle montre, et aucun navigateur ne l’empêche : ne choisissez ceci que si ce que contiennent vos connecteurs, vos bases de connaissances et vos tickets peut sortir. Ce qui a été écrit après la lecture de contenu restreint ou d’un fichier ne s’exécute toujours pas.", // lang: fr-ok
   "admin.artifactsPages.meaning.off":
@@ -1655,6 +1655,17 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.askSources.overrideFailed":
     "Le serveur n'a pas été ouvert. Indiquez une raison (elle est obligatoire), puis réessayez.", // lang: fr-ok
   "admin.automationGrants.title": "Lectures accordées aux automatisations", // lang: fr-ok
+  "admin.toolOffers.title": "Outils proposés par les membres", // lang: fr-ok
+  "admin.toolOffers.intro": "Un membre propose une révision de son automatisation à des groupes. Lisez son script et les opérations qu'il appelle, puis approuvez-le pour ce script ou refusez-le. Révoquer une approbation arrête la planification de chaque copie prise, et dit pourquoi à chaque membre.", // lang: fr-ok
+  "admin.toolOffers.none": "Aucun outil n'a été proposé.", // lang: fr-ok
+  "admin.toolOffers.by": "{owner}, révision {n}, proposée le {date}", // lang: fr-ok
+  "admin.toolOffers.groups": "Proposée à {names}", // lang: fr-ok
+  "admin.toolOffers.script": "Le script ({digest}…)", // lang: fr-ok
+  "admin.toolOffers.form": "Son formulaire demande : {names}", // lang: fr-ok
+  "admin.toolOffers.reason": "Motif (dit au propriétaire, et aux membres en cas de révocation)", // lang: fr-ok
+  "admin.toolOffers.approve": "Approuver ce script", // lang: fr-ok
+  "admin.toolOffers.refuse": "Refuser", // lang: fr-ok
+  "admin.toolOffers.revoke": "Révoquer l'approbation", // lang: fr-ok
   "admin.automations.title": "Automatisations", // lang: fr-ok
   "admin.automations.intro":
     "Une automatisation est la recette d'une personne qui appelle ses connecteurs : l'assistant maison écrit son script à partir des lectures qu'il a faites dans la discussion, et chaque écriture qu'elle ferait est proposée en un lot que sa propriétaire confirme.", // lang: fr-ok
@@ -1698,4 +1709,37 @@ export const admin: Record<keyof typeof english, string> = {
     "La contrainte de {name} n'est pas un JSON valide.", // lang: fr-ok
   "admin.automationGrants.failed":
     "La modification n'a pas été enregistrée. Réessayez.", // lang: fr-ok
+  "admin.capacity.title": "Capacité des exécutions", // lang: fr-ok
+  "admin.capacity.introPlatform": "Combien d'exécutions tiennent une place et combien en attendent une, par projet, et avec quels réglages l'exécuteur tourne, tels que son worker les a relevés en dernier. Les réglages viennent des valeurs runner du chart ; l'occupation, des exécutions elles-mêmes.", // lang: fr-ok
+  "admin.capacity.introOrganisations": "Combien d'exécutions des projets de vos organisations tiennent une place et combien en attendent une. Les réglages de l'instance sont pour l'administrateur de la plateforme.", // lang: fr-ok
+  "admin.capacity.reading": "la capacité", // lang: fr-ok
+  "admin.capacity.agentsRunning": "Agents en cours", // lang: fr-ok
+  "admin.capacity.jobsRunning": "Étapes job en cours", // lang: fr-ok
+  "admin.capacity.queued": "Exécutions en attente", // lang: fr-ok
+  "admin.capacity.longestWait": "Attente la plus longue", // lang: fr-ok
+  "admin.capacity.idle": "Aucune exécution ne tient de place ni n'en attend.", // lang: fr-ok
+  "admin.capacity.project": "Projet", // lang: fr-ok
+  "admin.capacity.agents": "Agents actifs", // lang: fr-ok
+  "admin.capacity.jobs": "Jobs actifs", // lang: fr-ok
+  "admin.capacity.waiting": "En attente", // lang: fr-ok
+  "admin.capacity.wait": "Attente", // lang: fr-ok
+  "admin.capacity.atShare": "à sa part", // lang: fr-ok
+  "admin.capacity.noReport": "Aucun exécuteur n'a encore relevé ses réglages : le worker de l'exécuteur les relève à son démarrage puis toutes les cinq minutes.", // lang: fr-ok
+  "admin.capacity.reported": "relevé {when}", // lang: fr-ok
+  "admin.capacity.stale": "périmé", // lang: fr-ok
+  "admin.capacity.noCeiling": "sans plafond", // lang: fr-ok
+  "admin.capacity.agentSlots": "Places d'agents", // lang: fr-ok
+  "admin.capacity.jobSlots": "Places de jobs", // lang: fr-ok
+  "admin.capacity.share": "Places d'agents par projet", // lang: fr-ok
+  "admin.capacity.warmPool": "Pool préchauffé", // lang: fr-ok
+  "admin.capacity.warmPoolValue": "{ready} prêts sur {desired}", // lang: fr-ok
+  "admin.capacity.isolation": "Isolation de l'agent", // lang: fr-ok
+  "admin.capacity.runtimeClass": "Classe d'exécution", // lang: fr-ok
+  "admin.capacity.podRequests": "Une exécution réserve", // lang: fr-ok
+  "admin.capacity.podLimits": "Une exécution peut utiliser", // lang: fr-ok
+  "admin.capacity.containerLine": "réserve {requests}, peut utiliser {limits}", // lang: fr-ok
+  "admin.capacity.workspace": "Espace de travail {name} : {size} sur {storageClass}", // lang: fr-ok
+  "admin.capacity.defaultClass": "la classe par défaut du cluster", // lang: fr-ok
+  "admin.capacity.scratch": "Espace temporaire {name} : {size}", // lang: fr-ok
+  "admin.capacity.gaps": "Ce que l'exécuteur n'a pas pu lire", // lang: fr-ok
 };

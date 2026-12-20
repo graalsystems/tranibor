@@ -232,23 +232,29 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.tasks.agreeing":
     "Accepter permet à cette tâche de lire, en votre absence : {needs}. Lecture seule ; cela prend fin après 90 jours, sauf si l'installation fixe moins.", // lang: fr-ok
   "assistants.tasks.agree": "J'accepte ces lectures", // lang: fr-ok
-  "assistants.tasks.noDelegation":
-    "Aucune délégation permanente : ses exécutions planifiées sont refusées.", // lang: fr-ok
+  "assistants.tasks.yourAccount": "votre compte", // lang: fr-ok
+  "assistants.tasks.identity.active":
+    "Lit en votre nom ({who}) : délégation active jusqu'au {until}.", // lang: fr-ok
+  "assistants.tasks.identity.missing":
+    "Lit en votre nom ({who}) seulement sous une délégation, et il n'y en a aucune : acceptez les lectures pour qu'elle s'exécute selon son planning.", // lang: fr-ok
+  "assistants.tasks.identity.expired":
+    "Lit en votre nom ({who}) seulement sous une délégation, et la vôtre a expiré le {until} : acceptez de nouveau pour qu'elle s'exécute selon son planning.", // lang: fr-ok
+  "assistants.tasks.identity.suspended":
+    "Lit en votre nom ({who}) seulement sous une délégation, et la vôtre est suspendue : acceptez de nouveau pour qu'elle s'exécute selon son planning.", // lang: fr-ok
+  "assistants.tasks.identity.service":
+    "{needs} : lu avec le compte propre de l'organisation, pas en votre nom.", // lang: fr-ok
+  "assistants.tasks.identity.serviceOnly":
+    "Lancée à la main, elle lit en votre nom ; selon son planning, seulement avec les comptes propres de l'organisation, jamais en votre nom.", // lang: fr-ok
   "assistants.tasks.review": "Examiner et accepter", // lang: fr-ok
   "assistants.tasks.subscribed": "Abonné", // lang: fr-ok
   "assistants.tasks.paused": "En pause", // lang: fr-ok
   "assistants.tasks.onDemand": "À la demande", // lang: fr-ok
   "assistants.tasks.lastRun": "dernière exécution {when}", // lang: fr-ok
   "assistants.tasks.notSubscribed": "Non abonné", // lang: fr-ok
-  "assistants.tasks.delegationLine": "Délégation : {what}", // lang: fr-ok
-  "assistants.tasks.readsOnBehalf": "lit en votre nom pendant votre absence", // lang: fr-ok
-  "assistants.tasks.none": "aucune", // lang: fr-ok
   "assistants.tasks.lastRefused":
     "La dernière exécution a été refusée : {reason}", // lang: fr-ok
   "assistants.tasks.runs": "S'exécute", // lang: fr-ok
   "assistants.tasks.onSchedule": "Selon un planning", // lang: fr-ok
-  "assistants.tasks.cron": "Cron", // lang: fr-ok
-  "assistants.tasks.timeZone": "Fuseau horaire", // lang: fr-ok
   "assistants.tasks.subscribe": "S'abonner", // lang: fr-ok
   "assistants.tasks.pause": "Mettre en pause", // lang: fr-ok
   "assistants.tasks.unsubscribe": "Se désabonner", // lang: fr-ok

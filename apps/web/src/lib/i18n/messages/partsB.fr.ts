@@ -23,7 +23,7 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.memberProfile.forbidden":
     "Lire le profil d'un membre nécessite d'être membre de {org}.", // lang: fr-ok
   "partsB.memberProfile.readWhat": "le profil", // lang: fr-ok
-  "partsB.memberProfile.linkedAccounts": "Comptes de forge liés", // lang: fr-ok
+  "partsB.memberProfile.linkedAccounts": "Comptes liés", // lang: fr-ok
   "partsB.memberProfile.linkFromBefore": "Vous liez vos comptes depuis", // lang: fr-ok
   "partsB.memberProfile.linkFromLink": "Mon compte", // lang: fr-ok
   "partsB.memberProfile.active": "Actif", // lang: fr-ok
@@ -224,6 +224,9 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.col.roles": "Rôles", // lang: fr-ok
   "partsB.modelCatalogue.col.usages": "Usages autorisés", // lang: fr-ok
   "partsB.modelCatalogue.col.seen": "Vu", // lang: fr-ok
+  "partsB.modelCatalogue.col.vendor": "Fournisseur", // lang: fr-ok
+  "partsB.modelCatalogue.col.servedBy": "Servi par", // lang: fr-ok
+  "partsB.modelCatalogue.calledUpstream": "nom en amont :", // lang: fr-ok
   "partsB.modelCatalogue.col.actions": "Gestes", // lang: fr-ok
   "partsB.modelCatalogue.listed": "Listés par la passerelle", // lang: fr-ok
   "partsB.modelCatalogue.readListed": "les modèles de la passerelle", // lang: fr-ok
@@ -242,12 +245,10 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.enable": "Activer {model}", // lang: fr-ok
   "partsB.modelCatalogue.enabled": "{model} activé", // lang: fr-ok
   "partsB.modelCatalogue.disabled": "{model} désactivé", // lang: fr-ok
-  "partsB.modelCatalogue.runs": "exécute", // lang: fr-ok
   "partsB.modelCatalogue.tools": "Outils", // lang: fr-ok
   "partsB.modelCatalogue.vision": "Vision", // lang: fr-ok
   "partsB.modelCatalogue.byHand": "ajouté à la main", // lang: fr-ok
-  "partsB.modelCatalogue.provider": "Fournisseur", // lang: fr-ok
-  "partsB.modelCatalogue.providerOf": "Fournisseur de {model}", // lang: fr-ok
+  "partsB.modelCatalogue.providerOf": "Passerelle qui sert {model}", // lang: fr-ok
   "partsB.modelCatalogue.orgGateway": "passerelle de l'organisation", // lang: fr-ok
   "partsB.modelCatalogue.nowRunsThrough":
     "{model} passe désormais par {provider}", // lang: fr-ok
@@ -275,7 +276,6 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.added": "{model} ajouté", // lang: fr-ok
   "partsB.modelCatalogue.addLabel":
     "Un modèle que la passerelle route sans le lister", // lang: fr-ok
-  "partsB.modelCatalogue.col.upstream": "Modèle en amont", // lang: fr-ok
   "partsB.modelCatalogue.stateOn": "activé", // lang: fr-ok
   "partsB.modelCatalogue.stateOff": "désactivé", // lang: fr-ok
   "partsB.modelCatalogue.search": "Rechercher un modèle", // lang: fr-ok
@@ -285,7 +285,7 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.bulkEnabled": "Activés : {models}", // lang: fr-ok
   "partsB.modelCatalogue.bulkDisabled": "Désactivés : {models}", // lang: fr-ok
   "partsB.modelCatalogue.removeQuestion": "Retirer {models} du catalogue ? Les agents et les paliers qui les nomment ne peuvent plus s'en servir ; ajoutez-les de nouveau à la main pour les retrouver.", // lang: fr-ok
-  "partsB.modelCatalogue.providersBefore": "Le fournisseur qui sert un modèle se choisit dans", // lang: fr-ok
+  "partsB.modelCatalogue.providersBefore": "La passerelle qui sert un modèle se choisit dans", // lang: fr-ok
   "partsB.modelCatalogue.providersLink": "Modèles › Fournisseurs", // lang: fr-ok
   "partsB.modelEntry.notFoundTitle": "Modèle introuvable", // lang: fr-ok
   "partsB.modelEntry.notFound": "Ce catalogue ne contient pas ce modèle : il a peut-être été retiré.", // lang: fr-ok
@@ -610,6 +610,11 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.schemaForm.chooseFile": "Choisir un fichier", // lang: fr-ok
   "partsB.schemaForm.replaceFile": "Remplacer le fichier", // lang: fr-ok
   "partsB.schemaForm.fileInPlace": "Un fichier {kind} est en place", // lang: fr-ok
+  "partsB.schemaForm.mib": "{n} Mio", // lang: fr-ok
+  "partsB.schemaForm.uploadedOn": "Envoyé le {date}", // lang: fr-ok
+  "partsB.schemaForm.uploadedBy": "Envoyé le {date} par {who}", // lang: fr-ok
+  "partsB.schemaForm.download": "Télécharger", // lang: fr-ok
+  "partsB.schemaForm.downloadRefused": "téléchargement refusé", // lang: fr-ok
   "partsB.secretField.referenceExpected":
     "Une référence est attendue (env:NAME), pas une valeur", // lang: fr-ok
   "partsB.secretField.referenceLine": "référence {reference}", // lang: fr-ok

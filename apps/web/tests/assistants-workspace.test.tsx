@@ -31,6 +31,12 @@ vi.mock("@/lib/assistants-api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/assistants-api")>();
   return { ...real, assistantsApi: { ...real.assistantsApi, ...mocks } };
 });
+// The signed-in person, as the session reads them: a task's card says the reads are made in their name.
+const me = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/api")>();
+  return { ...real, api: { ...real.api, me } };
+});
 
 function wrap(ui: React.ReactNode) {
   return render(
@@ -64,6 +70,7 @@ const tab = (name: string) => fireEvent.click(screen.getByRole("tab", { name }))
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.delegations.mockResolvedValue({ items: [] });
+  me.mockResolvedValue({ id: "u1", email: "ada@example.test", display_name: "Ada Lovelace", memberships: [] });
   mocks.myAssistants.mockResolvedValue({ items: [invest] });
   mocks.memory.mockImplementation(async (_o: string, _s: string, space: string) =>
     space === "preferred_sources"
@@ -234,7 +241,7 @@ describe("one assistant, for me", () => {
     expect(await screen.findByText("this connector asks for no consent")).toBeInTheDocument();
   });
 
-  it("subscribes to a task on a cron and a time zone, runs it now, and unsubscribes", async () => {
+  it("subscribes to a task on days and a time chosen as a sentence, runs it now, and unsubscribes", async () => {
     mocks.task.mockRejectedValue(new ApiError(404, { title: "not subscribed" }));
     mocks.putTask.mockResolvedValue({});
     mocks.runTask.mockResolvedValue({ work_item_id: "w", key: "TASK-1", project: "p" });
@@ -245,11 +252,15 @@ describe("one assistant, for me", () => {
     const card = (await screen.findByText("morning brief")).closest("section")!;
     await within(card).findByText("Not subscribed");
     fireEvent.change(within(card).getByLabelText("Runs"), { target: { value: "schedule" } });
-    fireEvent.change(within(card).getByLabelText("Cron"), { target: { value: "30 7 * * 1-5" } });
+    expect(within(card).queryByLabelText("Cron (minute hour day month weekday)")).not.toBeVisible();
+    fireEvent.click(within(card).getByRole("checkbox", { name: "Thursday" }));
+    fireEvent.click(within(card).getByRole("checkbox", { name: "Monday" }));
+    fireEvent.change(within(card).getByLabelText("At"), { target: { value: "13:00" } });
     fireEvent.change(within(card).getByLabelText("Time zone"), { target: { value: "Europe/Paris" } });
+    expect(within(card).getByTestId("schedule-picker-sentence")).toHaveTextContent("Every Thursday at 13:00 (Europe/Paris)");
     fireEvent.click(within(card).getByRole("button", { name: "Subscribe" }));
     await waitFor(() =>
-      expect(mocks.putTask).toHaveBeenCalledWith("northwind", "invest", "morning_brief", { kind: "schedule", cron: "30 7 * * 1-5", timezone: "Europe/Paris", enabled: true }),
+      expect(mocks.putTask).toHaveBeenCalledWith("northwind", "invest", "morning_brief", { kind: "schedule", cron: "0 13 * * 4", timezone: "Europe/Paris", enabled: true }),
     );
     fireEvent.click(within(card).getByRole("button", { name: "Run now" }));
     expect(await within(card).findByText(/Started: TASK-1/)).toBeInTheDocument();
@@ -262,7 +273,9 @@ describe("one assistant, for me", () => {
     wrap(<AssistantWorkspace org="northwind" slug="invest" />);
     await screen.findByText("Prefers Reuters");
     tab("Tasks");
-    expect(await screen.findAllByText("30 7 * * 1-5 (Europe/Paris)")).not.toHaveLength(0);
+    const said = (await screen.findAllByTestId("schedule-text"))[0]!;
+    expect(said.textContent).toMatch(/^Every weekday, Monday to Friday, at 7:30 \(Europe\/Paris\); next run \w+day \d{1,2} \w+ at 07:30$/);
+    expect(screen.queryByText(/30 7 \* \* 1-5/)).not.toBeInTheDocument();
     expect((await screen.findAllByText(/The last run was refused: no consent/)).length).toBeGreaterThan(0);
     fireEvent.click((await screen.findAllByRole("button", { name: "Pause" }))[0]!);
     await waitFor(() => expect(mocks.putTask).toHaveBeenCalledWith("northwind", "invest", "morning_brief", { enabled: false }));
@@ -359,6 +372,111 @@ describe("one assistant, for me", () => {
       replace.mockRestore();
       vi.unstubAllGlobals();
     }
+  });
+
+  it("keeps a cron of one's own behind the advanced control, and says it when it can", async () => {
+    mocks.task.mockRejectedValue(new ApiError(404, { title: "not subscribed" }));
+    mocks.putTask.mockResolvedValue({});
+    wrap(<AssistantWorkspace org="northwind" slug="invest" />);
+    await screen.findByText("Prefers Reuters");
+    tab("Tasks");
+    const card = (await screen.findByText("morning brief")).closest("section")!;
+    fireEvent.change(await within(card).findByLabelText("Runs"), { target: { value: "schedule" } });
+    fireEvent.click(within(card).getByText("Advanced: write a cron"));
+    const cron = within(card).getByLabelText("Cron (minute hour day month weekday)");
+    expect(cron).toHaveValue("0 7 * * 1");
+    fireEvent.change(cron, { target: { value: "0 9,17 * * 1" } });
+    expect(within(card).getByTestId("schedule-picker-sentence")).toHaveTextContent(/^Every Monday at 9:00 and 17:00 \(/);
+    expect(within(card).getByText(/This cron is not one the days and time above make/)).toBeInTheDocument();
+    fireEvent.change(cron, { target: { value: "*/10 * * * *" } });
+    expect(within(card).getByTestId("schedule-picker-sentence")).toHaveTextContent(/^\*\/10 \* \* \* \* \(.+\): a cron the console cannot say in words/);
+    fireEvent.click(within(card).getByRole("button", { name: "Subscribe" }));
+    await waitFor(() => expect(mocks.putTask).toHaveBeenCalledWith("northwind", "invest", "morning_brief", expect.objectContaining({ kind: "schedule", cron: "*/10 * * * *" })));
+  });
+
+  it("shows a subscription's cron it cannot read as is, with a note, and no next run", async () => {
+    mocks.task.mockResolvedValue({ ...SUBSCRIBED, trigger: { kind: "schedule", cron: "*/30 * * * *", timezone: "UTC" } });
+    wrap(<AssistantWorkspace org="northwind" slug="invest" />);
+    await screen.findByText("Prefers Reuters");
+    tab("Tasks");
+    const said = (await screen.findAllByTestId("schedule-text"))[0]!;
+    expect(said).toHaveTextContent("*/30 * * * * (UTC): a cron the console cannot say in words, it runs as written");
+    expect(said).toHaveAttribute("data-readable", "false");
+  });
+
+  it("says as whom a task reads: in the person's name, under an active delegation until a date", async () => {
+    mocks.task.mockResolvedValue(SUBSCRIBED);
+    mocks.delegations.mockResolvedValue({
+      items: [{ ...DELEGATION, needs: [...DELEGATION.needs, { need: "news", operations: ["search"], identity: "service" }] }],
+    });
+    wrap(<AssistantWorkspace org="northwind" slug="invest" />);
+    await screen.findByText("Prefers Reuters");
+    tab("Tasks");
+    const card = (await screen.findByText("morning brief")).closest("section")!;
+    const line = await within(card).findByTestId("task-identity");
+    await waitFor(() =>
+      expect(line).toHaveTextContent(
+        `Reads in your name (Ada Lovelace): delegation active until ${new Date(DELEGATION.expires_at).toLocaleDateString()}. news: read as the organisation's own account, not in your name.`,
+      ),
+    );
+    expect(screen.queryByText(/reads on your behalf when you are away/)).not.toBeInTheDocument();
+  });
+
+  it("says there is no delegation, and what to do to run it on schedule", async () => {
+    mocks.task.mockResolvedValue(SUBSCRIBED);
+    wrap(<AssistantWorkspace org="northwind" slug="invest" />);
+    await screen.findByText("Prefers Reuters");
+    tab("Tasks");
+    const card = (await screen.findByText("morning brief")).closest("section")!;
+    const line = await within(card).findByTestId("task-identity");
+    await waitFor(() =>
+      expect(line).toHaveTextContent("Reads in your name (Ada Lovelace) only under a delegation, and there is none: agree to the reads to run it on schedule."),
+    );
+    expect(within(card).getByRole("button", { name: "Review and agree" })).toBeEnabled();
+  });
+
+  it("says an expired delegation, by its status or by its date, and offers to agree again", async () => {
+    for (const expiredOne of [{ ...DELEGATION, status: "expired" }, { ...DELEGATION, expires_at: "2026-01-01T00:00:00Z" }]) {
+      mocks.task.mockResolvedValue(SUBSCRIBED);
+      mocks.delegations.mockResolvedValue({ items: [expiredOne] });
+      const { unmount } = wrap(<AssistantWorkspace org="northwind" slug="invest" />);
+      await screen.findByText("Prefers Reuters");
+      tab("Tasks");
+      const card = (await screen.findByText("morning brief")).closest("section")!;
+      const line = await within(card).findByTestId("task-identity");
+      await waitFor(() =>
+        expect(line).toHaveTextContent(
+          `Reads in your name (Ada Lovelace) only under a delegation, and yours expired on ${new Date(expiredOne.expires_at).toLocaleDateString()}: agree again to run it on schedule.`,
+        ),
+      );
+      expect(within(card).getByRole("button", { name: "Agree again" })).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("says a suspended delegation, and names the person by address when they have no name", async () => {
+    me.mockResolvedValue({ id: "u1", email: "ada@example.test", display_name: "", memberships: [] });
+    mocks.task.mockResolvedValue(SUBSCRIBED);
+    mocks.delegations.mockResolvedValue({ items: [{ ...DELEGATION, status: "suspended" }] });
+    wrap(<AssistantWorkspace org="northwind" slug="invest" />);
+    await screen.findByText("Prefers Reuters");
+    tab("Tasks");
+    const card = (await screen.findByText("morning brief")).closest("section")!;
+    const line = await within(card).findByTestId("task-identity");
+    await waitFor(() =>
+      expect(line).toHaveTextContent("Reads in your name (ada@example.test) only under a delegation, and yours is suspended: agree again to run it on schedule."),
+    );
+  });
+
+  it("says a task without delegation reads in the person's name only when run by hand", async () => {
+    mocks.task.mockRejectedValue(new ApiError(404, { title: "not subscribed" }));
+    wrap(<AssistantWorkspace org="northwind" slug="invest" />);
+    await screen.findByText("Prefers Reuters");
+    tab("Tasks");
+    const card = (await screen.findByText("threshold alert")).closest("section")!;
+    expect(within(card).getByTestId("task-identity")).toHaveTextContent(
+      "Run by hand, it reads in your name; on its schedule, only through the organisation's own accounts, never in your name.",
+    );
   });
 
   it("follows only the console's own consent path", () => {

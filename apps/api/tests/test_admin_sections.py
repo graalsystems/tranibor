@@ -132,6 +132,34 @@ async def test_the_administrator_sees_the_sections_the_developer_does_not(
             id="asset-without-upload-path",
         ),
         pytest.param(
+            lambda m: m["blocks"][0]["schema"]["properties"]["badge"].update(
+                **{"x-details": "/orgs/{org}/scim/badge/{ref}/nowhere"}
+            ),
+            NO_ROUTE,
+            id="asset-details-path-not-served",
+        ),
+        pytest.param(
+            lambda m: m["blocks"][0]["schema"]["properties"]["badge"].update(
+                **{"x-download": "/orgs/{org}/scim/settings/{ref}"}
+            ),
+            NO_ROUTE,
+            id="asset-download-path-not-served",
+        ),
+        pytest.param(
+            lambda m: m["blocks"][0]["schema"]["properties"]["badge"].update(
+                **{"x-details": "https://elsewhere.example/{ref}"}
+            ),
+            INVALID,
+            id="asset-details-not-a-relative-path",
+        ),
+        pytest.param(
+            lambda m: m["blocks"][0]["schema"]["properties"]["badge"].update(
+                **{"x-download": "/orgs/{org}/scim/badge/{id}"}
+            ),
+            INVALID,
+            id="asset-download-with-a-placeholder-the-console-cannot-fill",
+        ),
+        pytest.param(
             lambda m: m["blocks"][1]["row_actions"][0].update(method="POST"),
             NO_ROUTE,
             id="method-not-served",
@@ -438,3 +466,68 @@ async def test_a_section_that_completes_a_page_starts_and_is_served_with_its_tex
     assert section["page"] == "artifacts"
     assert section["texts"] == {"fr": {"settings": "r\u00e9glages"}}
     assert section["blocks"][0]["title"] == "settings", "the API translates nothing: the console does"
+
+
+def _asset_files_router() -> APIRouter:
+    """What describes and serves the badge in place (S95-21), as an extension would."""
+    router = APIRouter()
+
+    @router.get("/orgs/{org}/scim/badge/{ref}/details")
+    async def details(org: str, ref: str) -> dict[str, Any]:
+        return {
+            "name": "badge.png",
+            "bytes": 3,
+            "media_type": "image/png",
+            "uploaded_at": "2026-12-18T09:30:00Z",
+            "uploaded_by": "Ada Admin",
+        }
+
+    @router.get("/orgs/{org}/scim/badge/{ref}")
+    async def download(org: str, ref: str) -> dict[str, Any]:
+        return {}
+
+    return router
+
+
+ASSET_DETAILS = {
+    "x-details": "/orgs/{org}/scim/badge/{ref}/details",
+    "x-download": "/orgs/{org}/scim/badge/{ref}",
+}
+
+
+def test_the_core_announces_asset_details_and_a_section_lists_their_paths() -> None:
+    """S95-21: `x-details` and `x-download` of a `format: asset` property are GET paths the section calls."""
+    from tranibor_api.extensions import SECTION_FEATURES, section_paths
+
+    assert "asset_details" in SECTION_FEATURES
+    section = copy.deepcopy(SCIM)
+    section["blocks"][0]["schema"]["properties"]["badge"].update(ASSET_DETAILS)
+    paths = section_paths(section)
+    assert ("GET", "/orgs/{org}/scim/badge/{ref}/details") in paths
+    assert ("GET", "/orgs/{org}/scim/badge/{ref}") in paths
+    assert ("POST", "/orgs/{org}/scim/badge") in paths
+    # Only `format: asset` properties count, as for `x-upload`.
+    section["blocks"][0]["schema"]["properties"]["badge"].pop("format")
+    assert not {p for _, p in section_paths(section)} & set(ASSET_DETAILS.values())
+
+
+@pytest.fixture
+def extension_with_asset_details() -> Iterator[Any]:
+    from tranibor_api import extensions
+
+    section = copy.deepcopy(SCIM)
+    section["blocks"][0]["schema"]["properties"]["badge"].update(ASSET_DETAILS)
+    extensions.declare_router(_scim_router())
+    extensions.declare_router(_asset_files_router())
+    extensions.declare_admin_section(section)
+    yield extensions
+    extensions.reset()
+
+
+async def test_an_asset_field_with_details_and_download_starts_and_is_served_as_declared(
+    extension_with_asset_details: Any, client: AsyncClient, admin: str
+) -> None:
+    """S95-21: both keys pass the start-up check when served, and reach the console unchanged."""
+    (section,) = (await client.get("/api/v1/ui/admin-sections")).json()
+    badge = section["blocks"][0]["schema"]["properties"]["badge"]
+    assert {key: badge[key] for key in ASSET_DETAILS} == ASSET_DETAILS

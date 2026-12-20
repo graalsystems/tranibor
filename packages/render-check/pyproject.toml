@@ -1,6 +1,6 @@
 [project]
 name = "tranibor-render-check"
-version = "0.33.5"
+version = "0.33.6"
 description = "The render check: a revision opened in a sandbox before it is delivered, and what it showed (ADR 0309 §6)"
 requires-python = ">=3.12,<3.13"
 license = { text = "Apache-2.0" }

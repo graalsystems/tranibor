@@ -7,7 +7,7 @@
  * It only says what the catalogue knows. A model the catalogue does not list, a provider or a
  * reasoning flag the gateway never stated: the field stays `null` and the page says nothing.
  */
-import type { ModelCatalogue } from "./types";
+import type { ModelCatalogue, ModelCatalogueEntry } from "./types";
 
 export const BY_SIZE = "profile:by_size";
 
@@ -45,14 +45,23 @@ export interface ResolvedModel {
 
 function resolveName(catalogue: ModelCatalogue | undefined, name: string, size: string | null, profile: string | null, turnsFactor: number): ResolvedModel {
   const entry = catalogue?.entries.find((e) => e.model_name === name);
+  return { ...entryModel(entry, name), size, profile, turnsFactor };
+}
+
+/**
+ * A catalogue entry as a person reads it, outside any request (owner review of 2026-12-20, `/admin/models`): the
+ * provider's model behind its alias, the maker of that model and the gateway's own route. `name` stands for an entry
+ * the catalogue does not list.
+ */
+export function entryModel(entry: ModelCatalogueEntry | undefined, name: string = entry?.model_name ?? ""): ResolvedModel {
   const facts = entry?.gateway ?? null;
   const upstream = facts?.upstream_model?.trim() || null;
   const provider = facts?.provider?.trim() || (upstream?.includes("/") ? upstream.split("/", 1)[0]! : null);
   const providerModel = facts?.provider_model?.trim() || null;
   const vendor = (providerModel?.includes("/") ? providerModel.split("/", 1)[0]! : null) || provider || null;
   return {
-    size,
-    profile,
+    size: null,
+    profile: null,
     modelName: name,
     displayName: entry?.display_name || name,
     upstream,
@@ -61,7 +70,7 @@ function resolveName(catalogue: ModelCatalogue | undefined, name: string, size: 
     provider: provider || null,
     reasoning: typeof facts?.supports_reasoning === "boolean" ? facts.supports_reasoning : null,
     known: entry != null,
-    turnsFactor,
+    turnsFactor: 1,
   };
 }
 

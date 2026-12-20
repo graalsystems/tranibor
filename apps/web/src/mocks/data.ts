@@ -512,6 +512,19 @@ export async function mockKnowledgeExport(slug: string): Promise<Blob> {
   return new Blob([`demo bundle of ${slug}`], { type: "application/zip" });
 }
 
+/** The bytes a section's `x-download` serves in demo mode (S95-21): the demo logo, whatever the reference. */
+export async function mockSectionFile(path: string): Promise<Blob> {
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  if (!/^\/orgs\/[^/]+\/acme\/branding\/files\/[^/]+$/.test(path)) {
+    const { ApiError } = await import("@/lib/api");
+    throw new ApiError(404, { title: "Not Found", detail: "no such file" });
+  }
+  return new Blob([DEMO_LOGO_SVG], { type: "image/svg+xml" });
+}
+
+const DEMO_LOGO_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#4f46e5"/></svg>';
+
 /** The bytes of a revision in demo mode; `budget_summary` plays a revision altered behind the platform. */
 export async function mockArtifactContent(_id: string, ref: string): Promise<Blob> {
   await new Promise((resolve) => setTimeout(resolve, 40));
@@ -1831,6 +1844,9 @@ export const sectionAcmeLayered = {
             "x-upload": "/orgs/{org}/acme/branding/files",
             "x-accept": ["image/png", "image/svg+xml"],
             "x-max-bytes": 262144,
+            // What describes and serves the file in place (S95-21): the demo answers both.
+            "x-details": "/orgs/{org}/acme/branding/files/{ref}/details",
+            "x-download": "/orgs/{org}/acme/branding/files/{ref}",
           },
         },
       },
@@ -4415,9 +4431,14 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     throw new ApiError(409, { title: "The page does not run", detail: "this deployment declares no host for pages (TRANIBOR_CONTENT_ORIGIN)", code: "no_content_origin" });
   }
   // No demo artifact was made by a script (S102-06): it has no recipe, as the API answers, and so no automation.
-  const recipeOf = /^\/artifacts\/([^/]+)\/recipe(\/params)?$/.exec(bare);
+  // Nor is any offered to a group (S102-11): its offers are refused the same way.
+  const recipeOf = /^\/artifacts\/([^/]+)\/(?:recipe(\/params)?|offers)$/.exec(bare);
   if (method === "GET" && recipeOf && mockArtifacts.some((a) => a.id === recipeOf[1])) {
     throw new ApiError(409, { title: "Conflict", detail: "this artifact was not made by a script: it has no recipe", code: "no_recipe" });
+  }
+  // No tool is offered in the demo (S102-11): the members' list and the administrators' are empty.
+  if (method === "GET" && (bare === "/me/tool-offers" || /^\/orgs\/[^/]+\/tool-offers$/.test(bare))) {
+    return { items: [], meta: { has_more: false, next_cursor: null } } as T;
   }
   const myArtifact = /^\/artifacts\/([^/]+)(\/keep)?$/.exec(bare);
   const heldArtifact = myArtifact && mockArtifacts.find((a) => a.id === myArtifact[1]);
@@ -4676,6 +4697,16 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       scope: "projects",
       projects: [slug],
       owner_project: slug,
+    } as T;
+  }
+  if (method === "GET" && /^\/orgs\/[^/]+\/acme\/branding\/files\/[^/]+\/details$/.test(bare)) {
+    // What the file in place is (S95-21): its name, size, type, when and by whom it was sent.
+    return {
+      name: "logo.svg",
+      bytes: DEMO_LOGO_SVG.length,
+      media_type: "image/svg+xml",
+      uploaded_at: "2026-12-18T09:30:00Z",
+      uploaded_by: "Augustin",
     } as T;
   }
   if (method === "POST" && /^\/orgs\/[^/]+\/acme\/branding\/files$/.test(path)) {

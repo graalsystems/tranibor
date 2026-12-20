@@ -28,7 +28,7 @@ from ..db.models import (
     User,
 )
 from ..db.session import in_platform_scope
-from ..deps import Config, Db, Me, Pagination, require_platform_admin
+from ..deps import Config, Db, Me, Pagination, is_instance_admin, require_platform_admin
 from ..errors import conflict, forbidden, not_found, unprocessable
 from ..keyset import keyset_page
 from ..schemas import (
@@ -44,10 +44,12 @@ from ..schemas import (
     MembershipDto,
     MembershipPage,
     MembershipUpsert,
+    PlatformCapacity,
     SecretsRewrap,
 )
 from ..schemas.network import NetworkActivity, NetworkActivityRow
 from ..services.audit_reading import entry_detail, entry_of, readable_scope
+from ..services.capacity import platform_capacity
 from ..services.responsibility import MEMBERSHIP_REMOVED, ROLE_LOWERED, release_after_membership
 
 router = APIRouter(tags=["admin"])
@@ -149,6 +151,25 @@ async def list_agent_images(principal: Me, settings: Config) -> list[AgentImageI
         AgentImageInfo(name=name, digest_pinned=is_digest_pinned(reference))
         for name, reference in sorted(settings.agent_images.items())
     ]
+
+
+@router.get("/platform/capacity", response_model=PlatformCapacity, operation_id="getPlatformCapacity")
+async def get_platform_capacity(session: Db, principal: Me) -> PlatformCapacity:
+    """The runs' capacity and its occupation (ADR 0340).
+
+    The platform's administrator reads the whole instance: every project's runs holding a slot and waiting
+    for one, and what each executor last said it runs with (its caps, its runs' pod, its warm pool). An
+    organisation's administrator reads the occupation and the wait of the projects of the organisations
+    they administer, and nothing of the instance's settings. Anyone else is refused.
+    """
+    if await is_instance_admin(session, principal):
+        return await platform_capacity(session, orgs=None)
+    administered = {org for org, role in principal.org_roles.items() if role == Role.ORG_ADMIN}
+    if not administered:
+        raise forbidden(
+            "reserved for administrators: the platform's, or an organisation's for its own projects."
+        )
+    return await platform_capacity(session, orgs=administered)
 
 
 @router.get("/platform/executors", response_model=list[ExecutorInfo], operation_id="listExecutors")

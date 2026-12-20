@@ -95,6 +95,7 @@ from tranibor_core.domain import (
     utcnow,
 )
 from tranibor_core.exit_codes import explanation
+from tranibor_core.runner_capacity import RunnerCapacity, WarmPool, shape_of_pod_spec
 
 from ..errors import ConfigurationError, UpstreamError
 from ..sealing import key_from_log, seal
@@ -185,6 +186,7 @@ class AgentSandboxExecutor:
         # The template's shape (ADR 0146): with the agent's container under `container`, without it
         # under `process`. The chart renders the template and tells the workers from one value.
         self.capabilities = self.pool_capabilities(agent_isolation)
+        self.agent_isolation = agent_isolation
         self.assignment_port = int(assignment_port)
         # The template's RuntimeClass. A claim cannot choose another one: the pool's pods are
         # already made. A run whose policy asks for a different one is refused, not run.
@@ -385,6 +387,51 @@ class AgentSandboxExecutor:
             json=patch,
             headers={"Content-Type": "application/merge-patch+json"},
         )
+
+    # ───────────────────────────── capacity ─────────────────────────────
+
+    async def describe_capacity(self, namespace: str) -> RunnerCapacity:
+        """What this executor's runs may hold in `namespace` (ADR 0340): its caps, and the pod its warm pool
+        makes, read from the pool and its template. What cannot be read is said in `gaps`, never guessed."""
+        capacity = RunnerCapacity(
+            executor=str(self.kind.value),
+            namespace=namespace,
+            max_active=self.max_active,
+            max_active_jobs=self.max_active_jobs,
+            max_active_per_project=self.max_active_per_project,
+            agent_isolation=self.agent_isolation,
+        )
+        try:
+            pool = await self.client.request(
+                "GET", f"{EXTENSIONS_API}/namespaces/{namespace}/sandboxwarmpools/{self.warm_pool}"
+            )
+        except Exception as exc:  # a missing right or an operator not installed: said, not raised
+            return capacity.model_copy(update={"gaps": [f"warm pool {self.warm_pool}: {exc}"[:300]]})
+        if pool is None:
+            return capacity.model_copy(
+                update={"gaps": [f"warm pool {self.warm_pool} not found in {namespace}"]}
+            )
+        spec, status = pool.get("spec") or {}, pool.get("status") or {}
+        warm = WarmPool(
+            name=self.warm_pool,
+            desired=int(spec.get("replicas") or 0),
+            ready=int(status.get("readyReplicas") or 0),
+        )
+        template_name = str((spec.get("sandboxTemplateRef") or {}).get("name") or self.warm_pool)
+        try:
+            template = await self.client.request(
+                "GET", f"{EXTENSIONS_API}/namespaces/{namespace}/sandboxtemplates/{template_name}"
+            )
+        except Exception as exc:
+            gap = f"template {template_name}: {exc}"[:300]
+            return capacity.model_copy(update={"warm_pool": warm, "gaps": [gap]})
+        if template is None:
+            gap = f"template {template_name} not found in {namespace}"
+            return capacity.model_copy(update={"warm_pool": warm, "gaps": [gap]})
+        tspec = template.get("spec") or {}
+        pod_spec = (tspec.get("podTemplate") or {}).get("spec") or {}
+        shape = shape_of_pod_spec(pod_spec, tspec.get("volumeClaimTemplates"))
+        return capacity.model_copy(update={"warm_pool": warm, "shape": shape})
 
     # ───────────────────────────── queue ─────────────────────────────
 

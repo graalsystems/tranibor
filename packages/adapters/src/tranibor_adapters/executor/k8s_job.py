@@ -37,6 +37,7 @@ from tranibor_core.domain import AgentContainer, ExecRef, ExecStatus, StageJobSp
 from tranibor_core.egress_gate import EgressGate
 from tranibor_core.exit_codes import explanation
 from tranibor_core.hosted import SHARED_WORKSPACE_AGENT, SHARED_WORKSPACE_RUNNER, native_sidecars_refusal
+from tranibor_core.runner_capacity import ContainerShape, PodShape, RunnerCapacity, pod_totals
 
 from ..errors import UnsupportedClusterError
 from . import egress_gate, separate_agent
@@ -229,6 +230,23 @@ class KubernetesJobExecutor:
         with contextlib.suppress(Exception):  # the original error is the one to raise
             if await self.client.request("GET", f"{BATCH_API}/namespaces/{namespace}/jobs/{name}") is None:
                 await self.client.request("DELETE", f"{CORE_API}/namespaces/{namespace}/secrets/{name}")
+
+    async def describe_capacity(self, namespace: str) -> RunnerCapacity:
+        """What this executor's runs may hold (ADR 0340): its caps, and its pod's containers as it makes them.
+        The agent's container reserves what the run's budget asks for, so only its ceiling is a setting."""
+        containers = [
+            ContainerShape(name="agent", limits={"cpu": self.cpu_limit, "memory": self.memory_limit}),
+            ContainerShape(name="runner", requests=self.runner_requests, limits=self.runner_limits),
+        ]
+        requests, limits = pod_totals(containers)
+        return RunnerCapacity(
+            executor=str(self.kind.value),
+            namespace=namespace,
+            max_active=self.max_active,
+            max_active_jobs=self.max_active_jobs,
+            max_active_per_project=self.max_active_per_project,
+            shape=PodShape(containers=containers, requests=requests, limits=limits),
+        )
 
     def _cap(self, slot: Slot) -> int:
         """The cap of a slot (ADR 0332): the agents' `max_active`, the jobs' `max_active_jobs`."""

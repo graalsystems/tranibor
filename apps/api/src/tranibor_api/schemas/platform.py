@@ -156,3 +156,82 @@ class RelinkPlan(Dto):
     pending: list[RelinkAccount]
     ambiguous: list[RelinkAccount]
     generated_at: datetime
+
+
+class RunContainer(Dto):
+    """One container of a run's pod (ADR 0340): what it reserves and the most it may use."""
+
+    name: str
+    role: Literal["main", "sidecar", "init"] = "main"
+    requests: dict[str, str] = Field(default_factory=dict)
+    limits: dict[str, str] = Field(default_factory=dict)
+
+
+class RunVolume(Dto):
+    """A run's workspace volume (claimed per run) or a scratch space (dies with the pod)."""
+
+    name: str
+    kind: Literal["workspace", "scratch"] = "workspace"
+    size: str | None = None
+    storage_class: str | None = None
+
+
+class RunPod(Dto):
+    """A run's pod as its executor makes it, and what one pod reserves and may burst to in all."""
+
+    containers: list[RunContainer] = Field(default_factory=list)
+    volumes: list[RunVolume] = Field(default_factory=list)
+    runtime_class: str | None = None
+    requests: dict[str, str] = Field(default_factory=dict)
+    limits: dict[str, str] = Field(default_factory=dict)
+
+
+class RunWarmPool(Dto):
+    name: str
+    desired: int = 0
+    ready: int = 0
+
+
+class ExecutorCapacity(Dto):
+    """What the deployment's runs may hold, as its executor last reported it (ADR 0340)."""
+
+    executor: str
+    namespace: str | None = None
+    max_active: int = 0
+    max_active_jobs: int = 0
+    max_active_per_project: int = 0
+    agent_isolation: str | None = None
+    shape: RunPod | None = None
+    warm_pool: RunWarmPool | None = None
+    reported_at: datetime | None = None
+    reported_by: str | None = None
+    gaps: list[str] = Field(default_factory=list)
+
+
+class ProjectOccupancy(Dto):
+    """One project's runs now: holding a slot (agents, `job` steps) and waiting for one."""
+
+    org: str
+    project: str
+    agents_running: int = 0
+    jobs_running: int = 0
+    queued: int = 0
+    #: When its longest-waiting run was queued: the wait the console shows.
+    oldest_queued_at: datetime | None = None
+
+
+class PlatformCapacity(Dto):
+    """The runs' capacity and its occupation (ADR 0340). `scope` says what the caller sees: `platform`, the
+    whole instance with the executors' settings; `organisations`, the occupation of the projects of the
+    organisations the caller administers, and nothing of the settings."""
+
+    scope: Literal["platform", "organisations"]
+    read_at: datetime
+    agents_running: int = 0
+    jobs_running: int = 0
+    queued: int = 0
+    oldest_queued_at: datetime | None = None
+    projects: list[ProjectOccupancy] = Field(default_factory=list)
+    executors: list[ExecutorCapacity] = Field(default_factory=list)
+    #: How often an executor reports: a report older than twice this is stale.
+    report_every_s: int

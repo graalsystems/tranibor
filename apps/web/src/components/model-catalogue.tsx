@@ -15,9 +15,11 @@ import {
   ReadState,
   Select,
 } from "@/components/ui";
-import { ProviderLogo } from "@/components/provider-logo";
+import { ModelLabel, modelLabelParts } from "@/components/model-label";
+import { ProviderLogo, providerMark } from "@/components/provider-logo";
 import { api } from "@/lib/api";
 import { translate, useMessages } from "@/lib/i18n";
+import { entryModel } from "@/lib/model-resolution";
 import type { Translate } from "@/lib/next-step";
 import { useSession } from "@/lib/session";
 import type {
@@ -155,10 +157,11 @@ export function ModelCataloguePanel() {
     .filter((at): at is string => !!at)
     .sort()
     .at(-1);
-  /** What `platform/<tier>` runs, read from the catalogue entry of that alias. */
-  const aliasTarget = (tier: string) =>
-    data.entries.find((e) => e.model_name === `platform/${tier}`)?.gateway
-      ?.upstream_model;
+  /** What `platform/<tier>` runs, by the provider's model name, read from the catalogue entry of that alias. */
+  const aliasTarget = (tier: string) => {
+    const entry = data.entries.find((e) => e.model_name === `platform/${tier}`);
+    return entry && hasFacts(entry) ? modelName(entry) : null;
+  };
   const hardBudget = (data.gateway.capabilities ?? []).includes("hard_budget");
 
   async function setMode(mode: "open" | "curated") {
@@ -414,7 +417,7 @@ export function ModelCataloguePanel() {
                           {t("partsB.modelCatalogue.aliasRuns", {
                             alias: `platform/${tier}`,
                           })}{" "}
-                          <span className="font-mono">{aliasTarget(tier)}</span>
+                          <span data-verbatim>{aliasTarget(tier)}</span>
                         </>
                       ) : (
                         t("partsB.modelCatalogue.aliasNotSynced", {
@@ -624,35 +627,30 @@ function ModelEntriesTable({
       key: "model",
       header: t("partsB.modelCatalogue.col.model"),
       cell: (entry) => (
-        <span data-testid={`model-${entry.model_name}`}>
-          <span className="flex items-center gap-2">
-            <ProviderLogo provider={entry.gateway?.provider} size="sm" />
-            <span>{entry.display_name || entry.model_name}</span>
-          </span>
-          <span className="block font-mono text-xs font-normal text-ink-muted">
-            {entry.model_name}
-          </span>
+        <span data-testid={`model-${entry.model_name}`} className="block">
+          <ModelLabel row={entryModel(entry)} />
           {entry.source === "manual" && (
             <Badge tone="neutral">{t("partsB.modelCatalogue.byHand")}</Badge>
           )}
+          <ModelFacts entry={entry} />
         </span>
       ),
-      sortValue: (entry) => entry.display_name || entry.model_name,
+      sortValue: (entry) => modelName(entry),
     },
     {
-      key: "upstream",
-      header: t("partsB.modelCatalogue.col.upstream"),
-      cell: (entry) => <UpstreamFacts entry={entry} />,
-      sortValue: (entry) => entry.gateway?.upstream_model,
+      key: "vendor",
+      header: t("partsB.modelCatalogue.col.vendor"),
+      cell: (entry) => (
+        <span className="text-xs" data-testid={`vendor-${entry.model_name}`}>
+          {vendorOf(entry) ?? "—"}
+        </span>
+      ),
+      sortValue: (entry) => vendorOf(entry),
     },
     {
       key: "provider",
-      header: t("partsB.modelCatalogue.provider"),
-      cell: (entry) => (
-        <span className="text-xs" data-verbatim={entry.provider_name ? true : undefined}>
-          {servedBy(t, entry)}
-        </span>
-      ),
+      header: t("partsB.modelCatalogue.col.servedBy"),
+      cell: (entry) => <ServedBy entry={entry} />,
       sortValue: (entry) => entry.provider_name,
     },
     {
@@ -716,9 +714,12 @@ function ModelEntriesTable({
         [
           entry.model_name,
           entry.display_name,
+          modelName(entry),
+          vendorOf(entry),
           entry.provider_name,
           entry.gateway?.provider,
           entry.gateway?.upstream_model,
+          entry.gateway?.provider_model,
         ]
           .filter(Boolean)
           .join(" ")
@@ -772,43 +773,72 @@ function ModelEntriesTable({
   );
 }
 
-/** What the gateway says an entry runs: its upstream model, context window and capabilities. */
-export function UpstreamFacts({ entry }: { entry: ModelCatalogueEntry }) {
+/** Whether the gateway said anything about an entry at its last sync. */
+const hasFacts = (entry: ModelCatalogueEntry) =>
+  !!(entry.gateway?.upstream_model?.trim() || entry.gateway?.provider_model?.trim());
+
+/**
+ * An entry's model as its maker names it (owner review of 2026-12-20: `/admin/models` showed
+ * "platform/claude-opus / platform/claude-opus / runs anthropic/tranibor-claude-opus via anthropic", two
+ * aliases and a wire protocol, never the model): "Claude Opus 5.5", the rule of the agent pages (OR-1204-03).
+ */
+export function modelName(entry: ModelCatalogueEntry): string {
+  return modelLabelParts(entryModel(entry)).name;
+}
+
+/** Who makes the model an entry runs ("Anthropic", "OpenAI"); `null` when the gateway never said. */
+export function vendorOf(entry: ModelCatalogueEntry): string | null {
+  return providerMark(entryModel(entry).vendor)?.label ?? null;
+}
+
+/**
+ * The name the gateway routes an entry to, when it is not the provider's model itself: with a gateway in
+ * front of another (`platform/claude-opus` → `tranibor-claude-opus` at the inference gateway → `claude-opus-5-5`)
+ * it is the other gateway's alias. Without the wire prefix (`anthropic/`), which names a protocol, not a maker.
+ */
+export function upstreamName(entry: ModelCatalogueEntry): string | null {
+  const row = entryModel(entry);
+  const bare = (id: string) => id.slice(id.lastIndexOf("/") + 1);
+  if (!row.upstream) return null;
+  if (row.providerModel && bare(row.providerModel) === bare(row.upstream)) return null;
+  return bare(row.upstream);
+}
+
+/** What serves an entry: the provider it names, else the organisation's gateway, and the name it is called there. */
+export function ServedBy({ entry }: { entry: ModelCatalogueEntry }) {
   const { t } = useMessages();
+  const upstream = upstreamName(entry);
   return (
-    <span className="block text-xs">
-      {entry.gateway?.upstream_model ? (
-        <span
-          className="block break-words"
-          data-testid={`upstream-${entry.model_name}`}
-        >
-          {t("partsB.modelCatalogue.runs")}{" "}
-          <span className="font-mono">{entry.gateway.upstream_model}</span>
-          {entry.gateway.provider
-            ? ` ${t("partsB.modelCatalogue.via", { provider: entry.gateway.provider })}`
-            : ""}
+    <span className="block text-xs" data-testid={`served-${entry.model_name}`}>
+      <span className="block" data-verbatim={entry.provider_name ? true : undefined}>
+        {servedBy(t, entry)}
+      </span>
+      {upstream && (
+        <span className="block break-words text-ink-muted">
+          {t("partsB.modelCatalogue.calledUpstream")}{" "}
+          <span className="font-mono" data-verbatim>
+            {upstream}
+          </span>
         </span>
-      ) : entry.gateway?.provider ? (
-        <span className="block text-ink-muted">
-          {t("partsB.modelCatalogue.via", { provider: entry.gateway.provider })}
-        </span>
-      ) : (
-        <span className="text-ink-muted">—</span>
       )}
-      {entry.gateway && (
-        <span className="mt-1 flex flex-wrap gap-1">
-          {entry.gateway.max_input_tokens != null && (
-            <Badge tone="neutral">
-              {contextWindow(entry.gateway.max_input_tokens, t)}
-            </Badge>
-          )}
-          {entry.gateway.supports_tool_calling && (
-            <Badge tone="neutral">{t("partsB.modelCatalogue.tools")}</Badge>
-          )}
-          {entry.gateway.supports_vision && (
-            <Badge tone="neutral">{t("partsB.modelCatalogue.vision")}</Badge>
-          )}
-        </span>
+    </span>
+  );
+}
+
+/** What the gateway says of an entry's model: its context window and capabilities. */
+export function ModelFacts({ entry }: { entry: ModelCatalogueEntry }) {
+  const { t } = useMessages();
+  if (!entry.gateway) return null;
+  return (
+    <span className="mt-1 flex flex-wrap gap-1">
+      {entry.gateway.max_input_tokens != null && (
+        <Badge tone="neutral">{contextWindow(entry.gateway.max_input_tokens, t)}</Badge>
+      )}
+      {entry.gateway.supports_tool_calling && (
+        <Badge tone="neutral">{t("partsB.modelCatalogue.tools")}</Badge>
+      )}
+      {entry.gateway.supports_vision && (
+        <Badge tone="neutral">{t("partsB.modelCatalogue.vision")}</Badge>
       )}
     </span>
   );

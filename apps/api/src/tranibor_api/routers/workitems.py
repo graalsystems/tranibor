@@ -454,7 +454,7 @@ async def open_artifact_page(
         console=await console_of(request, settings),
         item=item,
     )
-    return PageAddress(url=address.url, expires_at=address.expires_at)
+    return PageAddress(url=address.url, expires_at=address.expires_at, inert=address.inert)
 
 
 @router.get("/work-items/{id}/journey", response_model=WorkItemJourney, operation_id="getWorkItemJourney")

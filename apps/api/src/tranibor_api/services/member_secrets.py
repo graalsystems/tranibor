@@ -47,6 +47,10 @@ MAX_VALUE: Final = 4096
 #: smuggle a second header).
 _VALUE: Final = re.compile(r"[\x21-\x7e](?:[\x20-\x7e]*[\x21-\x7e])?")
 HEADER_PREFIX: Final = "Member-Secret-"
+#: The header the address of the person a call is made for travels in, to a server that declares
+#: `member_email` (ADR 0339): `X-Tranibor-Member-Email`. Not a secret: it is the person's identity, which the
+#: server compares with the one the source gives for the member's own secret.
+MEMBER_EMAIL_HEADER: Final = "Member-Email"
 #: A run or an action started by these kinds has a person behind it (ADR 0077 §2); a `subscriber:` start
 #: acts for a person only under a delegation, and nothing here follows one.
 _PERSON_KINDS: Final = ("person", "mcp")
@@ -119,6 +123,12 @@ def declared(instance: Any) -> list[MemberField]:
     return fields
 
 
+def sends_member_email(instance: Any) -> bool:
+    """Whether the connector's plugin server asks for the address of the person a call is for (ADR 0339)."""
+    server = getattr(instance, "plugin_server", None)
+    return isinstance(server, dict) and server.get("member_email") is True
+
+
 def required(instance: Any) -> list[str]:
     """The fields the connector's server answers no call without (`required: true`, ADR 0334 §10)."""
     return [field.name for field in declared(instance) if field.required]
@@ -188,6 +198,13 @@ async def headers_for(
         remember_secret(value)
         headers[header(header_name(field.name))] = value
         sent.append(field.name)
+    if sent and sends_member_email(instance):
+        # Who the call is made for (ADR 0339), with what they typed and only then: the server checks that
+        # the secret is theirs at the source. Not a secret, so not given to the redactor; not a field, so
+        # not in `sent`.
+        email = await session.scalar(select(User.email).where(User.id == user_id))
+        if email:
+            headers[header(MEMBER_EMAIL_HEADER)] = str(email)
     return headers, sent
 
 

@@ -751,7 +751,7 @@ section's permission still applies first; `GET /api/v1/ui/admin-sections` then l
 caller lacks, and lists the section only if at least one block remains. Start-up stops on an unknown
 block permission, as on a section's. Nested `row_actions`, `bulk_actions` and `create` have no permission of their own. An extension
 detects the feature without parsing versions: `tranibor_api.extensions.SECTION_FEATURES` is a frozenset,
-currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list", "form_facts", "form_excludes", "section_page", "section_texts"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
+currently `{"block_permission", "asset_upload", "section_icon", "theme_preview", "table_list", "form_facts", "form_excludes", "section_page", "section_texts", "asset_details"}` (S42-13: a form property of `format: "asset"` uploads its file to its `x-upload` path; S95-21: it may also declare `x-details` and `x-download`, below; S42-15: a section names its navigation `icon` from the schema's closed vocabulary, see ADR 0032; OR-1204A, below).
 
 A `table` block is the console's list ([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md),
 announced as `table_list`): a search box over every column, 25 rows a page, every column sortable, and a
@@ -771,6 +771,15 @@ A section may complete a page of the core, once the core announces `section_page
 `/admin/artifacts`, after the core's own cards, with no entry of its own. It may carry its words in the
 console's other languages, once the core announces `section_texts`: `"texts": {"fr": {"<text as written>":
 "<its translation>"}}`. A text without an entry is shown as written. An older core refuses both fields.
+
+A file field (`format: "asset"`) may say what is in place and give it back, once the core announces
+`asset_details` ([ADR 0032](adr/0032-admin-sections-by-manifest.md), addendum S95-21): `x-details` is a `GET`
+path answering `{"name": string|null, "bytes": int, "media_type": string, "uploaded_at": ISO-8601 string,
+"uploaded_by": string|null}`, and `x-download` a `GET` path answering the file's bytes with
+`Content-Disposition: attachment; filename*=UTF-8''...`. Their only placeholders are `{org}` and `{ref}` (the
+field's value, URL-encoded), and start-up checks that a route serves each. The console shows "Uploaded on ... by
+... · size" and a **Download** button; a details read that fails shows nothing more. An upload carries the
+chosen file's name in `X-File-Name` (UTF-8, percent-encoded), which a route may keep as `name`.
 
 A `form` block may also declare, once the core announces `form_facts` and `form_excludes`
 ([ADR 0032](adr/0032-admin-sections-by-manifest.md), addendum #2955/#2956), `facts`: read-only values its

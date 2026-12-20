@@ -10,6 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Automation, DEFAULT_CRON } from "@/components/person-artifacts/automation";
+import { browserTimezone } from "@/lib/schedule";
 
 const mocks = vi.hoisted(() => ({
   artifactRecipe: vi.fn(),
@@ -131,7 +132,49 @@ describe("the page of an automation", () => {
     expect(within(schedule).getByText("It runs only when you run it.")).toBeInTheDocument();
     fireEvent.change(within(schedule).getByLabelText("Revision it runs"), { target: { value: "1" } });
     fireEvent.click(within(schedule).getByRole("button", { name: "Set the schedule" }));
-    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledWith("a9", { cron: DEFAULT_CRON, timezone: "UTC", enabled: true, version: 1 }));
+    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledWith("a9", { cron: DEFAULT_CRON, timezone: browserTimezone(), enabled: true, version: 1 }));
+  });
+
+  it("sets the schedule as a sentence: days of the week or a day of the month, a time, a time zone (S102-13)", async () => {
+    draw();
+    let schedule = await screen.findByTestId("automation-schedule");
+    expect(within(schedule).getByTestId("schedule-picker-sentence")).toHaveTextContent(/^Every Monday at 7:00/);
+    fireEvent.click(within(schedule).getByRole("checkbox", { name: "Thursday" }));
+    fireEvent.change(within(schedule).getByLabelText("At"), { target: { value: "13:00" } });
+    fireEvent.change(within(schedule).getByLabelText("Time zone"), { target: { value: "Europe/Paris" } });
+    expect(within(schedule).getByTestId("schedule-picker-sentence")).toHaveTextContent("Every Monday and Thursday at 13:00 (Europe/Paris)");
+    fireEvent.click(within(schedule).getByRole("button", { name: "Set the schedule" }));
+    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 13 * * 1,4", timezone: "Europe/Paris", enabled: true, version: 3 }));
+
+    // Saved, the form is drawn again from the schedule the API gave back: it opens on the same choice.
+    const again = await screen.findByTestId("automation-schedule-state");
+    expect(again).toHaveTextContent(/^Every Monday and Thursday at 13:00 \(Europe\/Paris\); next run/);
+    schedule = screen.getByTestId("automation-schedule");
+    expect(within(schedule).getByRole("checkbox", { name: "Thursday" })).toBeChecked();
+    fireEvent.change(within(schedule).getByLabelText("Repeats"), { target: { value: "monthly" } });
+    fireEvent.change(within(schedule).getByLabelText("Day of the month"), { target: { value: "1" } });
+    fireEvent.change(within(schedule).getByLabelText("At"), { target: { value: "09:00" } });
+    expect(within(schedule).getByTestId("schedule-picker-sentence")).toHaveTextContent("On the 1st of every month at 9:00 (Europe/Paris)");
+    fireEvent.click(within(schedule).getByRole("button", { name: "Save the schedule" }));
+    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 9 1 * *", timezone: "Europe/Paris", enabled: true, version: 3 }));
+  });
+
+  it("shows the schedule as a sentence with its next run in its zone, and a cron set through the API as is (S102-13)", async () => {
+    mocks.artifactSchedule.mockResolvedValue({ ...SCHEDULE, cron: "0 13 * * 4", next_run_at: "2026-12-24T12:00:00Z" });
+    const first = draw();
+    const state = await screen.findByTestId("automation-schedule-state");
+    expect(state).toHaveTextContent("Every Thursday at 13:00 (Europe/Paris); next run Thursday 24 December at 13:00.");
+    expect(state).not.toHaveTextContent("0 13 * * 4");
+    first.unmount();
+
+    mocks.artifactSchedule.mockResolvedValue({ ...SCHEDULE, cron: "*/90 * * * *", enabled: false, next_run_at: null });
+    draw();
+    expect(await screen.findByTestId("automation-schedule-state")).toHaveTextContent(
+      "The schedule is off: */90 * * * * (Europe/Paris): a cron the console cannot say in words, it runs as written.",
+    );
+    // The form opens on the cron as is, behind the advanced control, and says the days and time would replace it.
+    expect(screen.getByLabelText("Cron (minute hour day month weekday)")).toHaveValue("*/90 * * * *");
+    expect(screen.getByText(/This cron is not one the days and time above make/)).toBeInTheDocument();
   });
 
   it("moves the schedule to another revision, keeping when it runs", async () => {

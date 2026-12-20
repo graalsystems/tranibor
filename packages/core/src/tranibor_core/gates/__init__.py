@@ -597,7 +597,8 @@ def _outputs_present(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
     produced = ctx.result.outputs.model_dump(exclude_none=True)
     # A file output (ADR 0049) is present when the runner stored it from `.tranibor/outputs/`.
     produced.update(dict.fromkeys(ctx.result.artifacts.files, True))
-    missing = [key for key in required if not produced.get(key)]
+    # Same rule as `missing_outputs` (contracts): `0` and `false` are answers, not absences.
+    missing = [key for key in required if produced.get(key) in (None, "", [], {})]
     return GateOutcome(
         "outputs_present",
         not missing,

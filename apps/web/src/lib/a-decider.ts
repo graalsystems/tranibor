@@ -33,6 +33,8 @@ export interface Waiting {
   request: HumanRequest;
   /** The due date has passed: the request will be chased, then escalated. */
   overdue: boolean;
+  /** How many open work items wait for this one (their `blocked_by`, ADR 0308): deciding it unblocks them. */
+  blocks?: number;
 }
 
 const LIBELLES: Record<string, MessageKey> = {
@@ -67,20 +69,35 @@ export function requestSummary(request: HumanRequest): string {
 }
 
 /**
- * The tickets that wait for someone, in the order to handle them: what is overdue first, then the
- * nearest due date, then what has waited the longest. A request already decided waits for no one.
+ * The tickets that wait for someone, in the order to handle them: what is overdue first, then what holds the
+ * most open work items back (they list it in `blocked_by`, ADR 0308), then the nearest due date, then what has
+ * waited the longest. A request already decided waits for no one.
  */
 export function waitingTickets(items: WorkItemDto[], now: number = Date.now()): Waiting[] {
   const dueTime = (a: Waiting) => (a.request.due_at ? new Date(a.request.due_at).getTime() : Infinity);
+  // Among the items read: a project's board reads them all, up to its cap (S55-03).
+  const held = new Map<string, number>();
+  for (const item of items) {
+    if (item.closed_at) continue;
+    for (const blocker of item.blocked_by ?? []) {
+      if (!blocker.closed) held.set(blocker.id, (held.get(blocker.id) ?? 0) + 1);
+    }
+  }
   return items
     .filter((item) => item.pending_request && !item.pending_request.decided_at)
     .map((item) => {
       const request = item.pending_request as HumanRequest;
-      return { item, request, overdue: !!request.due_at && new Date(request.due_at).getTime() < now };
+      return {
+        item,
+        request,
+        overdue: !!request.due_at && new Date(request.due_at).getTime() < now,
+        blocks: held.get(item.id) ?? 0,
+      };
     })
     .sort(
       (a, b) =>
         Number(b.overdue) - Number(a.overdue) ||
+        (b.blocks ?? 0) - (a.blocks ?? 0) ||
         dueTime(a) - dueTime(b) ||
         new Date(a.request.requested_at).getTime() - new Date(b.request.requested_at).getTime(),
     );

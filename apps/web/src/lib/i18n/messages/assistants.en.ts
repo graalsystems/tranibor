@@ -223,22 +223,28 @@ export const assistants = {
   "assistants.tasks.agreeing":
     "Agreeing lets this task read, while you are away: {needs}. Read only; it ends after 90 days unless the installation sets less.",
   "assistants.tasks.agree": "I agree to these reads",
-  "assistants.tasks.noDelegation":
-    "No standing delegation: its scheduled runs are refused.",
+  "assistants.tasks.yourAccount": "your account",
+  "assistants.tasks.identity.active":
+    "Reads in your name ({who}): delegation active until {until}.",
+  "assistants.tasks.identity.missing":
+    "Reads in your name ({who}) only under a delegation, and there is none: agree to the reads to run it on schedule.",
+  "assistants.tasks.identity.expired":
+    "Reads in your name ({who}) only under a delegation, and yours expired on {until}: agree again to run it on schedule.",
+  "assistants.tasks.identity.suspended":
+    "Reads in your name ({who}) only under a delegation, and yours is suspended: agree again to run it on schedule.",
+  "assistants.tasks.identity.service":
+    "{needs}: read as the organisation's own account, not in your name.",
+  "assistants.tasks.identity.serviceOnly":
+    "Run by hand, it reads in your name; on its schedule, only through the organisation's own accounts, never in your name.",
   "assistants.tasks.review": "Review and agree",
   "assistants.tasks.subscribed": "Subscribed",
   "assistants.tasks.paused": "Paused",
   "assistants.tasks.onDemand": "On demand",
   "assistants.tasks.lastRun": "last run {when}",
   "assistants.tasks.notSubscribed": "Not subscribed",
-  "assistants.tasks.delegationLine": "Delegation: {what}",
-  "assistants.tasks.readsOnBehalf": "reads on your behalf when you are away",
-  "assistants.tasks.none": "none",
   "assistants.tasks.lastRefused": "The last run was refused: {reason}",
   "assistants.tasks.runs": "Runs",
   "assistants.tasks.onSchedule": "On a schedule",
-  "assistants.tasks.cron": "Cron",
-  "assistants.tasks.timeZone": "Time zone",
   "assistants.tasks.subscribe": "Subscribe",
   "assistants.tasks.pause": "Pause",
   "assistants.tasks.unsubscribe": "Unsubscribe",
