@@ -1647,6 +1647,55 @@ async def holds_a_taken_tool(session: AsyncSession, discussion_id: str) -> bool:
     return found.first() is not None
 
 
+# -- back to a tool's discussion (S102-19, ADR 0341 §4-5) --------------------------------------------------
+
+
+async def move_to_discussion(
+    session: AsyncSession, head: ArtifactHead, principal: Principal, discussion: AgentSessionRecord
+) -> None:
+    """The owner carries the head a door returned to a new discussion of theirs, when the one that wrote it
+    was erased or is no longer theirs (ADR 0341 §4): `origin` names that discussion from now on, so that a
+    make there writes the head's next version (a make writes to the head of its name in its discussion), and
+    a run again reads its files there. 404 for anyone but the owner. Its versions, grants, schedule and values
+    are unchanged."""
+    _the_owners(principal, head)
+    if discussion.user_id != head.owner_user_id or discussion.org_id != head.org_id:
+        raise not_found("Discussion", discussion.id)
+    before = head.origin
+    head.origin = discussion.id
+    head.installation_id = discussion.installation_id
+    await session.flush()
+    await audit(
+        session,
+        principal,
+        "artifact.moved_to_discussion",
+        org_id=head.org_id,
+        target_type="artifact",
+        target_id=head.id,
+        name=head.name,
+        origin=discussion.id,
+        before=before,
+    )
+
+
+async def recipes_of_offered(
+    session: AsyncSession, head_id: str, *, after: int | None, upto: int
+) -> list[tuple[int, dict[str, Any]]]:
+    """`(version, recipe)` of each revision a make wrote of the offered tool `head_id`, after version `after`
+    (all when None) up to `upto`, oldest first, at the platform scope: an offer's approval card says what each
+    revision since the last approved one changed (ADR 0341 §5). Recipes only, never a content."""
+    query = (
+        select(ArtifactRecord.version, ArtifactRecord.recipe)
+        .where(ArtifactRecord.head_id == head_id, ArtifactRecord.version <= upto)
+        .order_by(ArtifactRecord.version)
+    )
+    if after is not None:
+        query = query.where(ArtifactRecord.version > after)
+    async with in_platform_scope(session):
+        rows = (await session.execute(query)).tuples().all()
+    return [(int(version), dict(recipe)) for version, recipe in rows if isinstance(recipe, dict) and recipe]
+
+
 # -- the render check (S97-04) ------------------------------------------------------------------------------
 
 

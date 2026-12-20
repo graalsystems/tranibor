@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from .base import Dto
+from .base import Dto, absent
 
 ToolOfferState = Literal["pending", "approved", "refused", "withdrawn", "revoked"]
 #: The most groups one offer names.
@@ -75,6 +75,9 @@ class ToolOffer(Dto):
     takers: list[ToolOfferTaker] = Field(default_factory=list)
     #: For a member: the copy they took of this tool, whichever of its offers it follows; null otherwise.
     taken_artifact_id: str | None = None
+    #: For the organisation's administrators, on a pending offer: what changed since the last approved
+    #: revision (ADR 0341 §5); absent for anyone else.
+    review: ToolOfferReview | None = Field(default=None, exclude_if=absent)
 
 
 class ToolOfferList(Dto):
@@ -122,3 +125,69 @@ class ToolFollowed(Dto):
     version: int
     params_kept: bool
     params_problem: str | None = None
+
+
+class ToolDiscussion(Dto):
+    """A new discussion of a tool whose own was erased or is no longer its owner's (ADR 0341 §4, S102-19):
+    the tool moved to it, and a make there writes its next version."""
+
+    artifact_id: str
+    discussion_id: str
+    #: The tool's current version, which the discussion is seeded with.
+    version: int
+    #: Whether the tool is a copy taken from an offer: its discussion then starts no make.
+    taken: bool = False
+
+
+class ToolOfferRevisionNote(Dto):
+    """One revision of the offered tool since the last approved one: what the assistant said it changes
+    (`summary`, when the revision was proposed as edits, S102-17), else what was asked for (`question`)."""
+
+    version: int
+    script_digest: str
+    summary: str | None = None
+    question: str
+
+
+class ToolOfferFigure(Dto):
+    """One figure of a replay (ADR 0341 §3): its value before and after, and the difference when both are
+    numbers."""
+
+    name: str
+    before: float | str | None = None
+    after: float | str | None = None
+    difference: float | None = None
+
+
+class ToolOfferReplay(Dto):
+    """The last replay of the offered revision on a previous run's trace (ADR 0341 §3, S102-18)."""
+
+    run_id: str
+    at: datetime | None = None
+    figures: list[ToolOfferFigure] = Field(default_factory=list)
+
+
+class ToolOfferReview(Dto):
+    """What an administrator reads beside the script of a pending offer (ADR 0341 §5): the revisions since
+    the last approved one of the same tool, the diff against it, and the last replay's figures."""
+
+    #: The last approved revision of the same tool (approved, then maybe withdrawn or revoked); null when
+    #: none was.
+    approved_version: int | None = None
+    approved_offer_id: str | None = None
+    #: Each revision since that one up to the offered one, oldest first; every revision when none was
+    #: approved.
+    revisions: list[ToolOfferRevisionNote] = Field(default_factory=list)
+    #: The unified diff of the approved script to the offered one; null when none was approved.
+    diff: str | None = None
+    #: Whether `diff` was cut at its cap.
+    diff_truncated: bool = False
+    #: The figures of the last replay of the offered revision; null until one exists.
+    replay: ToolOfferReplay | None = None
+
+
+# `ToolOffer.review` names a model defined after it.
+ToolOffer.model_rebuild()
+TakenFrom.model_rebuild()
+ArtifactOffers.model_rebuild()
+ToolOfferList.model_rebuild()

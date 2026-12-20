@@ -62,7 +62,9 @@ Claude in its public documentation):
    §3 says for a work item. Everything else of ADR 0049 holds unchanged: the
    plain sha256 recomputed on every read, a version is a distinct content, a row never changes, the type is a
    key of the contract's vocabulary, the producer is `assistant:<conversation>`. A work item's output has no
-   head until it is shared (point 14).
+   head until it is shared (point 14). As amended by ADR 0341 §4 (S102-19): a kept tool whose discussion was
+   erased, or is no longer its owner's, is moved by its owner to a new discussion of theirs, and `origin` names
+   that one from then on (`artifact.moved_to_discussion`, the one that was first in the audit row).
 3. **Only its owner reads it, and the database says so.** `artifact_heads` and the revisions it holds carry a
    restrictive row-level policy keyed on the request's user, like a personal space (ADR 0134 §1). An
    administrator, whatever their role, gets 404. A test fails if a route or a listing reads a person's

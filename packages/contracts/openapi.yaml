@@ -6804,6 +6804,25 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { description: "`code` is `offer_out_of_reach`, with `connectors`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /artifacts/{id}/discussion:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [assistants]
+      operationId: startToolDiscussion
+      description: >-
+        ADR 0341 §4, S102-19: the owner of a tool (an artifact a make wrote, or a copy taken from an offer) whose
+        discussion was erased or is no longer theirs opens a new discussion of the assistant that made it. The tool
+        moves to it (its `origin` names it from now on, audited as `artifact.moved_to_discussion`), and it is seeded
+        with the tool's title, the file it writes, its current version, request and script: a make there that
+        writes that file is the tool's next version. A copy's new discussion still starts no make. Their session
+        only. 404 for anyone but the owner; 409 `no_recipe`, `discussion_open` (with `discussion_id`, while its
+        discussion is still the owner's: open that one), `assistant_gone`; 403 `not_in_audience`.
+      responses:
+        "201": { description: Started, content: { application/json: { schema: { $ref: "#/components/schemas/ToolDiscussion" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /me/tool-offers:
     get:
       tags: [assistants]
@@ -8813,7 +8832,9 @@ paths:
       description: >-
         ADR 0338 §1, S102-11: every offer of the organisation, pending first then the newest, for its
         administrators (`tools:grant`; 403 otherwise): each with its owner, its groups, the revision's script, its
-        digest, its tools, its form and the values a member starts from, its state and who decided it.
+        digest, its tools, its form and the values a member starts from, its state and who decided it. A pending
+        offer carries its `review` (ADR 0341 §5, S102-19): the revisions since the last approved one of the same
+        tool with what each changes, the diff against it, and the last replay's figures.
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOfferList" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -14915,6 +14936,63 @@ components:
         withdrawn_at: { type: [string, "null"], format: date-time }
         takers: { type: array, items: { $ref: "#/components/schemas/ToolOfferTaker" }, description: "for its owner only" }
         taken_artifact_id: { type: [string, "null"], description: "for a member: the copy they took of this tool" }
+        review: { oneOf: [{ $ref: "#/components/schemas/ToolOfferReview" }, { type: "null" }], description: "ADR 0341 §5, S102-19: in the administrators' list, on a pending offer only; absent otherwise" }
+    ToolOfferRevisionNote:
+      type: object
+      required: [version, script_digest, question]
+      additionalProperties: false
+      description: "One revision of an offered tool since the last approved one: the assistant's sentence of what it changes (`summary`, carried by a revision proposed as edits), else what was asked for."
+      properties:
+        version: { type: integer }
+        script_digest: { type: string }
+        summary: { type: [string, "null"] }
+        question: { type: string }
+    ToolOfferFigure:
+      type: object
+      required: [name]
+      additionalProperties: false
+      description: "One figure of a replay (ADR 0341 §3): before, after, and the difference when both are numbers."
+      properties:
+        name: { type: string }
+        before: { oneOf: [{ type: number }, { type: string }, { type: "null" }] }
+        after: { oneOf: [{ type: number }, { type: string }, { type: "null" }] }
+        difference: { type: [number, "null"] }
+    ToolOfferReplay:
+      type: object
+      required: [run_id]
+      additionalProperties: false
+      description: "The last replay of an offered revision on a previous run's trace (ADR 0341 §3, S102-18)."
+      properties:
+        run_id: { type: string }
+        at: { type: [string, "null"], format: date-time }
+        figures: { type: array, items: { $ref: "#/components/schemas/ToolOfferFigure" } }
+    ToolOfferReview:
+      type: object
+      additionalProperties: false
+      description: >-
+        ADR 0341 §5, S102-19: what an administrator reads beside a pending offer's script. The last approved revision
+        of the same tool (approved, then maybe withdrawn or revoked; null when none was), each revision since it up
+        to the offered one, oldest first (every revision when none was approved; a run again is not one), the
+        unified diff of the approved script to the offered one (null when none was approved; at most 64,000
+        characters, `diff_truncated` when cut), and the figures of the offered revision's last replay, null until
+        one exists.
+      properties:
+        approved_version: { type: [integer, "null"] }
+        approved_offer_id: { type: [string, "null"] }
+        revisions: { type: array, items: { $ref: "#/components/schemas/ToolOfferRevisionNote" } }
+        diff: { type: [string, "null"] }
+        diff_truncated: { type: boolean }
+        replay: { oneOf: [{ $ref: "#/components/schemas/ToolOfferReplay" }, { type: "null" }] }
+    ToolDiscussion:
+      type: object
+      required: [artifact_id, discussion_id, version]
+      additionalProperties: false
+      description: "ADR 0341 §4, S102-19: the new discussion a tool moved to; `taken` when it is a copy taken from an offer, whose discussion starts no make."
+      properties:
+        artifact_id: { type: string }
+        discussion_id: { type: string }
+        version: { type: integer }
+        taken: { type: boolean }
     ToolOfferList:
       type: object
       required: [items]

@@ -13,6 +13,7 @@ import { ApiError } from "@/lib/api";
 import { assistantsApi, isShared, type ArtifactHeadDetail } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
 import { Automation } from "./automation";
+import { DiscussTool } from "./discuss-tool";
 import { RecipeParams } from "./recipe-params";
 import { SharedArtifactView } from "./shared-artifact";
 import { ToolOffers } from "./tool-offers";
@@ -81,6 +82,8 @@ function OwnedArtifact({ head, run }: { head: ArtifactHeadDetail; run?: string }
       </div>
       {/* Its recipe, when a make wrote it: run, schedule, revisions, last batch (S102-06, ADR 0334); nothing otherwise. */}
       <Automation artifact={head.id} run={run} />
+      {/* Back to the discussion that wrote it, or a new one when that is gone (S102-19, ADR 0341 §4); nothing without a recipe. */}
+      <DiscussTool head={head} />
       {/* The form of its recipe, when a make wrote it with parameters (S102-05, ADR 0334 §5); nothing otherwise. */}
       <RecipeParams artifact={head.id} />
       {/* Its offers to groups, or the tool a copy follows (S102-11, ADR 0338 §1); nothing without a recipe. */}

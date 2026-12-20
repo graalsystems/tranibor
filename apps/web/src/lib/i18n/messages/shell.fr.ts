@@ -900,6 +900,12 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.toolOffers.takenByNobody": "Personne ne l'a encore prise.", // lang: fr-ok
   "shell.toolOffers.takenBy": "Prise par {names}", // lang: fr-ok
   "shell.toolOffers.taker": "{member} (révision {n})", // lang: fr-ok
+  "shell.discussTool.title": "Sa discussion", // lang: fr-ok
+  "shell.discussTool.lead": "Demandez à l'assistant pourquoi un chiffre vaut ce qu'il vaut, ou de modifier l'outil : une modification faite dans cette discussion est la version suivante de l'outil.", // lang: fr-ok
+  "shell.discussTool.leadCopy": "La discussion de votre copie : interrogez l'assistant sur l'outil. Son script est celui de son propriétaire, il n'y est donc pas modifié.", // lang: fr-ok
+  "shell.discussTool.open": "Discuter de cet outil", // lang: fr-ok
+  "shell.discussTool.gone": "La discussion qui a écrit cet outil a été effacée, ou n'est plus la vôtre. Ouvrez-en une nouvelle : elle s'ouvre avec le script de l'outil, et une modification faite là reste sa version suivante.", // lang: fr-ok
+  "shell.discussTool.start": "Ouvrir une nouvelle discussion avec cet outil", // lang: fr-ok
   "shell.toolOffers.withdraw": "Retirer", // lang: fr-ok
   "shell.toolOffers.groupsLabel": "Groupes", // lang: fr-ok
   "shell.toolOffers.descriptionLabel": "Ce qu'elle fait, pour ceux qui la prennent", // lang: fr-ok

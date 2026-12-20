@@ -6,6 +6,10 @@ The owner of an automation: `GET|POST /artifacts/{id}/offers`, `POST
 /orgs/{org}/tool-offers`, and `POST /orgs/{org}/tool-offers/{offer_id}/approve|refuse|revoke`. A member of a
 named group: `GET /me/tool-offers`, `POST /me/tool-offers/{offer_id}/take`, and on their copy `POST
 /artifacts/{id}/follow` (`services.tool_offers`).
+
+The owner of a tool, or of a copy, whose discussion was erased or is no longer theirs: `POST
+/artifacts/{id}/discussion`, a new discussion that carries it (ADR 0341 §4, S102-19,
+`services.tool_discussion`).
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ from ..errors import forbidden
 from ..rbac import Permission
 from ..schemas.tool_offers import (
     ArtifactOffers,
+    ToolDiscussion,
     ToolFollow,
     ToolFollowed,
     ToolOffer,
@@ -27,6 +32,7 @@ from ..schemas.tool_offers import (
     ToolOfferList,
     ToolTaken,
 )
+from ..services import tool_discussion
 from ..services import tool_offers as service
 from ..services.organisations import organisation_by_slug
 
@@ -71,6 +77,18 @@ async def withdraw_tool_offer(id: str, offer_id: OfferId, session: Db, principal
 async def follow_tool_offer(id: str, body: ToolFollow, session: Db, principal: Me) -> ToolFollowed:
     """The member moves their copy to a newer approved revision of the tool it was taken from."""
     return await service.follow(session, principal, id, body.offer_id)
+
+
+@router.post(
+    "/artifacts/{id}/discussion",
+    response_model=ToolDiscussion,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="startToolDiscussion",
+)
+async def start_tool_discussion(id: str, session: Db, principal: Me) -> ToolDiscussion:
+    """The owner of a tool whose discussion was erased or is no longer theirs opens a new one: the tool moves
+    to it, seeded with its recipe, and a make there writes its next version. Their session only."""
+    return await tool_discussion.start(session, principal, id)
 
 
 @router.get("/orgs/{org}/tool-offers", response_model=ToolOfferList, operation_id="listToolOffers")

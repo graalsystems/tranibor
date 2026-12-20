@@ -1666,6 +1666,20 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.toolOffers.approve": "Approuver ce script", // lang: fr-ok
   "admin.toolOffers.refuse": "Refuser", // lang: fr-ok
   "admin.toolOffers.revoke": "Révoquer l'approbation", // lang: fr-ok
+  "admin.toolOffers.review": "Ce qui a changé", // lang: fr-ok
+  "admin.toolOffers.sinceApproved": "Depuis la révision {n}, la dernière approuvée :", // lang: fr-ok
+  "admin.toolOffers.firstOffer": "Aucune révision de cet outil n'a été approuvée avant : toutes les révisions sont listées, et tout le script est nouveau.", // lang: fr-ok
+  "admin.toolOffers.revisionNote": "Révision {n}", // lang: fr-ok
+  "admin.toolOffers.asked": "Demandé : {question}", // lang: fr-ok
+  "admin.toolOffers.diff": "Modifications du script approuvé", // lang: fr-ok
+  "admin.toolOffers.diffTruncated": "Les modifications sont trop longues et ont été coupées : lisez le script entier ci-dessous.", // lang: fr-ok
+  "admin.toolOffers.noChange": "Le script est celui qui a été approuvé.", // lang: fr-ok
+  "admin.toolOffers.replay": "Son dernier rejeu sur les mêmes données", // lang: fr-ok
+  "admin.toolOffers.figure": "Chiffre", // lang: fr-ok
+  "admin.toolOffers.before": "Avant", // lang: fr-ok
+  "admin.toolOffers.after": "Après", // lang: fr-ok
+  "admin.toolOffers.difference": "Écart", // lang: fr-ok
+  "admin.toolOffers.noReplay": "Il n'a pas été rejoué sur les données d'une exécution précédente.", // lang: fr-ok
   "admin.automations.title": "Automatisations", // lang: fr-ok
   "admin.automations.intro":
     "Une automatisation est la recette d'une personne qui appelle ses connecteurs : l'assistant maison écrit son script à partir des lectures qu'il a faites dans la discussion, et chaque écriture qu'elle ferait est proposée en un lot que sa propriétaire confirme.", // lang: fr-ok

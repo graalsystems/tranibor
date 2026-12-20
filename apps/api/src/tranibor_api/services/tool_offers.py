@@ -28,10 +28,18 @@
   still fit the newer form (otherwise the answer says what to fix, and the offer's values run until then).
 - **What the owner sees.** Who took the offer and on which revision (`takers`), never their outputs or runs:
   a copy is its member's artifact, and its owner's door answers anyone else 404.
+- **What the administrator reads** (ADR 0341 §5, S102-19). On a pending offer, besides its script, the
+  `review`: the last approved revision of the same tool (approved, then maybe withdrawn or revoked), each
+  revision since it up to the offered one with the assistant's sentence of what it changes (the recipe's
+  `summary`, which a revision proposed as edits carries, S102-17) or else what was asked for (`question`), the
+  unified diff of the approved script to the offered one (`DIFF_CHARS` at most, `diff_truncated` when cut),
+  and the figures of the offered revision's last replay (ADR 0341 §3) when there is one. The administrators'
+  list alone carries it: the owner's and the members' answers never do.
 """
 
 from __future__ import annotations
 
+import difflib
 from typing import Any, Final
 
 from sqlalchemy import select
@@ -52,6 +60,9 @@ from ..schemas.tool_offers import (
     ToolFollowed,
     ToolOfferCreate,
     ToolOfferList,
+    ToolOfferReplay,
+    ToolOfferReview,
+    ToolOfferRevisionNote,
     ToolOfferState,
     ToolOfferTaker,
     ToolOfferTool,
@@ -74,6 +85,10 @@ OFFER_REVOKED: Final = "offer_revoked"
 OUT_OF_REACH: Final = "offer_out_of_reach"
 DIGEST_MISMATCH: Final = "digest_mismatch"
 #: The note a copy's first revision is: the platform's words, nothing of the offer owner's output.
+#: The longest diff an approval card carries, in characters; `diff_truncated` says when it was cut.
+DIFF_CHARS: Final = 64_000
+#: The most revisions an approval card lists, the newest kept.
+MAX_NOTES: Final = 50
 TAKEN_NOTE: Final = (
     "# {title}\n\nYou took this tool from an offer approved in your organisation. Its script is its owner's; "
     "the values, the schedule and the runs are yours, and it reads only what you may read.\n\n"
@@ -323,8 +338,107 @@ async def withdraw(
 # -- the administrators --------------------------------------------------------------------------------------
 
 
+def _was_approved(offer: ToolOffer) -> bool:
+    """Whether an administrator approved the offer, whatever happened to it since: still approved, revoked,
+    or withdrawn after its approval (a pending offer withdrawn was never decided)."""
+    return offer.state in (APPROVED, REVOKED) or (offer.state == WITHDRAWN and offer.decided_by is not None)
+
+
+def unified_diff(before: str, after: str, *, before_label: str, after_label: str) -> tuple[str, bool]:
+    """The unified diff of `before` to `after`, at most `DIFF_CHARS` characters, cut at a line; and whether it
+    was cut."""
+    text = "".join(
+        difflib.unified_diff(
+            before.splitlines(keepends=True),
+            after.splitlines(keepends=True),
+            fromfile=before_label,
+            tofile=after_label,
+        )
+    )
+    if len(text) <= DIFF_CHARS:
+        return text, False
+    cut = text.rfind("\n", 0, DIFF_CHARS)
+    return text[: cut + 1 if cut >= 0 else DIFF_CHARS], True
+
+
+def _notes(recipes: list[tuple[int, dict[str, Any]]], since: str | None) -> list[ToolOfferRevisionNote]:
+    """One note per revision of the recipe: a version whose script is the one before it again (a run again),
+    or the approved one's (`since`) for the first, is not one. The newest `MAX_NOTES`."""
+    notes: list[ToolOfferRevisionNote] = []
+    previous = since
+    for version, recipe in recipes:
+        digest = str(recipe.get("script_digest") or "")
+        if digest == previous:
+            continue
+        previous = digest
+        summary = recipe.get("summary")
+        notes.append(
+            ToolOfferRevisionNote(
+                version=version,
+                script_digest=digest,
+                summary=summary.strip() if isinstance(summary, str) and summary.strip() else None,
+                question=str(recipe.get("question") or ""),
+            )
+        )
+    return notes[-MAX_NOTES:]
+
+
+async def last_replay(session: AsyncSession, offer: ToolOffer) -> ToolOfferReplay | None:
+    """The figures of the offered revision's last replay on a previous run's trace (ADR 0341 §3), for its
+    approval card. SEAM: replays are S102-18's, not merged when this was written; until they are, a revision
+    has none and this answers None. S102-18 fills it from the replay of `offer.artifact_id` whose recipe has
+    `offer.script_digest`."""
+    del session, offer
+    return None
+
+
+async def review_of(session: AsyncSession, offer: ToolOffer) -> ToolOfferReview:
+    """What an administrator reads beside a pending offer's script (the module's docstring)."""
+    approved = next(
+        (
+            row
+            for row in (
+                await session.execute(
+                    select(ToolOffer)
+                    .where(
+                        ToolOffer.org_id == offer.org_id,
+                        ToolOffer.artifact_id == offer.artifact_id,
+                        ToolOffer.id != offer.id,
+                        ToolOffer.version <= offer.version,
+                    )
+                    .order_by(ToolOffer.version.desc(), ToolOffer.created_at.desc(), ToolOffer.id.desc())
+                )
+            ).scalars()
+            if _was_approved(row)
+        ),
+        None,
+    )
+    after = approved.version if approved is not None else None
+    recipes = await person_artifacts.recipes_of_offered(
+        session, offer.artifact_id, after=after, upto=offer.version
+    )
+    diff: str | None = None
+    truncated = False
+    if approved is not None:
+        diff, truncated = unified_diff(
+            _recipe(approved).script,
+            _recipe(offer).script,
+            before_label=f"version {approved.version} (approved)",
+            after_label=f"version {offer.version} (offered)",
+        )
+    return ToolOfferReview(
+        approved_version=after,
+        approved_offer_id=approved.id if approved is not None else None,
+        revisions=_notes(recipes, approved.script_digest if approved is not None else None),
+        diff=diff,
+        diff_truncated=truncated,
+        replay=await last_replay(session, offer),
+    )
+
+
 async def admin_list(session: AsyncSession, organisation: Organization, *, can_decide: bool) -> ToolOfferList:
-    """Every offer of the organisation, pending first, then the newest: what an administrator reviews."""
+    """Every offer of the organisation, pending first, then the newest: what an administrator reviews. Each
+    pending offer carries its `review` (ADR 0341 §5)."""
     offers = list(
         (
             await session.execute(
@@ -335,7 +449,11 @@ async def admin_list(session: AsyncSession, organisation: Organization, *, can_d
         ).scalars()
     )
     offers.sort(key=lambda o: o.state != PENDING)
-    return ToolOfferList(items=await _dtos(session, offers), can_decide=can_decide)
+    items = await _dtos(session, offers)
+    for offer, item in zip(offers, items, strict=True):
+        if offer.state == PENDING:
+            item.review = await review_of(session, offer)
+    return ToolOfferList(items=items, can_decide=can_decide)
 
 
 async def _of_organisation(session: AsyncSession, organisation: Organization, offer_id: str) -> ToolOffer:
@@ -728,12 +846,15 @@ __all__ = [
     "approve",
     "copy_refusal",
     "follow",
+    "last_replay",
     "offer",
     "offered_to_me",
     "offers_of_artifact",
     "refuse",
     "refuse_in_a_taken_discussion",
+    "review_of",
     "revoke",
     "take",
+    "unified_diff",
     "withdraw",
 ]

@@ -92,6 +92,7 @@ import type {
   TaskSubscriptionPut,
   TeamsDelivery,
   ToolFollowed,
+  ToolDiscussion,
   ToolOffer,
   ToolOfferCreate,
   ToolOfferList,
@@ -547,6 +548,12 @@ export const assistantsApi = {
   /** The member moves their copy to a newer approved revision of the tool it was taken from. */
   followToolOffer: (id: string, offer: string) =>
     request<ToolFollowed>(`/artifacts/${enc(id)}/follow`, post({ offer_id: offer })),
+  /**
+   * A new discussion for the person's tool whose own was erased or is no longer theirs (S102-19, ADR 0341 §4): the
+   * tool moves to it, seeded with its recipe, and a make there writes its next version. 409 `discussion_open` (with
+   * `discussion_id`) while its discussion is still theirs.
+   */
+  startToolDiscussion: (id: string) => request<ToolDiscussion>(`/artifacts/${enc(id)}/discussion`, post()),
   /** The tools offered to the person: approved offers that name one of their groups. */
   toolsOfferedToMe: () => request<ToolOfferList>(`/me/tool-offers`),
   /** Takes an offered tool: an automation of the person's own, with the offer's values and no schedule. */

@@ -132,7 +132,10 @@ DOORS = frozenset(
 )
 #: What the owner decides: each asks `artifact_access.owns` of the head a door returned.
 GESTURES: dict[str, frozenset[str]] = {
-    "services/person_artifacts.py": frozenset({"keep_head", "unkeep_head", "keep_recipe_params"}),
+    "services/person_artifacts.py": frozenset(
+        # S102-19: the owner carries their tool to a new discussion when its own is gone (ADR 0341 §4)
+        {"keep_head", "unkeep_head", "keep_recipe_params", "move_to_discussion"}
+    ),
     "services/artifact_grants.py": frozenset({"grants_of", "share", "unshare", "publish"}),
 }
 #: The other public functions, which ask nobody, and why each may.
@@ -200,6 +203,9 @@ INTERNAL: dict[str, dict[str, str]] = {
         "copies_taken": "ids, owners and dates of the copies that follow the offers it is handed; no head, "
         "no content: who took an offer, for its owner, and whose schedule stops when it is revoked",
         "holds_a_taken_tool": "whether the discussion it is handed holds a copy of an offered tool",
+        # S102-19: an offer's approval card says what each revision since the last approved one changed
+        "recipes_of_offered": "the recipes of the revisions of the head an offer names, by its id at the "
+        "platform scope, for the administrators who approve it: recipes only, never a content",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",
@@ -319,6 +325,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "made_revision_at",
                 "owned_head",
                 "recipe_params_of",
+                # S102-19: the approval card's revisions since the last approved one (ADR 0341 §5)
+                "recipes_of_offered",
                 "taken_by",
                 "taken_offer_of",
                 "write_taken_revision",
@@ -327,6 +335,10 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         # S102-17: a revision by edits applies them to the latest script a make wrote of an artifact of the
         # discussion, from the heads the discussion's own door hands its person
         "services/recipe_proposals.py": frozenset({"heads_of_conversation", "made_revision"}),
+        # S102-19: a tool whose discussion is gone moves to a new one of its owner (ADR 0341 §4)
+        "services/tool_discussion.py": frozenset(
+            {"made_revision", "move_to_discussion", "owned_head", "taken_offer_of"}
+        ),
         # S102-05: the form of a recipe, read and set on the head the owner's door hands
         "services/recipe_params.py": frozenset(
             {"keep_recipe_params", "made_revision", "owned_head", "recipe_params_of"}

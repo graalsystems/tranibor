@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import type { ToolOffer } from "@tranibor/contracts/api";
+import type { ToolOffer, ToolOfferReview } from "@tranibor/contracts/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { OfferState, OfferTools } from "@/components/person-artifacts/tool-offers";
@@ -80,6 +80,7 @@ function OfferToDecide({ org, offer }: { org: string; offer: ToolOffer }) {
         {offer.description}
       </p>
       <OfferTools offer={offer} />
+      {offer.review && <OfferReview review={offer.review} />}
       <details>
         <summary className={LEGENDE}>{t("admin.toolOffers.script", { digest: offer.script_digest.slice(0, 19) })}</summary>
         <pre className="mt-1 max-h-80 overflow-auto rounded bg-surface-sunken p-2 text-xs" data-testid="tool-offer-script">
@@ -116,5 +117,87 @@ function OfferToDecide({ org, offer }: { org: string; offer: ToolOffer }) {
         </p>
       )}
     </li>
+  );
+}
+
+/** A figure of a replay, as it reads: a number as the console writes numbers, a text as it is, nothing as a dash. */
+function figure(value: number | string | null | undefined): string {
+  if (value == null) return "—";
+  return typeof value === "number" ? value.toLocaleString() : value;
+}
+
+/**
+ * What changed since the last approved revision of the same tool (S102-19, ADR 0341 §5), read before its script: each
+ * revision's sentence (the assistant's, else what was asked for), the diff against the approved script as the server
+ * computed it, and the figures of its last replay on the same data, when there is one. The server sends it to the
+ * organisation's administrators only, on a pending offer.
+ */
+function OfferReview({ review }: { review: ToolOfferReview }) {
+  const { t } = useMessages();
+  const revisions = review.revisions ?? [];
+  return (
+    <section className="space-y-2 rounded bg-surface-sunken p-2 text-xs" data-testid="tool-offer-review" aria-label={t("admin.toolOffers.review")}>
+      <h3 className={LEGENDE}>{t("admin.toolOffers.review")}</h3>
+      <p className="text-ink-muted">
+        {review.approved_version != null ? t("admin.toolOffers.sinceApproved", { n: review.approved_version }) : t("admin.toolOffers.firstOffer")}
+      </p>
+      {revisions.length > 0 && (
+        <ul className="space-y-1" data-testid="tool-offer-revisions">
+          {revisions.map((revision) => (
+            <li key={revision.version}>
+              <span className="font-medium">{t("admin.toolOffers.revisionNote", { n: revision.version })}</span>{" "}
+              <span data-verbatim>{revision.summary ?? t("admin.toolOffers.asked", { question: revision.question })}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {review.diff != null && (
+        <div className="space-y-1">
+          <p className={LEGENDE}>{t("admin.toolOffers.diff")}</p>
+          {review.diff === "" ? (
+            <p className="text-ink-muted">{t("admin.toolOffers.noChange")}</p>
+          ) : (
+            <pre className="max-h-80 overflow-auto rounded bg-surface p-2" data-testid="tool-offer-diff">
+              {review.diff.split("\n").map((line, index) => (
+                <span
+                  key={index}
+                  className={line.startsWith("+") && !line.startsWith("+++") ? "block text-ok" : line.startsWith("-") && !line.startsWith("---") ? "block text-danger-text" : "block"}
+                >
+                  <Code>{line}</Code>
+                </span>
+              ))}
+            </pre>
+          )}
+          {review.diff_truncated && <p className="text-ink-muted">{t("admin.toolOffers.diffTruncated")}</p>}
+        </div>
+      )}
+      {review.replay ? (
+        <div className="space-y-1">
+          <p className={LEGENDE}>{t("admin.toolOffers.replay")}</p>
+          <table className="w-full text-left" data-testid="tool-offer-replay">
+            <thead>
+              <tr>
+                <th>{t("admin.toolOffers.figure")}</th>
+                <th>{t("admin.toolOffers.before")}</th>
+                <th>{t("admin.toolOffers.after")}</th>
+                <th>{t("admin.toolOffers.difference")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(review.replay.figures ?? []).map((one) => (
+                <tr key={one.name}>
+                  <td data-verbatim>{one.name}</td>
+                  <td>{figure(one.before)}</td>
+                  <td>{figure(one.after)}</td>
+                  <td>{figure(one.difference)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <p className="text-ink-muted">{t("admin.toolOffers.noReplay")}</p>
+      )}
+    </section>
   );
 }

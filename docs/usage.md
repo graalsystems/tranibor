@@ -4928,6 +4928,24 @@ member's values are kept when they fit the newer form; otherwise the page says w
 run until the member sets theirs. Withdrawing an offer stops nobody: the copies keep running. Revoking an approval
 stops the schedule of every copy, tells each member in person why, and refuses their runs (`offer_revoked`).
 
+### Discussing a tool, and what an approval reads
+
+A tool's page (an artifact a make wrote) has **Discuss this tool**: it opens the discussion that wrote its current
+revision, where the person asks the assistant why a figure is what it is, or to change the tool; a change confirmed
+there is the tool's next version (ADR 0341 §4). For a copy taken from an offer it opens the copy's own discussion,
+where the script, which is its owner's, is not changed. When that discussion was erased (a kept tool outlives it) or
+is no longer the person's, the page says so and offers **Start a new discussion with this tool**
+(`POST /artifacts/{id}/discussion`): the tool moves to a new discussion of the assistant that made it, which opens
+with its title, the file it writes, its current version, request and script. A change made there that still writes
+that file is the tool's next version; the assistant calls the tool's reads in it again before it proposes the change,
+as for any recipe. The move is in the audit log (`artifact.moved_to_discussion`).
+
+On *Administration › Ask*, a pending offer's card shows, before its script, **What changed** since the last approved
+revision of the same tool (ADR 0341 §5): each revision since, with the assistant's sentence of what it changes, or
+else what was asked for; the changes to the approved script, line by line (cut past 64,000 characters, when the card
+says so); and the figures of the revision's last replay on the same data, before and after, when there is one. A
+first offer lists every revision and has no diff. Only the organisation's administrators read it.
+
 ### Handing files to a work item
 
 A workflow that works from documents a person received says so in its metadata

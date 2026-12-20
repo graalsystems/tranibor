@@ -4697,6 +4697,49 @@ export type ToolOffer = {
   takers?: Array<ToolOfferTaker>;
   /** for a member: the copy they took of this tool */
   taken_artifact_id?: string | null;
+  /** ADR 0341 §5, S102-19: in the administrators' list, on a pending offer only; absent otherwise */
+  review?: ToolOfferReview | null;
+};
+
+/** One revision of an offered tool since the last approved one: the assistant's sentence of what it changes (`summary`, carried by a revision proposed as edits), else what was asked for. */
+export type ToolOfferRevisionNote = {
+  version: number;
+  script_digest: string;
+  summary?: string | null;
+  question: string;
+};
+
+/** One figure of a replay (ADR 0341 §3): before, after, and the difference when both are numbers. */
+export type ToolOfferFigure = {
+  name: string;
+  before?: number | string | null;
+  after?: number | string | null;
+  difference?: number | null;
+};
+
+/** The last replay of an offered revision on a previous run's trace (ADR 0341 §3, S102-18). */
+export type ToolOfferReplay = {
+  run_id: string;
+  at?: string | null;
+  figures?: Array<ToolOfferFigure>;
+};
+
+/** ADR 0341 §5, S102-19: what an administrator reads beside a pending offer's script. The last approved revision of the same tool (approved, then maybe withdrawn or revoked; null when none was), each revision since it up to the offered one, oldest first (every revision when none was approved; a run again is not one), the unified diff of the approved script to the offered one (null when none was approved; at most 64,000 characters, `diff_truncated` when cut), and the figures of the offered revision's last replay, null until one exists. */
+export type ToolOfferReview = {
+  approved_version?: number | null;
+  approved_offer_id?: string | null;
+  revisions?: Array<ToolOfferRevisionNote>;
+  diff?: string | null;
+  diff_truncated?: boolean;
+  replay?: ToolOfferReplay | null;
+};
+
+/** ADR 0341 §4, S102-19: the new discussion a tool moved to; `taken` when it is a copy taken from an offer, whose discussion starts no make. */
+export type ToolDiscussion = {
+  artifact_id: string;
+  discussion_id: string;
+  version: number;
+  taken?: boolean;
 };
 
 export type ToolOfferList = {
@@ -11040,6 +11083,7 @@ export interface Operations {
   startMyLinkedAccount: { method: "POST"; path: "/me/linked-accounts/{provider}/start"; body: never; response: LinkedAccountStart };
   startMyPasskeyRegistration: { method: "POST"; path: "/me/passkeys/options"; body: never; response: PasskeyRegistrationOptions };
   startPasskeySignIn: { method: "POST"; path: "/auth/passkey/options"; body: never; response: PasskeyAssertionOptions };
+  startToolDiscussion: { method: "POST"; path: "/artifacts/{id}/discussion"; body: never; response: ToolDiscussion };
   stopAgent: { method: "POST"; path: "/orgs/{org}/agents/{slug}/stop"; body: StopRequest; response: AgentStopResult };
   stopAssistant: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/stop"; body: StopRequest; response: AssistantStopResult };
   stopKnowledgeDistillation: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/distill/stop"; body: never; response: KnowledgeBase };
