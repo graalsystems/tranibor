@@ -9,7 +9,7 @@ No backfill: a run queued before this revision has no message, and one is writte
 downgrade drops the column.
 
 Revision ID: 3f6b9d2a8c14
-Revises: 7d3a5c1e9b20
+Revises: 9e4b2d7c1a35
 Create Date: 2026-12-19 10:00:00+00:00
 """
 
@@ -21,7 +21,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "3f6b9d2a8c14"
-down_revision: str | None = "7d3a5c1e9b20"
+down_revision: str | None = "9e4b2d7c1a35"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
