@@ -25,7 +25,7 @@ import json
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, cast
 from uuid import uuid4
 
 import httpx
@@ -731,8 +731,12 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
                     model=record.model,
                     max_turns=spec.limits.max_turns or DEFAULT_MAX_TURNS,
                     max_output_tokens=getattr(runtime, "max_output_tokens", None),
-                    tool_choice=getattr(runtime, "tool_choice", "auto"),
-                    response_format=getattr(runtime, "response_format", "text"),
+                    tool_choice=cast(
+                        Literal["auto", "required", "none"], getattr(runtime, "tool_choice", "auto")
+                    ),
+                    response_format=cast(
+                        Literal["text", "json_object"], getattr(runtime, "response_format", "text")
+                    ),
                     # ADR 0283: the next turn sends this history again, up to the focus card.
                     cache_history=True,
                 ),

@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
+from typing import Any, cast
 
 from tranibor_contracts import ContextPack, StageMemory
 from tranibor_core.memory_bindings import merge_context_packs
@@ -40,15 +40,19 @@ async def _context_pack(
             (org_adapter or bundle.adapters.memory) if memory.scope == "global" else bundle.adapters.memory
         )
         try:
-            return await asyncio.wait_for(
-                adapter.context_pack(
-                    memory.namespace,
-                    query,
-                    list(item.allowed_paths or []),
-                    budget_tokens,
-                    kinds_by_role.get(plan.role),
+            # The adapter is typed Any (a plugin's or the bundle's): what it answers is a ContextPack.
+            return cast(
+                ContextPack,
+                await asyncio.wait_for(
+                    adapter.context_pack(
+                        memory.namespace,
+                        query,
+                        list(item.allowed_paths or []),
+                        budget_tokens,
+                        kinds_by_role.get(plan.role),
+                    ),
+                    timeout=timeout,
                 ),
-                timeout=timeout,
             )
         except (TimeoutError, Exception):
             return ContextPack.empty(query)

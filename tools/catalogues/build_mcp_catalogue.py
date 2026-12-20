@@ -403,7 +403,7 @@ def render(document: dict[str, Any]) -> str:
 def render_web_mock(document: dict[str, Any]) -> str:
     """The shipped catalogue as `GET /orgs/{org}/mcp-catalogue` answers it for an organisation that
     installed nothing and whose deployment declares no egress: the console's demo data (ADR 0065)."""
-    entries = []
+    entries: list[dict[str, Any]] = []
     for e in document["entries"]:
         entries.append(
             {k: e[k] for k in ENTRY_KEYS if k not in ("icon", *OPTIONAL_KEYS)}

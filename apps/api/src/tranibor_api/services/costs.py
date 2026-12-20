@@ -47,7 +47,7 @@ async def estimate_costs(
             )
         )
         for size, totals in rows:
-            if totals:
+            if totals and size is not None:
                 peers[size].append(float(totals.get("cost_usd", 0.0)))
     return {item.id: _estimate(item, peers.get(item.size or "", [])) for item in items}
 

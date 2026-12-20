@@ -283,7 +283,7 @@ class EvalMatrix:
                 retry_policy=STAGE_RETRY,
             )
             return prepared
-        preparing = asyncio.ensure_future(
+        preparing: asyncio.Future[dict[str, Any]] = asyncio.ensure_future(
             execute_on_its_queue(
                 stage_activities.prepare_stage,
                 plan,
