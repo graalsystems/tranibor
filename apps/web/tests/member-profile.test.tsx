@@ -265,7 +265,7 @@ describe("what moved from the members' list to the member's page (OR-1204-15)", 
     wrap({ canManage: true });
     expect((await screen.findByTestId("profile-status")).textContent).toBe("Invited");
     const linked = screen.getByTestId("profile-linked-accounts");
-    expect(within(linked).getByText("Linked forge accounts")).toBeTruthy();
+    expect(within(linked).getByText("Linked accounts")).toBeTruthy();
     expect(within(linked).getByTestId("linked-accounts-purpose").textContent).toContain("GitHub");
   });
 });
