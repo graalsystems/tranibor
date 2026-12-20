@@ -782,6 +782,28 @@ class StageResult(Strict):
         return self.status is StageStatus.DONE
 
 
+def unasked_decision(result: StageResult) -> bool:
+    """A `needs_human` result that asks a person to decide without writing the decision down.
+
+    With no question, the platform's request carried the summary alone, with no option and no recommendation:
+    on the prod tenant, on 2026-12-20, LEARNING-173's implementation ended `needs_human` on a choice (grant a
+    scope change on five test files, or not) told in a long summary, with `questions: []`, and the person read
+    a wall of prose. The runner and `validate_result` ask for the question, like a choice without its
+    recommendation; a result whose question waits for the actions its run proposed (`awaits_actions`, ADR 0251
+    §3) is answered by the platform and needs none."""
+    return result.status is StageStatus.NEEDS_HUMAN and not result.questions and not result.awaits_actions
+
+
+#: What the agent reads when its `needs_human` result asks nothing (`unasked_decision`).
+UNASKED_DECISION_ERROR = (
+    "`status` is `needs_human` but `questions` is empty: a `needs_human` result asks a person to decide, so "
+    "write the decision in `questions`, not only in the summary. Each question has its `text`, in one or two "
+    "sentences; when the person chooses between courses of action, its `options` (two or more, each a short "
+    "action), `recommended` (the one you would pick, copied word for word from `options`) and `reason` (why: "
+    "what it rests on, what the others would cost). A question that needs a free-text answer has no options."
+)
+
+
 class MemoryItem(Strict):
     id: str | None = None
     kind: str

@@ -326,7 +326,13 @@ strings. An empty list is `[]`.
 
 A question with options names the one you would pick in `recommended`, copied word for word
 from `options`, and says why in `reason`: what it rests on, and what the others would cost.
-Never mark it inside an option's label ("(default)", "(recommended)")."""
+Never mark it inside an option's label ("(default)", "(recommended)").
+
+`needs_human` asks a person to decide: write that decision in `questions`, never only in the
+summary — the person is shown the question, its options and your recommendation, not your
+reasoning. When they choose between courses of action (grant a scope change or not, which
+design to keep), give two options or more, `recommended` and `reason`; a question that needs a
+free-text answer (a name, a value) has no options."""
 
 __all__ = [
     "INVARIANTS",

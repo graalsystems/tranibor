@@ -1704,6 +1704,12 @@ console lists the options one per line, marks the recommended one and shows its 
 the person still picks and sends the answer. `ask_human` refuses a choice without them. A result
 that lacks them is asked again while the run has repairs left, then kept as it is.
 
+A step that ends `needs_human` writes the decision it asks for in `questions`, not only in its
+summary: without a question the request carried the summary alone, with no option and no
+recommendation (LEARNING-173). A `needs_human` result with no question is asked again the same way,
+and `validate_result` says so before the agent finishes; a step whose question waits for the
+actions its run proposed (`awaits_actions`) is answered by the platform and needs none.
+
 What a project has to say, in its own configuration:
 
 ```yaml
