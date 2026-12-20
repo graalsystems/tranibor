@@ -159,12 +159,12 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.memberSecrets.adminDeleteQuestion":
     "Supprimer le {field} de {member} pour ce connecteur ?", // lang: fr-ok
   "admin.memberSecrets.adminReading": "les secrets des membres", // lang: fr-ok
-  "admin.accounts.title": "Comptes de forge liés", // lang: fr-ok
+  "admin.accounts.title": "Comptes liés", // lang: fr-ok
   "admin.accounts.linked": "Votre compte {provider} est lié.", // lang: fr-ok
   "admin.accounts.notLinked": "Le compte n'a pas été lié.", // lang: fr-ok
   "admin.accounts.linkCouldNotStart": "La liaison n'a pas pu démarrer", // lang: fr-ok
   "admin.accounts.myIntro":
-    "Vos comptes sur les forges de code. En lier un vous connecte une fois à la forge : la plateforme conserve son identifiant numérique et son login, jamais de jeton, et considère comme vôtre un commentaire signé par ce compte.", // lang: fr-ok
+    "Vos comptes sur les forges de code et les messageries. En lier un vous connecte une fois à l'outil : la plateforme conserve son identifiant et son login, jamais de jeton. Sur une forge, un commentaire signé par ce compte compte comme le vôtre ; sur une messagerie, c'est par lui que vos notifications vous parviennent.", // lang: fr-ok
   "admin.accounts.yours": "Vos comptes liés", // lang: fr-ok
   "admin.accounts.noneYet": "Aucun compte lié pour l'instant.", // lang: fr-ok
   "admin.accounts.link": "Lier {forge}", // lang: fr-ok
@@ -333,7 +333,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.artifactsPages.option.all": "Exécuter aussi ce qui vient de sources", // lang: fr-ok
   "admin.artifactsPages.option.off": "Jamais exécutés", // lang: fr-ok
   "admin.artifactsPages.meaning.not_sourced":
-    "Une page s’exécute quand une personne le demande et un diagramme est dessiné aussitôt, si leur version n’est tirée que des mots de la discussion : ni connecteur, ni base de connaissances, ni page web, ni ticket, ni fichier. Ce qu’une étape de workflow a écrit compte comme tiré d’une source.", // lang: fr-ok
+    "Une page s’exécute quand une personne le demande et un diagramme est dessiné aussitôt, si leur version n’est tirée que des mots de la discussion : ni connecteur, ni base de connaissances, ni page web, ni ticket, ni fichier. Ce qu’une étape de workflow a écrit compte comme tiré d’une source. Une page tirée de sources s’ouvre quand même, inerte : aucun de ses scripts ne s’exécute, et elle le dit.", // lang: fr-ok
   "admin.artifactsPages.meaning.all":
     "Une page qui s’exécute peut envoyer ce qu’elle montre, et aucun navigateur ne l’empêche : ne choisissez ceci que si ce que contiennent vos connecteurs, vos bases de connaissances et vos tickets peut sortir. Ce qui a été écrit après la lecture de contenu restreint ou d’un fichier ne s’exécute toujours pas.", // lang: fr-ok
   "admin.artifactsPages.meaning.off":

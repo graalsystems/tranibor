@@ -93,6 +93,26 @@ describe("the frame of a page", () => {
     expect(element.hasAttribute("allowfullscreen")).toBe(false);
   });
 
+  it("frames an inert page without scripts and says above it that they do not run here (ADR 0338 §5)", async () => {
+    session.orgs = [{ slug: "northwind", artifacts_pages: "not_sourced" }];
+    ask.mockResolvedValueOnce({ url: "https://pages.example.net/s/t1", expires_at: "2026-12-14T09:05:00Z", inert: true });
+    const first = view();
+    // Made from a source under the default: no refusal is known before Run, the server decides.
+    expect(screen.queryByTestId("page-refused")).not.toBeInTheDocument();
+    run();
+    const element = await frame();
+    expect(element.getAttribute("sandbox")).toBe("allow-same-origin");
+    expect(screen.getByTestId("page-inert")).toHaveTextContent("Its scripts do not run here");
+    expect(screen.getByTestId("page-inert")).toHaveTextContent("An administrator of your organisation can change this.");
+    first.unmount();
+    // Where the organisation runs it, the same page runs: its frame allows scripts and nothing is said.
+    session.orgs = [{ slug: "northwind", artifacts_pages: "all" }];
+    view();
+    run();
+    expect((await frame()).getAttribute("sandbox")).toBe("allow-scripts allow-same-origin");
+    expect(screen.queryByTestId("page-inert")).not.toBeInTheDocument();
+  });
+
   it("says a reader's page waits for the owner to open its version, and nothing when it does not", async () => {
     const records = (state: string) => ({ state, collections: [], role: "viewer", writes_shared: false });
     ask.mockResolvedValueOnce({ url: "https://pages.example.net/s/t1", expires_at: "2026-12-14T09:05:00Z", records: records("owner_not_opened") });
@@ -379,19 +399,29 @@ describe("a page that does not run", () => {
     expect(known({ provenance: { sources: [] } }, "not_sourced")).toBeNull();
     expect(known({ provenance: PROVENANCE }, "not_sourced")).toBe("sourced");
     expect(known(undefined, "not_sourced")).toBe("sourced");
+    // A page refused only for its sources opens inert (ADR 0338 §5): the server says so; a diagram stays its source.
+    const page = (revision: unknown, type: "html" | "mermaid") =>
+      knownRefusal({ available: true, setting: "not_sourced", revision: revision as never, type });
+    expect(page({ provenance: PROVENANCE }, "html")).toBeNull();
+    expect(page(undefined, "html")).toBeNull();
+    expect(page({ provenance: PROVENANCE }, "mermaid")).toBe("sourced");
+    expect(page({ restricted: true, provenance: PROVENANCE }, "html")).toBe("restricted");
+    expect(page({ provenance: { ...PROVENANCE, tainted: true } }, "html")).toBe("tainted");
+    expect(page({ provenance: null }, "html")).toBe("provenance_unknown");
     expect(known({ restricted: true, provenance: PROVENANCE }, "not_sourced")).toBe("restricted");
     expect(known({ provenance: null }, "not_sourced")).toBe("provenance_unknown");
   });
 
   it("tells an administrator where to change it when their organisation's setting is why, and anybody else who can", () => {
     session.orgs = [{ slug: "northwind", artifacts_pages: "not_sourced" }];
-    const { unmount } = view();
+    // A diagram: a page made from sources opens inert instead (ADR 0338 §5).
+    const { unmount } = view({ type: "mermaid" });
     expect(screen.getByRole("status")).toHaveTextContent("It was made from sources outside the discussion");
     expect(screen.getByRole("status")).toHaveTextContent("An administrator of your organisation can change this.");
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     unmount();
     session.me = { memberships: [{ org: "northwind", project_slug: null, role: "org_admin" }] };
-    const administrator = view();
+    const administrator = view({ type: "mermaid" });
     expect(screen.getByRole("link", { name: "Choose which pages run" })).toHaveAttribute("href", "/admin/artifacts#running-pages");
     administrator.unmount();
     // Not the setting's doing: no setting is named.

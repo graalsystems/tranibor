@@ -10,7 +10,10 @@ its document, in one `<style>`:
    page's `font-src` names it);
 3. the organisation's theme as `--g-*` variables, every role the console's theme has, its radii, and
    `--theme-*` (`--theme-primary`, `--theme-chart-1`…) as aliases of the roles they named before the design
-   system was written in: a page written once is opened for years, so a role is added here, never renamed.
+   system was written in: a page written once is opened for years, so a role is added here, never renamed;
+4. the theme's title font (S102-15): `@font-face` rules for the faces the content host serves under
+   `/libs/theme/` (`theme_fonts.py`), and `--g-font-title`, `--g-font-title-weight`, which the stylesheet
+   already gives `h1`…`h6` and `.g-title`. A theme without one writes nothing of it.
 
 A page that defines a variable or a class of the same name keeps its own: the style goes first. The bytes that
 are kept, their digest and what a download holds never change, so a page gives each variable a fallback, and
@@ -22,12 +25,12 @@ The style follows the doctype: before it, a browser would read the page in quirk
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from functools import cache
 from typing import Any, Final, get_args
 
 from ..theme import Mode, effective_tokens
-from . import libraries
+from . import libraries, theme_fonts
 
 #: The roles `--theme-*` names and the tool tells the model of. Every role of the theme is written as `--g-*`.
 ROLES: Final = (
@@ -96,6 +99,25 @@ def _faces(served: Mapping[str, libraries.Library]) -> str:
     )
 
 
+def _title(theme: Mapping[str, Any], faces: Sequence[theme_fonts.ServedFace]) -> str:
+    """The theme's title font: a face per file the content host serves, and the variables that name it. The
+    family and every value were checked by `theme_fonts.title_font`; a face's address is the content
+    host's."""
+    font = theme_fonts.title_font(theme)
+    if font is None:
+        return ""
+    rules = "".join(
+        f'@font-face{{font-family:"{font.family}";src:url("{face.url}") format("woff2");'
+        f"font-weight:{face.weight};font-style:{face.style};font-display:swap}}"
+        for face in faces
+        if theme_fonts.ROUTE.fullmatch(face.url) and face.style in ("normal", "italic")
+    )
+    return (
+        f'{rules}:root{{{KIT_PREFIX}font-title:"{font.family}",var({KIT_PREFIX}font-sans);'
+        f"{KIT_PREFIX}font-title-weight:{font.weight};}}"
+    )
+
+
 @cache
 def kit_stylesheet() -> str:
     """What every page starts with: the design system's stylesheet, then its fonts from `/libs/`. The shipped
@@ -104,16 +126,17 @@ def kit_stylesheet() -> str:
     return (sheet.content.decode("utf-8") if sheet else "") + _faces(libraries.load())
 
 
-def style(theme: Mapping[str, Any], mode: Mode | None) -> bytes:
-    """The kit, then the theme's variables of `mode`; of both, chosen by the browser's preference, when the
-    console said none."""
+def style(theme: Mapping[str, Any], mode: Mode | None, faces: Sequence[theme_fonts.ServedFace] = ()) -> bytes:
+    """The kit, then the theme's radii, title font and variables of `mode`; of both, chosen by the browser's
+    preference, when the console said none. `faces` are the title font's faces the content host serves
+    (`theme_fonts.served_faces`)."""
     if mode is not None:
         colours = _variables(theme, mode)
     else:
         colours = (
             f"{_variables(theme, 'light')}@media (prefers-color-scheme:dark){{{_variables(theme, 'dark')}}}"
         )
-    return f"<style>{kit_stylesheet()}{_radii(theme)}{colours}</style>".encode()
+    return f"<style>{kit_stylesheet()}{_radii(theme)}{_title(theme, faces)}{colours}</style>".encode()
 
 
 def dressed(document: bytes, style_: bytes) -> bytes:

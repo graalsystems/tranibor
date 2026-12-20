@@ -10,7 +10,7 @@ offer it follows; null on every existing row. The downgrade drops both: a copy i
 other, with no offer to follow.
 
 Revision ID: 4b8e2c6a9d13
-Revises: 7c2e5a9d4b18
+Revises: 5a8c2e4f6b13
 Create Date: 2026-12-20 12:00:00+00:00
 """
 
@@ -23,7 +23,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "4b8e2c6a9d13"
-down_revision: str | None = "7c2e5a9d4b18"
+down_revision: str | None = "5a8c2e4f6b13"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

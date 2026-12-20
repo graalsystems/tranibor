@@ -225,6 +225,7 @@ from .stage import (
     CHANGE_REQUEST,
     STAGE_INPUT_SCHEMA,
     STAGE_RESULT_SCHEMA,
+    UNASKED_DECISION_ERROR,
     AgentRef,
     ArtifactFile,
     Artifacts,
@@ -271,6 +272,7 @@ from .stage import (
     knowledge_digest,
     missing_outputs,
     skill_digest,
+    unasked_decision,
     unrecommended_error,
     unrecommended_questions,
 )
@@ -472,6 +474,7 @@ __all__ = [
     "STAGE_RESULT_SCHEMA",
     "STAGE_ROLES",
     "STEP_EFFECTS",
+    "UNASKED_DECISION_ERROR",
     "VALUE_TYPES",
     "WELL_KNOWN_ARTIFACTS",
     "A2aConfig",
@@ -707,6 +710,7 @@ __all__ = [
     "skill_file_bytes",
     "type_of_filename",
     "type_of_value",
+    "unasked_decision",
     "unrecommended_error",
     "unrecommended_questions",
 ]

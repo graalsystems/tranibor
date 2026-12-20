@@ -12,7 +12,8 @@ module reads, for the artifact's owner only (`person_artifacts.owned_head`: 404 
 - **what a scheduled run reaches**, operation by operation, by the rules that judge each call, never written
   again here: a name the owner may not call in Ask now is refused at the start (`recipe_tools.refusal_of`), a
   write is proposed into the run's batch (`write_batches`), and a read is reached only when it needs no person
-  (`task_reads.unattended_why`, the rule `acting_for_read` applies at the call);
+  (`task_reads.unattended_why`, the rule `acting_for_read` applies at the call), or when its owner agreed to
+  it in their name for that revision (S102-12, ADR 0338 §2, `automation_delegations.holding`);
 - **its last batch of writes**, which the page reads and decides through `/me/write-batches`;
 - **the organisation's `automations`** (ADR 0334 §8, S102-10): while it is off, the page says so instead of
   offering to run or schedule a revision that names tools, which the API refuses (403 `automations_off`).
@@ -38,6 +39,7 @@ from ..db.models import (
     AgentSessionRecord,
     ArtifactRecord,
     ArtifactSchedule,
+    Delegation,
     Event,
     Organization,
     Project,
@@ -48,7 +50,7 @@ from ..db.models import (
 )
 from ..errors import ApiError, not_found
 from ..rbac import Principal
-from . import make_again, make_jobs, person_artifacts, recipe_tools, task_reads
+from . import automation_delegations, make_again, make_jobs, person_artifacts, recipe_tools, task_reads
 from .broker import BrokerTool
 from .personal_spaces import find_personal_space
 
@@ -137,7 +139,7 @@ class _Judge:
     ) -> None:
         self.session, self.space, self.found, self.installation_id = session, space, found, installation_id
 
-    async def reach(self, name: str) -> Reach:
+    async def reach(self, name: str, covered: Delegation | None = None) -> Reach:
         connector, _, operation = name.partition("__")
         tool = self.found.get(name)
         refusal = (
@@ -174,6 +176,16 @@ class _Judge:
                 REACHES,
                 "A scheduled run reads it: it needs no person behind the call.",
             )
+        if covered is not None and _covers(covered, tool):
+            # S102-12, ADR 0338 §2: the owner agreed to this read in their name on the schedule.
+            return Reach(
+                connector,
+                operation,
+                access,
+                REACHES,
+                "A scheduled run reads it in your name, under the reads you agreed to until "
+                f"{covered.expires_at:%Y-%m-%d}.",
+            )
         return Reach(
             connector,
             operation,
@@ -182,6 +194,13 @@ class _Judge:
             f"A scheduled run cannot read it: {why}. It reads it when you run it by hand; on the schedule "
             "the run stops at this call and the schedule stops with it.",
         )
+
+
+def _covers(delegation: Delegation, tool: BrokerTool) -> bool:
+    return any(
+        n.get("need") == tool.connector.name and tool.operation.name in n.get("operations", [])
+        for n in delegation.needs
+    )
 
 
 async def overview(session: AsyncSession, principal: Principal, artifact_id: str) -> Overview:
@@ -207,6 +226,11 @@ async def overview(session: AsyncSession, principal: Principal, artifact_id: str
     judge = _Judge(session, space, found, await _installation_of(session, head.installation_id, head.origin))
     revisions: list[Revision] = []
     for rows, recipe in reversed(_revisions(made)):
+        covered = (
+            await automation_delegations.holding(session, head.id, head.owner_user_id, recipe.script_digest)
+            if recipe.tools
+            else None
+        )
         revisions.append(
             Revision(
                 version=rows[0].version,
@@ -216,7 +240,7 @@ async def overview(session: AsyncSession, principal: Principal, artifact_id: str
                 question=recipe.question,
                 made_at=rows[0].created_at,
                 parameters=recipe.parameters is not None,
-                tools=[await judge.reach(name) for name in tool_names(list(recipe.tools))],
+                tools=[await judge.reach(name, covered) for name in tool_names(list(recipe.tools))],
             )
         )
     schedule = await make_again.schedule_of(session, head.id)

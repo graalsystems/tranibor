@@ -794,7 +794,7 @@ export type Event = {
   id: string;
   /** /tranibor/orchestrator, /tranibor/api, /tranibor/runner/<run_id>… */
   source: string;
-  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.workitem.start_when_unblocked, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the software-delivery plugin's `tranibor.release.*`, which the release train wrote before ADR 0302, are read and written no more). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
+  /** An open list (ADR 0181): the core's types, tranibor.workitem.created, tranibor.workitem.state_changed, tranibor.workitem.closed, tranibor.workitem.human_requested, tranibor.workitem.human_decided, tranibor.workitem.workflow_failed, tranibor.workitem.migrated, tranibor.workitem.migration_refused, tranibor.workitem.status_comment_missed, tranibor.workitem.responsible_changed, tranibor.workitem.output_published, tranibor.workitem.output_not_published, tranibor.workitem.start_when_unblocked, tranibor.run.queued, tranibor.run.started, tranibor.run.progress, tranibor.run.finished, tranibor.finding.reported, tranibor.finding.created, tranibor.finding.duplicate, tranibor.finding.dismissed, tranibor.finding.held, tranibor.cost.recorded, tranibor.cost.alert, tranibor.project.provisioning.step, tranibor.project.provisioning.completed, tranibor.project.provisioning.failed, tranibor.security.injection_suspected, tranibor.security.content_checked, tranibor.tool.called, tranibor.network.denied, tranibor.action.proposed, tranibor.action.decided, tranibor.action.effect_done, tranibor.action.effect_compensated, tranibor.action.succeeded, tranibor.action.failed, tranibor.action.settled, and the types an installed extension declares (the software-delivery plugin's `tranibor.release.*`, which the release train wrote before ADR 0302, are read and written no more). A type under the former `choregos.` prefix is accepted and read as its `tranibor.` twin until 0.32.0 (ADR 0226). The platform refuses any other. */
   type: string;
   subject?: string | null;
   time: string;
@@ -808,7 +808,7 @@ export type Event = {
 /** A problem an agent found outside its scope. */
 export type Finding = {
   title: string;
-  /** An open list (ADR 0181): the core's types, security, docs, ux, the types an installed extension declares, and the types the work item's workflow declares (`metadata.finding_types`, ADR 0217). The platform refuses any other, naming the workflow. */
+  /** An open list (ADR 0181): the core's types, security, docs, ux and platform (a problem of the platform the run works on, filed in the project the policy names, ADR 0342), the types an installed extension declares, and the types the work item's workflow declares (`metadata.finding_types`, ADR 0217). The platform refuses any other, naming the workflow. */
   type: string;
   severity: "low" | "medium" | "high" | "critical";
   /** path:line, test output, query… */
@@ -1810,6 +1810,14 @@ export type Policy = {
     auto_agent_ready_sizes?: Array<"S" | "M" | "L" | "XL">;
     notify_severities?: Array<"low" | "medium" | "high" | "critical">;
     false_positive_alert_ratio?: number;
+    /** The project of the same organisation where a `platform` finding is filed, by its slug (ADR 0342). Absent: the project where it was found. */
+    platform_project?: string | null;
+    /** The severities of a finding held rather than filed: no work item until `digest_size` are held, then one digest work item gathers them (ADR 0343). A `security` or `platform` finding is never held. Empty: every finding is filed. */
+    hold_severities?: Array<"low" | "medium" | "high" | "critical">;
+    /** The finding types a held severity applies to; empty: every type (ADR 0343). */
+    hold_types?: Array<string>;
+    /** How many held findings one digest work item gathers (ADR 0343). */
+    digest_size?: number;
   };
   memory?: {
     enabled?: boolean;

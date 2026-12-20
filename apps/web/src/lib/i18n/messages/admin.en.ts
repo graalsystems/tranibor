@@ -154,12 +154,12 @@ export const admin = {
   "admin.memberSecrets.adminDeleteQuestion":
     "Delete the {field} of {member} for this connector?",
   "admin.memberSecrets.adminReading": "the members' secrets",
-  "admin.accounts.title": "Linked forge accounts",
+  "admin.accounts.title": "Linked accounts",
   "admin.accounts.linked": "Your {provider} account is linked.",
   "admin.accounts.notLinked": "The account was not linked.",
   "admin.accounts.linkCouldNotStart": "The link could not start",
   "admin.accounts.myIntro":
-    "Your accounts on code forges. Linking one signs you in to the forge once: the platform keeps its numeric id and login, never a token, and takes a signed comment from that account as yours.",
+    "Your accounts on code forges and chat tools. Linking one signs you in there once: the platform keeps its id and login, never a token. On a forge, a comment signed by that account counts as yours; on a chat tool, it is how your notifications reach you.",
   "admin.accounts.yours": "Your linked accounts",
   "admin.accounts.noneYet": "No account linked yet.",
   "admin.accounts.link": "Link {forge}",
@@ -325,7 +325,7 @@ export const admin = {
   "admin.artifactsPages.option.all": "Also run what was written from sources",
   "admin.artifactsPages.option.off": "Never run",
   "admin.artifactsPages.meaning.not_sourced":
-    "A page runs when a person asks and a diagram is drawn at once, if its version was made from nothing but the words of the discussion: no connector, knowledge base, web page, ticket or file. What a step of a workflow wrote counts as made from a source.",
+    "A page runs when a person asks and a diagram is drawn at once, if its version was made from nothing but the words of the discussion: no connector, knowledge base, web page, ticket or file. What a step of a workflow wrote counts as made from a source. A page made from sources still opens, inert: none of its scripts runs, and it says so.",
   "admin.artifactsPages.meaning.all":
     "A page that runs can send out what it shows, and no browser prevents it: choose this only if what your connectors, knowledge bases and tickets hold may leave. What was written after restricted content or a file was read still never runs.",
   "admin.artifactsPages.meaning.off":

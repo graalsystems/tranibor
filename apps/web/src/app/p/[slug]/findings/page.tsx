@@ -295,6 +295,7 @@ export default function FindingsPage({
                   <option value="dismissed">
                     {t("project.findings.dismissed")}
                   </option>
+                  <option value="held">{t("project.findings.held")}</option>
                 </Select>
               </label>
             }
