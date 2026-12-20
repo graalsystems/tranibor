@@ -1617,6 +1617,17 @@ export const admin = {
   "admin.askSources.overrideFailed":
     "The server was not opened. Give a reason (it is required), then try again.",
   "admin.automationGrants.title": "Reads granted to automations",
+  "admin.toolOffers.title": "Tools offered by members",
+  "admin.toolOffers.intro": "A member offers one revision of their automation to groups. Read its script and the operations it calls, then approve it for that script or refuse it. Revoking an approval stops the schedule of every copy taken from it, and tells each member why.",
+  "admin.toolOffers.none": "No tool was offered.",
+  "admin.toolOffers.by": "{owner}, revision {n}, offered {date}",
+  "admin.toolOffers.groups": "Offered to {names}",
+  "admin.toolOffers.script": "Script ({digest}…)",
+  "admin.toolOffers.form": "Its form asks for: {names}",
+  "admin.toolOffers.reason": "Reason (said to the owner, and to members on a revocation)",
+  "admin.toolOffers.approve": "Approve this script",
+  "admin.toolOffers.refuse": "Refuse",
+  "admin.toolOffers.revoke": "Revoke the approval",
   "admin.automations.title": "Automations",
   "admin.automations.intro":
     "An automation is a person's recipe that calls their connectors: the house assistant writes its script from reads it called in the discussion, and every write it would make is proposed as one batch its owner confirms.",

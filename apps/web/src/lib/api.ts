@@ -122,6 +122,9 @@ import type {
   AutomationGrant,
   AutomationGrantCreate,
   AutomationGrantList,
+  ToolOffer,
+  ToolOfferDecision,
+  ToolOfferList,
   KnowledgeBase,
   KnowledgeDistillEstimate,
   KnowledgeDistillRequest,
@@ -1647,6 +1650,26 @@ export const api = {
       `/orgs/${org}/automation-grants/${encodeURIComponent(grantId)}`,
       { method: "DELETE" },
     ),
+  /** Every tool offered in the organisation, pending first (ADR 0338 §1): administrators only. */
+  toolOffers: (org: string) => request<ToolOfferList>(`/orgs/${org}/tool-offers`),
+  /** Approves a pending offer for the digest of the script the administrator read. */
+  approveToolOffer: (org: string, offerId: string, body: ToolOfferDecision) =>
+    request<ToolOffer>(`/orgs/${org}/tool-offers/${encodeURIComponent(offerId)}/approve`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Refuses a pending offer, saying why. */
+  refuseToolOffer: (org: string, offerId: string, body: ToolOfferDecision) =>
+    request<ToolOffer>(`/orgs/${org}/tool-offers/${encodeURIComponent(offerId)}/refuse`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  /** Takes an approval back: every copy's schedule stops, its member told why. */
+  revokeToolOffer: (org: string, offerId: string, body: ToolOfferDecision) =>
+    request<ToolOffer>(`/orgs/${org}/tool-offers/${encodeURIComponent(offerId)}/revoke`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   updateKnowledgeBase: (org: string, slug: string, body: KnowledgeBasePatch) =>
     request<KnowledgeBase>(`/orgs/${org}/knowledge/${slug}`, {
       method: "PATCH",

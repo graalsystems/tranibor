@@ -4835,6 +4835,29 @@ the automation's run says why (`grant_constraint`, `grant_expired`, `not_granted
 in the audit log. While **Automations** is **No**, the grants are kept and the card says they take effect only
 once it is turned on.
 
+### Offering a tool to groups
+
+The owner of an automation may offer it to groups of their organisation (ADR 0338 §1). Under the automation's page,
+**Offer this tool** takes the groups and a description and offers the **current revision** (its script, its tools,
+its form and its present values). An automation that reads the discussion's files cannot be offered (its files are
+the owner's), nor can a copy taken from someone else. The offer waits for an administrator: on *Administration ›
+Automations* (`/admin/automations`), **Tools offered by members** shows each offer's script, the operations it calls and its form, with
+**Approve this script** (the approval names that script's digest), **Refuse** and, once approved, **Revoke the
+approval**, each with an optional reason. Every gesture is in the audit log (`tool_offer.*`).
+
+A member of a group the offer names finds it on *Artifacts*, under **Tools offered to you**. **Take it** makes an
+automation of their own, in their personal space: the offered revision, with the offer's values, no schedule, and a
+discussion of its own. It runs as the member, with their connectors: a member who does not reach every operation it
+names is refused, and the refusal names the connectors (`offer_out_of_reach`). The member changes its values and its
+schedule and runs it, but never its script: another revision, a make in its discussion and an offer of it are
+refused (`taken_tool`).
+
+The owner sees, under each offer, who took it and on which revision, never their runs, outputs or values. When the
+owner offers a newer revision and it is approved, each copy's page says so, and **Move to revision N** moves it: the
+member's values are kept when they fit the newer form; otherwise the page says what to fix and the offer's values
+run until the member sets theirs. Withdrawing an offer stops nobody: the copies keep running. Revoking an approval
+stops the schedule of every copy, tells each member in person why, and refuses their runs (`offer_revoked`).
+
 ### Handing files to a work item
 
 A workflow that works from documents a person received says so in its metadata

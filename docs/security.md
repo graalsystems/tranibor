@@ -1510,6 +1510,37 @@ for their recipes only (`automation_grants`, `apps/api/tests/test_automation_gra
 Not covered: the reads journal names the call but not the grant that allowed it; a group named in a grant is not
 checked against the identity provider when it is granted.
 
+### A tool offered to groups (ADR 0338 §1, S102-11)
+
+An automation's owner offers one revision of it to groups (`tool_offers`, migration `4b8e2c6a9d13`, an
+organisation-isolation policy on PostgreSQL; `services/tool_offers.py`, `apps/api/tests/test_tool_offers.py`):
+
+- **Only the owner offers, only an administrator approves.** `POST /artifacts/{id}/offers` reads the head through
+  the owner's door (`person_artifacts.owned_head`: 404 to anyone else) and refuses a copy (`taken_tool`), a recipe
+  that reads files (`offer_reads_files`) and tools while `automations` is off. `POST
+  /orgs/{org}/tool-offers/{id}/approve` needs `tools:grant` (403 otherwise) and the digest of the script the
+  administrator read (`digest_mismatch` when it differs). A newer revision is a new offer, approved on its own.
+- **Only a member of a named group sees and takes it**, once approved: anyone else is answered 404, as for an
+  offer that does not exist. The groups are read at each request (`connector_persons.groups_of_user`).
+- **A copy runs as its member.** Taking it writes a person artifact in the member's own personal space and
+  discussion (`person_artifacts.write_taken_revision`); its recipe is the offered one, its work item and run
+  `offer:<id>`, never the owner's. Each tool it names is checked against the member's own reach before anything is
+  written (`recipe_tools.owner_reach`, `offer_out_of_reach` naming the connectors), and each run's calls are judged
+  as for any recipe of the member (ADR 0334 §3).
+- **A copy never changes its script.** Every start of a recipe (`make_again.prepared`: by hand, on the schedule,
+  an earlier revision) is refused unless its digest is the offered one (`taken_tool`) and its offer still stands
+  (`offer_revoked`); a make proposed, confirmed or started in the copy's discussion is refused
+  (`make_jobs.check_proposal`, `inputs_of`).
+- **A revocation stops every copy.** In the platform scope, each copy's schedule is stopped with the personal
+  notice `automation_stopped` (`make_again.stop_schedule`), and its runs are refused from then on. A withdrawal
+  stops nobody.
+- **The owner never reads a copy.** The owner sees the takers' names and revisions (`copies_taken`, ids and dates
+  only); every door of a copy (`/artifacts/{id}`, its versions, runs, recipe and values) stays 404 to them.
+
+Not covered: the PostgreSQL policy of `tool_offers` has no PostgreSQL test yet; a group named in an offer is not
+checked against the identity provider; a copy's discussion follows the retention of discussions, as the owner's
+automation does.
+
 ### Residual risks (not fixed, and why)
 
 - **A connector administrator names the source.** For `user_exchange` they choose both the connector's URL and its

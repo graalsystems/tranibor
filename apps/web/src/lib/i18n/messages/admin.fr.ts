@@ -1655,6 +1655,17 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.askSources.overrideFailed":
     "Le serveur n'a pas été ouvert. Indiquez une raison (elle est obligatoire), puis réessayez.", // lang: fr-ok
   "admin.automationGrants.title": "Lectures accordées aux automatisations", // lang: fr-ok
+  "admin.toolOffers.title": "Outils proposés par les membres", // lang: fr-ok
+  "admin.toolOffers.intro": "Un membre propose une révision de son automatisation à des groupes. Lisez son script et les opérations qu'il appelle, puis approuvez-le pour ce script ou refusez-le. Révoquer une approbation arrête la planification de chaque copie prise, et dit pourquoi à chaque membre.", // lang: fr-ok
+  "admin.toolOffers.none": "Aucun outil n'a été proposé.", // lang: fr-ok
+  "admin.toolOffers.by": "{owner}, révision {n}, proposée le {date}", // lang: fr-ok
+  "admin.toolOffers.groups": "Proposée à {names}", // lang: fr-ok
+  "admin.toolOffers.script": "Le script ({digest}…)", // lang: fr-ok
+  "admin.toolOffers.form": "Son formulaire demande : {names}", // lang: fr-ok
+  "admin.toolOffers.reason": "Motif (dit au propriétaire, et aux membres en cas de révocation)", // lang: fr-ok
+  "admin.toolOffers.approve": "Approuver ce script", // lang: fr-ok
+  "admin.toolOffers.refuse": "Refuser", // lang: fr-ok
+  "admin.toolOffers.revoke": "Révoquer l'approbation", // lang: fr-ok
   "admin.automations.title": "Automatisations", // lang: fr-ok
   "admin.automations.intro":
     "Une automatisation est la recette d'une personne qui appelle ses connecteurs : l'assistant maison écrit son script à partir des lectures qu'il a faites dans la discussion, et chaque écriture qu'elle ferait est proposée en un lot que sa propriétaire confirme.", // lang: fr-ok

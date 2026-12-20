@@ -192,12 +192,12 @@ INTERNAL: dict[str, dict[str, str]] = {
         "made_revisions": "the revisions a make wrote of the head a door returned to its owner",
         # S102-11: a tool taken from an offer (ADR 0338 §1)
         "taken_offer_of": "a field of the head it is handed",
-        "write_taken_revision": "a write under the member who takes an offer, for themself: `tool_offers` asked "
-        "whether the offer is approved for one of their groups and whether they reach its tools",
+        "write_taken_revision": "a write under the member who takes an offer, for themself: `tool_offers` "
+        "asked whether the offer is approved for one of their groups and whether they reach its tools",
         "follow_offer": "a write on the head the member's door returned, from its own latest revision",
-        "copies_taken": "ids, owners and dates of the copies that follow the offers it is handed; no head, no "
-        "content: who took an offer, for its owner, and whose schedule stops when it is revoked",
-        "holds_a_taken_tool": "whether the discussion it is handed holds a copy of an offered tool: yes or no",
+        "copies_taken": "ids, owners and dates of the copies that follow the offers it is handed; no head, "
+        "no content: who took an offer, for its owner, and whose schedule stops when it is revoked",
+        "holds_a_taken_tool": "whether the discussion it is handed holds a copy of an offered tool",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",

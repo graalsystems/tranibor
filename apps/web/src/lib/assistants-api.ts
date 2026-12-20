@@ -31,6 +31,7 @@ import type {
   ArtifactMadeAgain,
   ArtifactAgain,
   ArtifactPublish,
+  ArtifactOffers,
   ArtifactRecipe,
   AutomationRunDetail,
   AutomationRunList,
@@ -88,6 +89,11 @@ import type {
   TaskSubscription,
   TaskSubscriptionPut,
   TeamsDelivery,
+  ToolFollowed,
+  ToolOffer,
+  ToolOfferCreate,
+  ToolOfferList,
+  ToolTaken,
   UserErasure,
   WebhookSecret,
   WriteBatch,
@@ -516,6 +522,23 @@ export const assistantsApi = {
   /** The values offered to a table column whose `options_from` names a read, called as the owner. */
   artifactRecipeOptions: (id: string, parameter: string, column: string) =>
     request<ArtifactRecipeOptions>(`/artifacts/${enc(id)}/recipe/options?parameter=${enc(parameter)}&column=${enc(column)}`),
+  /**
+   * The offers of an automation (S102-11, ADR 0338 §1): those its owner made, with who took each and on which
+   * revision; for a copy a member took, the offer it follows and a newer approved one. 409 `no_recipe` without one.
+   */
+  artifactOffers: (id: string) => request<ArtifactOffers>(`/artifacts/${enc(id)}/offers`),
+  /** The owner offers one revision of their automation to groups; pending until an administrator approves it. */
+  offerArtifactTool: (id: string, body: ToolOfferCreate) => request<ToolOffer>(`/artifacts/${enc(id)}/offers`, post(body)),
+  /** The owner withdraws an offer: nobody takes it any more, and the copies already taken keep running. */
+  withdrawToolOffer: (id: string, offer: string) =>
+    request<ToolOffer>(`/artifacts/${enc(id)}/offers/${enc(offer)}/withdraw`, post()),
+  /** The member moves their copy to a newer approved revision of the tool it was taken from. */
+  followToolOffer: (id: string, offer: string) =>
+    request<ToolFollowed>(`/artifacts/${enc(id)}/follow`, post({ offer_id: offer })),
+  /** The tools offered to the person: approved offers that name one of their groups. */
+  toolsOfferedToMe: () => request<ToolOfferList>(`/me/tool-offers`),
+  /** Takes an offered tool: an automation of the person's own, with the offer's values and no schedule. */
+  takeToolOffer: (offer: string) => request<ToolTaken>(`/me/tool-offers/${enc(offer)}/take`, post()),
   /** The person's batches of writes a recipe's runs proposed (ADR 0334 §4), the newest first. */
   writeBatches: () => request<WriteBatchList>(`/me/write-batches`),
   /** One batch of writes and each line's outcome; 404 for anyone but its owner. */
