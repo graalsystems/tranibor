@@ -13,13 +13,12 @@ the agent; the platform runs it in a sandbox, journals every call, and checks it
 work item moves on.
 
 **What you will be able to do:** create an agent, publish it, use it in a workflow, publish its next
-version, and, for a program of your own, write it in Python with the agent SDK and ship it as an image.
+version, and know where to go for a program of your own, written with the agent SDK.
 
 **Before you start:**
 
 - the right to manage your organisation's agents (an organisation administrator);
 - a project with a workflow you can publish (here `acme:billing-api`);
-- for an agent written in code, an operator who can add an image to the platform.
 
 ## Which agent do you need?
 
@@ -27,7 +26,7 @@ version, and, for a program of your own, write it in Python with the agent SDK a
 | --- | --- | --- |
 | a judgement that instructions and a model can carry (write release notes, triage a ticket) | a **prompt agent**: instructions and a model, run by the platform's own tool loop | a workflow step |
 | work in a repository (implement a change, fix a test) | a **coding agent**: instructions and a coding-agent backend such as `claude-code` | a workflow step, in a sandbox with the repository |
-| a program of your own: a pipeline with a few model calls, a LangGraph graph, existing Python | a **code agent**, written with the Python agent SDK | a workflow step, in your image |
+| a program of your own: a pipeline with a few model calls, a LangGraph graph, existing Python | a **code agent**, written with the [Python agent SDK](code-agents.md) | a workflow step, in your image |
 | an agent built for Azure AI Foundry's hosted contract | a **hosted agent**: your container, unchanged | a workflow step, a session |
 | a spoken assistant | a **voice agent**: a realtime model and a voice | a session only |
 | a fixed computation with no model | not an agent: a `job` step of the workflow ([reference](../reference/workflow-yaml.md#actors)) | a workflow step |
@@ -196,100 +195,11 @@ one can be restored as the next.
 
 ## Part 2: an agent written in Python, with the agent SDK
 
-When the behaviour is a program rather than instructions, write it in Python. `tranibor-agent-sdk` is
-not a framework: it connects a program, written with any framework or none, to the platform's
-guarantees. The runner starts your program, every tool call and every file it writes asks the runner's
-permission first, every model call counts against the step's `max_turns` and the run's budget, and its
-result is checked like any agent's.
-
-### 1. Write it
-
-```shell
-pip install ./tranibor_agent_sdk-0.33.7-py3-none-any.whl ./tranibor_contracts-0.33.7-py3-none-any.whl
-```
-
-The SDK's wheel and the contracts it validates against are attached to each
-[GitHub release](https://github.com/graalsystems/tranibor/releases); take the version of your
-instance.
-
-```python
-from tranibor_agent_sdk import Context, Result, agent
-
-
-@agent(name="ticket-triager")
-async def run(ctx: Context) -> Result:
-    ticket = ctx.task  # the work item, its inputs and the expected outputs, as text
-    tools = await ctx.tools()  # the run's tools, each call checked by the runner
-    context = ""
-    if await tools.has("knowledge_search"):
-        found = await tools.call("knowledge_search", {"query": ticket[:200]})
-        context = found.text
-    reply = await ctx.llm.chat(
-        [
-            {"role": "system", "content": "Classify the ticket: bug, feature or question. Then explain why."},
-            {"role": "user", "content": f"{ticket}\n\nWhat the team already knows:\n{context}"},
-        ]
-    )
-    await ctx.write_output("triage.md", reply.text)  # stored as an artefact of the step
-    return Result(summary="triaged", facts={"has_context": bool(context)})
-
-
-if __name__ == "__main__":
-    run.serve()
-```
-
-| In `ctx` | What it is |
-| --- | --- |
-| `ctx.task`, `ctx.fields`, `ctx.inputs` | the task text, the work item's fields, the declared inputs as files |
-| `ctx.llm.chat(messages)` | one model call through the instance's gateway, counted as a turn; `ctx.llm.openai_client()` gives a client for a framework |
-| `await ctx.tools()` | the run's tools: `names()`, `has(name)`, `call(name, args)` |
-| `ctx.write_output(name, content)` | a deliverable, once the runner allowed it |
-| `ctx.say(text)` | a line in the run's journal |
-
-`Result(summary, facts={...})` is the step's result; `facts` are plain values a gate can read. An
-exception ends the step `failed` (`agent_error`), a refused permission `permission_denied`, the turn
-limit `max_turns`.
-
-Use `tools.call`, never the run's MCP addresses with another client, and give a framework
-`ctx.llm.openai_client()` or `ctx.llm.http_client()` rather than a client built from the URL and key:
-both bypasses work, and both skip the runner's checks and the turn count. LangGraph, the OpenAI Agents
-SDK and Pydantic AI have bridges in the SDK; the
-[code agents reference](../../code-agents.md#bring-your-framework)
-shows each.
-
-### 2. Ship it as an image
-
-1. Build an image **from the runner image** of your instance's version, with your agent in its own
-   virtualenv (example:
-   [`examples/agents/plain/Dockerfile`](../../../examples/agents/plain/Dockerfile)).
-2. Push it and give its digest to your operator, who names it in the platform's agent images
-   (`global.images.agents` in the Helm values). An image is never named by a workflow or an agent, only
-   by the operator, pinned by digest.
-3. Register the agent with a `code` runtime: in the console, the agent builder's **Runtime** selector,
-   *Code (image)*; or in the spec:
-
-```json
-{
-  "slug": "ticket-triager",
-  "display_name": "Ticket triager",
-  "spec": {
-    "model": "profile:standard",
-    "runtime": {
-      "kind": "code",
-      "image": "ticket-triager",
-      "command": ["/opt/agents/triager/bin/python", "-m", "ticket_triager"],
-      "api_format": "openai"
-    },
-    "limits": { "max_turns": 10, "max_minutes": 5 }
-  }
-}
-```
-
-4. Use it in a workflow like any agent: `triager: { type: agent, role: triage, agent: ticket-triager }`.
-
-An unknown image name is refused when the version is published; the error lists the names your
-operator gave. The platform's conformance suite checks a code agent the same way as a shipped backend
-(`make conformance-agent` in the repository).
+When the behaviour is a program rather than instructions, write it in Python with
+`tranibor-agent-sdk`, the agent SDK published on GitHub with every release: your program, written with
+any framework or none, runs under the same guarantees as any agent. The whole path, from installing
+the SDK to using the agent in a workflow, is its own page:
+[Write an agent in code (Python SDK)](code-agents.md).
 
 ## Voice and hosted agents
 

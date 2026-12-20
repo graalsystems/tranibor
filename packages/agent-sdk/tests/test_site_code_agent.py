@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The code agent of the public page `docs/site/build/agents.md` runs under the runner (S62-09b).
+"""The code agent of the public page `docs/site/build/code-agents.md` runs under the runner (S62-09b).
 
 The page's Python block is written to a file and started exactly as the runner starts a code agent,
 driven by the runner's own ACP client against a gateway and a real MCP server: it must ask the guard
@@ -19,7 +19,7 @@ from tranibor_runner.result import load_result
 
 from .conftest import RUN_KEY, Gateway, McpFake
 
-PAGE = Path(__file__).resolve().parents[3] / "docs" / "site" / "build" / "agents.md"
+PAGE = Path(__file__).resolve().parents[3] / "docs" / "site" / "build" / "code-agents.md"
 
 
 def _agent_source() -> str:

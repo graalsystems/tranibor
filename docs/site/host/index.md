@@ -46,6 +46,9 @@ PostgreSQL and the Ecphoria memory on a volume are accepted there (see the
 | External Secrets Operator | | used by default to bring the API's secrets from your vault; can be turned off |
 | Kyverno | 1.12 | for the admission policies shipped in `infra/policies` |
 
+How much CPU, memory and storage to plan, and what production needs beyond these minimums:
+[Size an instance for production](sizing.md).
+
 Recommended in production: a model gateway with real provider keys (cost is measured and capped
 there), gVisor as a `RuntimeClass` for agent pods, and a memory service (Ecphoria).
 
@@ -58,11 +61,13 @@ deployment.
 
 ## The pages
 
-1. [Install with Helm](install.md): the chart, a first values file, the first organisation and token.
-2. [Identity](identity.md): single sign-on, roles from your identity provider's groups, OAuth for the
+1. [Size an instance for production](sizing.md): the minimum requirements, the capacity to plan
+   (runs, nodes, storage, database connections) and the recommendations for production.
+2. [Install with Helm](install.md): the chart, a first values file, the first organisation and token.
+3. [Identity](identity.md): single sign-on, roles from your identity provider's groups, OAuth for the
    MCP door.
-3. [Secrets](secrets.md): what the chart expects, and the key that seals connector secrets.
-4. [Upgrades](upgrades.md): the order of operations, migrations, what to read before.
-5. [Backups and restore](backups.md): what to back up, and restoring to one instant.
-6. [Security model](security.md): what protects what, and what does not.
-7. [Runbooks](runbooks.md): the short list for when something goes wrong.
+4. [Secrets](secrets.md): what the chart expects, and the key that seals connector secrets.
+5. [Upgrades](upgrades.md): the order of operations, migrations, what to read before.
+6. [Backups and restore](backups.md): what to back up, and restoring to one instant.
+7. [Security model](security.md): what protects what, and what does not.
+8. [Runbooks](runbooks.md): the short list for when something goes wrong.
