@@ -714,6 +714,18 @@ async function artifactContent(id: string, ref: string): Promise<Blob> {
   );
 }
 
+/**
+ * What a section's `x-details` path answers about the file an asset field holds (S95-21, ADR 0032): the
+ * extension's route declares it in the field's schema, the core serves none of its own.
+ */
+export type SectionAssetDetails = {
+  name: string | null;
+  bytes: number;
+  media_type: string;
+  uploaded_at: string;
+  uploaded_by: string | null;
+};
+
 /** The bytes the API serves at `path`, for a viewer and a download; a refusal is an `ApiError`. */
 export async function fileAt(path: string): Promise<Blob> {
   const response = await fetch(`${API_BASE}${path}`, {
@@ -1114,13 +1126,27 @@ export const api = {
   /**
    * Upload a file to a path a section declares in a form field of `format: "asset"` (`x-upload`, S42-13):
    * the RAW body with the file's own content type, answered by `{ ref }`, the value the field then holds.
+   * The file's name goes along in `X-File-Name`, UTF-8 percent-encoded (S95-21): a route may keep it, or ignore it.
    */
   sectionUpload: (path: string, file: File) =>
     request<{ ref: string }>(path, {
       method: "POST",
       body: file,
-      headers: { "Content-Type": file.type || "application/octet-stream" },
+      headers: {
+        "Content-Type": file.type || "application/octet-stream",
+        ...(file.name ? { "X-File-Name": encodeURIComponent(file.name) } : {}),
+      },
     }),
+  /** What a section's `x-details` says of an asset field's current file (S95-21). */
+  sectionAssetDetails: (path: string) => request<SectionAssetDetails>(path),
+  /** The bytes a section's `x-download` serves for an asset field's current file (S95-21). */
+  sectionFile: async (path: string): Promise<Blob> => {
+    if (IS_MOCK) {
+      const { mockSectionFile } = await import("@/mocks/data");
+      return mockSectionFile(path);
+    }
+    return fileAt(path);
+  },
   addMember: (org: string, body: MembershipUpsert) =>
     request<Membership>(`/orgs/${org}/members`, {
       method: "POST",

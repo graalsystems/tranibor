@@ -101,6 +101,10 @@ _SECTIONS: list[dict[str, Any]] = []
 # (#2956): a `form` block may name, in `excludes`, the other forms of its section it cannot coexist with.
 # `section_page` (S95-18): a section may name, in `page`, the page of the core it completes and is drawn on.
 # `section_texts` (S95-18): a section may carry its own words in the console's other languages, in `texts`.
+# `asset_details` (S95-21): a property of `format: "asset"` may declare `x-details` (a GET path that describes
+# its current file: name, size, media type, when and by whom it was uploaded) and `x-download` (a GET path
+# that answers the file's bytes), each with `{org}` and `{ref}` filled in by the console; the console sends
+# the chosen file's name in an `X-File-Name` header (UTF-8, percent-encoded) when it uploads.
 SECTION_FEATURES: frozenset[str] = frozenset(
     {
         "block_permission",
@@ -112,6 +116,7 @@ SECTION_FEATURES: frozenset[str] = frozenset(
         "form_excludes",
         "section_page",
         "section_texts",
+        "asset_details",
     }
 )
 
@@ -147,17 +152,29 @@ def declared_sections() -> tuple[dict[str, Any], ...]:
     return tuple(_SECTIONS)
 
 
-def _uploads(schema: Any) -> list[tuple[str, str]]:
-    """The POST paths of a form schema's `format: "asset"` properties (`x-upload`, S42-13)."""
+#: The paths a `format: "asset"` property may declare, with the method the console calls each with:
+#: the upload (S42-13), then what describes and what serves the file in place (S95-21).
+_ASSET_PATHS: tuple[tuple[str, str], ...] = (
+    ("x-upload", "POST"),
+    ("x-details", "GET"),
+    ("x-download", "GET"),
+)
+
+
+def _asset_paths(schema: Any) -> list[tuple[str, str]]:
+    """The paths of a form schema's `format: "asset"` properties: `x-upload` (POST, S42-13), `x-details` and
+    `x-download` (GET, S95-21)."""
     if not isinstance(schema, dict):
         return []
     properties = schema.get("properties")
     if not isinstance(properties, dict):
         return []
     return [
-        ("POST", str(prop["x-upload"]))
+        (method, str(prop[key]))
         for prop in properties.values()
-        if isinstance(prop, dict) and prop.get("format") == "asset" and "x-upload" in prop
+        if isinstance(prop, dict) and prop.get("format") == "asset"
+        for key, method in _ASSET_PATHS
+        if key in prop
     ]
 
 
@@ -173,7 +190,7 @@ def section_paths(manifest: dict[str, Any]) -> list[tuple[str, str]]:
         if kind == "form":
             paths.append(("GET", str(block["read"])))
             paths.append((str(block.get("write_method") or "PUT"), str(block["write"])))
-            paths.extend(_uploads(block.get("schema")))
+            paths.extend(_asset_paths(block.get("schema")))
         elif kind in {"table", "preview"}:
             paths.append(("GET", str(block["list"])))
             # A preview has none of these; a table's creation and bulk gestures are served as its row actions.

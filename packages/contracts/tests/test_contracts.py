@@ -703,6 +703,29 @@ def test_an_asset_property_names_where_its_file_goes() -> None:
     assert not list(validator.iter_errors(with_badge({"type": "string"})))
 
 
+def test_an_asset_property_may_say_where_its_file_is_described_and_downloaded() -> None:
+    """S95-21: `x-details` and `x-download` are optional relative paths, `{org}` and `{ref}` their only
+    placeholders."""
+    validator = _validator("ui-manifest.schema.json")
+    section = _load("ui-manifest.example.json")
+    form = section["blocks"][0]
+    asset = form["schema"]["properties"]["badge"]
+
+    def with_badge(badge: dict) -> dict:
+        schema = {**form["schema"], "properties": {"badge": badge}}
+        return {**section, "blocks": [{**form, "schema": schema}]}
+
+    served = {
+        "x-details": "/orgs/{org}/files/{ref}/details",
+        "x-download": "/orgs/{org}/files/{ref}",
+    }
+    assert not list(validator.iter_errors(with_badge({**asset, **served})))
+    for key in served:
+        assert not list(validator.iter_errors(with_badge({**asset, key: "/orgs/{org}/badge/meta"})))
+        for refused in ("https://elsewhere/{ref}", "files/{ref}", "/orgs/{org}/files/{id}", "/files/{ref", 7):
+            assert list(validator.iter_errors(with_badge({**asset, key: refused}))), (key, refused)
+
+
 def test_a_section_completes_a_page_of_the_core_and_carries_its_texts() -> None:
     """S95-18: `page` is a closed list, `texts` a map of texts per language other than English."""
     validator = _validator("ui-manifest.schema.json")

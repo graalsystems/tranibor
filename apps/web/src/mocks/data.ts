@@ -512,6 +512,19 @@ export async function mockKnowledgeExport(slug: string): Promise<Blob> {
   return new Blob([`demo bundle of ${slug}`], { type: "application/zip" });
 }
 
+/** The bytes a section's `x-download` serves in demo mode (S95-21): the demo logo, whatever the reference. */
+export async function mockSectionFile(path: string): Promise<Blob> {
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  if (!/^\/orgs\/[^/]+\/acme\/branding\/files\/[^/]+$/.test(path)) {
+    const { ApiError } = await import("@/lib/api");
+    throw new ApiError(404, { title: "Not Found", detail: "no such file" });
+  }
+  return new Blob([DEMO_LOGO_SVG], { type: "image/svg+xml" });
+}
+
+const DEMO_LOGO_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="3" fill="#4f46e5"/></svg>';
+
 /** The bytes of a revision in demo mode; `budget_summary` plays a revision altered behind the platform. */
 export async function mockArtifactContent(_id: string, ref: string): Promise<Blob> {
   await new Promise((resolve) => setTimeout(resolve, 40));
@@ -1831,6 +1844,9 @@ export const sectionAcmeLayered = {
             "x-upload": "/orgs/{org}/acme/branding/files",
             "x-accept": ["image/png", "image/svg+xml"],
             "x-max-bytes": 262144,
+            // What describes and serves the file in place (S95-21): the demo answers both.
+            "x-details": "/orgs/{org}/acme/branding/files/{ref}/details",
+            "x-download": "/orgs/{org}/acme/branding/files/{ref}",
           },
         },
       },
@@ -4676,6 +4692,16 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
       scope: "projects",
       projects: [slug],
       owner_project: slug,
+    } as T;
+  }
+  if (method === "GET" && /^\/orgs\/[^/]+\/acme\/branding\/files\/[^/]+\/details$/.test(bare)) {
+    // What the file in place is (S95-21): its name, size, type, when and by whom it was sent.
+    return {
+      name: "logo.svg",
+      bytes: DEMO_LOGO_SVG.length,
+      media_type: "image/svg+xml",
+      uploaded_at: "2026-12-18T09:30:00Z",
+      uploaded_by: "Augustin",
     } as T;
   }
   if (method === "POST" && /^\/orgs\/[^/]+\/acme\/branding\/files$/.test(path)) {

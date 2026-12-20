@@ -584,6 +584,11 @@ export const partsB = {
   "partsB.schemaForm.chooseFile": "Choose a file",
   "partsB.schemaForm.replaceFile": "Replace the file",
   "partsB.schemaForm.fileInPlace": "A {kind} file is in place",
+  "partsB.schemaForm.mib": "{n} MiB",
+  "partsB.schemaForm.uploadedOn": "Uploaded on {date}",
+  "partsB.schemaForm.uploadedBy": "Uploaded on {date} by {who}",
+  "partsB.schemaForm.download": "Download",
+  "partsB.schemaForm.downloadRefused": "download refused",
   "partsB.secretField.referenceExpected":
     "A reference is expected (env:NAME), not a value",
   "partsB.secretField.referenceLine": "reference {reference}",
