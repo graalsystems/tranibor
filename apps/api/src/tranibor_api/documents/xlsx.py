@@ -4,6 +4,9 @@
 A cell is a value, never a formula: what the assistant read may hold `=WEBSERVICE(…)`, and a spreadsheet runs
 a formula where a document only shows it. A plain number is a number; anything a conversion could damage (a
 leading zero, a long identifier, a unit, a comma) stays the text it was.
+
+An organisation's `.xlsx` template (`xlsx_template`, S95-22) dresses it: its styles take the place of the
+accent, its print settings and header go on every sheet.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from openpyxl.utils import get_column_letter
 
 from .blocks import Block, ink_on, plain
 from .errors import DocumentError
+from .xlsx_template import carry_header_pictures, dress, finish, lend_print_settings, opened
 
 _NUMBER = re.compile(r"-?(0|[1-9]\d{0,14})(\.\d{1,10})?")
 _FORBIDDEN = re.compile(r"[\[\]:*?/\\]")
@@ -49,9 +53,12 @@ def _set(cell: Any, value: int | float | str) -> None:
             cell.quotePrefix = True
 
 
-def write(blocks: list[Block], title: str, accent: str) -> bytes:
-    workbook = Workbook()
-    workbook.remove(workbook.active)
+def write(blocks: list[Block], title: str, accent: str, template: bytes | None = None) -> bytes:
+    if template is None:
+        workbook, design = Workbook(), None
+        workbook.remove(workbook.active)
+    else:
+        workbook, design = opened(template)
     workbook.properties.title = title
     workbook.properties.creator = ""
     taken: set[str] = set()
@@ -69,6 +76,10 @@ def write(blocks: list[Block], title: str, accent: str) -> bytes:
                 text = plain(runs)
                 _set(cell, text if r == 1 else _value(text))
                 widths[c] = max(widths.get(c, 0), *(len(line) for line in text.split("\n")))
+                if design is not None:
+                    # A template's header style is the design: no accent on it.
+                    dress(cell, design.header if r == 1 else design.body, wrap=len(text) > _WIDEST)
+                    continue
                 cell.alignment = Alignment(vertical="top", wrap_text=len(text) > _WIDEST)
                 if r == 1:
                     cell.font = Font(bold=True, color=ink_on(accent))
@@ -77,8 +88,14 @@ def write(blocks: list[Block], title: str, accent: str) -> bytes:
             sheet.column_dimensions[get_column_letter(c)].width = min(_WIDEST, width + 3)
         sheet.freeze_panes = "A2"
         sheet.auto_filter.ref = sheet.dimensions
+        if design is not None:
+            lend_print_settings(sheet, design)
     if not workbook.sheetnames:
         raise DocumentError("a workbook needs at least one Markdown table: each table is a sheet")
+    if design is not None:
+        finish(workbook)
     out = io.BytesIO()
     workbook.save(out)
-    return out.getvalue()
+    if template is None:
+        return out.getvalue()
+    return carry_header_pictures(template, out.getvalue())

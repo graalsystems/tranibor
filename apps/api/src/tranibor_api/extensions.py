@@ -123,6 +123,12 @@ SECTION_FEATURES: frozenset[str] = frozenset(
 #: the same route would stop the start (overlap check): it asks this set first.
 IDENTITY_FEATURES: frozenset[str] = frozenset({"approval_freshness", "session_revocation", "saml"})
 
+#: The formats an export template provider (`declare_export_template_provider`) may be asked for: the
+#: `format` it receives is one of these, and the core dresses that format's export with the file it returns.
+#: An extension that stores templates reads this set to know which formats to offer, never a version:
+#: `xlsx` joined `pptx` and `docx` with S95-22.
+EXPORT_TEMPLATE_FORMATS: frozenset[str] = frozenset({"docx", "pptx", "xlsx"})
+
 
 def declare_admin_section(manifest: dict[str, Any]) -> None:
     """Called by an extension when it loads; the validation happens when the API starts."""
@@ -440,7 +446,7 @@ def theme_provider() -> Any | None:
 # An artifact is exported to a presentation or a document in the platform's own plain design, with the
 # theme's accent. An extension that holds an organisation's design declares ONE provider:
 # `provider(session, org, format) -> bytes | None` (sync or async), where `org` is the organisation's slug and
-# `format` is `pptx` or `docx`; None keeps the plain design. What it stores has passed
+# `format` is one of `EXPORT_TEMPLATE_FORMATS`; None keeps the plain design. What it stores has passed
 # `documents.template.check_in_child`.
 
 _EXPORT_TEMPLATE_PROVIDER: list[Any] = []

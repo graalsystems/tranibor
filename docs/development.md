@@ -1039,18 +1039,25 @@ Beside the check `artifact.share` above, two providers (ADR 0295 §15); each is 
 declaration stops the start.
 
 - **`declare_export_template_provider(fn)`**: `fn(session_db, org, format) -> bytes | None`, sync or async,
-  for `pptx` and `docx`. The export is written in that file: its text is dropped, its layouts, styles, header
-  and footer are kept, and the theme's accent only fills the header of a table. A deck's text goes in the
+  for each format of `tranibor_api.extensions.EXPORT_TEMPLATE_FORMATS` (`docx`, `pptx` and, since S95-22,
+  `xlsx`: an extension reads the set, never a version). The export is written in that file: its text is
+  dropped, its layouts, styles, header and footer are kept, and the theme's accent only fills the header of a
+  table. A deck's text goes in the
   title and text placeholders of the template's layouts; a designed `.pptx` whose layouts hold none (pictures
   and free text boxes, as most corporate decks are) has its layouts used as backgrounds, and the title and the
   text are text boxes where its own slides put them, in their size, face and colour: the first slide gives the
   cover, the first later slide with a title box (the largest type) and a text box (the largest other box)
   gives the content, and a layout's own text boxes are read when no slide shows any
-  (`documents/backgrounds.py`, S97-07). A provider that fails, or a file that cannot be used, costs the design
-  and never the export. Before it stores a template, an extension
+  (`documents/backgrounds.py`, S97-07). A workbook keeps the template's theme and styles but none of its
+  sheets: the style of cell A1 of its first worksheet dresses every table's header row, that of A2 every body
+  cell (without one, the header's style without its fill), and that sheet's page setup, margins and header
+  and footer, a logo included, go on every sheet; the columns keep the export's widths and no accent is
+  applied (`documents/xlsx_template.py`). A provider that fails, or a file that cannot be used, costs the
+  design and never the export. Before it stores a template, an extension
   asks `await tranibor_api.documents.template.check_in_child(data, ".pptx", timeout_s=...)`: it raises
-  `DocumentError`, with a sentence to show, for a file that is not a plain `.pptx` or `.docx` (10 MiB at
-  most), that holds a macro or an embedded object, or that links to something outside itself, and for a deck
+  `DocumentError`, with a sentence to show, for a file that is not a plain `.pptx`, `.docx` or `.xlsx` (10 MiB
+  at most), that holds a macro or an embedded object, or that links to something outside itself (another
+  workbook, a header's picture), and for a deck
   that shows nowhere for a slide's title and text (neither placeholders, nor a slide or a layout with a title
   box and a text box of at least 3 by 1.5 inches).
 - **`declare_kept_artifact_retention(fn)`**: `fn(session_db, org) -> int | None`, the days an organisation
@@ -1059,6 +1066,7 @@ declaration stops the start.
   of days erases nothing. Nobody is told before: an extension that sets one says so where it is set.
 
 `apps/api/tests/test_documents_template.py`, `test_documents_designed_template.py`,
+`test_documents_xlsx_template.py`,
 `test_person_artifacts_sharing.py` and
 `test_person_artifacts_erasure.py` prove them.
 

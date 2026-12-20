@@ -9640,6 +9640,19 @@ stories:
       - "A template that holds a macro or an embedded object, or that links outside itself, is refused before it is stored"
       - "What a person kept is erased after the number of days an extension says, and never without one"
 
+  - id: S95-22
+    title: "feat(exports): an organisation's .xlsx template dresses the workbook export"
+    stream: S95
+    sprint: 5
+    priority: 3
+    size: S
+    depends_on: [S95-17]
+    acceptance:
+      - "A workbook export is written in the .xlsx an extension provides: its theme and styles kept, its sheets replaced by the export's"
+      - "The first sheet's A1 and A2 styles dress every table's header and body; its page setup and header and footer, a logo included, go on every sheet"
+      - "A workbook template with a macro, an embedded object, a link to another workbook or a remote picture is refused before it is stored"
+      - "Without a template the workbook export is unchanged, and the formats a provider may be asked for are announced in EXPORT_TEMPLATE_FORMATS"
+
   - id: S56-06
     title: "feat(web): a project's triggers and start rules are read in words and edited in forms, not in JSON"
     stream: S56

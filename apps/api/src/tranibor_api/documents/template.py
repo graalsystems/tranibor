@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-"""An organisation's own `.pptx` or `.docx`, which its exports are written in (S95-17, ADR 0295 §15).
+"""An organisation's own `.pptx`, `.docx` or `.xlsx`, which its exports are written in (S95-17 and S95-22,
+ADR 0295 §15).
 
-The file is a plain presentation or document, as Office saves it: its text is dropped, its design is kept. An
+The file is a plain presentation, document or workbook, as Office saves it: its text (a workbook's sheets) is
+dropped, its design is kept. An
 extension stores it and provides it (`extensions.declare_export_template_provider`); `check_in_child` is what
 it asks before it stores one, in a child process as everything that opens an Office file.
 
 Every reader of an export receives the template's parts with it, so a template holds nothing that runs (a
-macro, an embedded object) and nothing Office fetches on opening (a linked picture, an attached template).
+macro, an embedded object) and nothing Office fetches on opening (a linked picture, an attached template,
+another workbook a formula reads).
 """
 
 from __future__ import annotations
@@ -22,9 +25,11 @@ from .errors import DocumentError
 MAX_BYTES = 10 * 1024 * 1024
 MAX_PARTS = 2_000
 MAX_UNPACKED_BYTES = 100 * 1024 * 1024
-_KINDS = {".pptx": "a PowerPoint presentation", ".docx": "a Word document"}
+_KINDS = {".pptx": "a PowerPoint presentation", ".docx": "a Word document", ".xlsx": "an Excel workbook"}
 #: The parts of a package that run, or hold another file.
 _ACTIVE = ("vbaproject", "/activex/", "/embeddings/", "/oleobject")
+#: The parts of a workbook that read another workbook (its cached values, and the address Excel updates from).
+_LINKED = ("/externallinks/",)
 #: What a template is tried with: each kind of block the writers know.
 SAMPLE = """# Title
 
@@ -88,6 +93,14 @@ def _refuse_active_or_remote(package: zipfile.ZipFile) -> None:
         name = f"/{part.filename.lower()}"
         if any(active in name for active in _ACTIVE):
             raise DocumentError(f"the template holds a macro or an embedded object (`{part.filename}`)")
+        if any(linked in name for linked in _LINKED):
+            raise DocumentError(
+                f"the template links to another workbook (`{part.filename}`): whoever opens an export "
+                "would be asked to update from it; paste its values instead"
+            )
+        if name == "/[content_types].xml" and b"macroenabled" in package.read(part).lower():
+            # An `.xlsm`, `.docm` or `.pptm` renamed, even with its macros taken out.
+            raise DocumentError("the template holds a macro: save it as a file without macros")
         if not name.endswith(".rels"):
             continue
         try:
