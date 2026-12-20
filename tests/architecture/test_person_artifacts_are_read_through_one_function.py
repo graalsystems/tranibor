@@ -145,6 +145,8 @@ INTERNAL: dict[str, dict[str, str]] = {
         "published_layout": "a field of the head it is handed",
         "storage_key": "a string put together from ids; it reads nothing",
         "write_revision": "a write under the owner the caller names: the assistant's tools, for their person",
+        # S102-18: what a make proposed in a discussion revises, among that discussion's person's own heads
+        "tools_of_conversation": "the heads of the discussion's own person, whose owner the caller hands",
         "shown": "the latest revision's version, type and size, of the head a door returned",
         "latest_of": "the latest revision of the head a door returned to its owner",
         "versions_of": "the revisions of the head a door returned to its owner",
@@ -296,6 +298,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/conversation_steps.py": frozenset({"LAYOUTS", "heads_of_conversation"}),
         # S102-16: the run's trace an assistant reads, of an artifact of its discussion
         "services/conversation_run_traces.py": frozenset({"heads_of_conversation"}),
+        # S102-18: the tool a make proposed in a discussion revises
+        "services/conversation_tasks.py": frozenset({"tools_of_conversation"}),
         # S97-04: the revision a render check opens, by the id the write or the check's pod names
         "services/render_checks.py": frozenset({"Checked", "checked_revision", "revision_before"}),
         # S97-08: what a make made, written as the person's revisions, read again by the ids it wrote, and the

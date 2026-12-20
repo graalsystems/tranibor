@@ -1279,6 +1279,22 @@ async def search_heads(
     ]
 
 
+async def tools_of_conversation(
+    session: AsyncSession, owner_user_id: str, conversation_id: str
+) -> list[ArtifactHead]:
+    """The heads a script made in a discussion, of the discussion's own person: what a make proposed there
+    revises (ADR 0341 §3). Asks nobody: the caller hands the discussion's owner, and only their heads are
+    read."""
+    heads = (
+        await session.execute(
+            select(ArtifactHead)
+            .where(ArtifactHead.origin == conversation_id, ArtifactHead.owner_user_id == owner_user_id)
+            .order_by(ArtifactHead.created_at, ArtifactHead.id)
+        )
+    ).scalars()
+    return [head for head in heads if await made_revision(session, head) is not None]
+
+
 async def heads_of_conversation(
     session: AsyncSession, principal: Principal, conversation_id: str
 ) -> list[ArtifactHead]:
