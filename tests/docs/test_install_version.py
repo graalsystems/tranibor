@@ -29,7 +29,7 @@ PAGES = {
     "docs/site/host/install.md": 1,
     "docs/site/host/upgrades.md": 1,
     "docs/site/cli/install.md": 5,
-    "docs/site/build/agents.md": 2,
+    "docs/site/build/code-agents.md": 4,
 }
 
 

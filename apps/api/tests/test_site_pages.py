@@ -180,7 +180,7 @@ async def test_from_nothing_to_an_agent_used_in_a_workflow(
 def test_the_code_agent_s_registration_is_a_valid_agent() -> None:
     from tranibor_api.schemas.agents import AgentCreate
 
-    body = next(json.loads(b) for b in _blocks("build/agents.md", "json") if '"kind": "code"' in b)
+    body = next(json.loads(b) for b in _blocks("build/code-agents.md", "json") if '"kind": "code"' in b)
     agent = AgentCreate.model_validate(body)
     assert agent.spec.runtime is not None and agent.spec.runtime.kind == "code"
 

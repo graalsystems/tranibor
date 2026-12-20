@@ -170,10 +170,18 @@ def install_docs() -> list[tuple[pathlib.Path, list[tuple[re.Pattern[str], str]]
             docs / "site" / "cli" / "install.md",
             [wheel, (re.compile(rf"(\(here ){_WHEEL_VERSION}(\))"), r"\g<1>{v}\g<2>")],
         ),
-        (docs / "site" / "build" / "agents.md", [wheel]),
         # Installing the SDK from the release's wheels, until it is on PyPI.
         (docs / "code-agents.md", [wheel, release]),
         (ROOT / "packages" / "agent-sdk" / "README.md", [wheel, release]),
+        (
+            docs / "site" / "build" / "code-agents.md",
+            [
+                wheel,
+                # The release's tag and assets (`@vX#`, `download/vX/`, `--branch vX`), the Dockerfile's
+                # argument and the prose's "(here for an instance in X)".
+                (re.compile(rf"(\bv|TRANIBOR_VERSION=|instance in ){_WHEEL_VERSION}\b"), r"\g<1>{v}"),
+            ],
+        ),
     ]
 
 

@@ -43,20 +43,20 @@ It is not on PyPI yet: install it from the release, or from the repository at th
 
 ## 1. Install it
 
-From the release's wheels (the quickest), here for an instance in 0.33.4:
+From the release's wheels (the quickest), here for an instance in 0.33.6:
 
 ```shell
-V=0.33.4
-B=https://github.com/graalsystems/tranibor/releases/download/v$V
-pip install "$B/tranibor_contracts-$V-py3-none-any.whl" "$B/tranibor_agent_sdk-$V-py3-none-any.whl"
+pip install \
+  https://github.com/graalsystems/tranibor/releases/download/v0.33.6/tranibor_contracts-0.33.6-py3-none-any.whl \
+  https://github.com/graalsystems/tranibor/releases/download/v0.33.6/tranibor_agent_sdk-0.33.6-py3-none-any.whl
 ```
 
 Or from the repository at the same tag (slower: pip clones the repository for each package):
 
 ```shell
 pip install \
-  "tranibor-contracts @ git+https://github.com/graalsystems/tranibor@v0.33.4#subdirectory=packages/contracts" \
-  "tranibor-agent-sdk @ git+https://github.com/graalsystems/tranibor@v0.33.4#subdirectory=packages/agent-sdk"
+  "tranibor-contracts @ git+https://github.com/graalsystems/tranibor@v0.33.6#subdirectory=packages/contracts" \
+  "tranibor-agent-sdk @ git+https://github.com/graalsystems/tranibor@v0.33.6#subdirectory=packages/agent-sdk"
 ```
 
 In a `pyproject.toml`, the same two references go in `dependencies`. Install both packages: the SDK
@@ -138,7 +138,7 @@ respects `max_turns`, and calls the model only with the run's key. Run them from
 repository at your instance's tag, against your image (step 5):
 
 ```shell
-git clone --branch v0.33.4 https://github.com/graalsystems/tranibor.git && cd tranibor
+git clone --branch v0.33.6 https://github.com/graalsystems/tranibor.git && cd tranibor
 make conformance-agent IMAGE=registry.example.com/agents/ticket-triager:1.0.0 \
   COMMAND='["/opt/agents/triager/bin/python", "-m", "ticket_triager"]'
 ```
@@ -153,8 +153,8 @@ only under `/workspace`, `/exchange` and `/tmp`.
 
 A project laid out as `pyproject.toml` and `src/ticket_triager/__main__.py` (the code above):
 
-```dockerfile
-ARG TRANIBOR_VERSION=0.33.4
+```text
+ARG TRANIBOR_VERSION=0.33.6
 FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 FROM ghcr.io/graalsystems/tranibor-runner:${TRANIBOR_VERSION}
@@ -200,12 +200,8 @@ argument per line) and the model API. Or with the API:
 }
 ```
 
-Then name it in a workflow step like any agent:
-
-```yaml
-actors:
-  triager: { type: agent, role: triage, agent: ticket-triager }
-```
+Then name it in a workflow step like any agent, under the workflow's `actors`:
+`triager: { type: agent, role: triage, agent: ticket-triager }`.
 
 The step runs in a pod of its own, from your image: the deployment's second executor
 (`customImageExecutor`, `k8s_job` by default) takes every step that names its own image, since the warm

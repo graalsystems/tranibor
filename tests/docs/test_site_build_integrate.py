@@ -288,6 +288,7 @@ KNOWN_TOOLS = {
     "iex",
     "git",
     "docker",
+    "make",
 }
 
 
