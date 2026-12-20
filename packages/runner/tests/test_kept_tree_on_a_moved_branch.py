@@ -228,7 +228,7 @@ async def test_a_resumed_run_pushes_neither_a_revert_nor_the_runner_s_files(
     outcome, client = await _resume(stage_input, runner_settings)
 
     assert outcome.exit_code is Exit.OK, outcome.detail
-    branch = "refs/heads/choregos/1-total"
+    branch = f"refs/heads/{stage_input.delivery.repo.work_branch}"
     assert _git_out(toy_repo, "rev-parse", f"{branch}^") == head, "the pushed commit sits on main's head"
     changed = _git_out(toy_repo, "diff", "--name-only", head, branch).splitlines()
     expected = ["src/orders.py", "tests/test_total.py"] if record == "kept" else ["tests/test_total.py"]
