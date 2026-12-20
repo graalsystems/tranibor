@@ -70,8 +70,8 @@ calls you route through the SDK. A stricter option, loopback proxies the runner 
 ```bash
 # the wheels of the release your platform runs
 pip install \
-  https://github.com/graalsystems/tranibor/releases/download/v0.33.5/tranibor_contracts-0.33.5-py3-none-any.whl \
-  https://github.com/graalsystems/tranibor/releases/download/v0.33.5/tranibor_agent_sdk-0.33.5-py3-none-any.whl
+  https://github.com/graalsystems/tranibor/releases/download/v0.33.7/tranibor_contracts-0.33.7-py3-none-any.whl \
+  https://github.com/graalsystems/tranibor/releases/download/v0.33.7/tranibor_agent_sdk-0.33.7-py3-none-any.whl
 ```
 
 The SDK is not on PyPI yet: each release attaches its wheels to the GitHub release (`gh release
