@@ -85,10 +85,19 @@ reached it. And no step could have resolved it anyway:
    (`.tranibor/start_commit`, a runner file never committed) and, on a kept tree, reads it — its own git directory
    first when that outlived the attempt. Each file the branch changed since that commit is taken from the head when
    the tree holds it as it was at the start, kept when the tree already holds the head's version, and merged as text
-   (`git merge-file`) when the run changed it too. A file git cannot merge (a conflict, a binary, a link), a start
-   that is not recorded, or one that cannot be fetched refuses the preparation before anything is written: the run's
-   work stays in the volume and the stage runs again from the branch as it is. Never a rebase of anything pushed,
+   (`git merge-file`) when the run changed it too. A file git cannot merge (a conflict, a binary, a link) refuses
+   the preparation before anything is written: the run's work stays in the volume and the stage runs again from the
+   branch as it is. A start that is not recorded (a tree a runner before §8 left) or cannot be fetched is not
+   refused: a resumed run that fails its preparation posts no result, its attempt fails, and the attempt an
+   answer grants is then spent, so the work item would park again for a person. The tree is discarded instead —
+   the work branch checked out fresh over it, the run directory (journal, agent session) and ignored files kept —
+   and the run goes on from the branch as it is (`run.kept_tree_discarded`). Never a rebase of anything pushed,
    and never a merge commit: the run's commit has the head as its only parent and the run's own changes as its diff.
+   The backend's files (`.mcp.json`, the scope hook) an earlier attempt left in the tree are excluded again: the
+   runner's exclusions live in its git directory, lost with the pod, and a backend never overwrites a file already
+   present, so they were committed (both commits above carry `.mcp.json` and `.tranibor/hooks/check_scope.sh`). A
+   backend file present that the repository does not track is now no file of the project's: it is written again
+   and excluded.
 
 A workflow opts in by giving its merge transition an `on_fail` to a step that declares `inputs: [merge_conflict]` and
 whose agent knows what to do with it (its instructions read `{{ inputs.merge_conflict }}`). A workflow that does not
@@ -119,6 +128,7 @@ escalates once the attempts are spent.
   the work item's own diff against the base still holds; a file the branch no longer changes against the base is
   charged to no run. A file the run wrote out of scope and that still differs from the base fails as before.
 - A run resumed after a person's answer, or replayed on a kept volume, whose branch moved meanwhile commits its own
-  changes on the new head (§8); a file both it and the branch changed on the same lines, or a kept tree a runner
-  older than §8 left (no recorded start, its git directory gone), fails the preparation (`clone`) instead of
-  reverting the branch's work, and the stage is run again.
+  changes on the new head (§8); a file both it and the branch changed on the same lines fails the preparation
+  (`clone`) instead of reverting the branch's work. A run suspended under a runner older than §8 and resumed after
+  the upgrade loses what it wrote in the repository's files before its question: it goes on from the branch as it
+  is, with its conversation and journal.

@@ -633,7 +633,7 @@ class Runner:
         )
         await self._record_shell_filter(stage_input, backend, journal)
         # The backend's own files: on a subscription run, none of the step's (`_agent_launch`).
-        written = _materialize(plan, workspace, stage_input)
+        written = await _materialize(plan, workspace, stage_input)
         # A subscription run's launch held back, then skills, then knowledge bases: the first refusal stops
         # the run before the agent starts.
         if (
@@ -2189,6 +2189,14 @@ class Runner:
             await journal.flush()
             return RunOutcome(Exit.CLONE_FAILED, detail=str(exc))
         self.check_members = [member.spec.path for member in workspace.members if member.writable]
+        # A kept tree whose start was not known, dropped for the branch as it is (ADR 0315 §8).
+        for name, discarded in [
+            (None, workspace.kept_tree_discarded),
+            *((member.name, member.workspace.kept_tree_discarded) for member in workspace.members),
+        ]:
+            if discarded is not None:
+                named = {"repository": name} if name is not None else {}
+                await journal.record("run.kept_tree_discarded", {**named, "reason": discarded})
         self.base_merge = workspace.base_merge
         if self.base_merge is not None:
             await journal.record(
@@ -2478,9 +2486,14 @@ def _carries_playbook(plan: Any, workspace: Workspace) -> bool:
         return False
 
 
-def _materialize(plan: Any, workspace: Workspace, stage_input: StageInput) -> list[str]:
-    """The backend's files in the workspace, out of the diff, and its `$HOME` files: the files written."""
-    written: list[str] = plan.materialize(workspace.path)
+async def _materialize(plan: Any, workspace: Workspace, stage_input: StageInput) -> list[str]:
+    """The backend's files in the workspace, out of the diff, and its `$HOME` files: the files written.
+
+    One already in the tree that the repository does not track is no file of the project's: an earlier
+    attempt of the run left it in a kept tree. Written again and excluded, it never reaches the commit,
+    though the runner's git directory that excluded it the first time is gone (ADR 0315 §8)."""
+    left = await workspace.untracked_present(list(plan.files))
+    written: list[str] = plan.materialize(workspace.path, replace=left)
     workspace.exclude(written)
     plan.materialize_home(agent_home(stage_input))
     return written

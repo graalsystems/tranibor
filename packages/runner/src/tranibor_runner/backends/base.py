@@ -8,6 +8,7 @@ command line, environment variables and configuration files.
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, ClassVar
@@ -16,6 +17,8 @@ from tranibor_contracts import ApiFormat, ModelRef, StageInput
 from tranibor_contracts.enums import SubscriptionProvider
 from tranibor_core.effort import LEVELS
 from tranibor_core.models import BACKEND_MODEL_CONSTRAINT_REASONS
+
+from .. import safe_files
 
 
 @dataclass(slots=True)
@@ -42,16 +45,23 @@ class LaunchPlan:
         nothing there is the project's, and a file left by a replay of the same run is replaced."""
         return LaunchPlan(command=[], files=self.home_files).materialize(home, overwrite=True)
 
-    def materialize(self, workspace: Path, *, overwrite: bool = False) -> list[str]:
+    def materialize(
+        self, workspace: Path, *, overwrite: bool = False, replace: Collection[str] = ()
+    ) -> list[str]:
         """Write the backend's configuration without ever overwriting a file of the repository.
 
         A `CLAUDE.md` or a `.mcp.json` already present belongs to the project: it is
         authoritative. Returns the list of the files actually written, to exclude them from git.
+        `replace` names files present that are NOT the repository's — an earlier attempt of the run left
+        them in a kept tree (ADR 0315 §8): they are removed, following no link, and written again, so they
+        are this run's and excluded as such.
         """
         written: list[str] = []
         for relative, content in self.files.items():
             target = workspace / relative
-            if target.exists() and not overwrite:
+            if relative in replace:
+                safe_files.remove(workspace, relative)
+            elif target.exists() and not overwrite:
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content, encoding="utf-8")

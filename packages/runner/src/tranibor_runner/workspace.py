@@ -450,6 +450,9 @@ class Workspace:
     #: Whether `prepare` kept the tree it found (a replay, a run resumed after a person's answer) instead
     #: of checking the work branch out: the tree is then carried onto the branch's head (ADR 0315 §8).
     kept_tree: bool = False
+    #: Why `prepare` discarded the tree it kept and checked the work branch out fresh: its start was not
+    #: known or could not be read (ADR 0315 §8); `None` otherwise. The runner journals it.
+    kept_tree_discarded: str | None = None
 
     def __init__(
         self,
@@ -703,7 +706,7 @@ class Workspace:
         checked out, whatever its volume holds at its root. A checkout refused over files that bear the
         repository's own names (a pod that died after checking out, before seeding the agent's repository)
         keeps them as a replay does; any other refusal is returned as it is."""
-        self.kept_tree = False
+        self.kept_tree, self.kept_tree_discarded = False, None
         if not await asyncio.to_thread(self._is_replay):
             checkout = await self.git("checkout", "-B", branch, target)
             if checkout.ok or not await self._holds_the_repositorys_files(target):
@@ -751,9 +754,19 @@ class Workspace:
         the start is taken from the head when the run left it as it was at the start; a file the run
         changed too is merged as text, and one git cannot merge refuses the whole carry, before anything is
         written: the run's work stays in the volume, and the stage runs again from the branch as it is.
-        The run's own changes to any other file are kept as they are."""
+        The run's own changes to any other file are kept as they are. A tree whose start is not known (left
+        by a runner before §8) or cannot be read is discarded, the branch checked out fresh."""
         head = (await self.git("rev-parse", "HEAD")).stdout.strip()
-        started = await self._kept_start(started, head, repo, auth)
+        start = await self._kept_start(started, head, auth)
+        if start is None:
+            why = (
+                "the kept tree does not say which commit it started from"
+                if started is None
+                else f"the commit the kept tree started from ({started[:12]}) cannot be read"
+            )
+            await self._discard_the_kept_tree(repo, head, why)
+            return
+        started = start
         moved = await self._paths_between(started, head) if started != head else set()
         if moved is None:
             raise WorkspaceError(f"what `{repo.work_branch}` changed since {started[:12]} cannot be read")
@@ -779,24 +792,28 @@ class Workspace:
         for path, text in merged.items():
             safe_files.write_bytes(self.path, path, text)
 
-    async def _kept_start(self, started: str | None, head: str, repo: Repository, auth: list[str]) -> str:
+    async def _kept_start(self, started: str | None, head: str, auth: list[str]) -> str | None:
         """The commit the kept tree started from, read in this repository (fetched when the shallow history
-        does not hold it); a start that is not known or cannot be read refuses the tree (ADR 0315 §8)."""
-        if started is None:
-            raise WorkspaceError(
-                "the tree kept from an earlier attempt does not say which commit it started from: whether "
-                f"`{repo.work_branch}` moved under it cannot be told, and it is refused rather than "
-                "committed over the branch's head (ADR 0315 §8)"
-            )
-        if started == head or await self._holds_commit(started):
+        does not hold it); `None` when it is not known or cannot be read."""
+        if started is None or started == head or await self._holds_commit(started):
             return started
         await self.git(*auth, "fetch", "--depth", "1", "origin", started, timeout=600.0)
-        if not await self._holds_commit(started):
-            raise WorkspaceError(
-                f"the commit the kept tree started from ({started[:12]}) cannot be read: the tree is "
-                f"refused rather than committed over `{repo.work_branch}` (ADR 0315 §8)"
-            )
-        return started
+        return started if await self._holds_commit(started) else None
+
+    async def _discard_the_kept_tree(self, repo: Repository, head: str, why: str) -> None:
+        """The work branch checked out fresh over a kept tree whose start is not known (ADR 0315 §8): what
+        the earlier attempt wrote in the repository's files is dropped, the run directory (its journal, the
+        agent's session) and the agent's repository are kept, ignored files are left. A runner before §8
+        recorded no start: its suspended runs resume from the branch as it is, never over it, and the
+        journal says so (`run.kept_tree_discarded`)."""
+        checkout = await self.git("checkout", "-f", "-B", repo.work_branch, head)
+        if not checkout.ok:
+            raise WorkspaceError(f"cannot check out {repo.work_branch} over the kept tree: {checkout.output}")
+        kept = [flag for name in (*run_dir.DIRECTORIES, REPLAY_MARKER) for flag in ("-e", f"/{name}/")]
+        cleaned = await self.git("clean", "-f", "-d", "-q", *kept)
+        if not cleaned.ok:
+            raise WorkspaceError(f"cannot clear the kept tree: {cleaned.output[:500]}")
+        self.kept_tree_discarded = why
 
     async def _carry_plan(
         self,
@@ -825,6 +842,19 @@ class Workspace:
             else:
                 merged[path] = text
         return take, merged, conflicts
+
+    async def untracked_present(self, paths: list[str]) -> list[str]:
+        """Those of `paths` that stand in the tree (a file, a link) though the repository does not track
+        them; none for a scope of several repositories, whose root is no repository."""
+        if self.members or not paths:
+            return []
+        specs = [f":(top,literal){path}" for path in paths]
+        listed = await self.git("ls-files", "-z", "--cached", "--", *specs)
+        if not listed.ok:
+            return []
+        tracked = {path for path in listed.stdout.split("\0") if path}
+        untracked = [path for path in paths if path not in tracked]
+        return await asyncio.to_thread(lambda: [p for p in untracked if os.path.lexists(self.path / p)])
 
     async def _holds_commit(self, sha: str) -> bool:
         return (await self.git("cat-file", "-e", f"{sha}^{{commit}}")).ok

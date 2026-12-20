@@ -654,8 +654,9 @@ A run resumed in its kept sandbox starts from its work branch as the remote has 
 moved while it waited (a branch never pushed starts from `main`, which merged other work meanwhile). The
 runner carries the kept tree onto that head (ADR 0315 §8): the run's own changes stay, every file the
 branch changed is taken from it, and a file both changed is merged as text. A file git cannot merge fails
-the run's preparation, and the stage runs again from the branch as it is; the run's commit never puts back
-a file as it was when the run started.
+the run's preparation, and the stage runs again from the branch as it is; a kept tree whose start the
+runner cannot tell is dropped, and the run goes on from the branch. The run's commit never puts back a file
+as it was when the run started, nor carries a backend file an earlier attempt left.
 
 ## Core, plugins and editions
 

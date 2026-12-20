@@ -9,8 +9,10 @@ started showed as a change of the run's, and its commit put the old tree back on
 `learning` project, `2886ccd` (LEARNING-173) and `918a7ea` (LEARNING-182) deleted work merged in between.
 
 The kept tree is now carried onto the new head: what the run changed since the commit it started from is
-kept, what the branch changed since then is taken, and a file both changed is merged as text or refused.
-Real git, a local bare origin.
+kept, what the branch changed since then is taken, and a file both changed is merged as text or refused. A
+tree whose start is not recorded (a runner before the fix) is dropped for the branch as it is. The backend's
+files the earlier attempt left (`.mcp.json`, the scope hook), which both commits also carried, are written
+again and excluded. Real git, a local bare origin.
 """
 
 from __future__ import annotations
@@ -18,13 +20,16 @@ from __future__ import annotations
 import shutil
 import subprocess
 from pathlib import Path
+from typing import Any
 
 import pytest
 from tranibor_contracts import StageInput
 from tranibor_runner import run_dir
+from tranibor_runner.exits import Exit
+from tranibor_runner.runner import Runner
 from tranibor_runner.workspace import Workspace, WorkspaceError, git_dir_for
 
-from .conftest import git
+from .conftest import FakeInternalClient, agent_script, git, valid_result
 
 pytestmark = pytest.mark.asyncio
 
@@ -149,20 +154,87 @@ async def test_a_file_both_changed_on_the_same_line_is_refused(
     )
 
 
-async def test_a_kept_tree_whose_start_is_unknown_is_refused(
+async def test_a_kept_tree_whose_start_is_unknown_is_discarded_for_the_branch(
     stage_input: StageInput, runner_settings: object, toy_repo: Path, tmp_path: Path
 ) -> None:
-    """A tree kept by a runner that recorded no start: whether the branch moved under it cannot be told,
-    so it is refused rather than committed over the branch's head."""
+    """A tree kept by a runner that recorded no start (0.33.4 and before): whether the branch moved under it
+    cannot be told. Refused, the resumed run failed its preparation and the work item parked again; the
+    tree is dropped instead and the branch checked out fresh, the run directory kept."""
     workspace_path = Path(runner_settings.workspace)  # type: ignore[attr-defined]
     await Workspace(workspace_path).prepare(stage_input)
     _the_run_works(workspace_path)
     (workspace_path / run_dir.path("start_commit")).unlink()
-    _move_main(toy_repo, tmp_path, {"src/clients.py": "CLIENTS = []\n"})
+    (workspace_path / run_dir.path("transcript.jsonl")).write_text("{}\n", encoding="utf-8")
+    head = _move_main(toy_repo, tmp_path, {"src/clients.py": "CLIENTS = []\n"})
     _in_a_new_pod(workspace_path, "new")
 
-    with pytest.raises(WorkspaceError, match="started from"):
-        await Workspace(workspace_path).prepare(stage_input)
+    resumed = Workspace(workspace_path)
+    await resumed.prepare(stage_input)
+
+    assert resumed.kept_tree_discarded is not None
+    assert (workspace_path / "src" / "clients.py").is_file(), "the branch as it is now"
+    assert (workspace_path / "Makefile").is_file() and not (workspace_path / "docs").exists()
+    assert (workspace_path / run_dir.path("transcript.jsonl")).is_file(), "the run's journal is kept"
+    (workspace_path / "tests").mkdir()
+    (workspace_path / "tests" / "test_total.py").write_text("def test_total():\n    pass\n", encoding="utf-8")
+    assert await resumed.commit("feat(1): fix applied") is not None
+    assert _show(workspace_path, "HEAD^") == _show(workspace_path, head)
+    changed = _git_out(git_dir_for(workspace_path), "diff", "--name-only", head, "HEAD").splitlines()
+    assert changed == ["tests/test_total.py"], "nothing of the branch is reverted"
+
+
+#: What an earlier attempt's backend left in the tree: `.mcp.json` and a scope hook (claude-code's), files
+#: the repository does not track. The runner's git directory that excluded them is gone with its pod.
+LEFT_BY_THE_BACKEND = {".mcp.json": '{"mcpServers": {}}\n', ".tranibor/hooks/check_scope.sh": "#!/bin/sh\n"}
+
+
+def _with_the_backend_files(stage_input: StageInput) -> StageInput:
+    """The step's backend writes a scope hook beside `.mcp.json`; its scope is the whole repository, as a
+    specifying step's was, so that no scope check reverts what the commit would carry."""
+    stage_input.agent.launch.files = {".tranibor/hooks/check_scope.sh": "#!/bin/sh\nexit 0\n"}
+    stage_input.allowed_paths = ["**"]
+    stage_input.permissions.write_paths = ["**"]
+    return stage_input
+
+
+async def _resume(stage_input: StageInput, settings: object) -> tuple[Any, FakeInternalClient]:
+    turn = {"writes": [{"path": "tests/test_total.py", "content": "def test_total():\n    pass\n"}]}
+    agent_script({"turns": [{**turn, "result": valid_result()}]}, stage_input, settings.workspace)  # type: ignore[attr-defined]
+    client = FakeInternalClient(stage_input)
+    outcome = await Runner(settings, client).execute(stage_input, client)  # type: ignore[arg-type]
+    return outcome, client
+
+
+@pytest.mark.parametrize("record", ["kept", "missing"])
+async def test_a_resumed_run_pushes_neither_a_revert_nor_the_runner_s_files(
+    stage_input: StageInput, runner_settings: object, toy_repo: Path, tmp_path: Path, record: str
+) -> None:
+    """The whole resumed run, from `execute` to the push, as on 2026-12-20: the earlier attempt's backend
+    files are in the tree, `main` moved, the pod is new. With its start recorded the run's earlier change is
+    carried onto `main`; without (a runner before ADR 0315 §8) the tree is dropped. Either way the pushed
+    commit sits on `main`'s head, reverts nothing of it, and carries none of the runner's files."""
+    stage_input = _with_the_backend_files(stage_input)
+    workspace_path = Path(runner_settings.workspace)  # type: ignore[attr-defined]
+    await Workspace(workspace_path).prepare(stage_input)
+    (workspace_path / "src" / "orders.py").write_text("def total(lines):\n    return 0\n", encoding="utf-8")
+    for name, content in LEFT_BY_THE_BACKEND.items():
+        (workspace_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (workspace_path / name).write_text(content, encoding="utf-8")
+    if record == "missing":
+        (workspace_path / run_dir.path("start_commit")).unlink()
+    head = _move_main(toy_repo, tmp_path, {"src/clients.py": "CLIENTS = []\n"})
+    _in_a_new_pod(workspace_path, "new")
+
+    outcome, client = await _resume(stage_input, runner_settings)
+
+    assert outcome.exit_code is Exit.OK, outcome.detail
+    branch = "refs/heads/choregos/1-total"
+    assert _git_out(toy_repo, "rev-parse", f"{branch}^") == head, "the pushed commit sits on main's head"
+    changed = _git_out(toy_repo, "diff", "--name-only", head, branch).splitlines()
+    expected = ["src/orders.py", "tests/test_total.py"] if record == "kept" else ["tests/test_total.py"]
+    assert sorted(changed) == expected, "the run's changes, no revert, no runner file"
+    discarded = [e for e in client.events if e["type"] == "run.kept_tree_discarded"]
+    assert bool(discarded) is (record == "missing")
 
 
 async def test_a_branch_that_did_not_move_keeps_the_tree_as_it_is(

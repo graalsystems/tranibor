@@ -516,6 +516,9 @@ SINGLE_REPOSITORY_GIT = [
     "ls-files -z -- :(attr:filter=lfs)",
     "rev-parse --verify --quiet origin/main^{commit}",
     "rev-parse --verify HEAD^{commit}",
+    # Which of the backend's files the repository tracks: one it does not is an earlier attempt's, written
+    # again and excluded (ADR 0315 §8).
+    "ls-files -z --cached -- :(top,literal).mcp.json",
     "diff --name-only <sha> HEAD",
     # Every untracked file, not its directory (#3262): the scope check's list of changed files.
     "status --porcelain --untracked-files=all",
@@ -588,7 +591,7 @@ async def test_a_scope_of_one_keeps_the_root_layout_byte_for_byte(
     branch = stage_input.delivery.repo.work_branch
     seen = [_normalised(command, tmp_path, runner_settings, branch) for command in ran]
     assert [command for command in seen if command != SWEEP] == SINGLE_REPOSITORY_GIT
-    assert seen.count(SWEEP) == 38, "every command but `config --unset core.worktree` is swept for drivers"
+    assert seen.count(SWEEP) == 39, "every command but `config --unset core.worktree` is swept for drivers"
     assert client.git_token_calls == 1 and client.git_grants_calls == 0
     assert [set(push) for push in _pushes(client)] == [{"ok", "output"}]
     root = Path(runner_settings.workspace)
