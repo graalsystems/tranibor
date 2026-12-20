@@ -276,6 +276,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
             {"ArtifactRefusedError", "LAYOUTS", "heads_of_conversation", "latest_of", "write_revision"}
         ),
         "services/conversation_steps.py": frozenset({"LAYOUTS", "heads_of_conversation"}),
+        # S102-16: the run's trace an assistant reads, of an artifact of its discussion
+        "services/conversation_run_traces.py": frozenset({"heads_of_conversation"}),
         # S97-04: the revision a render check opens, by the id the write or the check's pod names
         "services/render_checks.py": frozenset({"Checked", "checked_revision", "revision_before"}),
         # S97-08: what a make made, written as the person's revisions, read again by the ids it wrote, and the
