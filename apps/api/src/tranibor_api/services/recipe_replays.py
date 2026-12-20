@@ -21,6 +21,7 @@ data; its run's page shows the same comparison (`automations.run`).
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from typing import Any, Final
 
@@ -42,13 +43,34 @@ logger = get_logger("tranibor.recipe_replays")
 NOT_IN_TRACE: Final = "not_in_trace"
 CUT_IN_TRACE: Final = "cut_in_trace"
 
-__all__ = ["CUT_IN_TRACE", "NOT_IN_TRACE", "FigureChange", "answer", "compared", "replay_of", "tell"]
+__all__ = [
+    "CUT_IN_TRACE",
+    "NOT_IN_TRACE",
+    "FigureChange",
+    "answer",
+    "compared",
+    "comparison",
+    "replay_of",
+    "replayed_digest",
+    "tell",
+]
 
 
 def replay_of(item: WorkItem | None) -> make_jobs.Again | None:
     """The replay a make's work item is, or None for any other."""
     again = make_jobs.again_of(item) if item is not None else None
     return again if again is not None and again.is_replay else None
+
+
+def replayed_digest(item: WorkItem) -> str | None:
+    """The digest of the script a replay's work item ran (`sha256:<hex>`, as a recipe's `script_digest`), or
+    None for any other work item. A replay runs the script handed in its fields (`make_again._start`): the
+    current revision's or the proposal's, so this is the revision it replayed, whichever it was (ADR 0341
+    §5: an approval card shows only the replay of the script it offers)."""
+    script = (item.fields or {}).get("script") if replay_of(item) is not None else None
+    if not isinstance(script, str) or not script:
+        return None
+    return "sha256:" + hashlib.sha256(script.encode("utf-8")).hexdigest()
 
 
 async def _refused(  # noqa: PLR0913 - the call, field by field, keyword-only

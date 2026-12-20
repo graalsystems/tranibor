@@ -4966,6 +4966,10 @@ revision of the same tool (ADR 0341 §5): each revision since, with the assistan
 else what was asked for; the changes to the approved script, line by line (cut past 64,000 characters, when the card
 says so); and the figures of the revision's last replay on the same data, before and after, when there is one. A
 first offer lists every revision and has no diff. Only the organisation's administrators read it.
+The figures are those of the newest replay its owner ran, to its end, of exactly the offered script (the current
+revision replayed from a run's page, or the same script proposed in its discussion): a replay of an older revision
+or of a proposal never offered is not shown, and until the owner replays the offered revision the card says there
+is none.
 
 ### Handing files to a work item
 

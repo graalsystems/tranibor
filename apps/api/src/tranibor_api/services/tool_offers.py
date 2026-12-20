@@ -59,6 +59,7 @@ from ..schemas.tool_offers import (
     TakenFrom,
     ToolFollowed,
     ToolOfferCreate,
+    ToolOfferFigure,
     ToolOfferList,
     ToolOfferReplay,
     ToolOfferReview,
@@ -69,7 +70,7 @@ from ..schemas.tool_offers import (
     ToolTaken,
 )
 from ..schemas.tool_offers import ToolOffer as ToolOfferDto
-from . import make_jobs, person_artifacts, recipe_tools
+from . import make_jobs, person_artifacts, recipe_replays, recipe_tools
 from .assistant_access import holds
 from .connector_persons import groups_of_user
 from .personal_spaces import personal_space
@@ -384,12 +385,37 @@ def _notes(recipes: list[tuple[int, dict[str, Any]]], since: str | None) -> list
 
 
 async def last_replay(session: AsyncSession, offer: ToolOffer) -> ToolOfferReplay | None:
-    """The figures of the offered revision's last replay on a previous run's trace (ADR 0341 §3), for its
-    approval card. SEAM: replays are S102-18's, not merged when this was written; until they are, a revision
-    has none and this answers None. S102-18 fills it from the replay of `offer.artifact_id` whose recipe has
-    `offer.script_digest`."""
-    del session, offer
-    return None
+    """The figures of the offered revision's last replay on a previous run's trace (ADR 0341 §3 and §5), for
+    its approval card; None until one ended.
+
+    Only its owner's replays of the offered artifact count (`automations.run_items`: their personal space,
+    the work items whose `Again` names this artifact), and of those only a replay whose script is the
+    offered one (`recipe_replays.replayed_digest` equals `offer.script_digest`): a replay of an older
+    revision, or of a proposal never offered, is never shown for this offer. The newest that ended wins,
+    failed or not; its figures beside the run it replayed (`recipe_replays.comparison`). `run_id` is the
+    replay's own run (its work item), `at` when it ended. Among the `MAX_RUNS` newest runs of the tool."""
+    from .automations import Owned, run_items  # `automations` reads `make_again`, which reads this module
+
+    runs = await run_items(session, Owned(offer.artifact_id, offer.org_id, offer.owner_user_id), [])
+    ended = [
+        item
+        for item in runs
+        if item.closed_at is not None and recipe_replays.replayed_digest(item) == offer.script_digest
+    ]
+    if not ended:
+        return None
+    newest = max(ended, key=lambda item: (item.closed_at, item.created_at))
+    _, changes = await recipe_replays.comparison(session, newest)
+    return ToolOfferReplay(
+        run_id=newest.id,
+        at=newest.closed_at,
+        figures=[
+            ToolOfferFigure(
+                name=change.name, before=change.before, after=change.after, difference=change.difference
+            )
+            for change in changes
+        ],
+    )
 
 
 async def review_of(session: AsyncSession, offer: ToolOffer) -> ToolOfferReview:

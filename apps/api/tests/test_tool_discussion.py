@@ -6,8 +6,9 @@ Each guard has its test. The tool names the discussion that wrote its current re
 refused while that one is still its owner's; a copy taken from an offer names its own; a tool whose discussion
 was erased moves to a new discussion seeded with its recipe, and a revision made there is the next version of
 the same tool; nobody but its owner moves it. The approval card of a pending offer carries the diff against
-the last approved revision of the same tool and each revision's sentence since, to the administrators only.
-The data, the connectors and the people are invented.
+the last approved revision of the same tool and each revision's sentence since, to the administrators only;
+and the figures of the offered revision's last replay (S102-19b, ADR 0341 §5), never a replay of another
+script. The data, the connectors and the people are invented.
 """
 
 # ruff: noqa: F811 - fixtures imported from the kits are redefined by the parameters that name them
@@ -23,9 +24,13 @@ from .kits.conversations import ME
 from .kits.discussion_offers import plugins  # noqa: F401
 from .kits.make_again import API
 from .kits.make_jobs import PAGE, QUESTION, _deliver, _job, _messages, checker, store  # noqa: F401
+from .kits.run_traces import _traced
+from .kits.task_inputs import _actions
+from .kits.task_inputs import _call as propose
 from .kits.user_exchange import EMAIL, idp, source  # noqa: F401
 from .kits.write_batches import CAROL, ready  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
+from .test_recipe_replay import AFTER, REVISED, _replay
 from .test_tool_offers import (
     FORM,
     ORG,
@@ -170,7 +175,7 @@ async def test_the_approval_card_carries_the_diff_against_the_last_approved_revi
     assert diff.startswith("--- version 1 (approved)\n+++ version 4 (offered)\n"), diff
     assert "-open('out/totals.html', 'w').write('<h1>Totals by team</h1>')\n" in diff
     assert "+open('out/totals.html', 'w').write('<h1>Totals by team and region</h1>')\n" in diff
-    assert review["diff_truncated"] is False and review["replay"] is None, "no replay yet (S102-18)"
+    assert review["diff_truncated"] is False and review["replay"] is None, "never replayed"
     decided = next(o for o in listed if o["id"] == first["id"])
     assert "review" not in decided, "a decided offer is no approval card"
 
@@ -200,3 +205,77 @@ def test_the_diff_is_capped_at_a_line() -> None:
     assert cut is True and len(diff) <= DIFF_CHARS and diff.endswith("\n"), len(diff)
     whole, cut = unified_diff("a = 1\n", "a = 2\n", before_label="a", after_label="b")
     assert cut is False and whole.endswith("+a = 2\n"), whole
+
+
+async def _review(client: AsyncClient, offer_id: str) -> dict[str, Any]:
+    """The approval card of a pending offer, as its administrators list it."""
+    await as_user(client, EMAIL)
+    listed = (await client.get(f"{ORG}/tool-offers")).json()["items"]
+    return dict(next(o for o in listed if o["id"] == offer_id)["review"])
+
+
+async def _ended(item_id: str, trace: dict[str, Any]) -> None:
+    """A replay's job step ends with `trace`'s figures, and its delivery ends its work item."""
+    await _job(item_id, {"totals.html": ("html", PAGE + b"<!-- replay -->")}, trace=trace, attempt=2)
+    await _deliver()
+    await _deliver()
+
+
+async def test_the_approval_card_shows_the_figures_of_the_offered_revision_s_last_replay(
+    client: AsyncClient, ready: str, source: Any
+) -> None:
+    artifact, _ = await _traced(client, ready, source)
+    offered = await _offer(client, artifact, ["finance"])
+    assert (await _review(client, offered["id"]))["replay"] is None, "never replayed: no figures"
+
+    item_id, _, _ = await _replay(client, artifact)
+    assert (await _review(client, offered["id"]))["replay"] is None, "a replay still running is not shown"
+    await _ended(item_id, AFTER)
+    replay = (await _review(client, offered["id"]))["replay"]
+    assert replay["run_id"] == item_id and replay["at"] is not None, replay
+    assert replay["figures"] == [
+        {"name": "total", "before": 1150, "after": 1200, "difference": 50},
+        {"name": "orders", "before": 2, "after": 2, "difference": 0},
+        {"name": "late", "before": None, "after": 1, "difference": None},
+    ]
+
+    # A revision proposed in the discussion, never offered, replayed later: its figures are not this offer's.
+    await as_user(client, EMAIL)
+    told = await propose(ready, {"task": "make", "inputs": {"question": "Late apart", "script": REVISED}})
+    assert "NOTHING was started" in told, told
+    (card,) = [a for a in await _actions(ready) if a.status == "proposed"]
+    other, _, _ = await _replay(client, artifact, action=card.id)
+    await _ended(other, {**AFTER, "figures": {"total": {"value": 9999}}})
+    replay = (await _review(client, offered["id"]))["replay"]
+    assert replay["run_id"] == item_id, "the newest replay of the offered script, not of another"
+    assert replay["figures"][0]["after"] == 1200, replay
+
+    owners = (await client.get(f"{API}/artifacts/{artifact}/offers")).json()["items"]
+    assert all("review" not in o for o in owners), "its owner reads no approval card, replayed or not"
+    await _people(client)
+    await as_user(client, CAROL)
+    assert (await client.get(f"{ORG}/tool-offers")).status_code == 403, "only an administrator reads it"
+
+
+async def test_a_replay_of_another_script_is_never_the_offer_s(
+    client: AsyncClient, ready: str, source: Any
+) -> None:
+    artifact, _ = await _traced(client, ready, source)
+    older, _, _ = await _replay(client, artifact)  # version 1, the current revision then
+    await _ended(older, AFTER)
+    assert await _made(client, ready, SCRIPT_2, FORM) == artifact  # version 2, another script
+    # A proposal never offered, replayed after: neither replay ran version 2's script.
+    told = await propose(ready, {"task": "make", "inputs": {"question": "Late apart", "script": REVISED}})
+    assert "NOTHING was started" in told, told
+    (card,) = [a for a in await _actions(ready) if a.status == "proposed"]
+    proposal, _, _ = await _replay(client, artifact, action=card.id)
+    await _ended(proposal, AFTER)
+
+    offered = await _offer(client, artifact, ["finance"])
+    assert offered["version"] == 2, offered
+    assert (await _review(client, offered["id"]))["replay"] is None, "the replays ran other scripts"
+
+    newest, _, _ = await _replay(client, artifact)
+    await _ended(newest, AFTER)
+    replay = (await _review(client, offered["id"]))["replay"]
+    assert replay["run_id"] == newest, "version 2 replayed: its own replay"
