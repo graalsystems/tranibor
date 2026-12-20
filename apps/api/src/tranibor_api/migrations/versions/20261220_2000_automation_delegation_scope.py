@@ -11,7 +11,7 @@ token goes too). The downgrade deletes the automations' delegations: their seale
 `org_secrets` until their organisation is deleted, as the table's own downgrade leaves them.
 
 Revision ID: 5a8c2e4f6b13
-Revises: 3f6b9d2a8c14
+Revises: 7c2e5a9d4b18
 Create Date: 2026-12-20 12:00:00+00:00
 """
 
@@ -23,7 +23,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "5a8c2e4f6b13"
-down_revision: str | None = "3f6b9d2a8c14"
+down_revision: str | None = "7c2e5a9d4b18"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
