@@ -50,11 +50,11 @@ describe("a recipe revised by edits shows what changes (S102-17, ADR 0341 §2)",
   it("says when the diff was cut, and in French", () => {
     setLocale("fr");
     try {
-      card({ summary: "Retire les remboursements.", diff: DIFF, truncated: true, artifact: "week.html", version: 3 });
-      expect(screen.getByText("Voir la modification du script")).toBeInTheDocument();
-      expect(screen.getByTestId("script-change")).toHaveTextContent("Ce qui change Retire les remboursements.");
+      card({ summary: "Retire les remboursements.", diff: DIFF, truncated: true, artifact: "week.html", version: 3 }); // lang: fr-ok
+      expect(screen.getByText("Voir la modification du script")).toBeInTheDocument(); // lang: fr-ok
+      expect(screen.getByTestId("script-change")).toHaveTextContent("Ce qui change Retire les remboursements."); // lang: fr-ok
       expect(screen.getByText("La modification est plus longue : seul son début est affiché.")).toBeInTheDocument(); // lang: fr-ok
-      expect(screen.getByTestId("script-diff")).toHaveTextContent("Modifications du script de week.html, version 3");
+      expect(screen.getByTestId("script-diff")).toHaveTextContent("Modifications du script de week.html, version 3"); // lang: fr-ok
     } finally {
       act(() => setLocale("en"));
     }
