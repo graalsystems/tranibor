@@ -46,6 +46,7 @@ from .doors import install_door_guard
 from .errors import REQUEST_ID_PATTERN, install_error_handlers, internal_error
 from .events import PostgresRelay
 from .former_cookies import FormerCookiesMiddleware
+from .framing import never_framed
 from .internal_api_guard import announce as announce_the_internal_api_guard
 from .internal_api_guard import install_internal_api_guard
 from .knowledge import offload
@@ -149,6 +150,7 @@ from .routers import (
     skills,
     templates,
     theme,
+    tool_offers,
     triggers,
     ui,
     webhooks,
@@ -579,9 +581,9 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-        # Every request header apps/web/src/lib/api.ts sets (only Content-Type), plus the credentials
-        # and tracing ones; never `*`.
-        allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-Id"],
+        # Every request header apps/web/src/lib/api.ts sets (Content-Type, and X-File-Name on a section's
+        # upload, S95-21), plus the credentials and tracing ones; never `*`.
+        allow_headers=["Authorization", "Content-Type", "Accept", "X-Request-Id", "X-File-Name"],
         expose_headers=["X-Request-Id"],
     )
     install_error_handlers(app)
@@ -622,8 +624,8 @@ def create_app() -> FastAPI:
             logger.exception("unhandled error", path=request.url.path)
             response = internal_error(request, request_id)
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
-        response.headers["X-Response-Time-Ms"] = str(duration_ms)
-        response.headers["X-Request-Id"] = request_id
+        response.headers.update({"X-Response-Time-Ms": str(duration_ms), "X-Request-Id": request_id})
+        never_framed(response.headers)
         route = getattr(request.scope.get("route"), "path", redact_page_addresses(request.url.path))
         http_requests.labels(request.method, route, str(response.status_code)).inc()
         if not request.url.path.startswith(("/healthz", "/readyz")):
@@ -632,7 +634,7 @@ def create_app() -> FastAPI:
 
     # The content host (ADR 0301): outermost, so that a request for it meets no session, no CORS, no route of
     # the API and no log of its path. Nothing is added to the middlewares after it.
-    install_content_host(app, artifact_pages.resolve)
+    install_content_host(app, artifact_pages.resolve, artifact_pages.theme_font)
 
     core_routers = (
         auth.router,
@@ -656,6 +658,7 @@ def create_app() -> FastAPI:
         org_connectors.router,
         ask_sources.router,
         automation_grants.router,
+        tool_offers.router,
         mcp_catalogue.router,
         connector_catalogue.router,
         remote_credentials.router,

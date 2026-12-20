@@ -35,7 +35,8 @@ Two projects of the first organisation asked for the same thing within a week.
    (`POST /v3/conversations`, `isGroup`, `channelData.channel.id`). Each notice is its own post. No thread is kept:
    a reply to a post reaches nobody, the bot reads nothing (ADR 0246 §4 holds).
 4. **The bot reaches a channel once it is in the channel's team.** The application declares the `team` scope beside
-   `personal`, and its version goes to `1.1.0`. A member of the team adds the application to the team, a Teams
+   `personal`, and its version goes to `1.1.0` (`1.1.1`: Teams refused 1.1.0, an application in the `team` scope
+   must declare `supportsChannelFeatures: tier1`, a manifest of 1.25 or later). A member of the team adds the application to the team, a Teams
    gesture. Until then Teams answers 403 or 404, which is `TeamsBotNotInstalledError`: the notice is `undelivered`
    with that reason and is not retried as an outage. A 404 stays an outage for a person, as before.
 5. **No Microsoft Graph, no inbound endpoint.** Listing teams and channels to choose from would need Graph application

@@ -370,6 +370,12 @@ async def _confirm_task(
     handed: list[HandedFile] = []
     documents: dict[str, Any] | None = None
     if str(target["task"]) == make_jobs.TASK:
+        # A revision by edits starts only on the script it edited (ADR 0341 §2, S102-17).
+        from .recipe_proposals import CHANGE, check_not_moved
+
+        change = target.get(CHANGE)
+        if isinstance(change, dict):
+            await check_not_moved(session, record, change)
         # A make reads the discussion's files as they are when the person confirms (S97-08): their bytes are
         # handed to its work item, and a file makes its run restricted.
         fields, handed, documents = await make_jobs.inputs_of(session, record, fields or {})

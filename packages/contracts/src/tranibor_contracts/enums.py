@@ -90,6 +90,9 @@ class FindingType(StrEnum):
     SECURITY = "security"
     DOCS = "docs"
     UX = "ux"
+    #: A problem of the platform the run works on, not of the project: its workspace, its runner, the
+    #: tools of its sandbox, its tokens. Filed in the project the policy names (ADR 0342).
+    PLATFORM = "platform"
 
 
 class Severity(StrEnum):
@@ -104,6 +107,8 @@ class FindingStatus(StrEnum):
     CREATED = "created"
     DUPLICATE = "duplicate"
     DISMISSED = "dismissed"
+    #: Below the policy's bar: kept without a work item until a digest gathers it (ADR 0343).
+    HELD = "held"
 
 
 class ProjectStatus(StrEnum):
@@ -230,6 +235,7 @@ class EventType(StrEnum):
     FINDING_CREATED = "tranibor.finding.created"
     FINDING_DUPLICATE = "tranibor.finding.duplicate"
     FINDING_DISMISSED = "tranibor.finding.dismissed"
+    FINDING_HELD = "tranibor.finding.held"
     TOOL_CALLED = "tranibor.tool.called"
     NETWORK_DENIED = "tranibor.network.denied"
     #: Prompt-injection patterns in what the agent was about to read (ticket, documents,

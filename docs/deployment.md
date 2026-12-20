@@ -1080,6 +1080,21 @@ recipe, even when what it made is byte for byte the same; the same recipe made a
 revision proposed with the values the previous recipe ran with keeps the values the owner set in the form
 since, when they still fit; a revision proposed with new values, confirmed on its card, makes them the
 current ones. A change of a value alone is the form's (`PUT /artifacts/{id}/recipe/params`), never a make.
+A revision is **an edit** (ADR 0341 §2, S102-17): instead of `script`, the proposal gives `script_edits`, an ordered
+list of `{old, new}` (at most 50), and `summary`, one sentence of what the change does to the calculation (at most
+300 characters, required with edits, optional with a whole script). The platform applies the edits in order to the
+script of the latest revision a make wrote of the discussion's artifact, each `old` found exactly once in the
+script as the edits before it left it (the rule of `edit_artifact`, `tranibor_core.text_edits`); `artifact` names
+the artifact when the discussion's artifacts were made by more than one script. The proposal then goes on with the
+edited `script`, under every rule a whole script meets: the run receives the whole edited script and its recipe's
+digest is the edited script's. It is refused before any card (`422`, problem code) when both or neither of
+`script` and `script_edits` are given (`script_or_edits`), on a first make (`no_script_to_edit`), when an `old` is
+missing or found more than once (`script_edit_missing`, `script_edit_ambiguous`, naming `script_edits[i]`, the
+refusal giving the script as it stands), when the edited script is empty or over 60,000 characters
+(`script_too_long`) or unchanged (`script_unchanged`), and when the artifact is not named among several scripts
+(`which_script`). The card shows the sentence and the unified diff the platform computed (`preview.script_change`,
+cut at a line past 20,000 characters); the proposal keeps the base script's digest, and its confirmation answers
+`409 revision_moved`, starting nothing, when a make changed that artifact's script since.
 Ask's artifact corpus measures it with C19 (`plugins/ask/evals/artifact-corpus.yaml`), a weekly copy between
 two invented connectors. Nothing for the operator to set.
 
@@ -1097,7 +1112,8 @@ version no make wrote is refused, `409 revision_not_a_recipe`, and stops a sched
 operation a revision names, the page says what a scheduled run does with it, by the rules that judge each
 call: `reaches` (a read that needs no person behind it), `proposes` (a write, into the run's batch),
 `needs_you` (a read in a person's mode with no delegation, or of a server that asks each member for a secret
-of their own: the run stops at it and the schedule with it) or `not_offered` (not an operation the owner may
+of their own: the run stops at it and the schedule with it; a read the owner's delegation of the automation
+covers is `reaches`, in their name, S102-12) or `not_offered` (not an operation the owner may
 call in Ask now, or a write the policy forbids: a run that names it is refused at its start), each with its
 sentence. `last_batch_id` names the last batch of its runs, which the page shows line by line and its owner
 confirms there; a confirmation in a session older than 15 minutes goes through the sign-in again and back to
@@ -1420,7 +1436,11 @@ itself with `tranibor_api.theme.validate_theme`. The radii a theme may set are `
 `radius.surface` (0 to 12 px) and `radius.pill` (0 to 999 px, on badges, chips, counters and bars; absent
 keeps them round, 0 makes them square; dots and avatars always stay round, S39-03d, ADR 0210). A theme cannot change the mono font, the layout or
 the attribution line. Fonts and images are served by the API under `/api/v1/` so that the console's
-CSP stays unchanged; hand files to a plugin with `tranibor-api.extraVolumes` (S39-03c).
+CSP stays unchanged; hand files to a plugin with `tranibor-api.extraVolumes` (S39-03c). A page the platform
+shows (an `html` artifact, a report) carries the title font too (S102-15): the content host reads each face
+through the API's own public route, keeps a woff2 file of at most 512 KiB, and serves it at
+`/libs/theme/<org>/<sha256>.woff2` with `--g-font-title` naming the family, so no font policy changes. A face
+must therefore be readable at its `/api/v1/` path without a session, as the sign-in page reads it.
 The console reads the instance theme on the server before drawing anything (`TRANIBOR_API_URL`,
 1.5 s timeout, cached 60 s; any failure gives the default look) and applies it as CSS variables in
 the page, so the first paint is already themed; the person's organisation theme replaces it right
@@ -1914,7 +1934,8 @@ front must hand over `Host` as it received it: the API tells the content host by
 not read `X-Forwarded-Host` for it.
 
 **What answers there.** The API's process, but none of its routes: the shell that frames a page (`/s/…`), the
-page (`/p/…`) and the scripts and fonts the platform serves to pages (`/libs/…`), by GET and HEAD. Everything else is a
+page (`/p/…`) and the scripts and fonts the platform serves to pages (`/libs/…`, an organisation's title font
+under `/libs/theme/…`), by GET and HEAD. Everything else is a
 404, `/api`, `/mcp`, `/docs`, `/healthz` and `/metrics` included. No cookie is read or set, and nothing
 redirects. A page's address carries a token, and the API cuts it (`/s/{token}`) in all it writes: its log, its
 metrics and the server's own access line, however the process is started and whatever host the request came
@@ -3738,6 +3759,24 @@ value>` on the first model call. Nothing said the key had never resolved.
 
 If the API refuses to start with `réglages non résolus`, fix the source of the secret — the key
 is missing where it is stored, not where it is read.
+
+## Upgrading past 0.33.5: the release train's workflow is deleted
+
+([ADR 0302](adr/0302-a-deployment-is-an-approved-action-the-platform-plays-not-a-train.md), S58-30d.) No database
+migration runs. The workers no longer register the `ReleaseTrain` workflow nor its sixteen activities
+(`load_train_config`, `promote`, `apply_terraform` ...), and no longer end the running trains when they start.
+
+- **Upgrade through a 0.33 release first** if you come from 0.32 or earlier. A 0.33 worker ends every train still
+  running when it starts ([Upgrading past 0.32.10](#upgrading-past-03210-the-release-train-is-gone)); this release
+  does not. Check that none is left before you upgrade: with the Temporal CLI,
+  `temporal workflow count --query "WorkflowType='ReleaseTrain' AND ExecutionStatus='Running'"` answers `0`.
+- A `ReleaseTrain` execution still running past the upgrade has no workflow to run on: its next task fails on the
+  worker (*workflow type not registered*) and Temporal retries it until you terminate it
+  (`temporal workflow terminate --workflow-id train-<project>-<env>`). Nothing it would have deployed is played.
+- **Work items pinned to a workflow version that names a train do not change**: the interpreter still hands the
+  train's step to a person, as since 0.32.10. Migrate them to a version that deploys without a train.
+- The `releases` and `deployments` the trains wrote stay, and so do their DORA figures and the journeys that show
+  their departures.
 
 ## Upgrading past 0.33.2: `docker compose up` pulls the release's images instead of building them
 

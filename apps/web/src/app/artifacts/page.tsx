@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { KeptArtifacts } from "@/components/person-artifacts/kept-artifacts";
+import { OfferedTools } from "@/components/person-artifacts/offered-tools";
 import { SharedWithMe } from "@/components/person-artifacts/shared-with-me";
 import { tabClasses } from "@/components/ui";
 import { useMessages } from "@/lib/i18n";
@@ -36,7 +37,14 @@ export default function ArtifactsPage() {
         ))}
       </div>
       <div role="tabpanel" id="artifacts-list" aria-labelledby={`artifacts-tab-${tab}`}>
-        {tab === "mine" ? <KeptArtifacts /> : <SharedWithMe />}
+        {tab === "mine" ? (
+          <div className="space-y-6">
+            <OfferedTools />
+            <KeptArtifacts />
+          </div>
+        ) : (
+          <SharedWithMe />
+        )}
       </div>
     </div>
   );

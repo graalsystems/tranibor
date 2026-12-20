@@ -18,6 +18,7 @@ import { ApiError } from "@/lib/api";
 import { assistantsApi } from "@/lib/assistants-api";
 import { SchedulePicker } from "@/components/schedule/schedule-picker";
 import { fullDate, shortDate } from "@/lib/format";
+import { ReadsInYourName } from "./automation-delegation";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { browserTimezone, DEFAULT_CRON, describeSchedule, runDate } from "@/lib/schedule";
 
@@ -88,6 +89,7 @@ function AutomationOf({ artifact, recipe, run }: { artifact: string; recipe: Art
         </>
       )}
       {current && current.tools.length > 0 && <Reaches artifact={artifact} recipe={recipe} />}
+      {isAutomation && !locked && <ReadsInYourName artifact={artifact} />}
       <Revisions artifact={artifact} recipe={recipe} locked={locked} />
       {recipe.last_batch_id && <LastBatch id={recipe.last_batch_id} />}
       <Runs artifact={artifact} opened={run} locked={locked} />

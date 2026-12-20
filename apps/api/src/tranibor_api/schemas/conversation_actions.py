@@ -66,6 +66,20 @@ class ActionForm(Dto):
     fields: list[ActionFormField]
 
 
+class ScriptChange(Dto):
+    """What a make proposal changes in a recipe's script (ADR 0341 §2, S102-17): the assistant's sentence of
+    what it changes in the calculation and, for a revision by edits, the unified diff the platform computed
+    from the artifact's latest script to the proposed one (cut at a line, `truncated`, past 20,000
+    characters). `diff` is `None` for a whole script proposed again."""
+
+    summary: str | None = None
+    diff: str | None = None
+    truncated: bool = False
+    #: The artifact whose script is revised, and the version whose script the edits were applied to.
+    artifact: str | None = None
+    version: int | None = None
+
+
 class ActionPreview(Dto):
     """What a proposal does, built by the server in plain words: never a tool name nor JSON (ADR 0158,
     amended, S63-63)."""
@@ -84,6 +98,8 @@ class ActionPreview(Dto):
     title_i18n: dict[str, str] = Field(default_factory=dict)
     #: The proposal inherits the mark of a restricted knowledge base the discussion read.
     restricted: bool = False
+    #: A make that revises a recipe's script: what changes (S102-17); `None` for any other proposal.
+    script_change: ScriptChange | None = None
 
 
 class ActionReceipt(Dto):

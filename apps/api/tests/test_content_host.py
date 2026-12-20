@@ -64,6 +64,8 @@ class Pages:
         self.documents = documents
         self.asked: list[str] = []
         self.modes: list[str | None] = []
+        #: Whether what it opens is an inert page (ADR 0338 §5), as the resolver decides at each request.
+        self.inert = False
 
     async def __call__(self, token: str) -> ContentPage | None:
         self.asked.append(token)
@@ -74,7 +76,7 @@ class Pages:
             self.modes.append(mode)
             return self.documents[token]
 
-        return ContentPage(console_origin=CONSOLE, document=read)
+        return ContentPage(console_origin=CONSOLE, document=read, inert=self.inert)
 
 
 @pytest.fixture
@@ -461,6 +463,47 @@ def test_a_reports_policy_runs_its_renderer_and_nothing_else() -> None:
             policy.report_headers(ORIGIN, CONSOLE, hostile)
 
 
+def test_an_inert_pages_policy_runs_no_script_at_all() -> None:
+    """ADR 0338 §5: a page refused only for its sources is shown without a script, its own or one of `/libs/`:
+    no `allow-scripts`, `script-src 'none'`, nothing fetched but `data:` and the kit's fonts, no
+    connection."""
+    assert policy.inert_headers(ORIGIN, CONSOLE)["Content-Security-Policy"] == (
+        "sandbox; default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src data:; "
+        "font-src data: https://pages.example.net/libs/; form-action 'none'; base-uri 'none'; "
+        "frame-ancestors https://pages.example.net https://app.example.com"
+    )
+    directives = policy.inert_headers(ORIGIN, CONSOLE)["Content-Security-Policy"].split("; ")
+    assert "allow-scripts" not in directives[0] and not any(d.startswith("connect-src") for d in directives)
+    with pytest.raises(ValueError, match="is not an origin"):
+        policy.inert_headers("https://a.example; script-src *", CONSOLE)
+
+
+def test_the_shell_of_an_inert_page_frames_it_without_scripts() -> None:
+    shell = policy.shell_document(ORIGIN, TOKEN, "dark", inert=True).decode()
+    assert "<script" not in shell and "allow-scripts" not in shell
+    assert f'src="{ORIGIN}/p/{TOKEN}?mode=dark" sandbox="" ' in shell
+
+
+async def test_an_inert_page_is_served_under_the_inert_policy(
+    with_pages: tuple[AsyncClient, Pages],
+) -> None:
+    """What the resolver says of the page decides the shell's frame and the page's policy, at each request."""
+    client, pages = with_pages
+    pages.inert = True
+    shell = await _on_content(client, "/s/opens", **FRAME)
+    assert shell.status_code == 200 and 'sandbox=""' in shell.text and "allow-scripts" not in shell.text
+    for name, value in policy.shell_headers(ORIGIN, CONSOLE).items():
+        assert shell.headers[name] == value, name
+    page = await _on_content(client, "/p/opens", **FRAME)
+    assert (page.status_code, page.content) == (200, b"<!doctype html><p>hello</p>")
+    for name, value in policy.inert_headers(ORIGIN, CONSOLE).items():
+        assert page.headers[name] == value, name
+    pages.inert = False
+    page = await _on_content(client, "/p/opens", **FRAME)
+    running = policy.page_headers(ORIGIN, CONSOLE)["Content-Security-Policy"]
+    assert page.headers["content-security-policy"] == running
+
+
 @pytest.mark.parametrize(
     "headers",
     [
@@ -468,8 +511,9 @@ def test_a_reports_policy_runs_its_renderer_and_nothing_else() -> None:
         policy.page_headers(ORIGIN, CONSOLE),
         policy.refusal_headers(ORIGIN, CONSOLE),
         policy.report_headers(ORIGIN, CONSOLE, "report-1.0.0.js"),
+        policy.inert_headers(ORIGIN, CONSOLE),
     ],
-    ids=["shell", "page", "refusal", "report"],
+    ids=["shell", "page", "refusal", "report", "inert"],
 )
 def test_what_every_framed_answer_carries(headers: dict[str, str]) -> None:
     assert headers["X-Content-Type-Options"] == "nosniff"

@@ -17,6 +17,7 @@ from docx import Document
 from docx.oxml.ns import qn
 from docx.shared import RGBColor
 from httpx import AsyncClient
+from openpyxl import Workbook, load_workbook
 from pptx import Presentation
 from pptx.util import Inches
 from tranibor_api.documents.errors import DocumentError
@@ -63,6 +64,12 @@ def _letter_template(*, without: tuple[str, ...] = ()) -> bytes:
     for name in without:
         document.styles[name].delete()
     return _saved(document)
+
+
+def _book_template() -> bytes:
+    workbook = Workbook()
+    workbook.active.oddHeader.center.text = "Confidential"
+    return _saved(workbook)
 
 
 def _opened(data: bytes) -> Any:
@@ -133,9 +140,7 @@ def test_a_document_is_written_in_a_template_that_lacks_the_usual_styles() -> No
     assert document.paragraphs[0].runs[0].bold and len(document.tables) == 1
 
 
-def test_what_is_not_a_deck_nor_a_document_takes_no_template() -> None:
-    sheet = "| A |\n|---|\n| 1 |\n"
-    assert render(sheet, ".xlsx", "T", ACCENT, b"not a template")[:2] == b"PK"
+def test_a_source_takes_no_template() -> None:
     assert render("# A", ".md", "T", ACCENT, b"not a template") == b"# A"
 
 
@@ -168,7 +173,8 @@ def _linked(data: bytes, kind: str) -> bytes:
         (lambda: b"prose", ".pptx", "not a PowerPoint presentation"),
         (_letter_template, ".pptx", "save it as a `.pptx` file"),
         (_deck_template, ".docx", "save it as a `.docx` file"),
-        (_deck_template, ".xlsx", "a template is one of .pptx, .docx"),
+        (_deck_template, ".md", "a template is one of .pptx, .docx, .xlsx"),
+        (_letter_template, ".xlsx", "save it as a `.xlsx` file"),
         (lambda: b"x" * (10 * 1024 * 1024 + 1), ".docx", "at most 10 MiB"),
         (lambda: _linked(_letter_template(), "attachedTemplate"), ".docx", "`attachedTemplate`"),
         (lambda: _linked(_letter_template(), "image"), ".docx", "links to something outside the file"),
@@ -176,7 +182,19 @@ def _linked(data: bytes, kind: str) -> bytes:
         (lambda: _with_part(_deck_template(), "ppt/embeddings/a.bin", b"x"), ".pptx", "embedded object"),
         (lambda: _with_part(_letter_template(), "a.bin", b"\0" * (101 * 1024 * 1024)), ".docx", "too large"),
     ],
-    ids=["prose", "other", "other-docx", "sheet", "size", "attached", "image", "macro", "object", "unpacked"],
+    ids=[
+        "prose",
+        "other",
+        "other-docx",
+        "source",
+        "other-xlsx",
+        "size",
+        "attached",
+        "image",
+        "macro",
+        "object",
+        "unpacked",
+    ],
 )
 def test_a_template_that_cannot_be_used_or_would_run_something_is_refused(
     data: Any, extension: str, said: str
@@ -244,8 +262,16 @@ async def test_an_export_is_written_in_the_template_an_extension_provides(
     for wrong in (RuntimeError("down"), "a path", b"prose"):
         provided["docx"] = wrong
         assert await header() == "", wrong
-    assert (await client.get(f"{artifacts}/report/export", params={"format": "xlsx"})).status_code == 200
-    assert set(provided["asked"]) == {("northwind", "docx")}, "a sheet has no design to ask for"
+    assert set(provided["asked"]) == {("northwind", "docx")}
+    # A workbook is asked for its own (S95-22), and written in it.
+    sheet = await client.get(f"{artifacts}/report/export", params={"format": "xlsx"})
+    assert sheet.status_code == 200 and ("northwind", "xlsx") in provided["asked"]
+    assert not load_workbook(io.BytesIO(sheet.content)).worksheets[0].oddHeader.center.text
+    provided["xlsx"] = _book_template()
+    sheet = await client.get(f"{artifacts}/report/export", params={"format": "xlsx"})
+    assert load_workbook(io.BytesIO(sheet.content)).worksheets[0].oddHeader.center.text == "Confidential"
+    assert (await client.get(f"{artifacts}/report/export", params={"format": "md"})).status_code == 200
+    assert {asked for _, asked in provided["asked"]} == {"docx", "xlsx"}, "a source has no design to ask for"
 
 
 def test_one_extension_provides_the_templates(provided: dict[str, Any]) -> None:

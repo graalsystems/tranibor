@@ -96,3 +96,14 @@ validator requires (`when.no_default`). The merge's gates still judge the commit
   card. Not shown: findings, the diff's size, the CI's state; they stay on the work item's page.
 - Not decided here: conditions on a work item's fields, on gate outcomes, or across names (`a > b`), as in
   ADR 0106; a brief for an approval that is not a pull request's.
+
+## Amendment, 2026-12-20: an approval or a task (LEARNING-187)
+
+§5 was coded for a request of kind `approval` only. A human step whose transition carries a form (and an
+attestation) asks a request of kind `task`: on an operator's production instance, LEARNING-187's
+`t-approve-pr` (`by: maintainers`, with a form and an attestation) asked a task, and its card carried no
+brief. The brief now goes with both kinds a person decides a step by (`JUDGING_REQUESTS`: `approval` and
+`task`, the ones whose verdict judges the decisions before them, ADR 0121 §6), always on a step that
+approves a pull request (`approves_a_pull_request`). A question, a scope change or any other request carries
+none. The console reads it on the same two kinds, in the inbox and on the work item's page
+(`requestBriefOf`).

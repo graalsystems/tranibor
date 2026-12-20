@@ -1519,6 +1519,183 @@ async def made_revisions(
     return [row for row in reversed(list(rows.scalars())) if row.recipe]
 
 
+# -- a tool taken from an offer (S102-11, ADR 0338 §1) -------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class TakenCopy:
+    """A member's copy of an offered tool, as its offer's owner may know of it: whose, which offer it follows
+    and since when. Never its title, its revisions, its runs or its values."""
+
+    artifact_id: str
+    owner_user_id: str
+    offer_id: str
+    taken_at: datetime
+
+
+def taken_offer_of(head: ArtifactHead) -> str | None:
+    """The offer the head a door returned was taken from and follows (`tool_offers.id`), or `None`."""
+    return head.taken_offer_id
+
+
+async def write_taken_revision(  # noqa: PLR0913 - what a taken copy is, keyword-only
+    session: AsyncSession,
+    store: ObjectStore,
+    *,
+    org_id: str,
+    owner_user_id: str,
+    origin: str,
+    name: str,
+    title: str,
+    content: str,
+    offer_id: str,
+    recipe: dict[str, Any],
+) -> tuple[ArtifactHead, ArtifactRecord]:
+    """The first revision of a member's copy of an offered tool, in the discussion `origin` that holds it: a
+    Markdown note the platform writes (never the offer owner's output), the offered recipe beside it, and the
+    head marked as following the offer. Refused (`ArtifactRefusedError`) as any write."""
+    head, row = await write_revision(
+        session,
+        store,
+        org_id=org_id,
+        owner_user_id=owner_user_id,
+        origin=origin,
+        name=name,
+        type_="markdown",
+        content=content,
+        title=title,
+    )
+    row.recipe = dict(recipe)
+    head.taken_offer_id = offer_id
+    await session.flush()
+    return head, row
+
+
+async def follow_offer(
+    session: AsyncSession, store: ObjectStore, head: ArtifactHead, offer_id: str, recipe: dict[str, Any]
+) -> ArtifactRecord:
+    """The copy (the head its owner's door returned) moves to a newer offer of the same tool: its next version
+    is its latest content again, with the newer offer's recipe beside it, and the head follows that offer."""
+    latest = await latest_of(session, head)
+    if latest is None:
+        raise conflict("this copy has no version to carry to the newer revision")
+    inline = ARTIFACT_TYPES[latest.type].inline
+    data = None if inline else await content_or_conflict(store, latest)
+    _, row = await write_revision(
+        session,
+        store,
+        org_id=head.org_id,
+        owner_user_id=head.owner_user_id,
+        origin=head.origin,
+        name=head.name,
+        type_=latest.type,
+        content=latest.content if inline else None,
+        data=data,
+        layout=head.layout,
+        new_version=True,
+    )
+    row.recipe = dict(recipe)
+    head.taken_offer_id = offer_id
+    await session.flush()
+    return row
+
+
+async def copies_taken(session: AsyncSession, offer_ids: Collection[str]) -> list[TakenCopy]:
+    """The copies members took that follow one of these offers, oldest first: ids, owners and dates only."""
+    if not offer_ids:
+        return []
+    rows = await session.execute(
+        select(
+            ArtifactHead.id, ArtifactHead.owner_user_id, ArtifactHead.taken_offer_id, ArtifactHead.created_at
+        )
+        .where(ArtifactHead.taken_offer_id.in_(sorted(offer_ids)))
+        .order_by(ArtifactHead.created_at, ArtifactHead.id)
+    )
+    return [
+        TakenCopy(str(copy_id), str(owner), str(offer), aware(created) or utcnow())
+        for copy_id, owner, offer, created in rows.tuples()
+    ]
+
+
+async def taken_by(session: AsyncSession, principal: Principal, offer_ids: Collection[str]) -> dict[str, str]:
+    """`{offer id: head id}` of the copies `principal` OWNS that follow one of these offers: theirs only."""
+    if not offer_ids:
+        return {}
+    heads = (
+        await session.execute(
+            select(ArtifactHead).where(
+                ArtifactHead.taken_offer_id.in_(sorted(offer_ids)),
+                ArtifactHead.owner_user_id == principal.user_id,
+            )
+        )
+    ).scalars()
+    return {
+        str(head.taken_offer_id): head.id
+        for head in heads
+        if artifact_access.readable(principal, head) is Access.OWNER
+    }
+
+
+async def holds_a_taken_tool(session: AsyncSession, discussion_id: str) -> bool:
+    """Whether the discussion holds a copy of an offered tool: no make is proposed or started in it, since
+    the copy's script is its offer's owner's (ADR 0338 §1)."""
+    found = await session.execute(
+        select(ArtifactHead.id)
+        .where(ArtifactHead.origin == discussion_id, ArtifactHead.taken_offer_id.is_not(None))
+        .limit(1)
+    )
+    return found.first() is not None
+
+
+# -- back to a tool's discussion (S102-19, ADR 0341 §4-5) --------------------------------------------------
+
+
+async def move_to_discussion(
+    session: AsyncSession, head: ArtifactHead, principal: Principal, discussion: AgentSessionRecord
+) -> None:
+    """The owner carries the head a door returned to a new discussion of theirs, when the one that wrote it
+    was erased or is no longer theirs (ADR 0341 §4): `origin` names that discussion from now on, so that a
+    make there writes the head's next version (a make writes to the head of its name in its discussion), and
+    a run again reads its files there. 404 for anyone but the owner. Its versions, grants, schedule and values
+    are unchanged."""
+    _the_owners(principal, head)
+    if discussion.user_id != head.owner_user_id or discussion.org_id != head.org_id:
+        raise not_found("Discussion", discussion.id)
+    before = head.origin
+    head.origin = discussion.id
+    head.installation_id = discussion.installation_id
+    await session.flush()
+    await audit(
+        session,
+        principal,
+        "artifact.moved_to_discussion",
+        org_id=head.org_id,
+        target_type="artifact",
+        target_id=head.id,
+        name=head.name,
+        origin=discussion.id,
+        before=before,
+    )
+
+
+async def recipes_of_offered(
+    session: AsyncSession, head_id: str, *, after: int | None, upto: int
+) -> list[tuple[int, dict[str, Any]]]:
+    """`(version, recipe)` of each revision a make wrote of the offered tool `head_id`, after version `after`
+    (all when None) up to `upto`, oldest first, at the platform scope: an offer's approval card says what each
+    revision since the last approved one changed (ADR 0341 §5). Recipes only, never a content."""
+    query = (
+        select(ArtifactRecord.version, ArtifactRecord.recipe)
+        .where(ArtifactRecord.head_id == head_id, ArtifactRecord.version <= upto)
+        .order_by(ArtifactRecord.version)
+    )
+    if after is not None:
+        query = query.where(ArtifactRecord.version > after)
+    async with in_platform_scope(session):
+        rows = (await session.execute(query)).tuples().all()
+    return [(int(version), dict(recipe)) for version, recipe in rows if isinstance(recipe, dict) and recipe]
+
+
 # -- the render check (S97-04) ------------------------------------------------------------------------------
 
 
@@ -1820,6 +1997,10 @@ async def _erase(
             why=why,
             **named,
         )
+    # An automation's delegation goes with it, its sealed offline token first (S102-12, ADR 0338 §2).
+    from .assistant_delegations import end_for_artifacts  # it reaches the assistants, which reach this module
+
+    await end_for_artifacts(session, ids)
     grants = await session.execute(delete(ArtifactGrant).where(ArtifactGrant.head_id.in_(ids)))
     await session.execute(delete(ArtifactRecord).where(ArtifactRecord.head_id.in_(ids)))
     await session.execute(delete(ArtifactHead).where(ArtifactHead.id.in_(ids)))

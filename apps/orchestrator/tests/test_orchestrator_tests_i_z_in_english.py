@@ -27,7 +27,8 @@ def _module(name: str) -> pathlib.Path:
 REPLAY = ROOT / "tests" / "replay"
 HISTORIES = REPLAY / "histories"
 
-#: The French-named modules of the set, and the English name each one has now.
+#: The French-named modules of the set, and the English name each one has now. The five release train tests
+#: renamed by S45-25 were deleted with the train (S58-30d).
 RENAMED_MODULES = {
     "test_perimetre_du_run": "test_run_perimeter",
     "test_preuve_attendue": "test_awaited_evidence",
@@ -38,22 +39,13 @@ RENAMED_MODULES = {
     "test_sorties_d_etape": "test_step_outputs",
     "test_tache_humaine": "test_human_task",
     "test_templates_livres": "test_shipped_templates",
-    "test_train_au_repos": "test_train_at_rest",
-    "test_train_cd_de_demo": "test_train_demo_cd",
-    "test_train_ecoute_le_cd": "test_train_listens_to_cd",
-    "test_train_et_ticket": "test_train_and_work_item",
-    "test_train_se_relaie_tot": "test_train_relays_early",
     "test_worker_greffons": "test_worker_extensions",
 }
-#: The French-named histories, the English name each one has now, and the test that writes it.
+#: The French-named histories, the English name each one has now, and the test that writes it. The five
+#: `train-*` histories renamed by S45-25 were deleted with the train (S58-30d).
 RENAMED_HISTORIES = {
     "action-preuve-S20-08": ("action-evidence-S20-08", "test_awaited_evidence"),
-    "train-approbation-S21-21": ("train-approval-S21-21", "test_train_and_work_item"),
-    "train-au-repos-S22-24": ("train-at-rest-S22-24", "test_train_at_rest"),
-    "train-ecoute-le-cd-S22-18": ("train-listens-to-cd-S22-18", "test_train_listens_to_cd"),
-    "train-se-relaie-tot-S22-27": ("train-relays-early-S22-27", "test_train_relays_early"),
     "wi-tache-badge-S20-06": ("wi-human-task-badge-S20-06", "test_human_task"),
-    "train-express-ancien-code": ("train-express-old-code", None),
     "wi-migration-ancien-code": ("wi-migration-old-code", None),
     "wi-train-ancien-code": ("wi-train-old-code", None),
 }

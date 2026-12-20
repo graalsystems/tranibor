@@ -62,7 +62,9 @@ Claude in its public documentation):
    §3 says for a work item. Everything else of ADR 0049 holds unchanged: the
    plain sha256 recomputed on every read, a version is a distinct content, a row never changes, the type is a
    key of the contract's vocabulary, the producer is `assistant:<conversation>`. A work item's output has no
-   head until it is shared (point 14).
+   head until it is shared (point 14). As amended by ADR 0341 §4 (S102-19): a kept tool whose discussion was
+   erased, or is no longer its owner's, is moved by its owner to a new discussion of theirs, and `origin` names
+   that one from then on (`artifact.moved_to_discussion`, the one that was first in the audit row).
 3. **Only its owner reads it, and the database says so.** `artifact_heads` and the revisions it holds carry a
    restrictive row-level policy keyed on the request's user, like a personal space (ADR 0134 §1). An
    administrator, whatever their role, gets 404. A test fails if a route or a listing reads a person's
@@ -301,6 +303,18 @@ Claude in its public documentation):
     file dresses an export and costs only the design when it fails; a retention provider, which says a number
     of days (30 at least) and erases nothing itself. A refusal does not reach back: what was shared before
     the check stays shared.
+    Amended (S95-22): the template provider is also asked for `xlsx`, and the core announces the formats it
+    may be asked for in `extensions.EXPORT_TEMPLATE_FORMATS` (`docx`, `pptx`, `xlsx`), so that an extension
+    detects it without a version. A workbook template is a `.xlsx` saved by Excel; it is refused, beside what
+    is refused of the others (10 MiB, the same check in a child process), for a macro (`vbaProject.bin`, a
+    macro-enabled content type), an embedded object, another workbook it links to (`externalLinks/`) or a
+    picture its header names outside the file. Its theme, fonts, named styles and cell styles are kept, its
+    sheets are not: the export's sheets replace them. Its first worksheet lends the style (font, fill,
+    border, alignment) of cell A1, or of row 1 styled whole, to every table's header row, and that of A2 to
+    every body cell (without one: the header's style without its fill; without either, a bold header and the
+    plain body); and its page setup, margins, print options, orientation and header and footer, with the
+    pictures the header shows, to every sheet. The columns keep the export's widths, and the accent is not
+    applied. Without a template the workbook is the plain one, unchanged.
 
 ## Not decided here
 

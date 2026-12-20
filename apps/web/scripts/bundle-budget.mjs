@@ -186,7 +186,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // schedule as a sentence, S102-13, and the night's console pages); this PR's card of a script change measured 4405 kB.
 // The rest of the stack adds the console of a tool offered to groups, its delegation, its run's figures, its replay
 // and its way back to the discussion (S102-11/12/16/18/19), about 50 kB of forms and views. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4460);
+// 2026-12-20 (S90-23): the agent's Contents tab (its view, its messages in both languages, a small YAML writer) adds
+// 9 kB on top of the line above: 4460 -> 4470 kB. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4470);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

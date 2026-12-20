@@ -17,7 +17,7 @@ with workflow.unsafe.imports_passed_through():
     from ..queues import queue_of
 
 #: Sentinel: `execute_activity` tells "no argument" from "the argument `None`", and an activity
-#: without a parameter exists (`train_stats`, `list_fixtures`).
+#: without a parameter exists (`list_fixtures`).
 _ABSENT = object()
 
 

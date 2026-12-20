@@ -379,6 +379,11 @@ def _merge_paths(row: HumanRequest, paths: list[str]) -> None:
         row.payload = {**(row.payload or {}), "paths": [*held, *missing]}
 
 
+#: The requests whose verdict judges the decisions before them: a person approves or does the step. A pull
+#: request's brief (S101-06) goes with either.
+JUDGING_REQUESTS = frozenset({HumanRequestKind.APPROVAL.value, HumanRequestKind.TASK.value})
+
+
 @activity.defn(name="create_human_request")
 async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
     """Create the human request, post it on the work item and notify; idempotent by transition.
@@ -425,10 +430,11 @@ async def create_human_request(payload: dict[str, Any]) -> dict[str, Any]:
         sla_hours = int(payload.get("sla_hours") or 24)
         payload = await _with_why_it_is_parked(session, item, payload)
         asked = dict(payload.get("payload") or {})
-        if payload["kind"] == "approval":
+        if payload["kind"] in JUDGING_REQUESTS:
             # What the steps answered, for the person who approves a pull request (S101-06): read here, in the
             # activity's body, so a history replays with no new command. The tracker's comment, built from
-            # `payload`, does not carry it.
+            # `payload`, does not carry it. An approval or a task alike: a human step with a form asks a task
+            # (LEARNING-187's `t-approve-pr`, with its form and attestation, carried no brief).
             brief = await change_brief(session, item, payload.get("transition_id"))
             if brief is not None:
                 asked[BRIEF_KEY] = brief
@@ -536,10 +542,6 @@ async def close_human_request(payload: dict[str, Any]) -> dict[str, Any]:
         await _keep_the_reason(session, row, dict(payload.get("decision") or {}))
         await _judge_the_decisions(session, row, dict(payload.get("decision") or row.decision or {}))
         return {"closed": True}
-
-
-#: The requests whose verdict judges the decisions before them: a person approves or does the step.
-JUDGING_REQUESTS = frozenset({HumanRequestKind.APPROVAL.value, HumanRequestKind.TASK.value})
 
 
 async def _judge_the_decisions(session: Any, request: HumanRequest, decision: dict[str, Any]) -> None:

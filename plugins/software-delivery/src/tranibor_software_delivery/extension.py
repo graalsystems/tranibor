@@ -15,9 +15,6 @@ platform's processes, registered through the core's seams when the API and the w
   contracts' open lists (`lists.py`);
 - the stage roles `fix_ci`, `address_review`, `release_notes` and `verify_prod` and their playbooks, in the
   open list `STAGE_ROLES` and the playbooks' search path (`roles/`, S83-12);
-- what is left of the release train (ADR 0302, S58-30c): the workflow `ReleaseTrain` and its activities, on
-  the orchestrator's workers through the worker seam, under the names every recorded history carries, so that
-  a train that had left finishes; the worker ends the others when it starts (`train/retire.py`);
 - a run's diff (`getRunDiff`) and a project's DORA metrics (`getProjectDora`), through
   `extensions.declare_router` (`api.py`), and the webhooks of its pipelines (`tektonWebhook`,
   `jenkinsWebhook`, `webhooks.py`);
@@ -52,34 +49,13 @@ from .roles import declare_roles
 
 def provide_worker_parts() -> WorkerParts:
     """What the plugin adds to the orchestrator's workers: called by the worker only, so that loading the
-    extension (the API does too) imports no Temporal code. Every train activity runs on the queue of the
-    workflow that calls it, `orchestrator`, as it did when the orchestrator carried them."""
+    extension (the API does too) imports no Temporal code. The release train's workflow and activities were
+    deleted (ADR 0302, S58-30d): the plugin carries no workflow of its own."""
     from . import source_control
     from .provisioning import STEPS
-    from .train import activities
-    from .train.retire import end_running_trains
-    from .train.workflow import ReleaseTrain
 
     return WorkerParts(
-        workflows=[ReleaseTrain],
         activities=[
-            activities.load_train_config,
-            activities.check_window,
-            activities.create_release,
-            activities.promote,
-            activities.run_smoke,
-            activities.soak,
-            activities.request_approval,
-            activities.promote_canary_step,
-            activities.verify_prod,
-            activities.finish_release,
-            activities.confirm_auto_sync,
-            # The French name stays registered: recorded histories and trains in flight use it (S34-02).
-            activities.confirmer_auto_sync,  # lang: fr-ok
-            activities.rollback,
-            activities.mark_release,
-            activities.apply_terraform,
-            activities.train_stats,
             # The source control's, called by name by the interpreter (`does: open_pr`, `does: merge_pr`,
             # after every agent step), on the `tracker` queue as they were.
             source_control.open_pull_request,
@@ -95,7 +71,6 @@ def provide_worker_parts() -> WorkerParts:
         ),
         # The steps of a template's provisioning that write to and read from the `cd` connector.
         provisioning_steps=STEPS,
-        on_start=end_running_trains,
     )
 
 

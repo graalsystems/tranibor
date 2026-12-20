@@ -11,7 +11,7 @@ import { useSourceTitle } from "@/components/source-name";
 import { unsentForAccount } from "@/lib/assistants";
 import { connectHref } from "@/lib/connect-return";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
-import type { ActionFormField } from "@tranibor/contracts/api";
+import type { ActionFormField, ScriptChange } from "@tranibor/contracts/api";
 import type { ConversationAction } from "@/lib/assistants-api";
 
 /** What the person changed on the form, as the confirm route takes it (`ConversationActionConfirmation`). */
@@ -73,6 +73,33 @@ function FormControl({ field, value, onChange }: { field: ActionFormField; value
 function optionOf(field: ActionFormField, text: string): unknown {
   if (text === "") return undefined;
   return field.options?.find((option) => String(option) === text) ?? text;
+}
+
+/**
+ * What a make proposal changes in a recipe's script (ADR 0341 §2, S102-17): the assistant's sentence, then the
+ * diff the SERVER computed from the latest script, collapsed until the person opens it.
+ */
+function ScriptChangeView({ change }: { change: ScriptChange }) {
+  const { t } = useMessages();
+  return (
+    <div className="mt-2 space-y-1 text-sm" data-testid="script-change">
+      {change.summary && (
+        <p>
+          <span className="text-ink-muted">{t("proposal.scriptChange")}</span> {change.summary}
+        </p>
+      )}
+      {change.diff && (
+        <details className="text-xs" data-testid="script-diff">
+          <summary className="cursor-pointer">{t("proposal.scriptDiff")}</summary>
+          {change.artifact && change.version != null && (
+            <p className="mt-1 text-ink-muted">{t("proposal.scriptDiffOf", { artifact: change.artifact, version: String(change.version) })}</p>
+          )}
+          <pre className="mt-1 max-h-80 overflow-auto rounded border border-line p-2 font-mono whitespace-pre">{change.diff}</pre>
+          {change.truncated && <p className="mt-1 text-ink-muted">{t("proposal.scriptDiffCut")}</p>}
+        </details>
+      )}
+    </div>
+  );
 }
 
 /** The receipt of an executed action: "Created LEG-88 · Open", in the person's language (S63-96). */
@@ -172,6 +199,7 @@ export function ProposalCard({
           ))}
         </dl>
       )}
+      {preview?.script_change && <ScriptChangeView change={preview.script_change} />}
       {form && (
         <fieldset className="mt-3 space-y-2" disabled={busy}>
           <legend className="text-xs text-ink-muted">{t("proposal.formLegend")}</legend>

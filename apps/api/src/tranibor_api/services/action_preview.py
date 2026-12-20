@@ -18,6 +18,7 @@ Pure functions of the stored row: no query, no write. The kinds are the eight th
 
 - `launch` of a bound start (`need` is the launch's name, `operation` `start`);
 - `launch` of an assistant's task (`target.task`, S63-94): its description, its question, where it comes back;
+  a make that revises a recipe's script also shows what changes (`script_change`, S102-17);
 - `launch` of `propose_work_item` (reserved need `tranibor`, operation `create_work_item`, with a form);
 - `write` of `propose_item_action` (operation `item_action`) and of `save_to_ticket` (`save_to_ticket`);
 - `write` of `propose_project` (operation `create_project`) and of `propose_workflow_copy` (`copy_workflow`);
@@ -39,6 +40,7 @@ from ..schemas.conversation_actions import (
     ActionPreview,
     ActionReceipt,
     Phrase,
+    ScriptChange,
 )
 from .conversation_web import MARKED_SUMMARY
 
@@ -484,6 +486,7 @@ def _task_launch(action: ConversationAction) -> ActionPreview:
         str(target.get("back") or ""), ("value.task_happens", "It runs in the background.")
     )
     return ActionPreview(
+        script_change=_script_change(target),
         title=_clip(description, TEXT_SHOWN) if description else "Start a background task",
         title_phrase=None if description else ph("title.start_task"),
         title_i18n=title_i18n,
@@ -492,6 +495,22 @@ def _task_launch(action: ConversationAction) -> ActionPreview:
             _line("what_happens", "What happens", happens, ph(key)),
         ],
         warnings=[],
+    )
+
+
+def _script_change(target: dict[str, Any]) -> ScriptChange | None:
+    """What a make proposal changes in a recipe's script, as the proposal kept it (S102-17): the
+    assistant's sentence and the diff the platform computed when it applied the edits."""
+    change = target.get("script_change")
+    if not isinstance(change, dict):
+        return None
+    version = change.get("version")
+    return ScriptChange(
+        summary=str(change["summary"]) if change.get("summary") else None,
+        diff=str(change["diff"]) if isinstance(change.get("diff"), str) else None,
+        truncated=change.get("truncated") is True,
+        artifact=str(change["artifact"]) if change.get("artifact") else None,
+        version=version if isinstance(version, int) and not isinstance(version, bool) else None,
     )
 
 

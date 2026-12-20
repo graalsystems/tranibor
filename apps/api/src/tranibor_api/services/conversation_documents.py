@@ -50,6 +50,7 @@ from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.storage import ObjectStoreError
+from tranibor_core import text_edits
 from tranibor_core.artifact_records import COLLECTION_NAME, MANIFEST_TYPE
 from tranibor_core.artifact_records_setting import records_enabled_of
 from tranibor_core.prompt_loop import LoopTool
@@ -381,6 +382,14 @@ _SEEN = (
 )
 
 
+#: What the model is told of a page that opens inert (ADR 0338 §5): what still shows, to draw with that.
+_INERT = (
+    "it was made from sources outside the discussion, and this organisation does not run those, so no "
+    "script of it runs. Its HTML and CSS show: draw tables and charts with them (inline SVG, CSS), not "
+    "with a script."
+)
+
+
 async def _seen(session: AsyncSession, record: AgentSessionRecord, row: ArtifactRecord) -> str:
     """What the model is told of what the person sees, and why a page they were to open stays a source."""
     if row.type not in artifact_pages.TYPES:
@@ -389,6 +398,8 @@ async def _seen(session: AsyncSession, record: AgentSessionRecord, row: Artifact
     why = artifact_pages.refusal(row, organisation, get_settings(), None, holds_a_file=False)
     if why is None:
         return _SEEN
+    if artifact_pages.inert(row, why):
+        return f"{_SEEN} It opens for them without its scripts: {_INERT}"
     return f"{_SEEN} It does not run for them, only its source is shown: {artifact_pages.REFUSALS[why][1]}."
 
 
@@ -464,7 +475,7 @@ async def _edit(
         text = (await read_content(object_store(), latest)).decode("utf-8")
     except (ArtifactCorruptedError, ObjectStoreError, UnicodeDecodeError):
         return f"{NOT_EDITED} the content of `{head.title or head.name}` could not be read."
-    found = text.count(old)
+    found = text_edits.found(text, old)
     if found != 1:
         why = (
             "`old` is not in the artifact: copy the passage exactly"

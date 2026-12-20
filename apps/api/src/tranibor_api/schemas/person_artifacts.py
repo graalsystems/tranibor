@@ -267,11 +267,14 @@ class PageRecords(Dto):
 class PageAddress(Dto):
     """Where the console frames one revision that runs (ADR 0301 point 6), and until when: the address opens
     that revision for this person and this browser session, in a frame only. A person's page also says
-    whether it reaches its records (`records`); a work item's output never does."""
+    whether it reaches its records (`records`); a work item's output never does. `inert`: the page was refused
+    only for its sources and opens without its scripts (S102-14, ADR 0338 §5), which the console says above
+    it."""
 
     url: str
     expires_at: datetime
     records: PageRecords | None = None
+    inert: bool = False
 
 
 class ArtifactMadeAgain(Dto):

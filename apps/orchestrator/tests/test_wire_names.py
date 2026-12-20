@@ -249,32 +249,3 @@ async def test_migration_record_without_a_key_still_fails(setup: Fixture) -> Non
     with pytest.raises(KeyError):
         await record_migration(payload)
     assert await _migration_events(setup) == []
-
-
-def test_train_input_decodes_with_and_without_relay_threshold() -> None:
-    """A continue-as-new input recorded before S45-03 names the threshold `seuil_de_relais`; one
-    written after S45-39 names it `relay_threshold`. Both decode, to the same threshold."""
-    from temporalio.converter import DataConverter
-
-    pytest.importorskip("tranibor_software_delivery", reason="the release train is the plugin's")
-    from tranibor_software_delivery.train.workflow import RELAY_THRESHOLD, TrainInput
-
-    converter = DataConverter.default.payload_converter
-    base = {"project_slug": "billing-api", "env": "prod"}
-    former = {**base, "seuil_de_relais": 40}  # lang: fr-ok
-    english = {**base, "relay_threshold": 40}
-
-    def as_dataclass(shape: dict[str, Any]) -> Any:
-        return converter.from_payloads(converter.to_payloads([shape]), [TrainInput])[0]
-
-    def as_the_workflow_reads_it(shape: dict[str, Any]) -> Any:
-        # `ReleaseTrain.run` takes a dict and builds its input itself: `TrainInput(**payload)`.
-        return TrainInput(**converter.from_payloads(converter.to_payloads([shape]))[0])
-
-    for decode in (as_dataclass, as_the_workflow_reads_it):
-        old, new = decode(former), decode(english)
-        assert (old.relay_threshold, new.relay_threshold) == (None, 40)
-        assert old.threshold() == new.threshold() == 40
-        assert old.former_idle_threshold() == new.former_idle_threshold() == 40
-    unset = as_dataclass(base)
-    assert unset.threshold() == RELAY_THRESHOLD

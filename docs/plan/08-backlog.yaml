@@ -9648,6 +9648,32 @@ stories:
       - "A template that holds a macro or an embedded object, or that links outside itself, is refused before it is stored"
       - "What a person kept is erased after the number of days an extension says, and never without one"
 
+  - id: S95-21
+    title: "contract(contracts), feat(api,web): a file an extension's form keeps says when and by whom it was uploaded, and is downloaded back"
+    stream: S95
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S95-18]
+    acceptance:
+      - "A `format: asset` field may declare `x-details` and `x-download`, relative paths with `{org}` and `{ref}` as their only placeholders; start-up refuses one no route serves, and the core announces `asset_details`"
+      - "With a file in place, the console says when it was uploaded, by whom and how large, in the reader's language, and names the file instead of its kind when the route knows its name"
+      - "Download fetches the file through the console's API client and saves it under its name, or the field's name with the reference's extension"
+      - "A details read that fails shows nothing more and the field still uploads and removes"
+      - "An upload sends the chosen file's name in `X-File-Name`, percent-encoded UTF-8"
+  - id: S95-22
+    title: "feat(exports): an organisation's .xlsx template dresses the workbook export"
+    stream: S95
+    sprint: 5
+    priority: 3
+    size: S
+    depends_on: [S95-17]
+    acceptance:
+      - "A workbook export is written in the .xlsx an extension provides: its theme and styles kept, its sheets replaced by the export's"
+      - "The first sheet's A1 and A2 styles dress every table's header and body; its page setup and header and footer, a logo included, go on every sheet"
+      - "A workbook template with a macro, an embedded object, a link to another workbook or a remote picture is refused before it is stored"
+      - "Without a template the workbook export is unchanged, and the formats a provider may be asked for are announced in EXPORT_TEMPLATE_FORMATS"
+
   - id: S56-06
     title: "feat(web): a project's triggers and start rules are read in words and edited in forms, not in JSON"
     stream: S56
@@ -10282,3 +10308,18 @@ stories:
       - "The administration has an entry Automations (`/admin/automations`) that holds the setting `automations` and the reads granted to automations; the Ask page no longer shows them"
       - "The administration's entry of the Ask page is named Ask"
     notes: "Asked by the product owner: the administration's entry of the Ask page is named Ask, the automations get their own."
+  - id: S90-23
+    title: "feat(web): an agent's Contents tab shows everything a version is made of, as text"
+    stream: S90
+    sprint: 5
+    priority: 2
+    size: M
+    depends_on: [S90-22]
+    acceptance:
+      - "The agent's page has a Contents tab (`?tab=contents`, `&version=N`), read-only, for the version shown"
+      - "The instructions are shown whole, never folded, copyable, with the output language"
+      - "Each skill the version binds shows its files through the skill version API, at the pinned version, else at the skill's current one, which it says; a skill the reader cannot read says so and the tab still shows"
+      - "A code agent's image, command and digest pinning; each MCP server's connector or plugin profile, what it runs and the tools it grants and offers, from existing APIs"
+      - "Each eval case's input and expectations; the whole spec as YAML, copyable, showing no more than the Definition tab"
+      - "No API or contract change; no rendered or sent prompt is shown (ADR 0015, ADR 0141 §5)"
+    notes: "Asked by the owner on 2026-12-20: people can see the content of agents (prompts, code). A remote agent shows its pinned card and its spec."

@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import asyncio
-import copy
 from typing import Any
 
 from ..orchestrator import Fixture, stage_result
@@ -74,32 +73,3 @@ async def run_work_item_to_the_merge(setup: Fixture, temporal_env: Any) -> Any:
             "inbound", {"type": type_, "source": "github", "delivery_id": f"d{number}", "payload": payload}
         )
     return ticket
-
-
-async def set_prod_approval_policy(setup: Fixture, *, approval: bool) -> None:
-    """The project policy (preset `solo`) requires approval in prod; these tests remove it to prove
-    that the WORKFLOW's own requirement is enough to hold the batch."""
-    from sqlalchemy import select
-    from tranibor_api.db.models import PolicyDef
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope() as session:
-        row = (
-            await session.execute(
-                select(PolicyDef).where(
-                    PolicyDef.project_id == setup.project_id, PolicyDef.is_active.is_(True)
-                )
-            )
-        ).scalar_one()
-        doc = copy.deepcopy(row.json_doc)
-        doc["delivery"]["release_train"]["prod"]["approval"]["required"] = approval
-        row.json_doc = doc
-
-
-async def start_prod_train(env: Any, setup: Fixture) -> Any:
-    return await env.client.start_workflow(
-        "ReleaseTrain",
-        {"project_slug": setup.project_slug, "env": "prod"},
-        id=f"train-{setup.project_slug}-prod",
-        task_queue="test",
-    )

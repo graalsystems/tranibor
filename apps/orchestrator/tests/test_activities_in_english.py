@@ -16,8 +16,8 @@ ACTIVITIES = ROOT / "apps" / "orchestrator" / "src" / "tranibor_orchestrator" / 
 #: The name every activity of `ALL_ACTIVITIES` is registered under, as recorded before S45-23. A
 #: history and every workflow in flight schedule an activity by this name: a rename of a function
 #: that moved its `name=` would stop them. The seven `actions` aliases stay registered under their
-#: French names (S34-02). The release train's sixteen are the `software-delivery` plugin's since round D
-#: of ADR 0181, pinned by `plugins/software-delivery/tests/test_train_on_the_worker_seam.py`.
+#: French names (S34-02). The release train's sixteen were deleted with it (ADR 0302, S58-30d), which
+#: `plugins/software-delivery/tests/test_train_code_is_gone.py` pins.
 RECORDED_ACTIVITY_NAMES = {
     "accept_pending_facts",
     "action_state",

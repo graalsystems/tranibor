@@ -87,6 +87,29 @@ async def _refused(client: AsyncClient, token: str) -> None:
         assert (answer.status_code, answer.content) == (404, policy.REFUSAL), part
 
 
+INERT = policy.inert_headers(f"https://{CONTENT}", CONSOLE)["Content-Security-Policy"]
+RUNS = policy.page_headers(f"https://{CONTENT}", CONSOLE)["Content-Security-Policy"]
+
+
+async def _shown_inert(client: AsyncClient, token: str) -> None:
+    """The address opens the page without a script (ADR 0338 §5): a frame without `allow-scripts` in its
+    shell, the inert policy on the page, and its bytes in the design system's look all the same."""
+    shell = await opened(client, token, "s")
+    assert shell.status_code == 200 and 'sandbox=""' in shell.text and "allow-scripts" not in shell.text
+    page = await opened(client, token)
+    assert (page.status_code, page.content) == (200, as_served(PAGE))
+    csp = page.headers["content-security-policy"]
+    assert csp == INERT and "script-src 'none'" in csp and "allow-scripts" not in csp
+
+
+async def _running(client: AsyncClient, token: str) -> None:
+    """The address opens the page with its scripts, as a page that runs is."""
+    shell = await opened(client, token, "s")
+    assert shell.status_code == 200 and 'sandbox="allow-scripts"' in shell.text
+    page = await opened(client, token)
+    assert (page.status_code, page.headers["content-security-policy"]) == (200, RUNS)
+
+
 # ───────────────────────── the address, and what it opens ─────────────────────────
 
 
@@ -107,6 +130,7 @@ async def test_the_owner_opens_the_shell_then_the_bytes_of_the_page(
     page = await opened(client, token)
     assert (page.status_code, page.content) == (200, as_served(PAGE))
     assert page.headers["content-security-policy"].startswith("sandbox allow-scripts; default-src 'none'")
+    assert answer.json()["inert"] is False
     for served in (shell, page):
         assert served.headers["cache-control"] == "no-store" and "set-cookie" not in served.headers
 
@@ -263,6 +287,11 @@ async def test_an_api_token_gets_no_address(
         ({"provenance": {**CLEAN, "sources": [{**WEB, "restricted": True}]}}, "restricted"),
         ({"provenance": {**CLEAN, "sources": [{"kind": "web"}]}}, "restricted"),
         ({"provenance": {**CLEAN, "sources": [WEB]}}, "sourced"),
+        # Sources and any other reason: the other reason, never inert (ADR 0338 §5).
+        ({"restricted": True, "provenance": {**CLEAN, "sources": [WEB]}}, "restricted"),
+        ({"provenance": {**CLEAN, "sources": [WEB], "tainted": True}}, "tainted"),
+        ({"provenance": {**CLEAN, "sources": [WEB, FILE]}}, "tainted"),
+        ({"provenance": {**CLEAN, "sources": [WEB], "truncated": True}}, "provenance_unknown"),
         ({}, None),
         ({"type_": "svg", "data": b"<svg xmlns='http://www.w3.org/2000/svg'/>"}, "not_a_page"),
     ],
@@ -277,15 +306,18 @@ async def test_what_a_persons_revision_records_decides(
     owner = await people(OWNER)
     data = PAGE if type_ == "html" else DIAGRAM
     head = await a_page(page_store, **{"type_": type_, "data": data, **written})
+    # A page refused only for its sources opens inert (ADR 0338 §5); a diagram, drawn by a script, does not.
+    inert = code == "sourced" and type_ == "html"
     for setting, expected in (
-        (None, code),
-        ("not_sourced", code),
+        (None, None if inert else code),
+        ("not_sourced", None if inert else code),
         ("all", None if code == "sourced" else code),
     ):
         await pages_run(setting)
         asked = await ask(owner, head)
         if expected is None:
             token_of(asked)
+            assert asked.json()["inert"] is (inert and setting != "all"), setting
             continue
         status = artifact_pages.REFUSALS[expected][0]
         assert (asked.status_code, asked.json().get("code")) == (status, expected), asked.text
@@ -293,42 +325,104 @@ async def test_what_a_persons_revision_records_decides(
 
 
 @pytest.mark.parametrize("kind", ["connector", "knowledge", "web", "platform", "anything"])
-async def test_every_source_outside_the_discussion_stops_a_page_until_an_administrator_chooses_it(
+async def test_every_source_outside_the_discussion_stops_a_pages_scripts_until_an_administrator_chooses_it(
     client: AsyncClient, people: Enter, page_store: FakeObjectStore, kind: str
 ) -> None:
     """A page that runs can send out what it shows, whatever the web tools may do in the discussion: so the
-    default runs none that holds what the discussion read. Asked again at each opening, both ways."""
+    default runs no script of one that holds what the discussion read, and shows it inert (ADR 0338 §5).
+    Asked again at each opening, every way."""
     owner = await people(OWNER)
     read = {"kind": kind, "ref": {"id": "x"}, "label": "Mail", "restricted": False}
     head = await a_page(page_store, provenance={**CLEAN, "sources": [read]})
-    refused = await ask(owner, head)
-    assert (refused.status_code, refused.json()["code"]) == (403, "sourced")
+    shown = await ask(owner, head)
+    assert shown.json()["inert"] is True
+    token = token_of(shown)
+    await _shown_inert(client, token)
     await pages_run("all")
-    token = token_of(await ask(owner, head))
-    assert (await opened(client, token)).status_code == 200
+    await _running(client, token)
+    assert (await ask(owner, head)).json()["inert"] is False
     await pages_run("not_sourced")
-    await _refused(client, token)
+    await _shown_inert(client, token)
     await pages_run("off")
+    await _refused(client, token)
     assert (await ask(owner, head)).json()["code"] == "pages_off"
 
 
 async def test_an_output_of_a_run_counts_as_made_from_a_source(
     client: AsyncClient, admin: str, project: dict[str, Any], page_store: FakeObjectStore
 ) -> None:
-    """Nothing says what a step read, so only `all` runs what it left."""
+    """Nothing says what a step read, so only `all` runs the scripts of what it left; the default shows it
+    inert (ADR 0338 §5), and a diagram it left stays its source."""
     item = await _work_item(client, project)
     await a_runs_output(page_store, project, item)
+    await a_runs_output(page_store, project, item, name="flow", type_="mermaid", data=DIAGRAM)
     from tranibor_api.db.models import ArtifactRecord
 
     for recorded in (CLEAN, None):  # even a record that would say "no source" is not believed of a step
         await _change(ArtifactRecord, ArtifactRecord.work_item_id == item["id"], provenance=recorded)
-        refused = await ask_item(client, item["id"])
+        shown = await ask_item(client, item["id"])
+        assert shown.json()["inert"] is True, recorded
+        await _shown_inert(client, token_of(shown))
+        refused = await ask_item(client, item["id"], "flow@1")
         assert (refused.status_code, refused.json()["code"]) == (403, "sourced"), recorded
     await pages_run("all")
     token = token_of(await ask_item(client, item["id"]))
-    assert (await opened(client, token)).status_code == 200
+    await _running(client, token)
     await pages_run("not_sourced")
+    await _shown_inert(client, token)
+
+
+async def test_only_its_sources_open_a_page_inert_and_every_other_reason_still_refuses_it(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    page_store: FakeObjectStore,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Under the default (`not_sourced`), a run's page is shown inert (ADR 0338 §5); a restricted work item, a
+    file handed to it and the size limit still refuse it, at the address and at an address already given."""
+    from tranibor_api.db.models import ArtifactRecord, WorkItem
+
+    item = await _work_item(client, project)
+    await a_runs_output(page_store, project, item)
+    shown = await ask_item(client, item["id"])
+    assert shown.json()["inert"] is True
+    token = token_of(shown)
+    await _shown_inert(client, token)
+
+    await _change(ArtifactRecord, ArtifactRecord.work_item_id == item["id"], run_id="person:u1")
+    handed = await ask_item(client, item["id"])
+    assert (handed.status_code, handed.json()["code"]) == (403, "handed_file")
     await _refused(client, token)
+    await _change(ArtifactRecord, ArtifactRecord.work_item_id == item["id"], run_id="run-pages")
+    await _shown_inert(client, token)
+
+    monkeypatch.setattr(person_artifacts, "MAX_PAGE_BYTES", len(PAGE) - 1)
+    heavy = await ask_item(client, item["id"])
+    assert (heavy.status_code, heavy.json()["code"]) == (422, "too_large")
+    await _refused(client, token)
+    monkeypatch.undo()
+    await _shown_inert(client, token)
+
+    await _change(WorkItem, WorkItem.id == item["id"], restricted_knowledge=["salaries"])
+    marked = await ask_item(client, item["id"])
+    assert (marked.status_code, marked.json()["code"]) == (403, "restricted")
+    await _refused(client, token)
+
+
+def test_the_rule_of_an_inert_page() -> None:
+    """`inert` (ADR 0338 §5): an `html` page whose one reason is `sourced`. `refusal` says it last, so the
+    size limit is asked before it (`test_only_its_sources_open_a_page_inert_and_every_other_reason_...`)."""
+    from tranibor_api.db.models import ArtifactRecord
+
+    def row(type_: str = "html") -> ArtifactRecord:
+        return ArtifactRecord(name="p", version=1, type=type_, size=len(PAGE))
+
+    assert artifact_pages.inert(row(), artifact_pages.SOURCED)
+    assert not artifact_pages.inert(row(), None)
+    assert not artifact_pages.inert(row("mermaid"), artifact_pages.SOURCED)
+    others = set(artifact_pages.REFUSALS) - {artifact_pages.SOURCED}
+    assert not any(artifact_pages.inert(row(), code) for code in others)
 
 
 async def test_markdown_is_not_a_page(people: Enter, page_store: FakeObjectStore) -> None:
@@ -463,7 +557,8 @@ async def test_the_copy_of_a_runs_page_runs_where_the_output_would(
     assert made.status_code == 201, made.text
     head = str(made.json()["artifact"]["id"])
     sourced = await ask(owner, head)
-    assert (sourced.status_code, sourced.json()["code"]) == (403, "sourced")
+    assert sourced.json()["inert"] is True
+    await _shown_inert(client, token_of(sourced))
     await pages_run("all")
     held = [token_of(await ask(who, head)) for who in (owner, reader)]
     for token in held:

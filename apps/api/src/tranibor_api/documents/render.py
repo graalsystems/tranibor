@@ -20,12 +20,12 @@ from .errors import DocumentError
 #: The formats a document is written in, by extension.
 EXTENSIONS = (".pptx", ".docx", ".xlsx", ".md")
 #: Those an organisation's template dresses.
-TEMPLATED = (".pptx", ".docx")
+TEMPLATED = (".pptx", ".docx", ".xlsx")
 
 
 def render(markdown: str, extension: str, title: str, accent: str, template: bytes | None = None) -> bytes:
-    """The file. `template`, an organisation's `.pptx` or `.docx` (`documents.template`), dresses a deck or a
-    document; a sheet and a source have no design to take."""
+    """The file. `template`, an organisation's `.pptx`, `.docx` or `.xlsx` (`documents.template`), dresses a
+    deck, a document or a workbook; a source has no design to take."""
     from .blocks import parse, xml_safe
 
     if extension == ".md":

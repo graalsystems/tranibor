@@ -55,6 +55,10 @@ An administrator approving an offered tool (ADR 0338 §1) has the same problem a
 4. **The tool's page leads back to its discussion.** The automation's page has "Discuss this tool": it opens the
    discussion that wrote its current revision (for a copy taken from an offer, ADR 0338 §1, the copy's own
    discussion). A revision made there is the next version of the same tool.
+   As built (S102-19): a make writes the head of its name in its own discussion, so the discussion a tool names
+   (`origin`) is the one that wrote its current revision. When it was erased or is no longer the owner's, the page
+   offers a new discussion (`POST /artifacts/{id}/discussion`): the tool moves there (ADR 0295 §2 as amended),
+   seeded with its recipe, and a make there that writes the same file is its next version.
 
 5. **An approval reads what the person read.** An offer's approval card (ADR 0338 §1) carries, beside the
    script, the assistant's sentence for each revision since the last approved one, the diff, and the figures of

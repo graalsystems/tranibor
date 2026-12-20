@@ -97,6 +97,25 @@ describe("the brief of a pull request approval", () => {
     expect(within(card as HTMLElement).getByRole("button", { name: "Approve" })).toBeInTheDocument();
   });
 
+  it("shows it for a task too: a human step with a form approves the pull request (LEARNING-187)", async () => {
+    page("task", {
+      title: "Approve the pull request",
+      summary: "Approve the pull request",
+      form: { fields: [{ name: "notes", type: "text", label: "Notes" }] },
+      change_brief: BRIEF,
+    });
+    const brief = await screen.findByTestId("change-brief");
+    expect(within(brief).getByTestId("brief-risk")).toHaveTextContent("High");
+    expect(within(brief).getAllByTestId("brief-verdict")).toHaveLength(2);
+    expect(brief.closest("#decision")).not.toBeNull();
+  });
+
+  it("never shows one for a question, even when its payload carries one", async () => {
+    page("question", { question: "Which host?", options: [], change_brief: BRIEF });
+    await screen.findByText("Which host?");
+    expect(screen.queryByTestId("change-brief")).toBeNull();
+  });
+
   it("shows nothing for an approval that carries no brief, or a question", async () => {
     page("approval", { summary: "Approve the specification?" });
     await screen.findByRole("button", { name: "Approve" });

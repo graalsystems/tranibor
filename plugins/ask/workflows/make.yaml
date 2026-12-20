@@ -32,6 +32,9 @@ metadata:
     type: object
     properties:
       question: { type: string, minLength: 1, maxLength: 2000, description: "What the person asked to make, in their words." }
+      # ADR 0341 §2 (S102-17): the assistant's proposal may revise a script by `script_edits` (with `summary`, and
+      # `artifact` when several scripts made the discussion's artifacts) instead of `script`; the platform applies
+      # them to the latest script before the card is shown, so the run always receives the whole edited `script`.
       script: { type: string, minLength: 1, maxLength: 60000, description: "The Python script that makes it: reads inputs/, writes out/." }
       files: { type: array, maxItems: 20, items: { type: string, maxLength: 500 }, description: References of the discussion's files it reads. }
       restricted: { type: boolean, default: false, description: True when a file or the discussion is restricted. }

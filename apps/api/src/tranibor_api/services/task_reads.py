@@ -35,7 +35,7 @@ on the schedule: the grant, checked before the call (`recipe_tools.check_grant`)
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sqlalchemy import select
@@ -229,6 +229,22 @@ async def unattended_why(session: AsyncSession, installation_id: str, tool: Brok
     return _why_of_mode(tool, _recipe_mode(binding, tool), delegated=False)
 
 
+async def delegable_mode(session: AsyncSession, installation_id: str, tool: BrokerTool) -> str | None:
+    """The person's mode a scheduled run's READ of `tool` needs a standing delegation for (S102-12, ADR 0338
+    §2): `user_exchange`, `user_consent` or `member_secret`; None for a write, for a read that needs no person
+    (`unattended_why` lets it through), and for one no delegation lets through either (a server that asks each
+    member for a secret of their own, which a delegation does not carry)."""
+    if tool.is_write:
+        return None
+    binding = await _binding(session, installation_id, tool.connector.id)
+    mode = _recipe_mode(binding, tool)
+    if _why_of_mode(tool, mode, delegated=False) is None:
+        return None
+    if _why_of_mode(tool, mode, delegated=True, person=True) is not None:
+        return None
+    return mode or member_secrets.MEMBER_SECRET
+
+
 async def _refuse_unattended(
     session: AsyncSession, found: TaskRun, tool: BrokerTool, acting: Acting | None, *, delegated: bool
 ) -> None:
@@ -239,11 +255,18 @@ async def _refuse_unattended(
     if why is None:
         return
     recipe = is_recipe(found)
+    # A read a delegation would let through (S102-12): its page offers the agreement.
+    agreeable = _why_a_person(tool, acting, delegated=True) is None
     sentence = (
         f"a scheduled run cannot call `{tool.name}`: {why}, and nobody stands behind a scheduled run; "
         "it was not called under the connector's own account either. "
         + (
-            "Run it by hand, or set the schedule again once the recipe reaches only what needs no person"
+            (
+                "Run it by hand, or agree to the reads on its page and set the schedule again"
+                if agreeable
+                else "Run it by hand, or set the schedule again once the recipe reaches only what needs "
+                "no person"
+            )
             if recipe
             else "Run it on demand, or agree to a standing delegation that covers it "
             "(POST /me/delegations) and subscribe again"
@@ -307,6 +330,13 @@ async def acting_for_read(
             return acting, found, need
         acting = await _recipe_person(session, found, binding, tool)
         if unattended:
+            # An automation's scheduled run reads a person's mode under the delegation of its revision
+            # (S102-12, ADR 0338 §2), judged at each call; without one, refused as before.
+            from .automation_delegations import read_under
+
+            under = await read_under(session, found, tool, acting)
+            if under is not None:
+                return under[0], replace(found, delegation=under[1]), need
             await _refuse_unattended(session, found, tool, acting, delegated=False)
         return acting, found, need
     if binding is None:

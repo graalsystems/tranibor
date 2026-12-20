@@ -20,6 +20,16 @@ TESTS = pathlib.Path(__file__).resolve().parent
 #: Test modules, under their final English names, that other test modules may import from.
 ALLOWED_SOURCES = frozenset(
     {
+        # #3021: the comment commands of every forge reuse the tracker tests' links, members and controls.
+        # S102-03: a recipe's calls reuse the member secrets' server and fixtures.
+        # S89-36, S89-37: the runner-placed turn tests reuse the platform conversation tests' helpers.
+        # S89-66, S89-67, S89-77, S89-87: the event rules, proposals and chat triggers share the chat door's
+        # S97-09b: the records tests reuse the sharing tests' people and fixtures.
+        # S97-09c: the records roles' matrix plays on the records tests' page, people and fixtures.
+        # S97-09e: a page's openings are proved on the records policies' scene, on PostgreSQL.
+        # S97-09e: a page's records reuse the pages tests' change to an artifact's records.
+        # S98: the parked abandon's tests replay the escalation tests' workflow and helpers.
+        # and the rules' helpers.
         "test_a2a_guide",
         "test_a2a_inbound",
         "test_a2a_push",
@@ -30,18 +40,9 @@ ALLOWED_SOURCES = frozenset(
         "test_agent_realtime",
         "test_agent_release_channels",
         "test_agent_sessions",
-        # S97-09e: a page's records reuse the pages tests' change to an artifact's records.
         "test_artifact_pages",
-        # S97-09c: the records roles' matrix plays on the records tests' page, people and fixtures.
         "test_artifact_records",
-        # S97-09e: a page's openings are proved on the records policies' scene, on PostgreSQL.
         "test_artifact_records_postgres",
-        # S98: the parked abandon's tests replay the escalation tests' workflow and helpers.
-        "test_escalation_decisions",
-        # S102-03: a recipe's calls reuse the member secrets' server and fixtures.
-        "test_member_secrets",
-        # S89-66, S89-67, S89-77, S89-87: the event rules, proposals and chat triggers share the chat door's
-        # and the rules' helpers.
         "test_assistant_task_events",
         "test_broker",
         "test_broker_result_bounds",
@@ -49,12 +50,12 @@ ALLOWED_SOURCES = frozenset(
         "test_catalogue_provenance_migration",
         "test_chat_door",
         "test_contract_conformance",
-        # S89-36, S89-37: the runner-placed turn tests reuse the platform conversation tests' helpers.
         "test_conversation_actions",
         "test_conversation_follow",
         "test_conversation_launches",
         "test_conversation_runner_tokens",
         "test_device_pairing",
+        "test_escalation_decisions",
         "test_event_proposals",
         "test_event_rules",
         "test_hosted_sources",
@@ -66,11 +67,11 @@ ALLOWED_SOURCES = frozenset(
         "test_knowledge_rights",
         "test_mcp_assistants",
         "test_mcp_door",
+        "test_member_secrets",
         "test_migrations",
         "test_network_policy_api",
         "test_org_slug_aliases",
         "test_outbound_proxy",
-        # S97-09b: the records tests reuse the sharing tests' people and fixtures.
         "test_person_artifacts_sharing",
         "test_plugin_installer",
         "test_plugin_servers",
@@ -81,7 +82,7 @@ ALLOWED_SOURCES = frozenset(
         "test_run_transcript",
         "test_skill_catalogue",
         "test_skills_from_git",
-        # #3021: the comment commands of every forge reuse the tracker tests' links, members and controls.
+        "test_tool_offers",
         "test_tracker_assignee_responsible",
         "test_tracker_controls",
         "test_triggers",

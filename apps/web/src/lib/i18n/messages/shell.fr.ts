@@ -892,6 +892,42 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.params.optionsUnavailable": "Ses valeurs n'ont pas pu être lues : {reason}. Saisissez la valeur.", // lang: fr-ok
   "shell.artifacts.params.optionsLoading": "Lecture de ses valeurs…", // lang: fr-ok
   "shell.artifacts.params.yes": "Oui", // lang: fr-ok
+  "shell.toolOffers.title": "Proposer cet outil", // lang: fr-ok
+  "shell.toolOffers.lead": "Proposez la révision courante de cette automatisation à des groupes de votre organisation. Un administrateur lit son script et l'approuve d'abord ; chaque membre qui la prend obtient une automatisation à lui, qui tourne avec ses connecteurs, jamais les vôtres, et vous ne voyez jamais ses exécutions ni ses résultats.", // lang: fr-ok
+  "shell.toolOffers.revision": "Révision {n}", // lang: fr-ok
+  "shell.toolOffers.groups": "Proposée à {names}", // lang: fr-ok
+  "shell.toolOffers.reason": "Motif : {reason}", // lang: fr-ok
+  "shell.toolOffers.takenByNobody": "Personne ne l'a encore prise.", // lang: fr-ok
+  "shell.toolOffers.takenBy": "Prise par {names}", // lang: fr-ok
+  "shell.toolOffers.taker": "{member} (révision {n})", // lang: fr-ok
+  "shell.discussTool.title": "Sa discussion", // lang: fr-ok
+  "shell.discussTool.lead": "Demandez à l'assistant pourquoi un chiffre vaut ce qu'il vaut, ou de modifier l'outil : une modification faite dans cette discussion est la version suivante de l'outil.", // lang: fr-ok
+  "shell.discussTool.leadCopy": "La discussion de votre copie : interrogez l'assistant sur l'outil. Son script est celui de son propriétaire, il n'y est donc pas modifié.", // lang: fr-ok
+  "shell.discussTool.open": "Discuter de cet outil", // lang: fr-ok
+  "shell.discussTool.gone": "La discussion qui a écrit cet outil a été effacée, ou n'est plus la vôtre. Ouvrez-en une nouvelle : elle s'ouvre avec le script de l'outil, et une modification faite là reste sa version suivante.", // lang: fr-ok
+  "shell.discussTool.start": "Ouvrir une nouvelle discussion avec cet outil", // lang: fr-ok
+  "shell.toolOffers.withdraw": "Retirer", // lang: fr-ok
+  "shell.toolOffers.groupsLabel": "Groupes", // lang: fr-ok
+  "shell.toolOffers.descriptionLabel": "Ce qu'elle fait, pour ceux qui la prennent", // lang: fr-ok
+  "shell.toolOffers.offer": "Proposer la révision courante", // lang: fr-ok
+  "shell.toolOffers.offered": "Proposée : elle attend l'approbation d'un administrateur.", // lang: fr-ok
+  "shell.toolOffers.state.pending": "En attente d'approbation", // lang: fr-ok
+  "shell.toolOffers.state.approved": "Approuvée", // lang: fr-ok
+  "shell.toolOffers.state.refused": "Refusée", // lang: fr-ok
+  "shell.toolOffers.state.withdrawn": "Retirée", // lang: fr-ok
+  "shell.toolOffers.state.revoked": "Révoquée", // lang: fr-ok
+  "shell.toolOffers.takenTitle": "Un outil que vous avez pris", // lang: fr-ok
+  "shell.toolOffers.takenLead": "Cette automatisation est l'outil « {title} » de {owner}, révision {n}. Elle tourne en votre nom, avec vos connecteurs ; vous changez ses valeurs et sa planification, jamais son script.", // lang: fr-ok
+  "shell.toolOffers.takenRevoked": "Un administrateur a révoqué l'approbation de cet outil : il ne tourne plus.", // lang: fr-ok
+  "shell.toolOffers.newer": "La révision {n} de cet outil est proposée (approuvée le {date}).", // lang: fr-ok
+  "shell.toolOffers.follow": "Passer à la révision {n}", // lang: fr-ok
+  "shell.toolOffers.followed": "Passée à la révision {n} : vos valeurs sont gardées.", // lang: fr-ok
+  "shell.toolOffers.followedFix": "Passée à la révision {n}. Son formulaire a changé : {problem}. Ses valeurs proposées tournent jusqu'à ce que vous fixiez les vôtres.", // lang: fr-ok
+  "shell.offeredTools.title": "Outils qui vous sont proposés", // lang: fr-ok
+  "shell.offeredTools.lead": "Des automatisations que des collègues ont proposées à vos groupes, approuvées par un administrateur. En prendre une crée une automatisation à vous dans votre espace personnel : elle tourne avec vos connecteurs, sans planification tant que vous n'en fixez pas.", // lang: fr-ok
+  "shell.offeredTools.by": "{owner}, révision {n}", // lang: fr-ok
+  "shell.offeredTools.take": "La prendre", // lang: fr-ok
+  "shell.offeredTools.open": "Ouvrir la vôtre", // lang: fr-ok
   "shell.automation.title": "Automatisation", // lang: fr-ok
   "shell.automation.recipeTitle": "Recette", // lang: fr-ok
   "shell.automation.lead": "Le script qui fabrique cet artefact lit par vos connecteurs et propose ses écritures en un lot que vous confirmez. Lancez-le maintenant, réglez quand il tourne seul, choisissez la révision qui tourne.", // lang: fr-ok
@@ -920,6 +956,20 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.reach.proposes": "Proposé", // lang: fr-ok
   "shell.automation.reach.needs_you": "Vous attend", // lang: fr-ok
   "shell.automation.reach.not_offered": "Pas appelé", // lang: fr-ok
+  "shell.automation.delegation.title": "Au nom de qui lit une exécution planifiée", // lang: fr-ok
+  "shell.automation.delegation.inYourName": "{operations} : en votre nom, sous votre accord", // lang: fr-ok
+  "shell.automation.delegation.asTheConnector": "{operations} : avec le compte propre du connecteur", // lang: fr-ok
+  "shell.automation.delegation.state.none": "Pas d'accord", // lang: fr-ok
+  "shell.automation.delegation.state.active": "Accordé", // lang: fr-ok
+  "shell.automation.delegation.state.expired": "Expiré", // lang: fr-ok
+  "shell.automation.delegation.state.suspended": "Ne tient plus", // lang: fr-ok
+  "shell.automation.delegation.state.not_needed": "Inutile", // lang: fr-ok
+  "shell.automation.delegation.none": "Une exécution planifiée ne démarre pas tant que vous n'avez pas accepté les lectures qu'elle fait en votre nom.", // lang: fr-ok
+  "shell.automation.delegation.until": "Jusqu'au {when}.", // lang: fr-ok
+  "shell.automation.delegation.agree": "Accepter les lectures en mon nom ({reads})", // lang: fr-ok
+  "shell.automation.delegation.revoke": "Révoquer l'accord", // lang: fr-ok
+  "shell.automation.delegation.agreed": "Accepté auprès du fournisseur d'identité : les exécutions planifiées lisent en votre nom.", // lang: fr-ok
+  "shell.automation.delegation.refused": "Rien n'a été accepté.", // lang: fr-ok
   "shell.automation.revisions.title": "Révisions", // lang: fr-ok
   "shell.automation.revisions.current": "Tourne à la main", // lang: fr-ok
   "shell.automation.revisions.scheduled": "Sur la planification", // lang: fr-ok

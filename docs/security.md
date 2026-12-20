@@ -519,7 +519,7 @@ organisation's setting `artifacts.pages` says how far, and is read again each ti
 | Value | What runs |
 | :-- | :-- |
 | `off`, or a value that is not understood | nothing: a page is a download, a diagram is text |
-| `not_sourced`, the default | a page whose recorded provenance names no outside source: no connector, knowledge base, web, platform read, ticket, run or file. The person's words and the model only |
+| `not_sourced`, the default | a page whose recorded provenance names no outside source: no connector, knowledge base, web, platform read, ticket, run or file. The person's words and the model only. A page refused only for such sources opens **inert** (below) |
 | `all` | pages made from such sources as well, what a workflow's step wrote included. **Such a page can send out what it shows** |
 
 Whatever the value, these never run: a restricted version, or one written from a restricted source; one written in a
@@ -529,6 +529,19 @@ holds a file handed to it or was fanned out from one that does, since a step may
 2 MiB. A person's copy of a ticket's output runs only where that output would: the ticket is asked as it is when the page
 is opened. In a person's own space, the retention that erases a handed file leaves nothing that says it was there: a
 page written from it and not yet erased itself may run from then on, under `all`.
+
+**An inert page** (S102-14, ADR 0338 §5). Under `not_sourced`, an `html` page whose one reason not to run is
+that it was made from sources (every rule above holds, its size included) is not refused: it opens, and none of its
+scripts runs. Its policy is `sandbox` (no `allow-scripts`), `default-src 'none'`, `script-src 'none'`,
+`style-src 'unsafe-inline'`, `img-src data:`, `font-src data: <content origin>/libs/`, `form-action 'none'`,
+`base-uri 'none'` and the same `frame-ancestors` as a page that runs: no connection (no `connect-src`), no image or
+font from anywhere else, no form sent. The shell's frame for it has an empty `sandbox` and the console's frame has no
+`allow-scripts`, so three walls stop each script, inline, from a file, an event handler or a `javascript:` address;
+the shell's `frame-src` still keeps the frame from being navigated off the content host. What the page shows, in the
+design system's look, stays visible; nothing in it can send it out. The console says above it that its scripts do not
+run here, and where the choice is. Whether a page opens inert is decided again at each request: `off` closes its
+address, `all` runs the same page's scripts, a restriction, a taint or a handed file closes it. A diagram is drawn by a
+script, so a sourced one stays its source; a report is unchanged (its renderer runs, nothing of the model does).
 
 The rule reads what was recorded as a source. It does not see the assistant's own instructions, nor what it remembers of
 the person; and what a step wrote, read in a discussion from a ticket that holds a handed file, counts there as a source
@@ -541,7 +554,8 @@ and not as a file: under `all`, a page made from it runs.
 
 Each refusal of the first row has a code (`no_content_origin`, `pages_off`, `restricted`, `tainted`,
 `provenance_unknown`, `handed_file`, `sourced`, `too_large`, `too_many`, `no_browser_session`, `altered`, `not_a_page`)
-and the console a sentence for it; for `sourced` and `pages_off` it shows an administrator where the choice is. A
+and the console a sentence for it (`sourced` is the refusal of a diagram; a page opens inert); for `sourced` and
+`pages_off` it shows an administrator where the choice is. A
 browser session is issued at most 30 addresses a minute and its addresses are opened at most 120 times a minute, on
 each replica of the API. Every refusal of the second row is the same 404: an address tells nothing about why it is closed.
 
@@ -551,8 +565,14 @@ setting off closes the address, not the document a browser already holds.
 The only scripts a page may load are those the platform ships (`content/libs/`): Chart.js, Mermaid and the page kit
 (React and `htm` in one script, `kit-<version>.js`; ADR 0309 §4), in the versions of `manifest.json`, whose digests
 are checked at start-up. An old version stays served after an upgrade, since the pages written with it name it. The
-only fonts it may load are Geist and Geist Mono from the same place (`font-src data: <content origin>/libs/`): a
-font holds no script and reaches nothing. The design system's stylesheet and the organisation's theme, as `--g-*`
+only fonts it may load are Geist and Geist Mono from the same place (`font-src data: <content origin>/libs/`), and
+the faces of the organisation's title font under `/libs/theme/<org>/<sha256>.woff2` (S102-15): a font holds no
+script and reaches nothing. The content host serves there only a face the organisation's current theme declares
+(`fonts.title.faces`, a path under `/api/v1/`, never `/api/v1/internal/`), read through the API's own route with
+no cookie and no token, so only what that route already gives anyone, a woff2 file of at most 512 KiB, and only
+under the digest of its bytes; any other name is a 404. `--g-font-title` and `--g-font-title-weight` name the
+family, checked against the theme's schema (`[A-Za-z0-9 _-]{1,40}`), so a theme cannot write CSS through it; a
+theme without a title font changes nothing. The design system's stylesheet and the organisation's theme, as `--g-*`
 variables (`--theme-*` stays as their alias), are written by the content host after the page's doctype in what it
 serves, never in what is kept: a version's bytes and digest do not change, and a page still links no stylesheet
 (`style-src 'unsafe-inline'`). The kit, the fonts and the stylesheet are made from the console's own dependencies by
@@ -1230,6 +1250,28 @@ is narrow and visible:
   refused.
 - **Only the owner reads it.** `delegations` is under forced RLS on the organisation plus a restrictive
   owner-only policy.
+- **An automation's delegation** (ADR 0338 §2, S102-12). A delegation may cover an automation instead of an
+  assistant's task: `delegations.artifact_id` (the artifact its recipe writes) and `delegations.script_digest`
+  (the SHA-256 of ONE revision's script; migration `5a8c2e4f6b13`). Its needs are the reads that revision makes
+  in its owner's mode (`user_exchange`, `user_consent` or `member_secret`), each with its operations; a read in
+  the connector's own identity and every write stay out. `GET /artifacts/{id}/delegation` shows them, per
+  connector in the person's name or as the connector, and the agreement's state (`none`, `active` until a date,
+  `expired`, `suspended` with its reason, `not_needed`); `POST` agrees to the exact list (409 `agree_to_differs`
+  shows it; a write is never in it), through the same consent at the provider when it will not exchange an
+  offline token (the signed ticket then carries the artifact and the revision, and the callback comes back to
+  the automation's page); `DELETE` revokes it under the shared-offline-session rule above. The owner only (404
+  to anyone else); one live delegation per automation (a new agreement replaces the previous one); the same
+  expiry, cap and reminder as a task's. Before a scheduled run starts, a revision with reads in its owner's mode
+  and no delegation that holds for that artifact and digest starts nothing: the schedule stops with the sentence
+  "agree to the reads on its page" and its owner is told (`automation_stopped`, S102-08). The run then names the
+  delegation (`make.again.delegation`), and each of its reads is judged again at the call
+  (`automation_delegations.read_under`): the delegation holds, the work item's script has the agreed digest (a
+  run of another revision is refused `identity_unavailable` and stops the schedule), and the operation is agreed
+  to; the read is made in the owner's name from the sealed offline token and journaled with the delegation's id.
+  A write under it is refused `write_under_delegation`. Moving the schedule to a revision the live agreement
+  does not cover is refused, 409 `agreement_required` with the list to agree to. A delegation that no longer
+  holds because the artifact was given away, its revision is gone or its reads changed is suspended with that
+  reason; erasing the artifact revokes it.
 
 Security review done 2026-11-11 (see the review below); what remains is the deployment's. This feature stores a
 credential that can act as a person with nobody present. Before enabling it in a production organisation, check: that the provider's offline sessions are
@@ -1260,7 +1302,8 @@ work item (`apps/api/tests/test_recipe_identity.py`, `apps/api/tests/test_recipe
 - **Started by its owner's gesture** (`person:<email>` of a member): it calls in that mode, as the owner.
 - **Started by its schedule** (`subscriber:<email>`, or any start that names no member): it reaches only what
   needs no person, which is a call in the connector's own identity to a server that asks no member secret, or a
-  call a valid standing delegation of the owner covers (ADR 0137, `guard_read`). Any other call, whether a
+  call a valid standing delegation of the owner covers (ADR 0137, `guard_read`; for a recipe, the delegation of
+  its automation and revision, S102-12, above). Any other call, whether a
   person's mode with no delegation or a server that declares `member_secret_fields` called with no person
   behind it, is answered with the tool error `identity_unavailable`, status **422** (the broker's own for an
   identity it cannot have). Nothing reaches the server, and the call is **never** made under the connector's
@@ -1522,6 +1565,37 @@ for their recipes only (`automation_grants`, `apps/api/tests/test_automation_gra
 
 Not covered: the reads journal names the call but not the grant that allowed it; a group named in a grant is not
 checked against the identity provider when it is granted.
+
+### A tool offered to groups (ADR 0338 §1, S102-11)
+
+An automation's owner offers one revision of it to groups (`tool_offers`, migration `4b8e2c6a9d13`, an
+organisation-isolation policy on PostgreSQL; `services/tool_offers.py`, `apps/api/tests/test_tool_offers.py`):
+
+- **Only the owner offers, only an administrator approves.** `POST /artifacts/{id}/offers` reads the head through
+  the owner's door (`person_artifacts.owned_head`: 404 to anyone else) and refuses a copy (`taken_tool`), a recipe
+  that reads files (`offer_reads_files`) and tools while `automations` is off. `POST
+  /orgs/{org}/tool-offers/{id}/approve` needs `tools:grant` (403 otherwise) and the digest of the script the
+  administrator read (`digest_mismatch` when it differs). A newer revision is a new offer, approved on its own.
+- **Only a member of a named group sees and takes it**, once approved: anyone else is answered 404, as for an
+  offer that does not exist. The groups are read at each request (`connector_persons.groups_of_user`).
+- **A copy runs as its member.** Taking it writes a person artifact in the member's own personal space and
+  discussion (`person_artifacts.write_taken_revision`); its recipe is the offered one, its work item and run
+  `offer:<id>`, never the owner's. Each tool it names is checked against the member's own reach before anything is
+  written (`recipe_tools.owner_reach`, `offer_out_of_reach` naming the connectors), and each run's calls are judged
+  as for any recipe of the member (ADR 0334 §3).
+- **A copy never changes its script.** Every start of a recipe (`make_again.prepared`: by hand, on the schedule,
+  an earlier revision) is refused unless its digest is the offered one (`taken_tool`) and its offer still stands
+  (`offer_revoked`); a make proposed, confirmed or started in the copy's discussion is refused
+  (`make_jobs.check_proposal`, `inputs_of`).
+- **A revocation stops every copy.** In the platform scope, each copy's schedule is stopped with the personal
+  notice `automation_stopped` (`make_again.stop_schedule`), and its runs are refused from then on. A withdrawal
+  stops nobody.
+- **The owner never reads a copy.** The owner sees the takers' names and revisions (`copies_taken`, ids and dates
+  only); every door of a copy (`/artifacts/{id}`, its versions, runs, recipe and values) stays 404 to them.
+
+Not covered: the PostgreSQL policy of `tool_offers` has no PostgreSQL test yet; a group named in an offer is not
+checked against the identity provider; a copy's discussion follows the retention of discussions, as the owner's
+automation does.
 
 ### Residual risks (not fixed, and why)
 

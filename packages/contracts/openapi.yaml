@@ -6602,7 +6602,10 @@ paths:
         row (`artifact.schedule`). It runs one revision of the recipe (S102-06, ADR 0334 §6): `version` when the
         body names it (the schedule moves to it; 409 `revision_not_a_recipe` for a version no make wrote), else the
         one it was set on, else, for a new schedule, the newest revision a make wrote. A revision written later
-        runs on the schedule only once its owner moves the schedule to it.
+        runs on the schedule only once its owner moves the schedule to it. A window of a revision that reads in
+        the owner's name starts only under their agreement to those reads for that revision (S102-12,
+        `agreeArtifactDelegation`): without one that holds, it is not started and the schedule stops (`stopped`:
+        "agree to the reads on its page", code `delegation_required`), its owner told.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactScheduleSet" } } }
@@ -6611,7 +6614,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "`code` is `decision_requires_session`, `input_unreadable`, or `automations_off` (the recipe names tools and the organisation's `automations` is not `on`, S102-10).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `no_recipe`, `revision_not_a_recipe`, `discussion_gone`, `input_gone` or `assistant_gone`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "409": { description: "`code` is `no_recipe`, `revision_not_a_recipe`, `discussion_gone`, `input_gone`, `assistant_gone`, or `agreement_required` (moved to a revision whose reads in the owner's name the standing delegation does not cover: agree to them first, S102-12; the body carries `version` and `agree_to`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
     delete:
       tags: [agents]
@@ -6619,6 +6622,59 @@ paths:
       description: "The owner removes the schedule: the artifact is no longer made again on its own. 404 for anyone else, and when it has none. One audit row (`artifact.unschedule`)."
       responses:
         "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /artifacts/{id}/delegation:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [agents]
+      operationId: getArtifactDelegation
+      description: >-
+        What a scheduled run of the automation reads and as whom (S102-12, ADR 0338 §2, §4), for the revision its
+        schedule runs (or `version`, else the newest): each connector's reads in the person's name (under their
+        delegation) or in the connector's own identity, the list to agree to (`agree_to`), and the state of the
+        agreement: `not_needed`, `none`, `active` until `expires_at`, `expired`, or `suspended` with `reason`. Its
+        owner only (404 for anyone else); 409 `no_recipe` or `revision_not_a_recipe`.
+      parameters:
+        - { name: version, in: query, required: false, schema: { type: [integer, "null"], minimum: 1 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AutomationDelegation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_recipe`, `revision_not_a_recipe` or `assistant_gone`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      tags: [agents]
+      operationId: agreeArtifactDelegation
+      description: >-
+        The owner agrees that the automation's scheduled runs read in their name the reads one revision of its
+        recipe makes so (S102-12, ADR 0338 §2, amending ADR 0334 §3 and ADR 0137 §1): the automation, the
+        revision's script digest and those read operations, never a write (a write stays a batch the owner
+        confirms). `agree_to` must equal the list `getArtifactDelegation` shows: otherwise 409 `agree_to_differs`
+        whose body carries `needs` and `agree_to`. 409 `nothing_to_delegate` for a revision that reads nothing in
+        their name. The expiry is 90 days by default, capped by the assistant's `policy_overrides.delegation.max_days`.
+        A new agreement revokes the automation's previous one. For a `user_exchange` read an offline token of the
+        identity provider is sealed (never returned); when the provider will not issue it by token exchange, 409
+        `offline_consent_required` with `consent_url`, a relative path of `authLogin`: the person agrees at the
+        provider and is sent back to the automation's page with `delegation=agreed|refused` and `artifact`. The
+        owner's session only (403 `decision_requires_session`); 404 for anyone else. One audit row
+        (`automation.delegation.granted`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AutomationDelegationCreate" } } }
+      responses:
+        "201": { description: Agreed, content: { application/json: { schema: { $ref: "#/components/schemas/AutomationDelegation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `decision_requires_session` or `not_in_audience`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `agree_to_differs`, `nothing_to_delegate`, `account_not_connected`, `offline_consent_required`, `no_recipe`, `revision_not_a_recipe` or `assistant_gone`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [agents]
+      operationId: revokeArtifactDelegation
+      description: "The owner revokes their agreement to the automation's reads at once (S102-12): the sealed offline token is deleted, and revoked at the identity provider only when no other live delegation of theirs holds an offline token (they share one offline session). Its next scheduled run is not started. 404 for anyone else. One audit row per delegation (`automation.delegation.revoked`)."
+      responses:
+        "204": { description: Revoked }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
   /artifacts/{id}/recipe:
@@ -6699,6 +6755,132 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /artifacts/{id}/offers:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [assistants]
+      operationId: listArtifactOffers
+      description: >-
+        ADR 0338 §1, S102-11: the offers of an automation, as its page shows them. For its owner, the offers they
+        made of it, newest first, each with its state and who took it and on which revision (`takers`: a name, the
+        offer's version and a date, never a member's outputs, runs or values). For a copy a member took, the offer
+        it follows and a newer approved one of the same tool that names one of their groups (`taken.newer`), and
+        whether its approval was revoked. Its owner only (404 otherwise); 409 `no_recipe` when no make wrote it.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactOffers" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_recipe`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    post:
+      tags: [assistants]
+      operationId: offerArtifactTool
+      description: >-
+        ADR 0338 §1, S102-11: the owner offers ONE revision of their automation (`version`, the newest a make wrote
+        when absent) to groups of the organisation, with a description and the values a member starts from
+        (`params`, the revision's own when absent). The offer keeps the revision's recipe whole (script, digest,
+        `tools`, `parameters`) and is `pending` until an organisation administrator approves it. Their session
+        only; audited as `tool_offer.offered`. 404 for anyone but its owner. 409 with `code`: `taken_tool` (a copy
+        taken from someone else's offer is never offered again), `no_recipe`, `revision_not_a_recipe`,
+        `offer_reads_files` (a revision that reads the files of its discussion), `already_offered`. 403
+        `automations_off`. 422 `no_group`, `params_refused`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ToolOfferCreate" } } }
+      responses:
+        "201": { description: Offered, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOffer" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /artifacts/{id}/offers/{offer_id}/withdraw:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: offer_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+    post:
+      tags: [assistants]
+      operationId: withdrawToolOffer
+      description: "ADR 0338 §1, S102-11: the owner withdraws a pending or approved offer of their automation (idempotent), audited as `tool_offer.withdrawn`: nobody takes it any more, and the copies already taken keep running. 404 for anyone else."
+      responses:
+        "200": { description: Withdrawn, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOffer" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /artifacts/{id}/follow:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [assistants]
+      operationId: followToolOffer
+      description: >-
+        ADR 0338 §1, S102-11: the member moves their copy to a newer approved revision of the tool it was taken
+        from (`offer_id`, an approved offer of the same tool that names one of their groups): the copy's next
+        version is its latest content again with the newer recipe beside it, and their values are kept when they
+        still fit the newer form (`params_kept`); otherwise `params_problem` says what to fix, and the offer's
+        values run until they set them. Refused as a take is when they do not reach every operation it names (422
+        `offer_out_of_reach`). Their session only; audited as `tool_offer.followed`. 404 for anyone but the
+        copy's owner and for an offer they may not take; 409 `not_taken`, `not_newer`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ToolFollow" } } }
+      responses:
+        "200": { description: Moved, content: { application/json: { schema: { $ref: "#/components/schemas/ToolFollowed" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { description: "`code` is `offer_out_of_reach`, with `connectors`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /artifacts/{id}/discussion:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [assistants]
+      operationId: startToolDiscussion
+      description: >-
+        ADR 0341 §4, S102-19: the owner of a tool (an artifact a make wrote, or a copy taken from an offer) whose
+        discussion was erased or is no longer theirs opens a new discussion of the assistant that made it. The tool
+        moves to it (its `origin` names it from now on, audited as `artifact.moved_to_discussion`), and it is seeded
+        with the tool's title, the file it writes, its current version, request and script: a make there that
+        writes that file is the tool's next version. A copy's new discussion still starts no make. Their session
+        only. 404 for anyone but the owner; 409 `no_recipe`, `discussion_open` (with `discussion_id`, while its
+        discussion is still the owner's: open that one), `assistant_gone`; 403 `not_in_audience`.
+      responses:
+        "201": { description: Started, content: { application/json: { schema: { $ref: "#/components/schemas/ToolDiscussion" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /me/tool-offers:
+    get:
+      tags: [assistants]
+      operationId: listToolsOfferedToMe
+      description: >-
+        ADR 0338 §1, S102-11: the approved offers of the caller's organisations that name one of their groups, and
+        not their own, newest first: the tools offered to them, each with its script, tools, form and the values
+        they would start from, and `taken_artifact_id`, the copy they already took of that tool.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOfferList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/tool-offers/{offer_id}/take:
+    parameters:
+      - { name: offer_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+    post:
+      tags: [assistants]
+      operationId: takeToolOffer
+      description: >-
+        ADR 0338 §1, S102-11: the member takes an approved offer. A discussion of the assistant the revision was
+        made with is opened for them, and in it an automation of their own: its first revision is a note the
+        platform writes (never the offer owner's output) with the offered recipe beside it, the offer's values, no
+        schedule, following the offer. It runs as them. Its script stays its owner's: a run of another revision is
+        refused (409 `taken_tool`), and its discussion proposes and starts no make. Their session only; audited
+        as `tool_offer.taken`. 404 for an offer they may not take (not approved, not one of their groups, their
+        own). 409 `already_taken` (with `artifact_id`), `assistant_gone`. 403 `not_in_audience`,
+        `automations_off`. 422 `offer_out_of_reach` when they do not reach every operation the recipe names, with
+        `connectors` and one error per operation.
+      responses:
+        "201": { description: Taken, content: { application/json: { schema: { $ref: "#/components/schemas/ToolTaken" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { description: "`code` is `offer_out_of_reach`, with `connectors`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /artifacts/{id}/recipe/params:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -8665,6 +8847,74 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/tool-offers:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [assistants]
+      operationId: listToolOffers
+      description: >-
+        ADR 0338 §1, S102-11: every offer of the organisation, pending first then the newest, for its
+        administrators (`tools:grant`; 403 otherwise): each with its owner, its groups, the revision's script, its
+        digest, its tools, its form and the values a member starts from, its state and who decided it. A pending
+        offer carries its `review` (ADR 0341 §5, S102-19): the revisions since the last approved one of the same
+        tool with what each changes, the diff against it, and the last replay's figures.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOfferList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/tool-offers/{offer_id}/approve:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: offer_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+    post:
+      tags: [assistants]
+      operationId: approveToolOffer
+      description: "ADR 0338 §1, S102-11: an administrator (`tools:grant`) approves a pending offer for the digest of the script they read (`script_digest`), audited as `tool_offer.approved`; members of its groups may then take it. A newer revision is a new offer, approved again. 409 `not_pending`, `digest_mismatch` (the digest named is not the offer's)."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ToolOfferDecision" } } }
+      responses:
+        "200": { description: Approved, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOffer" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/tool-offers/{offer_id}/refuse:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: offer_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+    post:
+      tags: [assistants]
+      operationId: refuseToolOffer
+      description: "ADR 0338 §1, S102-11: an administrator refuses a pending offer, saying why (`reason`), audited as `tool_offer.refused`: nobody takes it. 409 `not_pending`."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ToolOfferDecision" } } }
+      responses:
+        "200": { description: Refused, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOffer" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `not_pending`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/tool-offers/{offer_id}/revoke:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: offer_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+    post:
+      tags: [assistants]
+      operationId: revokeToolOffer
+      description: "ADR 0338 §1, S102-11: an administrator takes back the approval of an approved or withdrawn offer (idempotent), saying why, audited as `tool_offer.revoked`: nobody takes it any more, every copy that follows it has its schedule stopped (`stopped` says why, and its member is told in person, `automation_stopped`), and its runs are refused (409 `offer_revoked`). 409 `not_approved`."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ToolOfferDecision" } } }
+      responses:
+        "200": { description: Revoked, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOffer" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `not_approved`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /orgs/{org}/ask/connectors/{name}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -14650,6 +14900,171 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/AutomationGrant" } }
         grantable: { type: array, items: { $ref: "#/components/schemas/GrantableConnector" } }
         can_change: { type: boolean }
+    ToolOfferCreate:
+      type: object
+      required: [groups, description]
+      additionalProperties: false
+      description: "ADR 0338 §1: what the owner of an automation offers."
+      properties:
+        version: { type: [integer, "null"], minimum: 1, description: "the revision offered; the newest a make wrote when absent" }
+        groups: { type: array, minItems: 1, maxItems: 20, items: { type: string }, description: "the groups whose members may take it" }
+        description: { type: string, minLength: 1, maxLength: 2000 }
+        params: { type: [object, "null"], additionalProperties: true, description: "the values a member starts from; the revision's own when absent" }
+    ToolOfferDecision:
+      type: object
+      additionalProperties: false
+      description: "An administrator's decision on an offer: an approval names the digest of the script read; a refusal or a revocation says why."
+      properties:
+        script_digest: { type: [string, "null"], pattern: "^sha256:[0-9a-f]{64}$" }
+        reason: { type: [string, "null"], maxLength: 500 }
+    ToolOfferTool:
+      type: object
+      required: [connector, operations]
+      additionalProperties: false
+      properties:
+        connector: { type: string }
+        operations: { type: array, items: { type: string } }
+    ToolOfferTaker:
+      type: object
+      required: [member, version, taken_at]
+      additionalProperties: false
+      description: "Who took an offer and on which revision: never their outputs, runs or values."
+      properties:
+        member: { type: string }
+        version: { type: integer }
+        taken_at: { type: string, format: date-time }
+    ToolOffer:
+      type: object
+      required: [id, artifact_id, title, description, owner, version, script_digest, script, question, tools, groups, state, created_at]
+      additionalProperties: false
+      description: "ADR 0338 §1, S102-11: one offer of a revision of an automation."
+      properties:
+        id: { type: string }
+        artifact_id: { type: string, description: "the owner's automation the revision belongs to" }
+        title: { type: string }
+        description: { type: string }
+        owner: { type: string }
+        version: { type: integer }
+        script_digest: { type: string }
+        script: { type: string }
+        question: { type: string }
+        tools: { type: array, items: { $ref: "#/components/schemas/ToolOfferTool" } }
+        parameters: { type: [object, "null"], additionalProperties: true }
+        params: { type: object, additionalProperties: true }
+        groups: { type: array, items: { type: string } }
+        state: { type: string, enum: [pending, approved, refused, withdrawn, revoked] }
+        created_at: { type: string, format: date-time }
+        decided_by: { type: [string, "null"] }
+        decided_at: { type: [string, "null"], format: date-time }
+        reason: { type: [string, "null"] }
+        withdrawn_at: { type: [string, "null"], format: date-time }
+        takers: { type: array, items: { $ref: "#/components/schemas/ToolOfferTaker" }, description: "for its owner only" }
+        taken_artifact_id: { type: [string, "null"], description: "for a member: the copy they took of this tool" }
+        review: { oneOf: [{ $ref: "#/components/schemas/ToolOfferReview" }, { type: "null" }], description: "ADR 0341 §5, S102-19: in the administrators' list, on a pending offer only; absent otherwise" }
+    ToolOfferRevisionNote:
+      type: object
+      required: [version, script_digest, question]
+      additionalProperties: false
+      description: "One revision of an offered tool since the last approved one: the assistant's sentence of what it changes (`summary`, carried by a revision proposed as edits), else what was asked for."
+      properties:
+        version: { type: integer }
+        script_digest: { type: string }
+        summary: { type: [string, "null"] }
+        question: { type: string }
+    ToolOfferFigure:
+      type: object
+      required: [name]
+      additionalProperties: false
+      description: "One figure of a replay (ADR 0341 §3): before, after, and the difference when both are numbers."
+      properties:
+        name: { type: string }
+        before: { oneOf: [{ type: number }, { type: string }, { type: "null" }] }
+        after: { oneOf: [{ type: number }, { type: string }, { type: "null" }] }
+        difference: { type: [number, "null"] }
+    ToolOfferReplay:
+      type: object
+      required: [run_id]
+      additionalProperties: false
+      description: "The last replay of an offered revision on a previous run's trace (ADR 0341 §3, S102-18)."
+      properties:
+        run_id: { type: string }
+        at: { type: [string, "null"], format: date-time }
+        figures: { type: array, items: { $ref: "#/components/schemas/ToolOfferFigure" } }
+    ToolOfferReview:
+      type: object
+      additionalProperties: false
+      description: >-
+        ADR 0341 §5, S102-19: what an administrator reads beside a pending offer's script. The last approved revision
+        of the same tool (approved, then maybe withdrawn or revoked; null when none was), each revision since it up
+        to the offered one, oldest first (every revision when none was approved; a run again is not one), the
+        unified diff of the approved script to the offered one (null when none was approved; at most 64,000
+        characters, `diff_truncated` when cut), and the figures of the offered revision's last replay, null until
+        one exists.
+      properties:
+        approved_version: { type: [integer, "null"] }
+        approved_offer_id: { type: [string, "null"] }
+        revisions: { type: array, items: { $ref: "#/components/schemas/ToolOfferRevisionNote" } }
+        diff: { type: [string, "null"] }
+        diff_truncated: { type: boolean }
+        replay: { oneOf: [{ $ref: "#/components/schemas/ToolOfferReplay" }, { type: "null" }] }
+    ToolDiscussion:
+      type: object
+      required: [artifact_id, discussion_id, version]
+      additionalProperties: false
+      description: "ADR 0341 §4, S102-19: the new discussion a tool moved to; `taken` when it is a copy taken from an offer, whose discussion starts no make."
+      properties:
+        artifact_id: { type: string }
+        discussion_id: { type: string }
+        version: { type: integer }
+        taken: { type: boolean }
+    ToolOfferList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ToolOffer" } }
+        can_decide: { type: boolean }
+    TakenFrom:
+      type: object
+      required: [offer]
+      additionalProperties: false
+      description: "Where a member's copy comes from: the offer it follows, a newer approved one, and whether its approval was revoked."
+      properties:
+        offer: { $ref: "#/components/schemas/ToolOffer" }
+        newer: { oneOf: [{ $ref: "#/components/schemas/ToolOffer" }, { type: "null" }] }
+        revoked: { type: boolean }
+    ArtifactOffers:
+      type: object
+      required: [artifact_id, items]
+      additionalProperties: false
+      properties:
+        artifact_id: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/ToolOffer" } }
+        taken: { oneOf: [{ $ref: "#/components/schemas/TakenFrom" }, { type: "null" }] }
+    ToolTaken:
+      type: object
+      required: [artifact_id, offer_id, version]
+      additionalProperties: false
+      properties:
+        artifact_id: { type: string }
+        offer_id: { type: string }
+        version: { type: integer }
+    ToolFollow:
+      type: object
+      required: [offer_id]
+      additionalProperties: false
+      properties:
+        offer_id: { type: string, minLength: 1, maxLength: 36 }
+    ToolFollowed:
+      type: object
+      required: [artifact_id, offer_id, version, params_kept]
+      additionalProperties: false
+      properties:
+        artifact_id: { type: string }
+        offer_id: { type: string }
+        version: { type: integer }
+        params_kept: { type: boolean }
+        params_problem: { type: [string, "null"] }
     AskConnectorOffer:
       type: object
       additionalProperties: false
@@ -16300,7 +16715,7 @@ components:
         complete_agents: { type: [string, "null"], enum: [required, null], default: null, description: "whether a new version of an internal agent must inherit nothing from its project (S60-05, ADR 0127 §8): `required` refuses it with a 422 `agent_incomplete` naming the components it leaves out; null does not. A restore and a fork reproduce a version already accepted and are not judged." }
         start_workflows: { type: string, enum: [person, bound], default: person, description: "who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended): `person` (the default) lets it propose any workflow its person may start (`item:control`) that is not `metadata.requestable: false`; `bound` only through a need bound to a workflow." }
         artifacts_sharing: { type: string, enum: [all, not_restricted, "off"], default: all, description: "which revisions of an artifact a person holds may be shared (S95-05, ADR 0295 §10), the organisation setting `artifacts.sharing`: `all` (the default), `not_restricted` (only a revision that is not restricted) or `off` (none). Read on every share, every publish and every read of a shared artifact (S95-06): turning it down stops what was shared before, and the grants stay." }
-        artifacts_pages: { type: string, enum: [all, not_sourced, "off"], default: not_sourced, description: "which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0301 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`." }
+        artifacts_pages: { type: string, enum: [all, not_sourced, "off"], default: not_sourced, description: "which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0301 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one; an `html` page refused only for that opens inert, its scripts not run, S102-14, ADR 0338 §5), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`." }
         artifacts_records: { type: string, enum: ["on", "off"], default: "off", description: "whether a page a model wrote reaches the records its manifest declares, through the console's relay (S97-09e, ADR 0314 §4 and §6), the organisation setting `artifacts.records`: `off` (the default: the console refuses the page's channel, and the page's library says that records are not available here) or `on`. What `on` leaves open is ADR 0301's finding 5: a page that runs can send what it holds, its readers' records included, out through a WebRTC data channel, which no browser engine blocks yet. A page made after a restricted or file read never runs, and a reader other than its owner gets a channel only once the owner has opened that version. Read each time a page's address is asked for. A stored value that is not `on` is `off`." }
         automations: { type: string, enum: ["on", "off"], default: "off", description: "whether the recipes of its members may name tools, the operations of their connectors their script calls through the tool bridge (S102-10, ADR 0334 §8), the organisation setting `automations`: `off` (the default: a make, a run again or a schedule whose recipe names `tools` is refused with 403 `automations_off` before anything starts, the house assistant is told not to propose one, and an administrator's automation grants take effect only once it is on) or `on`. A make without tools is the same either way. A stored value that is not `on` is `off`." }
         language: { type: [string, "null"], enum: [en, fr, null], default: null, description: "the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins." }
@@ -16692,6 +17107,16 @@ components:
         warning_phrases: { type: array, items: { $ref: "#/components/schemas/Phrase" }, description: "`warnings` as phrases; `warning_phrases[i]` is `warnings[i]` (S63-95)." }
         title_i18n: { type: object, additionalProperties: { type: string }, description: "`title` translated by language, when the title is a task's own description and its manifest declares `i18n.<lang>.description`; the console picks the person's language, else `title` (S63-113)." }
         restricted: { type: boolean, default: false, description: The proposal inherits the mark of a restricted knowledge base the discussion read. }
+        script_change: { anyOf: [{ $ref: "#/components/schemas/ScriptChange" }, { type: "null" }], description: "A make that revises a recipe's script: what changes (ADR 0341 §2, S102-17); null for any other proposal." }
+    ScriptChange:
+      type: object
+      description: "What a make proposal changes in a recipe's script (ADR 0341 §2, S102-17): the assistant's sentence of what it changes in the calculation and, for a revision by `script_edits`, the unified diff the platform computed from the artifact's latest script to the proposed one."
+      properties:
+        summary: { type: [string, "null"], description: "The assistant's one sentence of what the change does to the calculation." }
+        diff: { type: [string, "null"], description: "The unified diff the platform computed, cut at a line past 20,000 characters; null for a whole script proposed again." }
+        truncated: { type: boolean, default: false, description: "The diff was cut." }
+        artifact: { type: [string, "null"], description: "The artifact whose script is revised." }
+        version: { type: [integer, "null"], description: "The version whose script the edits were applied to." }
     ActionLine:
       type: object
       required: [label, value]
@@ -17190,7 +17615,7 @@ components:
       properties:
         need: { type: string }
         operations: { type: array, items: { type: string } }
-        identity: { type: string, enum: [service, user_exchange, user_consent] }
+        identity: { type: string, enum: [service, user_exchange, user_consent, member_secret], description: "`member_secret`: an automation's read of a server that requires the member's own token (S102-12)." }
     Delegation:
       type: object
       required: [id, org, assistant, task, needs, granted_at, expires_at, status, manifest_digest]
@@ -17207,11 +17632,43 @@ components:
         suspended_reason: { type: [string, "null"] }
         manifest_digest: { type: string }
         reminded_at: { type: [string, "null"], format: date-time, description: "When the person was told it ends soon, if they were." }
+        artifact: { type: [string, "null"], description: "The automation it covers (S102-12, ADR 0338 §2): its artifact. `task` is then `make` and `needs` are the recipe's reads in the person's name, by connector. Null for a task's delegation." }
+        script_digest: { type: [string, "null"], description: "The digest of the script of the revision of the automation it covers (`sha256:<hex>`); another revision is another agreement. Null for a task's delegation." }
     DelegationList:
       type: object
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Delegation" } }
+    AutomationDelegationCreate:
+      type: object
+      properties:
+        version: { type: [integer, "null"], minimum: 1, description: "The revision whose reads are agreed to; omitted, the one the schedule runs, else the newest." }
+        agree_to: { type: array, items: { type: string }, maxItems: 64, description: "Must equal the `agree_to` of `getArtifactDelegation` (`connector__operation`); else 409 `agree_to_differs` with the list." }
+        expires_in_days: { type: [integer, "null"], minimum: 1, maximum: 3650, description: "90 by default; capped by the assistant's `policy_overrides.delegation.max_days`." }
+    AutomationRead:
+      type: object
+      required: [connector, operations, identity]
+      properties:
+        connector: { type: string }
+        operations: { type: array, items: { type: string } }
+        identity: { type: string, enum: [person, connector], description: "`person`: a scheduled run reads them in the person's name, under their delegation; `connector`: in the connector's own identity." }
+        mode: { type: [string, "null"], description: "The person's mode (`user_exchange`, `user_consent`, `member_secret`) when `identity` is `person`." }
+    AutomationDelegation:
+      type: object
+      required: [artifact_id, version, script_digest, state]
+      properties:
+        artifact_id: { type: string }
+        version: { type: integer, description: "The revision the state is about: the one named, else the one the schedule runs, else the newest." }
+        script_digest: { type: string }
+        state: { type: string, enum: [not_needed, none, active, expired, suspended], description: "`not_needed`: the revision reads nothing in the person's name; `none`: no agreement; `active` until `expires_at`; `expired`; `suspended` with `reason` (its reads changed, another revision, the person left the assistant's audience)." }
+        expires_at: { type: [string, "null"], format: date-time }
+        reason: { type: [string, "null"] }
+        agree_to: { type: array, items: { type: string }, description: "What `agreeArtifactDelegation` takes in `agree_to` for this revision." }
+        reads: { type: array, items: { $ref: "#/components/schemas/AutomationRead" } }
+        delegation:
+          oneOf:
+            - { $ref: "#/components/schemas/Delegation" }
+            - { type: "null" }
     EventRuleCreate:
       type: object
       required: [org, name, action]
@@ -20080,6 +20537,7 @@ components:
       properties:
         url: { type: string, description: "On the deployment's content origin." }
         expires_at: { type: string, format: date-time }
+        inert: { type: boolean, default: false, description: "The page was refused only because it was made from sources (`sourced`, where `artifacts.pages` is `not_sourced`), so it opens without its scripts: its policy runs none and its frame does not allow them (S102-14, ADR 0338 §5). The console says so above it and frames it without `allow-scripts`. Decided again each time the address is opened." }
         records:
           description: "A person's page only (S97-09d, ADR 0314 §4): whether the console answers the page's one request for a channel to its records, and what it relays. Absent for a work item's output, which never reaches records."
           oneOf:

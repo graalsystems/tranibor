@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import ast
 import json
-import os
 import re
 from pathlib import Path
 from typing import Any
@@ -22,11 +21,9 @@ ORCHESTRATOR = ROOT / "apps" / "orchestrator" / "src"
 WORKFLOWS = ORCHESTRATOR / "tranibor_orchestrator" / "workflows"
 HISTORIES = Path(__file__).parent / "histories"
 #: The release train, the `software-delivery` plugin's since round D of ADR 0181 (read from its source).
-TRAIN = ROOT / "plugins/software-delivery/src/tranibor_software_delivery/train"
-TRAIN_RENAMED = {"confirm_auto_sync"}
-CORE_ALONE = os.environ.get("TRANIBOR_TEST_CORE_ALONE") == "1"
 
-#: English → French, the eight activities renamed by S34-02.
+#: English → French, the activities renamed by S34-02 (the eighth, `confirm_auto_sync`, left with the train,
+#: S58-30d).
 RENAMED = {
     "load_action": "charger_l_action",
     "execute_effect": "executer_l_effet",
@@ -35,7 +32,6 @@ RENAMED = {
     "propose_transition_action": "proposer_l_action_de_transition",
     "mark_awaiting_evidence": "marquer_l_attente",
     "action_state": "etat_de_l_action",
-    "confirm_auto_sync": "confirmer_auto_sync",
 }
 #: The patch ids recorded in histories before English became the rule. Frozen.
 FROZEN_PATCH_IDS = (
@@ -44,12 +40,11 @@ FROZEN_PATCH_IDS = (
     "actions-de-transition",
     "taches-humaines",
     "train-par-environnement",
-    "auto-sync-previent",
 )
 
 
 def _source() -> str:
-    paths = [*sorted(WORKFLOWS.rglob("*.py")), *sorted(TRAIN.rglob("*.py"))]
+    paths = sorted(WORKFLOWS.rglob("*.py"))
     return "\n".join(path.read_text(encoding="utf-8") for path in paths)
 
 
@@ -66,9 +61,7 @@ def test_the_worker_answers_to_both_names() -> None:
     from tranibor_orchestrator.queues import activity_name
 
     names = {activity_name(activity) for activity in all_activities()}
-    # The train's pair is the `software-delivery` plugin's (round D): registered where its extension is.
-    pairs = {k: v for k, v in RENAMED.items() if not (CORE_ALONE and k in TRAIN_RENAMED)}
-    missing = sorted(n for pair in pairs.items() for n in pair if n not in names)
+    missing = sorted(n for pair in RENAMED.items() for n in pair if n not in names)
     assert not missing, f"not registered on the worker: {missing}"
 
 
@@ -139,7 +132,6 @@ def test_the_archive_holds_histories_with_both_names() -> None:
         "execute_effect",
         "close_action",
         "propose_transition_action",
-        "confirm_auto_sync",
     }
     assert french <= activities, sorted(french - activities)
     assert english <= activities, sorted(english - activities)
@@ -148,17 +140,15 @@ def test_the_archive_holds_histories_with_both_names() -> None:
 
 # ───────────────── English payload keys (S45-39, ADR 0098 §4) ─────────────────
 
-#: The patch that makes a workflow SEND English keys, and the three histories recorded under it.
+#: The patch that makes a workflow SEND English keys, and the histories recorded under it.
 ENGLISH_PAYLOAD_PATCH = "english-payload-keys"
 ENGLISH_KEY_HISTORIES = {
     "action-english-keys-S45-39": ("mark_awaiting_evidence", {"waiting", "until", "evidence"}),
-    "train-english-keys-S45-39": ("confirm_auto_sync", {"conclude"}),
     "wi-migration-english-keys-S45-39": ("record_migration", {"key"}),
 }
 #: The histories recorded before it, which keep the former keys and are replayed as they were.
 FORMER_KEY_HISTORIES = {
     "action-evidence-english-S34-02": ("mark_awaiting_evidence", {"en_attente", "jusqu_a", "preuve"}),
-    "train-auto-sync-english-S34-02": ("confirm_auto_sync", {"conclure"}),
     "wi-migration-S16-05": ("record_migration", {"cle"}),
 }
 
@@ -197,8 +187,8 @@ def test_the_english_payload_patch_is_declared_and_used() -> None:
     declared = re.search(rf'^(\w+) = "{re.escape(ENGLISH_PAYLOAD_PATCH)}"', source, re.M)
     assert declared, "the patch id is not declared in the workflows"
     assert f"workflow.patched({declared.group(1)})" in source, "the patch is never checked"
-    # Used by every workflow that sends a key: the action, the train and the interpreter's migration.
-    for path in (WORKFLOWS / "action.py", TRAIN / "workflow.py", WORKFLOWS / "interpreter_parts/external.py"):
+    # Used by every workflow that sends a key: the action and the interpreter's migration.
+    for path in (WORKFLOWS / "action.py", WORKFLOWS / "interpreter_parts/external.py"):
         assert "english_payload_keys()" in path.read_text(encoding="utf-8"), path
 
 

@@ -933,7 +933,6 @@
 1	plugins/software-delivery/src/tranibor_software_delivery/facts.py
 1	plugins/software-delivery/src/tranibor_software_delivery/names.py
 2	plugins/software-delivery/src/tranibor_software_delivery/provisioning.py
-1	plugins/software-delivery/src/tranibor_software_delivery/train/activities.py
 2	plugins/software-delivery/src/tranibor_software_delivery/webhooks.py
 7	plugins/software-delivery/tests/api/test_delivery_routers.py
 4	plugins/software-delivery/tests/api/test_jenkins_webhook.py
