@@ -499,13 +499,14 @@ test("an agent made from the form runs on a sample under a capped budget, and a 
   await expect(page.getByTestId("history").getByRole("listitem")).toHaveCount(1);
 });
 
-test("an agent's page is in tabs: overview, definition, history, forks, lifecycle, runs, access, guardrails (S30-05, S40-12)", async ({ page }) => {
+test("an agent's page is in tabs: overview, definition, contents, history, forks, lifecycle, runs, access, guardrails (S30-05, S40-12, S90-23)", async ({ page }) => {
   await page.goto("/agents/onboarding-coordinator");
   const tabs = page.getByRole("navigation", { name: "Sections of Onboarding coordinator" });
   // Guardrails joined the tabs with OR-1204-01 (the agent page says its guardrails).
   await expect(tabs.getByRole("link")).toHaveText([
     "Overview",
     "Definition",
+    "Contents",
     "History",
     "Forks",
     "Lifecycle",

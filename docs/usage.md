@@ -1993,8 +1993,8 @@ update to architect@3`, `Forked from developer@2`). `GET …/agents/{slug}` list
 message, `restored_from` and `pinned_by`, the projects you may see that pin it. The console's Definition
 and History tabs use these.
 
-In the console, an agent's page has the tabs **Overview, Definition, History, Forks, Lifecycle, Runs,
-Access, Guardrails**:
+In the console, an agent's page has the tabs **Overview, Definition, Contents, History, Forks, Lifecycle,
+Runs, Access, Guardrails**:
 
 - **Overview** says what the current version is made of; the model section carries the version's
   **reasoning effort** (a gauge, *Auto* when the version sets none, and *Change it* opening the editor),
@@ -2015,6 +2015,19 @@ Access, Guardrails**:
   (**Current**: what a run loads unless a project pins another), its message, author and date, and
   which projects pin which version; a picker reads another version, with a banner ("You are reading
   v1 — v3 is current") offering **Compare** and **Restore**. No field can be typed in until **Edit**.
+- **Contents** (`?tab=contents`, `&version=N` for another version, S90-23) shows everything the version is
+  made of **as text**, read-only, each block copyable: the **instructions** whole, never folded, with the
+  output language; for each **skill** it binds, its files (raw, or the skill's preview) at the version the
+  agent pins, else at the skill's current version, which it says, and a skill you cannot read says so
+  without hiding the rest; under **Code and tools**, a code agent's image, command and whether the image is
+  pinned by digest (another runtime's line, or the backend), the tool sources it names, and for each MCP
+  server what it runs (a connector's kind, type, plugin server, address and sign-in mode; a plugin
+  profile's declaring plugin and implementations), the tools the version grants and the tools the server
+  offers; each **eval case** with its input and what the output must and must not contain; and the
+  **whole spec as YAML**. A spec holds no secret value (a credential, a connector, an image is named,
+  never written; a hosted agent's `env` is non-secret by contract), so the YAML shows exactly what the
+  Definition tab and `GET …/agents/{slug}` already show. It is the template, **not what a run was sent**:
+  no rendered prompt is stored. A remote agent's tab shows its pinned card and its spec.
 - **Edit** (`?tab=definition&edit=1`) opens the builder on the shown version. A third side tab,
   **Changes (n)**, lists what differs from the version you started from, field by field. **What changed
   and why** is required to **Publish**; **Discard** asks before dropping changes. If someone published

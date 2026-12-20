@@ -10263,3 +10263,18 @@ stories:
       - "Off, a make, a run again or a schedule whose recipe names tools is refused before anything starts (403 `automations_off`, a sentence naming the setting), a schedule set while it was on stops at its next window, a run started while it was on is offered no tool, and the house assistant is told not to propose one; a make without tools is unchanged"
       - "The automation's page says the setting is off instead of offering to run or schedule it; the automation grants card says grants take effect only when automations are on"
     notes: "ADR 0334 point 8."
+  - id: S90-23
+    title: "feat(web): an agent's Contents tab shows everything a version is made of, as text"
+    stream: S90
+    sprint: 5
+    priority: 2
+    size: M
+    depends_on: [S90-22]
+    acceptance:
+      - "The agent's page has a Contents tab (`?tab=contents`, `&version=N`), read-only, for the version shown"
+      - "The instructions are shown whole, never folded, copyable, with the output language"
+      - "Each skill the version binds shows its files through the skill version API, at the pinned version, else at the skill's current one, which it says; a skill the reader cannot read says so and the tab still shows"
+      - "A code agent's image, command and digest pinning; each MCP server's connector or plugin profile, what it runs and the tools it grants and offers, from existing APIs"
+      - "Each eval case's input and expectations; the whole spec as YAML, copyable, showing no more than the Definition tab"
+      - "No API or contract change; no rendered or sent prompt is shown (ADR 0015, ADR 0141 §5)"
+    notes: "Asked by the owner on 2026-12-20: people can see the content of agents (prompts, code). A remote agent shows its pinned card and its spec."

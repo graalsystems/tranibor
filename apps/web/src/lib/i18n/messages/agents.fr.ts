@@ -1136,6 +1136,38 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.agentPage.tab.lifecycle": "Cycle de vie", // lang: fr-ok
   "agents.agentPage.tab.runs": "Exécutions", // lang: fr-ok
   "agents.agentPage.tab.access": "Accès", // lang: fr-ok
+  "agents.agentPage.tab.contents": "Contenu", // lang: fr-ok
+  "agents.contents.intro": "Tout ce dont cette version est faite, tel qu'écrit : ses consignes, les fichiers de ses compétences, ce que son code et ses outils exécutent, ses cas d'évaluation et sa définition entière. En lecture seule. C'est le modèle, pas ce qu'une exécution a reçu : aucun prompt n'est conservé.", // lang: fr-ok
+  "agents.contents.copyInstructions": "Copier les consignes", // lang: fr-ok
+  "agents.contents.copySource": "Copier le YAML", // lang: fr-ok
+  "agents.contents.noSkill": "Cette version ne lie aucune compétence.", // lang: fr-ok
+  "agents.contents.skillPinned": "v{version}, la version que cet agent épingle", // lang: fr-ok
+  "agents.contents.skillUnpinned": "v{version}, la version courante de la compétence : cet agent n'en épingle aucune", // lang: fr-ok
+  "agents.contents.skillUnreadable": "Vous ne pouvez pas lire cette compétence ({reason}).", // lang: fr-ok
+  "agents.contents.code": "Code et outils", // lang: fr-ok
+  "agents.contents.noServer": "Cette version ne nomme aucun serveur MCP : ceux de son projet s'appliquent.", // lang: fr-ok
+  "agents.contents.connectorType": "Nature et type", // lang: fr-ok
+  "agents.contents.pluginServer": "Exécute", // lang: fr-ok
+  "agents.contents.pluginServerValue": "le serveur {server} du plugin {plugin} {version}", // lang: fr-ok
+  "agents.contents.address": "Adresse", // lang: fr-ok
+  "agents.contents.signIn": "Connexion", // lang: fr-ok
+  "agents.contents.granted": "Outils que cette version accorde", // lang: fr-ok
+  "agents.contents.offered": "Outils qu'il offre", // lang: fr-ok
+  "agents.contents.noOperation": "Aucun découvert pour l'instant", // lang: fr-ok
+  "agents.contents.connectorUnreadable": "Vous ne pouvez pas lire ce connecteur ({reason}).", // lang: fr-ok
+  "agents.contents.profile": "Profil de plugin", // lang: fr-ok
+  "agents.contents.profileDeclaredBy": "Déclaré par le plugin {plugin}", // lang: fr-ok
+  "agents.contents.profileUnknown": "Aucun plugin installé ne déclare ce profil.", // lang: fr-ok
+  "agents.contents.implementedBy": "Implémenté par", // lang: fr-ok
+  "agents.contents.live": "Essai réel", // lang: fr-ok
+  "agents.contents.input": "Entrée", // lang: fr-ok
+  "agents.contents.mustContain": "Doit contenir", // lang: fr-ok
+  "agents.contents.mustNotContain": "Ne doit pas contenir", // lang: fr-ok
+  "agents.contents.expectStatus": "Statut attendu", // lang: fr-ok
+  "agents.contents.maxCost": "Plafond de dépense (USD)", // lang: fr-ok
+  "agents.contents.source": "Définition en YAML", // lang: fr-ok
+  "agents.contents.sourceNote": "La spec entière de la v{version}, telle que stockée. Une spec ne contient aucune valeur secrète : un identifiant, un connecteur ou une image hébergée est nommé, jamais écrit, et les variables d'un agent hébergé sont non secrètes par contrat.", // lang: fr-ok
+  "agents.contents.remoteNote": "Un agent distant s'exécute ailleurs : ce qui existe ici est la carte à laquelle il a été épinglé, et sa définition ci-dessous.", // lang: fr-ok
   "agents.agentPage.reading": "Lecture de l'agent…", // lang: fr-ok
   "agents.agentPage.internal": "Interne", // lang: fr-ok
   "agents.agentPage.ownedBy": "Appartient à {owner}", // lang: fr-ok
