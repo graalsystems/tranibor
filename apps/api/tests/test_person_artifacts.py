@@ -346,6 +346,8 @@ async def test_every_route_asks_the_one_function(
         ("/recipe", "GET"): (409, "no_recipe"),
         # S102-08: one run of an artifact's recipe, when the work item named is not one of its runs.
         ("/runs/{run_id}", "GET"): (404, None),
+        # S102-16: the calls a run made, when the work item named is not one of its runs.
+        ("/runs/{run_id}/calls", "GET"): (404, None),
     }
 
     async def grant_of(artifact: str) -> str:
