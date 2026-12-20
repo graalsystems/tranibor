@@ -58,7 +58,7 @@ x-platform-env: &platform-env
   TRANIBOR_OBJECT_STORE_SECRET_KEY: local-dev-only
   # The job image a workflow names `procurement` (ADR 0202): the command that reads the offers and
   # computes the totals. It carries the runner of its own release, so it follows the runner's version.
-  TRANIBOR_JOB_IMAGES: '{"procurement": "ghcr.io/graalsystems/tranibor-procurement:${TRANIBOR_RUNNER_VERSION:-0.33.4}"}'
+  TRANIBOR_JOB_IMAGES: '{"procurement": "ghcr.io/graalsystems/tranibor-procurement:${TRANIBOR_RUNNER_VERSION:-0.33.5}"}'
 
 # Where a page written by a model is served from (ADR 0301): the API's own listener under its other name.
 # The console is `localhost`, so a browser keeps its session cookie from `127.0.0.1`, where the API then
@@ -82,7 +82,7 @@ x-with-run-token-key: &with-run-token-key
 x-pulled-by-release-tag: [TRANIBOR_VERSION]
 
 x-platform-image: &platform-image
-  image: ghcr.io/graalsystems/tranibor-api-local:${TRANIBOR_VERSION:-0.33.4}
+  image: ghcr.io/graalsystems/tranibor-api-local:${TRANIBOR_VERSION:-0.33.5}
   build:
     context: .
     dockerfile: docker/api.Dockerfile
@@ -271,7 +271,7 @@ services:
 
   worker:
     <<: *with-run-token-key
-    image: ghcr.io/graalsystems/tranibor-orchestrator-local:${TRANIBOR_VERSION:-0.33.4}
+    image: ghcr.io/graalsystems/tranibor-orchestrator-local:${TRANIBOR_VERSION:-0.33.5}
     build:
       context: .
       dockerfile: docker/api.Dockerfile
@@ -297,7 +297,7 @@ services:
       <<: *platform-env
       # A project with no runtime connector runs its agents as local containers.
       TRANIBOR_EXECUTOR_KIND: local_docker
-      TRANIBOR_RUNNER_IMAGE: ghcr.io/graalsystems/tranibor-runner:${TRANIBOR_RUNNER_VERSION:-0.33.4}
+      TRANIBOR_RUNNER_IMAGE: ghcr.io/graalsystems/tranibor-runner:${TRANIBOR_RUNNER_VERSION:-0.33.5}
     depends_on:
       keys: { condition: service_completed_successfully }
       migrate: { condition: service_completed_successfully }
@@ -317,7 +317,7 @@ services:
     restart: "no"
 
   web:
-    image: ghcr.io/graalsystems/tranibor-web-local:${TRANIBOR_VERSION:-0.33.4}
+    image: ghcr.io/graalsystems/tranibor-web-local:${TRANIBOR_VERSION:-0.33.5}
     build:
       context: .
       dockerfile: docker/web.Dockerfile
