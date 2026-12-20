@@ -904,13 +904,11 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.revision.many": "Versions {first} à {last}, depuis le {date}", // lang: fr-ok
   "shell.automation.schedule.title": "Planification", // lang: fr-ok
   "shell.automation.schedule.none": "Il ne tourne que quand vous le lancez.", // lang: fr-ok
-  "shell.automation.schedule.next": "Prochaine exécution {when} ({cron}, {timezone}).", // lang: fr-ok
-  "shell.automation.schedule.off": "La planification est arrêtée ({cron}, {timezone}).", // lang: fr-ok
+  "shell.automation.schedule.next": "{schedule} ; prochaine exécution {when}.", // lang: fr-ok
+  "shell.automation.schedule.off": "La planification est arrêtée : {schedule}.", // lang: fr-ok
   "shell.automation.schedule.runs": "Elle exécute la révision de {revision}.", // lang: fr-ok
   "shell.automation.schedule.stopped": "Elle s'est arrêtée d'elle-même : {why}", // lang: fr-ok
   "shell.automation.schedule.skipped": "Sa dernière fenêtre n'a rien lancé : {why}", // lang: fr-ok
-  "shell.automation.schedule.cron": "Quand (un cron, au plus une fois par heure)", // lang: fr-ok
-  "shell.automation.schedule.timezone": "Fuseau horaire", // lang: fr-ok
   "shell.automation.schedule.revision": "Révision exécutée", // lang: fr-ok
   "shell.automation.schedule.hint": "Une révision plus récente ne tourne sur la planification qu'une fois que vous y déplacez la planification.", // lang: fr-ok
   "shell.automation.schedule.set": "Planifier", // lang: fr-ok
@@ -1126,4 +1124,16 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.everyone": "Principal « tout le monde » (facultatif)", // lang: fr-ok
   "shell.knowledge.everyoneHelp": "Le principal que tout membre détient dans l'index, par exemple org:all. Laissez vide si l'index n'en utilise pas.", // lang: fr-ok
   "shell.knowledge.externalIncomplete": "Une base externe a besoin d'un connecteur et du projet de l'index.", // lang: fr-ok
+  "shell.schedule.legend": "Quand il s'exécute", // lang: fr-ok
+  "shell.schedule.repeat": "Répétition", // lang: fr-ok
+  "shell.schedule.weekly": "Chaque semaine", // lang: fr-ok
+  "shell.schedule.monthly": "Chaque mois", // lang: fr-ok
+  "shell.schedule.days": "Jours de la semaine", // lang: fr-ok
+  "shell.schedule.dayOfMonth": "Jour du mois", // lang: fr-ok
+  "shell.schedule.time": "À", // lang: fr-ok
+  "shell.schedule.timezone": "Fuseau horaire", // lang: fr-ok
+  "shell.schedule.advanced": "Avancé : écrire un cron", // lang: fr-ok
+  "shell.schedule.cron": "Cron (minute heure jour mois jour de la semaine)", // lang: fr-ok
+  "shell.schedule.custom": "Ce cron n'est pas de ceux que font les jours et l'heure ci-dessus : les changer le remplace.", // lang: fr-ok
+  "shell.schedule.withNext": "{schedule} ; prochaine exécution {when}", // lang: fr-ok
 };

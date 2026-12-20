@@ -131,7 +131,6 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "assistants.plugins.sources",
   "assistants.plugins.title",
   "assistants.plugins.version",
-  "assistants.tasks.cron",
   "assistants.workspace.tabSources",
   "partsA.artifacts.sarif.message",
   "partsA.artifacts.exportFormat.docx",
