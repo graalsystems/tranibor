@@ -76,3 +76,35 @@ It proves the contract, the validator, the judgement at the two API routes and t
 titles in the API, the console and the CLI. It does not prove a real agent reporting a workflow's type end to
 end through the runner's MCP tool, and it does not move the triage (deduplication, ticket creation), which
 keys on the title and ignores the type.
+
+## Amendment, 2026-12-20: a run is offered its workflow's types
+
+The path this record left unproven did not work: `report_finding`'s `type` was a fixed enumeration (the
+core's and the `software-delivery` plugin's), and the output contract of every prompt listed the same names,
+so an agent was never offered a type its workflow declares, though the API would have accepted it.
+
+1. **The stage input carries the allowed types.** `StageInput.finding_types` is a list of
+   `{name, title?, description?, severities?}`: what `tranibor_core.finding_types.allowed(workflow)` gives
+   for the work item's workflow, at the version it was born in — the core's and the installed plugins'
+   types by their name alone, then the workflow's own with their title, description and severities
+   (`tranibor_core.finding_types.offered`). The orchestrator writes it in `prepare_stage`.
+2. **Written only when the workflow declares types of its own.** A workflow that declares none leaves the
+   stage input as it was, without the key, so a runner one version behind (it refuses a key it does not
+   know) still reads every run that does not use the feature; one that declares some is refused by such a
+   runner, loudly. A workflow that cannot be read tells the run nothing and costs the step nothing.
+3. **`report_finding` offers them.** The sidecar reads the run's input once at `tools/list` (as it reads
+   the memory labels) and builds the tool's `type` enumeration from `finding_types`, with each of the
+   workflow's own types named in the description, its title, meaning and allowed severities. Told none,
+   or unable to read the input, it offers the default list as before. The API still judges what is filed
+   (decision 3).
+4. **The output contract names them.** For such a run, the prompt's result shape lists the run's types in
+   `type`, and a paragraph names the workflow's own, for a built-in role's playbook and inside the frame
+   of an agent's own instructions alike. Without, the output contract is unchanged byte for byte.
+
+It proves the stage input `prepare_stage` writes for a workflow that declares a type and for one that does
+not (`apps/orchestrator/tests/test_finding_types_told.py`), the sidecar's listing in both cases and when the
+input is unreadable, and a finding of the workflow's type sent through `report_finding` and accepted by
+`refusal` for that workflow alone (`packages/tools-mcp/tests/test_finding_types_offered.py`). It does not
+prove a real model choosing the workflow's type in a run, and the plugin types `report_finding` offers by
+default are still a fixed list for a run told none (a deployment without the `software-delivery` plugin
+offers `bug` and has it refused by the API, as before).

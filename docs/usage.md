@@ -4759,7 +4759,10 @@ metadata:
       description: The same serial number was claimed before.
 ```
 
-An agent files a finding of that type like any other (`type: duplicate-claim`). The platform's types
+An agent files a finding of that type like any other (`type: duplicate-claim`), and is offered it: a step of
+such a workflow is told the allowed types in its input (`finding_types`), its `report_finding` tool lists them
+with each declared type's title, meaning and severities, and the result shape of its prompt names them (ADR
+0217, amendment of 2026-12-20). A workflow that declares none is offered the default list. The platform's types
 (`security`, `docs`, `ux`) and the installed plugins' stay valid in every workflow; a type the workflow does
 not declare is refused with a `422` naming the workflow and the allowed types, and publication refuses a
 name declared twice or one the platform or a plugin already owns. The findings list returns the declared
