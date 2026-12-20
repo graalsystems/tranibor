@@ -9163,6 +9163,83 @@ export type ExecutorInfo = {
   default_timeout_minutes?: number;
 };
 
+/** One container of a run's pod (ADR 0340), what it reserves and the most it may use. */
+export type RunContainer = {
+  name: string;
+  role?: "main" | "sidecar" | "init";
+  requests?: {
+    [key: string]: string;
+  };
+  limits?: {
+    [key: string]: string;
+  };
+};
+
+/** A run's workspace volume (claimed per run) or a scratch space (dies with the pod). */
+export type RunVolume = {
+  name: string;
+  kind?: "workspace" | "scratch";
+  size?: string | null;
+  storage_class?: string | null;
+};
+
+/** A run's pod as its executor makes it; `requests` and `limits` are one pod's totals. */
+export type RunPod = {
+  containers?: Array<RunContainer>;
+  volumes?: Array<RunVolume>;
+  runtime_class?: string | null;
+  requests?: {
+    [key: string]: string;
+  };
+  limits?: {
+    [key: string]: string;
+  };
+};
+
+export type RunWarmPool = {
+  name: string;
+  desired?: number;
+  ready?: number;
+};
+
+/** What the deployment's runs may hold, as its executor last reported it (ADR 0340). A cap of 0 is no ceiling. */
+export type ExecutorCapacity = {
+  executor: string;
+  namespace?: string | null;
+  max_active?: number;
+  max_active_jobs?: number;
+  max_active_per_project?: number;
+  agent_isolation?: string | null;
+  shape?: RunPod | null;
+  warm_pool?: RunWarmPool | null;
+  reported_at?: string | null;
+  reported_by?: string | null;
+  gaps?: Array<string>;
+};
+
+/** One project's runs now, holding a slot and waiting for one; `oldest_queued_at` is when its longest-waiting run was queued. */
+export type ProjectOccupancy = {
+  org: string;
+  project: string;
+  agents_running?: number;
+  jobs_running?: number;
+  queued?: number;
+  oldest_queued_at?: string | null;
+};
+
+/** The runs' capacity and its occupation (ADR 0340). `scope` says what the caller sees, `platform` (the whole instance and the executors' settings) or `organisations` (the occupation of the projects of the organisations the caller administers). A report older than twice `report_every_s` is stale. */
+export type PlatformCapacity = {
+  scope: "platform" | "organisations";
+  read_at: string;
+  agents_running?: number;
+  jobs_running?: number;
+  queued?: number;
+  oldest_queued_at?: string | null;
+  projects?: Array<ProjectOccupancy>;
+  executors?: Array<ExecutorCapacity>;
+  report_every_s: number;
+};
+
 export type GatewayKeyInfo = {
   key_id: string;
   run_id?: string | null;
@@ -10338,6 +10415,7 @@ export interface Operations {
   getOrgSecurity: { method: "GET"; path: "/orgs/{org}/security"; body: never; response: OrgSecurity };
   getOutboundProxy: { method: "GET"; path: "/orgs/{org}/outbound-proxy"; body: never; response: OutboundProxyState };
   getOutpost: { method: "GET"; path: "/orgs/{org}/outposts/{slug}"; body: never; response: Outpost };
+  getPlatformCapacity: { method: "GET"; path: "/platform/capacity"; body: never; response: PlatformCapacity };
   getPlatformGitHubApp: { method: "GET"; path: "/platform/github-app"; body: never; response: GitHubAppRegistrationStatus };
   getPlatformIdentity: { method: "GET"; path: "/platform/identity"; body: never; response: PlatformIdentity };
   getPlatformModelProvider: { method: "GET"; path: "/platform/providers/{name}"; body: never; response: ModelProvider };

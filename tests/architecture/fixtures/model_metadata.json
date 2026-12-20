@@ -21153,5 +21153,37 @@
     false
    ]
   ]
+ },
+ "runner_capacity_reports": {
+  "columns": [
+   {
+    "name": "executor",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "report",
+    "type": "JSON()",
+    "nullable": false,
+    "default": "<function dict>",
+    "server_default": null
+   },
+   {
+    "name": "reported_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": null
+   }
+  ],
+  "primary_key": [
+   "executor"
+  ],
+  "foreign_keys": [],
+  "uniques": [],
+  "checks": [],
+  "indexes": []
  }
 }

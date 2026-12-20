@@ -112,6 +112,7 @@ from .projects import Connector, ModelProfileRow, OrgWorkflow, PolicyDef, Projec
 from .providers import ModelProviderRow
 from .push import PushDelivery, PushSubscription
 from .releases import Deployment, Release
+from .runner_capacity import RunnerCapacityReport
 from .runs import (
     A2aPushConfig,
     Action,
@@ -150,6 +151,7 @@ ALL_TABLES = [
     User,
     Membership,
     Installation,
+    RunnerCapacityReport,
     Project,
     MachineAccount,
     OrgGroup,
@@ -354,6 +356,7 @@ __all__ = [
     "Run",
     "RunCapabilityGrant",
     "RunEvent",
+    "RunnerCapacityReport",
     "SamlConsumedAssertion",
     "Skill",
     "SkillVersion",

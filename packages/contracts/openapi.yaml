@@ -3768,6 +3768,20 @@ paths:
         cap the API enforces at start-up.
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/AgentImageInfo" } } } } }
+  /platform/capacity:
+    get:
+      tags: [admin]
+      operationId: getPlatformCapacity
+      summary: The runs' capacity and its occupation (ADR 0340)
+      description: >-
+        The platform's administrator reads the whole instance: every project's runs holding a slot (an agent's,
+        or a `job` step's own) and waiting for one, with the longest wait, and what each executor last said it
+        runs with (its caps, its runs' pod, its warm pool). An organisation's administrator reads the occupation
+        and the wait of the projects of the organisations they administer, and nothing of the instance's
+        settings (`scope: organisations`, `executors` empty). Anyone else is refused.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/PlatformCapacity" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /platform/executors:
     get:
       tags: [admin]
@@ -19355,6 +19369,84 @@ components:
         namespace_pattern: { type: [string, "null"] }
         runner_image: { type: [string, "null"] }
         default_timeout_minutes: { type: integer, default: 120 }
+    RunContainer:
+      type: object
+      description: One container of a run's pod (ADR 0340), what it reserves and the most it may use.
+      required: [name]
+      properties:
+        name: { type: string }
+        role: { type: string, enum: [main, sidecar, init], default: main }
+        requests: { type: object, additionalProperties: { type: string } }
+        limits: { type: object, additionalProperties: { type: string } }
+    RunVolume:
+      type: object
+      description: A run's workspace volume (claimed per run) or a scratch space (dies with the pod).
+      required: [name]
+      properties:
+        name: { type: string }
+        kind: { type: string, enum: [workspace, scratch], default: workspace }
+        size: { type: [string, "null"] }
+        storage_class: { type: [string, "null"] }
+    RunPod:
+      type: object
+      description: A run's pod as its executor makes it; `requests` and `limits` are one pod's totals.
+      properties:
+        containers: { type: array, items: { $ref: "#/components/schemas/RunContainer" } }
+        volumes: { type: array, items: { $ref: "#/components/schemas/RunVolume" } }
+        runtime_class: { type: [string, "null"] }
+        requests: { type: object, additionalProperties: { type: string } }
+        limits: { type: object, additionalProperties: { type: string } }
+    RunWarmPool:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string }
+        desired: { type: integer, default: 0 }
+        ready: { type: integer, default: 0 }
+    ExecutorCapacity:
+      type: object
+      description: What the deployment's runs may hold, as its executor last reported it (ADR 0340). A cap of 0 is no ceiling.
+      required: [executor]
+      properties:
+        executor: { type: string }
+        namespace: { type: [string, "null"] }
+        max_active: { type: integer, default: 0 }
+        max_active_jobs: { type: integer, default: 0 }
+        max_active_per_project: { type: integer, default: 0 }
+        agent_isolation: { type: [string, "null"] }
+        shape: { anyOf: [{ $ref: "#/components/schemas/RunPod" }, { type: "null" }] }
+        warm_pool: { anyOf: [{ $ref: "#/components/schemas/RunWarmPool" }, { type: "null" }] }
+        reported_at: { type: [string, "null"], format: date-time }
+        reported_by: { type: [string, "null"] }
+        gaps: { type: array, items: { type: string } }
+    ProjectOccupancy:
+      type: object
+      description: One project's runs now, holding a slot and waiting for one; `oldest_queued_at` is when its longest-waiting run was queued.
+      required: [org, project]
+      properties:
+        org: { type: string }
+        project: { type: string }
+        agents_running: { type: integer, default: 0 }
+        jobs_running: { type: integer, default: 0 }
+        queued: { type: integer, default: 0 }
+        oldest_queued_at: { type: [string, "null"], format: date-time }
+    PlatformCapacity:
+      type: object
+      description: >-
+        The runs' capacity and its occupation (ADR 0340). `scope` says what the caller sees, `platform` (the
+        whole instance and the executors' settings) or `organisations` (the occupation of the projects of the
+        organisations the caller administers). A report older than twice `report_every_s` is stale.
+      required: [scope, read_at, report_every_s]
+      properties:
+        scope: { type: string, enum: [platform, organisations] }
+        read_at: { type: string, format: date-time }
+        agents_running: { type: integer, default: 0 }
+        jobs_running: { type: integer, default: 0 }
+        queued: { type: integer, default: 0 }
+        oldest_queued_at: { type: [string, "null"], format: date-time }
+        projects: { type: array, items: { $ref: "#/components/schemas/ProjectOccupancy" } }
+        executors: { type: array, items: { $ref: "#/components/schemas/ExecutorCapacity" } }
+        report_every_s: { type: integer }
     GatewayKeyInfo:
       type: object
       required: [key_id, created_at]

@@ -12,7 +12,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
   return {
     ...real,
-    api: { ...real.api, backends: vi.fn(), executors: vi.fn(), putPlatformBackend: vi.fn() },
+    api: { ...real.api, backends: vi.fn(), executors: vi.fn(), putPlatformBackend: vi.fn(), platformCapacity: vi.fn() },
   };
 });
 
@@ -41,6 +41,7 @@ describe("the Platform page", () => {
   beforeEach(() => {
     vi.mocked(api.backends).mockResolvedValue(backends);
     vi.mocked(api.executors).mockResolvedValue(executors);
+    vi.mocked(api.platformCapacity).mockResolvedValue({ scope: "organisations", read_at: "2026-12-20T12:00:00Z", report_every_s: 300, projects: [], executors: [] });
     vi.mocked(api.putPlatformBackend).mockReset().mockResolvedValue(backends[0]!);
   });
 

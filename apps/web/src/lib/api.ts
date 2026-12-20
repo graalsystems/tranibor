@@ -163,6 +163,7 @@ import type {
   AuditPage,
   ConnectorType,
   ExecutorInfo,
+  PlatformCapacity,
   PlatformIdentity,
   PlatformUser,
   PlatformUserSearch,
@@ -2061,6 +2062,9 @@ export const api = {
   /** The images an operator named for agents written in code: names only (ADR 0063). */
   agentImages: () => request<AgentImageInfo[]>("/platform/agent-images"),
   executors: () => request<ExecutorInfo[]>("/platform/executors"),
+  // The runs' capacity and its occupation (ADR 0340): the whole instance for its administrator, an
+  // organisation's projects for theirs.
+  platformCapacity: () => request<PlatformCapacity>("/platform/capacity"),
   /** How people sign in to this instance: the deployment's sign-in configuration, secret-free (S42-03). */
   platformIdentity: () => request<PlatformIdentity>("/platform/identity"),
   searchPlatformUsers: (q: string) =>

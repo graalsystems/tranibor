@@ -905,6 +905,16 @@ slots free. The project is a label, `tranibor/project`, on the run's Secret, cla
 before ADR 0333 names none and is never held back. `0`, the default, is no share. Under `k8s_job` it matters
 only with a `namespacePattern` the projects share.
 
+**Seeing it** ([ADR 0340](adr/0340-the-console-shows-the-runs-capacity-and-who-holds-it.md)). The console's
+Platform page opens with a "Run capacity" card (`GET /platform/capacity`): the runs holding an agent's or a
+job's slot and the runs waiting, per project, with the longest wait, read from the runs themselves. The
+platform's administrator also reads what the executor runs with: its caps, what one run's pod reserves and
+may use (container by container), its workspace volume and storage class, its scratch spaces and its warm
+pool. The `executor` worker reads them from its own settings and, under `agent_sandbox`, from the warm pool
+and its template (the rights its Role already holds), and writes them to the database at its start and every
+five minutes; a report older than ten minutes is shown stale. An organisation's administrator sees their own
+projects' occupation and wait, and nothing of the instance's settings.
+
 **What a project may pick.** The API knows the executor (`TRANIBOR_EXECUTOR_KIND`) and the
 allowed list (`TRANIBOR_EXECUTORS_ALLOWED`, from `global.runner.allowedExecutors`). `GET
 /platform/executors` answers from them, and `PUT /projects/{id}/connectors/runtime` refuses (422)

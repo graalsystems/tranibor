@@ -30,6 +30,7 @@ from tranibor_api.db.models import Connector, Organization, OrgConnector, Policy
 from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connection_up_to
 from tranibor_api.services import (
     default_workflow,
+    internal_work_item_key,
     org_base_url,
     place_notices,
     policy_model,
@@ -348,9 +349,7 @@ def tracker_owns_items(adapter: object) -> bool:
 
 async def internal_ticket_key(session: AsyncSession, bundle: ProjectBundle) -> str:
     """See `tranibor_api.services.internal_work_item_key`: a single place assigns the keys."""
-    from tranibor_api.services import internal_work_item_key as assign
-
-    return await assign(session, bundle.project)
+    return await internal_work_item_key(session, bundle.project)
 
 
 async def work_item_workflow(session: AsyncSession, item: WorkItem) -> Workflow:
@@ -424,8 +423,6 @@ async def org_memory(session: AsyncSession, bundle: ProjectBundle) -> Any:
     """
     if bundle.org_memory_adapter is not None:
         return bundle.org_memory_adapter
-    from tranibor_api.db.models import OrgConnector
-
     if fakes_enabled() or adapters_override() is not None:
         bundle.org_memory_adapter = bundle.adapters.memory
         return bundle.org_memory_adapter

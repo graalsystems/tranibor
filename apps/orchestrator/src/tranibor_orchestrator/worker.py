@@ -249,6 +249,12 @@ async def run_worker(queues: list[str]) -> None:
     async with contextlib.AsyncExitStack() as stack:
         for worker in workers:
             await stack.enter_async_context(worker)
+        if "executor" in queues:
+            # The executor's own account of what the runs may hold, for the console (ADR 0340).
+            from .capacity_report import report_forever
+
+            reporting = asyncio.create_task(report_forever())
+            stack.callback(reporting.cancel)
         if "orchestrator" in queues:
             await start_reconciliation_loops()
             await start_memory_loops()

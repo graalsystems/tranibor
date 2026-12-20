@@ -1698,4 +1698,37 @@ export const admin: Record<keyof typeof english, string> = {
     "La contrainte de {name} n'est pas un JSON valide.", // lang: fr-ok
   "admin.automationGrants.failed":
     "La modification n'a pas été enregistrée. Réessayez.", // lang: fr-ok
+  "admin.capacity.title": "Capacité des exécutions", // lang: fr-ok
+  "admin.capacity.introPlatform": "Combien d'exécutions tiennent une place et combien en attendent une, par projet, et avec quels réglages l'exécuteur tourne, tels que son worker les a relevés en dernier. Les réglages viennent des valeurs runner du chart ; l'occupation, des exécutions elles-mêmes.", // lang: fr-ok
+  "admin.capacity.introOrganisations": "Combien d'exécutions des projets de vos organisations tiennent une place et combien en attendent une. Les réglages de l'instance sont pour l'administrateur de la plateforme.", // lang: fr-ok
+  "admin.capacity.reading": "la capacité", // lang: fr-ok
+  "admin.capacity.agentsRunning": "Agents en cours", // lang: fr-ok
+  "admin.capacity.jobsRunning": "Étapes job en cours", // lang: fr-ok
+  "admin.capacity.queued": "Exécutions en attente", // lang: fr-ok
+  "admin.capacity.longestWait": "Attente la plus longue", // lang: fr-ok
+  "admin.capacity.idle": "Aucune exécution ne tient de place ni n'en attend.", // lang: fr-ok
+  "admin.capacity.project": "Projet", // lang: fr-ok
+  "admin.capacity.agents": "Agents actifs", // lang: fr-ok
+  "admin.capacity.jobs": "Jobs actifs", // lang: fr-ok
+  "admin.capacity.waiting": "En attente", // lang: fr-ok
+  "admin.capacity.wait": "Attente", // lang: fr-ok
+  "admin.capacity.atShare": "à sa part", // lang: fr-ok
+  "admin.capacity.noReport": "Aucun exécuteur n'a encore relevé ses réglages : le worker de l'exécuteur les relève à son démarrage puis toutes les cinq minutes.", // lang: fr-ok
+  "admin.capacity.reported": "relevé {when}", // lang: fr-ok
+  "admin.capacity.stale": "périmé", // lang: fr-ok
+  "admin.capacity.noCeiling": "sans plafond", // lang: fr-ok
+  "admin.capacity.agentSlots": "Places d'agents", // lang: fr-ok
+  "admin.capacity.jobSlots": "Places de jobs", // lang: fr-ok
+  "admin.capacity.share": "Places d'agents par projet", // lang: fr-ok
+  "admin.capacity.warmPool": "Pool préchauffé", // lang: fr-ok
+  "admin.capacity.warmPoolValue": "{ready} prêts sur {desired}", // lang: fr-ok
+  "admin.capacity.isolation": "Isolation de l'agent", // lang: fr-ok
+  "admin.capacity.runtimeClass": "Classe d'exécution", // lang: fr-ok
+  "admin.capacity.podRequests": "Une exécution réserve", // lang: fr-ok
+  "admin.capacity.podLimits": "Une exécution peut utiliser", // lang: fr-ok
+  "admin.capacity.containerLine": "réserve {requests}, peut utiliser {limits}", // lang: fr-ok
+  "admin.capacity.workspace": "Espace de travail {name} : {size} sur {storageClass}", // lang: fr-ok
+  "admin.capacity.defaultClass": "la classe par défaut du cluster", // lang: fr-ok
+  "admin.capacity.scratch": "Espace temporaire {name} : {size}", // lang: fr-ok
+  "admin.capacity.gaps": "Ce que l'exécuteur n'a pas pu lire", // lang: fr-ok
 };

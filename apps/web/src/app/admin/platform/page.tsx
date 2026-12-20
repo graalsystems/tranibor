@@ -3,6 +3,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { CapacityCard } from "@/components/admin/capacity-card";
 import { GatewayKeysCard } from "@/components/admin/gateway-keys";
 import { richMessage } from "@/components/admin/rich-message";
 import {
@@ -63,6 +64,7 @@ export default function PlatformPage() {
   const running = ordered.filter((executor) => executor.enabled !== false);
   return (
     <div className="grid gap-4 lg:grid-cols-2">
+      <CapacityCard />
       <Card title={t("admin.platform.backendsTitle")}>
         <p className="mb-3 text-xs text-ink-muted">
           {richMessage(t("admin.platform.backendsIntro"), {
