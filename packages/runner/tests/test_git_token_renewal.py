@@ -97,6 +97,35 @@ async def test_a_failed_renewal_keeps_the_token_in_hand_and_says_so(
     assert "api unavailable" in events[0]["error"]
 
 
+async def test_the_scope_check_fetches_the_base_with_a_new_token(
+    stage_input: StageInput,
+    runner_settings: Any,
+    pushed_with: list[str | None],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The scope check runs after the agent, past the hour on a long stage: its fetch asks again too.
+
+    LEARNING-173 (2026-12-20): the fetch was refused with the clone's token, and the check measured from the
+    base the run started from."""
+    fetched_with: list[str | None] = []
+    real = workspace_module.Workspace.fetch_base
+
+    async def recording(self: Any, token: str | None = None, tokens: Any = None) -> Any:
+        fetched_with.append(token)
+        return await real(self, None, tokens)
+
+    monkeypatch.setattr(workspace_module.Workspace, "fetch_base", recording)
+    monkeypatch.setattr(runner_module, "GIT_TOKEN_RENEWAL_S", 0)
+    beyond = {"path": "docs/notes.md", "content": "out of scope\n"}
+    turns = {"turns": [{"writes": [TURNS["turns"][0]["writes"][0], beyond], "result": valid_result()}]}
+    agent_script(turns, stage_input, runner_settings.workspace)
+    client = _Minting(stage_input)
+    await Runner(runner_settings, client).execute(stage_input, client)  # type: ignore[arg-type]
+    assert fetched_with, "a write beyond the scope makes the check fetch the base"
+    assert fetched_with[0] not in (None, "tok-1"), fetched_with
+    assert _token_events(client)[0] == {"ok": True, "renewal": True}
+
+
 def test_the_renewal_age_leaves_room_before_the_hour() -> None:
     """The fetch of the base and the push run after the renewal: they must start well inside the hour."""
     assert 30 * 60 <= runner_module.GIT_TOKEN_RENEWAL_S <= 50 * 60

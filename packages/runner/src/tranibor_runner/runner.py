@@ -772,7 +772,9 @@ class Runner:
 
                 # 9. scope — what was granted during the run included (#3262)
                 await scope_granted_since_start(client, guards, workspace, journal)
-                scope_result = await self._check_scope(workspace, journal, start_ref, guards)
+                scope_result = await self._check_scope(
+                    client, workspace, journal, start_ref, guards, stage_input
+                )
                 if scope_result.reverted and not refused and agent.outcome.guard is None:
                     await journal.record("scope.reverted", {"paths": scope_result.reverted})
                     refused = await _turn(
@@ -783,7 +785,9 @@ class Runner:
                         subscription=signed_in,
                         place=self.settings.run_place,
                     )
-                    scope_result = await self._check_scope(workspace, journal, start_ref, guards)
+                    scope_result = await self._check_scope(
+                        client, workspace, journal, start_ref, guards, stage_input
+                    )
 
                 # 10. result — or the runner's own, when it stopped the agent (S27-07)
                 if agent.outcome.guard is not None:
@@ -1752,7 +1756,7 @@ class Runner:
             )
             # The net behind the guard rails, as for an ACP agent: what is out of scope is reverted.
             await scope_granted_since_start(client, guards, workspace, journal)
-            scope = await self._check_scope(workspace, journal, start_ref, guards)
+            scope = await self._check_scope(client, workspace, journal, start_ref, guards, stage_input)
             if scope.reverted:
                 await journal.record("scope.reverted", {"paths": scope.reverted})
             scope_blocked = scope.remaining
@@ -2166,17 +2170,33 @@ class Runner:
         await journal.record("git.token", {"ok": True, "renewal": True})
 
     async def _check_scope(
-        self, workspace: Workspace, journal: EventJournal, start_ref: str, guards: GuardRails
+        self,
+        client: InternalClient,
+        workspace: Workspace,
+        journal: EventJournal,
+        start_ref: str,
+        guards: GuardRails,
+        stage_input: StageInput,
     ) -> ScopeCheck:
         """The scope check of what this run wrote since `start_ref`, the base fetched again first (ADR 0315
         §6). The files it leaves to the base branch are said in the journal (`scope.from_base`), beside
-        `scope.reverted`: a person reading why they were not reverted finds it there."""
+        `scope.reverted`: a person reading why they were not reverted finds it there.
+
+        The fetch asks for a new git token first when the one in hand is old, as the delivery does: the scope
+        check runs after the agent, past the token's hour on a long stage, and a fetch refused there left the
+        check measuring from the base the run started from (LEARNING-173, 2026-12-20)."""
+
+        async def fresh_base() -> None:
+            if not self.settings.dry_run:
+                await self._renew_an_old_git_token(client, journal, stage_input)
+            await self._fetch_the_base(workspace, journal)
+
         scope = await check_scope(
             workspace,
             start_ref,
             guards.allowed_paths,
             denied_paths=guards.permissions.deny_paths,
-            fetch_base=functools.partial(self._fetch_the_base, workspace, journal),
+            fetch_base=fresh_base,
         )
         if scope.from_base:
             await journal.record(
