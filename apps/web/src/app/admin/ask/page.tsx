@@ -5,9 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
 import { installationHref } from "@/components/assistants/installations-list";
-import { OrgAutomationsCard, useAutomations } from "@/components/admin/automations";
 import { AskSourcesAdmin } from "@/components/ask-sources-admin";
-import { AutomationGrantsAdmin } from "@/components/automation-grants-admin";
 import { Badge, Card, Empty, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
@@ -20,14 +18,12 @@ import type { AskKnowledgeBase } from "@/lib/types";
  * its grants), and the switch that keeps Ask off it. Permissions are per base, never per document.
  * S63-89: the page says each base's searched state as the API reads it (`searched_by_ask`); an Ask
  * that does not reach the person's bases is said so, with a link to its readiness, instead of the
- * claim that every base is searched. S102-10: whether members' recipes may call their connectors (`automations`) sits
- * above the reads granted to their automations, which take effect only while it is on.
+ * claim that every base is searched. The organisation's automations (S102-10, S102-09) have their own page,
+ * `/admin/automations`.
  */
 export default function AskReachPage() {
-  const { me, org } = useSession();
+  const { org } = useSession();
   const { t } = useMessages();
-  const automations = useAutomations(org);
-  const orgAdmin = (me?.memberships ?? []).some((m) => m.org === org && !m.project_slug && m.role === "org_admin");
   const client = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const reach = useQuery({
@@ -174,10 +170,6 @@ export default function AskReachPage() {
     </Card>
     <Card title={t("admin.askSources.title")}>
       <AskSourcesAdmin org={org} />
-    </Card>
-    <OrgAutomationsCard org={org} canEdit={orgAdmin} />
-    <Card title={t("admin.automationGrants.title")}>
-      <AutomationGrantsAdmin org={org} automations={automations} />
     </Card>
     </div>
   );

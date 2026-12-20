@@ -100,7 +100,7 @@ beforeEach(() => {
   } as never);
 });
 
-describe("Reads granted to automations, on the Ask page of the administration (S102-09)", () => {
+describe("Reads granted to automations, on the Automations page of the administration (S102-09)", () => {
   it("lists each grant with its state, and revokes a live one only", async () => {
     show();
     const live = await screen.findByTestId("automation-grant-g1");

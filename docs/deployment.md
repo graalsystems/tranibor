@@ -1031,7 +1031,7 @@ connector's own identity. A recipe that names no tools runs exactly as before: n
 variable.
 
 A recipe names tools only where the organisation's administrator turned the setting **`automations`** on (ADR
-0334 §8, S102-10): `PATCH /orgs/{org}` with `automations: "on"`, or *Administration › Ask*, **Automations**;
+0334 §8, S102-10): `PATCH /orgs/{org}` with `automations: "on"`, or *Administration › Automations*;
 `null` goes back to the default, `off`, and a stored value that is not `on` reads as `off`. Off, a make that
 names `tools` is refused before anything starts with `403 automations_off` and a sentence that names the
 setting: the house assistant's proposal (its `run_task` is told the setting is off, and its refusal reads the

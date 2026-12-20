@@ -10271,3 +10271,14 @@ stories:
       - "Off, a make, a run again or a schedule whose recipe names tools is refused before anything starts (403 `automations_off`, a sentence naming the setting), a schedule set while it was on stops at its next window, a run started while it was on is offered no tool, and the house assistant is told not to propose one; a make without tools is unchanged"
       - "The automation's page says the setting is off instead of offering to run or schedule it; the automation grants card says grants take effect only when automations are on"
     notes: "ADR 0334 point 8."
+  - id: S102-21
+    title: "feat(web): the organisation's automations get their own page of the administration"
+    stream: S102
+    sprint: 2
+    priority: 5
+    size: XS
+    depends_on: [S102-09, S102-10]
+    acceptance:
+      - "The administration has an entry Automations (`/admin/automations`) that holds the setting `automations` and the reads granted to automations; the Ask page no longer shows them"
+      - "The administration's entry of the Ask page is named Ask"
+    notes: "Asked by the product owner: the administration's entry of the Ask page is named Ask, the automations get their own."
