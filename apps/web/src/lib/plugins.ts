@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Plugins as the console reads them (ADR 0093, S43-08): the pure parts of Library → Plugins. */
+import { ApiError } from "./api";
 import { tl, type MessageKey } from "./i18n";
 import type {
   InstalledPlugin,
@@ -7,8 +8,11 @@ import type {
   OrgConnector,
   PluginContents,
   PluginApproval,
+  PluginGateReason,
   PluginInstallPending,
   PluginProfile,
+  PluginRef,
+  PluginRequirement,
   PluginServerInstance,
   PluginSource,
   PluginSourceEntry,
@@ -18,6 +22,65 @@ import type {
 /** A 202 of install or upgrade: nothing was installed, a second administrator must approve. */
 export function isPending(answer: object): answer is PluginInstallPending {
   return (answer as { status?: unknown }).status === "pending_approval";
+}
+
+/** One reason a second administrator must approve, in the rendered locale; `other` is the API's sentence. */
+export function reasonText(reason: PluginGateReason): string {
+  if (reason.kind === "server")
+    return tl("lib.plugins.reason.server", { name: reason.name, image: reason.detail });
+  if (reason.kind === "skill_risk")
+    return tl("lib.plugins.reason.skillRisk", { name: reason.name, findings: reason.detail });
+  if (reason.kind === "git_source")
+    return tl("lib.plugins.reason.gitSource", { url: reason.detail });
+  return reason.detail;
+}
+
+/**
+ * Why a request waits for a second administrator, in the rendered locale (S102-20): its structured
+ * `reasons`, or the API's English `reason` for a request recorded before them.
+ */
+export function pendingReason(pending: Pick<PluginInstallPending, "reason" | "reasons">): string {
+  if (!pending.reasons || pending.reasons.length === 0) return pending.reason;
+  return pending.reasons.map(reasonText).join(tl("lib.plugins.reason.separator"));
+}
+
+/** "notes 1.0.1, shelf 1.0.0": plugins at their versions. */
+export function pluginRefs(refs: readonly Pick<PluginRef, "name" | "version">[]): string {
+  return refs.map((r) => `${r.name} ${r.version}`).join(", ");
+}
+
+/** The refusal codes of a gesture whose plugin requires plugins the organisation lacks (S102-20). */
+export const REQUIRED_MISSING = "required_plugins_missing";
+const REQUIRED_CODES: Record<string, MessageKey> = {
+  required_plugins_missing: "lib.plugins.required.missing",
+  required_plugin_unavailable: "lib.plugins.required.unavailable",
+  required_plugin_needs_approval: "lib.plugins.required.needsApproval",
+};
+
+/** A refusal about required plugins: its code and the plugins it lists; `null` for any other error. */
+export function requiredRefusal(
+  cause: unknown,
+): { code: string; plugins: PluginRequirement[] } | null {
+  if (!(cause instanceof ApiError)) return null;
+  const code = cause.problem.code;
+  if (!code || !(code in REQUIRED_CODES)) return null;
+  return { code, plugins: cause.problem.required_plugins ?? [] };
+}
+
+/** A refusal about required plugins said in the rendered locale; `null` for any other error. */
+export function requiredRefusalText(cause: unknown): string | null {
+  const refusal = requiredRefusal(cause);
+  if (!refusal) return null;
+  const key = REQUIRED_CODES[refusal.code];
+  if (!key) return null;
+  const { plugins } = refusal;
+  const names = (picked: PluginRequirement[]) =>
+    picked.map((p) => (p.version ? `${p.name} ${p.version}` : `${p.name} ${p.range}`)).join(", ");
+  if (refusal.code === "required_plugin_unavailable")
+    return tl(key, { list: names(plugins.filter((p) => !p.version)) });
+  if (refusal.code === "required_plugin_needs_approval")
+    return tl(key, { list: names(plugins.filter((p) => p.needs_approval)) });
+  return tl(key, { list: names(plugins) });
 }
 
 /** `sha256:` and the first 12 hex digits: enough to compare two digests by eye. */

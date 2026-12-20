@@ -419,6 +419,42 @@ async def list_sources(
 # ───────────────────────────── the gate ─────────────────────────────
 
 
+#: The kinds of a gate's reason (S102-20): a server the plugin brings, a skill the gate rates `high`, a plugin
+#: found in a git repository; `other` for a reason written before the kinds were kept.
+SERVER, SKILL_RISK, GIT_SOURCE, OTHER = "server", "skill_risk", "git_source", "other"
+
+
+class GateReason(str):
+    """One reason a second person must approve, as the English sentence the CLI, the tokens and the audit
+    have always read (`PluginInstallPending.reason` joins them), and as `{kind, name, detail}` for the
+    console, which says it in the reader's language (S102-20)."""
+
+    kind: str
+    name: str
+    detail: str
+
+    def __new__(cls, text: str, *, kind: str, name: str, detail: str = "") -> GateReason:
+        reason = super().__new__(cls, text)
+        reason.kind, reason.name, reason.detail = kind, name, detail
+        return reason
+
+    def as_dict(self) -> dict[str, str]:
+        return {"kind": self.kind, "name": self.name, "detail": self.detail}
+
+
+def server_reason(name: str, image: str) -> GateReason:
+    return GateReason(f"it brings the server `{name}` ({image})", kind=SERVER, name=name, detail=image)
+
+
+def structured_reasons(reasons: tuple[str, ...] | list[str]) -> list[dict[str, str]]:
+    """The reasons as `PluginGateReason`s: a plain sentence (none of the gate's own) is `other`, its text the
+    detail."""
+    return [
+        r.as_dict() if isinstance(r, GateReason) else {"kind": OTHER, "name": "", "detail": str(r)}
+        for r in reasons
+    ]
+
+
 @dataclass(frozen=True)
 class PluginGate:
     """What ADR 0050's gate says of a plugin's contents."""
@@ -449,10 +485,9 @@ def assess_plugin(plugin: Plugin, *, single: bool = False) -> PluginGate:
     `single` (ADR 0231 option A, decided by `fetch_plugin`): the operator listed this release of a signed
     OCI source, so the *server* reasons are waived (kept in `waived`); a high-risk skill still counts."""
     server_reasons = [
-        f"it brings the server `{name}` ({server.get('image', '')})"
-        for name, server in sorted(plugin.servers.items())
+        server_reason(name, str(server.get("image", ""))) for name, server in sorted(plugin.servers.items())
     ]
-    reasons = [] if single else list(server_reasons)
+    reasons: list[str] = [] if single else list(server_reasons)
     skills: dict[str, Assessment] = {}
     for ref in plugin.manifest["contents"].get("skills", []):
         directory = plugin.root / ref
@@ -464,7 +499,14 @@ def assess_plugin(plugin: Plugin, *, single: bool = False) -> PluginGate:
         skills[ref] = assessment = assess(files)
         if assessment.risk == "high":
             why = sorted({f.code for f in assessment.findings if raises_to_high(f)})
-            reasons.append(f"its skill `{ref}` is high risk ({', '.join(why)})")
+            reasons.append(
+                GateReason(
+                    f"its skill `{ref}` is high risk ({', '.join(why)})",
+                    kind=SKILL_RISK,
+                    name=ref,
+                    detail=", ".join(why),
+                )
+            )
     return PluginGate(tuple(reasons), skills, tuple(server_reasons) if single else ())
 
 
@@ -661,6 +703,7 @@ async def fetch_plugin(
 __all__ = [
     "FakePluginSource",
     "FetchedPlugin",
+    "GateReason",
     "HttpPluginBackend",
     "PluginBackend",
     "PluginGate",
@@ -671,6 +714,8 @@ __all__ = [
     "list_sources",
     "plugins_config",
     "read_index",
+    "server_reason",
     "set_backend",
     "source_policy",
+    "structured_reasons",
 ]

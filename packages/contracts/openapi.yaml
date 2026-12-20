@@ -7979,6 +7979,12 @@ paths:
         except a signed OCI release the operator listed in its source's `approval.single` (ADR 0231), which a person's
         session installs at once (201), the audit recording `plugin.approval.waived` then `plugin.install` with
         `approval: source_policy`; an API token, a high-risk skill and any other plugin keep the 202.
+        A plugin whose `requires.plugins` names plugins the organisation has not installed is a 422
+        `required_plugins_missing` listing them in `required_plugins`, each with the newest version the same source
+        offers inside its range (`required_plugin_unavailable` when the source offers none); with
+        `with_required`, they are installed first, each through its own gate, in the same transaction, and the
+        answer lists them in `also_installed` (S102-20). A required plugin that needs a second approval is never
+        installed this way: 422 `required_plugin_needs_approval`, nothing written.
         Rights per ADR 0074; audited as `plugin.install`.
       requestBody:
         required: true
@@ -8003,6 +8009,8 @@ paths:
         (`offered`), and project pins do not move. Without `version`, the newest admissible one. A listed, signed OCI
         release (`approval.single`, ADR 0231) is upgraded on a person's session without a second approval, whatever
         server it brings; a new reason (a high-risk skill, a version outside the listed range) still answers 202.
+        The plugins the new version requires and the organisation lacks are refused or installed first as for
+        `installPlugin` (`with_required`, `also_installed`, S102-20).
         Audited as `plugin.upgrade`, preceded by `plugin.approval.waived` when the waiver stood.
       requestBody:
         required: false
@@ -10779,7 +10787,8 @@ components:
               line: { type: integer }
               column: { type: [integer, "null"] }
         retry_after: { type: integer }
-        code: { type: string, description: "A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance` and `approveMyRunnerInstance`, `approval_requires_session`; on the 403 of `createMyRunnerEnrolment`, `enrolment_requires_session`; on the 422 of an image refused by `uploadMyConversationFiles` (S63-93b), `image_unrecognised`, `image_unreadable`, `image_too_large` or `image_webp_too_large`; on the 422 of a message that attaches an image for a model that does not read images (S63-93), `model_without_vision`" }
+        code: { type: string, description: "A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance` and `approveMyRunnerInstance`, `approval_requires_session`; on the 403 of `createMyRunnerEnrolment`, `enrolment_requires_session`; on the 422 of an image refused by `uploadMyConversationFiles` (S63-93b), `image_unrecognised`, `image_unreadable`, `image_too_large` or `image_webp_too_large`; on the 422 of a message that attaches an image for a model that does not read images (S63-93), `model_without_vision`; on the 422 of `installPlugin` and `upgradePlugin` (S102-20), `required_plugins_missing`, `required_plugin_unavailable` or `required_plugin_needs_approval`, with `required_plugins`" }
+        required_plugins: { type: array, items: { $ref: "#/components/schemas/PluginRequirement" }, description: "On the `required_plugin*` 422s of `installPlugin` and `upgradePlugin`: every required plugin the organisation lacks, dependencies first" }
         latest_version: { type: integer, description: "On `stale_base` and `no_change`: the agent's latest version" }
         latest_revision: { type: string, description: "On `stale_base` from `updateProject`: the project's current `config_revision`" }
         latest_author: { type: [string, "null"], description: "On `stale_base`: who published the latest version" }
@@ -16195,6 +16204,38 @@ components:
         installed_by: { type: [string, "null"], description: "null when the start-up reconcile installed it" }
         installed_at: { type: string, format: date-time }
         latest: { type: [string, "null"], description: "the newest version the source offers for this core, when newer than `version`" }
+        also_installed:
+          type: array
+          items: { $ref: "#/components/schemas/PluginRef" }
+          description: "On the answer of `installPlugin` with `with_required` only: the plugins it requires that the same gesture installed first, dependencies first (S102-20)"
+    PluginRef:
+      type: object
+      additionalProperties: false
+      description: A plugin at a version.
+      required: [name, version]
+      properties:
+        name: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
+        version: { type: string }
+    PluginRequirement:
+      type: object
+      additionalProperties: false
+      description: "A plugin a plugin requires (`requires.plugins`), directly or through another, that the organisation has not installed (S102-20)."
+      required: [name, range, version, required_by, needs_approval]
+      properties:
+        name: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
+        range: { type: string, description: "the range `required_by` requires; `*` for any version" }
+        version: { type: [string, "null"], description: "the newest version the same source offers inside `range`, which `with_required` installs; null when it offers none" }
+        required_by: { type: string }
+        needs_approval: { type: boolean, description: "its own gate asks a second administrator: `with_required` does not install it" }
+    PluginGateReason:
+      type: object
+      additionalProperties: false
+      description: "One reason a second administrator must approve, structured so a client says it in its own language (S102-20)."
+      required: [kind, name, detail]
+      properties:
+        kind: { type: string, enum: [server, skill_risk, git_source, other], description: "`server`: the plugin brings the server `name`, `detail` its image; `skill_risk`: the gate rates the skill `name` high, `detail` the findings; `git_source`: the plugin `name` comes from the git repository `detail`; `other`: `detail` is the sentence" }
+        name: { type: string }
+        detail: { type: string }
     PluginList:
       type: object
       additionalProperties: false
@@ -16263,6 +16304,7 @@ components:
         source: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
         name: { type: string, pattern: "^[a-z0-9][a-z0-9-]{0,62}$" }
         version: { type: string, minLength: 1, maxLength: 128, description: "an exact version or a range (`^0.1`, `>=1.2.0,<2`)" }
+        with_required: { type: boolean, default: false, description: "install first the plugins it requires that the organisation lacks, from the same source (S102-20)" }
     PluginInstallPending:
       type: object
       additionalProperties: false
@@ -16270,7 +16312,9 @@ components:
       properties:
         status: { const: pending_approval }
         approval_id: { type: string }
-        reason: { type: string, description: "why a second person must approve, e.g. the plugin brings a server" }
+        reason: { type: string, description: "why a second person must approve, e.g. the plugin brings a server; the reasons in English, joined by `; `" }
+        reasons: { type: array, items: { $ref: "#/components/schemas/PluginGateReason" }, description: "the same reasons, structured (S102-20); absent on a request recorded before them" }
+        also_installed: { type: array, items: { $ref: "#/components/schemas/PluginRef" }, description: "the plugins it requires that the same gesture installed before asking (`with_required`)" }
     PluginApproval:
       type: object
       additionalProperties: false
@@ -16284,6 +16328,7 @@ components:
         version: { type: string, description: "the exact version that was checked" }
         digest: { type: string, pattern: "^sha256:[0-9a-f]{64}$" }
         reason: { type: string }
+        reasons: { type: array, items: { $ref: "#/components/schemas/PluginGateReason" }, description: "`reason`, structured (S102-20); absent on a request recorded before them" }
         default: { type: boolean, description: "asked by the start-up reconcile for a plugin of `plugins.defaultPlugins`" }
         requested_by: { type: [string, "null"], description: "null when the platform asked (a default plugin)" }
         status: { type: string, enum: [pending, approved] }
@@ -16374,6 +16419,7 @@ components:
       additionalProperties: false
       properties:
         version: { type: string, minLength: 1, maxLength: 128, description: "an exact version or a range; absent, the newest admissible" }
+        with_required: { type: boolean, default: false, description: "install first the plugins the new version requires that the organisation lacks (S102-20)" }
     PluginHeldAgent:
       type: object
       additionalProperties: false
@@ -16392,6 +16438,7 @@ components:
         previous_version: { type: string }
         offered: { type: array, items: { type: string }, description: "agent slugs the organisation changed: offered the update, not overwritten (ADR 0040)" }
         held: { type: array, items: { $ref: "#/components/schemas/PluginHeldAgent" }, description: "agents whose new revision is saved but not in production: the previous one still answers" }
+        also_installed: { type: array, items: { $ref: "#/components/schemas/PluginRef" }, description: "the plugins the new version requires that the same gesture installed first (`with_required`, S102-20)" }
     RelayOutboundProxy:
       type: object
       additionalProperties: false

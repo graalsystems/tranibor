@@ -118,6 +118,10 @@ class GitSupply:
     async def latest(self, source: str, name: str, *, wait: bool = True) -> str | None:
         return None if is_git(source) else await self._base.latest(source, name, wait=wait)
 
+    async def offered(self, source: str, name: str, wanted: str) -> str | None:
+        """A git source holds one plugin at one commit: it offers nothing a plugin requires."""
+        return None if is_git(source) else await self._base.offered(source, name, wanted)
+
     async def shipping(self, slugs: set[str], *, wait: bool = True) -> dict[str, Shipped]:
         return await self._base.shipping(slugs, wait=wait)
 

@@ -36,8 +36,13 @@ import {
   instanceNameHint,
   instanceState,
   isPending,
+  pendingReason,
+  pluginRefs,
   profileHref,
   profilesOf,
+  REQUIRED_MISSING,
+  requiredRefusal,
+  requiredRefusalText,
   shortDigest,
 } from "@/lib/plugins";
 import { useMessages } from "@/lib/i18n";
@@ -50,6 +55,8 @@ import type {
   PluginHeldAgent,
   PluginInstallPending,
   PluginProfile,
+  PluginRef,
+  PluginRequirement,
   PluginServerInstance,
   PluginUninstallResult,
 } from "@/lib/types";
@@ -118,7 +125,12 @@ export function HeldAgents({ held }: { held: PluginHeldAgent[] }) {
 
 /** What the last gesture answered, said once at the top of the page. */
 export type Outcome =
-  | { kind: "installed"; name: string; version: string }
+  | {
+      kind: "installed";
+      name: string;
+      version: string;
+      alsoInstalled?: PluginRef[];
+    }
   | {
       kind: "pending";
       name: string;
@@ -132,13 +144,72 @@ export type Outcome =
       to: string;
       offered: string[];
       held: PluginHeldAgent[];
+      alsoInstalled?: PluginRef[];
     }
   | { kind: "uninstalled"; result: PluginUninstallResult }
   | { kind: "approved"; approval: PluginApproval }
   | { kind: "checked"; updates: { name: string; latest: string }[] };
 
+/** What the API refused, said to a person: a refusal about required plugins in the console's language
+ * (S102-20), any other as the API wrote it. */
 export const why = (cause: unknown, t: Translate) =>
-  cause instanceof Error ? cause.message : t("assistants.plugins.refused");
+  requiredRefusalText(cause) ??
+  (cause instanceof Error ? cause.message : t("assistants.plugins.refused"));
+
+/** The plugins the same gesture installed first, as it requires them (S102-20). */
+function AlsoInstalled({ refs }: { refs?: PluginRef[] }) {
+  const { t } = useMessages();
+  if (!refs || refs.length === 0) return null;
+  return (
+    <span className="block" data-testid="outcome-also-installed">
+      {t("assistants.plugins.alsoInstalled", { list: pluginRefs(refs) })}
+    </span>
+  );
+}
+
+/**
+ * A gesture refused because its plugin requires plugins the organisation lacks (S102-20): which ones the
+ * gesture will also install, at which version, and the button that asks again with `with_required`.
+ */
+export function RequiredPlugins({
+  plugins,
+  admin,
+  busy,
+  label,
+  onConfirm,
+}: {
+  plugins: PluginRequirement[];
+  admin: boolean;
+  busy: boolean;
+  label: string;
+  onConfirm: () => void;
+}) {
+  const { t } = useMessages();
+  return (
+    <div data-testid="required-plugins">
+      <Alert tone="warn" title={t("assistants.plugins.requiredTitle")}>
+        <span className="block">
+          {t("assistants.plugins.requiredIntro", {
+            list: pluginRefs(
+              plugins.map((p) => ({ name: p.name, version: p.version ?? p.range })),
+            ),
+          })}
+        </span>
+        <span className="mt-2 block">
+          <Gesture admin={admin} tone="accent" busy={busy} onClick={onConfirm}>
+            {label}
+          </Gesture>
+        </span>
+      </Alert>
+    </div>
+  );
+}
+
+/** The plugins a refusal says the gesture would also install, when the refusal is `required_plugins_missing`. */
+export function missingRequired(cause: unknown): PluginRequirement[] | null {
+  const refusal = requiredRefusal(cause);
+  return refusal?.code === REQUIRED_MISSING ? refusal.plugins : null;
+}
 
 export function OutcomeNote({ outcome }: { outcome: Outcome }) {
   const { t } = useMessages();
@@ -150,9 +221,10 @@ export function OutcomeNote({ outcome }: { outcome: Outcome }) {
             t("assistants.plugins.pending", {
               plugin: `${outcome.name}${outcome.version ? ` ${outcome.version}` : ""}`,
             }),
-            { reason: <span data-verbatim>{outcome.pending.reason}</span> },
+            { reason: <span data-verbatim>{pendingReason(outcome.pending)}</span> },
           )}
         </span>
+        <AlsoInstalled refs={outcome.pending.also_installed} />
       </Alert>
     );
   }
@@ -163,6 +235,7 @@ export function OutcomeNote({ outcome }: { outcome: Outcome }) {
           name: outcome.name,
           version: outcome.version,
         })}
+        <AlsoInstalled refs={outcome.alsoInstalled} />
       </Alert>
     );
   }
@@ -189,6 +262,7 @@ export function OutcomeNote({ outcome }: { outcome: Outcome }) {
             t("assistants.plugins.offered", {
               list: outcome.offered.join(", "),
             })}
+          <AlsoInstalled refs={outcome.alsoInstalled} />
         </Alert>
         <HeldAgents held={outcome.held} />
       </div>
@@ -283,11 +357,20 @@ export function InstalledCard({
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  async function upgrade(version: string) {
+  const [required, setRequired] = useState<{
+    version: string;
+    plugins: PluginRequirement[];
+  } | null>(null);
+  async function upgrade(version: string, withRequired = false) {
     setError(null);
+    setRequired(null);
     setBusy(true);
     try {
-      const answer = await api.upgradePlugin(org, plugin.name, { version });
+      const answer = await api.upgradePlugin(
+        org,
+        plugin.name,
+        withRequired ? { version, with_required: true } : { version },
+      );
       if (isPending(answer))
         await onDone({
           kind: "pending",
@@ -303,9 +386,12 @@ export function InstalledCard({
           to: answer.plugin.version,
           offered: answer.offered,
           held: answer.held,
+          alsoInstalled: answer.also_installed,
         });
     } catch (cause) {
-      setError(why(cause, t));
+      const missing = missingRequired(cause);
+      if (missing) setRequired({ version, plugins: missing });
+      else setError(why(cause, t));
     } finally {
       setBusy(false);
     }
@@ -416,6 +502,15 @@ export function InstalledCard({
               await onDone({ kind: "uninstalled", result });
             }}
             onAnnuler={() => setConfirming(false)}
+          />
+        )}
+        {required && (
+          <RequiredPlugins
+            plugins={required.plugins}
+            admin={admin}
+            busy={busy}
+            label={t("assistants.plugins.upgradeWithRequired")}
+            onConfirm={() => void upgrade(required.version, true)}
           />
         )}
         {error && <ErrorNote>{error}</ErrorNote>}

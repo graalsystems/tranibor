@@ -119,9 +119,10 @@ async def test_a_plugin_that_requires_another_must_find_it_installed(
     client: AsyncClient, admin: str, offline: Path
 ) -> None:
     refused = await _ask_shelf(client, "1.0.0")
-    assert (
-        refused.status_code == 422 and "requires the plugin `notes`, which is not installed" in refused.text
-    )
+    assert refused.status_code == 422, refused.text
+    # S102-20: the refusal says it in a code, with what `with_required` would install
+    assert refused.json()["code"] == "required_plugins_missing"
+    assert "`shelf` requires `notes`, not installed" in refused.json()["detail"]
 
 
 async def test_a_profile_plugin_outside_the_required_range_is_refused(

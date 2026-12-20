@@ -841,6 +841,12 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.plugins.pendingTitle": "En attente d'un second administrateur", // lang: fr-ok
   "assistants.plugins.pending":
     "Rien n'est encore installé : {plugin} nécessite l'approbation d'un autre administrateur. Motif : {reason}", // lang: fr-ok
+  "assistants.plugins.alsoInstalled": "Également installés, car il les requiert : {list}.", // lang: fr-ok
+  "assistants.plugins.requiredTitle": "Plugins requis à installer d'abord", // lang: fr-ok
+  "assistants.plugins.requiredIntro":
+    "Ce geste installe aussi, depuis la même source et avant lui : {list}.", // lang: fr-ok
+  "assistants.plugins.installWithRequired": "Les installer et installer", // lang: fr-ok
+  "assistants.plugins.upgradeWithRequired": "Les installer et mettre à jour", // lang: fr-ok
   "assistants.plugins.installedOutcome": "Installé", // lang: fr-ok
   "assistants.plugins.isInstalled": "{name} {version} est installé.", // lang: fr-ok
   "assistants.plugins.approvedTitle": "Approuvé et installé", // lang: fr-ok

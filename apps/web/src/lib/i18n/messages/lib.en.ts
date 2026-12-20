@@ -64,6 +64,17 @@ export const lib = {
   "lib.a2a.where.curl": "a terminal, or any HTTP client: JSON-RPC over HTTP",
   "lib.a2a.where.v1":
     "a terminal, or an A2A 1.0 client: the same URL, the 1.0 names (the header is optional)",
+  "lib.plugins.reason.server": "it brings the server {name} ({image})",
+  "lib.plugins.reason.skillRisk": "its skill {name} is high risk ({findings})",
+  "lib.plugins.reason.gitSource":
+    "it comes from the git repository {url}, which no source policy waives",
+  "lib.plugins.reason.separator": "; ",
+  "lib.plugins.required.missing":
+    "This plugin requires plugins the organisation has not installed: {list}.",
+  "lib.plugins.required.unavailable":
+    "This plugin requires plugins its source does not offer in the range it needs: {list}. Nothing was installed.",
+  "lib.plugins.required.needsApproval":
+    "Nothing was installed: {list} needs a second administrator's approval. Install it first from its own page, then try again.",
   "lib.plugins.trust.keyless": "Signed by {identity} (issuer {issuer})",
   "lib.plugins.trust.key": "Signed with the key {fingerprint}",
   "lib.plugins.trust.offline":

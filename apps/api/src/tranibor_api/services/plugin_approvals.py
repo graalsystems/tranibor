@@ -26,7 +26,8 @@ from ..db.base import utcnow
 from ..db.models import OrgPluginApproval
 from ..errors import conflict, forbidden, not_found
 from ..rbac import SYSTEM, Principal
-from ..schemas.plugins import PluginApprovalDto
+from ..schemas.plugins import PluginApprovalDto, PluginGateReason
+from .plugin_sources import structured_reasons
 from .second_person import is_sole_admin
 
 if TYPE_CHECKING:
@@ -80,6 +81,7 @@ async def request(
         version=plugin.version,
         digest=plugin.digest,
         reason="; ".join(reasons),
+        reasons=structured_reasons(reasons),
         is_default=default,
         requested_by=principal.email if principal is not None else None,
         status=PENDING,
@@ -207,6 +209,7 @@ def to_dto(row: OrgPluginApproval) -> PluginApprovalDto:
         version=row.version,
         digest=row.digest,
         reason=row.reason,
+        reasons=_reasons(row),
         default=row.is_default,
         requested_by=row.requested_by,
         status=row.status,
@@ -216,9 +219,24 @@ def to_dto(row: OrgPluginApproval) -> PluginApprovalDto:
     )
 
 
-def pending_body(row: OrgPluginApproval) -> dict[str, Any]:
-    """The contract's `PluginInstallPending`."""
-    return {"status": "pending_approval", "approval_id": row.id, "reason": row.reason}
+def _reasons(row: OrgPluginApproval) -> list[PluginGateReason] | None:
+    """`None` for a request recorded before the reasons were kept structured: its `reason` says them."""
+    if row.reasons is None:
+        return None
+    return [PluginGateReason.model_validate(r) for r in row.reasons]
+
+
+def pending_body(
+    row: OrgPluginApproval, also_installed: list[dict[str, str]] | None = None
+) -> dict[str, Any]:
+    """The contract's `PluginInstallPending`; `also_installed`, the plugins it requires that the same gesture
+    installed before asking (S102-20)."""
+    body: dict[str, Any] = {"status": "pending_approval", "approval_id": row.id, "reason": row.reason}
+    if row.reasons is not None:
+        body["reasons"] = list(row.reasons)
+    if also_installed:
+        body["also_installed"] = also_installed
+    return body
 
 
 __all__ = [

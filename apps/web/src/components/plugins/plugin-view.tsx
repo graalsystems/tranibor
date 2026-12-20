@@ -8,7 +8,9 @@ import { OrgPageHeader } from "@/components/org-page-header";
 import {
   Gesture,
   InstalledCard,
+  missingRequired,
   OutcomeNote,
+  RequiredPlugins,
   usePluginsRefresh,
   why,
   type Outcome,
@@ -31,6 +33,7 @@ import {
   isOrgAdmin,
   isPending,
   notAdmin,
+  pendingReason,
   pluginRows,
   shortDigest,
   trustLabel,
@@ -38,7 +41,11 @@ import {
   type PluginRow,
 } from "@/lib/plugins";
 import { useSession } from "@/lib/session";
-import type { PluginApproval, PluginSource } from "@/lib/types";
+import type {
+  PluginApproval,
+  PluginRequirement,
+  PluginSource,
+} from "@/lib/types";
 
 /**
  * One plugin's own page (rule A, ADR 0265, OR-1209-plugins), installed or not: the installs waiting for a
@@ -346,7 +353,7 @@ function ApprovalRow({
             by: approval.requested_by ?? t("assistants.plugins.thePlatform"),
             date: approval.created_at.slice(0, 10),
           }),
-          { reason: <span data-verbatim>{approval.reason}</span> },
+          { reason: <span data-verbatim>{pendingReason(approval)}</span> },
         )}
       </p>
       {mine && (
@@ -395,6 +402,7 @@ function OfferBlock({
   const [version, setVersion] = useState(choices[0] ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [required, setRequired] = useState<PluginRequirement[] | null>(null);
   const reason = installed
     ? t("assistants.plugins.installedFrom", {
         version: installed.version,
@@ -406,14 +414,16 @@ function OfferBlock({
     : choices.length === 0
       ? t("assistants.plugins.noVersion")
       : null;
-  async function install() {
+  async function install(withRequired = false) {
     setError(null);
+    setRequired(null);
     setBusy(true);
     try {
       const answer = await api.installPlugin(org, {
         source: offer.source,
         name: entry.name,
         version,
+        ...(withRequired ? { with_required: true } : {}),
       });
       if (isPending(answer))
         await onDone({
@@ -427,9 +437,12 @@ function OfferBlock({
           kind: "installed",
           name: answer.name,
           version: answer.version,
+          alsoInstalled: answer.also_installed,
         });
     } catch (cause) {
-      setError(why(cause, t));
+      const missing = missingRequired(cause);
+      if (missing) setRequired(missing);
+      else setError(why(cause, t));
     } finally {
       setBusy(false);
     }
@@ -500,6 +513,15 @@ function OfferBlock({
         </div>
       )}
       {reason && <p className="text-xs text-ink-muted">{reason}</p>}
+      {required && (
+        <RequiredPlugins
+          plugins={required}
+          admin={admin}
+          busy={busy}
+          label={t("assistants.plugins.installWithRequired")}
+          onConfirm={() => void install(true)}
+        />
+      )}
       {error && <ErrorNote>{error}</ErrorNote>}
     </li>
   );

@@ -40,6 +40,7 @@ import type {
   PluginApprovalList,
   PluginInstall,
   PluginInstallPending,
+  PluginRequirement,
   PluginList,
   PluginProfileList,
   PluginServerInstance,
@@ -530,6 +531,8 @@ export type Problem = {
   /** Why the API refused: `identity_not_enforced` (S63-131, ADR 0286) says which probe the server failed
    * (`unauthenticated_listing`, `forged_token_accepted`, `foreign_audience_accepted`). */
   reason?: string;
+  /** The `required_plugin*` 422s of install and upgrade (S102-20): the required plugins not installed. */
+  required_plugins?: PluginRequirement[];
 };
 
 export class ApiError extends Error {

@@ -44,6 +44,7 @@ from ..services.hosted_sources import SourceRefused as HostedSourceRefused
 from ..services.hosted_sources import store_source
 from ..services.organisations import organisation_by_slug
 from ..services.platform_network import check_platform_host, user_agent
+from ..services.plugin_sources import GIT_SOURCE, GateReason
 from ..services.plugin_supply import (
     PluginNotFoundError,
     PluginVersionUnsupportedError,
@@ -368,7 +369,13 @@ async def _apply_plugin(
             if await installer.installed_row(session, org_id, plugin.name) is not None:
                 raise conflict(f"`{plugin.name}` is already installed in {org}")
             await installer.check(session, org_id, plugin, settings, replacing=None)
-            reasons = (*gate.reasons, "it comes from a git repository, which no source policy waives")
+            reasons = (
+                *gate.reasons,
+                GateReason(
+                    "it comes from a git repository, which no source policy waives",
+                    kind=GIT_SOURCE, name=plugin.name, detail=preview.url,
+                ),
+            )  # fmt: skip
             row, _ = await approvals.request(
                 session, org_id, approvals.INSTALL, source, plugin, reasons, principal
             )

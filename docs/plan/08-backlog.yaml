@@ -10323,3 +10323,15 @@ stories:
       - "Each eval case's input and expectations; the whole spec as YAML, copyable, showing no more than the Definition tab"
       - "No API or contract change; no rendered or sent prompt is shown (ADR 0015, ADR 0141 §5)"
     notes: "Asked by the owner on 2026-12-20: people can see the content of agents (prompts, code). A remote agent shows its pinned card and its spec."
+  - id: S102-20
+    title: "contract(api), feat(api, web): a plugin's missing required plugins install in the same gesture, and its refusals and approval reasons speak the console's language"
+    stream: S102
+    sprint: 2
+    priority: 5
+    size: M
+    depends_on: []
+    acceptance:
+      - "An install or upgrade whose plugin requires plugins the organisation has not installed is a 422 `required_plugins_missing` listing each with the range it is required at and the newest version the same source offers inside it (`required_plugin_unavailable` when none); nothing is written"
+      - "With `with_required`, each missing plugin is installed first through its own gate (same checks, waiver and journal as an install), dependencies first, then the plugin is installed, upgraded or waits for its approval, and the answer lists them in `also_installed`; a required plugin that needs a second approval installs nothing (422 `required_plugin_needs_approval`); replaying installs nothing twice"
+      - "A request waiting for a second approval carries `reasons` (`{kind, name, detail}`) beside `reason`, on the 202 and when read later; the console says them, the refusals and what was also installed in its language, and offers the button that asks again with `with_required`"
+    notes: "A contract change (ADR 0001): `with_required`, `also_installed`, `reasons`, `PluginRef`, `PluginRequirement`, `PluginGateReason`, `Problem.required_plugins`."

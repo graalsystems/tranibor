@@ -183,8 +183,10 @@ export type Problem = {
     column?: number | null;
   }>;
   retry_after?: number;
-  /** A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance` and `approveMyRunnerInstance`, `approval_requires_session`; on the 403 of `createMyRunnerEnrolment`, `enrolment_requires_session`; on the 422 of an image refused by `uploadMyConversationFiles` (S63-93b), `image_unrecognised`, `image_unreadable`, `image_too_large` or `image_webp_too_large`; on the 422 of a message that attaches an image for a model that does not read images (S63-93), `model_without_vision` */
+  /** A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance` and `approveMyRunnerInstance`, `approval_requires_session`; on the 403 of `createMyRunnerEnrolment`, `enrolment_requires_session`; on the 422 of an image refused by `uploadMyConversationFiles` (S63-93b), `image_unrecognised`, `image_unreadable`, `image_too_large` or `image_webp_too_large`; on the 422 of a message that attaches an image for a model that does not read images (S63-93), `model_without_vision`; on the 422 of `installPlugin` and `upgradePlugin` (S102-20), `required_plugins_missing`, `required_plugin_unavailable` or `required_plugin_needs_approval`, with `required_plugins` */
   code?: string;
+  /** On the `required_plugin*` 422s of `installPlugin` and `upgradePlugin`: every required plugin the organisation lacks, dependencies first */
+  required_plugins?: Array<PluginRequirement>;
   /** On `stale_base` and `no_change`: the agent's latest version */
   latest_version?: number;
   /** On `stale_base` from `updateProject`: the project's current `config_revision` */
@@ -5879,6 +5881,34 @@ export type InstalledPlugin = {
   installed_at: string;
   /** the newest version the source offers for this core, when newer than `version` */
   latest: string | null;
+  /** On the answer of `installPlugin` with `with_required` only: the plugins it requires that the same gesture installed first, dependencies first (S102-20) */
+  also_installed?: Array<PluginRef>;
+};
+
+/** A plugin at a version. */
+export type PluginRef = {
+  name: string;
+  version: string;
+};
+
+/** A plugin a plugin requires (`requires.plugins`), directly or through another, that the organisation has not installed (S102-20). */
+export type PluginRequirement = {
+  name: string;
+  /** the range `required_by` requires; `*` for any version */
+  range: string;
+  /** the newest version the same source offers inside `range`, which `with_required` installs; null when it offers none */
+  version: string | null;
+  required_by: string;
+  /** its own gate asks a second administrator: `with_required` does not install it */
+  needs_approval: boolean;
+};
+
+/** One reason a second administrator must approve, structured so a client says it in its own language (S102-20). */
+export type PluginGateReason = {
+  /** `server`: the plugin brings the server `name`, `detail` its image; `skill_risk`: the gate rates the skill `name` high, `detail` the findings; `git_source`: the plugin `name` comes from the git repository `detail`; `other`: `detail` is the sentence */
+  kind: "server" | "skill_risk" | "git_source" | "other";
+  name: string;
+  detail: string;
 };
 
 export type PluginList = {
@@ -5929,13 +5959,19 @@ export type PluginInstall = {
   name: string;
   /** an exact version or a range (`^0.1`, `>=1.2.0,<2`) */
   version: string;
+  /** install first the plugins it requires that the organisation lacks, from the same source (S102-20) */
+  with_required?: boolean;
 };
 
 export type PluginInstallPending = {
   status: "pending_approval";
   approval_id: string;
-  /** why a second person must approve, e.g. the plugin brings a server */
+  /** why a second person must approve, e.g. the plugin brings a server; the reasons in English, joined by `; ` */
   reason: string;
+  /** the same reasons, structured (S102-20); absent on a request recorded before them */
+  reasons?: Array<PluginGateReason>;
+  /** the plugins it requires that the same gesture installed before asking (`with_required`) */
+  also_installed?: Array<PluginRef>;
 };
 
 /** An install or upgrade of a plugin that brings a server, waiting for (or given) a second approval. */
@@ -5948,6 +5984,8 @@ export type PluginApproval = {
   version: string;
   digest: string;
   reason: string;
+  /** `reason`, structured (S102-20); absent on a request recorded before them */
+  reasons?: Array<PluginGateReason>;
   /** asked by the start-up reconcile for a plugin of `plugins.defaultPlugins` */
   default: boolean;
   /** null when the platform asked (a default plugin) */
@@ -6030,6 +6068,8 @@ export type PluginProfileList = {
 export type PluginUpgrade = {
   /** an exact version or a range; absent, the newest admissible */
   version?: string;
+  /** install first the plugins the new version requires that the organisation lacks (S102-20) */
+  with_required?: boolean;
 };
 
 /** An agent whose new revision is saved and not in production, its conversation suites refusing it (ADR 0140). */
@@ -6047,6 +6087,8 @@ export type PluginUpgradeResult = {
   offered: Array<string>;
   /** agents whose new revision is saved but not in production: the previous one still answers */
   held: Array<PluginHeldAgent>;
+  /** the plugins the new version requires that the same gesture installed first (`with_required`, S102-20) */
+  also_installed?: Array<PluginRef>;
 };
 
 export type RelayOutboundProxy = {

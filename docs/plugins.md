@@ -961,6 +961,7 @@ GET    /api/v1/orgs/{org}/plugins
 POST   /api/v1/orgs/{org}/plugins/check-updates  # the same list, its sources' indexes read now
 POST   /api/v1/orgs/{org}/plugins/install        {"source": "tranibor", "name": "hello", "version": "^1"}
 POST   /api/v1/orgs/{org}/plugins/{name}/upgrade {"version": "1.1.0"}   # absent: the newest
+                                                 # both take "with_required": true (below)
 DELETE /api/v1/orgs/{org}/plugins/{name}
 GET    /api/v1/orgs/{org}/plugin-approvals
 POST   /api/v1/orgs/{org}/plugin-approvals/{id}/approve
@@ -1007,13 +1008,39 @@ organisation approves it with `POST …/plugin-approvals/{id}/approve` (the one 
 (`script`, `executable`, `outbound_url`, `mcp_reference`, or any critical one);
 the plugin is then fetched again at the recorded version and installed only if its content digest is
 the one that was checked (a 409 otherwise: ask again). The install is recorded as the requester's.
-`GET …/plugin-approvals` lists the requests, waiting and approved, to every member.
+`GET …/plugin-approvals` lists the requests, waiting and approved, to every member. The 202 and each listed
+request also carry `reasons`, the same causes as `{kind, name, detail}` (`server`: the server and its image;
+`skill_risk`: the skill and its findings; `git_source`: a plugin found in a git repository and the
+repository), which the console says in its own language; `reason` stays the English sentence the CLI and API
+tokens read, and a request recorded before `reasons` existed has only `reason` (S102-20).
 
 **Before anything is written**, each agent passes the full `AgentCreate` model, its instructions must
 render and its network must be one the organisation allows; each skill passes the skill library's
 validator; each eval suite is played on its agent's instructions and must pass; a procedure id the
 platform or another plugin already has is a conflict; a plugin named in `requires.plugins` must be
 installed. Any refusal leaves the organisation unchanged.
+
+**Required plugins in the same gesture** (S102-20). Before its gate, an install or upgrade lists every plugin
+the plugin requires (`requires.plugins`) that the organisation has not installed, the requirements of a
+required plugin included (each plugin once, a plugin's requirements before it), each at the newest version
+the **same source** offers inside the range it is required at. Without `with_required`, the answer is a 422
+`code: required_plugins_missing` whose `required_plugins` lists them (`name`, `range`, `version`,
+`required_by`, `needs_approval`): the console shows them and a button **Install them and upgrade** (or
+**… and install**) that asks again with `"with_required": true`. Then each is installed first, through its
+own gate exactly as if it were installed alone (the same checks, the deployment's or the source's waiver
+recorded as `plugin.approval.waived`, `plugin.install`), and the plugin asked for is installed or upgraded,
+or waits for its own second approval; the answer (201, 200 or 202) lists them in `also_installed`. It all
+happens in the request's transaction: a refusal later in the gesture installs none of them. Asking again
+after a success installs nothing twice: a plugin installed by the first call is no longer missing, and a
+plugin that waits answers the same request.
+
+Two cases install nothing and say why. A range the source offers no version of is a 422
+`required_plugin_unavailable` (its `version` is `null`). A required plugin whose own gate asks a second
+administrator (it brings a server, or a high-risk skill, and nothing waives it) is never installed on the way:
+the answer is a 422 `required_plugin_needs_approval` naming it, and nothing is written. Install that plugin
+first from its own page (it goes to approval like any other); once it is approved, the gesture goes through.
+A plugin from a git source (an import) offers no required plugin: its requirements are
+`required_plugin_unavailable`.
 
 **What it installs:**
 

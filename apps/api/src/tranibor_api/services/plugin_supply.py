@@ -81,6 +81,11 @@ class PluginSupply(Protocol):
         source: what is not known yet is answered `None`, and learnt behind the reader."""
         ...
 
+    async def offered(self, source: str, name: str, wanted: str) -> str | None:
+        """The newest version of `name` inside the range `wanted` (`*`: any) that `source` offers for this
+        core, or `None`: what a plugin's `requires.plugins` entry would install (S102-20). Never raises."""
+        ...
+
     async def shipping(self, slugs: set[str], *, wait: bool = True) -> dict[str, Shipped]:
         """For each slug some source's newest plugin ships as an agent, that plugin (ADR 0111 §2).
         Never raises: a source that cannot be read says nothing. `wait=False` never waits for a
@@ -114,6 +119,23 @@ def semver_key(version: str) -> tuple[int, int, int, int, str]:
 
 def is_exact(version: str) -> bool:
     return _SEMVER.match(version) is not None
+
+
+def newest_inside(versions: Iterable[str], wanted: str) -> str | None:
+    """The newest of `versions` inside the range `wanted` (`*` or empty: any); `None` when none is, or when
+    the range cannot be read."""
+    from tranibor_core.plugins.versions import VersionError, admits
+
+    def inside(version: str) -> bool:
+        if wanted.strip() in {"", "*"}:
+            return True
+        try:
+            return admits(wanted, version)
+        except VersionError:
+            return False
+
+    found = [v for v in versions if inside(v)]
+    return max(found, key=semver_key) if found else None
 
 
 class OfflineDirectory:
@@ -166,6 +188,12 @@ class OfflineDirectory:
             return None
         return max(versions, key=semver_key) if versions else None
 
+    async def offered(self, source: str, name: str, wanted: str) -> str | None:
+        try:
+            return newest_inside(self._versions(source, name), wanted)
+        except PluginNotFoundError:
+            return None
+
     async def shipping(self, slugs: set[str], *, wait: bool = True) -> dict[str, Shipped]:
         newest: dict[str, tuple[str, Path]] = {}
         for manifest in sorted([*self.root.glob(f"*/{MANIFEST}"), *self.root.glob(f"*/*/{MANIFEST}")]):
@@ -202,6 +230,9 @@ class _Nothing:
         return self._obtain(source, name, version)
 
     async def latest(self, source: str, name: str, *, wait: bool = True) -> str | None:
+        return None
+
+    async def offered(self, source: str, name: str, wanted: str) -> str | None:
         return None
 
     async def shipping(self, slugs: set[str], *, wait: bool = True) -> dict[str, Shipped]:
@@ -284,6 +315,13 @@ class SourcesSupply:
         return self._obtain_gated(source, name, version)
 
     async def latest(self, source: str, name: str, *, wait: bool = True) -> str | None:
+        return await self._resolved(source, name, "*", wait=wait)
+
+    async def offered(self, source: str, name: str, wanted: str) -> str | None:
+        return await self._resolved(source, name, wanted, wait=True)
+
+    async def _resolved(self, source: str, name: str, wanted: str, *, wait: bool) -> str | None:
+        """The release `fetch_plugin` would choose for `wanted`, read from the index, or `None`."""
         from tranibor_core.plugins.sources import resolve
         from tranibor_core.plugins.versions import core_version
 
@@ -298,7 +336,7 @@ class SourcesSupply:
                 index = await self._index(source, wait=wait)
             if index is None:
                 return None
-            return resolve(index, name, "*", core_version()).version
+            return resolve(index, name, wanted or "*", core_version()).version
         except SourceError:
             return None
 
@@ -500,6 +538,7 @@ __all__ = [
     "bundled_config",
     "index_refresh_loop",
     "is_exact",
+    "newest_inside",
     "obtain_gated",
     "plugin_supply",
     "semver_key",

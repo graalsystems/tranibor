@@ -37,6 +37,7 @@ from ..schemas.plugins import (
     PluginProfileImplementation,
     PluginProfileList,
     PluginProfileTool,
+    PluginRef,
     PluginServerInstance,
     PluginServerInstanceCreate,
     PluginServerInstanceList,
@@ -47,10 +48,12 @@ from ..schemas.plugins import (
 from ..services import plugin_approvals as approvals
 from ..services import plugin_installer as installer
 from ..services import plugin_profile_view, plugin_servers
+from ..services import plugin_requirements as requirements
 from ..services.catalogue_rights import CatalogueAction, decide
 from ..services.plugin_sources import PluginGate
 from ..services.plugin_supply import (
     PluginNotFoundError,
+    PluginSupply,
     PluginVersionUnsupportedError,
     SourceError,
     obtain_gated,
@@ -113,8 +116,38 @@ def _supply_error(error: Exception) -> ApiError:
     return unprocessable(str(error))
 
 
-def _pending(row: OrgPluginApproval) -> JSONResponse:
-    return JSONResponse(status_code=status.HTTP_202_ACCEPTED, content=approvals.pending_body(row))
+def _pending(row: OrgPluginApproval, also_installed: list[dict[str, str]] | None = None) -> JSONResponse:
+    return JSONResponse(
+        status_code=status.HTTP_202_ACCEPTED, content=approvals.pending_body(row, also_installed)
+    )
+
+
+async def _required_first(
+    session: Db,
+    org_id: str,
+    supply: PluginSupply,
+    source: str,
+    plugin: Plugin,
+    with_required: bool,
+    principal: Me,
+    settings: Config,
+) -> list[dict[str, str]]:
+    """The plugins `plugin` requires that the organisation lacks (S102-20): a 422 naming them and the version
+    each would be, unless `with_required`; then installed first, each through its own gate. Returns what
+    was installed."""
+
+    def admit(gate: PluginGate) -> tuple[PluginGate, str | None]:
+        return _gate_for(gate, principal, settings)
+
+    found = await requirements.missing(session, org_id, supply, source, plugin, admit)
+    refused = requirements.refusal(plugin, found, with_required=with_required)
+    if refused is not None:
+        raise refused
+    if not found:
+        return []
+    return await requirements.install_missing(
+        session, org_id, supply, source, found, settings, principal, admit
+    )
 
 
 @router.get("/orgs/{org}/plugins", response_model=PluginList, operation_id="listPlugins")
@@ -166,13 +199,16 @@ async def install_plugin(
                 raise conflict(
                     f"`{plugin.name}` {installed.version} is installed: upgrade it to {plugin.version}"
                 )
+            also = await _required_first(
+                session, org_id, supply, body.source, plugin, body.with_required, principal, settings
+            )
             gate, waived = _gate_for(offered_gate, principal, settings)
             if gate.needs_second_approval:
                 await installer.check(session, org_id, plugin, settings, replacing=None)
                 row, _ = await approvals.request(
                     session, org_id, approvals.INSTALL, body.source, plugin, gate.reasons, principal
                 )
-                return _pending(row)
+                return _pending(row, also)
             if waived:
                 await approvals.record_waiver(
                     session, principal, org_id, plugin, gate, action=approvals.INSTALL,
@@ -189,7 +225,10 @@ async def install_plugin(
             )
     except SUPPLY_ERRORS as error:
         raise _supply_error(error) from error
-    return await installer.to_dto(installed, supply)
+    answer = await installer.to_dto(installed, supply)
+    if also:
+        answer.also_installed = [PluginRef.model_validate(r) for r in also]
+    return answer
 
 
 @router.post(
@@ -210,15 +249,19 @@ async def upgrade_plugin(
             plugin,
             offered_gate,
         ):
+            if plugin.name != row.name:
+                raise unprocessable(f"the source served `{plugin.name}` for `{row.name}`")
+            also = await _required_first(
+                session, org_id, supply, row.source, plugin, bool(body and body.with_required), principal,
+                settings,
+            )  # fmt: skip
             gate, waived = _gate_for(offered_gate, principal, settings)
             if plugin.digest != row.digest and gate.needs_second_approval:
-                if plugin.name != row.name:
-                    raise unprocessable(f"the source served `{plugin.name}` for `{row.name}`")
                 await installer.check(session, org_id, plugin, settings, replacing=row)
                 request, _ = await approvals.request(
                     session, org_id, approvals.UPGRADE, row.source, plugin, gate.reasons, principal
                 )
-                return _pending(request)
+                return _pending(request, also)
             waived = waived if plugin.digest != row.digest else None
             if waived:
                 await approvals.record_waiver(
@@ -231,7 +274,11 @@ async def upgrade_plugin(
     except SUPPLY_ERRORS as error:
         raise _supply_error(error) from error
     return PluginUpgradeResult(
-        plugin=await installer.to_dto(row, supply), previous_version=previous, offered=offered, held=held
+        plugin=await installer.to_dto(row, supply),
+        previous_version=previous,
+        offered=offered,
+        held=held,
+        also_installed=[PluginRef.model_validate(r) for r in also] or None,
     )
 
 

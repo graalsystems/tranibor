@@ -817,6 +817,12 @@ export const assistants = {
   "assistants.plugins.pendingTitle": "Waiting for a second administrator",
   "assistants.plugins.pending":
     "Nothing is installed yet: {plugin} needs another administrator's approval. Reason: {reason}",
+  "assistants.plugins.alsoInstalled": "Also installed, as it requires them: {list}.",
+  "assistants.plugins.requiredTitle": "Required plugins to install first",
+  "assistants.plugins.requiredIntro":
+    "This gesture also installs, from the same source and before it: {list}.",
+  "assistants.plugins.installWithRequired": "Install them and install",
+  "assistants.plugins.upgradeWithRequired": "Install them and upgrade",
   "assistants.plugins.installedOutcome": "Installed",
   "assistants.plugins.isInstalled": "{name} {version} is installed.",
   "assistants.plugins.approvedTitle": "Approved and installed",

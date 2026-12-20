@@ -69,6 +69,17 @@ export const lib: Record<keyof typeof english, string> = {
     "un terminal, ou n'importe quel client HTTP : JSON-RPC sur HTTP", // lang: fr-ok
   "lib.a2a.where.v1":
     "un terminal, ou un client A2A 1.0 : la même URL, les noms de la 1.0 (l'en-tête est facultatif)", // lang: fr-ok
+  "lib.plugins.reason.server": "il apporte le serveur {name} ({image})", // lang: fr-ok
+  "lib.plugins.reason.skillRisk": "sa compétence {name} est à haut risque ({findings})", // lang: fr-ok
+  "lib.plugins.reason.gitSource":
+    "il provient du dépôt git {url}, qu'aucune politique de source ne dispense", // lang: fr-ok
+  "lib.plugins.reason.separator": " ; ", // lang: fr-ok
+  "lib.plugins.required.missing":
+    "Ce plugin requiert des plugins que l'organisation n'a pas installés : {list}.", // lang: fr-ok
+  "lib.plugins.required.unavailable":
+    "Ce plugin requiert des plugins que sa source ne propose pas dans la plage voulue : {list}. Rien n'a été installé.", // lang: fr-ok
+  "lib.plugins.required.needsApproval":
+    "Rien n'a été installé : {list} nécessite l'approbation d'un second administrateur. Installez-le d'abord depuis sa propre page, puis réessayez.", // lang: fr-ok
   "lib.plugins.trust.keyless": "Signé par {identity} (émetteur {issuer})", // lang: fr-ok
   "lib.plugins.trust.key": "Signé avec la clé {fingerprint}", // lang: fr-ok
   "lib.plugins.trust.offline":

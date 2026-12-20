@@ -13320,6 +13320,13 @@
     "type": "Text()"
    },
    {
+    "default": null,
+    "name": "reasons",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
     "default": "False",
     "name": "is_default",
     "nullable": false,

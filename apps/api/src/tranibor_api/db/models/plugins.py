@@ -86,6 +86,9 @@ class OrgPluginApproval(Base, PkMixin, TimestampMixin):
     version: Mapped[str] = mapped_column(String(128))
     digest: Mapped[str] = mapped_column(String(80))
     reason: Mapped[str] = mapped_column(Text, default="")
+    #: the same reasons as `{kind, name, detail}` (S102-20), which the console says in its language;
+    #: `None` on a request recorded before them, which keeps only `reason`
+    reasons: Mapped[list[dict[str, Any]] | None] = mapped_column(Json, nullable=True)
     is_default: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     requested_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="pending")

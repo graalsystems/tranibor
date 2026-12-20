@@ -49,10 +49,12 @@ import {
   isPending,
   newestOffered,
   notAdmin,
+  pendingReason,
   PLUGIN_FILTERS,
   pluginHref,
   pluginRows,
   pluginsListHref,
+  requiredRefusalText,
   statusRank,
   trustLabel,
   type PluginFilter,
@@ -71,6 +73,12 @@ import type { PluginHeldAgent, PluginSource } from "@/lib/types";
  * plugin's page: the second administrator reads each reason and digest (ADR 0050). There is no Create
  * button: a plugin is published to a source, never created in the console.
  */
+/** A bulk gesture's refusal about required plugins, in the console's language (S102-20); any other as is. */
+function saidInTheConsolesLanguage(cause: unknown): never {
+  const text = requiredRefusalText(cause);
+  throw text ? new Error(text) : cause;
+}
+
 export default function PluginsPage() {
   return (
     <Suspense>
@@ -329,16 +337,18 @@ function Plugins() {
         settle(chosen, async (row, waiting) => {
           const offer = installOffer(row);
           if (!offer) throw new Error(t("assistants.plugins.noOffer"));
-          const answer = await api.installPlugin(org, {
-            source: offer.source,
-            name: row.name,
-            version: offer.version,
-          });
+          const answer = await api
+            .installPlugin(org, {
+              source: offer.source,
+              name: row.name,
+              version: offer.version,
+            })
+            .catch(saidInTheConsolesLanguage);
           if (isPending(answer))
             waiting.push({
               name: row.name,
               version: offer.version,
-              reason: answer.reason,
+              reason: pendingReason(answer),
             });
         }),
     },
@@ -361,14 +371,14 @@ function Plugins() {
         settle(chosen, async (row, waiting, held) => {
           const latest = row.installed?.latest;
           if (!latest) throw new Error(t("assistants.plugins.noOffer"));
-          const answer = await api.upgradePlugin(org, row.name, {
-            version: latest,
-          });
+          const answer = await api
+            .upgradePlugin(org, row.name, { version: latest })
+            .catch(saidInTheConsolesLanguage);
           if (isPending(answer))
             waiting.push({
               name: row.name,
               version: latest,
-              reason: answer.reason,
+              reason: pendingReason(answer),
             });
           else held.push(...answer.held);
         }),

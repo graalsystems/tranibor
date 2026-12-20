@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from .base import Dto
+from .base import Dto, absent
 
 PLUGIN_NAME = r"^[a-z0-9][a-z0-9-]{0,62}$"
 
@@ -20,6 +20,21 @@ class PluginContents(Dto):
     evals: list[str] = Field(default_factory=list)
     procedures: list[str] = Field(default_factory=list)
     servers: list[str] = Field(default_factory=list)
+
+
+class PluginRef(Dto):
+    """A plugin at a version: what an install or upgrade installed beside the plugin asked for (S102-20)."""
+
+    name: str
+    version: str
+
+
+class PluginGateReason(Dto):
+    """One reason a second administrator must approve, structured so the console says it in its language."""
+
+    kind: Literal["server", "skill_risk", "git_source", "other"]
+    name: str
+    detail: str
 
 
 class InstalledPlugin(Dto):
@@ -35,6 +50,8 @@ class InstalledPlugin(Dto):
     installed_by: str | None
     installed_at: datetime
     latest: str | None
+    #: on the answer of an install only: the plugins it requires that the same gesture installed first
+    also_installed: list[PluginRef] | None = Field(default=None, exclude_if=absent)
 
 
 class PluginList(Dto):
@@ -45,10 +62,13 @@ class PluginInstall(Dto):
     source: str = Field(pattern=PLUGIN_NAME)
     name: str = Field(pattern=PLUGIN_NAME)
     version: str = Field(min_length=1, max_length=128)
+    #: install the plugins it requires that the organisation lacks, from the same source, first (S102-20)
+    with_required: bool = False
 
 
 class PluginUpgrade(Dto):
     version: str | None = Field(default=None, min_length=1, max_length=128)
+    with_required: bool = False
 
 
 class PluginHeldAgent(Dto):
@@ -64,6 +84,7 @@ class PluginUpgradeResult(Dto):
     previous_version: str
     offered: list[str]
     held: list[PluginHeldAgent]
+    also_installed: list[PluginRef] | None = Field(default=None, exclude_if=absent)
 
 
 class PluginInstallPending(Dto):
@@ -72,6 +93,8 @@ class PluginInstallPending(Dto):
     status: Literal["pending_approval"] = "pending_approval"
     approval_id: str
     reason: str
+    reasons: list[PluginGateReason] | None = Field(default=None, exclude_if=absent)
+    also_installed: list[PluginRef] | None = Field(default=None, exclude_if=absent)
 
 
 class PluginApprovalDto(Dto):
@@ -82,6 +105,7 @@ class PluginApprovalDto(Dto):
     version: str
     digest: str
     reason: str
+    reasons: list[PluginGateReason] | None = Field(default=None, exclude_if=absent)
     default: bool
     requested_by: str | None
     status: Literal["pending", "approved"]
