@@ -4,6 +4,20 @@
 Python and the Tranibor runner (ACP, MCP tools through the runner's permission check, the gateway as
 the model, the result file). LangGraph, the OpenAI Agents SDK, Pydantic AI or plain Python run inside it.
 
+## Install
+
+Not on PyPI yet: each Tranibor release attaches the wheels to its GitHub release. Install the SDK and
+`tranibor-contracts` together, at the version your platform runs:
+
+```bash
+# the wheels of the release your platform runs
+pip install \
+  https://github.com/graalsystems/tranibor/releases/download/v0.33.5/tranibor_contracts-0.33.5-py3-none-any.whl \
+  https://github.com/graalsystems/tranibor/releases/download/v0.33.5/tranibor_agent_sdk-0.33.5-py3-none-any.whl
+```
+
+## Write an agent
+
 Write a [Tranibor](https://github.com/graalsystems/tranibor) agent in Python. An agent is one
 async function; the SDK speaks the Agent Client Protocol (ACP) to the platform's runner, so the
 agent runs under the same guarantees as any coding agent: its tool calls and writes go through the

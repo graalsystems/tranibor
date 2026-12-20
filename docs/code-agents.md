@@ -28,8 +28,9 @@ checkpointing is not needed inside one pod. A framework of our own would compete
 maintained ones and duplicate the workflow engine, so the SDK's public surface is frozen by a test
 (`test_public_surface.py`); adding a planner, a memory or a graph primitive needs an amendment of
 [ADR 0063](adr/0063-agents-written-in-code.md). It lives in this repository, moves in lockstep with
-`tranibor-contracts`, the runner image and the conformance suite, and is published to PyPI from this
-repository's GitHub Actions (trusted publishing, `release.yml`).
+`tranibor-contracts`, the runner image and the conformance suite. Each release attaches both wheels to
+its GitHub release; publishing them to PyPI from `release.yml` (trusted publishing) is written and off
+until the two projects exist there.
 
 ## Bring your framework
 
@@ -67,8 +68,18 @@ calls you route through the SDK. A stricter option, loopback proxies the runner 
 ## Write it
 
 ```bash
-pip install tranibor-agent-sdk      # until it is on PyPI: pip install ./packages/agent-sdk
+# the wheels of the release your platform runs
+pip install \
+  https://github.com/graalsystems/tranibor/releases/download/v0.33.5/tranibor_contracts-0.33.5-py3-none-any.whl \
+  https://github.com/graalsystems/tranibor/releases/download/v0.33.5/tranibor_agent_sdk-0.33.5-py3-none-any.whl
 ```
+
+The SDK is not on PyPI yet: each release attaches its wheels to the GitHub release (`gh release
+download` fetches them too). Install both in one command, named by URL or path: the SDK depends on
+`tranibor-contracts` of the same version, which no index carries, so a wheel installed alone does not
+resolve; and nobody has claimed the `tranibor-*` names on PyPI, so name the wheels rather than going
+through `--find-links`, which still asks the index ([deployment](deployment.md)). From a checkout of
+this repository, `pip install ./packages/contracts ./packages/agent-sdk` works too.
 
 ```python
 from tranibor_agent_sdk import Context, Result, agent

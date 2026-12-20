@@ -151,6 +151,7 @@ def install_docs() -> list[tuple[pathlib.Path, list[tuple[re.Pattern[str], str]]
         re.compile(rf"((?:choregos|tranibor)_[a-z_]+-){_WHEEL_VERSION}(-py3-none-any\.whl)"),
         r"\g<1>{v}\g<2>",
     )
+    release = (re.compile(rf"(/releases/download/v){_WHEEL_VERSION}(/)"), r"\g<1>{v}\g<2>")
     docs = ROOT / "docs"
     return [
         (
@@ -170,6 +171,9 @@ def install_docs() -> list[tuple[pathlib.Path, list[tuple[re.Pattern[str], str]]
             [wheel, (re.compile(rf"(\(here ){_WHEEL_VERSION}(\))"), r"\g<1>{v}\g<2>")],
         ),
         (docs / "site" / "build" / "agents.md", [wheel]),
+        # Installing the SDK from the release's wheels, until it is on PyPI.
+        (docs / "code-agents.md", [wheel, release]),
+        (ROOT / "packages" / "agent-sdk" / "README.md", [wheel, release]),
     ]
 
 

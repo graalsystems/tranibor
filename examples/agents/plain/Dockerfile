@@ -2,7 +2,10 @@
 # is a subprocess it starts from the version's `command`. The agent gets its own virtualenv, so its
 # dependencies never shadow the runner's.
 #
-# Build from the repository root (until the SDK is on PyPI; then `uv pip install tranibor-agent-sdk`):
+# Build from the repository root. Outside this repository, install the SDK from the GitHub release
+# instead of copying it: `uv pip install <release>/tranibor_contracts-<v>-py3-none-any.whl
+# <release>/tranibor_agent_sdk-<v>-py3-none-any.whl`, with <release> =
+# https://github.com/graalsystems/tranibor/releases/download/v<v> (docs/code-agents.md, "Write it").
 #   docker build -f examples/agents/plain/Dockerfile \
 #     --build-arg RUNNER_IMAGE=ghcr.io/graalsystems/tranibor-runner:<tag> -t my-registry/ticket-triager .
 # Then pin the pushed image by digest in the operator's `TRANIBOR_AGENT_IMAGES`.

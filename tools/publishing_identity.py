@@ -174,6 +174,7 @@ DERIVED: tuple[str, ...] = (
     # The documentation: commands, addresses and links a reader copies.
     "docs/CONTRIBUTING.md",
     "docs/cli.md",
+    "docs/code-agents.md",
     "docs/deployment.md",
     "docs/development.md",
     "docs/getting-started.md",
