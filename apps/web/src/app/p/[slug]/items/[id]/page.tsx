@@ -39,7 +39,7 @@ import { ReplayStage } from "@/components/replay-stage";
 import { StopWithReason } from "@/components/activity/stop";
 import { AgentProposal } from "@/components/agent-proposal";
 import { ChangeBrief } from "@/components/change-brief";
-import { changeBriefOf } from "@/lib/change-brief";
+import { requestBriefOf } from "@/lib/change-brief";
 import { ArtifactFacts } from "@/components/artifact-value";
 import { Artifacts } from "@/components/artifacts";
 import { FilesCard } from "@/components/ticket/files-card";
@@ -153,11 +153,8 @@ export default function WorkItemPage({
   const givesUp =
     data.pending_request?.kind === "approval" &&
     data.pending_request.payload?.gives_up === true;
-  // What a pull request's approval carries (S101-06): only an approval's, never a question's.
-  const pendingBrief =
-    data.pending_request?.kind === "approval"
-      ? changeBriefOf(data.pending_request.payload)
-      : null;
+  // What a pull request's approval carries (S101-06): an approval's or a task's, never a question's.
+  const pendingBrief = requestBriefOf(data.pending_request);
 
   async function control(action: string) {
     await api.action(id, action);

@@ -37,6 +37,35 @@ describe("what waits for a person (S23-02)", () => {
     expect(attentes.filter((a) => a.overdue).map((a) => a.item.id)).toEqual(["en-retard"]);
   });
 
+  it("puts what holds open work items back before the due dates, and counts only the open ones", () => {
+    const waitsFor = (id: string, blockers: { id: string; closed?: boolean }[], closed = false) =>
+      ({
+        id,
+        title: id,
+        closed_at: closed ? heure(-1) : null,
+        blocked_by: blockers.map((b) => ({ id: b.id, tracker_key: b.id, title: b.id, closed: !!b.closed })),
+        pending_request: null,
+      }) as unknown as WorkItemDto;
+    const tickets = [
+      ticket("due-soon", { due_at: heure(3) }),
+      ticket("holds-two", {}),
+      ticket("holds-one", {}),
+      ticket("late", { due_at: heure(-2) }),
+      waitsFor("a", [{ id: "holds-two" }, { id: "holds-one" }]),
+      waitsFor("b", [{ id: "holds-two" }]),
+      waitsFor("done", [{ id: "holds-one" }], true),
+      waitsFor("c", [{ id: "due-soon", closed: true }]),
+    ];
+    const waiting = waitingTickets(tickets, MAINTENANT);
+    expect(waiting.map((a) => a.item.id)).toEqual(["late", "holds-two", "holds-one", "due-soon"]);
+    expect(Object.fromEntries(waiting.map((a) => [a.item.id, a.blocks]))).toEqual({
+      late: 0,
+      "holds-two": 2,
+      "holds-one": 1,
+      "due-soon": 0,
+    });
+  });
+
   it("names the request by its question or its summary, otherwise by its kind, in words", () => {
     const base = { id: "h", requested_at: heure(0) } as const;
     expect(requestSummary({ ...base, kind: "question", payload: { question: "Which currency? " } })).toBe(

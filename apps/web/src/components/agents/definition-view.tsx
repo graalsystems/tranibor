@@ -85,7 +85,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /** A code agent names an image; whether the operator pinned it by digest is the platform's to say (ADR 0063). */
-function CodeRuntimeRow({
+export function CodeRuntimeRow({
   runtime,
 }: {
   runtime: { image: string; command?: string[] };

@@ -210,3 +210,25 @@ browser's own control, which reads as plain text. A section manifest gains two o
   empty one.
 - `SECTION_FEATURES` announces them as `section_page` and `section_texts`: an extension declares each only when
   it is present, since an older core refuses the property and stops.
+
+## Addendum (S95-21): a file a form keeps says what it is, and is downloaded back
+
+The product owner noted on 2026-12-20 that a file an organisation uploaded through a section's form field could
+not be got back, and that nobody saw when it was uploaded nor by whom: the field said only that "a .docx file is
+in place". A property of `format: "asset"` gains two optional keys, relative paths whose only placeholders are
+`{org}` and `{ref}` (the field's value, URL-encoded); start-up refuses any other placeholder, and refuses either
+path when no route serves it with `GET`, as it does for `x-upload`:
+
+- `x-details` answers JSON `{"name": string|null, "bytes": integer, "media_type": string, "uploaded_at": ISO-8601
+  string, "uploaded_by": string|null}`. The console writes under the field "Uploaded on <date> by <who> · <size>"
+  in the reader's language (without "by" when `uploaded_by` is null), and the file's `name` instead of its kind
+  when it is known. A read that fails, for any reason, shows nothing more: the field still uploads and removes.
+- `x-download` answers the file's raw bytes, with `Content-Disposition: attachment; filename*=UTF-8''...`. The
+  console offers **Download**, fetches the path through its own API client (the session's cookie, no new
+  window), and saves the file under `name`, else under the field's key with the reference's extension.
+- On upload, the console sends the chosen file's name in an `X-File-Name` header, UTF-8 percent-encoded, so that a
+  route can keep it and give it back as `name`. A route that ignores it loses nothing. The API's CORS list allows
+  the header.
+- The core serves neither path for a file of its own; what a route says is the extension's to say.
+- `SECTION_FEATURES` announces them as `asset_details`: an extension declares either key only when it is present,
+  since an older core refuses the property and stops.

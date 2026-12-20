@@ -137,7 +137,9 @@ shell, the taint rule, the click, the plain statement of finding 5). None of it 
 
 Found beside the design, to file as findings: the API's own answers carry no `frame-ancestors` (the route of
 an artifact's content, `routers/workitems.py`), which the shell makes unreachable from a page but which any
-other frame could still load.
+other frame could still load. Corrected (2026-12-20): an answer of the API that writes no
+`Content-Security-Policy` of its own is given `frame-ancestors 'none'` and `X-Frame-Options: DENY`
+(`framing.py`, `test_api_answers_are_never_framed.py`); a route that chose who may frame it keeps its policy.
 
 ## Consequences
 

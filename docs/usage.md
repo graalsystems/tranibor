@@ -766,9 +766,10 @@ maintainer for the rest:
 
 No policy requires a person on a step: `approvals.*`, `delivery.approvals.merge` and
 `review.require_human_for_risk` are refused when written (ADR 0101), a person's approval is the workflow's human
-step, and saving the workflow is a maintainer's gesture. When the maintainer is asked, the request of an approval
+step, and saving the workflow is a maintainer's gesture. When the maintainer is asked, the request of the step
 after `open_pr` carries `change_brief` in its payload: the risk, the size, each step's verdict and each review's
-`## Suggestions`, read from the work item's artifacts, which the console shows above the buttons.
+`## Suggestions`, read from the work item's artifacts, which the console shows above the buttons. It does so for an
+approval and for a task alike: a human step with a form (and an attestation) is asked as a task.
 
 Validation codes are English (ADR 0046). The window in which `workflow.implicit_effect` and
 `gate.nothing_to_check` also carried their former spellings ended in S45-02. The last one, for
@@ -1704,6 +1705,12 @@ console lists the options one per line, marks the recommended one and shows its 
 the person still picks and sends the answer. `ask_human` refuses a choice without them. A result
 that lacks them is asked again while the run has repairs left, then kept as it is.
 
+A step that ends `needs_human` writes the decision it asks for in `questions`, not only in its
+summary: without a question the request carried the summary alone, with no option and no
+recommendation (LEARNING-173). A `needs_human` result with no question is asked again the same way,
+and `validate_result` says so before the agent finishes; a step whose question waits for the
+actions its run proposed (`awaits_actions`) is answered by the platform and needs none.
+
 What a project has to say, in its own configuration:
 
 ```yaml
@@ -1993,8 +2000,8 @@ update to architect@3`, `Forked from developer@2`). `GET …/agents/{slug}` list
 message, `restored_from` and `pinned_by`, the projects you may see that pin it. The console's Definition
 and History tabs use these.
 
-In the console, an agent's page has the tabs **Overview, Definition, History, Forks, Lifecycle, Runs,
-Access, Guardrails**:
+In the console, an agent's page has the tabs **Overview, Definition, Contents, History, Forks, Lifecycle,
+Runs, Access, Guardrails**:
 
 - **Overview** says what the current version is made of; the model section carries the version's
   **reasoning effort** (a gauge, *Auto* when the version sets none, and *Change it* opening the editor),
@@ -2015,6 +2022,19 @@ Access, Guardrails**:
   (**Current**: what a run loads unless a project pins another), its message, author and date, and
   which projects pin which version; a picker reads another version, with a banner ("You are reading
   v1 — v3 is current") offering **Compare** and **Restore**. No field can be typed in until **Edit**.
+- **Contents** (`?tab=contents`, `&version=N` for another version, S90-23) shows everything the version is
+  made of **as text**, read-only, each block copyable: the **instructions** whole, never folded, with the
+  output language; for each **skill** it binds, its files (raw, or the skill's preview) at the version the
+  agent pins, else at the skill's current version, which it says, and a skill you cannot read says so
+  without hiding the rest; under **Code and tools**, a code agent's image, command and whether the image is
+  pinned by digest (another runtime's line, or the backend), the tool sources it names, and for each MCP
+  server what it runs (a connector's kind, type, plugin server, address and sign-in mode; a plugin
+  profile's declaring plugin and implementations), the tools the version grants and the tools the server
+  offers; each **eval case** with its input and what the output must and must not contain; and the
+  **whole spec as YAML**. A spec holds no secret value (a credential, a connector, an image is named,
+  never written; a hosted agent's `env` is non-secret by contract), so the YAML shows exactly what the
+  Definition tab and `GET …/agents/{slug}` already show. It is the template, **not what a run was sent**:
+  no rendered prompt is stored. A remote agent's tab shows its pinned card and its spec.
 - **Edit** (`?tab=definition&edit=1`) opens the builder on the shown version. A third side tab,
   **Changes (n)**, lists what differs from the version you started from, field by field. **What changed
   and why** is required to **Publish**; **Discard** asks before dropping changes. If someone published
@@ -4756,6 +4776,38 @@ item. Findings worded alike but sharing no key still go through the bag-of-words
 (`findings.dedupe_threshold`). A triage step reads the project's open work items (the 50 newest, never a
 restricted one) among its related items, with their state and what filed them, so that `duplicate_of` can name one.
 
+**A problem of the platform goes to the platform's project** ([ADR 0342](adr/0342-a-platform-finding-is-filed-in-the-project-the-policy-names.md)).
+An agent files what it meets of the platform it runs on, not of the project (the workspace it was given, the
+runner, a tool missing from the sandbox, a token refused), with `type: platform`. Where the project's policy names
+a project of the same organisation, the finding is filed there instead:
+
+```yaml
+findings:
+  platform_project: platform-ops
+```
+
+It is compared to that project's open work items (a repeat is one more occurrence), labelled
+`found-in:<project>`, and never started by its triage. The work item it was found in gets a comment with its key.
+Without the setting, with a name no project of the organisation holds, or from a restricted work item, it stays in
+the project where it was found.
+
+**A small finding waits for a digest** ([ADR 0343](adr/0343-a-small-finding-is-held-and-filed-with-others-as-one-digest.md)).
+Where the policy holds a severity, a finding of that severity opens no work item: it is `held`, listed under
+*Findings*, and the project's next findings are compared to it as to any other (a repeat is one more occurrence).
+Once `digest_size` findings are held, one work item gathers them, labelled `finding` and `finding-digest`, with
+each one's title, type, severity, origin, evidence and suggested fix in the order they were found; each held
+finding then points at it. It is routed and started as a single finding's work item is.
+
+```yaml
+findings:
+  hold_severities: [low]
+  hold_types: [docs, tech-debt, ux, flaky-test]   # optional; empty: every type
+  digest_size: 5                                  # 2 to 50, 5 by default
+```
+
+A `security` or `platform` finding is never held, nor is a finding of a restricted work item (a digest would show
+its evidence to the whole project). Without `hold_severities` every finding is filed, as before.
+
 ### Hiding a workflow from discussions
 
 By default a person's discussion may propose to start a work item of any workflow of a project where the
@@ -4840,6 +4892,41 @@ own identity, by hand and on its schedule. **Revoke** stops it at the next call;
 the automation's run says why (`grant_constraint`, `grant_expired`, `not_granted`). Every grant and revocation is
 in the audit log. While **Automations** is **No**, the grants are kept and the card says they take effect only
 once it is turned on.
+
+### An automation that reads in your name
+
+An automation whose recipe reads a connector as you (your own sign-in, your connected account or your own secret)
+reads nothing on its schedule until you agree to those reads (ADR 0338 §2). Its page says, per connector, whether a
+scheduled run reads in your name or as the connector's own account, and the state of your agreement: none, active
+until a date, expired, or no longer holding and why. **Agree to the reads in my name** agrees to the exact list of
+the revision its schedule runs, never a write (writes are still proposed in a batch you confirm); the identity
+provider may ask you to agree there first, and you come back to the page. The agreement lasts 90 days at most, you are
+reminded before it ends, and **Revoke the agreement** ends it at once. Without one, a scheduled
+run does not start: the schedule stops with "agree to the reads on its page" and you are told. An agreement covers
+one revision: moving the schedule to another revision asks you to agree to that one's reads first.
+
+### Offering a tool to groups
+
+The owner of an automation may offer it to groups of their organisation (ADR 0338 §1). Under the automation's page,
+**Offer this tool** takes the groups and a description and offers the **current revision** (its script, its tools,
+its form and its present values). An automation that reads the discussion's files cannot be offered (its files are
+the owner's), nor can a copy taken from someone else. The offer waits for an administrator: on *Administration ›
+Automations* (`/admin/automations`), **Tools offered by members** shows each offer's script, the operations it calls and its form, with
+**Approve this script** (the approval names that script's digest), **Refuse** and, once approved, **Revoke the
+approval**, each with an optional reason. Every gesture is in the audit log (`tool_offer.*`).
+
+A member of a group the offer names finds it on *Artifacts*, under **Tools offered to you**. **Take it** makes an
+automation of their own, in their personal space: the offered revision, with the offer's values, no schedule, and a
+discussion of its own. It runs as the member, with their connectors: a member who does not reach every operation it
+names is refused, and the refusal names the connectors (`offer_out_of_reach`). The member changes its values and its
+schedule and runs it, but never its script: another revision, a make in its discussion and an offer of it are
+refused (`taken_tool`).
+
+The owner sees, under each offer, who took it and on which revision, never their runs, outputs or values. When the
+owner offers a newer revision and it is approved, each copy's page says so, and **Move to revision N** moves it: the
+member's values are kept when they fit the newer form; otherwise the page says what to fix and the offer's values
+run until the member sets theirs. Withdrawing an offer stops nobody: the copies keep running. Revoking an approval
+stops the schedule of every copy, tells each member in person why, and refuses their runs (`offer_revoked`).
 
 ### Handing files to a work item
 
@@ -5033,6 +5120,26 @@ lists every fact measured. **Live** follows the work item as it moves;
 there. Clicking a step opens its panel: one tab per attempt, what the agent did (gates, access with
 refusals first, files changed), its log — live while it runs — and, for a person still awaited, the
 decision itself.
+
+### Pages and diagrams an agent wrote (`artifacts.pages`)
+
+Where the deployment declares a host for pages, an `html` page or a `mermaid` diagram that Ask or a step wrote opens in
+the console, in a closed frame ([what a page can do](security.md#a-page-a-model-wrote-and-what-it-can-do)). The
+organisation's setting `artifacts.pages` (**Administration › Artifacts**, **Web pages and diagrams**) says which run:
+
+- `not_sourced`, the default: a page made from the discussion alone runs. One made from a source (a connector, a
+  knowledge base, the web, a ticket, or written by a step) opens **inert** (S102-14, ADR 0338 §5): what it shows, in the
+  design system's look, is drawn, none of its scripts runs, and it can reach nothing. The console says above it that its
+  scripts do not run here. A table, an inline SVG chart or CSS still shows; a chart drawn by a script does not. A diagram
+  made from a source stays its source, since a script draws it.
+- `all`: such pages run their scripts as well, and can then send out what they show.
+- `off`: nothing runs; a page is a download and a diagram its text.
+
+A restricted version, one written after a file was read, one whose provenance is not recorded, a ticket's output that
+holds a handed file and a page over 2 MiB never open, inert or not. The setting is read again each time the page is
+opened: turned to `all`, the same page runs its scripts; to `off`, its address closes. `POST
+/artifacts/{id}/versions/{n}/page` and `POST /work-items/{id}/artifacts/{ref}/page` answer `inert: true` for such a page.
+A report is the platform's own page and is not affected.
 
 ### What is running, and stopping it
 

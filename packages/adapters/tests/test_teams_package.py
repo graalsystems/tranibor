@@ -31,6 +31,14 @@ def test_the_manifest_names_the_bot_and_stays_within_the_limits_of_teams() -> No
     assert [part.isdigit() for part in manifest["version"].split(".")] == [True] * 3
 
 
+def test_a_bot_added_to_a_team_declares_the_channel_features_teams_now_requires() -> None:
+    manifest = json.loads(_open().read("manifest.json"))
+    assert manifest["supportsChannelFeatures"] == "tier1"
+    assert tuple(int(part) for part in manifest["manifestVersion"].split(".")) >= (1, 25)
+    assert manifest["$schema"].endswith(f"/v{manifest['manifestVersion']}/MicrosoftTeams.schema.json")
+    assert "supportedChannelTypes" not in manifest
+
+
 @pytest.mark.parametrize(("icon", "side"), [("color.png", 192), ("outline.png", 32)])
 def test_the_icons_have_the_size_teams_asks_for(icon: str, side: int) -> None:
     data = _open().read(icon)

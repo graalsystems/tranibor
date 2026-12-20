@@ -4636,6 +4636,105 @@ export type AutomationGrantList = {
   can_change: boolean;
 };
 
+/** ADR 0338 §1: what the owner of an automation offers. */
+export type ToolOfferCreate = {
+  /** the revision offered; the newest a make wrote when absent */
+  version?: number | null;
+  /** the groups whose members may take it */
+  groups: Array<string>;
+  description: string;
+  /** the values a member starts from; the revision's own when absent */
+  params?: {
+    [key: string]: unknown;
+  } | null;
+};
+
+/** An administrator's decision on an offer: an approval names the digest of the script read; a refusal or a revocation says why. */
+export type ToolOfferDecision = {
+  script_digest?: string | null;
+  reason?: string | null;
+};
+
+export type ToolOfferTool = {
+  connector: string;
+  operations: Array<string>;
+};
+
+/** Who took an offer and on which revision: never their outputs, runs or values. */
+export type ToolOfferTaker = {
+  member: string;
+  version: number;
+  taken_at: string;
+};
+
+/** ADR 0338 §1, S102-11: one offer of a revision of an automation. */
+export type ToolOffer = {
+  id: string;
+  /** the owner's automation the revision belongs to */
+  artifact_id: string;
+  title: string;
+  description: string;
+  owner: string;
+  version: number;
+  script_digest: string;
+  script: string;
+  question: string;
+  tools: Array<ToolOfferTool>;
+  parameters?: {
+    [key: string]: unknown;
+  } | null;
+  params?: {
+    [key: string]: unknown;
+  };
+  groups: Array<string>;
+  state: "pending" | "approved" | "refused" | "withdrawn" | "revoked";
+  created_at: string;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  reason?: string | null;
+  withdrawn_at?: string | null;
+  /** for its owner only */
+  takers?: Array<ToolOfferTaker>;
+  /** for a member: the copy they took of this tool */
+  taken_artifact_id?: string | null;
+};
+
+export type ToolOfferList = {
+  items: Array<ToolOffer>;
+  can_decide?: boolean;
+};
+
+/** Where a member's copy comes from: the offer it follows, a newer approved one, and whether its approval was revoked. */
+export type TakenFrom = {
+  offer: ToolOffer;
+  newer?: ToolOffer | null;
+  revoked?: boolean;
+};
+
+export type ArtifactOffers = {
+  artifact_id: string;
+  items: Array<ToolOffer>;
+  taken?: TakenFrom | null;
+};
+
+export type ToolTaken = {
+  artifact_id: string;
+  offer_id: string;
+  version: number;
+};
+
+export type ToolFollow = {
+  offer_id: string;
+};
+
+export type ToolFollowed = {
+  artifact_id: string;
+  offer_id: string;
+  version: number;
+  params_kept: boolean;
+  params_problem?: string | null;
+};
+
 /** The optional body of opening a connector to Ask (S63-131, ADR 0286): the administrator's audited override of a refusal because the server does not enforce identity. */
 export type AskConnectorOffer = {
   /** open the connector although its server lists its tools without a person's token; needs a `reason` */
@@ -6244,7 +6343,7 @@ export type Org = {
   start_workflows?: "person" | "bound";
   /** which revisions of an artifact a person holds may be shared (S95-05, ADR 0295 §10), the organisation setting `artifacts.sharing`: `all` (the default), `not_restricted` (only a revision that is not restricted) or `off` (none). Read on every share, every publish and every read of a shared artifact (S95-06): turning it down stops what was shared before, and the grants stay. */
   artifacts_sharing?: "all" | "not_restricted" | "off";
-  /** which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0301 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`. */
+  /** which pages and diagrams a model wrote run in the console's frame, where the deployment declares a content origin (S95-15, ADR 0301 points 2 and 11), the organisation setting `artifacts.pages`: `not_sourced` (the default: only a version whose recorded provenance names no source outside the discussion; an output of a run counts as made from one; an `html` page refused only for that opens inert, its scripts not run, S102-14, ADR 0338 §5), `all` (those made from such sources as well: a page that runs can send out what it shows) or `off` (none: an `html` artifact is a download and a `mermaid` one is text). A restricted, tainted, handed or unrecorded one runs with none of them. Read when a page's address is asked for and at every request for the page: turning it down stops an address already given. A stored value that is none of the three is `off`. */
   artifacts_pages?: "all" | "not_sourced" | "off";
   /** whether a page a model wrote reaches the records its manifest declares, through the console's relay (S97-09e, ADR 0314 §4 and §6), the organisation setting `artifacts.records`: `off` (the default: the console refuses the page's channel, and the page's library says that records are not available here) or `on`. What `on` leaves open is ADR 0301's finding 5: a page that runs can send what it holds, its readers' records included, out through a WebRTC data channel, which no browser engine blocks yet. A page made after a restricted or file read never runs, and a reader other than its owner gets a channel only once the owner has opened that version. Read each time a page's address is asked for. A stored value that is not `on` is `off`. */
   artifacts_records?: "on" | "off";
@@ -7165,7 +7264,8 @@ export type DelegationCreate = {
 export type DelegationNeed = {
   need: string;
   operations: Array<string>;
-  identity: "service" | "user_exchange" | "user_consent";
+  /** `member_secret`: an automation's read of a server that requires the member's own token (S102-12). */
+  identity: "service" | "user_exchange" | "user_consent" | "member_secret";
 };
 
 export type Delegation = {
@@ -7182,10 +7282,47 @@ export type Delegation = {
   manifest_digest: string;
   /** When the person was told it ends soon, if they were. */
   reminded_at?: string | null;
+  /** The automation it covers (S102-12, ADR 0338 §2): its artifact. `task` is then `make` and `needs` are the recipe's reads in the person's name, by connector. Null for a task's delegation. */
+  artifact?: string | null;
+  /** The digest of the script of the revision of the automation it covers (`sha256:<hex>`); another revision is another agreement. Null for a task's delegation. */
+  script_digest?: string | null;
 };
 
 export type DelegationList = {
   items: Array<Delegation>;
+};
+
+export type AutomationDelegationCreate = {
+  /** The revision whose reads are agreed to; omitted, the one the schedule runs, else the newest. */
+  version?: number | null;
+  /** Must equal the `agree_to` of `getArtifactDelegation` (`connector__operation`); else 409 `agree_to_differs` with the list. */
+  agree_to?: Array<string>;
+  /** 90 by default; capped by the assistant's `policy_overrides.delegation.max_days`. */
+  expires_in_days?: number | null;
+};
+
+export type AutomationRead = {
+  connector: string;
+  operations: Array<string>;
+  /** `person`: a scheduled run reads them in the person's name, under their delegation; `connector`: in the connector's own identity. */
+  identity: "person" | "connector";
+  /** The person's mode (`user_exchange`, `user_consent`, `member_secret`) when `identity` is `person`. */
+  mode?: string | null;
+};
+
+export type AutomationDelegation = {
+  artifact_id: string;
+  /** The revision the state is about: the one named, else the one the schedule runs, else the newest. */
+  version: number;
+  script_digest: string;
+  /** `not_needed`: the revision reads nothing in the person's name; `none`: no agreement; `active` until `expires_at`; `expired`; `suspended` with `reason` (its reads changed, another revision, the person left the assistant's audience). */
+  state: "not_needed" | "none" | "active" | "expired" | "suspended";
+  expires_at?: string | null;
+  reason?: string | null;
+  /** What `agreeArtifactDelegation` takes in `agree_to` for this revision. */
+  agree_to?: Array<string>;
+  reads?: Array<AutomationRead>;
+  delegation?: Delegation | null;
 };
 
 export type EventRuleCreate = {
@@ -9863,6 +10000,8 @@ export type ArtifactPageAddress = {
   /** On the deployment's content origin. */
   url: string;
   expires_at: string;
+  /** The page was refused only because it was made from sources (`sourced`, where `artifacts.pages` is `not_sourced`), so it opens without its scripts: its policy runs none and its frame does not allow them (S102-14, ADR 0338 §5). The console says so above it and frames it without `allow-scripts`. Decided again each time the address is opened. */
+  inert?: boolean;
   /** A person's page only (S97-09d, ADR 0314 §4): whether the console answers the page's one request for a channel to its records, and what it relays. Absent for a work item's output, which never reaches records. */
   records?: ArtifactPageRecords | null;
 };
@@ -10171,6 +10310,7 @@ export interface Operations {
   addModelCatalogueEntry: { method: "POST"; path: "/orgs/{org}/models"; body: ModelCatalogueEntryCreate; response: ModelCatalogueEntry };
   addOrgGroupMember: { method: "POST"; path: "/orgs/{org}/groups/{slug}/members"; body: OrgGroupMemberAdd; response: OrgGroupMember };
   adoptWorkflow: { method: "POST"; path: "/projects/{id}/workflow-adoptions"; body: WorkflowAdopt; response: WorkflowDef };
+  agreeArtifactDelegation: { method: "POST"; path: "/artifacts/{id}/delegation"; body: AutomationDelegationCreate; response: AutomationDelegation };
   alertmanagerWebhook: { method: "POST"; path: "/webhooks/alertmanager"; body: {
   [key: string]: unknown;
 }; response: WebhookAck };
@@ -10182,6 +10322,7 @@ export interface Operations {
   approveOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/approve"; body: OutpostInstanceApprove; response: OutpostInstance };
   approvePluginInstall: { method: "POST"; path: "/orgs/{org}/plugin-approvals/{approval_id}/approve"; body: never; response: PluginApproval };
   approveSkillVersion: { method: "POST"; path: "/orgs/{org}/skills/{slug}/versions/{version}/approve"; body: SkillApproval; response: SkillVersion };
+  approveToolOffer: { method: "POST"; path: "/orgs/{org}/tool-offers/{offer_id}/approve"; body: ToolOfferDecision; response: ToolOffer };
   attachAgentCredential: { method: "POST"; path: "/orgs/{org}/agents/{slug}/credentials"; body: AgentCredentialCreate; response: AgentCredential };
   attachWorkItemFiles: { method: "POST"; path: "/work-items/{id}/files"; body: void; response: Array<Artifact> };
   authCallback: { method: "GET"; path: "/auth/callback"; body: never; response: void };
@@ -10364,6 +10505,7 @@ export interface Operations {
   [key: string]: unknown;
 }; response: TriggerAck };
   followMyConversationTurn: { method: "GET"; path: "/me/conversations/{conversation_id}/events"; body: never; response: void };
+  followToolOffer: { method: "POST"; path: "/artifacts/{id}/follow"; body: ToolFollow; response: ToolFollowed };
   forgetPlatformGitHubApp: { method: "DELETE"; path: "/platform/github-app"; body: never; response: void };
   forkAgent: { method: "POST"; path: "/orgs/{org}/agents/{slug}/fork"; body: AgentFork; response: Agent };
   getAction: { method: "GET"; path: "/projects/{id}/actions/{action_id}"; body: never; response: Action };
@@ -10377,6 +10519,7 @@ export interface Operations {
   getAgentTrialConversation: { method: "GET"; path: "/orgs/{org}/agent-trials/{conversation}"; body: never; response: AgentTrialConversation };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
   getArtifact: { method: "GET"; path: "/artifacts/{id}"; body: never; response: ArtifactHeadDetail | SharedArtifactDetail };
+  getArtifactDelegation: { method: "GET"; path: "/artifacts/{id}/delegation"; body: never; response: AutomationDelegation };
   getArtifactRecipe: { method: "GET"; path: "/artifacts/{id}/recipe"; body: never; response: ArtifactRecipe };
   getArtifactRecipeParams: { method: "GET"; path: "/artifacts/{id}/recipe/params"; body: never; response: ArtifactRecipeParams };
   getArtifactRecord: { method: "GET"; path: "/artifacts/{id}/records/{collection}/{record}"; body: never; response: ArtifactDataRecord };
@@ -10587,6 +10730,7 @@ export interface Operations {
   listAgentSessionTools: { method: "GET"; path: "/internal/agent-sessions/{id}/tools"; body: never; response: AgentSessionTools };
   listAgents: { method: "GET"; path: "/orgs/{org}/agents"; body: never; response: AgentPage };
   listArtifactGrants: { method: "GET"; path: "/artifacts/{id}/grants"; body: never; response: ArtifactGrants };
+  listArtifactOffers: { method: "GET"; path: "/artifacts/{id}/offers"; body: never; response: ArtifactOffers };
   listArtifactRecipeOptions: { method: "GET"; path: "/artifacts/{id}/recipe/options"; body: never; response: ArtifactRecipeOptions };
   listArtifactRecords: { method: "GET"; path: "/artifacts/{id}/records/{collection}"; body: never; response: ArtifactDataRecords };
   listArtifactRuns: { method: "GET"; path: "/artifacts/{id}/runs"; body: never; response: AutomationRunList };
@@ -10685,6 +10829,8 @@ export interface Operations {
   listTaskEvents: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/task-events"; body: never; response: TaskEventList };
   listTemplates: { method: "GET"; path: "/templates"; body: never; response: Array<TemplateSummary> };
   listTemporalKeys: { method: "GET"; path: "/orgs/{org}/temporal-keys"; body: never; response: TemporalKeys };
+  listToolOffers: { method: "GET"; path: "/orgs/{org}/tool-offers"; body: never; response: ToolOfferList };
+  listToolsOfferedToMe: { method: "GET"; path: "/me/tool-offers"; body: never; response: ToolOfferList };
   listTrackerIdentities: { method: "GET"; path: "/orgs/{org}/members/{user_id}/tracker-identities"; body: never; response: Array<TrackerIdentity> };
   listTriggers: { method: "GET"; path: "/projects/{id}/triggers"; body: never; response: TriggerPage };
   listUsableModels: { method: "GET"; path: "/orgs/{org}/models/usable"; body: never; response: UsableModelPage };
@@ -10702,6 +10848,7 @@ export interface Operations {
   mintNoticeSigningKey: { method: "POST"; path: "/projects/{id}/notice-destinations/{destination}/signing-key"; body: never; response: NoticeSigningKey };
   nextAgentSessionSocketFrames: { method: "GET"; path: "/internal/agent-sessions/{id}/socket/next"; body: never; response: AgentSessionSocketNext };
   nextAgentSessionTurn: { method: "GET"; path: "/internal/agent-sessions/{id}/turns/next"; body: never; response: AgentSessionTurn };
+  offerArtifactTool: { method: "POST"; path: "/artifacts/{id}/offers"; body: ToolOfferCreate; response: ToolOffer };
   offerAskConnector: { method: "PUT"; path: "/orgs/{org}/ask/connectors/{name}"; body: AskConnectorOffer; response: AskConnector };
   offerWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/offer"; body: WorkItemOffer; response: WorkItem };
   openArtifactPage: { method: "POST"; path: "/artifacts/{id}/versions/{version}/page"; body: never; response: ArtifactPageAddress };
@@ -10801,6 +10948,7 @@ export interface Operations {
   refuseMyEventProposal: { method: "POST"; path: "/me/event-proposals/{proposal_id}/refuse"; body: EventProposalRefusal; response: EventProposal };
   refuseMyWriteBatch: { method: "POST"; path: "/me/write-batches/{batch_id}/refuse"; body: never; response: WriteBatch };
   refuseOrgEgressRequest: { method: "POST"; path: "/orgs/{org}/egress/requests/{rule_id}/refuse"; body: EgressDecision; response: EgressRule };
+  refuseToolOffer: { method: "POST"; path: "/orgs/{org}/tool-offers/{offer_id}/refuse"; body: ToolOfferDecision; response: ToolOffer };
   refuseWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/refuse"; body: WorkItemResponsibilityReason; response: WorkItem };
   registerMcpOAuthClient: { method: "POST"; path: "/orgs/{org}/mcp-servers/oauth-client"; body: McpOAuthClientRequest; response: McpCatalogueUserConsent };
   registerMyPasskey: { method: "POST"; path: "/me/passkeys"; body: PasskeyRegistration; response: Passkey };
@@ -10828,6 +10976,7 @@ export interface Operations {
   resumeOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/resume"; body: never; response: Outpost };
   revealAssistantWebhookSecret: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/webhook-secret"; body: WebhookSecretRequest; response: WebhookSecret };
   revealTaskEventKey: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/tasks/{task}/event-key"; body: never; response: TaskEventKey };
+  revokeArtifactDelegation: { method: "DELETE"; path: "/artifacts/{id}/delegation"; body: never; response: void };
   revokeAutomationGrant: { method: "DELETE"; path: "/orgs/{org}/automation-grants/{grant_id}"; body: never; response: void };
   revokeMachineToken: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}/tokens/{token_id}"; body: never; response: void };
   revokeMemberSessions: { method: "POST"; path: "/orgs/{org}/members/{email}/sessions/revocation"; body: SessionRevocation; response: SessionsRevoked };
@@ -10838,6 +10987,7 @@ export interface Operations {
   revokeOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/revoke"; body: never; response: Outpost };
   revokeOutpostInstance: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/instances/{instance_id}/revoke"; body: never; response: OutpostInstance };
   revokeRemoteCredential: { method: "DELETE"; path: "/orgs/{org}/remote-credentials/{name}"; body: never; response: void };
+  revokeToolOffer: { method: "POST"; path: "/orgs/{org}/tool-offers/{offer_id}/revoke"; body: ToolOfferDecision; response: ToolOffer };
   rewrapSecrets: { method: "POST"; path: "/platform/secrets/rewrap"; body: never; response: SecretsRewrap };
   rotateMcpGatewayAssertionKey: { method: "POST"; path: "/orgs/{org}/mcp-gateway/assertion-key"; body: never; response: McpGatewayAssertion };
   rotateTemporalKey: { method: "POST"; path: "/orgs/{org}/temporal-keys/rotation"; body: never; response: TemporalKeyInfo };
@@ -10900,6 +11050,7 @@ export interface Operations {
   syncKnowledgeBase: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/sync"; body: never; response: KnowledgeBase };
   syncKnowledgeSource: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/sources/{source_id}/sync"; body: never; response: KnowledgeSource };
   syncModelCatalogue: { method: "POST"; path: "/orgs/{org}/models/sync"; body: never; response: ModelSyncResult };
+  takeToolOffer: { method: "POST"; path: "/me/tool-offers/{offer_id}/take"; body: never; response: ToolTaken };
   taskEventWebhook: { method: "POST"; path: "/webhooks/assistants/{org}/{slug}/tasks/{task}/events"; body: {
   [key: string]: unknown;
 }; response: TaskEventAck };
@@ -10959,6 +11110,7 @@ export interface Operations {
   watchAgent: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/watch"; body: AgentWatchPut; response: AgentSocial };
   withdrawAskConnector: { method: "DELETE"; path: "/orgs/{org}/ask/connectors/{name}"; body: never; response: void };
   withdrawMySubscription: { method: "DELETE"; path: "/me/lent-subscriptions/{provider}"; body: never; response: void };
+  withdrawToolOffer: { method: "POST"; path: "/artifacts/{id}/offers/{offer_id}/withdraw"; body: never; response: ToolOffer };
 }
 
 export type OperationId = keyof Operations;

@@ -23,7 +23,7 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.memberProfile.forbidden":
     "Lire le profil d'un membre nécessite d'être membre de {org}.", // lang: fr-ok
   "partsB.memberProfile.readWhat": "le profil", // lang: fr-ok
-  "partsB.memberProfile.linkedAccounts": "Comptes de forge liés", // lang: fr-ok
+  "partsB.memberProfile.linkedAccounts": "Comptes liés", // lang: fr-ok
   "partsB.memberProfile.linkFromBefore": "Vous liez vos comptes depuis", // lang: fr-ok
   "partsB.memberProfile.linkFromLink": "Mon compte", // lang: fr-ok
   "partsB.memberProfile.active": "Actif", // lang: fr-ok
@@ -610,6 +610,11 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.schemaForm.chooseFile": "Choisir un fichier", // lang: fr-ok
   "partsB.schemaForm.replaceFile": "Remplacer le fichier", // lang: fr-ok
   "partsB.schemaForm.fileInPlace": "Un fichier {kind} est en place", // lang: fr-ok
+  "partsB.schemaForm.mib": "{n} Mio", // lang: fr-ok
+  "partsB.schemaForm.uploadedOn": "Envoyé le {date}", // lang: fr-ok
+  "partsB.schemaForm.uploadedBy": "Envoyé le {date} par {who}", // lang: fr-ok
+  "partsB.schemaForm.download": "Télécharger", // lang: fr-ok
+  "partsB.schemaForm.downloadRefused": "téléchargement refusé", // lang: fr-ok
   "partsB.secretField.referenceExpected":
     "Une référence est attendue (env:NAME), pas une valeur", // lang: fr-ok
   "partsB.secretField.referenceLine": "référence {reference}", // lang: fr-ok

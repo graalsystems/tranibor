@@ -124,6 +124,32 @@ def page_headers(content_origin: str, console_origin: str) -> dict[str, str]:
     )
 
 
+def inert_headers(content_origin: str, console_origin: str) -> dict[str, str]:
+    """A page refused only for its sources, opened inert (S102-14, ADR 0338 §5): a page's walls, and no script
+    at all, the page's own or one of `/libs/`.
+
+    `sandbox` without `allow-scripts` and `script-src 'none'` each stop every script: inline, from a file, an
+    event handler, a `javascript:` address. Nothing is fetched but what `data:` holds and the kit's fonts
+    (`look.py`); there is no `connect-src`, so `default-src 'none'` closes every connection, and no form is
+    sent. Navigating the frame elsewhere is the shell's to refuse (`frame-src`, `shell_headers`), as for a
+    page that runs."""
+    origin = _source(content_origin)
+    return _answer(
+        (
+            "sandbox",
+            "default-src 'none'",
+            "script-src 'none'",
+            "style-src 'unsafe-inline'",
+            "img-src data:",
+            f"font-src data: {origin}/libs/",
+            "form-action 'none'",
+            "base-uri 'none'",
+            f"frame-ancestors {origin} {_source(console_origin)}",
+        ),
+        frame_only=True,
+    )
+
+
 def report_headers(content_origin: str, console_origin: str, renderer: str) -> dict[str, str]:
     """A report's page (S97-06, ADR 0309 §3): a page's walls, and nothing of the report runs.
 
@@ -186,15 +212,19 @@ def library_headers() -> dict[str, str]:
     }
 
 
-def shell_document(content_origin: str, token: str, mode: Mode | None = None) -> bytes:
+def shell_document(
+    content_origin: str, token: str, mode: Mode | None = None, *, inert: bool = False
+) -> bytes:
     """The shell: no script, and one frame that gives the page nothing (points 4 and 5), but the mode of the
-    console it is shown in."""
+    console it is shown in. The frame of an inert page (ADR 0338 §5) does not even allow scripts: the shell's
+    own document runs none, so it holds the page the same way, by its `src`, with an empty `sandbox`."""
     query = f"?mode={mode}" if mode else ""
+    sandbox = "" if inert else "allow-scripts"
     address = escape(f"{_source(content_origin)}/p/{token}{query}", quote=True)
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Page</title>'
         "<style>html,body{margin:0;height:100%}iframe{display:block;border:0;width:100%;height:100%}</style>"
-        f'</head><body><iframe title="Page" src="{address}" sandbox="allow-scripts" '
+        f'</head><body><iframe title="Page" src="{address}" sandbox="{sandbox}" '
         f'referrerpolicy="no-referrer" allow="{escape(ALLOW, quote=True)}"></iframe></body></html>'
     ).encode()
 

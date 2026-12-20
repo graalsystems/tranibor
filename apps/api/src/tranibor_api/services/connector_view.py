@@ -19,6 +19,10 @@ from ..schemas.projects import ConnectorAuthMode
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, supports_identity
 from .mcp_gateway import GATEWAY_TYPE, OUTPOST_TYPE
 
+#: The kinds through which each member signs in with their own account, to link it (ADR 0161, ADR 0245 §4):
+#: their OAuth client's secret is not how the platform signs in to anything.
+PER_PERSON_KINDS: frozenset[str] = frozenset({"forge_account", "chat_account"})
+
 #: The fields of `serverInfo` kept from a discovery: enough for a version and a description.
 SERVER_INFO_FIELDS = ("name", "title", "version", "description", "websiteUrl")
 
@@ -50,6 +54,8 @@ def auth_mode_of(instance: OrgConnector) -> ConnectorAuthMode:
             return "oauth_per_person"
         if supports_identity(instance, USER_EXCHANGE):
             return "identity_exchange"
+    if getattr(instance, "kind", None) in PER_PERSON_KINDS:
+        return "oauth_per_person"
     config = instance.config or {}
     refs = instance.secret_refs or {}
     scheme = config.get("auth_scheme")
@@ -59,6 +65,10 @@ def auth_mode_of(instance: OrgConnector) -> ConnectorAuthMode:
         return "none"
     if scheme == "basic":
         return "basic"
+    if "client_secret" in refs and "token" not in refs:
+        # A directory application's client id and secret, traded for a token (Teams bot, SharePoint, Entra,
+        # Azure Container Apps): not a token kept as it is.
+        return "oauth_client_credentials"
     return "token"
 
 

@@ -446,6 +446,7 @@ export const fr: Messages = {
   "pages.setting": "Choisir les pages qui s’exécutent", // lang: fr-ok
   "pages.settingElsewhere": "Un administrateur de votre organisation peut changer ce réglage.", // lang: fr-ok
   "pages.height": "Hauteur", // lang: fr-ok
+  "pages.inert": "Ses scripts ne s’exécutent pas ici : elle est tirée de sources extérieures à la discussion, et votre organisation n’exécute pas ces pages. Ce qu’elle montre est affiché sans eux, donc une partie qui a besoin d’un script peut manquer.", // lang: fr-ok
   "pages.frame": "{name}, contenu généré", // lang: fr-ok
   "pages.refused.not_a_page": "Seuls une page, un diagramme ou un rapport s’exécutent ici. Voici sa source.", // lang: fr-ok
   "pages.refused.no_content_origin": "Ce déploiement n’a pas d’hôte pour exécuter des pages : voici sa source. Un opérateur peut en déclarer un.", // lang: fr-ok
@@ -641,6 +642,9 @@ export const fr: Messages = {
   "inbox.keysDecide":
     "↑ ↓ ou J K pour parcourir · A pour approuver · R pour le motif, la réponse ou le formulaire", // lang: fr-ok
   "inbox.showMore": "Afficher {count} de plus", // lang: fr-ok
+  "inbox.blocks": "bloque {count} dossier(s)", // lang: fr-ok
+  "inbox.fact.blocks": "Bloque", // lang: fr-ok
+  "inbox.blocksDetail": "{count} dossier(s) ouvert(s) attendent celui-ci", // lang: fr-ok
   "inbox.noMatchTitle": "Aucun résultat", // lang: fr-ok
   "inbox.noMatch": "Aucun élément en attente ne correspond à ce filtre ou à cette recherche.", // lang: fr-ok
   "inbox.showAll": "Tout afficher", // lang: fr-ok

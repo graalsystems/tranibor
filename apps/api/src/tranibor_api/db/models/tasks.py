@@ -42,7 +42,8 @@ class Delegation(Base, PkMixin, TimestampMixin):
     agreed to (`needs`, with the operations), until when, and the digest of that agreement in the manifest
     installed then. `secret_ref` names the sealed offline token of the provider when a `user_exchange` need
     is read; it is never a column of a token. `status` is `active`, `suspended` (a condition does not hold
-    now: `suspended_reason`) or `revoked`; the clock decides `expired` and is never stored."""
+    now: `suspended_reason`) or `revoked`; the clock decides `expired` and is never stored. A delegation of an
+    automation (S102-12) names its artifact and the script's digest of the revision it covers."""
 
     __tablename__ = "delegations"
     __table_args__ = (Index("ix_delegations_member_task", "installation_id", "user_id", "task"),)
@@ -63,6 +64,14 @@ class Delegation(Base, PkMixin, TimestampMixin):
     suspended_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     #: When the person was told it ends soon (`assistant_delegations.remind_expiring`): once per delegation.
     reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: The automation it covers (S102-12, ADR 0338 §2): a person's artifact whose recipe names tools, run by
+    #: the installation's `make` task (`task` is then `make`). Null for a task's delegation.
+    artifact_id: Mapped[str | None] = mapped_column(
+        ForeignKey("artifact_heads.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    #: The digest of the script of the revision it covers (`sha256:<hex>`, `Recipe.script_digest`): another
+    #: revision is another agreement. Null for a task's delegation.
+    script_digest: Mapped[str | None] = mapped_column(String(71), nullable=True)
 
 
 class TaskEvent(Base, PkMixin):

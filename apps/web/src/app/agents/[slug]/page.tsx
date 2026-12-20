@@ -28,6 +28,7 @@ import { ForksPanel, SocialBar } from "@/components/agents/social";
 import { AgentAccessCard } from "@/components/agents/access-view";
 import { AskedForCard } from "@/components/agents/asked-for";
 import { AgentComposition } from "@/components/agents/composition";
+import { AgentContents } from "@/components/agents/contents-view";
 import { DefinitionView } from "@/components/agents/definition-view";
 import { AgentDetailsCard } from "@/components/agents/details";
 import { History } from "@/components/agents/history";
@@ -103,6 +104,7 @@ const AGENT_TABS: ReadonlyArray<{
   id:
     | "overview"
     | "definition"
+    | "contents"
     | "history"
     | "forks"
     | "lifecycle"
@@ -113,6 +115,8 @@ const AGENT_TABS: ReadonlyArray<{
 }> = [
   { id: "overview", label: "agents.agentPage.tab.overview" },
   { id: "definition", label: "agents.agentPage.tab.definition" },
+  // Everything a version is made of, as text (S90-23): instructions, skill files, code, evals, the spec.
+  { id: "contents", label: "agents.agentPage.tab.contents" },
   { id: "history", label: "agents.history.title" },
   { id: "forks", label: "agents.social.forks" },
   { id: "lifecycle", label: "agents.agentPage.tab.lifecycle" },
@@ -247,6 +251,9 @@ export default function AgentPage({
         </>
       )}
       {onglet === "definition" && <Definition org={org} agent={a} />}
+      {onglet === "contents" && (
+        <AgentContents org={org} agent={a} version={askedVersion(search)} />
+      )}
       {onglet === "forks" && <ForksPanel org={org} agent={a} />}
       {onglet === "history" && (
         <History
@@ -701,6 +708,12 @@ function AcpDefinition({ org, agent }: { org: string; agent: Agent }) {
       )}
     </>
   );
+}
+
+/** The version `?version=` names, when it is a positive whole number; null otherwise (the current one). */
+function askedVersion(search: Pick<URLSearchParams, "get">): number | null {
+  const asked = Number(search.get("version"));
+  return Number.isInteger(asked) && asked > 0 ? asked : null;
 }
 
 /** Its latest runs, across the projects one may read (S30-05): one request. */

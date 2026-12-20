@@ -280,6 +280,8 @@ async def _preflight(client: AsyncClient, method: str, headers: str) -> int:
 
 async def test_the_preflight_allows_only_listed_headers_and_methods(client: AsyncClient) -> None:
     assert await _preflight(client, "POST", "content-type") == 200
+    # A section's upload names its file (S95-21): a console on another origin may send the header.
+    assert await _preflight(client, "POST", "content-type,x-file-name") == 200
     assert await _preflight(client, "POST", "x-evil") == 400
     assert await _preflight(client, "TRACE", "content-type") == 400
 

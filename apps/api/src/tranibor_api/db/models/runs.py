@@ -324,6 +324,9 @@ class ArtifactHead(Base, PkMixin, TimestampMixin):
     #: params}`: what the next run takes while its script is that one, outside the script and its digest. Null
     #: while they are the ones the newest recipe ran with. Read and written by `person_artifacts` only.
     recipe_params: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: The offer a member took this automation from (S102-11, ADR 0338 §1), `tool_offers.id`: its script is
+    #: the offer's owner's, and moves only to a newer approved offer of the same tool. Null for anything else.
+    taken_offer_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
 
 
 class ArtifactRecord(Base, PkMixin, TimestampMixin):
