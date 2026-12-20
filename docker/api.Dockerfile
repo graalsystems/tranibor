@@ -244,7 +244,9 @@ CMD ["python", "-m", "tranibor_api.serve"]
 # `docker`. Only the local install builds this target; the published `worker` stays without it.
 # Defined BEFORE `worker`, so that a build without `--target` still produces `worker`.
 FROM commun AS worker-local
-COPY --from=docker:28.5.1-cli@sha256:9190b0613792e658a7783cf14b2d5ace5941bb68ede7276922ea36ee457d76ad /usr/local/bin/docker /usr/local/bin/docker
+# 29.10.2 is built with Go 1.27.5 (measured with the binary's build info); 28.5.1 linked Go 1.24.8 and
+# CVE-2025-68121 (crypto/tls, CRITICAL), which stopped release 0.33.5 at the `-local` images' Trivy gate.
+COPY --from=docker:29.10.2-cli@sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439 /usr/local/bin/docker /usr/local/bin/docker
 CMD ["python", "-m", "tranibor_orchestrator.worker", "--queues", "orchestrator,executor,tracker,memory"]
 
 # --- Target `worker`: the Temporal workers.
