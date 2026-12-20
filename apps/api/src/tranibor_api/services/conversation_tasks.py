@@ -27,7 +27,6 @@ from tranibor_core.prompt_loop import LoopTool
 
 from ..db.models import (
     AgentSessionRecord,
-    ArtifactHead,
     AssistantInstallation,
     ConversationAction,
     Membership,
@@ -256,14 +255,7 @@ async def _revised(session: AsyncSession, record: AgentSessionRecord) -> dict[st
     (ADR 0341 §3); None when it made none, or several (a revision's output names one only once it ran)."""
     from . import person_artifacts
 
-    heads = (
-        await session.execute(
-            select(ArtifactHead).where(
-                ArtifactHead.origin == record.id, ArtifactHead.owner_user_id == (record.user_id or "")
-            )
-        )
-    ).scalars()
-    made = [head for head in heads if await person_artifacts.made_revision(session, head) is not None]
+    made = await person_artifacts.tools_of_conversation(session, record.user_id or "", record.id)
     return {"artifact": made[0].id, "name": made[0].name} if len(made) == 1 else None
 
 
