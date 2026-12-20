@@ -9,7 +9,8 @@ by its owner's hand, and `GET|PUT|DELETE /artifacts/{id}/schedule`, on its owner
 (`services.make_again`); its recipe as its owner manages it (S102-06, ADR 0334): `GET /artifacts/{id}/recipe`
 (`services.automations`); and the form of its recipe (S102-05, ADR 0334 §5): `GET|PUT
 /artifacts/{id}/recipe/params`, and `GET /artifacts/{id}/recipe/options` for a table column's values
-(`services.recipe_params`).
+(`services.recipe_params`); and the agreement to its reads in its owner's name on its schedule (S102-12, ADR
+0338 §2, §4): `GET|POST|DELETE /artifacts/{id}/delegation` (`services.automation_delegations`).
 
 A ticket's output is shared here too (S95-11, ADR 0295 §14): `POST /work-items/{id}/artifacts/{ref}/share`
 copies it to an artifact the caller owns, and everything after it goes through the routes above
@@ -42,6 +43,7 @@ from ..deps import Config, Db, Me, Pagination
 from ..errors import not_found, unprocessable
 from ..object_store import object_store
 from ..origin_guard import console_of
+from ..schemas.delegations import AutomationDelegation, AutomationDelegationCreate
 from ..schemas.person_artifacts import (
     ArtifactAgain,
     ArtifactGrantCreate,
@@ -81,6 +83,7 @@ from ..services import (
     artifact_grants,
     artifact_pages,
     artifact_records,
+    automation_delegations,
     automations,
     make_again,
     person_artifacts,
@@ -442,6 +445,50 @@ async def set_artifact_schedule(
 async def delete_artifact_schedule(id: str, session: Db, principal: Me) -> Response:
     """The owner removes the schedule: the artifact is no longer made again by itself."""
     await make_again.delete_schedule(session, principal, id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/artifacts/{id}/delegation", response_model=AutomationDelegation, operation_id="getArtifactDelegation"
+)
+async def get_artifact_delegation(
+    id: str,
+    session: Db,
+    principal: Me,
+    version: Annotated[int | None, Query(ge=1)] = None,
+) -> AutomationDelegation:
+    """What a scheduled run of the automation reads and as whom, for the revision its schedule runs (or
+    `version`, else the newest), and the state of the owner's agreement to its reads in their name (S102-12,
+    ADR 0338 §4): `not_needed`, `none`, `active` until a date, `expired` or `suspended` with why. Its owner
+    only (404 otherwise); 409 `no_recipe` or `revision_not_a_recipe`."""
+    return await automation_delegations.state(session, principal, id, version=version)
+
+
+@router.post(
+    "/artifacts/{id}/delegation",
+    response_model=AutomationDelegation,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="agreeArtifactDelegation",
+)
+async def agree_artifact_delegation(
+    id: str, body: AutomationDelegationCreate, session: Db, principal: Me
+) -> AutomationDelegation:
+    """The owner agrees that the automation's scheduled runs read in their name the reads one revision makes
+    so (S102-12, ADR 0338 §2): `agree_to` equal to the list `GET` shows (409 `agree_to_differs` otherwise).
+    Their session only; 404 for anyone else; 409 `offline_consent_required` with `consent_url` when the
+    identity provider issues the offline token only at a consent of its own."""
+    return await automation_delegations.grant(session, principal, id, body)
+
+
+@router.delete(
+    "/artifacts/{id}/delegation",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="revokeArtifactDelegation",
+)
+async def revoke_artifact_delegation(id: str, session: Db, principal: Me) -> Response:
+    """The owner revokes their agreement to the automation's reads: its scheduled runs no longer read in their
+    name. 404 for anyone else."""
+    await automation_delegations.revoke(session, principal, id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

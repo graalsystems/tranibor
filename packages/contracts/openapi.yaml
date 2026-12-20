@@ -6602,7 +6602,10 @@ paths:
         row (`artifact.schedule`). It runs one revision of the recipe (S102-06, ADR 0334 §6): `version` when the
         body names it (the schedule moves to it; 409 `revision_not_a_recipe` for a version no make wrote), else the
         one it was set on, else, for a new schedule, the newest revision a make wrote. A revision written later
-        runs on the schedule only once its owner moves the schedule to it.
+        runs on the schedule only once its owner moves the schedule to it. A window of a revision that reads in
+        the owner's name starts only under their agreement to those reads for that revision (S102-12,
+        `agreeArtifactDelegation`): without one that holds, it is not started and the schedule stops (`stopped`:
+        "agree to the reads on its page", code `delegation_required`), its owner told.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactScheduleSet" } } }
@@ -6611,7 +6614,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "`code` is `decision_requires_session`, `input_unreadable`, or `automations_off` (the recipe names tools and the organisation's `automations` is not `on`, S102-10).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `no_recipe`, `revision_not_a_recipe`, `discussion_gone`, `input_gone` or `assistant_gone`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "409": { description: "`code` is `no_recipe`, `revision_not_a_recipe`, `discussion_gone`, `input_gone`, `assistant_gone`, or `agreement_required` (moved to a revision whose reads in the owner's name the standing delegation does not cover: agree to them first, S102-12; the body carries `version` and `agree_to`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
     delete:
       tags: [agents]
@@ -6619,6 +6622,59 @@ paths:
       description: "The owner removes the schedule: the artifact is no longer made again on its own. 404 for anyone else, and when it has none. One audit row (`artifact.unschedule`)."
       responses:
         "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /artifacts/{id}/delegation:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [agents]
+      operationId: getArtifactDelegation
+      description: >-
+        What a scheduled run of the automation reads and as whom (S102-12, ADR 0338 §2, §4), for the revision its
+        schedule runs (or `version`, else the newest): each connector's reads in the person's name (under their
+        delegation) or in the connector's own identity, the list to agree to (`agree_to`), and the state of the
+        agreement: `not_needed`, `none`, `active` until `expires_at`, `expired`, or `suspended` with `reason`. Its
+        owner only (404 for anyone else); 409 `no_recipe` or `revision_not_a_recipe`.
+      parameters:
+        - { name: version, in: query, required: false, schema: { type: [integer, "null"], minimum: 1 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AutomationDelegation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_recipe`, `revision_not_a_recipe` or `assistant_gone`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      tags: [agents]
+      operationId: agreeArtifactDelegation
+      description: >-
+        The owner agrees that the automation's scheduled runs read in their name the reads one revision of its
+        recipe makes so (S102-12, ADR 0338 §2, amending ADR 0334 §3 and ADR 0137 §1): the automation, the
+        revision's script digest and those read operations, never a write (a write stays a batch the owner
+        confirms). `agree_to` must equal the list `getArtifactDelegation` shows: otherwise 409 `agree_to_differs`
+        whose body carries `needs` and `agree_to`. 409 `nothing_to_delegate` for a revision that reads nothing in
+        their name. The expiry is 90 days by default, capped by the assistant's `policy_overrides.delegation.max_days`.
+        A new agreement revokes the automation's previous one. For a `user_exchange` read an offline token of the
+        identity provider is sealed (never returned); when the provider will not issue it by token exchange, 409
+        `offline_consent_required` with `consent_url`, a relative path of `authLogin`: the person agrees at the
+        provider and is sent back to the automation's page with `delegation=agreed|refused` and `artifact`. The
+        owner's session only (403 `decision_requires_session`); 404 for anyone else. One audit row
+        (`automation.delegation.granted`).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AutomationDelegationCreate" } } }
+      responses:
+        "201": { description: Agreed, content: { application/json: { schema: { $ref: "#/components/schemas/AutomationDelegation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `decision_requires_session` or `not_in_audience`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `agree_to_differs`, `nothing_to_delegate`, `account_not_connected`, `offline_consent_required`, `no_recipe`, `revision_not_a_recipe` or `assistant_gone`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [agents]
+      operationId: revokeArtifactDelegation
+      description: "The owner revokes their agreement to the automation's reads at once (S102-12): the sealed offline token is deleted, and revoked at the identity provider only when no other live delegation of theirs holds an offline token (they share one offline session). Its next scheduled run is not started. 404 for anyone else. One audit row per delegation (`automation.delegation.revoked`)."
+      responses:
+        "204": { description: Revoked }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
   /artifacts/{id}/recipe:
@@ -17166,7 +17222,7 @@ components:
       properties:
         need: { type: string }
         operations: { type: array, items: { type: string } }
-        identity: { type: string, enum: [service, user_exchange, user_consent] }
+        identity: { type: string, enum: [service, user_exchange, user_consent, member_secret], description: "`member_secret`: an automation's read of a server that requires the member's own token (S102-12)." }
     Delegation:
       type: object
       required: [id, org, assistant, task, needs, granted_at, expires_at, status, manifest_digest]
@@ -17183,11 +17239,43 @@ components:
         suspended_reason: { type: [string, "null"] }
         manifest_digest: { type: string }
         reminded_at: { type: [string, "null"], format: date-time, description: "When the person was told it ends soon, if they were." }
+        artifact: { type: [string, "null"], description: "The automation it covers (S102-12, ADR 0338 §2): its artifact. `task` is then `make` and `needs` are the recipe's reads in the person's name, by connector. Null for a task's delegation." }
+        script_digest: { type: [string, "null"], description: "The digest of the script of the revision of the automation it covers (`sha256:<hex>`); another revision is another agreement. Null for a task's delegation." }
     DelegationList:
       type: object
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/Delegation" } }
+    AutomationDelegationCreate:
+      type: object
+      properties:
+        version: { type: [integer, "null"], minimum: 1, description: "The revision whose reads are agreed to; omitted, the one the schedule runs, else the newest." }
+        agree_to: { type: array, items: { type: string }, maxItems: 64, description: "Must equal the `agree_to` of `getArtifactDelegation` (`connector__operation`); else 409 `agree_to_differs` with the list." }
+        expires_in_days: { type: [integer, "null"], minimum: 1, maximum: 3650, description: "90 by default; capped by the assistant's `policy_overrides.delegation.max_days`." }
+    AutomationRead:
+      type: object
+      required: [connector, operations, identity]
+      properties:
+        connector: { type: string }
+        operations: { type: array, items: { type: string } }
+        identity: { type: string, enum: [person, connector], description: "`person`: a scheduled run reads them in the person's name, under their delegation; `connector`: in the connector's own identity." }
+        mode: { type: [string, "null"], description: "The person's mode (`user_exchange`, `user_consent`, `member_secret`) when `identity` is `person`." }
+    AutomationDelegation:
+      type: object
+      required: [artifact_id, version, script_digest, state]
+      properties:
+        artifact_id: { type: string }
+        version: { type: integer, description: "The revision the state is about: the one named, else the one the schedule runs, else the newest." }
+        script_digest: { type: string }
+        state: { type: string, enum: [not_needed, none, active, expired, suspended], description: "`not_needed`: the revision reads nothing in the person's name; `none`: no agreement; `active` until `expires_at`; `expired`; `suspended` with `reason` (its reads changed, another revision, the person left the assistant's audience)." }
+        expires_at: { type: [string, "null"], format: date-time }
+        reason: { type: [string, "null"] }
+        agree_to: { type: array, items: { type: string }, description: "What `agreeArtifactDelegation` takes in `agree_to` for this revision." }
+        reads: { type: array, items: { $ref: "#/components/schemas/AutomationRead" } }
+        delegation:
+          oneOf:
+            - { $ref: "#/components/schemas/Delegation" }
+            - { type: "null" }
     EventRuleCreate:
       type: object
       required: [org, name, action]

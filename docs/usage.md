@@ -4835,6 +4835,18 @@ the automation's run says why (`grant_constraint`, `grant_expired`, `not_granted
 in the audit log. While **Automations** is **No**, the grants are kept and the card says they take effect only
 once it is turned on.
 
+### An automation that reads in your name
+
+An automation whose recipe reads a connector as you (your own sign-in, your connected account or your own secret)
+reads nothing on its schedule until you agree to those reads (ADR 0338 §2). Its page says, per connector, whether a
+scheduled run reads in your name or as the connector's own account, and the state of your agreement: none, active
+until a date, expired, or no longer holding and why. **Agree to the reads in my name** agrees to the exact list of
+the revision its schedule runs, never a write (writes are still proposed in a batch you confirm); the identity
+provider may ask you to agree there first, and you come back to the page. The agreement lasts 90 days at most, you are
+reminded before it ends, and **Revoke the agreement** ends it at once. Without one, a scheduled
+run does not start: the schedule stops with "agree to the reads on its page" and you are told. An agreement covers
+one revision: moving the schedule to another revision asks you to agree to that one's reads first.
+
 ### Handing files to a work item
 
 A workflow that works from documents a person received says so in its metadata

@@ -7149,7 +7149,8 @@ export type DelegationCreate = {
 export type DelegationNeed = {
   need: string;
   operations: Array<string>;
-  identity: "service" | "user_exchange" | "user_consent";
+  /** `member_secret`: an automation's read of a server that requires the member's own token (S102-12). */
+  identity: "service" | "user_exchange" | "user_consent" | "member_secret";
 };
 
 export type Delegation = {
@@ -7166,10 +7167,47 @@ export type Delegation = {
   manifest_digest: string;
   /** When the person was told it ends soon, if they were. */
   reminded_at?: string | null;
+  /** The automation it covers (S102-12, ADR 0338 §2): its artifact. `task` is then `make` and `needs` are the recipe's reads in the person's name, by connector. Null for a task's delegation. */
+  artifact?: string | null;
+  /** The digest of the script of the revision of the automation it covers (`sha256:<hex>`); another revision is another agreement. Null for a task's delegation. */
+  script_digest?: string | null;
 };
 
 export type DelegationList = {
   items: Array<Delegation>;
+};
+
+export type AutomationDelegationCreate = {
+  /** The revision whose reads are agreed to; omitted, the one the schedule runs, else the newest. */
+  version?: number | null;
+  /** Must equal the `agree_to` of `getArtifactDelegation` (`connector__operation`); else 409 `agree_to_differs` with the list. */
+  agree_to?: Array<string>;
+  /** 90 by default; capped by the assistant's `policy_overrides.delegation.max_days`. */
+  expires_in_days?: number | null;
+};
+
+export type AutomationRead = {
+  connector: string;
+  operations: Array<string>;
+  /** `person`: a scheduled run reads them in the person's name, under their delegation; `connector`: in the connector's own identity. */
+  identity: "person" | "connector";
+  /** The person's mode (`user_exchange`, `user_consent`, `member_secret`) when `identity` is `person`. */
+  mode?: string | null;
+};
+
+export type AutomationDelegation = {
+  artifact_id: string;
+  /** The revision the state is about: the one named, else the one the schedule runs, else the newest. */
+  version: number;
+  script_digest: string;
+  /** `not_needed`: the revision reads nothing in the person's name; `none`: no agreement; `active` until `expires_at`; `expired`; `suspended` with `reason` (its reads changed, another revision, the person left the assistant's audience). */
+  state: "not_needed" | "none" | "active" | "expired" | "suspended";
+  expires_at?: string | null;
+  reason?: string | null;
+  /** What `agreeArtifactDelegation` takes in `agree_to` for this revision. */
+  agree_to?: Array<string>;
+  reads?: Array<AutomationRead>;
+  delegation?: Delegation | null;
 };
 
 export type EventRuleCreate = {
@@ -10155,6 +10193,7 @@ export interface Operations {
   addModelCatalogueEntry: { method: "POST"; path: "/orgs/{org}/models"; body: ModelCatalogueEntryCreate; response: ModelCatalogueEntry };
   addOrgGroupMember: { method: "POST"; path: "/orgs/{org}/groups/{slug}/members"; body: OrgGroupMemberAdd; response: OrgGroupMember };
   adoptWorkflow: { method: "POST"; path: "/projects/{id}/workflow-adoptions"; body: WorkflowAdopt; response: WorkflowDef };
+  agreeArtifactDelegation: { method: "POST"; path: "/artifacts/{id}/delegation"; body: AutomationDelegationCreate; response: AutomationDelegation };
   alertmanagerWebhook: { method: "POST"; path: "/webhooks/alertmanager"; body: {
   [key: string]: unknown;
 }; response: WebhookAck };
@@ -10361,6 +10400,7 @@ export interface Operations {
   getAgentTrialConversation: { method: "GET"; path: "/orgs/{org}/agent-trials/{conversation}"; body: never; response: AgentTrialConversation };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
   getArtifact: { method: "GET"; path: "/artifacts/{id}"; body: never; response: ArtifactHeadDetail | SharedArtifactDetail };
+  getArtifactDelegation: { method: "GET"; path: "/artifacts/{id}/delegation"; body: never; response: AutomationDelegation };
   getArtifactRecipe: { method: "GET"; path: "/artifacts/{id}/recipe"; body: never; response: ArtifactRecipe };
   getArtifactRecipeParams: { method: "GET"; path: "/artifacts/{id}/recipe/params"; body: never; response: ArtifactRecipeParams };
   getArtifactRecord: { method: "GET"; path: "/artifacts/{id}/records/{collection}/{record}"; body: never; response: ArtifactDataRecord };
@@ -10812,6 +10852,7 @@ export interface Operations {
   resumeOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/resume"; body: never; response: Outpost };
   revealAssistantWebhookSecret: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/webhook-secret"; body: WebhookSecretRequest; response: WebhookSecret };
   revealTaskEventKey: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/tasks/{task}/event-key"; body: never; response: TaskEventKey };
+  revokeArtifactDelegation: { method: "DELETE"; path: "/artifacts/{id}/delegation"; body: never; response: void };
   revokeAutomationGrant: { method: "DELETE"; path: "/orgs/{org}/automation-grants/{grant_id}"; body: never; response: void };
   revokeMachineToken: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}/tokens/{token_id}"; body: never; response: void };
   revokeMemberSessions: { method: "POST"; path: "/orgs/{org}/members/{email}/sessions/revocation"; body: SessionRevocation; response: SessionsRevoked };

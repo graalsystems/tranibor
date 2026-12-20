@@ -250,6 +250,9 @@ class Again:
     version: int | None = None
     #: The run of the same artifact this one runs again after, from that run's page (S102-08, ADR 0334 §9).
     after: str | None = None
+    #: The delegation of the automation a scheduled run started under (S102-12, ADR 0338 §2): its reads in
+    #: its owner's name are judged under it at each call (`automation_delegations.read_under`).
+    delegation: str | None = None
 
     def said(self) -> str:
         return "on its owner's schedule" if self.by == ON_SCHEDULE else "by its owner's hand"
@@ -265,6 +268,8 @@ class Again:
             kept["version"] = self.version
         if self.after is not None:
             kept["after"] = self.after
+        if self.delegation is not None:
+            kept["delegation"] = self.delegation
         return kept
 
 
@@ -283,6 +288,7 @@ def again_of(item: WorkItem) -> Again | None:
         window=window,
         version=version if isinstance(version, int) and not isinstance(version, bool) else None,
         after=str(kept["after"]) if kept.get("after") else None,
+        delegation=str(kept["delegation"]) if kept.get("delegation") else None,
     )
 
 

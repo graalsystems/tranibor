@@ -1097,7 +1097,8 @@ version no make wrote is refused, `409 revision_not_a_recipe`, and stops a sched
 operation a revision names, the page says what a scheduled run does with it, by the rules that judge each
 call: `reaches` (a read that needs no person behind it), `proposes` (a write, into the run's batch),
 `needs_you` (a read in a person's mode with no delegation, or of a server that asks each member for a secret
-of their own: the run stops at it and the schedule with it) or `not_offered` (not an operation the owner may
+of their own: the run stops at it and the schedule with it; a read the owner's delegation of the automation
+covers is `reaches`, in their name, S102-12) or `not_offered` (not an operation the owner may
 call in Ask now, or a write the policy forbids: a run that names it is refused at its start), each with its
 sentence. `last_batch_id` names the last batch of its runs, which the page shows line by line and its owner
 confirms there; a confirmation in a session older than 15 minutes goes through the sign-in again and back to

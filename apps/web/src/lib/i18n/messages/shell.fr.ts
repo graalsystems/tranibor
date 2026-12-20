@@ -920,6 +920,20 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.reach.proposes": "Proposé", // lang: fr-ok
   "shell.automation.reach.needs_you": "Vous attend", // lang: fr-ok
   "shell.automation.reach.not_offered": "Pas appelé", // lang: fr-ok
+  "shell.automation.delegation.title": "Au nom de qui lit une exécution planifiée", // lang: fr-ok
+  "shell.automation.delegation.inYourName": "{operations} : en votre nom, sous votre accord", // lang: fr-ok
+  "shell.automation.delegation.asTheConnector": "{operations} : avec le compte propre du connecteur", // lang: fr-ok
+  "shell.automation.delegation.state.none": "Pas d'accord", // lang: fr-ok
+  "shell.automation.delegation.state.active": "Accordé", // lang: fr-ok
+  "shell.automation.delegation.state.expired": "Expiré", // lang: fr-ok
+  "shell.automation.delegation.state.suspended": "Ne tient plus", // lang: fr-ok
+  "shell.automation.delegation.state.not_needed": "Inutile", // lang: fr-ok
+  "shell.automation.delegation.none": "Une exécution planifiée ne démarre pas tant que vous n'avez pas accepté les lectures qu'elle fait en votre nom.", // lang: fr-ok
+  "shell.automation.delegation.until": "Jusqu'au {when}.", // lang: fr-ok
+  "shell.automation.delegation.agree": "Accepter les lectures en mon nom ({reads})", // lang: fr-ok
+  "shell.automation.delegation.revoke": "Révoquer l'accord", // lang: fr-ok
+  "shell.automation.delegation.agreed": "Accepté auprès du fournisseur d'identité : les exécutions planifiées lisent en votre nom.", // lang: fr-ok
+  "shell.automation.delegation.refused": "Rien n'a été accepté.", // lang: fr-ok
   "shell.automation.revisions.title": "Révisions", // lang: fr-ok
   "shell.automation.revisions.current": "Tourne à la main", // lang: fr-ok
   "shell.automation.revisions.scheduled": "Sur la planification", // lang: fr-ok

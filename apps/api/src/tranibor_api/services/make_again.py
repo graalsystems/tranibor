@@ -36,7 +36,11 @@ the discussion); a budget spent or an assistant not ready skips that window only
 the run that would need a person stops it too, at the call (`stop_for`, ADR 0334 §3, `task_reads`). The
 schedule is the owner's standing confirmation of a script they confirmed once, so the task's `confirm:
 proposal` is met by it and nobody rewrites the script in between; its run's initiator is `subscriber:<email>`
-(ADR 0273 §12).
+(ADR 0273 §12). A revision that reads in its owner's name starts only under their delegation of it (S102-12,
+ADR 0338 §2, `automation_delegations`): without one that holds, the window is not started and the schedule
+stops saying "agree to the reads on its page"; the run's work item names the delegation, under which each of
+its reads in their name is judged. Moving the schedule to a revision the delegation does not cover asks for a
+new agreement first.
 """
 
 from __future__ import annotations
@@ -92,6 +96,9 @@ OWNER_GONE: Final = "owner_gone"
 NOT_A_RECIPE: Final = "revision_not_a_recipe"
 #: A run named to run again after that is not one of the artifact's (S102-08).
 NOT_A_RUN: Final = "not_a_run"
+#: A scheduled run of a revision that reads in its owner's name with no delegation that holds for it (S102-12,
+#: ADR 0338 §2): not started, and its schedule stops ("agree to the reads on its page").
+DELEGATION_REQUIRED: Final = "delegation_required"
 #: A recipe that names tools where the organisation's `automations` is not `on` (ADR 0334 §8, S102-10): its
 #: schedule stops and says so, and turning the setting on again does not start it without its owner.
 AUTOMATIONS_OFF: Final = recipe_tools.AUTOMATIONS_OFF
@@ -106,6 +113,7 @@ STOPS: Final = frozenset(
         NOT_IN_AUDIENCE,
         OWNER_GONE,
         NOT_A_RECIPE,
+        DELEGATION_REQUIRED,
     }
 )
 
@@ -372,6 +380,12 @@ async def put_schedule(
     if ready.recipe.tools:
         # An automation is scheduled only where the organisation turned `automations` on (ADR 0334 §8).
         await recipe_tools.refuse_when_off(session, ready.organisation.id)
+    if found is not None and version is not None and found.version != ready.version and ready.version:
+        # Moved to a revision whose reads in its owner's name the delegation does not cover: a new agreement
+        # first (S102-12, ADR 0338 §2, 409 `agreement_required`).
+        from .automation_delegations import require_for_move  # it reads this module's schedules
+
+        await require_for_move(session, principal, ready.artifact_id, ready.version, ready.recipe)
     _checked_cron(cron, timezone, now)
     if found is None:
         found = ArtifactSchedule(
@@ -523,6 +537,13 @@ async def _fire(session: AsyncSession, found: ArtifactSchedule, now: datetime) -
     try:
         ready = await prepared(session, principal, found.artifact_id, version=found.version)
         declared = await _declared(session, principal, ready)
+        from .automation_delegations import for_scheduled_start  # it reads this module's schedules
+
+        # A revision that reads in its owner's name starts only under a delegation that holds for it
+        # (S102-12, ADR 0338 §2): refused before it starts, the schedule stops (`delegation_required`).
+        delegation = await for_scheduled_start(
+            session, ready.artifact_id, ready.user, ready.recipe, ready.row.id
+        )
         item, created = await _start(
             session,
             ready,
@@ -533,6 +554,7 @@ async def _fire(session: AsyncSession, found: ArtifactSchedule, now: datetime) -
                 by=make_jobs.ON_SCHEDULE,
                 window=stamp,
                 version=ready.version,
+                delegation=delegation,
             ),
             key_suffix=f"again-{ready.artifact_id[:12]}-{stamp}",
             trigger=SCHEDULE,
@@ -584,6 +606,7 @@ async def run_due(session: AsyncSession, now: datetime | None = None) -> dict[st
 
 __all__ = [
     "AUTOMATIONS_OFF",
+    "DELEGATION_REQUIRED",
     "MIN_GAP",
     "NOT_A_RECIPE",
     "NOT_A_RUN",

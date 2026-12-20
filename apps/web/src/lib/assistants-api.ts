@@ -39,6 +39,8 @@ import type {
   ArtifactRecipeParamsSet,
   ArtifactSchedule,
   ArtifactScheduleSet,
+  AutomationDelegation,
+  AutomationDelegationCreate,
   ConnectedAccountConnect,
   ConnectedAccountList,
   Conversation,
@@ -506,6 +508,16 @@ export const assistantsApi = {
   /** Removes the schedule: the artifact is no longer made again on its own. */
   deleteArtifactSchedule: (id: string) => request<void>(`/artifacts/${enc(id)}/schedule`, { method: "DELETE" }),
   /**
+   * What a scheduled run of the automation reads and as whom, and the state of its owner's agreement to its reads in
+   * their name (S102-12, ADR 0338 §2, §4). The owner only (404 otherwise).
+   */
+  artifactDelegation: (id: string) => request<AutomationDelegation>(`/artifacts/${enc(id)}/delegation`),
+  /** Agrees to the reads of one revision in the owner's name; 409 `offline_consent_required` sends them to the provider. */
+  agreeArtifactDelegation: (id: string, body: AutomationDelegationCreate) =>
+    request<AutomationDelegation>(`/artifacts/${enc(id)}/delegation`, post(body)),
+  /** Revokes the agreement: the automation's scheduled runs no longer read in the owner's name. */
+  revokeArtifactDelegation: (id: string) => request<void>(`/artifacts/${enc(id)}/delegation`, { method: "DELETE" }),
+  /**
    * The form of the artifact's recipe (S102-05, ADR 0334 §5): its parameters (null without a form) and the values
    * its next run takes. The owner only (404 otherwise); 409 `no_recipe` when no make wrote it.
    */
@@ -725,10 +737,18 @@ export function delegationConsentOutcome(search: string, task: string): Delegati
   return { agreed: said === "agreed", reason: said === "refused" ? params.get("reason") ?? "" : null };
 }
 
+/** What the consent round trip says on its way back to the page of the automation `artifact` (S102-12). */
+export function automationConsentOutcome(search: string, artifact: string): DelegationConsentOutcome | null {
+  const params = new URLSearchParams(search);
+  const said = params.get("delegation");
+  if (params.get("artifact") !== artifact || (said !== "agreed" && said !== "refused")) return null;
+  return { agreed: said === "agreed", reason: said === "refused" ? params.get("reason") ?? "" : null };
+}
+
 /** The address without what the consent round trip said, so that a reload does not say it again. */
 export function withoutDelegationConsentOutcome(href: string): string {
   const url = new URL(href);
-  for (const name of ["delegation", "task", "reason"]) url.searchParams.delete(name);
+  for (const name of ["delegation", "task", "artifact", "reason"]) url.searchParams.delete(name);
   return `${url.pathname}${url.search}${url.hash}`;
 }
 

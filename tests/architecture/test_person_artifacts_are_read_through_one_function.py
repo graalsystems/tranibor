@@ -60,6 +60,8 @@ NAMES_THE_MODEL: dict[str, frozenset[str]] = {
     "services/person_artifacts.py": MODELS,
     # S97-09b: an artifact's records point at their head (a foreign key); the model names no head model
     "db/models/artifact_records.py": frozenset({MODEL}),
+    # S102-12: a delegation of an automation points at its head (a foreign key); the model names no head model
+    "db/models/tasks.py": frozenset({MODEL}),
 }
 #: Where `head_id` may be named: `None` for a whole module, else the functions that may.
 NAMES_THE_COLUMN: dict[str, frozenset[str] | None] = {
@@ -301,6 +303,11 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         ),
         # S102-06: an automation's page, from the head the owner's door hands
         "services/automations.py": frozenset({"made_revisions", "owned_head"}),
+        # S102-12: the agreement to an automation's reads, on the head the owner's door hands (also to the
+        # owner's principal when a scheduled run or a read judges it)
+        "services/automation_delegations.py": frozenset(
+            {"made_revision", "made_revision_at", "made_revisions", "owned_head"}
+        ),
         # S97-10: the link to an application a person keeps, written once its proposal is confirmed
         "services/conversation_applications.py": frozenset({"write_revision"}),
         "services/conversations.py": frozenset({"erase_of_conversation"}),

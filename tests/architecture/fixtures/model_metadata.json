@@ -6879,122 +6879,149 @@
   ]
  },
  "delegations": {
-  "checks": [],
   "columns": [
    {
-    "default": null,
     "name": "org_id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "installation_id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "user_id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "task",
+    "type": "String(length=63)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=63)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "<function list>",
     "name": "needs",
+    "type": "Json()",
     "nullable": false,
-    "server_default": null,
-    "type": "Json()"
+    "default": "<function list>",
+    "server_default": null
    },
    {
-    "default": null,
     "name": "granted_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "expires_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "revoked_at",
+    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "manifest_digest",
+    "type": "String(length=64)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=64)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "secret_ref",
+    "type": "String(length=300)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=300)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "'active'",
     "name": "status",
+    "type": "String(length=16)",
     "nullable": false,
-    "server_default": "'active'",
-    "type": "String(length=16)"
+    "default": "'active'",
+    "server_default": "'active'"
    },
    {
-    "default": null,
     "name": "suspended_reason",
+    "type": "Text()",
     "nullable": true,
-    "server_default": null,
-    "type": "Text()"
-   },
-   {
     "default": null,
+    "server_default": null
+   },
+   {
     "name": "reminded_at",
+    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "<function uuid7>",
+    "name": "artifact_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "script_digest",
+    "type": "String(length=71)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": "<function uuid7>",
+    "server_default": null
    },
    {
-    "default": "<function utcnow>",
     "name": "created_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    },
    {
-    "default": "<function utcnow>",
     "name": "updated_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    }
   ],
+  "primary_key": [
+   "id"
+  ],
   "foreign_keys": [
+   [
+    [
+     "artifact_id"
+    ],
+    [
+     "artifact_heads.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_delegations_artifact_id_artifact_heads"
+   ],
    [
     [
      "installation_id"
@@ -7029,7 +7056,16 @@
     "fk_delegations_user_id_users"
    ]
   ],
+  "uniques": [],
+  "checks": [],
   "indexes": [
+   [
+    "ix_delegations_artifact_id",
+    [
+     "delegations.artifact_id"
+    ],
+    false
+   ],
    [
     "ix_delegations_installation_id",
     [
@@ -7060,11 +7096,7 @@
     ],
     false
    ]
-  ],
-  "primary_key": [
-   "id"
-  ],
-  "uniques": []
+  ]
  },
  "deployments": {
   "checks": [],

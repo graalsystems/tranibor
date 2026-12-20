@@ -1230,6 +1230,28 @@ is narrow and visible:
   refused.
 - **Only the owner reads it.** `delegations` is under forced RLS on the organisation plus a restrictive
   owner-only policy.
+- **An automation's delegation** (ADR 0338 §2, S102-12). A delegation may cover an automation instead of an
+  assistant's task: `delegations.artifact_id` (the artifact its recipe writes) and `delegations.script_digest`
+  (the SHA-256 of ONE revision's script; migration `5a8c2e4f6b13`). Its needs are the reads that revision makes
+  in its owner's mode (`user_exchange`, `user_consent` or `member_secret`), each with its operations; a read in
+  the connector's own identity and every write stay out. `GET /artifacts/{id}/delegation` shows them, per
+  connector in the person's name or as the connector, and the agreement's state (`none`, `active` until a date,
+  `expired`, `suspended` with its reason, `not_needed`); `POST` agrees to the exact list (409 `agree_to_differs`
+  shows it; a write is never in it), through the same consent at the provider when it will not exchange an
+  offline token (the signed ticket then carries the artifact and the revision, and the callback comes back to
+  the automation's page); `DELETE` revokes it under the shared-offline-session rule above. The owner only (404
+  to anyone else); one live delegation per automation (a new agreement replaces the previous one); the same
+  expiry, cap and reminder as a task's. Before a scheduled run starts, a revision with reads in its owner's mode
+  and no delegation that holds for that artifact and digest starts nothing: the schedule stops with the sentence
+  "agree to the reads on its page" and its owner is told (`automation_stopped`, S102-08). The run then names the
+  delegation (`make.again.delegation`), and each of its reads is judged again at the call
+  (`automation_delegations.read_under`): the delegation holds, the work item's script has the agreed digest (a
+  run of another revision is refused `identity_unavailable` and stops the schedule), and the operation is agreed
+  to; the read is made in the owner's name from the sealed offline token and journaled with the delegation's id.
+  A write under it is refused `write_under_delegation`. Moving the schedule to a revision the live agreement
+  does not cover is refused, 409 `agreement_required` with the list to agree to. A delegation that no longer
+  holds because the artifact was given away, its revision is gone or its reads changed is suspended with that
+  reason; erasing the artifact revokes it.
 
 Security review done 2026-11-11 (see the review below); what remains is the deployment's. This feature stores a
 credential that can act as a person with nobody present. Before enabling it in a production organisation, check: that the provider's offline sessions are
@@ -1260,7 +1282,8 @@ work item (`apps/api/tests/test_recipe_identity.py`, `apps/api/tests/test_recipe
 - **Started by its owner's gesture** (`person:<email>` of a member): it calls in that mode, as the owner.
 - **Started by its schedule** (`subscriber:<email>`, or any start that names no member): it reaches only what
   needs no person, which is a call in the connector's own identity to a server that asks no member secret, or a
-  call a valid standing delegation of the owner covers (ADR 0137, `guard_read`). Any other call, whether a
+  call a valid standing delegation of the owner covers (ADR 0137, `guard_read`; for a recipe, the delegation of
+  its automation and revision, S102-12, above). Any other call, whether a
   person's mode with no delegation or a server that declares `member_secret_fields` called with no person
   behind it, is answered with the tool error `identity_unavailable`, status **422** (the broker's own for an
   identity it cannot have). Nothing reaches the server, and the call is **never** made under the connector's

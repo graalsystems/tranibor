@@ -1820,6 +1820,10 @@ async def _erase(
             why=why,
             **named,
         )
+    # An automation's delegation goes with it, its sealed offline token first (S102-12, ADR 0338 §2).
+    from .assistant_delegations import end_for_artifacts  # it reaches the assistants, which reach this module
+
+    await end_for_artifacts(session, ids)
     grants = await session.execute(delete(ArtifactGrant).where(ArtifactGrant.head_id.in_(ids)))
     await session.execute(delete(ArtifactRecord).where(ArtifactRecord.head_id.in_(ids)))
     await session.execute(delete(ArtifactHead).where(ArtifactHead.id.in_(ids)))
