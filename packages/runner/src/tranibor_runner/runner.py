@@ -172,6 +172,9 @@ _START_DETAIL = 2600
 #: What the journal keeps of a job's stdout and stderr: the tail, enough to see why it failed.
 JOB_LOG_TAIL = 4000
 MAX_SCOPE_REMINDERS = 1
+#: The age past which the run's git token is asked again before the stage delivers: a GitHub installation
+#: token lasts 3600 s, and the fetch of the base and the push that follow can take a few minutes.
+GIT_TOKEN_RENEWAL_S = 45 * 60
 
 #: The key, in `artifacts.reports`, of the commit where the run starts (S22-11).
 REPORT_START_COMMIT = "start_commit"
@@ -426,6 +429,9 @@ class Runner:
         self.isolation: dict[str, str] = {"mode": "process"}
         #: The run's git token (S22-07): in memory only, for the clone and the push.
         self.git_token: str | None = None
+        #: When the token in hand was minted (`time.monotonic()`), `None` until one was: a GitHub
+        #: installation token lasts an hour, and a longer stage asks again before it delivers.
+        self.git_token_at: float | None = None
         #: A scope of several repositories' tokens, one per owner (ADR 0275 §8), as the API minted them:
         #: in memory only, like `git_token`; `None` until asked, and for a scope of one.
         self.git_grants: list[GitGrant] | None = None
@@ -2118,14 +2124,46 @@ class Runner:
         if stage_input.delivery is not None and stage_input.delivery.repositories is not None:
             try:
                 self.git_grants = list(await client.fetch_git_grants())
+                self.git_token_at = time.monotonic()
             except Exception as exc:
                 self.git_grants = []
                 await journal.record("git.token", {"ok": False, "error": str(exc)[:300]})
             return
         try:
             self.git_token = await client.fetch_git_token()
+            self.git_token_at = time.monotonic()
         except Exception as exc:
             await journal.record("git.token", {"ok": False, "error": str(exc)[:300]})
+
+    async def _renew_an_old_git_token(
+        self, client: InternalClient, journal: EventJournal, stage_input: StageInput
+    ) -> None:
+        """The run's git token asked again before the stage delivers, when the one in hand is older than
+        `GIT_TOKEN_RENEWAL_S`. A GitHub installation token lasts one hour and a stage can run longer: the
+        fetch of the base and the push then failed `Invalid username or token`, and the work stayed in a
+        pod that disappears (an implement stage of 2 h 19 on 2026-12-20). A scope of several repositories
+        asks for its grants again. A renewal that fails keeps the token in hand, and says so."""
+        if self.git_token_at is None or time.monotonic() - self.git_token_at < GIT_TOKEN_RENEWAL_S:
+            return
+        section = stage_input.delivery
+        try:
+            if section is not None and section.repositories is not None:
+                previous = self.git_grants
+                self.git_grants = list(await client.fetch_git_grants())
+                try:
+                    self._member_tokens(stage_input)
+                except WorkspaceError:
+                    self.git_grants = previous
+                    raise
+            elif token := await client.fetch_git_token():
+                self.git_token = token
+            else:
+                raise WorkspaceError("the API minted no git token this time")
+        except Exception as exc:
+            await journal.record("git.token", {"ok": False, "renewal": True, "error": str(exc)[:300]})
+            return
+        self.git_token_at = time.monotonic()
+        await journal.record("git.token", {"ok": True, "renewal": True})
 
     async def _check_scope(
         self, workspace: Workspace, journal: EventJournal, start_ref: str, guards: GuardRails
@@ -2260,6 +2298,8 @@ class Runner:
         if self.agent_connect is not None:
             await self.agent_connect.flush()
         await self._deliver(client, journal, workspace, stage_input, result)
+        if not self.settings.dry_run:
+            await self._renew_an_old_git_token(client, journal, stage_input)
         if workspace.members:
             await self._publish_scope(journal, workspace, stage_input, result, base, start_ref)
             return await self._post(client, journal, workspace, stage_input, result)
