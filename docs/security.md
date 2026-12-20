@@ -1285,6 +1285,19 @@ work item (`apps/api/tests/test_recipe_identity.py`, `apps/api/tests/test_recipe
   (`tranibor_core.redaction.redact`); its routes answer 404 to anyone but the artifact's owner. The owner's
   notices of a failed run, a stopped schedule and a batch waiting or about to expire carry a fixed sentence and
   a link, never the output, the stop's reason or a line of the batch, which are read behind the link.
+- **A run's trace is its owner's data, kept as its outputs are** (ADR 0341 §1, S102-16,
+  `apps/api/tests/test_recipe_run_trace.py`). What each call of a recipe's run answered is kept with the run:
+  the operation, its arguments and its result, masked when written (every string through `redact`, the value of
+  a key that names a secret replaced, `tranibor_core.recipe_trace.masked`), at most 64 KiB of a call's result
+  (its beginning kept) and 4 MiB of a run's (past it a result is not kept), the bound said on the entry. It is
+  an inline output of the run's work item (`trace`, one revision per call), so it has the outputs' access and
+  retention by construction: read only through the owner's run page (`GET
+  /artifacts/{id}/runs/{run_id}/calls`, 404 to anyone else) and by the house assistant in the owner's own
+  discussion (`read_run_trace`, through the same door, so another person's discussion reads nothing), purged
+  with the person's task artifacts at the installation's retention, erased with them by person or by subject,
+  and exported with them. The script's printed lines and its `figures.json` are kept in its `made` output and
+  masked on every read. What `read_run_trace` returns enters the discussion as untrusted data and taints it
+  as a file of the person's does (ADR 0238 §5); a run that read a restricted base marks it (ADR 0114).
 - **A recipe's writes are one batch its owner confirms** (ADR 0334 §4, S102-04,
   `apps/api/tests/test_recipe_write_batches.py`). A write the script calls is never sent during the run,
   whoever started it: it is recorded in the run's batch and answered `proposed`. An operation the

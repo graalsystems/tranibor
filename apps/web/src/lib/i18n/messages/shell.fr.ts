@@ -965,6 +965,10 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.run.identity.connector": "au nom du connecteur lui-même", // lang: fr-ok
   "shell.automation.run.identity.none": "envoyé(s) au nom de personne (proposé(s), ou refusé(s) avant de partir)", // lang: fr-ok
   "shell.automation.run.output": "Les dernières lignes affichées par son script, secrets masqués", // lang: fr-ok
+  "shell.automation.run.figures": "Les chiffres qu'elle a calculés", // lang: fr-ok
+  "shell.automation.run.figure": "{name} : {value}", // lang: fr-ok
+  "shell.automation.run.figuresRefused": "Ses chiffres n'ont pas été gardés : {why}", // lang: fr-ok
+  "shell.automation.run.printed": "Ce que son script a affiché, secrets masqués", // lang: fr-ok
   "shell.automation.run.again": "La relancer", // lang: fr-ok
   "shell.automation.run.startedAgain": "Relancée sous {key}.", // lang: fr-ok
   "shell.automation.batch.signInAgain": "Votre connexion est trop ancienne pour confirmer : vous êtes renvoyé vous reconnecter, puis ici pour confirmer.", // lang: fr-ok

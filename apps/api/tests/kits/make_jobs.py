@@ -125,10 +125,16 @@ async def _handed(item_id: str) -> dict[str, bytes]:
 
 
 async def _job(
-    item_id: str, files: dict[str, tuple[str, bytes]], *, error: str | None = None, attempt: int = 1
+    item_id: str,
+    files: dict[str, tuple[str, bytes]],
+    *,
+    error: str | None = None,
+    attempt: int = 1,
+    trace: dict[str, Any] | None = None,
 ) -> str:
     """What the job step leaves, as the runner records it: a run in the `make` image, each file of `out/`
-    stored under its name, and the `made` document the command wrote."""
+    stored under its name, and the `made` document the command wrote; `trace` adds what it printed and its
+    figures (ADR 0341 §1)."""
     from tranibor_api.db.models import Project, Run, WorkItem
     from tranibor_api.db.session import session_scope
     from tranibor_api.object_store import object_store
@@ -174,6 +180,7 @@ async def _job(
             "exit_code": 1 if error else 0,
             "error": error,
             "refused": [],
+            **(trace or {}),
         }
         await record_inline_outputs(
             session, org_id=project.org_id, item=item, run=run, outputs={"made": made}, types={"made": "json"}

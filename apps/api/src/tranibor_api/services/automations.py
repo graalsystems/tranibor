@@ -24,7 +24,7 @@ versions or ran it again (`make_jobs.again_of`).
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Final, Literal
 
@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import EventType, wire
 from tranibor_core.automations_setting import automations_enabled_of
 from tranibor_core.make import TASK, Recipe, tool_names
+from tranibor_core.recipe_trace import Figure, figures_of, printed_lines
 
 from ..db.models import (
     AgentSessionRecord,
@@ -48,7 +49,8 @@ from ..db.models import (
 )
 from ..errors import ApiError, not_found
 from ..rbac import Principal
-from . import make_again, make_jobs, person_artifacts, recipe_tools, task_reads
+from ..schemas import PageMeta
+from . import make_again, make_jobs, person_artifacts, recipe_tools, recipe_traces, task_reads
 from .broker import BrokerTool
 from .personal_spaces import find_personal_space
 
@@ -361,6 +363,14 @@ class RunDetail:
     calls: list[Call]
     #: The last lines the script printed when it failed, masked as a job's output is (ADR 0056 §6).
     output: list[str]
+    #: Its trace (ADR 0341 §1, S102-16): the last lines it printed on its standard output whatever its end,
+    #: masked; the figures it wrote in `figures.json`, masked, or why they were refused; how many calls its
+    #: trace holds and their size, read one page at a time (`recipe_traces.calls_page`).
+    printed: list[str] = field(default_factory=list)
+    figures: list[Figure] = field(default_factory=list)
+    figures_refused: str | None = None
+    traced_calls: int = 0
+    traced_bytes: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -606,7 +616,42 @@ async def run(session: AsyncSession, principal: Principal, artifact_id: str, ite
     batch = (await _batches(session, [item.id])).get(item.id)
     lines = (await _line_states(session, [batch.id])).get(batch.id, {}) if batch is not None else {}
     found, made = await _run_of(session, of, item, events, batch, lines)
-    return RunDetail(found, _grouped(events), _output(made) if found.state == "failed" else [])
+    figures, refused = figures_of(made)
+    traced, size = await recipe_traces.summary(session, item.id)
+    return RunDetail(
+        found,
+        _grouped(events),
+        _output(made) if found.state == "failed" else [],
+        printed=printed_lines(made, most=OUTPUT_LINES),
+        figures=figures,
+        figures_refused=refused,
+        traced_calls=traced,
+        traced_bytes=size,
+    )
+
+
+async def run_item(session: AsyncSession, principal: Principal, artifact_id: str, item_id: str) -> WorkItem:
+    """The work item of one run of the recipe, for its owner only: 404 for anyone else and for a work item
+    that is not one of its runs."""
+    of = await _of(session, principal, artifact_id)
+    item = next((i for i in of.items if i.id == item_id), None)
+    if item is None:
+        raise not_found("Run", item_id)
+    return item
+
+
+async def trace_calls(
+    session: AsyncSession,
+    principal: Principal,
+    artifact_id: str,
+    item_id: str,
+    *,
+    cursor: str | None,
+    limit: int,
+) -> tuple[list[recipe_traces.TraceCall], PageMeta]:
+    """One page of what a run's calls answered (ADR 0341 §1), for the recipe's owner only (404 otherwise)."""
+    item = await run_item(session, principal, artifact_id, item_id)
+    return await recipe_traces.calls_page(session, item.id, cursor=cursor, limit=limit)
 
 
 # -- its notices (S102-08, ADR 0334 §9, ADR 0246) ----------------------------------------------------------
@@ -714,10 +759,12 @@ __all__ = [
     "RunDetail",
     "overview",
     "run",
+    "run_item",
     "run_items",
     "runs",
     "runs_of",
     "tell_batch",
     "tell_failed",
     "tell_stopped",
+    "trace_calls",
 ]

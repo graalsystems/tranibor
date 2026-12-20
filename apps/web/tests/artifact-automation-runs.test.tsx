@@ -127,6 +127,36 @@ describe("the runs of an automation", () => {
     expect(await within(detail).findByTestId("automation-batch")).toBeInTheDocument();
   });
 
+  it("opens a run that went well: the figures it computed and what its script printed (S102-16)", async () => {
+    mocks.artifactRun.mockResolvedValue({
+      ...MADE,
+      calls: [],
+      output: [],
+      printed: ["read 2 orders", "token=[REDACTED]"],
+      figures: [
+        { name: "total", value: 1150, unit: "EUR", from: [1] },
+        { name: "month", value: "2026-11", unit: null, from: [] },
+      ],
+      figures_refused: null,
+      trace: { calls: 2, bytes: 640, max_call_bytes: 65536, max_run_bytes: 4194304 },
+    });
+    draw("w1");
+    const detail = await within(await screen.findByTestId("run-w1")).findByTestId("automation-run-detail");
+    const figures = await within(detail).findByTestId("automation-run-figures");
+    expect(figures).toHaveTextContent("total: 1150 EUR");
+    expect(figures).toHaveTextContent("month: 2026-11");
+    expect(within(detail).getByTestId("automation-run-printed")).toHaveTextContent("token=[REDACTED]");
+    expect(detail.textContent).not.toContain("{");
+  });
+
+  it("says why a run's figures were not kept", async () => {
+    mocks.artifactRun.mockResolvedValue({ ...MADE, calls: [], output: [], printed: [], figures: [], figures_refused: "it is not JSON", trace: { calls: 0, bytes: 0, max_call_bytes: 1, max_run_bytes: 1 } });
+    draw("w1");
+    const detail = await within(await screen.findByTestId("run-w1")).findByTestId("automation-run-detail");
+    expect(await within(detail).findByText("Its figures were not kept: it is not JSON")).toBeInTheDocument();
+    expect(within(detail).queryByTestId("automation-run-figures")).toBeNull();
+  });
+
   it("says when it has not run yet", async () => {
     mocks.artifactRuns.mockResolvedValue({ items: [] });
     draw();

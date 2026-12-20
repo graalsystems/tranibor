@@ -4821,6 +4821,17 @@ scheduled, its page says that automations are off, and its schedule stops at its
 member asks the house assistant for a repeated piece of work between sources and confirms its card; every write
 it would make is proposed as one batch they confirm.
 
+**Explaining a figure** ([ADR 0341](adr/0341-a-tool-is-written-explained-and-corrected-by-talking-by-someone-who-does-not-code.md)
+§1). A run of an automation keeps its trace, with its outputs and for as long: what each call of a source
+answered (masked; at most 64 KiB of one call's result and 4 MiB of a run's, a result over either said cut), the
+lines its script printed, whether it succeeded or failed, and the figures it wrote in `out/figures.json`, each with
+the inputs it was computed from. The automation's page shows a run's figures and printed lines (**Open this run**),
+and `GET /artifacts/{id}/runs/{run_id}/calls` lists its calls' results a page at a time, for the owner only. Ask
+the house assistant "this figure does not look right, explain it": it reads the trace (`read_run_trace`) and
+quotes what the run read and computed, not what the script was meant to do. A `figures.json` that is not
+`{"<name>": {"value": ..., "unit": "...", "from": [...]}}` is refused with a sentence on the run's page; the run's
+documents are delivered all the same.
+
 ### Reads granted to automations
 
 A connector that answers under its own identity only (one organisation token) is never offered to Ask. Below the

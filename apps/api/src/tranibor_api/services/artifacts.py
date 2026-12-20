@@ -342,6 +342,27 @@ async def record_inline_outputs(
     return recorded
 
 
+async def record_entry(
+    session: AsyncSession, *, org_id: str, item: WorkItem, run: Run, name: str, content: Any
+) -> ArtifactRecord:
+    """One more inline JSON revision of an output of the work item, whatever the latest holds: an entry of a
+    journal the run writes as it goes (a recipe's trace, ADR 0341 §1), each call its own version, two equal
+    calls two versions."""
+    data = inline_bytes(content)
+    return await _record(
+        session,
+        org_id=org_id,
+        item=item,
+        run=run,
+        name=name,
+        type_="json",
+        digest=artifact_digest(data),
+        size=len(data),
+        content=content,
+        new_version=True,
+    )
+
+
 async def record_diff(
     session: AsyncSession,
     *,

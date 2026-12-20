@@ -6669,12 +6669,36 @@ paths:
         from the journal grouped by operation and identity (how many, as whom, how many succeeded, were refused or
         failed, the first and the last; never what they carried, which stays in the run's report), and, when it
         failed, the last 200 lines its script printed, masked as a job's output is (ADR 0056 §6). Its batch is
-        read line by line under `/me/write-batches/{batch_id}`. Its owner only: 404 to anyone else, and for a
+        read line by line under `/me/write-batches/{batch_id}`. S102-16 (ADR 0341 §1): its trace too, the last 200
+        lines its script printed whatever its end (`printed`, masked), the figures it wrote in `out/figures.json`
+        (`figures`, masked) or why they were refused (`figures_refused`), and what its trace of calls holds
+        (`trace`), read under `/artifacts/{id}/runs/{run_id}/calls`. Its owner only: 404 to anyone else, and for a
         work item that is not one of its runs.
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AutomationRunDetail" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /artifacts/{id}/runs/{run_id}/calls:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: run_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 }, description: "The run's work item." }
+    get:
+      tags: [agents]
+      operationId: listArtifactRunCalls
+      description: >-
+        What each tool call of one run of the artifact's recipe answered, from the run's trace (S102-16, ADR 0341
+        §1), one page at a time in the order they were made: the operation, its arguments and its result, masked;
+        a result over 64 KiB is kept as its beginning (`cut: call`, `head`), one past the run's 4 MiB is not kept
+        (`cut: run`), and `cut_sentence` says so. Kept with the run's outputs, under their access and retention.
+        Its owner only: 404 to anyone else, and for a work item that is not one of its runs.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AutomationRunTraceCallPage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /artifacts/{id}/recipe/params:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -19891,14 +19915,63 @@ components:
         first_at: { type: string, format: date-time }
         last_at: { type: string, format: date-time }
     AutomationRunDetail:
-      description: "One run on its own page (S102-08): its calls by operation, and the last 200 lines its script printed when it failed, masked."
+      description: "One run on its own page (S102-08): its calls by operation, and the last 200 lines its script printed when it failed, masked; and its trace (S102-16, ADR 0341 §1)."
       allOf:
         - $ref: "#/components/schemas/AutomationRun"
         - type: object
-          required: [calls]
+          required: [calls, trace]
           properties:
             calls: { type: array, items: { $ref: "#/components/schemas/AutomationRunCall" } }
             output: { type: array, items: { type: string } }
+            printed: { type: array, items: { type: string }, description: "S102-16: the last 200 lines the script printed on its standard output, whether it succeeded or failed, masked." }
+            figures: { type: array, items: { $ref: "#/components/schemas/AutomationRunFigure" }, description: "S102-16: the figures the script wrote in `out/figures.json`, in its order, masked." }
+            figures_refused: { type: [string, "null"], description: "S102-16: why `out/figures.json` was refused; the run is not failed for it." }
+            trace: { $ref: "#/components/schemas/AutomationRunTrace" }
+    AutomationRunFigure:
+      type: object
+      description: "One figure a run's script computed (S102-16, ADR 0341 §1): its value, its unit, and the inputs it was computed from."
+      required: [name, value]
+      properties:
+        name: { type: string }
+        value: { type: [number, string] }
+        unit: { type: [string, "null"] }
+        from:
+          type: array
+          description: "The inputs it was computed from: a call's position in the run's trace, or a sentence (a file and its column, a parameter)."
+          items: { type: [integer, string] }
+    AutomationRunTrace:
+      type: object
+      description: "What a run's trace of calls holds (S102-16): how many calls, their size in bytes, and the bounds it keeps them to."
+      required: [calls, bytes, max_call_bytes, max_run_bytes]
+      properties:
+        calls: { type: integer }
+        bytes: { type: integer }
+        max_call_bytes: { type: integer }
+        max_run_bytes: { type: integer }
+    AutomationRunTraceCall:
+      type: object
+      description: "One tool call a run made, as its trace keeps it (S102-16, ADR 0341 §1): masked, its result whole or, cut, its beginning (`call`) or nothing (`run`)."
+      required: [position, connector, operation, access, status_code, arguments, bytes, at]
+      properties:
+        position: { type: integer, description: "Its place among the run's calls, from 1." }
+        connector: { type: string }
+        operation: { type: string }
+        access: { type: string, enum: [read, write] }
+        status_code: { type: integer }
+        arguments: { type: object, additionalProperties: true }
+        result: { description: "What it answered, masked; null when it was cut." }
+        head: { type: [string, "null"], description: "The beginning of a result over the call's bound, as text." }
+        bytes: { type: integer, description: "The size of its whole result, masked." }
+        cut: { type: [string, "null"], enum: [call, run, null] }
+        cut_sentence: { type: [string, "null"] }
+        at: { type: string }
+    AutomationRunTraceCallPage:
+      type: object
+      description: "One page of a run's calls, in the order they were made."
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AutomationRunTraceCall" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
     ArtifactRecipeParams:
       type: object
       description: "The form of an artifact's recipe (S102-05, ADR 0334 §5): its parameters, the values its next run takes, and the digest of the script they leave untouched."

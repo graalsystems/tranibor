@@ -35,6 +35,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Path, Query, Request, Response, status
 from tranibor_contracts import ARTIFACT_TYPES, Artifact, ArtifactProducer
+from tranibor_core.recipe_trace import MAX_CALL_BYTES, MAX_RUN_BYTES
 
 from ..db.models import ArtifactRecord
 from ..db.models import ArtifactSchedule as ArtifactScheduleRow
@@ -66,7 +67,11 @@ from ..schemas.person_artifacts import (
     AutomationRun,
     AutomationRunCall,
     AutomationRunDetail,
+    AutomationRunFigure,
     AutomationRunList,
+    AutomationRunTrace,
+    AutomationRunTraceCall,
+    AutomationRunTraceCallPage,
     PageAddress,
     PageRecords,
     PageRecordsCollection,
@@ -540,6 +545,58 @@ async def get_artifact_run(
             for c in found.calls
         ],
         output=found.output,
+        printed=found.printed,
+        figures=[
+            AutomationRunFigure(name=f.name, value=f.value, unit=f.unit, sources=f.sources)
+            for f in found.figures
+        ],
+        figures_refused=found.figures_refused,
+        trace=AutomationRunTrace(
+            calls=found.traced_calls,
+            bytes=found.traced_bytes,
+            max_call_bytes=MAX_CALL_BYTES,
+            max_run_bytes=MAX_RUN_BYTES,
+        ),
+    )
+
+
+@router.get(
+    "/artifacts/{id}/runs/{run_id}/calls",
+    response_model=AutomationRunTraceCallPage,
+    operation_id="listArtifactRunCalls",
+)
+async def list_artifact_run_calls(
+    id: str,
+    run_id: Annotated[str, Path(min_length=1, max_length=36)],
+    session: Db,
+    principal: Me,
+    page: Pagination,
+) -> AutomationRunTraceCallPage:
+    """What each call of one run of the artifact's recipe answered, from its trace (ADR 0341 §1, S102-16): one
+    page at a time, in the order they were made, masked and bounded. Its owner only: 404 to anyone else, and
+    for a work item that is not one of its runs."""
+    calls, meta = await automations.trace_calls(
+        session, principal, id, run_id, cursor=page.cursor, limit=page.limit
+    )
+    return AutomationRunTraceCallPage(
+        items=[
+            AutomationRunTraceCall(
+                position=c.position,
+                connector=c.connector,
+                operation=c.operation,
+                access=c.access,
+                status_code=c.status_code,
+                arguments=c.arguments,
+                result=c.result,
+                head=c.head,
+                bytes=c.bytes,
+                cut=c.cut,
+                cut_sentence=c.cut_sentence,
+                at=c.at,
+            )
+            for c in calls
+        ],
+        meta=meta,
     )
 
 

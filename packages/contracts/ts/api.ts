@@ -9722,10 +9722,62 @@ export type AutomationRunCall = {
   last_at: string;
 };
 
-/** One run on its own page (S102-08): its calls by operation, and the last 200 lines its script printed when it failed, masked. */
+/** One run on its own page (S102-08): its calls by operation, and the last 200 lines its script printed when it failed, masked; and its trace (S102-16, ADR 0341 §1). */
 export type AutomationRunDetail = AutomationRun & {
   calls: Array<AutomationRunCall>;
   output?: Array<string>;
+  /** S102-16: the last 200 lines the script printed on its standard output, whether it succeeded or failed, masked. */
+  printed?: Array<string>;
+  /** S102-16: the figures the script wrote in `out/figures.json`, in its order, masked. */
+  figures?: Array<AutomationRunFigure>;
+  /** S102-16: why `out/figures.json` was refused; the run is not failed for it. */
+  figures_refused?: string | null;
+  trace: AutomationRunTrace;
+};
+
+/** One figure a run's script computed (S102-16, ADR 0341 §1): its value, its unit, and the inputs it was computed from. */
+export type AutomationRunFigure = {
+  name: string;
+  value: number | string;
+  unit?: string | null;
+  /** The inputs it was computed from: a call's position in the run's trace, or a sentence (a file and its column, a parameter). */
+  from?: Array<number | string>;
+};
+
+/** What a run's trace of calls holds (S102-16): how many calls, their size in bytes, and the bounds it keeps them to. */
+export type AutomationRunTrace = {
+  calls: number;
+  bytes: number;
+  max_call_bytes: number;
+  max_run_bytes: number;
+};
+
+/** One tool call a run made, as its trace keeps it (S102-16, ADR 0341 §1): masked, its result whole or, cut, its beginning (`call`) or nothing (`run`). */
+export type AutomationRunTraceCall = {
+  /** Its place among the run's calls, from 1. */
+  position: number;
+  connector: string;
+  operation: string;
+  access: "read" | "write";
+  status_code: number;
+  arguments: {
+    [key: string]: unknown;
+  };
+  /** What it answered, masked; null when it was cut. */
+  result?: unknown;
+  /** The beginning of a result over the call's bound, as text. */
+  head?: string | null;
+  /** The size of its whole result, masked. */
+  bytes: number;
+  cut?: "call" | "run" | null;
+  cut_sentence?: string | null;
+  at: string;
+};
+
+/** One page of a run's calls, in the order they were made. */
+export type AutomationRunTraceCallPage = {
+  items: Array<AutomationRunTraceCall>;
+  meta: PageMeta;
 };
 
 /** The form of an artifact's recipe (S102-05, ADR 0334 §5): its parameters, the values its next run takes, and the digest of the script they leave untouched. */
@@ -10573,6 +10625,7 @@ export interface Operations {
   listArtifactGrants: { method: "GET"; path: "/artifacts/{id}/grants"; body: never; response: ArtifactGrants };
   listArtifactRecipeOptions: { method: "GET"; path: "/artifacts/{id}/recipe/options"; body: never; response: ArtifactRecipeOptions };
   listArtifactRecords: { method: "GET"; path: "/artifacts/{id}/records/{collection}"; body: never; response: ArtifactDataRecords };
+  listArtifactRunCalls: { method: "GET"; path: "/artifacts/{id}/runs/{run_id}/calls"; body: never; response: AutomationRunTraceCallPage };
   listArtifactRuns: { method: "GET"; path: "/artifacts/{id}/runs"; body: never; response: AutomationRunList };
   listArtifactsSharedWithMe: { method: "GET"; path: "/me/artifacts/shared"; body: never; response: SharedArtifactPage };
   listAskConnectors: { method: "GET"; path: "/orgs/{org}/ask/connectors"; body: never; response: AskConnectorList };

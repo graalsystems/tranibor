@@ -472,6 +472,27 @@ function RunOf({ artifact, run, locked }: { artifact: string; run: AutomationRun
               ))}
             </ul>
           )}
+          {(detail.figures ?? []).length > 0 && (
+            <>
+              <h4 className={LEGENDE}>{t("shell.automation.run.figures")}</h4>
+              <ul className="space-y-1" data-testid="automation-run-figures">
+                {(detail.figures ?? []).map((figure) => (
+                  <li key={figure.name} className="text-xs text-ink">
+                    {t("shell.automation.run.figure", { name: figure.name, value: `${figure.value}${figure.unit ? ` ${figure.unit}` : ""}` })}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {detail.figures_refused && <p className="text-xs text-ink-muted">{t("shell.automation.run.figuresRefused", { why: detail.figures_refused })}</p>}
+          {detail.state !== "failed" && (detail.printed ?? []).length > 0 && (
+            <>
+              <h4 className={LEGENDE}>{t("shell.automation.run.printed")}</h4>
+              <pre className="max-h-64 overflow-auto rounded bg-surface-sunken p-2 text-xs text-ink" data-verbatim data-testid="automation-run-printed">
+                {(detail.printed ?? []).join("\n")}
+              </pre>
+            </>
+          )}
           {(detail.output ?? []).length > 0 && (
             <>
               <h4 className={LEGENDE}>{t("shell.automation.run.output")}</h4>

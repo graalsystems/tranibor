@@ -18,7 +18,15 @@ PDF, at most `MAX_MADE`, each within its size), copies it to `.tranibor/outputs/
 and writes `.tranibor/job.json`:
 
     {"summary": "...", "facts": {...}, "outputs": {"made": {"status": "made", "files": [...],
-     "inputs": [...], "script_digest": "sha256:...", "exit_code": 0, "error": null, "refused": []}}}
+     "inputs": [...], "script_digest": "sha256:...", "exit_code": 0, "error": null, "refused": [],
+     "printed": "...", "figures": {...}, "figures_refused": null}}}
+
+A run keeps its trace (ADR 0341 §1, S102-16): `printed` is the tail of what the script printed on its standard
+output, whether it succeeded or failed (`PRINTED_CHARS`), and `figures` what it wrote in `out/figures.json`,
+one entry per figure its document shows, `{"<name>": {"value": ..., "unit": "...", "from": [...]}}`. That
+file is not a file the make delivers: a file that is not that shape is refused with a sentence in
+`figures_refused`, and the make is not failed for it. Its rules and bounds are `tranibor_core.recipe_trace`'s,
+written again here since this program imports nothing of the workspace (its tests hold the two to agree).
 
 A recipe that names `tools` (ADR 0334 §2) calls them through the tool bridge the runner serves the job on a
 Unix socket: the runner gives this command the socket's path (`TRANIBOR_TOOLS_SOCKET`) and writes the
@@ -83,6 +91,19 @@ MAX_MADE: Final = 10
 MAX_MADE_BYTES: Final = 10 * 1024 * 1024
 MAX_PAGE_BYTES: Final = 2 * 1024 * 1024
 ERROR_CHARS: Final = 2_000
+#: The tail of the script's standard output a make keeps, whether it succeeded or failed
+#: (`tranibor_core.recipe_trace.PRINTED_CHARS`).
+PRINTED_CHARS: Final = 2_000
+#: The file of `out/` a script writes its figures in, and its bounds (`tranibor_core.recipe_trace`).
+FIGURES: Final = "figures.json"
+MAX_FIGURES_BYTES: Final = 64 * 1024
+MAX_FIGURES: Final = 100
+MAX_FIGURE_NAME: Final = 128
+MAX_FIGURE_TEXT: Final = 200
+MAX_UNIT: Final = 32
+MAX_FROM: Final = 20
+MAX_FROM_TEXT: Final = 300
+_CONTROL: Final = re.compile(r"[\x00-\x1f\x7f]")
 #: The exit code a make reports for a script it did not run (a recipe with tools and no bridge).
 NOT_RUN: Final = 126
 #: The job step's own limit is ten minutes (`max_minutes`): the script stops before it.
@@ -247,6 +268,8 @@ def _kept(out: Path, refused: list[str]) -> list[tuple[Path, str]]:
     """The files of `out/` a make delivers, with their type; the others are refused with why."""
     kept: list[tuple[Path, str]] = []
     for path in _regular(out):
+        if path.name == FIGURES:
+            continue  # the run's figures (ADR 0341 §1): read apart, never a file the make delivers
         type_ = MADE_TYPES.get(path.suffix.lower())
         size = path.stat().st_size
         if type_ is None:
@@ -263,9 +286,79 @@ def _kept(out: Path, refused: list[str]) -> list[tuple[Path, str]]:
         else:
             kept.append((path, type_))
     for path in sorted(out.iterdir() if out.is_dir() else [], key=lambda p: p.name):
-        if path.is_symlink() or not path.is_file():
+        if path.name != FIGURES and (path.is_symlink() or not path.is_file()):
             refused.append(f"{path.name}: not a regular file")
     return kept
+
+
+def _figure_problem(figure: Any) -> str | None:
+    if not isinstance(figure, dict):
+        return 'is an object: {"value": ..., "unit": "...", "from": [...]}'
+    extra = sorted(set(figure) - {"value", "unit", "from"})
+    if extra:
+        return f"has `{extra[0]}`, and a figure has only `value`, `unit` and `from`"
+    if "value" not in figure:
+        return "has no `value`"
+    value = figure["value"]
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        return "has a `value` that is neither a number nor a text"
+    if isinstance(value, float) and not math.isfinite(value):
+        return "has a `value` that is not a finite number"
+    if isinstance(value, str) and len(value) > MAX_FIGURE_TEXT:
+        return f"has a text `value` of more than {MAX_FIGURE_TEXT} characters"
+    unit = figure.get("unit")
+    if unit is not None and (not isinstance(unit, str) or len(unit) > MAX_UNIT):
+        return f"has a `unit` that is not a text of at most {MAX_UNIT} characters"
+    sources = figure.get("from")
+    if sources is None:
+        return None
+    if not isinstance(sources, list) or len(sources) > MAX_FROM:
+        return f"has a `from` that is not a list of at most {MAX_FROM} inputs"
+    for source in sources:
+        if isinstance(source, bool) or not isinstance(source, int | str):
+            return "names an input in `from` that is neither a call's position nor a text"
+        if isinstance(source, int) and source < 1:
+            return "names a call in `from` by a position under 1"
+        if isinstance(source, str) and not 1 <= len(source) <= MAX_FROM_TEXT:
+            return f"names an input in `from` by a text of more than {MAX_FROM_TEXT} characters"
+    return None
+
+
+def figures_problem(value: Any) -> str | None:
+    """Why `value` (`figures.json`, parsed) is not a script's figures; `None` when it is. The rules of
+    `tranibor_core.recipe_trace.figures_problem`, which the API reads them back with."""
+    if not isinstance(value, dict):
+        return "it is a JSON object, one entry per figure"
+    if len(value) > MAX_FIGURES:
+        return f"it holds {len(value)} figures, and at most {MAX_FIGURES}"
+    for name, figure in value.items():
+        if not isinstance(name, str) or not 1 <= len(name) <= MAX_FIGURE_NAME or _CONTROL.search(name):
+            return f"a figure's name is 1 to {MAX_FIGURE_NAME} characters, with no control character"
+        said = _figure_problem(figure)
+        if said is not None:
+            return f"the figure `{name}` {said}"
+    return None
+
+
+def _figures(out: Path) -> tuple[dict[str, Any] | None, str | None]:
+    """The figures the script wrote in `out/figures.json`, or none and why they were refused; none and no
+    sentence when it wrote no such file."""
+    path = out / FIGURES
+    if not path.exists() and not path.is_symlink():
+        return None, None
+    refused = f"`{FIGURES}` is refused, and the run's files are delivered without its figures: "
+    if path.is_symlink() or not path.is_file():
+        return None, refused + "it is not a regular file"
+    if path.stat().st_size > MAX_FIGURES_BYTES:
+        return None, refused + f"it is more than {MAX_FIGURES_BYTES // 1024} KiB"
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None, refused + "it is not JSON"
+    problem = figures_problem(value)
+    if problem is not None:
+        return None, refused + problem
+    return value, None
 
 
 def _tail(text: str) -> str:
@@ -283,9 +376,11 @@ def _client(run: Path, work: Path, socket: str | None) -> str | None:
     return None
 
 
-def _run(work: Path, argv: list[str], env: dict[str, str], *, timeout_s: int) -> tuple[int, str | None]:
-    """Runs the script in `work` with `argv`: its exit code, and the tail of its output when it failed."""
+def _run(work: Path, argv: list[str], env: dict[str, str], *, timeout_s: int) -> tuple[int, str | None, str]:
+    """Runs the script in `work` with `argv`: its exit code, the tail of its output when it failed, and the
+    tail of its standard output whatever its end (`PRINTED_CHARS`)."""
     error: str | None = None
+    printed = ""
     try:
         done = subprocess.run(  # noqa: S603 - argv, never a shell line; the script is the person's confirmed one
             argv,
@@ -297,12 +392,16 @@ def _run(work: Path, argv: list[str], env: dict[str, str], *, timeout_s: int) ->
             check=False,
         )
         exit_code = done.returncode
+        printed = (done.stdout or "").strip()[-PRINTED_CHARS:]
         if exit_code != 0:
             error = _tail(done.stderr or done.stdout) or f"the script exited with {exit_code}"
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as stopped:
         exit_code = 124
         error = f"the script ran for more than {timeout_s} seconds and was stopped"
-    return exit_code, error
+        out = stopped.stdout
+        printed = (out.decode("utf-8", "replace") if isinstance(out, bytes) else out or "").strip()
+        printed = printed[-PRINTED_CHARS:]
+    return exit_code, error, printed
 
 
 def make(workspace: Path, *, python: str, timeout_s: int, socket: str | None = None) -> dict[str, Any]:
@@ -326,6 +425,7 @@ def make(workspace: Path, *, python: str, timeout_s: int, socket: str | None = N
     refused_params = params_problem(parameters, values)
     exit_code: int | None
     error: str | None
+    printed = ""
     if refused_params is not None:
         # Values that do not fit what the recipe declares: the script is not run on them.
         exit_code, error = None, f"the recipe's parameters are refused: {refused_params}"
@@ -336,11 +436,12 @@ def make(workspace: Path, *, python: str, timeout_s: int, socket: str | None = N
             written = json.dumps(values or {}, ensure_ascii=False, indent=2) + "\n"
             (work / PARAMS_FILE).write_text(written, encoding="utf-8")
         argv = [python, "-I", "-c", BOOTSTRAP, SCRIPT] if with_tools else [python, "-I", SCRIPT]
-        exit_code, error = _run(
+        exit_code, error, printed = _run(
             work, argv, _environment(work, socket if with_tools else None), timeout_s=timeout_s
         )
     refused: list[str] = []
     kept = _kept(work / "out", refused)
+    figures, figures_refused = _figures(work / "out") if exit_code is not None else (None, None)
     files: list[dict[str, Any]] = []
     outputs = run / "outputs"
     outputs.mkdir(parents=True, exist_ok=True)
@@ -363,6 +464,9 @@ def make(workspace: Path, *, python: str, timeout_s: int, socket: str | None = N
         "exit_code": exit_code,
         "error": error,
         "refused": refused[:20],
+        "printed": printed,
+        "figures": figures,
+        "figures_refused": figures_refused,
     }
     summary = (
         f"made {len(files)} file(s): {', '.join(f['name'] for f in files)}"

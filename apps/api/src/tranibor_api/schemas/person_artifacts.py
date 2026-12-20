@@ -12,7 +12,7 @@ import unicodedata
 from datetime import datetime
 from typing import Any, Literal, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 from tranibor_contracts import Artifact
 
 from .base import Dto, PageMeta
@@ -383,12 +383,63 @@ class AutomationRunCall(Dto):
     last_at: datetime
 
 
+class AutomationRunFigure(Dto):
+    """One figure a run's script computed and wrote in `out/figures.json` (ADR 0341 §1, S102-16), masked: its
+    value, its unit, and the inputs it was computed from (a call's position in the trace, or a sentence)."""
+
+    name: str
+    value: float | int | str
+    unit: str | None = None
+    sources: list[int | str] = Field(default_factory=list, alias="from")
+
+    model_config = ConfigDict(extra="forbid", from_attributes=True, populate_by_name=True)
+
+
+class AutomationRunTrace(Dto):
+    """What a run's trace holds (ADR 0341 §1): how many calls, their size, and the bounds it keeps them to."""
+
+    calls: int
+    bytes: int
+    max_call_bytes: int
+    max_run_bytes: int
+
+
 class AutomationRunDetail(AutomationRun):
-    """One run, on its own page: its calls by operation, and the last 200 lines its script printed when it
-    failed, masked."""
+    """One run, on its own page: its calls by operation, the last 200 lines its script printed when it
+    failed, masked; and its trace (ADR 0341 §1): the last 200 lines it printed whatever its end, its figures
+    (or why they were refused) and what its trace of calls holds."""
 
     calls: list[AutomationRunCall]
     output: list[str] = Field(default_factory=list)
+    printed: list[str] = Field(default_factory=list)
+    figures: list[AutomationRunFigure] = Field(default_factory=list)
+    figures_refused: str | None = None
+    trace: AutomationRunTrace
+
+
+class AutomationRunTraceCall(Dto):
+    """One call a run made, as its trace keeps it (ADR 0341 §1): masked, its result whole or, when it was cut,
+    its beginning (`head`, a call over its bound) or nothing (the run's bound reached), and why."""
+
+    position: int
+    connector: str
+    operation: str
+    access: Literal["read", "write"]
+    status_code: int
+    arguments: dict[str, Any]
+    result: Any = None
+    head: str | None = None
+    bytes: int
+    cut: Literal["call", "run"] | None = None
+    cut_sentence: str | None = None
+    at: str
+
+
+class AutomationRunTraceCallPage(Dto):
+    """One page of a run's calls, in the order they were made."""
+
+    items: list[AutomationRunTraceCall]
+    meta: PageMeta
 
 
 class ArtifactRecipeParams(Dto):

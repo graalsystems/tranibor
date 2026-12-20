@@ -43,6 +43,8 @@ class ConversationExtras:
     #: `write_artifact` and `edit_artifact` (S95-03, ADR 0295 §5): the house assistant writes an artifact of
     #: the person, and changes it; `write_records` (S97-09f, ADR 0314 §7) where `artifacts.records` is on.
     artifacts: dict[str, LoopTool] = field(default_factory=dict)
+    #: `read_run_trace` (S102-16, ADR 0341 §1): the house assistant reads a run of the person's automation.
+    traces: dict[str, LoopTool] = field(default_factory=dict)
 
     @property
     def loop_tools(self) -> list[LoopTool]:
@@ -58,6 +60,7 @@ class ConversationExtras:
             + list(self.reads.values())
             + list(self.web.values())
             + list(self.artifacts.values())
+            + list(self.traces.values())
         )
 
     def serves(self, name: str) -> bool:
@@ -73,6 +76,7 @@ class ConversationExtras:
             or name in self.reads
             or name in self.web
             or name in self.artifacts
+            or name in self.traces
         )
 
     async def call(self, session: AsyncSession, name: str, arguments: dict[str, Any]) -> str:
@@ -92,6 +96,10 @@ class ConversationExtras:
             from .conversation_documents import call as write_artifact
 
             return await write_artifact(session, self.record, name, arguments)
+        if name in self.traces:
+            from .conversation_run_traces import call as read_run_trace
+
+            return await read_run_trace(session, self.record, arguments)
         if name in self.tasks:
             from .conversation_tasks import call as run_task
 
@@ -156,6 +164,9 @@ async def conversation_extras(
         **await offered_applications(session, record),
     }
     extras.artifacts = await offered_artifacts(session, record)
+    from .conversation_run_traces import offered as offered_traces
+
+    extras.traces = await offered_traces(session, record)
     from .conversation_origin import bound_project_id, writes_allowed
 
     if not writes_allowed(record) or bound_project_id(record) is not None:

@@ -98,6 +98,7 @@ from ..services import (
     new_human_request,
     persist_event,
     recipe_tools,
+    recipe_traces,
     render_checks,
     store_outputs,
     verification_fetch,
@@ -1619,7 +1620,6 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
         await slot.settle(session)
         if _spends_the_organisation_s_money(run, 0.0 if refused_by_network else price_usd):
             await check_after_spend(session, run.id)
-        served = canonical_json(result_body)
         await persist_event(
             session,
             EventType.TOOL_CALLED,
@@ -1633,10 +1633,9 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             # Provenance: WHAT went in and WHAT came back, as digests of the canonical JSON — the event
             # keeps no payload, but a result that is later disputed can be matched to the bytes served.
             request_sha256=json_sha256(body or {}),
-            response_sha256=hashlib.sha256(served).hexdigest(),
-            # What the answer weighs (S57-01, ADR 0122): the size of the same canonical bytes, the
-            # measure of what a round trip puts back into the model's context.
-            response_bytes=len(served),
+            # The response's digest, and what it weighs (S57-01, ADR 0122): the size of the same canonical
+            # bytes, the measure of what a round trip puts back into the model's context.
+            **_served(result_body),
             # Which door the call came through (ADR 0122 §4), and the script's digest when one made it.
             origin=origin,
             **({"script_sha256": script_sha256} if script_sha256 is not None else {}),
@@ -1648,6 +1647,19 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
             **({"trace_id": trace_id} if trace_id and not refused_by_network else {}),
             **_member_audit(),
             **about_query,
+        )
+        # A recipe's run keeps what each call answered, masked and bounded (ADR 0341 §1): its trace.
+        await recipe_traces.record_call(
+            session,
+            recipe=recipe,
+            org_id=project.org_id,
+            item=item,
+            run=run,
+            tool=name,
+            access="write" if name in brokered and brokered[name].is_write else "read",
+            arguments=body or {},
+            status_code=code,
+            result=result_body,
         )
         await session.commit()
     except Exception as failure:
@@ -1683,6 +1695,12 @@ async def call_tool(  # noqa: PLR0913 - the origin headers under both names (ADR
         # shape with its door (ADR 0122 §2).
         "result_max_bytes": bound,
     }
+
+
+def _served(result_body: Any) -> dict[str, Any]:
+    """The digest of the canonical JSON a call answered and its size, as its `tool.called` event keeps it."""
+    served = canonical_json(result_body)
+    return {"response_sha256": hashlib.sha256(served).hexdigest(), "response_bytes": len(served)}
 
 
 def _spends_the_organisation_s_money(run: Run, booked_usd: float) -> bool:
