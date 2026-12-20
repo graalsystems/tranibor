@@ -94,6 +94,12 @@ def _refuse_restricted_token(record: AgentSessionRecord) -> None:
         )
 
 
+async def _refuse_in_a_taken_discussion(session: AsyncSession, record: AgentSessionRecord) -> None:
+    from .tool_offers import refuse_in_a_taken_discussion  # `tool_offers` reads the recipes this module keeps
+
+    await refuse_in_a_taken_discussion(session, record)
+
+
 def _file_ids(inputs: dict[str, Any]) -> list[str] | None:
     ids = inputs.get("files")
     if ids is None:
@@ -136,6 +142,7 @@ async def check_proposal(
     automation also names only the reads this discussion called (`recipe_proposals.check_recipe`, ADR 0334
     §6). Returns the inputs as they are."""
     checked_parameters(inputs)
+    await _refuse_in_a_taken_discussion(session, record)
     ids = _file_ids(inputs)
     if ids is not None:
         await discussion_files.kept_documents(session, record.id, ids)
@@ -159,7 +166,9 @@ async def inputs_of(
 ) -> tuple[dict[str, Any], list[HandedFile], dict[str, Any]]:
     """The run's fields, the files handed to its work item, and what the work item keeps of them: the
     discussion's ready documents the inputs name (all of them when they name none), each under the name the
-    job reads it by in `inputs/`. A file whose type the workflow does not take is left out."""
+    job reads it by in `inputs/`. A file whose type the workflow does not take is left out. A discussion that
+    holds a tool taken from an offer starts no make (409 `taken_tool`, ADR 0338 §1)."""
+    await _refuse_in_a_taken_discussion(session, record)
     fields = dict(inputs)
     kept = [
         f

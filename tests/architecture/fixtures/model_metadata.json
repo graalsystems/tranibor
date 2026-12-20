@@ -2685,6 +2685,13 @@
     "server_default": null
    },
    {
+    "name": "taken_offer_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
     "type": "String(length=36)",
     "nullable": false,
@@ -2804,6 +2811,13 @@
     "ix_artifact_heads_source_work_item_id",
     [
      "artifact_heads.source_work_item_id"
+    ],
+    false
+   ],
+   [
+    "ix_artifact_heads_taken_offer_id",
+    [
+     "artifact_heads.taken_offer_id"
     ],
     false
    ]
@@ -21185,5 +21199,194 @@
   "uniques": [],
   "checks": [],
   "indexes": []
+ },
+ "tool_offers": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "owner_user_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "artifact_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "version",
+    "type": "Integer()",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "script_digest",
+    "type": "String(length=80)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "recipe",
+    "type": "Json()",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "params",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function dict>",
+    "server_default": null
+   },
+   {
+    "name": "groups",
+    "type": "Json()",
+    "nullable": false,
+    "default": "<function list>",
+    "server_default": null
+   },
+   {
+    "name": "title",
+    "type": "String(length=300)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "description",
+    "type": "Text()",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "installation_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "state",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'pending'",
+    "server_default": "'pending'"
+   },
+   {
+    "name": "decided_by",
+    "type": "String(length=320)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "decided_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "reason",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "withdrawn_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_tool_offers_org_id_organizations"
+   ],
+   [
+    [
+     "owner_user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_tool_offers_owner_user_id_users"
+   ]
+  ],
+  "uniques": [],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_tool_offers_artifact_id",
+    [
+     "tool_offers.artifact_id"
+    ],
+    false
+   ],
+   [
+    "ix_tool_offers_org_id",
+    [
+     "tool_offers.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_tool_offers_owner_user_id",
+    [
+     "tool_offers.owner_user_id"
+    ],
+    false
+   ]
+  ]
  }
 }

@@ -6675,6 +6675,113 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AutomationRunDetail" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /artifacts/{id}/offers:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [assistants]
+      operationId: listArtifactOffers
+      description: >-
+        ADR 0338 §1, S102-11: the offers of an automation, as its page shows them. For its owner, the offers they
+        made of it, newest first, each with its state and who took it and on which revision (`takers`: a name, the
+        offer's version and a date, never a member's outputs, runs or values). For a copy a member took, the offer
+        it follows and a newer approved one of the same tool that names one of their groups (`taken.newer`), and
+        whether its approval was revoked. Its owner only (404 otherwise); 409 `no_recipe` when no make wrote it.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactOffers" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_recipe`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    post:
+      tags: [assistants]
+      operationId: offerArtifactTool
+      description: >-
+        ADR 0338 §1, S102-11: the owner offers ONE revision of their automation (`version`, the newest a make wrote
+        when absent) to groups of the organisation, with a description and the values a member starts from
+        (`params`, the revision's own when absent). The offer keeps the revision's recipe whole (script, digest,
+        `tools`, `parameters`) and is `pending` until an organisation administrator approves it. Their session
+        only; audited as `tool_offer.offered`. 404 for anyone but its owner. 409 with `code`: `taken_tool` (a copy
+        taken from someone else's offer is never offered again), `no_recipe`, `revision_not_a_recipe`,
+        `offer_reads_files` (a revision that reads the files of its discussion), `already_offered`. 403
+        `automations_off`. 422 `no_group`, `params_refused`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ToolOfferCreate" } } }
+      responses:
+        "201": { description: Offered, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOffer" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /artifacts/{id}/offers/{offer_id}/withdraw:
+    parameters:
+      - { $ref: "#/components/parameters/Id" }
+      - { name: offer_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+    post:
+      tags: [assistants]
+      operationId: withdrawToolOffer
+      description: "ADR 0338 §1, S102-11: the owner withdraws a pending or approved offer of their automation (idempotent), audited as `tool_offer.withdrawn`: nobody takes it any more, and the copies already taken keep running. 404 for anyone else."
+      responses:
+        "200": { description: Withdrawn, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOffer" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /artifacts/{id}/follow:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [assistants]
+      operationId: followToolOffer
+      description: >-
+        ADR 0338 §1, S102-11: the member moves their copy to a newer approved revision of the tool it was taken
+        from (`offer_id`, an approved offer of the same tool that names one of their groups): the copy's next
+        version is its latest content again with the newer recipe beside it, and their values are kept when they
+        still fit the newer form (`params_kept`); otherwise `params_problem` says what to fix, and the offer's
+        values run until they set them. Refused as a take is when they do not reach every operation it names (422
+        `offer_out_of_reach`). Their session only; audited as `tool_offer.followed`. 404 for anyone but the
+        copy's owner and for an offer they may not take; 409 `not_taken`, `not_newer`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ToolFollow" } } }
+      responses:
+        "200": { description: Moved, content: { application/json: { schema: { $ref: "#/components/schemas/ToolFollowed" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { description: "`code` is `offer_out_of_reach`, with `connectors`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /me/tool-offers:
+    get:
+      tags: [assistants]
+      operationId: listToolsOfferedToMe
+      description: >-
+        ADR 0338 §1, S102-11: the approved offers of the caller's organisations that name one of their groups, and
+        not their own, newest first: the tools offered to them, each with its script, tools, form and the values
+        they would start from, and `taken_artifact_id`, the copy they already took of that tool.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOfferList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/tool-offers/{offer_id}/take:
+    parameters:
+      - { name: offer_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+    post:
+      tags: [assistants]
+      operationId: takeToolOffer
+      description: >-
+        ADR 0338 §1, S102-11: the member takes an approved offer. A discussion of the assistant the revision was
+        made with is opened for them, and in it an automation of their own: its first revision is a note the
+        platform writes (never the offer owner's output) with the offered recipe beside it, the offer's values, no
+        schedule, following the offer. It runs as them. Its script stays its owner's: a run of another revision is
+        refused (409 `taken_tool`), and its discussion proposes and starts no make. Their session only; audited
+        as `tool_offer.taken`. 404 for an offer they may not take (not approved, not one of their groups, their
+        own). 409 `already_taken` (with `artifact_id`), `assistant_gone`. 403 `not_in_audience`,
+        `automations_off`. 422 `offer_out_of_reach` when they do not reach every operation the recipe names, with
+        `connectors` and one error per operation.
+      responses:
+        "201": { description: Taken, content: { application/json: { schema: { $ref: "#/components/schemas/ToolTaken" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "422": { description: "`code` is `offer_out_of_reach`, with `connectors`", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /artifacts/{id}/recipe/params:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -8641,6 +8748,72 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/tool-offers:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [assistants]
+      operationId: listToolOffers
+      description: >-
+        ADR 0338 §1, S102-11: every offer of the organisation, pending first then the newest, for its
+        administrators (`tools:grant`; 403 otherwise): each with its owner, its groups, the revision's script, its
+        digest, its tools, its form and the values a member starts from, its state and who decided it.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOfferList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/tool-offers/{offer_id}/approve:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: offer_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+    post:
+      tags: [assistants]
+      operationId: approveToolOffer
+      description: "ADR 0338 §1, S102-11: an administrator (`tools:grant`) approves a pending offer for the digest of the script they read (`script_digest`), audited as `tool_offer.approved`; members of its groups may then take it. A newer revision is a new offer, approved again. 409 `not_pending`, `digest_mismatch` (the digest named is not the offer's)."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ToolOfferDecision" } } }
+      responses:
+        "200": { description: Approved, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOffer" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "Refused, `code` says why (see the description)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/tool-offers/{offer_id}/refuse:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: offer_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+    post:
+      tags: [assistants]
+      operationId: refuseToolOffer
+      description: "ADR 0338 §1, S102-11: an administrator refuses a pending offer, saying why (`reason`), audited as `tool_offer.refused`: nobody takes it. 409 `not_pending`."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ToolOfferDecision" } } }
+      responses:
+        "200": { description: Refused, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOffer" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `not_pending`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/tool-offers/{offer_id}/revoke:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: offer_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+    post:
+      tags: [assistants]
+      operationId: revokeToolOffer
+      description: "ADR 0338 §1, S102-11: an administrator takes back the approval of an approved or withdrawn offer (idempotent), saying why, audited as `tool_offer.revoked`: nobody takes it any more, every copy that follows it has its schedule stopped (`stopped` says why, and its member is told in person, `automation_stopped`), and its runs are refused (409 `offer_revoked`). 409 `not_approved`."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ToolOfferDecision" } } }
+      responses:
+        "200": { description: Revoked, content: { application/json: { schema: { $ref: "#/components/schemas/ToolOffer" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `not_approved`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /orgs/{org}/ask/connectors/{name}:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -14626,6 +14799,114 @@ components:
         items: { type: array, items: { $ref: "#/components/schemas/AutomationGrant" } }
         grantable: { type: array, items: { $ref: "#/components/schemas/GrantableConnector" } }
         can_change: { type: boolean }
+    ToolOfferCreate:
+      type: object
+      required: [groups, description]
+      additionalProperties: false
+      description: "ADR 0338 §1: what the owner of an automation offers."
+      properties:
+        version: { type: [integer, "null"], minimum: 1, description: "the revision offered; the newest a make wrote when absent" }
+        groups: { type: array, minItems: 1, maxItems: 20, items: { type: string }, description: "the groups whose members may take it" }
+        description: { type: string, minLength: 1, maxLength: 2000 }
+        params: { type: [object, "null"], additionalProperties: true, description: "the values a member starts from; the revision's own when absent" }
+    ToolOfferDecision:
+      type: object
+      additionalProperties: false
+      description: "An administrator's decision on an offer: an approval names the digest of the script read; a refusal or a revocation says why."
+      properties:
+        script_digest: { type: [string, "null"], pattern: "^sha256:[0-9a-f]{64}$" }
+        reason: { type: [string, "null"], maxLength: 500 }
+    ToolOfferTool:
+      type: object
+      required: [connector, operations]
+      additionalProperties: false
+      properties:
+        connector: { type: string }
+        operations: { type: array, items: { type: string } }
+    ToolOfferTaker:
+      type: object
+      required: [member, version, taken_at]
+      additionalProperties: false
+      description: "Who took an offer and on which revision: never their outputs, runs or values."
+      properties:
+        member: { type: string }
+        version: { type: integer }
+        taken_at: { type: string, format: date-time }
+    ToolOffer:
+      type: object
+      required: [id, artifact_id, title, description, owner, version, script_digest, script, question, tools, groups, state, created_at]
+      additionalProperties: false
+      description: "ADR 0338 §1, S102-11: one offer of a revision of an automation."
+      properties:
+        id: { type: string }
+        artifact_id: { type: string, description: "the owner's automation the revision belongs to" }
+        title: { type: string }
+        description: { type: string }
+        owner: { type: string }
+        version: { type: integer }
+        script_digest: { type: string }
+        script: { type: string }
+        question: { type: string }
+        tools: { type: array, items: { $ref: "#/components/schemas/ToolOfferTool" } }
+        parameters: { type: [object, "null"], additionalProperties: true }
+        params: { type: object, additionalProperties: true }
+        groups: { type: array, items: { type: string } }
+        state: { type: string, enum: [pending, approved, refused, withdrawn, revoked] }
+        created_at: { type: string, format: date-time }
+        decided_by: { type: [string, "null"] }
+        decided_at: { type: [string, "null"], format: date-time }
+        reason: { type: [string, "null"] }
+        withdrawn_at: { type: [string, "null"], format: date-time }
+        takers: { type: array, items: { $ref: "#/components/schemas/ToolOfferTaker" }, description: "for its owner only" }
+        taken_artifact_id: { type: [string, "null"], description: "for a member: the copy they took of this tool" }
+    ToolOfferList:
+      type: object
+      required: [items]
+      additionalProperties: false
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/ToolOffer" } }
+        can_decide: { type: boolean }
+    TakenFrom:
+      type: object
+      required: [offer]
+      additionalProperties: false
+      description: "Where a member's copy comes from: the offer it follows, a newer approved one, and whether its approval was revoked."
+      properties:
+        offer: { $ref: "#/components/schemas/ToolOffer" }
+        newer: { oneOf: [{ $ref: "#/components/schemas/ToolOffer" }, { type: "null" }] }
+        revoked: { type: boolean }
+    ArtifactOffers:
+      type: object
+      required: [artifact_id, items]
+      additionalProperties: false
+      properties:
+        artifact_id: { type: string }
+        items: { type: array, items: { $ref: "#/components/schemas/ToolOffer" } }
+        taken: { oneOf: [{ $ref: "#/components/schemas/TakenFrom" }, { type: "null" }] }
+    ToolTaken:
+      type: object
+      required: [artifact_id, offer_id, version]
+      additionalProperties: false
+      properties:
+        artifact_id: { type: string }
+        offer_id: { type: string }
+        version: { type: integer }
+    ToolFollow:
+      type: object
+      required: [offer_id]
+      additionalProperties: false
+      properties:
+        offer_id: { type: string, minLength: 1, maxLength: 36 }
+    ToolFollowed:
+      type: object
+      required: [artifact_id, offer_id, version, params_kept]
+      additionalProperties: false
+      properties:
+        artifact_id: { type: string }
+        offer_id: { type: string }
+        version: { type: integer }
+        params_kept: { type: boolean }
+        params_problem: { type: [string, "null"] }
     AskConnectorOffer:
       type: object
       additionalProperties: false

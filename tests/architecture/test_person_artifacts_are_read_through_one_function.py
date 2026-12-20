@@ -124,6 +124,8 @@ DOORS = frozenset(
         "read_again",
         # S103-02: whether a version still waits for its owner to publish it, when their notice is delivered
         "awaits_publishing",
+        # S102-11: the caller's own copies of offered tools, by the offers they follow
+        "taken_by",
     }
 )
 #: What the owner decides: each asks `artifact_access.owns` of the head a door returned.
@@ -188,6 +190,14 @@ INTERNAL: dict[str, dict[str, str]] = {
         # S102-06: the revisions of a recipe, of the head the owner's door returned, to run or schedule one
         "made_revision_at": "one revision a make wrote of the head a door returned to its owner",
         "made_revisions": "the revisions a make wrote of the head a door returned to its owner",
+        # S102-11: a tool taken from an offer (ADR 0338 §1)
+        "taken_offer_of": "a field of the head it is handed",
+        "write_taken_revision": "a write under the member who takes an offer, for themself: `tool_offers` asked "
+        "whether the offer is approved for one of their groups and whether they reach its tools",
+        "follow_offer": "a write on the head the member's door returned, from its own latest revision",
+        "copies_taken": "ids, owners and dates of the copies that follow the offers it is handed; no head, no "
+        "content: who took an offer, for its owner, and whose schedule stops when it is revoked",
+        "holds_a_taken_tool": "whether the discussion it is handed holds a copy of an offered tool: yes or no",
     },
     "services/artifact_grants.py": {
         "restricted_sources": "labels of the revision it is handed",
@@ -293,7 +303,24 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         ),
         # S97-11: a recipe run again, by its owner or on their schedule, from the head the owner's door hands
         "services/make_again.py": frozenset(
-            {"made_revision", "made_revision_at", "owned_head", "recipe_params_of"}
+            {"made_revision", "made_revision_at", "owned_head", "recipe_params_of", "taken_offer_of"}
+        ),
+        # S102-11: a tool offered to groups and taken by members (ADR 0338 §1), from the heads the owners'
+        # doors hand, and the copies' ids and owners only for the offer's owner and its administrators
+        "services/tool_offers.py": frozenset(
+            {
+                "copies_taken",
+                "follow_offer",
+                "holds_a_taken_tool",
+                "keep_recipe_params",
+                "made_revision",
+                "made_revision_at",
+                "owned_head",
+                "recipe_params_of",
+                "taken_by",
+                "taken_offer_of",
+                "write_taken_revision",
+            }
         ),
         # S102-05: the form of a recipe, read and set on the head the owner's door hands
         "services/recipe_params.py": frozenset(

@@ -95,9 +95,15 @@ NOT_A_RUN: Final = "not_a_run"
 #: A recipe that names tools where the organisation's `automations` is not `on` (ADR 0334 §8, S102-10): its
 #: schedule stops and says so, and turning the setting on again does not start it without its owner.
 AUTOMATIONS_OFF: Final = recipe_tools.AUTOMATIONS_OFF
+#: A copy of an offered tool runs only the revision of the offer it follows, while its approval holds (ADR
+#: 0338 §1, S102-11, `tool_offers.copy_refusal`): a revoked approval stops its schedule.
+TAKEN_TOOL: Final = "taken_tool"
+OFFER_REVOKED: Final = "offer_revoked"
 STOPS: Final = frozenset(
     {
         AUTOMATIONS_OFF,
+        TAKEN_TOOL,
+        OFFER_REVOKED,
         NO_RECIPE,
         DISCUSSION_GONE,
         INPUT_GONE,
@@ -160,6 +166,11 @@ async def prepared(
         )
     if made is None or recipe is None:
         raise _refused(NO_RECIPE, "this artifact was not made by a script: it has no recipe to run again")
+    from .tool_offers import copy_refusal  # `tool_offers` stops this module's schedules
+
+    refused = await copy_refusal(session, person_artifacts.taken_offer_of(head), recipe)
+    if refused is not None:
+        raise refused
     record = await session.get(AgentSessionRecord, head.origin)
     if record is None or record.user_id != head.owner_user_id or record.org_id != head.org_id:
         raise _refused(
@@ -489,6 +500,18 @@ async def stop_for(session: AsyncSession, item: WorkItem, reason: str) -> bool:
     return True
 
 
+async def stop_schedule(session: AsyncSession, artifact_id: str, reason: str) -> bool:
+    """The schedule of the artifact `artifact_id` stops and says why, its owner told in person (ADR 0338 §1:
+    the approval of the tool a copy was taken from was revoked); False when it has none or it is off. The
+    caller holds the platform scope: a schedule is its owner's alone."""
+    found = await schedule_of(session, artifact_id)
+    if found is None or not found.enabled:
+        return False
+    await _say_stopped(session, found, reason)
+    await session.flush()
+    return True
+
+
 async def _held(session: AsyncSession, found: ArtifactSchedule) -> tuple[str, str] | None:
     """The discussion and the name of the artifact, read through its owner's door: `None` once they no
     longer hold it."""
@@ -587,7 +610,9 @@ __all__ = [
     "MIN_GAP",
     "NOT_A_RECIPE",
     "NOT_A_RUN",
+    "OFFER_REVOKED",
     "STOPS",
+    "TAKEN_TOOL",
     "Prepared",
     "code_of",
     "delete_schedule",
@@ -599,4 +624,5 @@ __all__ = [
     "run_due",
     "schedule_of",
     "stop_for",
+    "stop_schedule",
 ]

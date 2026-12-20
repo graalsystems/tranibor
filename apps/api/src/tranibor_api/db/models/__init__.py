@@ -129,6 +129,7 @@ from .saml import OrgSamlIdp, SamlConsumedAssertion
 from .secrets import OrgSecret, RemoteCredential, TemporalDataKey
 from .skills import Skill, SkillVersion
 from .tasks import Delegation, TaskEvent, TaskSubscription
+from .tool_offers import ToolOffer
 from .work_item_dependencies import WorkItemDependency
 from .work_items import (
     PERSON_SESSION_CREDENTIALS,
@@ -367,6 +368,7 @@ __all__ = [
     "TemporalDataKey",
     "Text",
     "TimestampMixin",
+    "ToolOffer",
     "TriggerToken",
     "UniqueConstraint",
     "User",
