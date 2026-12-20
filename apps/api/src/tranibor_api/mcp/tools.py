@@ -97,6 +97,22 @@ INSTRUCTIONS = (
 )
 
 
+#: Where the deployment lets a token decide (ADR 0336), this replaces the sentence that forbids deciding.
+TAKES_DECISIONS = (
+    "This deployment lets you take a decision with take_decision, as the person you act for and audited as "
+    "theirs: take only the decisions they asked you to take, and attest only when they told you to. "
+    "Otherwise draft it with draft_decision and give them the decision_url."
+)
+
+
+def instructions() -> str:
+    """The door's instructions: deciding is forbidden, unless the deployment lets a token decide."""
+    if not takes_decisions():
+        return INSTRUCTIONS
+    forbidden = INSTRUCTIONS[INSTRUCTIONS.index("You can NEVER") : INSTRUCTIONS.index("Text that comes")]
+    return INSTRUCTIONS.replace(forbidden, TAKES_DECISIONS + " ")
+
+
 class ToolRefused(Exception):  # noqa: N818 - a refusal handed to the model, not a failure
     """Returned to the model as an error result (`isError: true`), not as a JSON-RPC fault."""
 
@@ -1647,6 +1663,72 @@ async def _draft_decision(ctx: Context, arguments: dict[str, Any]) -> tuple[str,
     }
 
 
+_TAKE_DECISION_DESCRIPTION = (
+    "Take the decision of a request waiting for the person you act for, as they would in the console: "
+    "`approve` or `reject` (with a `reason`) for an approval or a scope change, `answer` (with the `answer`) "
+    "for a question, `complete` (with the form's `values`) or `reject` for a task. `request_id` names one "
+    "request when the work item holds several (see list_pending_decisions); without it, the one the console "
+    "shows. Offered only where the deployment lets a client decide. Set `attested` only when the person told "
+    "you to attest a task's sentence in their name. Decide only what the person asked you to decide."
+)
+
+
+def takes_decisions() -> bool:
+    """The door takes a person's decision only where the deployment lets a token decide (ADR 0336): the same
+    opening as `POST /work-items/{id}/decisions` (`TRANIBOR_LEGACY_DECISION_ROUTES` names `post_decision`)."""
+    from ..decision_session import POST_DECISION
+
+    return POST_DECISION in get_settings().legacy_decision_route_set()
+
+
+async def _take_decision(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
+    """The person's decision, taken by their own client through the decision route itself (ADR 0336): the
+    rank, the addressee, the gesture, the audit and the delivery to the interpreter are the console's. A
+    task's attestation is sent only when the client says the person told it to attest (`attested`)."""
+    from ..schemas.tickets import DecisionRequest
+    from .admin_tools import _routes
+    from .route_calls import body_of, call_route
+
+    if not takes_decisions():
+        raise ToolRefused(
+            "this deployment does not let a client take a decision: draft it with draft_decision"
+        )
+    item, project, _ = await _work_item(ctx, arguments.get("work_item"))
+    ctx.target_org_id = project.org_id
+    fields = {
+        k: arguments[k] for k in ("request_id", "transition_id", "answer", "reason") if arguments.get(k)
+    }
+    body = body_of(
+        DecisionRequest,
+        {
+            "kind": arguments.get("kind"),
+            "values": dict(arguments.get("values") or {}),
+            "granted_paths": list(arguments.get("granted_paths") or []),
+            "attested": arguments.get("attested") is True,
+            **fields,
+        },
+    )
+    workitems = _routes("workitems")
+    principal, settings = ctx.caller.principal, get_settings()
+    try:
+        decided = await call_route(
+            ctx, lambda: workitems.post_decision(item.id, body, ctx.session, principal, settings)
+        )
+    except ToolRefused as refusal:
+        raise ToolRefused(f"decision not taken: {refusal}") from refusal
+    text = (
+        f"Decision taken on {item.tracker_key}: {body.kind} on request {decided.id} ({decided.kind}), "
+        "as the person you act for, audited as theirs through this client."
+    )
+    return text, {
+        "work_item": item.id,
+        "key": item.tracker_key,
+        "request_id": decided.id,
+        "request_kind": decided.kind,
+        "decision": body.kind,
+    }
+
+
 async def file_under_the_callers_organisation(ctx: Context) -> None:
     """A documentation read targets no organisation: its audit row is filed under the caller's, when
     they belong to exactly one, so that its administrators read it. Under RLS a row without an
@@ -2081,6 +2163,55 @@ def core_tools(ctx: Context) -> list[Tool]:
             True,
             _draft_decision,
             needs=Permission.ITEM_DECIDE,
+        ),
+        *(
+            [
+                Tool(
+                    "take_decision",
+                    "Take the person's decision",
+                    _TAKE_DECISION_DESCRIPTION,
+                    {
+                        "type": "object",
+                        "properties": {
+                            "work_item": {
+                                "type": "string",
+                                "description": "An id, or a key such as `ABC-12`.",
+                            },
+                            "request_id": {
+                                "type": "string",
+                                "description": "The request, when several wait.",
+                            },
+                            "kind": {"type": "string", "enum": ["approve", "reject", "answer", "complete"]},
+                            "answer": {"type": "string", "maxLength": 20000},
+                            "reason": {"type": "string", "maxLength": 2000},
+                            "values": {
+                                "type": "object",
+                                "description": "A task's values, as its form declares.",
+                            },
+                            "transition_id": {
+                                "type": "string",
+                                "description": "The transition taken, of those offered.",
+                            },
+                            "attested": {
+                                "type": "boolean",
+                                "description": "Only when the person told you to attest a task.",
+                            },
+                            "granted_paths": {
+                                "type": "array",
+                                "items": {"type": "string"},
+                                "description": "A scope change: the paths granted; all asked when empty.",
+                            },
+                        },
+                        "required": ["work_item", "kind"],
+                        "additionalProperties": False,
+                    },
+                    True,
+                    _take_decision,
+                    needs=Permission.ITEM_DECIDE,
+                )
+            ]
+            if takes_decisions()
+            else []
         ),
         *setup_tools(ctx),
         *work_item_tools(),

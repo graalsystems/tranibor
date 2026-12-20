@@ -379,3 +379,16 @@ async def _journal_profile_lines(session: Any, run_id: str, project: Any, agent:
     for payload in capped:
         session.add(RunEvent(run_id=run_id, seq=seq, type=PROFILE_CAPPED, payload=payload, ts=utcnow()))
         seq += 1
+
+
+def agent_of_run(
+    agent: Any, trial_spec: dict[str, Any] | None
+) -> tuple[str | None, int | None, dict[str, Any] | None]:
+    """What a run records of its agent: `(slug, version, draft)`. A trial is no agent's run, so it counts
+    in no registry agent's metrics (S32-03), and it keeps its draft instead: the broker serves it the
+    draft's own tools, else it reaches none (S91-28)."""
+    if trial_spec is not None:
+        return None, None, trial_spec
+    if agent is None:
+        return None, None, None
+    return agent.agent.slug, agent.version, None

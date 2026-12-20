@@ -141,3 +141,18 @@ async def test_a_trial_runs_with_the_drafts_workspace(setup: Fixture) -> None:
     stage_input = await _prepared(setup, trial_spec=draft, trial_budget_usd=0.5)
     assert (stage_input.get("delivery") or {}).get("repo") is None
     assert stage_input["permissions"]["allow_domains"] == ["pypi.org"]
+
+
+async def test_a_trial_run_keeps_its_draft(setup: Fixture) -> None:
+    """The broker reads a run's tools from its spec: a trial has no registry agent, so its draft is written
+    on the run (S91-28)."""
+    from tranibor_api.db.models import Run
+    from tranibor_api.db.session import session_scope
+
+    draft = {"instructions": "Try me.", "mcp_servers": [{"profile": "notes/notes@1", "tools": ["list_*"]}]}
+    await _prepared(setup, trial_spec=draft, trial_budget_usd=0.5)
+    async with session_scope() as session:
+        run = await session.get(Run, f"{setup.work_item_id}-t-implement-1")
+        assert run is not None
+        assert (run.agent_slug, run.agent_version) == (None, None)
+        assert run.trial_spec is not None and run.trial_spec["mcp_servers"] == draft["mcp_servers"]

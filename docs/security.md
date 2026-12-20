@@ -358,7 +358,10 @@ has no row-level security: there the application's check is the only one, as for
 
 What sharing discloses, and to whom. A reader is given what the published version **says**, whatever their
 own rights at the sources it was made from: that is what the second confirmation of a restricted version
-says to the owner, and what `not_restricted` and `off` exist to forbid. A reader is also given the
+says to the owner, and what `not_restricted` and `off` exist to forbid. A version written after a read of a project's
+code (Ask's code readers, ADR 0300) is restricted: the code was read with the project's rights, and a
+reader outside the project could not read it. Sharing it asks the owner that second confirmation, naming
+the files read, and `not_restricted` keeps it unshared. A reader is also given the
 version's **provenance**: the labels and the references of its sources (a knowledge base's and a
 document's id, a connector's and an operation's name, a file's id, a web host). A reference is an
 identifier, not a capability: it opens nothing the reader could not already open, but it tells them that

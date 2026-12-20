@@ -100,6 +100,7 @@ __all__ = [
     "result_text",
     "selection_of_spec",
     "session_text",
+    "spec_of_run_in",
     "tools_of_selection",
     "write_through_action",
 ]
@@ -222,18 +223,29 @@ def is_job_step(run: Run) -> bool:
 
 
 async def _selection_of_run(session: AsyncSession, run: Run, org_id: str) -> dict[str, list[str]]:
-    """{connector: patterns} that the run's agent version names; nothing without a registry agent. A slug
-    is unique per organisation only: the lookup is scoped to the run's."""
+    """{connector: patterns} that the run's agent version, or its trial's draft, names; nothing without
+    either."""
     if is_job_step(run):
         job = (run.stage_input or {})["job"]
         # A job (ADR 0056) names its operations in the workflow (`tools:`), reviewed with it; the
         # orchestrator copied them into the run's StageInput, which the run cannot rewrite.
         return {str(c): [str(m) for m in patterns or []] for c, patterns in (job.get("tools") or {}).items()}
+    # As for the gate (S18-06): a server named without a pattern opens NOTHING; everything is `*`,
+    # written — an agent version says what it takes, it does not take it by omission.
+    return selection_of_spec(await spec_of_run_in(session, run, org_id))
+
+
+async def spec_of_run_in(session: AsyncSession, run: Run, org_id: str) -> dict[str, Any] | None:
+    """The spec whose tools a run reaches: the draft a trial runs (S32-03, S91-28), as the orchestrator
+    wrote it from what the API checked, or the version of the run's registry agent; None for neither. A
+    slug is unique per organisation only: the lookup is scoped to the run's."""
+    if run.trial_spec is not None:
+        return run.trial_spec
     if not run.agent_slug or not run.agent_version:
-        return {}
+        return None
     from ..db.models import Agent
 
-    spec = (
+    return (
         await session.execute(
             select(AgentVersion.spec)
             .join(Agent, Agent.id == AgentVersion.agent_id)
@@ -244,9 +256,6 @@ async def _selection_of_run(session: AsyncSession, run: Run, org_id: str) -> dic
             )
         )
     ).scalar_one_or_none()
-    # As for the gate (S18-06): a server named without a pattern opens NOTHING; everything is `*`,
-    # written — an agent version says what it takes, it does not take it by omission.
-    return selection_of_spec(spec)
 
 
 #: What a version grants of a connector: a pattern, or `{name, arguments}` to bind the call (S60-06).
@@ -326,22 +335,7 @@ async def profiles_of_run(
 
 
 async def _profile_entries_of_run(session: AsyncSession, run: Run, org_id: str) -> list[ProfileEntry]:
-    if not run.agent_slug or not run.agent_version:
-        return []
-    from ..db.models import Agent
-
-    spec = (
-        await session.execute(
-            select(AgentVersion.spec)
-            .join(Agent, Agent.id == AgentVersion.agent_id)
-            .where(
-                Agent.org_id == org_id,
-                Agent.slug == run.agent_slug,
-                AgentVersion.version == run.agent_version,
-            )
-        )
-    ).scalar_one_or_none()
-    return profile_entries_of_spec(spec)
+    return profile_entries_of_spec(await spec_of_run_in(session, run, org_id))
 
 
 async def tools_of_selection(  # noqa: PLR0913 - one selection: what, where, who, keyword-only options

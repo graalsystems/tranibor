@@ -4579,6 +4579,20 @@ A work item may name a responsible person beside its initiator ([ADR 0247](adr/0
 
 Every other door leaves the item unheld, and `initiated_by` is untouched.
 
+### A work item's size
+
+A work item's size (`S`, `M`, `L`, `XL`) is given at its birth or by the step that specifies it. The platform
+judges each later step by it: the diff bound of `diff_size_max` and the stage budgets. When a person accepts a
+change over the bound (an agent asks to "raise the cap for this ticket"), they change the size
+([ADR 0337](adr/0337-a-person-may-change-a-work-item-s-size-after-its-birth.md)):
+
+- `PATCH /work-items/{id}` with `{"size": "XL"}`, with `item:control`; audited as `workitem.size` with `before`
+  and `after`, and only when it changes;
+- or the MCP door's `update_work_item` with `size`, which calls the same route as the person.
+
+Nothing is re-judged in place: the parked step takes the new bound when it is replayed (`rerun_stage`, or the
+replay of its abandon request). A later specification that outputs a size overrides it.
+
 ### A work item that waits for others
 
 A work item may wait for other work items of its project ([ADR 0308](adr/0308-a-work-item-may-wait-for-others-and-the-board-says-what-to-do-next.md)
@@ -4586,7 +4600,7 @@ A work item may wait for other work items of its project ([ADR 0308](adr/0308-a-
 
 - at birth, `blocked_by` on `POST /projects/{id}/work-items` or on the MCP door's `create_work_item`;
 - later, `PATCH /work-items/{id}` with `{"blocked_by": [...]}`, which replaces the list (`[]` clears it) and is
-  audited as `workitem.blocked_by`; `fields` and `blocked_by` may be sent together or alone;
+  audited as `workitem.blocked_by`; `fields`, `blocked_by` and `size` may be sent together or alone;
 - from a workflow, the internal tracker's `link(a, b, "blocks")`, which records that `b` waits for `a`. An
   external tracker (GitHub, Jira, GitLab…) keeps its own links: they are not imported.
 

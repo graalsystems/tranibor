@@ -68,7 +68,9 @@ async def test_the_work_of_earlier_steps_does_not_count(setup: Any) -> None:
 async def test_what_the_run_writes_out_of_perimeter_still_counts(setup: Any) -> None:
     from tranibor_orchestrator.activities.gates import evaluate_gates
 
-    setup.adapters.scm.set_diff(REPO, "abc123", BRANCH, [("Makefile", 4, 0), ("docs/adr/0001-x.md", 30, 0)])
+    written = [("Makefile", 4, 0), ("docs/adr/0001-x.md", 30, 0)]
+    setup.adapters.scm.set_diff(REPO, "main", BRANCH, written)
+    setup.adapters.scm.set_diff(REPO, "abc123", BRANCH, written)
     run_id = await _run_starting_at(setup, "abc123")
     charge = {
         "project_id": setup.project_id,
@@ -78,6 +80,27 @@ async def test_what_the_run_writes_out_of_perimeter_still_counts(setup: Any) -> 
     }
     [verdict] = await evaluate_gates(charge)
     assert verdict["passed"] is False and verdict["annotations"] == ["Makefile"], verdict
+
+
+async def test_the_base_a_person_merged_after_the_run_is_not_the_run_s_work(setup: Any) -> None:
+    """ADR 0315 §6, whoever merged it: on 2026-12-20 a person merged `main` into a branch after its last
+    run, and `scope_respected` judged the files `main` brought (measured from the run's start) as written
+    out of scope. Those files no longer differ from `main`: they are not in the work item's own diff."""
+    from tranibor_orchestrator.activities.gates import evaluate_gates
+
+    setup.adapters.scm.set_diff(REPO, "main", BRANCH, [("docs/adr/0001-x.md", 30, 0)])
+    setup.adapters.scm.set_diff(
+        REPO, "abc123", BRANCH, [("docs/adr/0001-x.md", 30, 0), ("backend/config.py", 5, 2)]
+    )
+    run_id = await _run_starting_at(setup, "abc123")
+    charge = {
+        "project_id": setup.project_id,
+        "work_item_id": setup.work_item_id,
+        "run_id": run_id,
+        "gates": [RULE],
+    }
+    [verdict] = await evaluate_gates(charge)
+    assert verdict["passed"] is True, verdict
 
 
 async def test_a_run_that_does_not_say_where_it_starts_is_judged_on_the_ticket(setup: Any) -> None:

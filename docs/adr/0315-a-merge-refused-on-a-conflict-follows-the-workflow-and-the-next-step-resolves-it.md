@@ -98,3 +98,8 @@ escalates once the attempts are spent.
   the change-size gate on them. A run that brought the base in but put one of the base's files back to its earlier
   version commits as before, the base's files charged to its diff. A commit costs one more fetch of the base when
   the scope check made none.
+- The same holds for the `scope_respected` gate the orchestrator judges after a run (2026-12-20): a person who
+  merges or rebases the work branch onto the base once the last run ended pushes the base's files between that
+  run's start and the judged commit. The gate keeps, of what the run is measured to have written, only the files
+  the work item's own diff against the base still holds; a file the branch no longer changes against the base is
+  charged to no run. A file the run wrote out of scope and that still differs from the base fails as before.

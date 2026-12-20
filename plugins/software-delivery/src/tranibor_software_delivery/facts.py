@@ -190,6 +190,13 @@ async def _facts_of(  # noqa: PLR0913 - one repository's reads, with what the ev
     run_scope = (
         await _run_diff(scm, repo_config, result, head, gates, start_report) if diff is not None else None
     )
+    if run_scope is not None:
+        # What the base branch brought in is charged to no run, whoever merged it (ADR 0315 §6): a person
+        # who merges or rebases the work branch onto the base after the last run pushes the base's files
+        # between the run's start and the judged commit. A file the branch no longer changes against the
+        # base is not the run's work, so only the files of the work item's own diff stay.
+        own = set(changed)
+        run_scope = [path for path in run_scope if path in own]
     default_branch_files: list[str] | None = None
     patterns = sorted(
         {str(g["params"].get("pattern") or ADR_PATTERN) for g in gates if g["name"] == "adr_number_free"}

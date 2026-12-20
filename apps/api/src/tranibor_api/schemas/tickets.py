@@ -46,17 +46,19 @@ class WorkItemCreate(Dto):
 
 class WorkItemUpdate(Dto):
     """What changes (S20-05, ADR 0308 §1): `fields` replace its own, `null` removes one; `blocked_by`
-    replaces the work items it waits for, `[]` clears them. At least one of the two."""
+    replaces the work items it waits for, `[]` clears them; `size` is the size the platform judges it by
+    (the diff bound of `diff_size_max`, the stage budgets). At least one of the three."""
 
     model_config = ConfigDict(extra="forbid")
 
     fields: dict[str, Any] | None = None
     blocked_by: list[str] | None = Field(default=None, max_length=MAX_BLOCKERS)
+    size: Literal["S", "M", "L", "XL"] | None = None
 
     @model_validator(mode="after")
     def _something_changes(self) -> WorkItemUpdate:
-        if self.fields is None and self.blocked_by is None:
-            raise ValueError("nothing to change: give `fields`, `blocked_by` or both")
+        if self.fields is None and self.blocked_by is None and self.size is None:
+            raise ValueError("nothing to change: give `fields`, `blocked_by`, `size` or several")
         return self
 
 
