@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """A knowledge base's audit: pairs of passages judged, conflicts kept only with real quotes (S88-09,
-ADR 0246 §4-9).
+ADR 0346 §4-9).
 
 1. **Pairs.** The chunks of an indexed base, two at a time, from different documents or different sections
    of one. A base whose pairs fit `knowledge_audit_max_pairs` is judged whole; a larger one keeps each
@@ -63,7 +63,7 @@ from .grounding import _any_same, figures, sentences
 from .index import has_vector_column, is_indexed
 from .minhash import THRESHOLD, near_duplicates
 
-logger = get_logger("choregos.knowledge.audit")
+logger = get_logger("tranibor.knowledge.audit")
 
 #: The distillation parts table holds the audit's answers under this index.
 AUDIT_INDEX = -2
@@ -434,7 +434,7 @@ async def _store(
 
 # ─────────────────────────────── the steps ───────────────────────────────
 #
-# What the `KnowledgeAudit` workflow runs, one activity each (ADR 0246 §9), and what `run_audit` runs in
+# What the `KnowledgeAudit` workflow runs, one activity each (ADR 0346 §9), and what `run_audit` runs in
 # sequence where there is no worker (the fakes, the tests, an audit after a sync). Every step plans the
 # pairs again from the base as it is: an answer is found by the digest of what it read, so a step replayed
 # or retried makes no second call, and a base changed between two steps judges the pairs it now has.

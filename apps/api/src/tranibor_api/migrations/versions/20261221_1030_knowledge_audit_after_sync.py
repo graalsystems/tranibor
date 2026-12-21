@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A knowledge base may be audited again after each sync that changed it (S88-14, ADR 0246 §9):
+"""A knowledge base may be audited again after each sync that changed it (S88-14, ADR 0346 §9):
 `knowledge_bases.audit_after_sync`, off for every existing base
 
 Revision ID: 6f3d8a1c4b92
 Revises: 2e7b4c9a6d15
-Create Date: 2026-12-06 11:00:00+00:00
+Create Date: 2026-12-21 10:30:00+00:00
 """
 
 from __future__ import annotations

@@ -2,7 +2,7 @@
 "use client";
 
 /**
- * A knowledge base's conflicts (S88-08, S88-09, S88-11; ADR 0246 §7): the register, open first, each conflict
+ * A knowledge base's conflicts (S88-08, S88-09, S88-11; ADR 0346 §7): the register, open first, each conflict
  * as its two sentences side by side with where they come from; curators dismiss or accept one with a reason,
  * and start an audit after reading what it would judge and cost. The card says what a conflict is not: a
  * verdict on which document is right.

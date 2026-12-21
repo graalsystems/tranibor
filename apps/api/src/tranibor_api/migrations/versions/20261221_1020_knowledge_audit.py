@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A knowledge base's last audit (S88-09, ADR 0246 §9): `knowledge_bases.audit`
+"""A knowledge base's last audit (S88-09, ADR 0346 §9): `knowledge_bases.audit`
 
 Revision ID: 2e7b4c9a6d15
 Revises: 9d4a6e2b1f70
-Create Date: 2026-12-06 10:00:00+00:00
+Create Date: 2026-12-21 10:20:00+00:00
 """
 
 from __future__ import annotations

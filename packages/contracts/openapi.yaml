@@ -9507,7 +9507,7 @@ paths:
     get:
       tags: [knowledge]
       operationId: estimateKnowledgeAudit
-      description: What an audit of an indexed base would judge and cost now, with no model call (S88-09, ADR 0246 §6). Curators.
+      description: What an audit of an indexed base would judge and cost now, with no model call (S88-09, ADR 0346 §6). Curators.
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeAuditEstimate" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -9520,7 +9520,7 @@ paths:
     post:
       tags: [knowledge]
       operationId: startKnowledgeAudit
-      description: Judges the pairs of passages of an indexed base in the background and fills its conflict register, keeping a verdict only when both quotes occur in their passages, under the platform's budget or a lower cap; audited `knowledge.audit` (S88-09, ADR 0246 §4-9). Curators.
+      description: Judges the pairs of passages of an indexed base in the background and fills its conflict register, keeping a verdict only when both quotes occur in their passages, under the platform's budget or a lower cap; audited `knowledge.audit` (S88-09, ADR 0346 §4-9). Curators.
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeAuditRequest" } } }
@@ -15350,7 +15350,7 @@ components:
         projects: { type: [array, "null"], items: { type: string }, maxItems: 200 }
         groups: { type: [array, "null"], items: { type: string }, maxItems: 200 }
         serving_mode: { type: [string, "null"], enum: [files, index, null] }
-        indexed: { type: [boolean, "null"], description: "A `files` base indexed anyway, for its eval and its audit, and still served as files (S88-07, ADR 0246 §3); an `index` base is always indexed" }
+        indexed: { type: [boolean, "null"], description: "A `files` base indexed anyway, for its eval and its audit, and still served as files (S88-07, ADR 0346 §3); an `index` base is always indexed" }
         audit_after_sync: { type: [boolean, "null"], description: "Audit again after each sync that changed the base, changed pairs only (S88-14)" }
         status: { type: [string, "null"], enum: [active, archived, null] }
         restricted: { type: [boolean, "null"], description: "`agent:manage` only, like the rest of the reach (S42-11)" }

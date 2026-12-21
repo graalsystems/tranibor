@@ -99,7 +99,7 @@ def _auditable(base: object, slug: str) -> None:
 async def estimate_knowledge_audit(
     org: str, slug: Slug, session: Db, principal: Me
 ) -> KnowledgeAuditEstimate:
-    """What an audit would judge and cost now, with no model call (S88-09, ADR 0246 §6)."""
+    """What an audit would judge and cost now, with no model call (S88-09, ADR 0346 §6)."""
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.EDIT)
     _auditable(base, slug)

@@ -1,4 +1,4 @@
-"""`KnowledgeAudit` (S88-09, ADR 0246 §9): plan, the batch when the plan says so (submitted once, polled on
+"""`KnowledgeAudit` (S88-09, ADR 0346 §9): plan, the batch when the plan says so (submitted once, polled on
 timers), the synchronous judgements of what it left, the record; a failure ends in `fail_audit`. Its
 history replays (`tests/replay`)."""
 

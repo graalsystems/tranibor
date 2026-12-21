@@ -4842,7 +4842,7 @@ export type KnowledgeBasePatch = {
   projects?: Array<string> | null;
   groups?: Array<string> | null;
   serving_mode?: "files" | "index" | null;
-  /** A `files` base indexed anyway, for its eval and its audit, and still served as files (S88-07, ADR 0246 §3); an `index` base is always indexed */
+  /** A `files` base indexed anyway, for its eval and its audit, and still served as files (S88-07, ADR 0346 §3); an `index` base is always indexed */
   indexed?: boolean | null;
   /** Audit again after each sync that changed the base, changed pairs only (S88-14) */
   audit_after_sync?: boolean | null;

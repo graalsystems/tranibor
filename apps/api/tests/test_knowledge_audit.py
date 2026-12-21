@@ -1,4 +1,4 @@
-"""S88-09 (ADR 0246 §4-9): the audit judges a base's pairs of passages and fills its conflict register, only
+"""S88-09 (ADR 0346 §4-9): the audit judges a base's pairs of passages and fills its conflict register, only
 with quotes that occur in their passages; answers are kept by digest; a budget is checked before each call.
 
 On the seeded corpus (S88-04) with its labelled judge, the 20 planted contradictions land in the register and
@@ -81,7 +81,7 @@ async def test_the_planted_contradictions_land_in_the_register_and_the_traps_do_
 async def test_the_pairing_by_neighbours_finds_most_planted_contradictions(
     client: AsyncClient, admin: str
 ) -> None:
-    """Measured, not hoped (ADR 0246, plan risk 3): over the cap, each passage keeps its closest neighbours.
+    """Measured, not hoped (ADR 0346, plan risk 3): over the cap, each passage keeps its closest neighbours.
     With the fakes' embedder (hashed words, no meaning) the seeded corpus loses the pairs written in two
     languages or in other words: 16 of 20 on 2026-12-06. A floor, so the pairing cannot get worse unseen; a
     real multilingual embedder is expected to do better, which S88-12 measures."""

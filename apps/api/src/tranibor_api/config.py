@@ -574,7 +574,7 @@ class Settings(BaseSettings):
     knowledge_distill_max_parts: int = 16
     #: The most one distillation may spend, in US dollars, when the model is priced.
     knowledge_distill_budget_usd: float = 10.0
-    #: the audit (S88-09, ADR 0246 §4-6): the pairs it judges at most, the neighbours each passage keeps in a
+    #: the audit (S88-09, ADR 0346 §4-6): the pairs it judges at most, the neighbours each passage keeps in a
     #: base too big to judge whole, its budget per run, and the output it assumes per judgement
     knowledge_audit_max_pairs: int = 2000
     knowledge_audit_neighbours: int = 8

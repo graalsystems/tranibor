@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """`KnowledgeAudit`: a knowledge base's pairs of passages judged, its conflict register filled (S88-09,
-ADR 0246 §4-9).
+ADR 0346 §4-9).
 
 plan, then, when the plan batches, one `submit_audit_batch` (its id is kept on the base, so a replay
 submits nothing) and `collect_audit_batch` polled between durable timers until the batch ended; then

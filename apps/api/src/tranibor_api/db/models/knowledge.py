@@ -57,7 +57,7 @@ class KnowledgeBase(Base, PkMixin, TimestampMixin):
     #: the last distillation into a principles skill (S33-05): status, skill, version, dropped, error
     distillation: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     audit: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)  # the last audit (S88-09)
-    #: audit again after each sync or upload that changed it, changed pairs only (S88-14, ADR 0246 §9)
+    #: audit again after each sync or upload that changed it, changed pairs only (S88-14, ADR 0346 §9)
     audit_after_sync: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     #: the project this base was created from (S39-14): its owners curate it and widen its reach
     owner_project: Mapped[str | None] = mapped_column(String(64), nullable=True)

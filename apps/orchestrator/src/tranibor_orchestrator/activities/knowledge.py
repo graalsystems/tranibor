@@ -189,7 +189,7 @@ async def fail_distillation(payload: dict[str, Any]) -> dict[str, Any]:
 # ------------------------------------------------------------------------- the audit (S88-09)
 #
 # One activity per step of `tranibor_api.knowledge.audit`: each answer is stored by the digest of what
-# the judge read, so a retry or a replay makes no second call (ADR 0008, ADR 0246 §6).
+# the judge read, so a retry or a replay makes no second call (ADR 0008, ADR 0346 §6).
 
 
 def _audit() -> Any:
