@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from tranibor_core import utcnow
 
 from .conftest import login, without_postgres
@@ -174,6 +174,40 @@ async def test_a_conversation_resumed_after_two_hours_has_its_history(
         "Order 42 shipped.",
         "When does it arrive?",
     ], "the history of before the pause"
+    assert (await client.get(f"{ME}/{conversation}")).json()["status"] == "open"
+    assert "conversation.resumed" in await _events(conversation)
+
+
+@pytest.mark.parametrize("detach", [False, True])
+async def test_a_conversation_idle_past_its_deadline_is_resumed_not_closed(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    detach: bool,
+) -> None:
+    """S63-155, found in production on 2026-12-21: a discussion left seven hours was closed for good by the
+    next message ("is closed (expired): open a new one"). Its deadline is stored, and the clock is the
+    real one here: the reopening moved the deadline, and the turn's locked read handed back the old one."""
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+
+    await _agent(client)
+    upstream.model.say("Order 42 shipped.").say("On Friday.")
+    conversation = await _open("northwind", admin)
+    assert (await _say(client, conversation, "Where is order 42?")).status_code == 200
+    left = utcnow() - timedelta(hours=7)
+    async with session_scope(orgs="*") as session:
+        await session.execute(
+            update(AgentSessionRecord)
+            .where(AgentSessionRecord.id == conversation)
+            .values(last_activity_at=left, expires_at=left + timedelta(hours=4))
+        )
+    assert (await client.get(f"{ME}/{conversation}")).json()["status"] == "idle"
+
+    resumed = await client.post(f"{ME}/{conversation}/messages", json={"input": "When?", "detach": detach})
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["output_text"] == "On Friday."
     assert (await client.get(f"{ME}/{conversation}")).json()["status"] == "open"
     assert "conversation.resumed" in await _events(conversation)
 
