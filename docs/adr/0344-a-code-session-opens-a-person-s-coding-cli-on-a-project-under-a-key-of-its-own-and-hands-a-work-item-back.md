@@ -1,5 +1,7 @@
 # 0344 — A code session opens a person's coding CLI on a project, under a key of its own, and hands a work item back
 
+> **Completed by [ADR 0349](0349-a-code-session-may-run-in-a-sandbox-of-the-platform-reached-through-a-relay-where-no-personal-use-is-prevented-not-observed.md)** (2026-12-21): point 11, the hosted place, is decided there (still `proposed`).
+
 - **Status**: proposed, 2026-12-21 (the product owner's request of 2026-12-20: "open the door Code beside Ask: Tranibor as
   the entry point of a Claude Code or opencode CLI"; his answers of 2026-12-21 on the purpose and the credential; stream
   S104; accepted when the owner merges it)

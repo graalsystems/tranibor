@@ -360,7 +360,10 @@ Against the contract of S104-01 and the mocks (`apps/web/src/mocks/`), so it run
   as the person's declaration (ADR 0344, alternatives: only as a declaration).
 - **S104-10 · deploy: the model door on the operator's instances** (outside this repository: the hostname, its
   certificate, the values, the egress of the developers' machines; proof: a real `tranibor code` on dev, then prod).
-- **S104-11 · docs(adr): the hosted place** (ADR 0344 point 11), before any code.
+- **S104-11 · docs(adr): the hosted place** (ADR 0344 point 11), before any code: written as
+  [ADR 0349](../adr/0349-a-code-session-may-run-in-a-sandbox-of-the-platform-reached-through-a-relay-where-no-personal-use-is-prevented-not-observed.md),
+  proposed; it opens S104-14 to S104-22 (the contract, the runner's terminal and push, the pod and its caps, the relay,
+  the CLI's attach, the console's terminal, the chart's egress identity, the subscription, the page of what is kept).
 - **S104-12 · feat(vscode, mcp): the editor and the MCP door read a work item's handoff** (`getWorkItemHandoff` as a
   tool; the editor opens a session).
 - **S104-13 · contract(api), feat(api,web): a work item says which code session holds it.** `WorkItem` gains an

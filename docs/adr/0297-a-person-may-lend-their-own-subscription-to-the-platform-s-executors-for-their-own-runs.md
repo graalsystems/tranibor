@@ -1,5 +1,7 @@
 # 0297 — A person may lend their own subscription to the platform's executors, for their own runs
 
+> **Amended by [ADR 0349](0349-a-code-session-may-run-in-a-sandbox-of-the-platform-reached-through-a-relay-where-no-personal-use-is-prevented-not-observed.md)** (2026-12-21): §1 and §7 — a hosted code session of a person is a second work a lent token may serve, for that person only, from its second step. Everything else stands.
+
 - **Status**: proposed, 2026-12-13 (the product owner's decision of 2026-12-13, stream S89; amends
   [ADR 0264](0264-a-person-s-own-subscription-is-used-only-by-the-vendor-cli-on-that-person-s-runner.md) §2, §4
   and §6 and its table "What is refused", and

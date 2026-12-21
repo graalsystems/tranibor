@@ -10745,6 +10745,106 @@ stories:
       - "WorkItem carries an optional, nullable held_by (HandoffHeldBy), filled from the open code session whose expiry is in the future, on the single read and in a list, with one function shared with the handoff"
       - "The work item page says who holds it, since when and why it is paused, in English and French; tranibor items show prints the holder"
     notes: "The owner approved the contract change (ADR 0344 point 7); S104-08 left the page line unbuilt until the item carried held_by."
+  - id: S104-14
+    title: "contract(api): the hosted place of a code session"
+    stream: S104
+    sprint: 5
+    priority: 3
+    size: M
+    depends_on: [S104-11]
+    acceptance:
+      - "`place: platform` is accepted by `POST /me/code-sessions` when the deployment's switch and the organisation's `code_session_places` allow it, and is still 422 `place_not_offered` otherwise"
+      - "OrgDto and OrgUpdate carry `code_session_places` and `code_session_hour_usd`; the problem codes `code_capacity_full`, `terminal_attached` and `subscription_not_in_hosted`, the stop reasons `idle` and `capacity`, and the terminal's WebSocket (a documented exception of the conformance test) are in the contract"
+    notes: "ADR 0349 points 2, 3, 4. Contract change; no implementation behind it."
+  - id: S104-15
+    title: "feat(runner): a session pod's terminal, its push and its rescue before a stop"
+    stream: S104
+    sprint: 5
+    priority: 3
+    size: L
+    depends_on: [S104-14]
+    acceptance:
+      - "`tranibor-runner serve-code-session` clones the work branch with the platform's forge credentials, runs the tool in a pseudo-terminal of the agent's container, and holds no forge credential, key or token in that container"
+      - "The runner pushes the session's branch only (never another ref, never a protected one, never forced), reading none of the tree's hooks or configuration; it commits a dirty tree as one `wip` commit before an unasked stop; commits carry the person as author, the App as committer and the trailer `Tranibor-Code-Session`"
+      - "The screen's ring buffer is in memory only (64 KiB); no frame reaches a file, a log or a metric"
+    notes: "ADR 0349 points 1, 4, 5."
+  - id: S104-16
+    title: "feat(adapters, orchestrator): a session pod on the agent_sandbox executor, its caps and its idle stop"
+    stream: S104
+    sprint: 5
+    priority: 3
+    size: L
+    depends_on: [S104-14]
+    acceptance:
+      - "Opening a hosted session starts a pod through the sealed assignment of ADR 0053, with the chart's resource class, never `pods/exec`; an executor that cannot isolate refuses"
+      - "`maxActive` and `maxActivePerPerson` of code sessions are enforced and reported apart from the runs' (409 `code_capacity_full` when full); the capacity card gains a line"
+      - "A session detached for 15 minutes, idle for 60, past its expiry or revoked is stopped, its key and token revoked, and its work item released paused"
+    notes: "ADR 0349 points 1, 3, 9; ADR 0340."
+  - id: S104-17
+    title: "feat(api): the terminal relay between a person and a session pod, holding no frame"
+    stream: S104
+    sprint: 5
+    priority: 3
+    size: M
+    depends_on: [S104-14]
+    acceptance:
+      - "`GET /me/code-sessions/{id}/terminal` carries the person's frames to the pod's runner and back; only the session's owner attaches (409 `terminal_attached` for a second, unless it takes over, audited)"
+      - "No frame is written to the database, a journal, a log, a trace or a metric label (a test reads every sink of a relayed session); the queues are bounded and dropped at the end"
+    notes: "ADR 0349 point 4. If the rendezvous of two API workers needs a store the platform does not have, the story stops and says so."
+  - id: S104-18
+    title: "feat(cli): tranibor code --place platform attaches a terminal to a hosted session"
+    stream: S104
+    sprint: 5
+    priority: 3
+    size: M
+    depends_on: [S104-15, S104-16, S104-17]
+    acceptance:
+      - "`tranibor code --place platform [--item KEY | --project SLUG]` opens the session, waits for ready, carries the terminal in raw mode with its size, reattaches within the idle window and pushes on request"
+      - "docs/cli.md is regenerated and a user page says what a hosted session prevents, what it does not and what is kept"
+    notes: "ADR 0349 point 4; the first attach."
+  - id: S104-19
+    title: "feat(web): the console's terminal for a hosted session and the organisation's places setting"
+    stream: S104
+    sprint: 6
+    priority: 4
+    size: L
+    depends_on: [S104-18]
+    acceptance:
+      - "A work item's page and Activity open a terminal on the same relay; Administration holds `code_session_places`, the compute rate and the open hosted sessions with a Revoke that asks for a reason"
+      - "The bundle budget (ADR 0099) is respected, or its ceiling is moved in the story with the reason"
+    notes: "ADR 0349 points 2, 4; the second attach."
+  - id: S104-20
+    title: "deploy(chart): the session pod's network, its egress identity and the gateway's silence on a session's key"
+    stream: S104
+    sprint: 5
+    priority: 3
+    size: M
+    depends_on: [S104-14]
+    acceptance:
+      - "The proxy judges a session by its own identity against the project's effective allow-list and counts the refused hosts per session (host only, 50 at most); the pod's NetworkPolicy is a run pod's and adds nothing"
+      - "A code session's key is marked so that the gateway stores no prompt and no answer for it, and a chart test proves it for the alias"
+    notes: "ADR 0349 points 6, 7."
+  - id: S104-21
+    title: "feat(api, orchestrator, runner): a lent subscription serves a hosted session"
+    stream: S104
+    sprint: 6
+    priority: 4
+    size: M
+    depends_on: [S104-16]
+    acceptance:
+      - "`credential: personal` with `place: platform` starts the vendor's CLI on the owner's lent token, in the session's own Secret deleted with the session, with no gateway key; the person's tokens read as a dash"
+      - "A canary proves the token is nowhere on the platform's side of the relay, a log or the ledger; a session of another person never reads it"
+    notes: "ADR 0349 point 8; amends ADR 0297 §1 and §7."
+  - id: S104-22
+    title: "docs: what a hosted session keeps, for a works council and an impact assessment"
+    stream: S104
+    sprint: 5
+    priority: 3
+    size: S
+    depends_on: [S104-14]
+    acceptance:
+      - "A page lists, field by field, what a hosted session records (including the refused-host counts), what it never records, and what the operator does before turning the place on"
+    notes: "ADR 0349 point 7."
   - id: S105-00
     title: "docs(adr, plan): a member's space is a place of its own, shown to its owner, governed by the organisation, never a project"
     stream: S105
