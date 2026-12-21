@@ -245,8 +245,8 @@ def _summed[K](pairs: Iterable[tuple[K, Any]]) -> dict[K, float]:
     """The values of the pairs, added up per label: several rows map to one label (each member's space to
     `personal`, ADR 0134), and the gauge is their sum."""
     sums: dict[K, float] = {}
-    for label, value in pairs:
-        sums[label] = sums.get(label, 0.0) + float(value or 0.0)
+    for key, value in pairs:
+        sums[key] = sums.get(key, 0.0) + float(value or 0.0)
     return sums
 
 

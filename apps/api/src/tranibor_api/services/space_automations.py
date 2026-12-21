@@ -72,10 +72,9 @@ from ..schemas.spaces import (
     SpaceNetwork,
     SpaceState,
 )
-from . import assistants, make_jobs, person_artifacts
+from . import assistants, make_jobs, person_artifacts, spaces
 from .assistant_tasks import latest_window, task_declaration
 from .organisations import organisation_by_slug
-from . import spaces
 
 RECIPE: Final = "recipe"
 TASK: Final = "task"

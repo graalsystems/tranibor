@@ -6827,6 +6827,13 @@
     "type": "String(length=36)"
    },
    {
+    "default": null,
+    "name": "subject_project_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
     "default": "False",
     "name": "imported",
     "nullable": false,
@@ -6896,6 +6903,17 @@
     "SET NULL",
     null,
     "fk_cost_ledger_session_id_agent_sessions"
+   ],
+   [
+    [
+     "subject_project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_cost_ledger_subject_project_id_projects"
    ],
    [
     [
@@ -6979,6 +6997,13 @@
     "ix_cost_ledger_session_id",
     [
      "cost_ledger.session_id"
+    ],
+    false
+   ],
+   [
+    "ix_cost_ledger_subject_project_id",
+    [
+     "cost_ledger.subject_project_id"
     ],
     false
    ],

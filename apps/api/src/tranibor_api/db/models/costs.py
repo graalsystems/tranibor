@@ -92,6 +92,13 @@ class CostLedger(Base, PkMixin):
     code_session_id: Mapped[str | None] = mapped_column(
         ForeignKey("code_sessions.id", ondelete="SET NULL"), nullable=True, index=True
     )
+    #: The project a discussion's line is about (ADR 0348 §11): the project of its scope (ADR 0230), or of the
+    #: work item it is about. The line stays in its person's space (`project_id`) and under their cap; the
+    #: project's report counts it as *Discussions about this project*, an amount and a count. NULL for every
+    #: other line, for a discussion about the organisation or its own space, and once the project is gone.
+    subject_project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     #: A line a demonstration history import wrote (ADR 0216): no model call measured it. Reports show it
     #: apart (`imported_usd`) and no budget counts it.
     imported: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), index=True)

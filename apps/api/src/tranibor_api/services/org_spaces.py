@@ -33,8 +33,8 @@ from ..deps import Page
 from ..keyset import keyset_page
 from ..schemas.spaces import OrgSpace, OrgSpacePage, SpaceOwner
 from .budgets import start_of_month
-from .spaces import spaces_only
 from .space_policy import policy_of
+from .spaces import spaces_only
 
 
 def _member(org_id: str) -> Any:

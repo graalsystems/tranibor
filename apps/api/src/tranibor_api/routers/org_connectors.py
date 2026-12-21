@@ -107,13 +107,13 @@ from ..services.org_connector_access import require_connector_admin, require_con
 from ..services.org_connector_health import check_after_commit
 from ..services.organisations import organisation_by_slug
 from ..services.outpost_route import declared_outpost
-from ..services.spaces import is_space
 from ..services.platform_network import (
     PlatformNetworkRefused,
     check_connector_declaration,
     enforce_connector_call,
     refusal_error,
 )
+from ..services.spaces import is_space
 
 router = APIRouter(tags=["connectors"])
 
@@ -1005,9 +1005,7 @@ def _open_operations(ctx: ProjectCtx) -> Any:
     on_here = select(OrgConnectorProject.connector_id).where(OrgConnectorProject.project_id == ctx.id)
     # A member's space: a restricted connector is on there when it is available in spaces (ADR 0348 §6).
     selected_on = (
-        OrgConnector.available_in_spaces.is_(True)
-        if is_space(ctx.project)
-        else OrgConnector.id.in_(on_here)
+        OrgConnector.available_in_spaces.is_(True) if is_space(ctx.project) else OrgConnector.id.in_(on_here)
     )
     return (
         select(ConnectorOperation, OrgConnector.name)
