@@ -144,7 +144,7 @@ def test_the_images_wait_for_the_binaries_and_the_api_image_carries_them() -> No
         s for s in jobs["images"]["steps"] if s.get("uses", "").startswith("actions/download-artifact")
     )
     assert download["with"]["name"] == "cli-dist" and download["if"] == "matrix.image == 'api'"
-    # SHA256SUMS names each file once since 0.32.0 (ADR 0226 R5): every line is checked in the image.
+    # SHA256SUMS names each file once since 0.34.0 (ADR 0226 R5): every line is checked in the image.
     assert "sha256sum -c SHA256SUMS" in _runs(jobs["images"])
     assert "./tranibor-linux-$(uname -m | sed s/aarch64/arm64/) --version" in _runs(jobs["images"])
 
@@ -217,7 +217,7 @@ def test_the_github_release_attaches_the_binaries() -> None:
 
 
 def test_the_github_release_no_longer_attaches_the_former_names() -> None:
-    """ADR 0226 R5, closed in 0.32.0: the release attaches each binary under `tranibor-<platform>` alone."""
+    """ADR 0226 R5, closed in 0.34.0: the release attaches each binary under `tranibor-<platform>` alone."""
     steps = _jobs(RELEASE)["changelog"]["steps"]
     assert not any("former" in str(step.get("name", "")) for step in steps)
     assert not any("--former-names" in str(step.get("run", "")) for step in steps)

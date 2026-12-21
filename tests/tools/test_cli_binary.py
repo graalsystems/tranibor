@@ -47,7 +47,7 @@ def test_the_names_follow_the_publishing_identity() -> None:
 
 
 def test_the_former_names_are_gone_from_the_release_scripts() -> None:
-    """ADR 0226 R5 closed in 0.32.0: no former prefix, no copies under it, no `--former-names`."""
+    """ADR 0226 R5 closed in 0.34.0: no former prefix, no copies under it, no `--former-names`."""
     for module in (build, release):
         assert not any(name.startswith("FORMER") for name in vars(module)), module.__name__
     assert not hasattr(release, "former_copies")
@@ -204,7 +204,7 @@ def test_the_manifest_and_the_sums(tmp_path: pathlib.Path) -> None:
         assert entry["size"] == len(entry["name"])
         assert entry["sha256"] == release.sha256(tmp_path / entry["name"])
     sums = (tmp_path / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
-    # Each digest under the file's one name: the former names left SHA256SUMS in 0.32.0 (ADR 0226 R5).
+    # Each digest under the file's one name: the former names left SHA256SUMS in 0.34.0 (ADR 0226 R5).
     assert sums == [f"{e['sha256']}  {e['name']}" for e in manifest["files"]]
 
 

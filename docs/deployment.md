@@ -4216,14 +4216,14 @@ of round R9b, the alerts and the dashboards' uids. The workers still carry their
 names: a policy of yours may select the former one, and its removal will be announced in its own
 upgrade notes.
 
-## Upgrading to 0.32.0: the commands and files answer only to tranibor (ADR 0226, R5)
+## Upgrading to 0.34.0: the commands and files answer only to tranibor (ADR 0226, R5)
 
-([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), round R5.) 0.32.0 closes the
+([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), round R5.) 0.34.0 closes the
 window that "Upgrading to 0.30.0: the commands and files take the name tranibor" below opened: the former
 names of the commands and of the CLI's files are no longer released, installed, served or read. **Before
 upgrading**, move every script, runbook, Job, unit and repository off them; the table says what each now does.
 
-| What | Since 0.32.0 | What to do before upgrading |
+| What | Since 0.34.0 | What to do before upgrading |
 | :-- | :-- | :-- |
 | The CLI's files under `choregos-<platform>` | No longer attached to the GitHub release (with their cosign bundles) nor listed in `SHA256SUMS`, which gives each digest once; the instance's `/downloads/cli/` answers a 404 that names the files it holds | A script that downloads a binary by name asks for `tranibor-<platform>` |
 | The install scripts (`/cli/install.sh`, `/cli/install.ps1`) | They install `tranibor` alone: no link under the former name beside it on Linux and macOS, no `.cmd` on Windows, and the former default folder is no longer cleaned up. An instance released before 0.30.0 (`--url`, `TRANIBOR_URL`), whose manifest lists only the former file names, is refused: "has no binary for …" | Type `tranibor`. Delete the link or `.cmd` an earlier install left beside it (it still points at `tranibor` until you do), and the former folder if it is still on your `PATH` |

@@ -17,8 +17,8 @@ import httpx
 PAGE_LIMIT = 200
 #: Where the profile lives unless `TRANIBOR_CONFIG` names another file (ADR 0226 R5).
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "tranibor" / "config.json"
-#: The profile's former place, read through 0.31.x when the default profile was absent (ADR 0226 R5).
-#: Never read since 0.32.0: its presence alone is said once, as it holds a token to sign in again for.
+#: The profile's former place, read through 0.33.x when the default profile was absent (ADR 0226 R5).
+#: Never read since 0.34.0: its presence alone is said once, as it holds a token to sign in again for.
 FORMER_CONFIG_PATH = Path.home() / ".config" / "choregos" / "config.json"
 CONFIG_PATH = Path(os.environ.get("TRANIBOR_CONFIG", DEFAULT_CONFIG_PATH))
 #: The former profiles this process already said it does not read: each is said once.
@@ -36,7 +36,7 @@ def _say_the_former_profile_is_not_read() -> None:
         return
     _SAID.add(FORMER_CONFIG_PATH)
     print(
-        f"! {FORMER_CONFIG_PATH} is no longer read (ADR 0226, 0.32.0): run `tranibor login` to write "
+        f"! {FORMER_CONFIG_PATH} is no longer read (ADR 0226, 0.34.0): run `tranibor login` to write "
         f"{DEFAULT_CONFIG_PATH}, then delete the former file, which holds a token",
         file=sys.stderr,
     )

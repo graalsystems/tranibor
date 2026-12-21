@@ -25,7 +25,7 @@ jobs:
   # The `tranibor` CLI as native binaries (S62-07): one per target, each built on a runner of its own
   # OS and architecture (Nuitka does not cross-compile), each smoke-tested there where no Python is
   # available. The file names are a shared contract (S62-08 serves them): `tranibor-<platform>` since
-  # ADR 0226 R5, the one name since 0.32.0 closed the window of the former `choregos-<platform>`.
+  # ADR 0226 R5, the one name since 0.34.0 closed the window of the former `choregos-<platform>`.
   cli-binaries:
     name: cli binary (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
@@ -395,7 +395,7 @@ jobs:
             set -e
             cd /opt/tranibor/cli
             test "$(readlink /opt/choregos/cli)" = /opt/tranibor/cli
-            grep "  tranibor-" SHA256SUMS | sha256sum -c -
+            sha256sum -c SHA256SUMS
             ./tranibor-linux-$(uname -m | sed s/aarch64/arm64/) --version
             cd /opt/tranibor/outpost
             grep "  tranibor-outpost-" SHA256SUMS | sha256sum -c -

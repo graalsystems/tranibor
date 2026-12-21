@@ -10,7 +10,7 @@ The native binaries (S62-07) lie in `TRANIBOR_CLI_DIR` (`/opt/tranibor/cli` in t
 - `GET /downloads/cli/<name>`: a file the manifest lists, or `SHA256SUMS`. Nothing else: the name
   is looked up in the manifest, never joined to a path, so `../` reaches nothing. A file has one name,
   `tranibor-<platform>` (ADR 0226 R5); the window that also served it under its former name closed
-  with 0.32.0, so a `choregos-<platform>` is a 404 naming the files the bundle holds.
+  with 0.34.0, so a `choregos-<platform>` is a 404 naming the files the bundle holds.
 - `GET /cli/install.sh`, `GET /cli/install.ps1`: the install scripts, with this instance's public
   URL written in them; they fetch the manifest and the binary from the same host and verify the
   sha256 before installing.

@@ -2,7 +2,7 @@
 
 The caller's frames are journaled and read by the pod (`…/socket/next`); the container's come back
 numbered (`…/socket/out`) and reach the caller once each, in order. The pod is simulated here: a
-task speaking the internal API with the session's token, as `choregos-runner serve-session` does,
+task speaking the internal API with the session's token, as `tranibor-runner serve-session` does,
 echoing each frame it reads.
 """
 

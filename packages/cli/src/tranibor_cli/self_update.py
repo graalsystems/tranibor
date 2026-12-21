@@ -98,7 +98,7 @@ class Manifest:
 
     def entry(self, system: str, arch: str) -> dict[str, Any]:
         """The platform's file, under its name (`tranibor-<platform>`, ADR 0226 R5); any other name is
-        refused, the former `choregos-<platform>` of an instance released before 0.30.0 included (0.32.0)."""
+        refused, the former `choregos-<platform>` of an instance released before 0.30.0 included (0.34.0)."""
         for candidate in self.files:
             if candidate.get("os") == system and candidate.get("arch") == arch:
                 name, given = binary_name(system, arch), candidate.get("name")

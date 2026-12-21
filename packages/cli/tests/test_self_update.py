@@ -83,7 +83,7 @@ def test_update_replaces_the_binary_with_the_verified_one(binary: Path) -> None:
 
 
 def test_an_instance_released_before_the_rename_no_longer_updates_the_cli(binary: Path) -> None:
-    """ADR 0226 R5, closed in 0.32.0: a manifest naming `choregos-<platform>` is refused, nothing moves."""
+    """ADR 0226 R5, closed in 0.34.0: a manifest naming `choregos-<platform>` is refused, nothing moves."""
     before = binary.read_bytes()
     with respx.mock(assert_all_called=False) as mock:
         download = mock.get(url__regex=rf"{URL}/downloads/cli/.*-linux-x86_64").mock(

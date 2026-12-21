@@ -1,4 +1,4 @@
-"""The repository's directory is `.tranibor/`; `.choregos/` is no longer read since 0.32.0 (ADR 0226 R5)."""
+"""The repository's directory is `.tranibor/`; `.choregos/` is no longer read since 0.34.0 (ADR 0226 R5)."""
 
 from __future__ import annotations
 

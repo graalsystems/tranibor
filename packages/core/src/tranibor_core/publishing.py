@@ -39,7 +39,7 @@ LOCAL_IMAGE_COMPONENTS = ("api-local", "web-local", "orchestrator-local")
 CHARTS = {"": "charts/tranibor", "-outpost": "charts/tranibor-outpost"}
 #: The native CLI's platforms (ADR 0151), `(os, arch)` in the manifest's words, and the end of each file's
 #: name: the file is `<prefix>-<end>`, `tranibor-linux-x86_64` (ADR 0226 R5), and under that name alone
-#: since 0.32.0, when the window that also released it under its earlier prefix closed.
+#: since 0.34.0, when the window that also released it under its earlier prefix closed.
 CLI_PLATFORMS: dict[tuple[str, str], str] = {
     ("linux", "x86_64"): "linux-x86_64",
     ("linux", "arm64"): "linux-arm64",

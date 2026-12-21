@@ -28,7 +28,7 @@ from typing import Any
 from tranibor_core.publishing import PUBLISHING, SIGNING_ISSUER
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-#: The command the reference names (ADR 0226 R5), its one name since 0.32.0.
+#: The command the reference names (ADR 0226 R5), its one name since 0.34.0.
 PROGRAM = "tranibor"
 TARGET = ROOT / "docs" / "cli.md"
 SITE_TARGET = ROOT / "docs" / "site" / "cli" / "reference.md"
@@ -40,9 +40,9 @@ Generated from the CLI itself by `tools/gen_cli_reference.py` — do not edit by
 
 ## Installing the CLI
 
-The command is `tranibor` (ADR 0226 R5). The former names it kept through 0.31.x (the files, the
+The command is `tranibor` (ADR 0226 R5). The former names it kept through 0.33.x (the files, the
 command, the profile, the repository's directory) are no longer released, installed or read since
-0.32.0: `docs/deployment.md` ("Upgrading to 0.32.0") says what to do with what an earlier install left.
+0.34.0: `docs/deployment.md` ("Upgrading to 0.34.0") says what to do with what an earlier install left.
 
 `tranibor` ships as one native, self-contained file per platform: nothing to install first, no
 Python, no SDK, no runtime. Each release attaches them to its GitHub release, under names that

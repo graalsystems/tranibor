@@ -270,8 +270,8 @@ def test_every_package_has_its_shim_distribution() -> None:
 
 
 def test_the_old_console_scripts_and_plugin_groups_are_still_read() -> None:
-    """R2 kept the former command beside `tranibor`, until R5 of ADR 0226 removed it in 0.32.0; R9c moved
-    the entry-point groups to `tranibor.*` and loads the former ones beside them until 0.32.0 (a plugin
+    """R2 kept the former command beside `tranibor`, until R5 of ADR 0226 removed it in 0.34.0; R9c moved
+    the entry-point groups to `tranibor.*` and loads the former ones beside them until 0.34.0 (a plugin
     installed from outside the repository may still register under them)."""
     cli = tomllib.loads((ROOT / "packages/cli/pyproject.toml").read_text())["project"]["scripts"]
     assert cli == {"tranibor": "tranibor_cli.main:main"}

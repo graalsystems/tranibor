@@ -3,7 +3,7 @@
 `POST …/responses` on a hosted agent queues a turn, asks the orchestrator for the session's pod once
 (`FakeTemporal.start_session_pod`), and waits for the pod's answer. The pod is simulated here: a task
 speaking the internal API with the token its workflow would mint for `session-{id}`, as
-`choregos-runner serve-session` does.
+`tranibor-runner serve-session` does.
 """
 
 from __future__ import annotations

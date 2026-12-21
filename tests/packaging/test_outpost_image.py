@@ -21,7 +21,7 @@ from tranibor_core.publishing import PUBLISHING
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DOCKERFILE = ROOT / "docker" / "outpost.Dockerfile"
 PACKAGE = "tranibor-outpost"
-#: The console script is `tranibor-outpost`, its one name since 0.32.0 closed the window of ADR 0226 R5.
+#: The console script is `tranibor-outpost`, its one name since 0.34.0 closed the window of ADR 0226 R5.
 COMMAND = "tranibor-outpost"
 
 
@@ -71,7 +71,7 @@ def test_the_image_listens_on_nothing_and_runs_as_the_daemon() -> None:
     assert runtime[-2:] == ['ENTRYPOINT ["/usr/bin/tini", "--", "tranibor-outpost"]', 'CMD ["run"]']
     # The daemon must start in the image and find its contract: the build fails otherwise.
     checks = " ".join(line for line in runtime if line.startswith("RUN"))
-    # The daemon starts under its one name; the former `choregos-outpost` left with 0.32.0 (ADR 0226 R5).
+    # The daemon starts under its one name; the former `choregos-outpost` left with 0.34.0 (ADR 0226 R5).
     assert "tranibor-outpost --version" in checks and "choregos-outpost --version" not in checks
     assert "load_outpost_door()" in checks
     # Nothing of the operator's is baked in: no secret, no address, no policy.

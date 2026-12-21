@@ -2,7 +2,7 @@
 """A person talking to a hosted agent directly (S41-11, ADR 0080 §10): one pod per session.
 
 A hosted agent's container keeps its own conversation, so a session is ONE pod that lives across its
-responses: the runner beside the container (`choregos-runner serve-session`) and the container, the
+responses: the runner beside the container (`tranibor-runner serve-session`) and the container, the
 same loopback governance as a workflow step (S41-04). The first response asks the orchestrator for
 it (`AgentSessionPod`, one workflow per session: a second response starts nothing); the pod stops
 when its session closes, expires, or goes `hosted_session_idle_s` without a response.

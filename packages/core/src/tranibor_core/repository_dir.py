@@ -3,8 +3,8 @@
 
 A repository declares its workflow and its policy there (`.tranibor/workflow.yaml`,
 `.tranibor/policy.yaml`), and the scaffold a template opens as a pull request writes them there. The
-former directory, `.choregos/`, was read when the new one was absent through 0.31.x (the window of ADR
-0226 §1); since 0.32.0 it is never read, and a caller that finds only it says so (`former_file`). A
+former directory, `.choregos/`, was read when the new one was absent through 0.33.x (the window of ADR
+0226 §1); since 0.34.0 it is never read, and a caller that finds only it says so (`former_file`). A
 policy still keeps agents out of both (`deny_paths`, round R9a's to decide).
 """
 
@@ -14,7 +14,7 @@ from pathlib import Path
 
 #: The directory, from the root of a repository.
 DIRECTORY = ".tranibor"
-#: Its former name: neither read nor written since 0.32.0, only named in a refusal.
+#: Its former name: neither read nor written since 0.34.0, only named in a refusal.
 FORMER_DIRECTORY = ".choregos"
 #: Both, the current one first: what a policy keeps agents out of.
 DIRECTORIES = (DIRECTORY, FORMER_DIRECTORY)

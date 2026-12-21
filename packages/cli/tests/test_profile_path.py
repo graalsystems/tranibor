@@ -1,6 +1,6 @@
 """The CLI's profile is `~/.config/tranibor/config.json`; the former one is no longer read (ADR 0226 R5).
 
-ADR 0226 R5 read the former profile when the new one was absent, through 0.31.x. Since 0.32.0 it is
+ADR 0226 R5 read the former profile when the new one was absent, through 0.33.x. Since 0.34.0 it is
 never read: a CLI with only the former file is not signed in, and says so once.
 """
 

@@ -25,7 +25,7 @@ from httpx import AsyncClient
 from tranibor_core.publishing import PUBLISHING
 
 #: The files' names since ADR 0226 R5; `FORMER` are the names a release before 0.30.0 gave them, which
-#: nothing serves or installs since 0.32.0.
+#: nothing serves or installs since 0.34.0.
 NAMES = {
     ("linux", "x86_64"): "tranibor-linux-x86_64",
     ("linux", "arm64"): "tranibor-linux-arm64",
@@ -80,7 +80,7 @@ def bundle(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[dict[str
 
 
 async def test_a_former_name_is_no_longer_served(client: AsyncClient, bundle: dict[str, Any]) -> None:
-    """ADR 0226 R5, closed in 0.32.0: `choregos-<platform>` is a 404 that names the files to ask for."""
+    """ADR 0226 R5, closed in 0.34.0: `choregos-<platform>` is a 404 that names the files to ask for."""
     for target, name in NAMES.items():
         response = await client.get(f"/downloads/cli/{FORMER[target]}")
         assert response.status_code == 404, response.text
@@ -453,7 +453,7 @@ def test_install_sh_installs_the_verified_binary_into_local_bin(
     ran = subprocess.run([str(installed)], capture_output=True, text=True, check=True)
     assert ran.stdout.strip() == f"tranibor 9.9.9 ({name})"
     assert "Installed tranibor 9.9.9" in done.stdout
-    # The former command's link, put beside it through 0.31.x (ADR 0226 R5), is not any more.
+    # The former command's link, put beside it through 0.33.x (ADR 0226 R5), is not any more.
     assert not (installed.parent / "choregos").exists() and "choregos" not in done.stdout
     # Not on PATH: the script says how to put it there, for the person's shell.
     assert f"echo 'export PATH=\"{home}/.local/bin:$PATH\"' >> ~/.zshrc" in done.stdout
@@ -471,7 +471,7 @@ def test_install_sh_refuses_an_instance_released_before_the_rename(
     live_instance: dict[str, Any], tmp_path: Path
 ) -> None:
     """`--url` naming an instance whose manifest lists only `choregos-<platform>` (released before 0.30.0)
-    installs nothing since 0.32.0, and says which file it looked for."""
+    installs nothing since 0.34.0, and says which file it looked for."""
     for name in NAMES.values():
         (live_instance["dir"] / name).unlink()
     make_bundle(live_instance["dir"], former=True)
@@ -564,7 +564,7 @@ def test_install_ps1_stays_within_windows_powershell_5_1(tmp_path: Path) -> None
     assert "[Environment]::SetEnvironmentVariable('Path'" in code and "'User')" in code
     assert "$name = 'tranibor-windows-x86_64.exe'" in code
     assert "$target = Join-Path $InstallDir 'tranibor.exe'" in code
-    # ADR 0226 R5, closed in 0.32.0: no former file name, no `choregos.cmd`, no former folder to clean.
+    # ADR 0226 R5, closed in 0.34.0: no former file name, no `choregos.cmd`, no former folder to clean.
     assert "choregos-windows" not in code and "choregos.cmd" not in code and "Programs\\choregos" not in code
     # The downloaded binary runs once before it replaces anything: a managed Windows may refuse to
     # start it (Defender ASR, found on a real machine on 2026-11-12), and nothing is installed then.

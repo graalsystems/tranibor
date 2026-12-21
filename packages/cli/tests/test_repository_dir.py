@@ -1,7 +1,7 @@
 """The workflow a repository declares is `.tranibor/workflow.yaml`; the former directory is no longer read.
 
 ADR 0226 R5: `tranibor workflow validate|show|push` without a path read the new directory. A repository
-that still has only the former one was read through 0.31.x; since 0.32.0 it is refused with the move to make.
+that still has only the former one was read through 0.33.x; since 0.34.0 it is refused with the move to make.
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ def test_validate_without_a_path_reads_the_repository_s_workflow(
 def test_a_repository_with_only_the_former_directory_is_refused_with_the_move(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
 ) -> None:
-    """ADR 0226 R5, closed in 0.32.0: a former directory's workflow alone is not read; the CLI says so."""
+    """ADR 0226 R5, closed in 0.34.0: a former directory's workflow alone is not read; the CLI says so."""
     monkeypatch.chdir(tmp_path)
     _write(tmp_path, ".choregos", "delivery")
     code, output = _run("workflow", command)

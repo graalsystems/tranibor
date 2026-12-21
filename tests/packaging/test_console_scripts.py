@@ -1,8 +1,8 @@
 """The platform's commands are named `tranibor-*`; their former names are gone (ADR 0226 R5).
 
 ADR 0226 R5 installed each command under its former name too, on the same function, for the window of
-§1 (0.30.x, 0.31.x); 0.32.0 closed it. A runbook, a Job or a unit that still calls a former name now
-finds no such command, as `docs/deployment.md` ("Upgrading to 0.32.0") says.
+§1 (0.30.x to 0.33.x); 0.34.0 closed it. A runbook, a Job or a unit that still calls a former name now
+finds no such command, as `docs/deployment.md` ("Upgrading to 0.34.0") says.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def test_each_command_has_its_tranibor_name_and_no_former_one(directory: str) ->
     scripts = _scripts(directory)
     for current, former in COMMANDS[directory].items():
         assert current in scripts, f"{directory} declares no `{current}`"
-        assert former not in scripts, f"`{former}` is still declared: its window closed in 0.32.0"
+        assert former not in scripts, f"`{former}` is still declared: its window closed in 0.34.0"
     assert not any(name.startswith("choregos") for name in scripts), scripts
 
 
