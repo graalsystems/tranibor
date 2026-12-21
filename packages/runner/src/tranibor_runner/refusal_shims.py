@@ -26,7 +26,8 @@ from typing import Any
 #: The journal's event type.
 EVENT = "shim.refused"
 #: The tools the runner image replaces with the shim (`docker/runner.Dockerfile`); a test holds the
-#: two lists equal.
+#: two lists equal. `helm` is shimmed in part: `docker/shims/helm.sh` runs its offline commands and
+#: hands the others to the shim under helm's name (LEARNING-72/73).
 SHIMMED = frozenset({"aws", "az", "docker", "gcloud", "helm", "kubectl", "podman", "terraform"})
 #: The shim's first line on standard error: "choregos: `<tool>` is refused in an agent workspace."
 LINE = re.compile(r"choregos: `([A-Za-z0-9._-]{1,64})` is refused in an agent workspace\.")

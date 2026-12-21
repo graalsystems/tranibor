@@ -114,3 +114,18 @@ def test_the_local_workers_docker_cli_is_built_with_a_fixed_go() -> None:
     body = _stages()["worker-local"][1]
     (version,) = re.findall(r"COPY --from=docker:([\d.]+)-cli@sha256:[0-9a-f]{64} ", body)
     assert tuple(int(part) for part in version.split(".")) >= (29, 10, 2)
+
+
+def test_helm_is_built_from_its_tag_with_a_fixed_go() -> None:
+    """helm runs its offline commands in an agent's workspace (LEARNING-72/73): built like gitleaks."""
+    stages = _stages(RUNNER)
+    assert "helm" in stages, "the runner Dockerfile builds helm in a stage of its own"
+    image, body = stages["helm"]
+    found = re.fullmatch(r"golang:(\d+\.\d+\.\d+)-\S+@sha256:[0-9a-f]{64}", image)
+    assert found, f"the helm stage's Go image is pinned by version and digest: {image}"
+    assert _fixed(found.group(1)), f"Go {found.group(1)} links CVE-2026-56857"
+    assert re.search(r'test "\$\(git rev-parse HEAD\)" = "\$\{HELM_COMMIT\}"', body)
+    assert re.search(r"^ARG HELM_COMMIT=[0-9a-f]{40}$", body, re.M)
+    assert "GOTOOLCHAIN=local" in body and "-mod=readonly" in body
+    text = RUNNER.read_text(encoding="utf-8")
+    assert "COPY --from=helm /out/helm /usr/local/lib/tranibor/helm/helm" in text, "kept out of PATH"

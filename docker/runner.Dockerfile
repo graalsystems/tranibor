@@ -77,6 +77,22 @@ RUN git clone --quiet --depth 1 --branch "${GITLEAKS_VERSION}" https://github.co
       -ldflags "-s -w -X github.com/zricethezav/gitleaks/v8/version.Version=${GITLEAKS_VERSION}" \
       -o /out/gitleaks .
 
+# helm, for its offline commands only (`docker/shims/helm.sh`, LEARNING-72/73): an agent that changed a
+# chart could not render it before pushing, and only the project's CI told it the chart was broken. Built
+# from its tag like gitleaks, so the Go that links it is the pinned one (CVE-2026-56857, S41-14c); the
+# modules are checked against the tag's `go.sum` (`-mod=readonly`). Cross-compiled on the build platform.
+FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS helm
+ARG HELM_VERSION=v4.3.3
+ARG HELM_COMMIT=cd79a8946f4c14b5c153fe988f14d0b2fe32f11c
+ARG TARGETARCH
+WORKDIR /src
+RUN git clone --quiet --depth 1 --branch "${HELM_VERSION}" https://github.com/helm/helm . \
+ && test "$(git rev-parse HEAD)" = "${HELM_COMMIT}" \
+ && CGO_ENABLED=0 GOOS=linux GOARCH="${TARGETARCH:-amd64}" GOTOOLCHAIN=local GOFLAGS=-mod=readonly \
+    go build -trimpath \
+      -ldflags "-s -w -X helm.sh/helm/v4/internal/version.version=${HELM_VERSION} -X helm.sh/helm/v4/internal/version.gitCommit=${HELM_COMMIT} -X helm.sh/helm/v4/internal/version.gitTreeState=clean" \
+      -o /out/helm ./cmd/helm
+
 # headroom (ADR 0055): its own venv, so its dependency tree (litellm, onnxruntime, transformers)
 # never meets the runner's. `--require-hashes` checks every wheel against
 # `docker/headroom/requirements.txt` (`make headroom-lock`). The Kompress model is fetched here, at
@@ -278,11 +294,21 @@ ENV UV_PYTHON_DOWNLOADS=never
 # Shims: defence in depth. No credential exists anyway, but an agent that tries must be
 # **refused and traced**, not silently ignored: the runner reads the shim's line in the call's output
 # and journals `shim.refused` (`tranibor_runner.refusal_shims.SHIMMED` lists the same tools).
+# `helm` is the one tool shimmed in part (LEARNING-72/73): `docker/shims/helm.sh` runs the real binary,
+# kept out of `PATH`, for the commands that render or read a chart on disk (`template`, `lint`, `show`,
+# `version`), and hands every other one to the refusal under helm's own name. No kubeconfig and no
+# service-account token reach the agent, so even a `template --validate` reaches no cluster.
 COPY docker/shims/refuse.sh /usr/local/bin/choregos-refuse
-RUN chmod +x /usr/local/bin/choregos-refuse \
- && for binary in kubectl helm terraform az gcloud aws docker podman; do \
+COPY docker/shims/helm.sh /usr/local/bin/helm
+COPY --from=helm /out/helm /usr/local/lib/tranibor/helm/helm
+COPY docker/shims/refuse.sh /usr/local/lib/tranibor/refused/helm
+RUN chmod +x /usr/local/bin/choregos-refuse /usr/local/bin/helm /usr/local/lib/tranibor/refused/helm \
+ && for binary in kubectl terraform az gcloud aws docker podman; do \
       ln -sf /usr/local/bin/choregos-refuse /usr/local/bin/$binary; \
-    done
+    done \
+ && /usr/local/lib/tranibor/helm/helm version --short \
+ && HOME=/tmp helm version --short \
+ && ! HOME=/tmp helm install x /tmp 2>/dev/null
 
 # `/hosted-workspace`: the copy of the working tree a hosted container works in (S41-18). Docker
 # gives a new named volume the ownership and mode of the directory it is mounted on; the setgid bit
