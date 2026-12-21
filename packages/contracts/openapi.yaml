@@ -15350,7 +15350,8 @@ components:
         projects: { type: [array, "null"], items: { type: string }, maxItems: 200 }
         groups: { type: [array, "null"], items: { type: string }, maxItems: 200 }
         serving_mode: { type: [string, "null"], enum: [files, index, null] }
-        indexed: { type: [boolean, "null"], description: "A `files` base indexed anyway, for its eval and its audit, and still served as files (S88-07, ADR 0346 §3); an `index` base is always indexed" }
+        indexed: { type: [boolean, "null"], description: "A `files` base indexed anyway, for its eval and its audit, and still served as files (S88-07, ADR 0246 §3); an `index` base is always indexed" }
+        audit_after_sync: { type: [boolean, "null"], description: "Audit again after each sync that changed the base, changed pairs only (S88-14)" }
         status: { type: [string, "null"], enum: [active, archived, null] }
         restricted: { type: [boolean, "null"], description: "`agent:manage` only, like the rest of the reach (S42-11)" }
         hidden_from_ask: { type: [boolean, "null"], description: "`agent:manage` only: when true no Ask conversation is ever served the base (S63-71)" }
@@ -15803,6 +15804,7 @@ components:
         index_config: { $ref: "#/components/schemas/KnowledgeIndexConfig" }
         language: { type: string, enum: [simple, french, english, german, spanish, italian, dutch, portuguese], description: "a built-in base's search language (S93-04)" }
         indexed: { type: boolean, description: "Whether its documents are cut and embedded: always for `index`, by choice for `files` (S88-07)" }
+        audit_after_sync: { type: boolean, description: "audit again after each sync that changed the base (S88-14)" }
         audit: { type: [object, "null"], additionalProperties: true, description: "the last audit (S88-09): status, pairs, left_out, judged, reused, verdicts, dropped, conflicts, spent_usd, model, mode" }
         status: { type: string }
         document_count: { type: integer }

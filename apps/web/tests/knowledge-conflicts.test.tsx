@@ -15,6 +15,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       decideKnowledgeConflict: vi.fn(),
       estimateKnowledgeAudit: vi.fn(),
       startKnowledgeAudit: vi.fn(),
+      updateKnowledgeBase: vi.fn(),
     },
   };
 });
@@ -102,6 +103,15 @@ describe("the conflicts card", () => {
     mount(true, { ...base, serving_mode: "files", indexed: false });
     expect(screen.getByTestId("conflicts-not-indexed")).toBeInTheDocument();
     expect(api.listKnowledgeConflicts).not.toHaveBeenCalled();
+  });
+});
+
+describe("auditing after each sync", () => {
+  it("is a curator's switch", async () => {
+    vi.mocked(api.updateKnowledgeBase).mockResolvedValue({ ...base, audit_after_sync: true });
+    mount();
+    fireEvent.click(await screen.findByLabelText("audit after each sync"));
+    await waitFor(() => expect(api.updateKnowledgeBase).toHaveBeenCalledWith("northwind", "ops", { audit_after_sync: true }));
   });
 });
 

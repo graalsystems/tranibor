@@ -319,6 +319,7 @@ async def _apply_fields(session: AsyncSession, base: KnowledgeBase, changes: dic
         "description",
         "serving_mode",
         "indexed",
+        "audit_after_sync",
         "status",
         "restricted",
         "hidden_from_ask",
@@ -379,7 +380,8 @@ async def update_knowledge_base(
     if archives:
         _require(principal, org, base, KnowledgeAction.ARCHIVE)
     if not (widens or archives) or any(
-        changes.get(field) is not None for field in ("name", "description", "serving_mode", "indexed")
+        changes.get(field) is not None
+        for field in ("name", "description", "serving_mode", "indexed", "audit_after_sync")
     ):
         _require(principal, org, base, KnowledgeAction.EDIT)
     scope = changes.get("scope", base.scope)
