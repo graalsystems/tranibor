@@ -22,12 +22,16 @@ from ..schemas.conversation_actions import Phrase
 
 NOTE_MOVED: Final = "note.moved"
 NOTE_MOVED_OPEN: Final = "note.moved_open"
+NOTE_STOPPED: Final = "note.stopped"
 TASK_ENDED: Final = "notice.task_ended"
-PHRASES: Final = ("note.moved", "note.moved_open", "notice.task_ended")
+PHRASES: Final = ("note.moved", "note.moved_open", "note.stopped", "notice.task_ended")
 
 #: What `conversation_follow.append_notes` writes after `NOTE_PREFIX`: `REC-12 moved to waiting legal [Open]`.
 OPEN_MARK: Final = " [Open]"
 _NOTE = re.compile(r"^(?P<key>\S+) moved to (?P<state>.+?)(?P<open> \[Open\])?$", re.S)
+#: What a cancelled turn leaves after the person's message (`stopped_text`):
+#: `Turn 3 was stopped before its answer.`
+_STOPPED = re.compile(r"^Turn (?P<turn>\d+) was stopped before its answer\.$")
 #: What `task_delivery` writes as the notice of a finished task, in plain words (S63-94: never the task's code
 #: name). `_NOTICE` also reads the notice journaled before ("The task `research` ended: …"), so an older
 #: discussion still shows its report card and reads in the person's language.
@@ -45,6 +49,9 @@ def humanise_state(state: str) -> str:
 
 def note_phrase(text: str) -> Phrase | None:
     """The phrase of a note's text (without its prefix), or `None` for a note this server did not word."""
+    stopped = _STOPPED.match(text.strip())
+    if stopped is not None:
+        return Phrase(key=NOTE_STOPPED, params={"turn": stopped.group("turn")})
     found = _NOTE.match(text.strip())
     if found is None:
         return None
@@ -65,6 +72,18 @@ def notice_phrase(text: str) -> Phrase | None:
 def note_text(key: str, state: str, waiting: bool) -> str:
     """The English text of a note, as `note_phrase` reads it back."""
     return f"{key} moved to {state}{OPEN_MARK if waiting else ''}"
+
+
+def stopped_text(turn: int) -> str:
+    """The English text of the note a cancelled turn leaves (`note_phrase` reads its number back): the
+    person's message stays on screen, and the model reads, on the next turn, that it was never answered."""
+    return f"Turn {turn} was stopped before its answer."
+
+
+def stopped_turn(text: str) -> int | None:
+    """The turn a stop note names (its text without the prefix), or `None` for any other note."""
+    found = _STOPPED.match(text.strip())
+    return int(found.group("turn")) if found is not None else None
 
 
 def task_ended_text(link: str) -> str:

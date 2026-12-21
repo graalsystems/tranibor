@@ -293,6 +293,6 @@ describe("the option on a discussion about a ticket", () => {
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "read it" } });
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalled());
-    expect(mocks.streamTurn.mock.calls[0]![4]).toEqual({ files: ["x"] });
+    expect(mocks.streamTurn.mock.calls[0]![4]).toEqual({ files: ["x"], detach: true });
   });
 });

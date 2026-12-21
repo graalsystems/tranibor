@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowDown, Sparkles } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { MarkdownView } from "@/components/markdown-view";
-import { Badge, ErrorNote } from "@/components/ui";
+import { Badge, Button, ErrorNote } from "@/components/ui";
 import { citationsOf, connectLinksOf, connectLinksOfSteps } from "@/lib/assistants";
 import { assistantsApi, type Conversation, type ConversationMessage, type MessageArtifact } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
@@ -113,6 +113,9 @@ export function latestDecisions(messages: readonly ConversationMessage[]): Map<n
 }
 
 const NO_DECISIONS: ReadonlySet<string> = new Set();
+
+/** The phrase of the note a stopped turn leaves (`conversation_phrases.NOTE_STOPPED`). */
+const STOPPED = "note.stopped";
 
 /** One answer: its steps, its text with numbered sources, the sources, its citations and its actions. */
 function Answer({
@@ -250,15 +253,16 @@ function Question({
 export function AskThread({
   id,
   conversation,
-  detach = false,
+  panel = false,
   after,
   onOpenArtifact,
   openArtifact,
 }: {
   id: string;
   conversation: Conversation | undefined;
-  /** The turn survives the client (the side panel closes, the person navigates): ADR 0154 §4. */
-  detach?: boolean;
+  /** Shown outside the discussion's own page: never sends the question handed over by the home. Every turn survives
+   * the client wherever it is shown (`useTurn`, ADR 0154 §4). */
+  panel?: boolean;
   after?: ReactNode;
   /** Previews an artifact an answer wrote (S95-03, ADR 0295); without it, the card only downloads. */
   onOpenArtifact?: (artifact: MessageArtifact) => void;
@@ -266,7 +270,7 @@ export function AskThread({
   openArtifact?: { id: string; version: number } | null;
 }) {
   const { t } = useMessages();
-  const turn = useTurn(id, { detach });
+  const turn = useTurn(id);
   const client = useQueryClient();
   const ticket = useFocusTicket(conversation);
   const composer = useRef<ComposerHandle>(null);
@@ -328,7 +332,7 @@ export function AskThread({
   // created, never read from the address (`first-question.ts`): a link cannot send words in the person's name.
   const first = useRef(false);
   useEffect(() => {
-    if (detach || first.current || !conversation || (conversation.messages?.length ?? 0) > 0 || !idle) return;
+    if (panel || first.current || !conversation || (conversation.messages?.length ?? 0) > 0 || !idle) return;
     first.current = true;
     const question = takeFirstQuestion(id);
     if (question) void turn.send(question);
@@ -444,6 +448,22 @@ export function AskThread({
           }
           const isLastUser = index === lastUser;
           const lastExchangeEnds = isLastUser && lastAnswer < lastUser;
+          if (m.role === "note" && m.phrase?.key === STOPPED) {
+            // A turn stopped before its answer (the person left, or stopped it): what it did, and Try again, which
+            // sends the question again in its place (`replace_last`). Offered under the last question only.
+            const again = index > lastUser && lastUser >= 0 && lastAnswer < lastUser && idle && !reportAfter;
+            return (
+              <div key={index} role="note" aria-label={t("ask.note")} data-testid="stopped-turn" className="space-y-2 rounded-md border border-line bg-surface-muted px-3 py-2 text-xs text-ink-muted">
+                <StepList steps={m.steps ?? []} settled />
+                <p>{sayPhrase(t, m.phrase, m.content)}</p>
+                {again && (
+                  <Button size="sm" onClick={() => retry(messages[lastUser]!.content)}>
+                    {t("ask.retry")}
+                  </Button>
+                )}
+              </div>
+            );
+          }
           if (m.role === "note") {
             return (
               <p key={index} role="note" aria-label={t("ask.note")} className="rounded-md border border-line bg-surface-muted px-3 py-2 text-xs text-ink-muted">

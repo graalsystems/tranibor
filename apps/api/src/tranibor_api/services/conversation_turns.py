@@ -45,8 +45,10 @@ from ..config import get_settings
 from ..db.models import AgentSessionRecord
 from ..db.session import release_connection, session_scope
 from ..errors import ApiError, conflict
-from .conversation_follow import is_note
+from .conversation_follow import NOTE_PREFIX, is_note
+from .conversation_phrases import stopped_text, stopped_turn
 from .conversation_search import rebuild as rebuild_search
+from .discussion_images import IMAGES_KEY
 
 log = structlog.get_logger()
 
@@ -150,8 +152,9 @@ def cut_last_exchange(record: AgentSessionRecord, *, asked: bool = True) -> None
             extra={"code": "nothing_to_replace"},
         )
     # A note the platform wrote after that message (S63-65) is not part of the exchange: its change was
-    # recorded as seen, so dropping it would never announce it again.
-    record.messages = [*said[:last], *(m for m in said[last:] if is_note(m))]
+    # recorded as seen, so dropping it would never announce it again. The note of a stopped turn is: Try
+    # again replaces the turn it speaks of.
+    record.messages = [*said[:last], *(m for m in said[last:] if is_note(m) and not is_stop_note(m))]
     # The discarded exchange must stop being found (S63-55): the index is rebuilt from what is left to read.
     rebuild_search(
         record,
@@ -161,6 +164,29 @@ def cut_last_exchange(record: AgentSessionRecord, *, asked: bool = True) -> None
             if m.get("role") in ("user", "assistant") and not m.get("tool_calls") and not is_quoted(m)
         ],
     )
+
+
+def is_stop_note(message: dict[str, Any]) -> bool:
+    """The note a cancelled turn left (`keep_stopped_turn`)."""
+    return is_note(message) and stopped_turn(str(message["content"])[len(NOTE_PREFIX) :]) is not None
+
+
+def keep_stopped_turn(
+    record: AgentSessionRecord, text: str, number: int, images: list[str] | None = None
+) -> None:
+    """A turn cancelled before its answer was booked (a stop, the client gone, a closed tab) keeps the
+    person's message, and a note that says the turn stopped there: a cancelled turn used to leave the
+    discussion without its question (found in production, 2026-12-21). The tool calls already made stay in
+    the journal, where `attach_to_messages` finds them by the note's turn number. The half answer is still
+    not kept: the next turn sends the model the question, the note, then the new message."""
+    asked: dict[str, Any] = {"role": "user", "content": text}
+    if images:
+        asked[IMAGES_KEY] = list(images)  # shown on the bubble, and sent again with the next turn
+    record.messages = [
+        *(record.messages or []),
+        asked,
+        {"role": "system", "content": NOTE_PREFIX + stopped_text(number)},
+    ]
 
 
 async def claim_turn(session: AsyncSession, record: AgentSessionRecord) -> int:

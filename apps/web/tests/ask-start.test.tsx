@@ -298,7 +298,7 @@ describe("the discussion page sends what the home handed over (S63-90)", () => {
     );
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
     const [id, text, , signal, options] = mocks.streamTurn.mock.calls[0]!;
-    expect([id, text, options]).toEqual(["new1", "Summarise these", { files: ["f1"] }]);
+    expect([id, text, options]).toEqual(["new1", "Summarise these", { files: ["f1"], detach: true }]);
     expect((signal as AbortSignal).aborted).toBe(false);
     view.unmount();
     wrap(<AskThread id="new1" conversation={fresh as never} />);
@@ -312,7 +312,7 @@ describe("the discussion page sends what the home handed over (S63-90)", () => {
     wrap(<AskThread id="new1" conversation={fresh as never} />);
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
     // The API tells images from documents by itself: only the files travel.
-    expect(mocks.streamTurn.mock.calls[0]![4]).toEqual({ files: ["i1", "d1"] });
+    expect(mocks.streamTurn.mock.calls[0]![4]).toEqual({ files: ["i1", "d1"], detach: true });
     const shown = await screen.findByTestId("message-images");
     expect(Array.from(shown.querySelectorAll("img"), (i) => i.getAttribute("src"))).toEqual([
       "/api/v1/me/conversations/new1/files/i1/content",

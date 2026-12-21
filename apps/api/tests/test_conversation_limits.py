@@ -426,9 +426,11 @@ async def test_cancel_stops_a_slow_turn_and_books_its_spend(
     assert "prompt.tool_refused" in events and "turn.cancelled" in events and "turn.ended" in events
     record = await _record(conversation)
     assert record.cost_usd > 0 and record.turn_lease_until is None
-    assert [m["role"] for m in (await client.get(f"{ME}/{conversation}")).json()["messages"]] == [], (
-        "the half turn leaves nothing in the history"
-    )
+    # The half answer is not kept; the person's message is, with the platform's note of the stop.
+    assert [m["role"] for m in (await client.get(f"{ME}/{conversation}")).json()["messages"]] == [
+        "user",
+        "note",
+    ]
     # Nothing runs any more: cancelling again is a conflict, and the conversation takes its next turn.
     assert (await client.post(f"{ME}/{conversation}/cancel")).status_code == 409
     from tranibor_api.services.agent_sessions import set_model_transport
@@ -436,6 +438,102 @@ async def test_cancel_stops_a_slow_turn_and_books_its_spend(
     set_model_transport(httpx.MockTransport(upstream.handle))
     upstream.model.say("Back.")
     assert (await _say(client, conversation, "Again")).json()["output_text"] == "Back."
+
+
+async def _journal_step(conversation: str, label: str) -> None:
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.agent_sessions import journal
+
+    async with session_scope(orgs="*") as session:
+        record = await session.get(AgentSessionRecord, conversation)
+        assert record is not None
+        await journal(session, record, "turn.step", {"id": "step_1", "kind": "read", "label": label})
+
+
+async def test_a_cancelled_turn_keeps_the_question_its_note_steps_and_title_and_try_again_replaces_it(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """Found in production on 2026-12-21: a turn cancelled while it read (the person opened another
+    discussion) left the discussion empty and untitled, without the question it was asked. The question
+    stays, a note says the turn stopped before its answer, the steps it made are shown on that note, the
+    discussion takes its title from the question, and Try again (`replace_last`) replaces the stopped turn,
+    note and all."""
+    await _agent(client)
+    upstream.model.call("lookup", {"order": 42}).say("never read")
+    transport = _slow(upstream, after=1)
+    conversation = await _open("northwind", admin)
+    turn = asyncio.ensure_future(
+        client.post(f"{ME}/{conversation}/messages", json={"input": "Where is order 42?", "stream": True})
+    )
+    await asyncio.wait_for(transport.waiting.wait(), 10)
+    assert (await client.post(f"{ME}/{conversation}/cancel")).status_code == 200
+    await asyncio.wait_for(turn, 10)
+    # What the turn read before the stop, as the observer journals it (`turn.step`): the agent here is
+    # offered no tool, so the row is written as a call it made would have written it.
+    await _journal_step(conversation, "Read REC-12")
+    read = (await client.get(f"{ME}/{conversation}")).json()
+    question, note = read["messages"]
+    assert (question["role"], question["content"]) == ("user", "Where is order 42?")
+    assert question["at"], "the question is dated by its turn, as an answered one is"
+    assert note["role"] == "note" and note["content"] == "Turn 1 was stopped before its answer."
+    assert note["phrase"] == {"key": "note.stopped", "params": {"turn": "1"}}
+    assert [step["label"] for step in note["steps"]] == ["Read REC-12"], "what the turn did before the stop"
+    assert note["usage"] is not None and note["usage"]["cost_usd"] > 0, "what the stopped turn cost"
+    assert read["title"] == "Where is order 42?", "titled from the question, as a finished turn is"
+    from tranibor_api.services.agent_sessions import set_model_transport
+
+    set_model_transport(httpx.MockTransport(upstream.handle))
+    upstream.model.say("In the warehouse.")
+    again = await client.post(
+        f"{ME}/{conversation}/messages", json={"input": "Where is order 42?", "replace_last": True}
+    )
+    assert again.status_code == 200 and again.json()["output_text"] == "In the warehouse.", again.text
+    said = (await client.get(f"{ME}/{conversation}")).json()["messages"]
+    assert [(m["role"], m["content"]) for m in said] == [
+        ("user", "Where is order 42?"),
+        ("assistant", "In the warehouse."),
+    ], "Try again replaced the stopped turn and its note"
+    (_, body) = upstream.model.requests[-1]
+    assert [m["content"] for m in body["messages"] if m["role"] == "user"][-1:] == ["Where is order 42?"]
+    assert not any("was stopped" in str(m.get("content")) for m in body["messages"])
+
+
+async def test_a_stopped_turn_tells_the_next_turn_its_question_went_unanswered(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """The next message (not Try again) is sent after the stopped question and its note: the model reads
+    what was asked and that it was never answered."""
+    await _agent(client)
+    upstream.model.say("never read")
+    transport = _slow(upstream, after=0)
+    conversation = await _open("northwind", admin)
+    turn = asyncio.ensure_future(_say(client, conversation, "First question"))
+    await asyncio.wait_for(transport.waiting.wait(), 10)
+    assert (await client.post(f"{ME}/{conversation}/cancel")).status_code == 200
+    await asyncio.wait_for(turn, 10)
+    from tranibor_api.services.agent_sessions import set_model_transport
+
+    set_model_transport(httpx.MockTransport(upstream.handle))
+    upstream.model.say("Both answered.")
+    assert (await _say(client, conversation, "Second question")).json()["output_text"] == "Both answered."
+    (_, body) = upstream.model.requests[-1]
+    sent = [
+        (m["role"], m["content"])
+        for m in body["messages"]
+        if m["role"] != "system" or "stopped" in m["content"]
+    ]
+    assert sent[-3:] == [
+        ("user", "First question"),
+        ("system", "Note: Turn 1 was stopped before its answer."),
+        ("user", "Second question"),
+    ], sent
 
 
 async def test_a_turn_the_activity_says_can_stop_is_stopped_by_the_route_its_contract_names(

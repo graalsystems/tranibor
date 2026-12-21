@@ -842,7 +842,15 @@ async def test_a_cancel_withdraws_the_offer_and_the_machine_is_told_to_stop(
     assert offer["id"] in told["cancel_runs"], "the daemon stops its child"
     record = await _record(conversation)
     assert record.turn_lease_until is None
-    assert [m for m in record.messages or [] if m["role"] != "system"] == []
+    # The half answer is not kept; the person's message is, with the platform's note of the stop.
+    assert [
+        (m["role"], m["content"])
+        for m in record.messages or []
+        if m["role"] != "system" or "stopped" in m["content"]
+    ] == [
+        ("user", "Stop me"),
+        ("system", "Note: Turn 1 was stopped before its answer."),
+    ]
     assert (await _result(runner_http, offer, 1, text="too late")).status_code == 409
     assert await _journal(conversation, "turn.delta") == []
     assert "turn.cancelled" in await _events(conversation)

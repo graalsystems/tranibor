@@ -817,6 +817,7 @@ export const fr: Messages = {
   "ask.phrase.value.no": "Non", // lang: fr-ok
   "ask.phrase.note.moved": "{key} est passé à {state}", // lang: fr-ok
   "ask.phrase.note.moved_open": "{key} est passé à {state} [Ouvert]", // lang: fr-ok
+  "ask.phrase.note.stopped": "Ce tour a été arrêté avant sa réponse. Votre message est conservé : réessayez pour le renvoyer.", // lang: fr-ok
   "ask.phrase.notice.task_ended": "Le travail en arrière-plan lancé depuis cette discussion est terminé : [lire son rapport]({link}).", // lang: fr-ok
   "ask.phrase.receipt.created": "{key} créé", // lang: fr-ok
   "ask.phrase.receipt.created_bare": "Créé", // lang: fr-ok

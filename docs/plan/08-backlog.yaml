@@ -5333,6 +5333,14 @@ stories:
     size: S
     depends_on: [S63-123]
     notes: "ADR 0339, amends ADR 0278 (§5, §8). `member_email` in `plugin-server.schema.json`; `X-Tranibor-Member-Email` next to the member's secrets, never alone."
+  - id: S63-148
+    title: "fix(api,web): leaving a discussion no longer cancels its turn, and a cancelled turn keeps the person's message"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-54, S63-56]
+    notes: "Found in production on 2026-12-21. ADR 0154 §4: every Ask turn is detached. A cancelled turn keeps the question and a note `note.stopped` with the turn's steps; Try again replaces it."
   - id: S63-151
     title: "fix(plugin): Ask's discussion may spend what building a tool costs"
     stream: S63
