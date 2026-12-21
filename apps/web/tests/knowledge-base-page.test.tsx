@@ -37,6 +37,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       knowledgeBase: vi.fn(),
       knowledgeDocuments: vi.fn(),
       getKnowledgeHealth: vi.fn(),
+      listKnowledgeConflicts: vi.fn(),
       orgConnectors: vi.fn(),
       members: vi.fn(),
       projects: vi.fn(),

@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { KnowledgeAccess } from "@/components/knowledge-access";
 import { KnowledgeDistill } from "@/components/knowledge-distill";
+import { KnowledgeConflictsCard } from "@/components/knowledge-conflicts";
 import { KnowledgeExternal } from "@/components/knowledge-external";
 import { KnowledgeHealthCard } from "@/components/knowledge-health";
 import {
@@ -349,6 +350,13 @@ export function KnowledgeBaseView({
             onIndexed={(indexed) =>
               void act(() => api.updateKnowledgeBase(org, slug, { indexed }))
             }
+          />
+          <KnowledgeConflictsCard
+            org={org}
+            slug={slug}
+            base={base.data}
+            canEdit={can.edit}
+            onChanged={() => void refresh()}
           />
           <Card
             title={t("partsA.knowledgeBase.documents")}
