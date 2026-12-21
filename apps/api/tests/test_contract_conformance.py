@@ -20,7 +20,6 @@ CONTRACT_ONLY: dict[str, str] = {
     "closeMyCodeSession": "S104-02",
     "listOrgCodeSessions": "S104-02",
     "revokeCodeSession": "S104-02",
-    "getWorkItemHandoff": "S104-03",
 }
 CONTRACT_ONLY_PATHS: set[str] = {
     "/me/code-sessions",  # S104-02
@@ -29,7 +28,6 @@ CONTRACT_ONLY_PATHS: set[str] = {
     "/me/code-sessions/{session_id}/close",  # S104-02
     "/orgs/{org}/code-sessions",  # S104-02
     "/orgs/{org}/code-sessions/{session_id}/revoke",  # S104-02
-    "/work-items/{id}/handoff",  # S104-03
 }
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an

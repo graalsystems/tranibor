@@ -12,6 +12,7 @@ from tranibor_api.db.models import CostLedger, OrgConnector, Run, RunEvent
 from tranibor_contracts import GateFailure, StageResult
 from tranibor_contracts.open_lists import STORED
 from tranibor_core import GateContext, GateOutcome, evaluate
+from tranibor_core.gate_verdicts import refusals
 from tranibor_core.gates import ProviderRequest, after_judgment, profile_tool_names, provide_facts
 from tranibor_core.run_journal import GATE_OUTCOME
 
@@ -185,16 +186,7 @@ async def gate_failures_of(session: Any, run_id: str) -> list[GateFailure]:
         .where(RunEvent.run_id == run_id, RunEvent.type == GATE_OUTCOME)
         .order_by(RunEvent.seq)
     )
-    last: dict[str, dict[str, Any]] = {}
-    for payload in rows.scalars():
-        if isinstance(payload, dict) and payload.get("name"):
-            last[str(payload["name"])] = payload
     return [
-        GateFailure(
-            name=name,
-            detail=str(payload.get("detail") or "")[:DETAIL_MAX_CHARS],
-            annotations=[str(a) for a in (payload.get("annotations") or [])][:20],
-        )
-        for name, payload in last.items()
-        if not payload.get("passed") and not payload.get("pending")
+        GateFailure(name=r.name, detail=r.detail, annotations=r.annotations)
+        for r in refusals(rows.scalars(), detail_max=DETAIL_MAX_CHARS)
     ]
