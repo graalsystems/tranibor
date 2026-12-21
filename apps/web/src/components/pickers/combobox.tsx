@@ -24,6 +24,15 @@ export interface ComboboxOption {
   label: string;
   /** A second way to recognise it (the slug under a name, the e-mail under a person). */
   detail?: string;
+  /**
+   * The option is listed and read but cannot be chosen (S106-20: a model the data forbids): it is `aria-disabled`,
+   * the arrows still reach it so its `note` is read, and Enter or a press on it does nothing.
+   */
+  disabled?: boolean;
+  /** Why the option is what it is, under its name: the reason of a disabled one, in the API's own words. */
+  note?: string;
+  /** A link beside the note (opens the page the note speaks of). */
+  link?: { href: string; label: string };
 }
 
 /** What `Field` hands its control, plus the name a control outside a `Field` gives itself. */
@@ -212,14 +221,21 @@ function Options({
             data-value={row.value}
             tabIndex={-1}
             aria-selected={chosen.includes(row.value)}
+            aria-disabled={row.disabled || undefined}
+            aria-describedby={row.note ? `${list.listId}-${index}-note` : undefined}
             data-active={row === list.active || undefined}
             onMouseMove={() => list.hover(index)}
             onClick={(event) => {
+              // A disabled row chooses nothing, and leaves its link to work.
+              if (row.disabled) return;
               event.preventDefault();
               onChoose(row);
             }}
-            onKeyDown={(event) => event.key === "Enter" && onChoose(row)}
-            className="flex min-h-8 cursor-pointer flex-col justify-center rounded px-2 py-1 text-[13px] text-ink aria-selected:font-medium data-active:bg-primary-subtle pointer-coarse:min-h-11"
+            onKeyDown={(event) => event.key === "Enter" && !row.disabled && onChoose(row)}
+            className={cn(
+              "flex min-h-8 flex-col justify-center rounded px-2 py-1 text-[13px] text-ink aria-selected:font-medium data-active:bg-primary-subtle pointer-coarse:min-h-11",
+              row.disabled ? "cursor-not-allowed text-ink-muted" : "cursor-pointer",
+            )}
           >
             <span className="truncate" data-verbatim={row.typed ? undefined : true}>
               {row.label}
@@ -227,6 +243,19 @@ function Options({
             {row.detail && (
               <span className="truncate text-xs font-normal text-ink-muted" data-verbatim={row.typed ? undefined : true}>
                 {row.detail}
+              </span>
+            )}
+            {row.note && (
+              <span id={`${list.listId}-${index}-note`} className="text-xs font-normal text-ink-muted">
+                {row.note}
+                {row.link && (
+                  <>
+                    {" "}
+                    <a href={row.link.href} className="underline">
+                      {row.link.label}
+                    </a>
+                  </>
+                )}
               </span>
             )}
           </div>
@@ -298,6 +327,7 @@ export function Combobox({
   );
 
   function choose(row: Row) {
+    if (row.disabled) return;
     setLast(row.typed ? null : row);
     if (row.value !== value) onChange(row.value);
     setTyped(null);
@@ -310,7 +340,7 @@ export function Combobox({
     list.close();
     if (typed === null) return;
     const match = named(options, typed);
-    if (match) {
+    if (match && !match.disabled) {
       choose(match);
       return;
     }
@@ -397,6 +427,7 @@ export function MultiCombobox({
     if (next.length !== value.length) onChange(next);
   }
   function choose(row: Row) {
+    if (row.disabled) return;
     if (!row.typed) setNames((known) => ({ ...known, [row.value]: row.label }));
     add([row.value]);
     search("");

@@ -30,6 +30,18 @@ const KNOWN: Array<{ match: RegExp; mark: ProviderMark }> = [
   { match: /^ollama(_chat)?$/, mark: { label: "Ollama", monogram: "Ol", mark: "ollama" } },
   { match: /^(vllm|hosted_vllm)$/, mark: { label: "vLLM", monogram: "V", mark: "vllm" } },
   { match: /^openrouter$/, mark: { label: "OpenRouter", monogram: "OR", mark: "openrouter" } },
+  // The vendors a catalogue names (S106-20); an OpenRouter-style id's first segment is one of them.
+  { match: /^nvidia$/, mark: { label: "NVIDIA", monogram: "N", mark: "nvidia" } },
+  { match: /^meta(-llama)?$/, mark: { label: "Meta", monogram: "M", mark: "meta" } },
+  { match: /^deepseek(-ai)?$/, mark: { label: "DeepSeek", monogram: "D", mark: "deepseek" } },
+  { match: /^qwen$/, mark: { label: "Qwen", monogram: "Q", mark: "qwen" } },
+  { match: /^alibaba$/, mark: { label: "Alibaba", monogram: "A", mark: "qwen" } },
+  { match: /^x-?ai$/, mark: { label: "xAI", monogram: "x", mark: "xai" } },
+  { match: /^z-?ai$/, mark: { label: "Z.ai", monogram: "Z", mark: "zai" } },
+  { match: /^moonshot(ai)?$/, mark: { label: "Moonshot AI", monogram: "Mo", mark: "moonshot" } },
+  { match: /^cohere$/, mark: { label: "Cohere", monogram: "C", mark: "cohere" } },
+  { match: /^perplexity$/, mark: { label: "Perplexity", monogram: "P", mark: "perplexity" } },
+  { match: /^microsoft$/, mark: { label: "Microsoft", monogram: "Mi", mark: "microsoft" } },
   { match: /^local$/, mark: { label: "Local", monogram: "Lo", mark: "local" } },
 ];
 
@@ -38,6 +50,15 @@ export function providerMark(provider: string | null | undefined): ProviderMark 
   const name = provider?.trim();
   if (!name) return null;
   const key = name.toLowerCase();
+  // `openrouter/<vendor>/<model>`: the vendor's mark when it has one (who made it); the provider that serves
+  // it stays a separate fact, said by "Served by".
+  const routed = /^openrouter\/([^/]+)\//.exec(key);
+  if (routed) {
+    const vendor = providerMark(routed[1]);
+    if (vendor?.mark) return vendor;
+    // A vendor with no mark: the aggregator's own, so a person still sees who serves it.
+    return providerMark("openrouter");
+  }
   const known = KNOWN.find((k) => k.match.test(key));
   return known?.mark ?? { label: name, monogram: name.charAt(0).toUpperCase(), mark: null };
 }

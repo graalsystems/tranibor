@@ -4,6 +4,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { EvalMatrixTable } from "@/components/eval-matrix";
+import { ModelRefusal, isForbiddenModel } from "@/components/model-refusal";
+import { modelHref } from "@/lib/library-models";
 import { Combobox, type ComboboxOption } from "@/components/pickers/combobox";
 import {
   SettingsSection,
@@ -51,8 +53,10 @@ export function AgentsModelsSection({ slug }: { slug: string }) {
   });
   // The models the organisation lets agents use (`/admin/models`, ADR 0060), the gateway's list when it has none.
   const platformModels = useQuery({
-    queryKey: ["usable-models", org],
-    queryFn: () => usableModels(org, { usage: "agent" }),
+    queryKey: ["usable-models", org, slug, null],
+    // Asked for this project: each model says whether the data policy admits it for what the project's agents
+    // can reach (ADR 0351, S106-20), the floor of the project when no agent is named.
+    queryFn: () => usableModels(org, { usage: "agent", project: slug }),
   });
   const { faire, notice } = useSectionWrites(slug);
   return (
@@ -68,11 +72,24 @@ export function AgentsModelsSection({ slug }: { slug: string }) {
           models={models.data}
           disponibles={(platformModels.data ?? []).map((m) => ({
             value: m.model_name,
-            label: m.model_name,
+            label: isForbiddenModel(m)
+              ? `${m.model_name}${t("agents.model.notAllowedSuffix")}`
+              : m.model_name,
             detail:
               m.display_name && m.display_name !== m.model_name
                 ? m.display_name
                 : undefined,
+            // Listed, read, never chosen: the API's sentence is its second line (a disabled option).
+            ...(isForbiddenModel(m)
+              ? {
+                  disabled: true,
+                  note: m.refusal ?? undefined,
+                  link: {
+                    href: modelHref(m.model_name),
+                    label: t("agents.model.seeUse"),
+                  },
+                }
+              : {}),
           }))}
           onSave={(body) =>
             faire(
@@ -139,15 +156,22 @@ export function ModelsEditor({
       .filter((m) => m && !disponibles.some((o) => o.value === m))
       .map((m) => ({ value: m, label: m })),
   ];
+  const forbiddenNow = (profil: string) =>
+    options.find((o) => o.value === profils[profil] && o.disabled);
   return (
     <div className="space-y-2 text-sm">
       {PROFILES.map((profil) => (
-        <div key={profil} className="flex items-center justify-between gap-3">
+        <div key={profil} className="space-y-1">
+        <div className="flex items-center justify-between gap-3">
           <span className="font-mono text-xs">profile:{profil}</span>
           {/* A combobox, not an <input list>: a datalist only offers what starts with the value already there. */}
           <Combobox
             free
             aria-label={`profile:${profil}`}
+            aria-describedby={
+              forbiddenNow(profil) ? `refusal-${profil}` : undefined
+            }
+            aria-invalid={forbiddenNow(profil) ? true : undefined}
             value={profils[profil] ?? ""}
             options={options}
             placeholder={
@@ -162,6 +186,16 @@ export function ModelsEditor({
             }
             className="w-64 font-mono"
           />
+        </div>
+        {forbiddenNow(profil) && (
+          // The profile's model is no longer admitted for this project's data: kept as it is, with a warning.
+          <ModelRefusal
+            id={`refusal-${profil}`}
+            current
+            model={profils[profil]!}
+            refusal={forbiddenNow(profil)!.note}
+          />
+        )}
         </div>
       ))}
       <label className="flex items-center gap-2 text-xs text-ink-muted">

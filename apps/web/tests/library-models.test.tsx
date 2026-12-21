@@ -179,7 +179,7 @@ describe("the filters, kept in the address", () => {
     page();
     await table();
     const vendors = within(screen.getByRole("combobox", { name: "Vendor" })).getAllByRole("option").map((o) => o.textContent);
-    expect(vendors).toEqual(["Every vendor", "Anthropic", "Google", "meta"]);
+    expect(vendors).toEqual(["Every vendor", "Anthropic", "Google", "Meta"]);
     const reads = within(screen.getByRole("combobox", { name: "Reads" })).getAllByRole("option").map((o) => o.textContent);
     expect(reads).toEqual(["Reads anything", "Text", "Images"]);
   });

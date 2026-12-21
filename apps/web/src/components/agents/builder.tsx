@@ -60,6 +60,7 @@ import { EvalSuiteEditor, TrialBench } from "./trial";
 import { usableModels } from "@/lib/usable-models";
 import { EffortSelect } from "@/components/effort-select";
 import { ModelMark } from "@/components/model-mark";
+import { ModelRefusal, isForbiddenModel } from "@/components/model-refusal";
 import { someOf, usd } from "@/lib/format";
 import {
   grantNames,
@@ -378,11 +379,27 @@ export function AgentBuilder({
   const [viaTesting, setViaTesting] = useState(true);
 
   // Only the models the organisation lets an agent use (`/admin/models`, ADR 0060).
+  // Asked for the project and the agent it edits, each model says whether the data policy admits it for what the
+  // agent can reach (ADR 0351, S106-20); a new agent has no slug yet: the project alone is sent, the API then
+  // answers for the project's floor.
+  const dataContext = {
+    project:
+      mode.kind === "version"
+        ? (mode.agent.project ?? undefined)
+        : scope === "project"
+          ? projectChoice || undefined
+          : undefined,
+    agent: mode.kind === "version" ? mode.agent.slug : undefined,
+  };
   const models = useQuery({
-    queryKey: ["usable-models", org],
-    queryFn: () => usableModels(org, { usage: "agent" }),
+    queryKey: ["usable-models", org, dataContext.project ?? null, dataContext.agent ?? null],
+    queryFn: () => usableModels(org, { usage: "agent", ...dataContext }),
     retry: false,
   });
+  const forbidden = (models.data ?? []).filter(isForbiddenModel);
+  // The current value may itself be forbidden (the policy or a connector's class changed after the agent was
+  // configured): it stays selected, with a warning; saving is not blocked here, the API judges.
+  const currentForbidden = spec.model ? forbidden.find((m) => m.model_name === spec.model) : undefined;
   const backends = useQuery({
     queryKey: ["platform-backends"],
     queryFn: () => api.backends(),
@@ -709,6 +726,7 @@ export function AgentBuilder({
               hint={t("agents.builder.modelHint")}
             >
               {(id) => (
+                <>
                 <div
                   className="flex items-center gap-2"
                   data-testid="builder-model"
@@ -727,6 +745,14 @@ export function AgentBuilder({
                     id={id}
                     value={spec.model ?? ""}
                     onChange={(e) => set({ model: e.target.value || null })}
+                    aria-describedby={
+                      currentForbidden
+                        ? `${id}-refusal-current`
+                        : forbidden.length > 0
+                          ? `${id}-forbidden`
+                          : undefined
+                    }
+                    aria-invalid={currentForbidden ? true : undefined}
                   >
                     <option value="">
                       {t("agents.builder.projectProfile")}
@@ -740,11 +766,24 @@ export function AgentBuilder({
                     </optgroup>
                     {(models.data ?? []).length > 0 && (
                       <optgroup label={t("agents.builder.models")}>
-                        {(models.data ?? []).map((m) => (
-                          <option key={m.model_name} value={m.model_name}>
-                            {m.display_name || m.model_name}
-                          </option>
-                        ))}
+                        {(models.data ?? []).map((m) =>
+                          isForbiddenModel(m) ? (
+                            // Listed in its place, never selectable; the reason is under the field.
+                            <option
+                              key={m.model_name}
+                              value={m.model_name}
+                              disabled
+                              title={m.refusal ?? undefined}
+                            >
+                              {m.display_name || m.model_name}
+                              {t("agents.model.notAllowedSuffix")}
+                            </option>
+                          ) : (
+                            <option key={m.model_name} value={m.model_name}>
+                              {m.display_name || m.model_name}
+                            </option>
+                          ),
+                        )}
                       </optgroup>
                     )}
                     {spec.model &&
@@ -760,6 +799,32 @@ export function AgentBuilder({
                       )}
                   </Select>
                 </div>
+                {currentForbidden && (
+                  <ModelRefusal
+                    id={`${id}-refusal-current`}
+                    current
+                    model={currentForbidden.model_name}
+                    refusal={currentForbidden.refusal}
+                  />
+                )}
+                {forbidden.length > 0 && (
+                  <details data-testid="builder-model-forbidden" className="text-xs">
+                    <summary id={`${id}-forbidden`} className="cursor-pointer text-ink-muted">
+                      {t("agents.model.notAllowedCount", { count: forbidden.length })}
+                    </summary>
+                    <ul className="mt-1 space-y-1.5">
+                      {forbidden.map((m) => (
+                        <li key={m.model_name}>
+                          <span className="font-mono" data-verbatim>
+                            {m.display_name || m.model_name}
+                          </span>
+                          <ModelRefusal id={`${id}-refusal-${m.model_name}`} model={m.model_name} refusal={m.refusal} />
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+                </>
               )}
             </Field>
             <Field

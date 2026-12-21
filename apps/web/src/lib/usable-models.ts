@@ -4,9 +4,14 @@ import type { UsableModel } from "@/lib/types";
 
 /**
  * The models an agent may be given in this organisation (the catalogue of `/admin/models`, ADR 0060).
- * An API that predates the catalogue answers 404: the gateway's own list stands in, unfiltered.
+ * Asked for a `project` and an `agent` (S106-20), each model also says whether the data policy admits it for what
+ * that agent can reach (`allowed`, `refusal`); asked for neither, those fields are absent. An API that predates
+ * the catalogue answers 404: the gateway's own list stands in, unfiltered.
  */
-export async function usableModels(org: string, query: { role?: string; usage?: string } = {}): Promise<UsableModel[]> {
+export async function usableModels(
+  org: string,
+  query: { role?: string; usage?: string; project?: string; agent?: string } = {},
+): Promise<UsableModel[]> {
   try {
     return await api.usableModels(org, query);
   } catch {

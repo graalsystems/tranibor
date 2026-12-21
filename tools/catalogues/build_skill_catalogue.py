@@ -517,7 +517,8 @@ PROVIDER_MARKS_NOTICE = [
     "- Source: <https://github.com/lobehub/lobe-icons> (npm `@lobehub/icons-static-svg` 1.107.0)",
     "- Licence: MIT, Copyright (c) 2023 LobeHub",
     "- Marks used (monochrome variant, paths unmodified): `openai.svg`, `anthropic.svg`, `mistral.svg`,",
-    "  `google.svg`, `azure.svg`, `bedrock.svg`, `ollama.svg`, `vllm.svg`, `openrouter.svg`",
+    "  `google.svg`, `azure.svg`, `bedrock.svg`, `ollama.svg`, `vllm.svg`, `openrouter.svg`, `nvidia.svg`, `meta.svg`,",  # noqa: E501
+    "  `deepseek.svg`, `qwen.svg`, `xai.svg`, `zai.svg`, `moonshot.svg`, `cohere.svg`, `perplexity.svg`, `microsoft.svg`",  # noqa: E501
     "- The local provider uses a glyph of lucide-react (ISC), not a mark.",
     "",
     "The MIT licence covers the file, not the mark: each mark is the trademark of its owner. It is shown",

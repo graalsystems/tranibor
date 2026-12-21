@@ -2219,7 +2219,8 @@ export const agents: Agent[] = [
     versions: [
       {
         version: 1,
-        spec: { instructions: "Implement the specification.", model: "profile:standard" },
+        // The everyday model by its own name: the demo's data policy no longer admits it for this agent (S106-20).
+        spec: { instructions: "Implement the specification.", model: "platform/standard" },
         checksum: "sha256:1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b",
         created_by: "lea@acme.dev",
         created_at: iso(60 * 24 * 5),
@@ -2489,7 +2490,27 @@ function usableModelsAll(path: string): UsableModel[] {
       tiers: [],
       ...(USABLE_FACTS[e.model_name] ?? {}),
     }))
-    .concat(usage === "agent" ? USABLE_EXTRA : []);
+    .concat(usage === "agent" ? USABLE_EXTRA : [])
+    .map((m) => withDataVerdict(m, query.get("project"), query.get("agent")));
+}
+
+/**
+ * Asked for a project (and an agent), each model carries the data policy's verdict (ADR 0351, S106-20). In the demo,
+ * the billing-api agent reaches a connector called `hr-suite`, classified secret: the everyday model is cleared for
+ * public and internal data only, so it is refused there, with the sentence the API would write. Without a project
+ * the fields are absent, as in an API that was not asked for a context.
+ */
+function withDataVerdict(model: UsableModel, project: string | null, agent: string | null): UsableModel {
+  if (!project) return model;
+  if (model.model_name !== "platform/standard" || project !== "billing-api") return { ...model, allowed: true, refusal: null };
+  const reached = agent
+    ? `this agent reaches the connector "hr-suite", which is classified secret`
+    : `the project's connector "hr-suite" is classified secret and every agent of the project may reach it`;
+  return {
+    ...model,
+    allowed: false,
+    refusal: `${model.display_name} is not allowed for secret data: ${reached}, and the model is cleared for public and internal data only. Allow it for secret data in the data classes, or lower the connector's class.`,
+  };
 }
 
 /**

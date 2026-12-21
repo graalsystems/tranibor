@@ -218,7 +218,8 @@ describe("providerMark", () => {
     expect(providerMark("vertex_ai")?.label).toBe("Google");
     expect(providerMark("ollama")?.label).toBe("Ollama");
     expect(providerMark("mistral")?.label).toBe("Mistral AI");
-    expect(providerMark("cohere")).toEqual({ label: "cohere", monogram: "C", mark: null });
+    expect(providerMark("cohere")).toEqual({ label: "Cohere", monogram: "C", mark: "cohere" });
+    expect(providerMark("acme-models")).toEqual({ label: "acme-models", monogram: "A", mark: null });
     expect(providerMark("")).toBeNull();
     expect(providerMark(null)).toBeNull();
   });

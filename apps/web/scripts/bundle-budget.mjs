@@ -204,7 +204,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-22 (S106-19): 4570 -> 4605 kB. The Data classes page of the administration (the rules as sentences and their
 // form, the mode, the report) and the data class fields of a connector, an operation, a knowledge base and a project:
 // 4602 kB (CI of #3617). No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4605);
+// 2026-12-22 (S106-20): 4605 -> 4625 kB. The pickers that grey a model the data forbids and the vendors' marks added
+// to the nine already there; measured with S106-26 on top, which needs no more: 4621 kB (CI of #3619). No new
+// dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4625);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

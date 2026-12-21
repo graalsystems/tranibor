@@ -2,7 +2,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Cpu } from "lucide-react";
+import { ChevronDown, Cpu, TriangleAlert } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { Popover } from "@/components/popover";
 import { ApiError } from "@/lib/api";
@@ -10,6 +11,7 @@ import { assistantsApi, type ConversationModel, type ConversationModelList } fro
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 import { en } from "@/lib/i18n/en";
+import { modelHref } from "@/lib/library-models";
 
 /** The problem code of a model the discussion may not be given (ADR 0327 §3). */
 export const MODEL_NOT_CHOOSABLE = "model_not_choosable";
@@ -60,6 +62,10 @@ interface Choice {
   value: string | null;
   label: string;
   hint: string | null;
+  /** The data policy does not admit the model for this discussion (S106-20): listed, read, never chosen. */
+  forbidden?: boolean;
+  /** The forbidden model is the one in force: its hint says the runs will be refused. */
+  warn?: boolean;
 }
 
 /**
@@ -95,8 +101,20 @@ export function ModelChip({
       label: fallback ? t("ask.modelDefaultNamed", { name: fallback.label }) : t("ask.modelDefault"),
       hint: t("ask.modelDefaultHint"),
     },
-    ...models.items.map((m) => ({ value: m.name, label: m.label, hint: lineOf(m) })),
+    ...models.items.map((m): Choice => {
+      if (m.allowed !== false) return { value: m.name, label: m.label, hint: lineOf(m) };
+      // The API's sentence is the explanation, as it came; the console adds the short label only.
+      const warn = m.name === value;
+      return {
+        value: m.name,
+        label: `${m.label}${t("agents.model.notAllowedSuffix")}`,
+        hint: [warn ? t("agents.model.forbiddenNow") : null, m.refusal ?? lineOf(m)].filter(Boolean).join(" ") || null,
+        forbidden: true,
+        warn,
+      };
+    }),
   ];
+  const currentForbidden = choices.some((choice) => choice.forbidden && choice.warn);
   return (
     <Popover
       label={t("ask.model")}
@@ -112,6 +130,7 @@ export function ModelChip({
           disabled={disabled}
           aria-label={t("ask.modelChip", { name: current })}
           title={t("ask.modelChip", { name: current })}
+          aria-describedby={currentForbidden ? "model-chip-forbidden" : undefined}
           data-testid="model-chip"
           className={cn(
             "inline-flex h-8 max-w-full items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors sm:max-w-48",
@@ -119,6 +138,14 @@ export function ModelChip({
           )}
         >
           <Cpu size={14} aria-hidden className="shrink-0" />
+          {currentForbidden && (
+            <>
+              <TriangleAlert size={14} aria-hidden className="shrink-0 text-warn" data-testid="model-chip-warning" />
+              <span id="model-chip-forbidden" className="sr-only">
+                {t("agents.model.forbiddenNow")}
+              </span>
+            </>
+          )}
           {/* On a phone the chip is its icon: the name is in its accessible label and its tooltip, and the row
               keeps room for the effort's words and the Send button (S63-92). */}
           <span className="hidden truncate sm:inline">{current}</span>
@@ -159,6 +186,7 @@ function ModelChoices({
   note: string | null;
   onChoose: (value: string | null) => void;
 }) {
+  const { t } = useMessages();
   const id = useId();
   const items = useRef<Array<HTMLButtonElement | null>>([]);
   // A choice no longer listed (a model withdrawn, an alias chosen by name) checks nothing: the first item, the
@@ -196,15 +224,16 @@ function ModelChoices({
       {choices.map((choice, index) => {
         const checked = choice.value === value;
         const key = `${id}-${index}`;
-        return (
+        const button = (
           <button
-            key={choice.value ?? "default"}
+            key={choice.forbidden ? undefined : (choice.value ?? "default")}
             ref={(element) => {
               items.current[index] = element;
             }}
             type="button"
             role="menuitemradio"
             aria-checked={checked}
+            aria-disabled={choice.forbidden || undefined}
             aria-labelledby={key}
             aria-describedby={choice.hint ? `${key}-hint` : undefined}
             // One stop for Tab: the model in force, or the default when the choice is not listed; the arrows
@@ -214,13 +243,15 @@ function ModelChoices({
               "flex w-full items-start gap-2.5 rounded px-2 py-1.5 text-left hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-none",
               checked && "bg-surface-muted",
             )}
-            onClick={() => onChoose(choice.value)}
+            onClick={() => {
+              if (!choice.forbidden) onChoose(choice.value);
+            }}
             // The chip sits inside the composer's <form>: Enter chooses here and never sends the message.
             onKeyDown={(event) => {
               if (event.key !== "Enter") return;
               event.preventDefault();
               event.stopPropagation();
-              onChoose(choice.value);
+              if (!choice.forbidden) onChoose(choice.value);
             }}
           >
             <span
@@ -237,12 +268,31 @@ function ModelChoices({
                 {choice.label}
               </span>
               {choice.hint && (
-                <span id={`${key}-hint`} className="block text-xs text-ink-muted">
+                <span
+                  id={`${key}-hint`}
+                  className={cn("block text-xs", choice.warn ? "text-warn" : "text-ink-muted")}
+                >
+                  {choice.warn && <TriangleAlert size={12} aria-hidden className="mr-1 inline align-[-1px]" />}
                   {choice.hint}
                 </span>
               )}
             </span>
           </button>
+        );
+        if (!choice.forbidden || choice.value === null) return button;
+        // A link cannot sit inside a button: it follows the forbidden model, under its explanation.
+        return (
+          <div key={choice.value} role="none">
+            {button}
+            <Link
+              href={modelHref(choice.value)}
+              role="menuitem"
+              tabIndex={-1}
+              className="mb-1 block px-2 pl-8 text-xs underline"
+            >
+              {t("agents.model.seeUse")}
+            </Link>
+          </div>
         );
       })}
       {note && (

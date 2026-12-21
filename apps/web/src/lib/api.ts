@@ -2117,15 +2117,25 @@ export const api = {
     request<ModelCatalogue>(`/orgs/${org}/models`),
   usableModelsPage: (
     org: string,
-    params: PageParams & { role?: string; usage?: string } = {},
+    params: PageParams & {
+      role?: string;
+      usage?: string;
+      project?: string;
+      agent?: string;
+    } = {},
   ) =>
     request<UsableModelPage>(
-      `/orgs/${org}/models/usable${pageQuery(params, { role: params.role, usage: params.usage })}`,
+      `/orgs/${org}/models/usable${pageQuery(params, { role: params.role, usage: params.usage, project: params.project, agent: params.agent })}`,
     ),
   /** Every model the agent may be given for a role and usage: a picker needs the whole set. */
   usableModels: (
     org: string,
-    query: { role?: string; usage?: string } = {},
+    query: {
+      role?: string;
+      usage?: string;
+      project?: string;
+      agent?: string;
+    } = {},
   ): Promise<UsableModel[]> =>
     everyRow((cursor) =>
       api.usableModelsPage(org, { ...query, cursor, limit: 200 }),

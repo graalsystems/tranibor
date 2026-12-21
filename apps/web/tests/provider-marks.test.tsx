@@ -39,11 +39,11 @@ describe("the providers' marks", () => {
   });
 
   it("an unknown provider keeps a neutral tile with its letter; the local one a glyph", () => {
-    const { unmount } = render(<ProviderLogo provider="cohere" />);
-    const tile = screen.getByRole("img", { name: "cohere" });
+    const { unmount } = render(<ProviderLogo provider="acme-labs" />);
+    const tile = screen.getByRole("img", { name: "acme-labs" });
     expect(tile).toHaveAttribute("data-mark", "none");
     expect(tile.querySelector("svg")).toBeNull();
-    expect(tile).toHaveTextContent("C");
+    expect(tile).toHaveTextContent("A");
     unmount();
     render(<ProviderLogo provider="local" />);
     expect(screen.getByRole("img", { name: "Local" }).querySelector("svg")).not.toBeNull();

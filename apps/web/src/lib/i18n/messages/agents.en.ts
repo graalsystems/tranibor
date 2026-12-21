@@ -1509,6 +1509,11 @@ export const agents = {
   "agents.memorySearch.open":
     "Open this memory: review what agents proposed, export it",
   "agents.memorySearch.reading": "the agent's memory",
+  "agents.model.notAllowedSuffix": " — not allowed for this data",
+  "agents.model.notAllowedCount": "Models not allowed for this data ({count})",
+  "agents.model.seeUse": "See what this model may be used for",
+  "agents.model.forbiddenNow":
+    "This model is no longer allowed for the data this agent can reach: its runs will be refused when the policy is enforced.",
   "agents.model.alias": "alias {alias}",
   "agents.model.route": "Resolves through {route}",
   "agents.model.unversioned":
