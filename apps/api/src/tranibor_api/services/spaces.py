@@ -217,6 +217,10 @@ async def _read_or_create(session: AsyncSession, organisation: Organization, use
         if raced is None:
             raise
         return raced
+    # Its policy is derived from the organisation's space policy from the start (ADR 0348 §6, S105-05).
+    from .space_policy import derive_into
+
+    await derive_into(session, space)
     return space
 
 

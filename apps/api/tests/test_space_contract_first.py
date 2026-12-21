@@ -1,10 +1,10 @@
 """S105-01 (ADR 0348): what the contract of a member's space declares before the API serves it is refused or
 left out, never ignored nor answered with a value that is not true yet.
 
-The contract lands first (ADR 0001): `again` on running a task and making an artifact again (S105-08),
-`available_in_spaces` on a connector's update (S105-05) and `space_owner` in `Role`, which a member's space
-gives and a membership never holds (S105-04). The fields a served answer gains (`available_in_spaces`,
-`subject_project`, `discussions_about`) are optional in the contract and left out until a story fills them.
+The contract lands first (ADR 0001): `again` on running a task and making an artifact again (S105-08) and
+`space_owner` in `Role`, which a member's space gives and a membership never holds (S105-04). The fields a
+served answer gains (`subject_project`, `discussions_about`) are optional in the contract and left out until a
+story fills them; S105-05 serves `available_in_spaces`.
 """
 
 from __future__ import annotations
@@ -55,14 +55,6 @@ async def test_again_is_refused_until_it_is_served(
     assert "S105-08" in refused.json()["detail"]
 
 
-async def test_a_connector_update_refuses_available_in_spaces_until_it_is_served(
-    client: AsyncClient, admin: str
-) -> None:
-    refused = await client.patch(f"{ORG}/connectors/absent", json={"available_in_spaces": True})
-    assert refused.status_code == 422, refused.text
-    assert (await client.patch(f"{ORG}/connectors/absent", json={})).status_code == 404
-
-
 def test_the_fields_a_served_answer_gains_are_optional_and_left_out_until_they_are_served() -> None:
     from tranibor_api.schemas.measures import CostDiscussionsAbout, CostReport, CostRow
     from tranibor_api.schemas.projects import OrgConnectorDto
@@ -77,8 +69,9 @@ def test_the_fields_a_served_answer_gains_are_optional_and_left_out_until_they_a
 
     assert "subject_project" not in CostRow(key="day").model_dump(mode="json")
     assert "discussions_about" not in CostReport(group_by="day").model_dump(mode="json")
+    # S105-05 serves `available_in_spaces`: every connector's answer carries it.
     connector = OrgConnectorDto(name="tickets", kind="tracker", type="mcp")
-    assert "available_in_spaces" not in connector.model_dump(mode="json")
+    assert connector.model_dump(mode="json")["available_in_spaces"] is False
     # Once a story fills them, they are answered.
     filled = CostReport(group_by="day", discussions_about=CostDiscussionsAbout(spent_usd=1.5, count=2))
     assert filled.model_dump(mode="json")["discussions_about"] == {"spent_usd": 1.5, "count": 2}

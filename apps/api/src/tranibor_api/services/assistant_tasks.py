@@ -73,7 +73,7 @@ from ..errors import ApiError, conflict, not_found, unprocessable
 from ..rbac import SYSTEM, Permission, Principal
 from ..schemas import WorkItemCreate
 from ..schemas.tasks import TaskSubscriptionPut
-from . import assistant_delegations, assistants, personal_notices, place_notices, plugin_files
+from . import assistant_delegations, assistants, personal_notices, place_notices, plugin_files, space_policy
 from .assistant_access import caps_of, holds, month_spend
 from .assistant_conversations import audience_installation
 from .assistant_memory import subjects_in
@@ -261,7 +261,7 @@ def _user_principal(user: User) -> Principal:
 async def over_budget(
     session: AsyncSession, row: AssistantInstallation, document: dict[str, Any], user_id: str
 ) -> str | None:
-    """The subscriber's month, then the installation's (ADR 0137 point 1)."""
+    """The subscriber's month, then the installation's (ADR 0137 point 1), then the space's (ADR 0348 §6)."""
     caps = caps_of(document, row)
     cap = caps.get("per_user_month_usd")
     if cap is not None and await month_spend(session, row.id, user_id) >= cap:
@@ -269,7 +269,13 @@ async def over_budget(
     cap = caps.get("per_installation_month_usd")
     if cap is not None and await month_spend(session, row.id) >= cap:
         return "the installation's monthly budget is spent"
-    return None
+    # The organisation's space policy (ADR 0348 §6): its audience, and the person's month across their space,
+    # every installation and automation together.
+    organisation = await session.get(Organization, row.org_id)
+    user = await session.get(User, user_id)
+    if organisation is None or user is None:
+        return None
+    return await space_policy.over_budget(session, await personal_space(session, organisation, user))
 
 
 async def _task_workflow(

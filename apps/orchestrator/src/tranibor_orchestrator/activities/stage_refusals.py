@@ -11,7 +11,7 @@ from typing import Any
 import structlog
 from sqlalchemy import select
 from tranibor_api.db.models import CostLedger, Event, Organization, Run
-from tranibor_api.services import persist_event
+from tranibor_api.services import persist_event, space_policy
 from tranibor_contracts import (
     Budget,
     EventType,
@@ -183,6 +183,15 @@ async def _reservation(
             - await org_spent_since(session, org_id, start_of_month())
             - await open_reservations(session, org_id=org_id, exclude_run=run_id)
         )
+    # A member's space (ADR 0348 §6): the person's month across the space, and the cap of one run. A person
+    # outside the organisation's audience reserves nothing, and `_refuse_on_budget` says why.
+
+    rungs, refusal = await space_policy.spend_rungs(
+        session, bundle.project, work_item_id=item.id, since=item.recurred_at, exclude_run=run_id, lock=True
+    )
+    left.update(rungs)
+    if refusal is not None:
+        left[space_policy.SPACE_AUDIENCE] = 0.0
     return reserve(left)
 
 
@@ -221,6 +230,12 @@ async def _refuse_on_budget(
     detail: str | None = None,
 ) -> dict[str, Any]:
     """Not enough left to start: no key, no run. The interpreter sends the ticket to a person."""
+
+    if detail is None and reservation.bound_by == space_policy.SPACE_AUDIENCE:
+        detail = (
+            f"the stage `{plan.role}` did not start: the organisation's space policy does not let the "
+            "space's owner spend in their space (they are outside its audience)"
+        )
     detail = detail or f"the stage `{plan.role}` did not start: {reservation.describe()}"
     logger.info("stage refused on budget", run_id=run_id, bound_by=reservation.bound_by)
     await persist_event(

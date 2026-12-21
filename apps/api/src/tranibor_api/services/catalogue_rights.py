@@ -13,7 +13,8 @@ the console never guesses a right from a role (same pattern as ADR 0061, `agent_
 | ENABLE / disable an org connector for P   | yes, any project   | yes, in P          | no                |
 
 "Member" is any role in the organisation or in one of its projects. USE is not a catalogue gesture:
-a run of P calls an operation only when the connector is enabled for P (`connector_enabled_for`),
+a run of P calls an operation only when the connector is enabled for P (`connector_enabled_for`; for a
+member's space, when the connector is available in spaces, ADR 0348 §6),
 the effective policy is not forbidden, the groups match and the agent version selects it.
 """
 
@@ -28,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db.models import OrgConnector, OrgConnectorProject, Project
 from ..rbac import Permission, Principal
 from .agent_governance import is_member
+from .spaces import is_space
 
 ALL_PROJECTS = "all_projects"
 SELECTED_PROJECTS = "selected_projects"
@@ -86,9 +88,12 @@ async def visible_projects(session: AsyncSession, principal: Principal, org_id: 
 
 
 async def connector_enabled_for(session: AsyncSession, connector: OrgConnector, project: Project) -> bool:
-    """`all_projects`: true. `selected_projects`: true when a row turns it on for this project."""
+    """`all_projects`: true. `selected_projects`: true when a row turns it on for this project; for a member's
+    space, when the connector is available in spaces (ADR 0348 §6), whatever rows say."""
     if connector.availability != SELECTED_PROJECTS:
         return True
+    if is_space(project):
+        return bool(connector.available_in_spaces)
     row = (
         await session.execute(
             select(OrgConnectorProject.id).where(
@@ -100,7 +105,18 @@ async def connector_enabled_for(session: AsyncSession, connector: OrgConnector, 
 
 
 async def enabled_ids(session: AsyncSession, project: Project) -> set[str]:
-    """The ids of the connectors turned on for this project (one query, for the broker loop)."""
+    """The ids of the connectors turned on for this project (one query, for the broker loop); for a member's
+    space, the organisation's connectors available in spaces (ADR 0348 §6)."""
+    if is_space(project):
+        return set(
+            (
+                await session.execute(
+                    select(OrgConnector.id).where(
+                        OrgConnector.org_id == project.org_id, OrgConnector.available_in_spaces.is_(True)
+                    )
+                )
+            ).scalars()
+        )
     rows = (
         await session.execute(
             select(OrgConnectorProject.connector_id).where(OrgConnectorProject.project_id == project.id)

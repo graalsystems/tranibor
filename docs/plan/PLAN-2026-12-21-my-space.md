@@ -125,7 +125,14 @@ of the answer until S105-05 and S105-11 fill them.
   derived from it on change and on creation; a personal installation keeps its owner's edit (ADR 0242).
 - The monthly cap per person is a new rung of the reservation (ADR 0047), counted from ledger lines of the space
   (installations, automations, tasks, discussions together).
-- `org_connectors.available_in_spaces` replaces the space's row in `org_connector_projects` (data migration).
+- `org_connectors.available_in_spaces` replaces the space's row in `org_connector_projects` (data migration). A
+  `selected_projects` connector reaches every member's space when it is set, and none otherwise; an `all_projects`
+  connector reaches them as before, and the connector's answer says so (`available_in_spaces` is true). Setting it
+  is the organisation administrator's, audited (`org.connector.spaces`); turning a connector on for one space is
+  refused (409).
+- Both `GET` and `PUT` of the policy are the organisation administrator's, as the contract says. A member outside
+  `audience_groups` is refused a turn (409 `space_spend_refused`) and a stage (budget refusal); `run_cap_usd`
+  bounds one run of a work item in the space; `lent_subscription_allowed` false lends no subscription in a space.
 - **Proves**: a turn and a task run refused once the person's month is spent; a connector off for spaces is not
   reached from a discussion.
 
@@ -135,6 +142,9 @@ of the answer until S105-05 and S105-11 fill them.
 - `routers/costs.py`: the organisation report sums spaces' lines in the platform scope and returns them as one
   *Spaces* line with a per-person breakdown; the CSV likewise.
 - `metrics.py`: cost, daily cost and denials summed per label (today a dict comprehension keeps the last row).
+- Grouped by work item, run or code session, the spaces' lines are the same one *Spaces* line (a grouping that
+  would name what is in a space never does); by any other grouping (a day, a model), they join the report's
+  lines. A space is `frozen` in the list once its owner holds no membership of the organisation.
 - **Proves**: two members' spend appear in the report of an administrator who is neither; the gauge of two spaces
   is their sum.
 

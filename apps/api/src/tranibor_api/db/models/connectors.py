@@ -89,6 +89,10 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     #: Slugs of the groups whose members may use its tools (ADR 0279). Empty: everyone, as before.
     #: Non-empty: a run or a discussion acting for none of them is not offered the connector.
     user_groups: Mapped[list[str]] = mapped_column(Json, default=list, server_default="[]")
+    #: Whether its members' spaces reach it (ADR 0348 §6): their discussions, tasks and automations. It
+    #: replaces turning a `selected_projects` connector on for a space's hidden project; an `all_projects`
+    #: connector reaches every space whatever it says (`catalogue_rights.connector_enabled_for`).
+    available_in_spaces: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class OrgConnectorProject(Base, PkMixin, TimestampMixin):
