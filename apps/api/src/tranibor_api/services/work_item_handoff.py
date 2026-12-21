@@ -197,8 +197,7 @@ async def _refused_gates(session: AsyncSession, run: Run) -> list[HandoffRefused
         HandoffRefusedGate(
             name=r.name,
             detail=redact(r.detail),
-            # The contract's `annotations` is an object; the platform's are the points a verdict names.
-            annotations={"points": [redact(a) for a in r.annotations]} if r.annotations else {},
+            annotations=[redact(a) for a in r.annotations],
         )
         for r in refusals(rows.scalars())
     ]

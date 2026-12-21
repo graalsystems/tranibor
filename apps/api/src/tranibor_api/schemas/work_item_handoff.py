@@ -30,7 +30,7 @@ class HandoffRecap(Dto):
 class HandoffRefusedGate(Dto):
     name: str
     detail: str
-    annotations: dict[str, Any]
+    annotations: list[str]
 
 
 class HandoffCiLog(Dto):

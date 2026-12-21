@@ -192,7 +192,7 @@ async def test_every_section_is_filled_from_what_the_item_holds(
     assert "lease renewal date logic" in body["recap"]["text"]
     assert body["recap"]["run_id"] == "run-1" and body["recap"]["withheld"] is False
     assert [(g["name"], g["detail"]) for g in body["refused_gates"]] == [("tests_pass", "2 failed")]
-    assert body["refused_gates"][0]["annotations"] == {"points": ["a.py"]}
+    assert body["refused_gates"][0]["annotations"] == ["a.py"]
     assert len(body["ci_log"]["lines"]) == 200 and body["ci_log"]["truncated"] is True
     assert body["ci_log"]["ref"] == "abc1234"
     assert (
