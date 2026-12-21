@@ -187,7 +187,7 @@ DERIVED: tuple[str, ...] = (
     "docs/runbooks/purchasing-live.md",
     "docs/site/README.md",
     ".github/workflows/docs-site.yml",
-    "docs/site/build/agents.md",
+    "docs/site/build/code-agents.md",
     "docs/site/build/generic-mcp-servers.md",
     "docs/site/cli/install.md",
     "docs/site/get-started.md",
