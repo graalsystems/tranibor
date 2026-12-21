@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Query, Request, Response, status
 from sqlalchemy import or_, select
@@ -96,7 +96,13 @@ from ..services.scope_grants import grant_approved_scope_change
 from ..services.shared_outputs import shares_of
 from ..services.work_item_access import load as _load
 from ..services.work_item_access import readable_item as _readable
-from ..services.work_item_controls import apply_control, grant_top_up, stop_before_start
+from ..services.work_item_controls import (
+    ControlAction,
+    apply_control,
+    grant_top_up,
+    stop_before_start,
+    stop_orphaned,
+)
 from ..services.work_item_dependencies import (
     RESUME,
     START,
@@ -1058,6 +1064,22 @@ async def _control_not_delivered(item: WorkItem, action: str, gone: InterpreterN
     return await _interpreter_not_running(gone, f"the `{action}` action")
 
 
+async def _control(
+    session: Any, principal: Any, project: Project, item: WorkItem, org_slug: str, body: WorkItemAction
+) -> None:
+    """pause, resume or stop, signalled to the interpreter. A stop whose interpreter already ended without
+    closing the work item closes it here, as one never started is (`stop_orphaned`): the only other way
+    out was to start it again, agents and all."""
+    try:
+        action = cast(ControlAction, body.action)
+        await apply_control(session, principal, project, item, org_slug, action, body.reason, None)
+    except InterpreterNotRunningError as gone:
+        if body.action == "stop" and item.created_by != "eval" and item.closed_at is None:
+            await stop_orphaned(session, principal, project, item, body.reason)
+            return
+        raise await _control_not_delivered(item, body.action, gone) from gone
+
+
 async def _stopped_before_start(
     session: Any, principal: Any, project: Project, item: WorkItem, body: WorkItemAction
 ) -> bool:
@@ -1144,12 +1166,7 @@ async def post_action(id: str, body: WorkItemAction, session: Db, principal: Me)
         if body.action == "stop" and await _stopped_before_start(session, principal, project, item, body):
             return {"status": "accepted", "action": body.action}
         if body.action in {"pause", "resume", "stop"}:
-            try:
-                await apply_control(
-                    session, principal, project, item, org_slug, body.action, body.reason, None
-                )
-            except InterpreterNotRunningError as gone:
-                raise await _control_not_delivered(item, body.action, gone) from gone
+            await _control(session, principal, project, item, org_slug, body)
             return {"status": "accepted", "action": body.action}
         if body.action == "rerun_stage":
             await grant_top_up(session, principal, project, item, body.top_up_usd)
