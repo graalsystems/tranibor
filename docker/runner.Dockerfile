@@ -287,7 +287,14 @@ RUN chmod +x /usr/local/bin/choregos-refuse \
 # `/hosted-workspace`: the copy of the working tree a hosted container works in (S41-18). Docker
 # gives a new named volume the ownership and mode of the directory it is mounted on; the setgid bit
 # keeps what the container writes in group 1000, which the runner reads back.
+#
+# `agent` (uid 1001, the runner's group): the uid the agent's own container runs as (ADR 0146,
+# `separate_agent.AGENT_UID`, the chart's `runner.sandbox.agentUid`). Without a name for it, every tool
+# that looks its user up failed in the agent's shell: `initdb` stopped on "could not look up effective
+# user ID 1001", so a project's database tests could not run there (LEARNING-70, #3246), and `whoami`,
+# `getpass.getuser()` and ssh failed alike. No home of its own: the pod gives it `HOME`.
 RUN useradd --uid 1000 --create-home --home-dir /workspace --shell /bin/bash choregos \
+ && useradd --uid 1001 --gid 1000 --no-create-home --home-dir /workspace --shell /bin/bash agent \
  && mkdir -p /workspace /hosted-workspace && chown -R 1000:1000 /workspace /hosted-workspace /etc/choregos \
  && chmod 2775 /hosted-workspace
 
