@@ -192,7 +192,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // their two cost groupings, with both languages, measure 4480 kB (+10 kB on the line above). No new dependency.
 // 2026-12-21 (S88-10/11): 4500 -> 4510 kB. The knowledge base's health and conflicts cards in both languages (65
 // messages each way, keyed by the health line's code) measure 4503 kB. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4510);
+// 2026-12-21 (ADR 0347): 4510 -> 4520 kB. A project's health card on its overview (its view and its messages in both
+// languages) measures 4514 kB on main at ec6c4a0b6 (4507 kB). No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4520);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
