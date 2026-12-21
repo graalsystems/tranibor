@@ -63,8 +63,8 @@ from . import (
     task_reads,
 )
 from .broker import BrokerTool
-from .personal_spaces import find_personal_space
 from .recipe_replays import FigureChange
+from .spaces import find_personal_space
 
 #: What a scheduled run does with one operation its recipe names.
 REACHES: Final = "reaches"

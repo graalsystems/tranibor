@@ -65,6 +65,7 @@ from .artifacts import revision
 from .events import persist_event
 from .finding_types import workflow_of
 from .output_publications import ByWorkflow
+from .spaces import capabilities
 
 #: Why an output was not published, when no by-hand share would say it: what the event carries, and what
 #: `tickets` writes as a sentence. The other codes are those of `artifact_grants` and `shared_outputs`.
@@ -457,7 +458,7 @@ async def _beyond(
 ) -> tuple[str, str] | None:
     """Why the author may not name this audience, as (code, reason)."""
     if audience.kind == "project":
-        if project.kind == "personal":
+        if not capabilities(project).project_grants:
             return "publish.personal_space", "a personal space has no member to share with"
         return None
     if author is None or author.kind != "user" or organisation.slug not in author.org_roles:

@@ -62,7 +62,7 @@ from . import make_jobs
 from .conversation_phrases import task_ended_text
 from .conversation_report import UNTRUSTED_CLOSE, UNTRUSTED_OPEN
 from .conversation_turns import QUOTED_PREFIX
-from .personal_spaces import PERSONAL
+from .spaces import spaces_only
 
 log = structlog.get_logger("choregos.task_delivery")
 
@@ -286,7 +286,7 @@ async def inbox(session: AsyncSession, principal: Principal, *, limit: int = 100
             select(ArtifactRecord, WorkItem)
             .join(WorkItem, WorkItem.id == ArtifactRecord.work_item_id)
             .join(Project, Project.id == WorkItem.project_id)
-            .where(Project.kind == PERSONAL, Project.owner_user_id == principal.user_id)
+            .where(spaces_only(), Project.owner_user_id == principal.user_id)
             .order_by(ArtifactRecord.created_at.desc(), ArtifactRecord.version.desc())
             .limit(BATCH)
         )
@@ -529,7 +529,7 @@ async def deliver_pending(session: AsyncSession) -> int:
             select(ArtifactRecord, WorkItem)
             .join(WorkItem, WorkItem.id == ArtifactRecord.work_item_id)
             .join(Project, Project.id == WorkItem.project_id)
-            .where(Project.kind == PERSONAL)
+            .where(spaces_only())
             .order_by(ArtifactRecord.created_at.desc())
             .limit(BATCH)
         )

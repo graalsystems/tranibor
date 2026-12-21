@@ -43,7 +43,7 @@ async def _scene() -> dict[str, str]:
     )
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import person_artifacts
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
     from tranibor_core import utcnow
 
     async with session_scope(orgs="*") as session:

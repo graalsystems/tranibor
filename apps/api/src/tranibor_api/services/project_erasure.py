@@ -52,6 +52,7 @@ from ..temporal import (
     stop_tracker_reconciliation,
 )
 from .artifact_grants import forget_project
+from .spaces import capabilities
 from .task_erasure import erase_work_item_artifacts
 
 log = structlog.get_logger(__name__)
@@ -172,7 +173,7 @@ async def erase_project(
     session: AsyncSession, principal: Principal, project: Project, *, confirm: str
 ) -> ProjectErasure:
     """Erases `project` for good; the caller checked the right and the freshness of the authentication."""
-    if project.kind == "personal":
+    if not capabilities(project).project_erasure:
         raise unprocessable("a personal space is not erased here: it goes with its person's account")
     if confirm != project.slug:
         raise unprocessable(f"`confirm` must repeat the project's slug, `{project.slug}`")

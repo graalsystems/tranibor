@@ -82,6 +82,7 @@ from ..tenant_host import org_base_url
 from . import lent_subscriptions
 from .agent_sessions import session_gateway
 from .events import persist_event
+from .spaces import capabilities
 from .work_item_controls import apply_control, rerun_stage
 from .work_item_handoff import handoff_of as work_item_handoff_of
 
@@ -454,7 +455,7 @@ async def _credential(
         person=principal.user_id,
         person_name=principal.display_name or principal.email,
         facts=facts,
-        shared=project.kind != "personal",
+        shared=capabilities(project).members,
         project_subscriptions=org_project_subscriptions(organisation.settings),
         lent=LentAccounts(
             await lent_subscriptions.lent_choices(session, organisation.id, principal.user_id), project.id

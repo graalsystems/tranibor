@@ -73,7 +73,7 @@ from ..schemas.tool_offers import ToolOffer as ToolOfferDto
 from . import make_jobs, person_artifacts, recipe_replays, recipe_tools
 from .assistant_access import holds
 from .connector_persons import groups_of_user
-from .personal_spaces import personal_space
+from .spaces import personal_space
 
 PENDING: Final = "pending"
 APPROVED: Final = "approved"

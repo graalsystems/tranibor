@@ -35,7 +35,7 @@ from ..schemas.ask_home import Suggestion, SuggestionList
 from .conversation_scope import resolve_scope, scope_from_about
 from .my_waiting import waiting_for
 from .organisations import organisation_by_slug
-from .personal_spaces import listed
+from .spaces import listed
 
 #: How many suggestions at most.
 SHOWN = 4

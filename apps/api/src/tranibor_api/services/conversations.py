@@ -96,7 +96,7 @@ from .conversation_turns import (
     watch_cancel,
 )
 from .model_stream import OnDelta
-from .personal_spaces import personal_space
+from .spaces import personal_space
 
 if TYPE_CHECKING:
     from ..rbac import Principal

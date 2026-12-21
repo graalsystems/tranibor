@@ -27,7 +27,7 @@ async def _asked(setup: Fixture) -> tuple[str, dict[str, Any]]:
     """Ada lent her account and sent a message: her id, and the workflow's payload."""
     from tranibor_api.db.models import AgentSessionRecord, Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
     from tranibor_core import utcnow
 
     ada = (await _scene(setup))["ada"]

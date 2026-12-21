@@ -81,8 +81,8 @@ from .definitions import active_workflow_named, policy_engine, publish_workflow
 from .handed_files import HandedFile, hand_files
 from .initiator import initiator
 from .org_groups import groups_of
-from .personal_spaces import personal_space
 from .routing import validate_fields
+from .spaces import personal_space
 from .task_poll import due_objects
 from .tickets import create_work_item, start_work_item
 

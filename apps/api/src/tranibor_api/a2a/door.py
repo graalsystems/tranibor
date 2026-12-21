@@ -86,7 +86,7 @@ from ..services.artifacts import (
     sent_by_caller,
 )
 from ..services.pending_requests import pending_request
-from ..services.personal_spaces import listed
+from ..services.spaces import listed
 from ..services.tickets import start_work_item
 from ..temporal import InterpreterNotRunningError, deliver_control
 from ..tenant_host import org_base_url, request_base_url

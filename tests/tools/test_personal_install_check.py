@@ -25,7 +25,7 @@ from typing import Any
 
 import pytest
 import yaml
-from tranibor_api.services.personal_spaces import personal_slug
+from tranibor_api.services.spaces import personal_slug
 from tranibor_cli.local import release
 from tranibor_contracts import StageResult
 
