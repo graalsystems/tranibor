@@ -98,6 +98,7 @@ from .knowledge import (
     KnowledgeSource,
     KnowledgeUpdateProposal,
 )
+from .knowledge_conflicts import KnowledgeConflict
 from .lent_accounts import LentAccount
 from .memory import MemoryFact, MemoryProfile, MemoryStore
 from .memory_ingestion import MemoryIngestionRecord
@@ -296,6 +297,7 @@ __all__ = [
     "Json",
     "KnowledgeBase",
     "KnowledgeChunk",
+    "KnowledgeConflict",
     "KnowledgeDistillationPart",
     "KnowledgeDocument",
     "KnowledgeGrant",
