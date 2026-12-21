@@ -191,7 +191,12 @@ def keep_stopped_turn(
 
 async def claim_turn(session: AsyncSession, record: AgentSessionRecord) -> int:
     """Takes the conversation's row, refuses a second turn, and returns the number of this one. The
-    caller commits at once (`release_connection`): the lease must be seen by the next turn."""
+    caller commits at once (`release_connection`): the lease must be seen by the next turn.
+
+    What the caller already changed on the row is written first: the locked read below reloads every column
+    (`populate_existing`), and would otherwise hand back the deadline an idle conversation had before its
+    reopening moved it, so that the turn found it expired and closed it for good."""
+    await session.flush()
     row = (
         await session.execute(
             select(AgentSessionRecord)

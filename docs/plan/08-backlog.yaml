@@ -5373,6 +5373,14 @@ stories:
     size: S
     depends_on: [S102-02]
     notes: "Found in production on 2026-12-21: a deck a make wrote was announced by its name only, in English, with no way to open it. The notice links each file's version, the discussion shows its card to whoever may read it, and the phrases `notice.make_made` and `notice.make_failed` are translated."
+  - id: S63-155
+    title: "fix(api): a discussion idle past its deadline is resumed by the next message, not closed"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: XS
+    depends_on: [S63-04]
+    notes: "Found in production on 2026-12-21. `claim_turn`'s locked read reloaded the deadline the reopening had moved, on a session that does not autoflush; it now flushes first."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
