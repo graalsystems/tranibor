@@ -19,7 +19,7 @@ Pure functions of the stored row: no query, no write. The kinds are the eight th
 - `launch` of a bound start (`need` is the launch's name, `operation` `start`);
 - `launch` of an assistant's task (`target.task`, S63-94): its description, its question, where it comes back;
   a make that revises a recipe's script also shows what changes (`script_change`, S102-17); every make shows
-  the sources it reads, its form with the values and its script, and the proposal it replaced (S63-152);
+  the sources it reads, its form with the values and its script, and the proposal it replaced (S63-153);
 - `launch` of `propose_work_item` (reserved need `tranibor`, operation `create_work_item`, with a form);
 - `write` of `propose_item_action` (operation `item_action`) and of `save_to_ticket` (`save_to_ticket`);
 - `write` of `propose_project` (operation `create_project`) and of `propose_workflow_copy` (`copy_workflow`);
@@ -480,7 +480,7 @@ def _task_launch(action: ConversationAction) -> ActionPreview:
     """An assistant's task started from a discussion (`run_task` with `confirm: proposal`; S63-94, keyed as
     S63-110 asked): the task's description, the question it was given and where its result comes back. No
     workflow, no project, no ticket: the person never reads the task's code name nor its other inputs (a
-    captured card, file ids). A make is the exception (S63-152): two proposals of it may share their
+    captured card, file ids). A make is the exception (S63-153): two proposals of it may share their
     description and their question, so its card also shows what tells them apart, the sources its script
     reads, its form with the values and the script, folded."""
     target, arguments = _target(action), dict(action.arguments or {})
@@ -512,7 +512,7 @@ def _task_launch(action: ConversationAction) -> ActionPreview:
 
 
 def _recipe(inputs: dict[str, Any]) -> RecipeView:
-    """What a proposed make does (S63-152), from its stored inputs, which the platform checked before the card
+    """What a proposed make does (S63-153), from its stored inputs, which the platform checked before the card
     was stored: the sources its script reads, its form with the values it would run with, its script."""
     reads = [
         RecipeRead(
@@ -546,7 +546,7 @@ def _label(name: Any, field: Any) -> str:
 
 
 def _replaces(target: dict[str, Any]) -> ReplacedProposal | None:
-    """The proposal this one replaced (S63-152), as the proposal kept it."""
+    """The proposal this one replaced (S63-153), as the proposal kept it."""
     replaced = target.get("replaces")
     if not isinstance(replaced, dict) or not replaced.get("action") or not replaced.get("proposed_at"):
         return None

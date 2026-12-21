@@ -6376,7 +6376,7 @@ paths:
         bound project, under the bound workflow, with the confirming person as its reporter and initiator, through
         the one creation path; `result` then names the work item. Only the conversation's owner (404 otherwise).
         409 with a `code`: action_executed, action_refused, action_expired, action_replaced (a make proposed again in
-        the discussion took its place, S63-152), approval_console (the owners raised the
+        the discussion took its place, S63-153), approval_console (the owners raised the
         need to a console approval), not_available, launch_rebound (the launch is no longer bound to the proposal's
         project and workflow). 403 with `code: launch_forbidden`: the person may not create work items in the bound
         project; nothing is created. 422: the workflow refuses the inputs; nothing is created.
@@ -17646,7 +17646,7 @@ components:
         arguments: { type: object, additionalProperties: true }
         summary: { type: string }
         summary_phrase: { anyOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "`summary` as a phrase for a task's proposal (S63-116): the description and the question, which the console says in the person's language. Absent for the other kinds; `summary` stays English for the journal and the approver." }
-        status: { type: string, enum: [proposed, confirmed, executed, refused, expired, governed, replaced], description: "`governed`: a console approval, decided as a governed action named in `result.action`. `replaced` (S63-152): a make proposed again in the same discussion took its place before anyone decided it; `result.replaced_by` names the new one." }
+        status: { type: string, enum: [proposed, confirmed, executed, refused, expired, governed, replaced], description: "`governed`: a console approval, decided as a governed action named in `result.action`. `replaced` (S63-153): a make proposed again in the same discussion took its place before anyone decided it; `result.replaced_by` names the new one." }
         kind:
           type: string
           enum: [write, launch]
@@ -17693,11 +17693,11 @@ components:
         title_i18n: { type: object, additionalProperties: { type: string }, description: "`title` translated by language, when the title is a task's own description and its manifest declares `i18n.<lang>.description`; the console picks the person's language, else `title` (S63-113)." }
         restricted: { type: boolean, default: false, description: The proposal inherits the mark of a restricted knowledge base the discussion read. }
         script_change: { anyOf: [{ $ref: "#/components/schemas/ScriptChange" }, { type: "null" }], description: "A make that revises a recipe's script: what changes (ADR 0341 §2, S102-17); null for any other proposal." }
-        recipe: { anyOf: [{ $ref: "#/components/schemas/RecipeView" }, { type: "null" }], description: "A make: the sources its script reads, its form with the values and its script (S63-152); null for any other proposal." }
-        replaces: { anyOf: [{ $ref: "#/components/schemas/ReplacedProposal" }, { type: "null" }], description: "The make proposal this one replaced, still undecided when this one was proposed (S63-152)." }
+        recipe: { anyOf: [{ $ref: "#/components/schemas/RecipeView" }, { type: "null" }], description: "A make: the sources its script reads, its form with the values and its script (S63-153); null for any other proposal." }
+        replaces: { anyOf: [{ $ref: "#/components/schemas/ReplacedProposal" }, { type: "null" }], description: "The make proposal this one replaced, still undecided when this one was proposed (S63-153)." }
     RecipeView:
       type: object
-      description: "What a proposed make would do (S63-152): two proposals of the same make may share their title and their question, and differ here."
+      description: "What a proposed make would do (S63-153): two proposals of the same make may share their title and their question, and differ here."
       properties:
         reads: { type: array, items: { $ref: "#/components/schemas/RecipeRead" }, description: "The sources the script reads: each connector and the operations it calls." }
         parameters: { type: array, items: { $ref: "#/components/schemas/RecipeValue" }, description: "The script's form, in its order, with the value each field would run with." }

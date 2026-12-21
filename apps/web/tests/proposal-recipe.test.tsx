@@ -39,7 +39,7 @@ const COMPLETE = {
   script_truncated: false,
 };
 
-describe("two proposals of one make differ on their cards (S63-152)", () => {
+describe("two proposals of one make differ on their cards (S63-153)", () => {
   it("shows the reads, the form with its values and the script, folded", () => {
     card({ recipe: COMPLETE });
     expect(screen.getByTestId("recipe-reads")).toHaveTextContent(/^Reads\s*Pharos \(get_engine_overview\)$/);

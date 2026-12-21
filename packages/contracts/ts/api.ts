@@ -7106,7 +7106,7 @@ export type ConversationAction = {
   summary: string;
   /** `summary` as a phrase for a task's proposal (S63-116): the description and the question, which the console says in the person's language. Absent for the other kinds; `summary` stays English for the journal and the approver. */
   summary_phrase?: Phrase | null;
-  /** `governed`: a console approval, decided as a governed action named in `result.action`. `replaced` (S63-152): a make proposed again in the same discussion took its place before anyone decided it; `result.replaced_by` names the new one. */
+  /** `governed`: a console approval, decided as a governed action named in `result.action`. `replaced` (S63-153): a make proposed again in the same discussion took its place before anyone decided it; `result.replaced_by` names the new one. */
   status: "proposed" | "confirmed" | "executed" | "refused" | "expired" | "governed" | "replaced";
   /** `write`: a write need's operation (`need`, `operation`). `launch` (ADR 0158): the start of a project's workflow; `need` is the launch's name, `operation` is `start`, `arguments` are `{title, inputs}` and `target` names the project and the workflow; once executed, `result` holds `work_item_id`, `work_item_key`, `project`, `workflow` and `url`. */
   kind?: "write" | "launch";
@@ -7170,13 +7170,13 @@ export type ActionPreview = {
   restricted?: boolean;
   /** A make that revises a recipe's script: what changes (ADR 0341 §2, S102-17); null for any other proposal. */
   script_change?: ScriptChange | null;
-  /** A make: the sources its script reads, its form with the values and its script (S63-152); null for any other proposal. */
+  /** A make: the sources its script reads, its form with the values and its script (S63-153); null for any other proposal. */
   recipe?: RecipeView | null;
-  /** The make proposal this one replaced, still undecided when this one was proposed (S63-152). */
+  /** The make proposal this one replaced, still undecided when this one was proposed (S63-153). */
   replaces?: ReplacedProposal | null;
 };
 
-/** What a proposed make would do (S63-152): two proposals of the same make may share their title and their question, and differ here. */
+/** What a proposed make would do (S63-153): two proposals of the same make may share their title and their question, and differ here. */
 export type RecipeView = {
   /** The sources the script reads: each connector and the operations it calls. */
   reads?: Array<RecipeRead>;

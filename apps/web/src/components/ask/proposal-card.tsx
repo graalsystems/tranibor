@@ -105,7 +105,7 @@ function ScriptChangeView({ change }: { change: ScriptChange }) {
 }
 
 /**
- * What a proposed make would do (S63-152): the sources its script reads, its form with the values it would run
+ * What a proposed make would do (S63-153): the sources its script reads, its form with the values it would run
  * with, and the script, folded. Two proposals of one make may share their title and question; they differ here.
  */
 function RecipeViewBlock({ recipe }: { recipe: RecipeView }) {
@@ -150,7 +150,7 @@ function RecipeViewBlock({ recipe }: { recipe: RecipeView }) {
   );
 }
 
-/** The proposal a make proposed again replaced (S63-152): "Replaces the proposal of 10:36". */
+/** The proposal a make proposed again replaced (S63-153): "Replaces the proposal of 10:36". */
 function ReplacesNote({ replaced }: { replaced: ReplacedProposal }) {
   const { t } = useMessages();
   return (

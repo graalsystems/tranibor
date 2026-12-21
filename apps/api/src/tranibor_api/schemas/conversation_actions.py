@@ -10,7 +10,7 @@ from pydantic import Field, StringConstraints
 
 from .base import Dto, absent
 
-#: `replaced`: a make proposed again in the same discussion took its place before anyone decided it (S63-152).
+#: `replaced`: a make proposed again in the same discussion took its place before anyone decided it (S63-153).
 ActionStatus = Literal["proposed", "confirmed", "executed", "refused", "expired", "governed", "replaced"]
 
 
@@ -97,7 +97,7 @@ class RecipeValue(Dto):
 
 
 class RecipeView(Dto):
-    """What a proposed make would do, from what it proposes (S63-152): the sources its script reads, its form
+    """What a proposed make would do, from what it proposes (S63-153): the sources its script reads, its form
     with the values, and the script itself, cut past 20,000 characters (`script_truncated`). Two proposals of
     the same make differ here, where their titles and their questions may be the same."""
 
@@ -108,7 +108,7 @@ class RecipeView(Dto):
 
 
 class ReplacedProposal(Dto):
-    """The proposal a new one replaced in the same discussion (S63-152), and when it was proposed."""
+    """The proposal a new one replaced in the same discussion (S63-153), and when it was proposed."""
 
     action: str
     proposed_at: datetime
@@ -134,9 +134,9 @@ class ActionPreview(Dto):
     restricted: bool = False
     #: A make that revises a recipe's script: what changes (S102-17); `None` for any other proposal.
     script_change: ScriptChange | None = None
-    #: A make: the sources it reads, its form with the values and its script (S63-152); `None` otherwise.
+    #: A make: the sources it reads, its form with the values and its script (S63-153); `None` otherwise.
     recipe: RecipeView | None = None
-    #: The proposal this one replaced, still undecided when this one was proposed (S63-152).
+    #: The proposal this one replaced, still undecided when this one was proposed (S63-153).
     replaces: ReplacedProposal | None = None
 
 

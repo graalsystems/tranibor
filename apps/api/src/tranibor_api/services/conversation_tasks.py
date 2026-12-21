@@ -15,7 +15,7 @@ confirms through the existing confirm route, in a session (`conversation_launche
 them). A task without `confirm` behaves as before. A run started from the conversation remembers it, for
 the `conversation` delivery of its report.
 
-S63-152: a make proposed while another make of the same discussion still awaits the person replaces it (the
+S63-153: a make proposed while another make of the same discussion still awaits the person replaces it (the
 earlier one becomes `replaced` and can no longer be confirmed), and its card names the proposal it replaced.
 """
 
@@ -286,7 +286,7 @@ def refusal_of(refused: ApiError) -> str:
 
 
 async def _pending_makes(session: AsyncSession, record: AgentSessionRecord) -> list[ConversationAction]:
-    """The makes of this discussion still awaiting the person, oldest first (S63-152): a make proposed again
+    """The makes of this discussion still awaiting the person, oldest first (S63-153): a make proposed again
     replaces them, so that the person never has two cards of one tool to choose between. A proposal already
     confirmed, refused or expired is left as it is."""
     rows = (
@@ -358,7 +358,7 @@ async def _propose(
             # The tool this make would revise, when the discussion made one (ADR 0341 §3): what its card's
             # "Replay on the last run" replays the proposed script on.
             **({"revises": revised} if revised is not None else {}),
-            # The make still awaiting the person that this one replaces (S63-152): its card says so.
+            # The make still awaiting the person that this one replaces (S63-153): its card says so.
             **({"replaces": _replaced(pending[-1])} if pending else {}),
         },
     )
