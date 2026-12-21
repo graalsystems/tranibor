@@ -309,6 +309,7 @@ class PromptRun:
             inline_outputs(self.stage_input),
             list(self.files.values()),
             self.stage_input.transition.artifact_displays,
+            denied=list(self.stage_input.permissions.deny_paths),
         )
         if load.result is None:
             self.last_error = load.error

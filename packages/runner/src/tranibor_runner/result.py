@@ -30,6 +30,7 @@ from tranibor_contracts import (
 )
 from tranibor_contracts.open_lists import STORED
 from tranibor_contracts.stage import refused_schema
+from tranibor_core import matches_any
 from tranibor_core.subscription_stop import disowned
 
 from . import run_dir, safe_files
@@ -63,13 +64,18 @@ def load_result(
     declared: list[str] | None = None,
     files: list[str] | None = None,
     displays: dict[str, ArtifactDisplay] | None = None,
+    denied: list[str] | None = None,
 ) -> ResultLoad:
     """Read and validate the file. Every error is worded to be sent back to the agent.
 
     `declared`: the outputs the transition declares. A `done` result that omits one
     goes back to repair (S22-12): on the dev tenant, on 09/10, a triage returned
     a `triage` output (JSON as text) instead of `size` and `risk`, and the `outputs_in` guard
-    escalated a ticket that was, in fact, triageable."""
+    escalated a ticket that was, in fact, triageable.
+
+    `denied`: the policy's `scope.deny_paths`. A `done` result whose `allowed_paths` names a path one of
+    them forbids goes back to repair (LEARNING-184): no run may ever write it, so a specification that
+    plans it promises a file the implementation's write is reverted for."""
     # `path` is `<workspace>/.tranibor/result.json`: opened from the workspace, no link followed (S65-04b).
     try:
         raw = safe_files.read_text(path.parent.parent, path.relative_to(path.parent.parent))
@@ -134,6 +140,9 @@ def load_result(
             ),
             raw=raw,
         )
+    forbidden = _forbidden_scope(parsed, denied or [])
+    if forbidden:
+        return ResultLoad(None, error="\n".join(forbidden), raw=raw)
     # A choice laid out without the agent's pick (LEARNING-49) is asked again, never held against the step:
     # an agent whose instructions predate `recommended` still gets its question to the person.
     unrecommended = unrecommended_questions(parsed.questions)
@@ -180,6 +189,33 @@ def _missing_outputs(parsed: StageResult, declared: list[str]) -> list[str]:
         return []
     written = parsed.outputs.model_dump(exclude_none=True)
     return [name for name in declared if written.get(name) in (None, "", [], {})]
+
+
+def _forbidden_scope(parsed: StageResult, denied: list[str]) -> list[str]:
+    """What a `done` result's `allowed_paths` names that the policy forbids, worded for the agent, or nothing.
+
+    On an operator's production instance (2026-12-20, LEARNING-177), a specification listed
+    `deploy/app/templates/secrets-check.yaml` while the policy denies `**/secrets*.yaml`: the spec was
+    approved, the implementation wrote the file, the runner reverted it, and the step asked a person for a
+    scope change the policy could never grant. An entry is judged as the guards judge a written path
+    (`matches_any`); a pattern entry (`deploy/**`) a deny only overlaps is left alone, since the guard still
+    refuses the denied files under it."""
+    if parsed.status is not StageStatus.DONE or not denied:
+        return []
+    hits = [
+        (path, pattern)
+        for path in parsed.outputs.allowed_paths or []
+        if (pattern := next((p for p in denied if matches_any(path, [p])), None)) is not None
+    ]
+    if not hits:
+        return []
+    return [
+        "`outputs.allowed_paths` names paths the project's policy forbids (scope.deny_paths), whatever the "
+        "scope: no run could ever write them.",
+        *[f"- `{path}` (forbidden by `{pattern}`)" for path, pattern in hits],
+        "Name each file so that no forbidden pattern matches it, or drop it from the plan. If the work "
+        "truly needs it, finish with `needs_human` and say so: only a change of the policy can allow it.",
+    ]
 
 
 def _off_type(parsed: StageResult, displays: dict[str, ArtifactDisplay]) -> list[str]:
