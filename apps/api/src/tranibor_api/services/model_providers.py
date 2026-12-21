@@ -312,6 +312,37 @@ async def provider_to_read(session: AsyncSession, org_id: str, name: str) -> Mod
     return row
 
 
+def serves_through_gateway(row: ModelProviderRow) -> bool:
+    """Whether the deployment's gateway serves this provider's models (ADR 0350 §1). The one reading: the
+    policy the resolver is told (`provider_standing`) and `session_gateway` both ask it."""
+    return row.served_through == "gateway"
+
+
+async def provider_standing(
+    session: AsyncSession, org_id: str, names: Iterable[str]
+) -> dict[str, tuple[bool, str]]:
+    """For each provider an organisation's catalogue entries name and that it sees: whether the deployment's
+    gateway serves it, and its standing (`ok`, `untested`, `disabled`, `no_key`, `error`). A name absent from
+    the answer no longer exists. This is what a `CatalogueEntry` is told, so that the pure resolver, the
+    usable list and the conversations judge a gateway-served entry by one rule."""
+    wanted = set(names)
+    if not wanted:
+        return {}
+    rows = (
+        (
+            await session.execute(
+                select(ModelProviderRow).where(
+                    ModelProviderRow.name.in_(wanted),
+                    or_(ModelProviderRow.org_id.is_(None), ModelProviderRow.org_id == org_id),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {row.name: (serves_through_gateway(row), status_of(row)) for row in rows}
+
+
 async def entries_using(session: AsyncSession, name: str, org_id: str | None = None) -> list[str]:
     """The catalogue entries that name the provider: one organisation's (`org_id`, by model name), or,
     from the platform's view (`org_id` None), every organisation's (`organisation/model`)."""

@@ -2608,6 +2608,18 @@ a spend back leaves the line `unmeasured`).
 
   An entry with no price (no override, no price from its provider, or prices of zero its provider did not declare free) cannot be used by a run, a session or a conversation until an administrator prices it here; it stays in this list so that it can be priced. A model its provider declares free is shown as free and costs nothing.
 
+- **A model of a provider served through the gateway** (S106-06, [ADR 0350](adr/0350-a-declared-provider-can-be-served-through-the-deployment-s-gateway.md)):
+  when the deployment's gateway holds a route for a declared provider (`openrouter/*`), the provider's entries are
+  named `<prefix>/<id>` and run exactly like a gateway alias. Nothing changes in the path: the run's key is the
+  gateway's own, minted with `models=[<entry name>]`, and the masking of secrets and personal data, the spans, the
+  per-key model allowlist, the budget and the data-class check apply as to any model; no key is ever minted at the
+  provider. The gateway lists only the route, so the entry is what says the model exists. Such a model is
+  unusable, in the pickers and for a run, while its entry is disabled, while its provider is disabled, has no key
+  or failed its last test (the refusal names the provider and says what to do), and for a project or an
+  organisation that brings a gateway of its own, which holds no such route. An engine that speaks only its own
+  vendor's models (`claude-code`, `gemini-cli`) refuses it and proposes the engines that speak the OpenAI protocol.
+  A provider served `direct` is not wired: its models stay refused as before.
+
 - **Which version?** Each row says `runs <upstream model> via <provider>`, with the context window and
   the Tools / Vision badges, and the Tiers card says what `platform/<tier>` resolves to. That is the
   upstream model **as the gateway is configured** (LiteLLM `/model/info`) at the last sync, dated on the

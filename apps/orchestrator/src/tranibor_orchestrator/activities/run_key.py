@@ -137,6 +137,15 @@ async def mint_run_key(session: Any, bundle: Any, run: Run, stage_input: StageIn
     and the first key is revoked at the gateway (best effort: otherwise it dies at its TTL).
     """
     budget = stage_input.budget
+    if stage_input.model.provider_name is not None and getattr(bundle, "gateway_url", None) is not None:
+        # A model of a provider served through the gateway (ADR 0350): its route is the deployment's, and
+        # the key is the gateway's own with `models=[<entry name>]`, like any alias's. A project that moved
+        # to a gateway of its own since the stage was prepared holds no such route: nothing is minted.
+        raise ConfigurationError(
+            f"the model `{stage_input.model.litellm_model}` is served by the provider "
+            f"`{stage_input.model.provider_name}` through the deployment's gateway, and this project's "
+            "gateway is its own, which holds no route for it"
+        )
     # The model gateway answers to the permission rules too (ADR 0257): a `model(...)` rule that forbids the
     # step's model stops the run before a key exists.
     if (

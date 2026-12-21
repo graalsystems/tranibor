@@ -47,6 +47,9 @@ async def load_policy(session: AsyncSession, org_id: str) -> ModelPolicy:
         .scalars()
         .all()
     )
+    from .model_providers import provider_standing
+
+    standing = await provider_standing(session, org_id, {r.provider_name for r in rows if r.provider_name})
     return ModelPolicy(
         mode=settings["mode"],
         entries={
@@ -56,11 +59,22 @@ async def load_policy(session: AsyncSession, org_id: str) -> ModelPolicy:
                 usages=tuple(row.usages or ()),
                 disabled_by=(row.updated_by or "") if not row.enabled else "",
                 priced=price_from(row, None).usable,
+                provider_name=row.provider_name,
+                served_through_gateway=_standing(row, standing)[0],
+                provider_state=_standing(row, standing)[1],
             )
             for row in rows
         },
         tiers=settings["tiers"],
     )
+
+
+def _standing(row: ModelCatalogueRow, standing: dict[str, tuple[bool, str]]) -> tuple[bool, str]:
+    """(served through the gateway, the provider's state) of an entry; an entry that names no provider is the
+    deployment's own gateway's, and one whose provider is gone is `missing`."""
+    if row.provider_name is None:
+        return False, "ok"
+    return standing.get(row.provider_name, (False, "missing"))
 
 
 def facts_of(model: GatewayModel) -> dict[str, Any]:

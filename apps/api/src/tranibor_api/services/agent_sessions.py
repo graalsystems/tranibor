@@ -154,9 +154,14 @@ async def session_gateway(
         return _OVERRIDES.setdefault("gateway", FakeGateway())  # type: ignore[no-any-return]
     if model is not None:
         # A model whose catalogue entry names a provider runs through it, and through no other (ADR 0258).
-        from .model_providers import build_gateway, open_key, provider_for_model
+        from .gateway import deployment_gateway
+        from .model_providers import build_gateway, open_key, provider_for_model, serves_through_gateway
 
         provider = await provider_for_model(session, org_id, model, settling=settling)
+        if provider is not None and serves_through_gateway(provider):
+            # The provider's models are routed by the embedded gateway (ADR 0350 §4): the key is the
+            # gateway's own, never one minted at the provider.
+            return deployment_gateway()
         if provider is not None:
             key = open_key(provider)
             if key is None:
@@ -491,7 +496,7 @@ async def resolve_model(
 ) -> Any:
     """The model a response of `spec` calls, in the project `config`; `chosen` is the model a person chose
     for a conversation (S63-92, ADR 0327), over the version's, checked by the same catalogue."""
-    from .gateway import org_gateway_url
+    from .gateway import org_brings_its_gateway, org_gateway_url
     from .model_catalogue import load_policy
 
     resolver = ModelResolver(
@@ -499,6 +504,8 @@ async def resolve_model(
         gateway_url=await org_gateway_url(session, org_id) or get_settings().gateway_url,
         gateway_models=await gateway.list_models(),
         catalogue=await load_policy(session, org_id),
+        # The routes of the providers served through the gateway live in the deployment's (ADR 0350).
+        gateway_carries_routes=not await org_brings_its_gateway(session, org_id),
     )
     requested = spec.model or "profile:by_size"
     if chosen is not None:

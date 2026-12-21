@@ -179,6 +179,35 @@ class CatalogueEntry:
     #: False when nobody priced the model: no override, no provider price, and no declaration of free. An
     #: unknown price is not a free price (ADR 0350), so the model is not offered to a run.
     priced: bool = True
+    #: The declared provider the entry names (ADR 0258), `None` for an entry of the deployment's own gateway.
+    provider_name: str | None = None
+    #: The provider is served through the deployment's gateway (ADR 0350 §1): the gateway holds one wildcard
+    #: route for it (`<prefix>/*`) and lists none of its models, so the entry is not in the gateway's list and
+    #: is valid all the same. The resolver is told so here, never by asking a database.
+    served_through_gateway: bool = False
+    #: What the provider's standing is, as the console says it: `ok` (or `untested`), `disabled`, `no_key`,
+    #: `error` (its last test failed) or `missing` (it was deleted). Read only for a gateway-served entry.
+    provider_state: str = "ok"
+
+
+#: What a provider's state says to do, for each one that makes its models unusable (ADR 0258 §5).
+PROVIDER_STATE_REFUSALS: dict[str, tuple[str, str]] = {
+    "disabled": ("is disabled", "an administrator must enable it in the provider's page"),
+    "no_key": ("has no key", "an administrator must type its key in the provider's page"),
+    "error": ("failed its last test", "an administrator must fix it and run its test again"),
+    "missing": ("no longer exists", "an administrator must declare it again, or choose another model"),
+}
+
+
+def provider_refusal(model: str, entry: CatalogueEntry) -> str | None:
+    """The refusal of an entry whose provider, served through the gateway, cannot serve it now, naming the
+    provider and saying what to do; `None` otherwise. A `direct` provider is not wired (ADR 0350 §5) and
+    keeps today's behaviour. The one rule: the resolver, the usable list and the conversation list all read
+    it through `ModelPolicy.check`."""
+    if not entry.served_through_gateway or entry.provider_state not in PROVIDER_STATE_REFUSALS:
+        return None
+    why, todo = PROVIDER_STATE_REFUSALS[entry.provider_state]
+    return f"the model `{model}` is served by the provider `{entry.provider_name}`, which {why}: {todo}"
 
 
 @dataclass(slots=True)
@@ -226,6 +255,8 @@ class ModelPolicy:
             if not entry.enabled:
                 who = f" by {entry.disabled_by}" if entry.disabled_by else ""
                 return f"the model `{candidate}` is disabled{who} in the organisation's model catalogue"
+            if (unusable := provider_refusal(candidate, entry)) is not None:
+                return unusable
             if not entry.priced:
                 return (
                     f"the model `{candidate}` has no price: an administrator must set a price for it "
@@ -269,6 +300,8 @@ class ResolvedModel:
     """Whether the gateway says the model reasons; `None` when it does not say (ADR 0255)."""
     effort: EffortDecision = field(default_factory=lambda: EffortDecision("auto", "auto"))
     """What the run asked and what it applies (ADR 0255 §4); written into `params` by `to_ref`."""
+    provider_name: str | None = None
+    """The declared provider whose gateway route serves the model (ADR 0350), for the run's record."""
 
     def to_ref(self) -> ModelRef:
         return ModelRef(
@@ -277,6 +310,7 @@ class ResolvedModel:
             api_format=self.api_format,
             params={**self.params, **self._effort_params()},
             provider_model=self.provider_model,
+            provider_name=self.provider_name,
         )
 
     def _effort_params(self) -> dict[str, object]:
@@ -303,9 +337,13 @@ class ModelResolver:
         gateway_models: list[GatewayModel] | None = None,
         validated_backends: dict[str, list[str]] | None = None,
         catalogue: ModelPolicy | None = None,
+        gateway_carries_routes: bool = True,
     ) -> None:
         self.gateway_url = gateway_url
         self.catalogue = catalogue
+        #: Whether `gateway_url` is the deployment's gateway, which holds the routes of the providers served
+        #: through it (ADR 0350). A project or an organisation that brings its own gateway says `False`.
+        self.gateway_carries_routes = gateway_carries_routes
         self.platform_profiles = {**PLATFORM_PROFILES, **(platform_profiles or {})}
         self.gateway_models = gateway_models or []
         # model → backends validated by EvalMatrix
@@ -398,8 +436,26 @@ class ModelResolver:
         if refusal is not None:
             raise ModelResolutionError(refusal)
 
+    def _route_entry(self, model: str) -> CatalogueEntry | None:
+        """The catalogue entry of a model whose provider is served through the gateway, if it is one."""
+        entry = self.catalogue.entries.get(model) if self.catalogue is not None else None
+        return entry if entry is not None and entry.served_through_gateway else None
+
     def _validate(self, resolved: ResolvedModel, *, backend: str, allow_unvalidated: bool) -> None:
         model = resolved.litellm_model
+        route = self._route_entry(model)
+        if route is not None:
+            # The gateway lists a wildcard for this provider, not its models: the entry is what says the
+            # model exists. Whether it is enabled and its provider healthy is `_check_catalogue`'s.
+            resolved.provider_name = route.provider_name
+            if not self.gateway_carries_routes:
+                raise ModelResolutionError(
+                    f"the model `{model}` is served by the provider `{route.provider_name}` through the "
+                    "deployment's gateway, and this project's gateway is its own, which holds no route for it"
+                )
+            self._refuse_engine_without_openai(model, route, backend)
+            self._check_matrix(resolved, backend, allow_unvalidated)
+            return
         listed = {m.model_name for m in self.gateway_models} | {m.litellm_model for m in self.gateway_models}
         if self.gateway_models and model not in listed:
             self._reject(
@@ -434,6 +490,29 @@ class ModelResolver:
                 f"(got `{model}` → `{effective}`)" + _because(backend),
                 allow_unvalidated=False,  # hard constraint: never bypassable
             )
+        self._check_matrix(resolved, backend, allow_unvalidated)
+
+    @staticmethod
+    def _refuse_engine_without_openai(model: str, route: CatalogueEntry, backend: str) -> None:
+        """A model of a provider served through the gateway is spoken to in the OpenAI protocol (ADR 0350
+        §10): an engine held to its own vendor's models cannot, whatever the model's name says (an aggregator
+        lists a Claude model under its own route). Hard, never bypassable; it names the engines that can."""
+        constraints = BACKEND_MODEL_CONSTRAINTS.get(backend)
+        if not constraints:
+            return
+        able = [
+            name
+            for name in KNOWN_BACKEND_NAMES
+            if name not in BACKEND_MODEL_CONSTRAINTS and BACKEND_API_FORMAT.get(name) == ApiFormat.OPENAI
+        ]
+        raise ModelResolutionError(
+            f"the backend `{backend}` only accepts {' / '.join(constraints)} models "
+            f"(got `{model}`, served by the provider `{route.provider_name}` in the OpenAI protocol): "
+            f"choose a backend that speaks it ({', '.join(able)})" + _because(backend)
+        )
+
+    def _check_matrix(self, resolved: ResolvedModel, backend: str, allow_unvalidated: bool) -> None:
+        model = resolved.litellm_model
         validated = self.validated_backends.get(model)
         if validated is not None and backend not in validated:
             self._reject(

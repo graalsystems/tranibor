@@ -22,6 +22,7 @@ from .kits.code_sessions import open_session, served, turn_on  # noqa: F401
 from .kits.conversations import ME, _open, _say
 from .kits.data_reach import (
     ATTESTED,
+    DECLARED,
     agent,
     attest,
     checks,
@@ -33,8 +34,6 @@ from .kits.data_reach import (
 )
 from .test_agent_sessions import RESPONSES, Upstream, upstream  # noqa: F401
 
-#: Keeps nothing, but only says so itself: fit for `internal`, not for `secret` (default rules).
-DECLARED = {"retention_days": 0, "assurance": "declared", "hosting": "vendor"}
 MODEL = "platform/standard"
 
 

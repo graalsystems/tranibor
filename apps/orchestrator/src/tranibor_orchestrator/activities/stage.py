@@ -616,6 +616,9 @@ async def _model_resolver(session: Any, bundle: Any, settings: Any, placement: P
         gateway_url=getattr(bundle, "gateway_url", None) or settings.gateway_url,
         gateway_models=await _gateway_catalogue(bundle),
         catalogue=catalogue,
+        # The routes of the providers served through the gateway live in the deployment's (ADR 0350): a
+        # project on a gateway of its own (a connector's, ADR 0109) does not hold them.
+        gateway_carries_routes=getattr(bundle, "gateway_url", None) is None,
     )
 
 

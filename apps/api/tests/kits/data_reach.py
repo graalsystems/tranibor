@@ -25,6 +25,8 @@ TOOLS: list[dict[str, Any]] = [
 
 #: A model that keeps nothing, under a contract: it may serve every class.
 ATTESTED = {"retention_days": 0, "assurance": "contract", "hosting": "vendor"}
+#: Keeps nothing, but only says so itself: fit for `internal`, not for `secret` (default rules).
+DECLARED = {"retention_days": 0, "assurance": "declared", "hosting": "vendor"}
 #: The gateway's own prices, so that the catalogue row is a priced one.
 PRICED = {"input_cost_per_1k": 0.001, "output_cost_per_1k": 0.002}
 

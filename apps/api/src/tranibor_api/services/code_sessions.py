@@ -491,7 +491,7 @@ async def _model(
 
     from .data_class_check import data_class_refusal
     from .data_reach import project_reach
-    from .gateway import org_gateway_url
+    from .gateway import org_brings_its_gateway, org_gateway_url
     from .model_catalogue import load_policy
     from .permission_rules import levels_for
 
@@ -500,6 +500,7 @@ async def _model(
         gateway_url=await org_gateway_url(session, organisation.id) or get_settings().gateway_url,
         gateway_models=await gateway.list_models(),
         catalogue=await load_policy(session, organisation.id),
+        gateway_carries_routes=not await org_brings_its_gateway(session, organisation.id),
     )
     config = ProjectConfig.model_validate(project.config or {})
     requested = asked or DEFAULT_PROFILE
