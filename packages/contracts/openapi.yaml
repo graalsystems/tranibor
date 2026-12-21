@@ -34,6 +34,7 @@ tags:
   - { name: webhooks }
   - { name: outposts }
   - { name: code-sessions }
+  - { name: spaces }
   - { name: groups }
   - { name: internal }
 paths:
@@ -3424,6 +3425,199 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: "`code` is `code_session_not_open`: the session already ended.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/me/space:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [spaces]
+      operationId: getMySpace
+      summary: The caller's own space in the organisation (ADR 0348)
+      description: >-
+        My space: the place of what the caller does on their own behalf in this organisation (ADR 0348 §1): its
+        state, what it spent this month against the organisation's cap per person, what it holds (discussions,
+        what runs in the caller's name, open runs, what waits for them) and the part of the organisation's space
+        policy that applies to it. Every member has one (ADR 0348 §3); it is never a project and never listed
+        with them. The caller's own: there is no route to read another person's. 404 for an organisation the
+        caller is not a member of.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MySpace" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/me/space/automations:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [spaces]
+      operationId: listMySpaceAutomations
+      summary: Everything that runs in the caller's name, as one list (ADR 0348 §8)
+      description: >-
+        The caller's scheduled recipes (ADR 0334), assistant task subscriptions (ADR 0137) and event rules (ADR
+        0273) in this organisation, as one kind of row: what it is, its trigger as a sentence (ADR 0338), its last
+        and next run, its month's spend and its state. Newest first, one page at a time (ADR 0206). The caller's
+        own only; 404 for an organisation the caller is not a member of.
+      parameters:
+        - { name: kind, in: query, required: false, schema: { $ref: "#/components/schemas/SpaceAutomationKind" }, description: "only the rows of this kind" }
+        - { name: state, in: query, required: false, schema: { $ref: "#/components/schemas/SpaceAutomationState" }, description: "only the rows in this state" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SpaceAutomationPage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/me/space/automations/{automation_id}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/SpaceAutomationId" }
+    delete:
+      tags: [spaces]
+      operationId: deleteMySpaceAutomation
+      summary: The caller stops one thing that runs in their name, for good (ADR 0348 §8)
+      description: >-
+        Removes the row the way its kind is removed: a recipe's schedule is taken off its artifact (the artifact
+        and its versions stay), a task subscription is ended (with the delegation it held), an event rule is
+        deleted. Its past runs and their spend stay. The caller's own; 404 for anyone else's or an unknown id.
+        Audited as `space_automation.delete`.
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/me/space/automations/{automation_id}/pause:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/SpaceAutomationId" }
+    post:
+      tags: [spaces]
+      operationId: pauseMySpaceAutomation
+      summary: The caller pauses one thing that runs in their name (ADR 0348 §8)
+      description: >-
+        Writes the kind's own switch (a recipe's schedule, a task subscription, an event rule): nothing of it fires
+        until it is resumed; a run already started is not stopped. Idempotent: pausing a paused row answers it as it
+        is. The caller's own; 404 for anyone else's or an unknown id. 409 `automation_stopped` for a row that is
+        `stopped` (what it needs is gone: its assistant, its artifact or its delegation). Audited as
+        `space_automation.pause`.
+      responses:
+        "200": { description: Paused, content: { application/json: { schema: { $ref: "#/components/schemas/SpaceAutomation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `automation_stopped`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/me/space/automations/{automation_id}/resume:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { $ref: "#/components/parameters/SpaceAutomationId" }
+    post:
+      tags: [spaces]
+      operationId: resumeMySpaceAutomation
+      summary: The caller resumes one thing that runs in their name (ADR 0348 §8)
+      description: >-
+        Turns the kind's own switch back on: it fires again at its next trigger; a missed fire is not caught up.
+        Idempotent: resuming an active row answers it as it is. The caller's own; 404 for anyone else's or an
+        unknown id. 409 `automation_stopped` for a row that is `stopped`, and `space_frozen` while the caller's
+        space is frozen (ADR 0348 §10). Audited as `space_automation.resume`.
+      responses:
+        "200": { description: Resumed, content: { application/json: { schema: { $ref: "#/components/schemas/SpaceAutomation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `automation_stopped` or `space_frozen`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/me/space/runs:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [spaces]
+      operationId: listMySpaceRuns
+      summary: The work items of the caller's space, newest first (ADR 0348)
+      description: >-
+        What ran and runs in the caller's space: the work items of their tasks, recipes, event rules, research and
+        launches from a discussion, whatever started them (ADR 0348 §9: the space's owner holds them). Newest
+        first, one page at a time (ADR 0206). With `open`, only the items still open; with `automation`, only the
+        runs of one row of `listMySpaceAutomations`. The caller's own; 404 for an organisation the caller is not a
+        member of.
+      parameters:
+        - { name: open, in: query, required: false, schema: { type: boolean }, description: "true: only the open items; false: only the ended ones; absent: both" }
+        - { name: automation, in: query, required: false, schema: { type: string, pattern: "^(recipe|task|event_rule):[A-Za-z0-9._-]{1,128}$" }, description: "a `SpaceAutomation.id`: only its runs" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemPage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/me/space/costs:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [spaces]
+      operationId: getMySpaceCosts
+      summary: What the caller's space spent (ADR 0348)
+      description: >-
+        The cost report of the caller's space (the shape of `getProjectCosts`), in the organisation's display
+        currency: by day, by row of `listMySpaceAutomations` (`automation`, its `SpaceAutomation.id` as the key;
+        `—` for a line no automation started: a discussion's turn, a launch) or by assistant installation. Its
+        `total.budget_usd` is the month's cap per person, null without one. The caller's own; 404 for an
+        organisation the caller is not a member of.
+      parameters:
+        - { name: group_by, in: query, schema: { type: string, enum: [day, automation, assistant], default: day } }
+        - { name: since, in: query, schema: { type: string, format: date } }
+        - { name: until, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/CostReport" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/space-policy:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [spaces]
+      operationId: getSpacePolicy
+      summary: The organisation's policy for its members' spaces (ADR 0348 §6)
+      description: >-
+        What the organisation allows in every member's space: who may spend there, the monthly cap per person and
+        the cap of one run, the network, memory, a personal runner, a lent subscription and how long runs,
+        discussions and a frozen space are kept. An organisation that never set it reads the defaults. The
+        organisation's administrator only (403 otherwise); a member reads what applies to them in
+        `MySpace.policy`.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/SpacePolicy" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    put:
+      tags: [spaces]
+      operationId: putSpacePolicy
+      summary: The organisation's administrator sets the policy of its members' spaces (ADR 0348 §6)
+      description: >-
+        Replaces the policy whole: an absent field takes its default. Each space's own policy is derived from it at
+        once; a personal installation's owner keeps their own edit (ADR 0242). A network host outside the
+        organisation's network ceiling is refused (422 `outside_ceiling`). The organisation's administrator only
+        (403 otherwise). Audited as `space_policy.update`.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/SpacePolicy" } } }
+      responses:
+        "200": { description: Set, content: { application/json: { schema: { $ref: "#/components/schemas/SpacePolicy" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: "`code` is `outside_ceiling` (a network host the organisation's ceiling does not allow); none for a body that does not validate.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/spaces:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [spaces]
+      operationId: listOrgSpaces
+      summary: Every member's space, as amounts and counts, for an administrator (ADR 0348 §7)
+      description: >-
+        One row per member's space: whose it is, its state, what it spent this month and its cap, how many
+        automations are active in it and when it was last used. Amounts and counts only: never a title, a
+        discussion, a run, a file or an output of a space. Ordered by e-mail then id, one page at a time (ADR
+        0206); `q` matches a substring of the e-mail or the name. The organisation's administrator only (403
+        otherwise).
+      parameters:
+        - { name: state, in: query, required: false, schema: { $ref: "#/components/schemas/SpaceState" } }
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/OrgSpacePage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/activity:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -5378,7 +5572,9 @@ paths:
     post:
       tags: [agents]
       operationId: runMyTask
-      description: "Runs the task now (its `on_demand` trigger), in the caller's personal space, as the caller: one work item per click. 409 when the installation is not ready, the task has no `on_demand` trigger or a monthly budget is spent."
+      description: "Runs the task now (its `on_demand` trigger), in the caller's personal space, as the caller: one work item per click. 409 when the installation is not ready, the task has no `on_demand` trigger or a monthly budget is spent. With `again` (ADR 0348 §9): refused (422) until S105-08 serves it."
+      parameters:
+        - { name: again, in: query, required: false, schema: { type: boolean, default: false }, description: "start another run even when one of the task is open; from S105-08, without it the open run is answered instead of a new one (ADR 0348 §9)" }
       responses:
         "201": { description: Started, content: { application/json: { schema: { $ref: "#/components/schemas/TaskRun" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -6725,6 +6921,9 @@ paths:
         makes is the newest version, so an earlier revision is made current again; 409 `revision_not_a_recipe`
         for a version no make wrote. With `after` (S102-08), it is run again from the page of one of its runs, which
         its own run names (`started` is `again`); 422 `not_a_run` for a work item that is not one of its runs.
+        With `again` (ADR 0348 §9): refused (422) until S105-08 serves it.
+      parameters:
+        - { name: again, in: query, required: false, schema: { type: boolean, default: false }, description: "start another make even when one of the artifact is open; from S105-08, without it the open make is answered instead of a new one (ADR 0348 §9)" }
       requestBody:
         required: false
         content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactAgain" } } }
@@ -10766,6 +10965,7 @@ components:
     OutpostInstanceId: { name: instance_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$" } }
     OutpostEnrolmentId: { name: enrolment_id, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$" }, description: "the `id` of `OutpostEnrolmentCreated`" }
     CodeSessionId: { name: session_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 64 } }
+    SpaceAutomationId: { name: automation_id, in: path, required: true, schema: { type: string, pattern: "^(recipe|task|event_rule):[A-Za-z0-9._-]{1,128}$" }, description: "a `SpaceAutomation.id`: `<kind>:<row id>`" }
     Cursor: { name: cursor, in: query, schema: { type: string } }
     Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
   responses:
@@ -11202,10 +11402,11 @@ components:
         has_more: { type: boolean }
     Role:
       type: string
-      enum: [org_admin, project_owner, contributor, approver, viewer]
+      enum: [org_admin, project_owner, contributor, approver, viewer, space_owner]
       description: >-
         `contributor` does the project's work and decides its work items; `approver` also approves what
-        leaves for production (ADR 0181 C1).
+        leaves for production (ADR 0181 C1). `space_owner` is the role of a member in their own space (ADR 0348
+        §4): the space gives it, never a membership, so a membership that asks for it is refused (422).
     Size: { type: string, enum: [S, M, L, XL] }
     Risk: { type: string, enum: [low, medium, high, critical] }
     Me:
@@ -11416,7 +11617,7 @@ components:
       required: [email, role]
       properties:
         email: { type: string, format: email }
-        role: { $ref: "#/components/schemas/Role" }
+        role: { $ref: "#/components/schemas/Role", description: "never `space_owner` (422): a space gives it, a membership does not (ADR 0348 §4)" }
         project_slug: { type: [string, "null"] }
     Project:
       type: object
@@ -11725,6 +11926,7 @@ components:
         operations: { type: array, items: { $ref: "#/components/schemas/ConnectorOperation" } }
         availability: { $ref: "#/components/schemas/ConnectorAvailability" }
         enabled_projects: { type: array, items: { type: string }, description: "the projects it is on for, among those the caller sees; empty with all_projects (ADR 0074)" }
+        available_in_spaces: { type: boolean, default: false, description: "whether its members' spaces reach it: their discussions, tasks and automations (ADR 0348 §6). It replaces turning it on for a space's hidden project; absent from an answer of a release before it is served (S105-05)" }
         server:
           description: "the plugin server this connector runs (ADR 0096): its configuration is the server's `config_schema` and `secret_fields`, not the `mcp` type's; null for any other connector (contract-change S43-08)"
           oneOf:
@@ -12473,6 +12675,7 @@ components:
         allow_egress: { type: boolean, default: false, description: "open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required`" }
         manager_groups: { type: [array, "null"], items: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the groups whose members may configure this connector (ADR 0279); the organisation's administrator only; `[]` clears them" }
         user_groups: { type: [array, "null"], items: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the groups whose members may use its tools (ADR 0279); the organisation's administrator only; `[]` is every member. A group is the organisation's own (ADR 0160) or the identity provider's" }
+        available_in_spaces: { type: [boolean, "null"], description: "whether its members' spaces reach it (ADR 0348 §6); the organisation's administrator only. Absent or null: unchanged. Audited in the connector's update. Refused (422) until S105-05 serves it" }
     OperationPatch:
       type: object
       properties:
@@ -20119,6 +20322,10 @@ components:
               tokens_cache_write_1h: { type: integer, default: 0, description: "the part of tokens_cache_write written with the 1-hour TTL (priced at its own, higher multiplier); the rest is the 5-minute write. 0 when the provider did not say or on a line booked before S4-12 (ADR 0200)" }
               runs: { type: integer, default: 0 }
               imported_usd: { type: number, default: 0, description: "the part of `cost_usd` a demonstration history import wrote (ADR 0216): declared, never measured" }
+              subject_project: { type: [string, "null"], description: "the slug of the project the row's discussion lines are about, when they are all about one (ADR 0348 §11); null or absent otherwise" }
+        discussions_about:
+          oneOf: [{ $ref: "#/components/schemas/CostDiscussionsAbout" }, { type: "null" }]
+          description: "in a project's report only: what the discussions about the project cost, paid by their people's spaces and not counted in `total` (ADR 0348 §11); absent or null elsewhere"
         total:
           type: object
           properties:
@@ -20133,6 +20340,139 @@ components:
             tokens_cache_write: { type: integer, default: 0, description: "the input tokens the provider wrote to its cache, part of tokens_in (S4-07)" }
             tokens_cache_write_1h: { type: integer, default: 0, description: "the part of tokens_cache_write written with the 1-hour TTL (S4-12, ADR 0200)" }
             imported_usd: { type: number, default: 0, description: "the part of `cost_usd` a demonstration history import wrote (ADR 0216): declared, never measured" }
+    SpaceState: { type: string, enum: [active, frozen], description: "`active`, or `frozen` once its member left the organisation: nothing of it runs, and its content is erased after the organisation's `frozen_retention_days` (ADR 0348 §10)" }
+    SpaceMonth:
+      type: object
+      required: [period, spent_usd, cap_usd]
+      properties:
+        period: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$", description: "the calendar month (UTC), `YYYY-MM`" }
+        spent_usd: { type: number, minimum: 0, description: "what the space spent this month: its discussions, tasks, automations and runs together (ADR 0348 §6)" }
+        cap_usd: { type: [number, "null"], minimum: 0, description: "the organisation's monthly cap per person; null when it sets none" }
+    MySpaceCounts:
+      type: object
+      required: [discussions, automations_active, runs_open, waiting]
+      properties:
+        discussions: { type: integer, minimum: 0, description: "the caller's discussions in this organisation" }
+        automations_active: { type: integer, minimum: 0, description: "the rows of `listMySpaceAutomations` whose state is `active`" }
+        runs_open: { type: integer, minimum: 0, description: "the space's work items still open" }
+        waiting: { type: integer, minimum: 0, description: "what in the space waits for the caller: a decision, a question, a batch of writes to confirm" }
+    MySpacePolicy:
+      type: object
+      description: "What the organisation's space policy (`SpacePolicy`) means for the caller's own space (ADR 0348 §6)."
+      required: [may_spend, month_cap_usd, run_cap_usd, network, memory_enabled, personal_runner_allowed, lent_subscription_allowed, run_retention_days, discussion_retention_days]
+      properties:
+        may_spend: { type: boolean, description: "whether the caller is in the policy's `audience_groups`: false, nothing that costs starts in their space" }
+        month_cap_usd: { type: [number, "null"], minimum: 0, description: "the monthly cap per person; null for none" }
+        run_cap_usd: { type: [number, "null"], minimum: 0, description: "the cap of one run in the space; null for none" }
+        network: { $ref: "#/components/schemas/SpaceNetwork" }
+        memory_enabled: { type: boolean }
+        personal_runner_allowed: { type: boolean }
+        lent_subscription_allowed: { type: boolean }
+        run_retention_days: { type: integer, minimum: 1, description: "how long an ended run of the space is kept" }
+        discussion_retention_days: { type: [integer, "null"], minimum: 1, description: "how long a discussion is kept; null: the installation's" }
+    MySpace:
+      type: object
+      description: >-
+        A member's space in one organisation, as its owner sees it (ADR 0348 §1): the place of what they do on their
+        own behalf. Never a project: it is not listed with them and has no members, settings or danger zone.
+      required: [id, org, created_at, state, month, counts, policy]
+      properties:
+        id: { type: string, description: "the space's id: its work items and runs name it as their container" }
+        org: { type: string, description: "the organisation's slug" }
+        created_at: { type: string, format: date-time }
+        state: { $ref: "#/components/schemas/SpaceState" }
+        month: { $ref: "#/components/schemas/SpaceMonth" }
+        counts: { $ref: "#/components/schemas/MySpaceCounts" }
+        policy: { $ref: "#/components/schemas/MySpacePolicy" }
+    SpaceAutomationKind: { type: string, enum: [recipe, task, event_rule], description: "`recipe`, an artifact's scheduled recipe (ADR 0334); `task`, a subscription to an assistant's task (ADR 0137); `event_rule`, an event rule that starts a workflow (ADR 0273)" }
+    SpaceAutomationState: { type: string, enum: [active, paused, failing, stopped], description: "`active`: it fires at its trigger; `paused`: its owner paused it; `failing`: it fires and its last runs failed; `stopped`: it cannot fire any more (its assistant, artifact or delegation is gone), and can only be deleted" }
+    SpaceAutomationLastRun:
+      type: object
+      required: [at, outcome, work_item_id]
+      properties:
+        at: { type: string, format: date-time, description: "when the run started" }
+        outcome: { type: string, enum: [running, succeeded, failed, stopped] }
+        work_item_id: { type: [string, "null"], description: "the run's work item; null for a fire that made none (an event rule whose condition refused the event)" }
+    SpaceAutomation:
+      type: object
+      description: >-
+        One thing that runs in a person's name (ADR 0348 §8), whatever its kind. `id` is `<kind>:<row id>`
+        (`recipe:…`, `task:…`, `event_rule:…`), unambiguous across kinds; give it back as it is.
+      required: [id, kind, title, trigger, last_run, next_run_at, month_spent_usd, state, open_path]
+      properties:
+        id: { type: string, pattern: "^(recipe|task|event_rule):[A-Za-z0-9._-]{1,128}$" }
+        kind: { $ref: "#/components/schemas/SpaceAutomationKind" }
+        title: { type: string, description: "what it does: the artifact's title, the task's name, the rule's name" }
+        trigger: { type: string, description: "when it fires, as a sentence in the caller's language (ADR 0338), such as `Every Monday at 08:00`" }
+        last_run: { oneOf: [{ $ref: "#/components/schemas/SpaceAutomationLastRun" }, { type: "null" }], description: "null when it never ran" }
+        next_run_at: { type: [string, "null"], format: date-time, description: "its next scheduled fire; null for an event rule, a paused or stopped row, or a task run on demand only" }
+        month_spent_usd: { type: number, minimum: 0, description: "what its runs spent this month" }
+        state: { $ref: "#/components/schemas/SpaceAutomationState" }
+        state_detail: { type: [string, "null"], description: "why it is `failing` or `stopped`, in a sentence; null otherwise" }
+        open_path: { type: string, description: "the console's page of the row: the artifact, the assistant's task or the event rule" }
+    SpaceAutomationPage:
+      type: object
+      description: One page of what runs in a person's name (ADR 0206).
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/SpaceAutomation" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    SpaceNetwork:
+      type: object
+      additionalProperties: false
+      description: "What a space's runs may reach, in the words of a project policy's `sandbox.network` (ADR 0070); the organisation's network ceiling still bounds it."
+      properties:
+        allow_domains: { type: array, items: { type: string, minLength: 1, maxLength: 253 }, default: [], description: "the hosts a run may reach (`example.com` = it and its subdomains, `*.example.com` = subdomains only); []: no internet" }
+        deny_domains: { type: array, items: { type: string, minLength: 1, maxLength: 253 }, default: [], description: "hosts no run of a space may reach: a deny always wins" }
+    SpacePolicy:
+      type: object
+      additionalProperties: false
+      description: >-
+        The organisation's policy for its members' spaces (ADR 0348 §6): each space's own policy is derived from
+        it. Every field has a default, which an organisation that never set it reads.
+      properties:
+        audience_groups: { type: array, items: { type: string, minLength: 1, maxLength: 255 }, default: ["@members"], description: "who may spend in their space: groups of the organisation or of the identity provider, or `@members` for every member (ADR 0236). [] stops every space's spend." }
+        month_cap_usd: { type: [number, "null"], minimum: 0, default: 50, description: "the monthly cap per person, across every installation, task and automation of their space; null for none" }
+        run_cap_usd: { type: [number, "null"], exclusiveMinimum: 0, default: null, description: "the cap of one run in a space; null: the task's or recipe's own" }
+        network: { $ref: "#/components/schemas/SpaceNetwork" }
+        memory_enabled: { type: boolean, default: true, description: "whether a space keeps memory (ADR 0136)" }
+        personal_runner_allowed: { type: boolean, default: true, description: "whether a person's own runner may serve their space's runs (ADR 0262)" }
+        lent_subscription_allowed: { type: boolean, default: true, description: "whether a person's lent AI subscription may serve their space (ADR 0297)" }
+        run_retention_days: { type: integer, minimum: 1, maximum: 3650, default: 90, description: "how long an ended run of a space is kept" }
+        discussion_retention_days: { type: [integer, "null"], minimum: 1, maximum: 3650, default: null, description: "how long a discussion is kept; null: the installation's (30 days by default)" }
+        frozen_retention_days: { type: integer, minimum: 0, maximum: 3650, default: 30, description: "how long a frozen space's content is kept before it is erased; its ledger lines stay (ADR 0348 §10)" }
+    SpaceOwner:
+      type: object
+      required: [id, display_name, email]
+      properties:
+        id: { type: string }
+        display_name: { type: string }
+        email: { type: string, format: email }
+    OrgSpace:
+      type: object
+      description: "A member's space as an administrator sees it (ADR 0348 §7): amounts and counts, never a title or a content."
+      required: [user, state, month_spent_usd, month_cap_usd, automations_active, last_activity_at]
+      properties:
+        user: { $ref: "#/components/schemas/SpaceOwner" }
+        state: { $ref: "#/components/schemas/SpaceState" }
+        month_spent_usd: { type: number, minimum: 0 }
+        month_cap_usd: { type: [number, "null"], minimum: 0, description: "the cap that applies to this person; null for none" }
+        automations_active: { type: integer, minimum: 0 }
+        last_activity_at: { type: [string, "null"], format: date-time, description: "the last turn, run or change in the space; null when nothing happened in it" }
+    OrgSpacePage:
+      type: object
+      description: One page of the organisation's spaces (ADR 0206).
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/OrgSpace" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    CostDiscussionsAbout:
+      type: object
+      description: "What the discussions about a project cost (ADR 0348 §11): paid by their people's spaces and counted here as one amount, never a title or a word."
+      required: [spent_usd, count]
+      properties:
+        spent_usd: { type: number, minimum: 0 }
+        count: { type: integer, minimum: 0, description: "the discussions whose lines are in `spent_usd`" }
     MemoryAbGroup:
       type: object
       properties:

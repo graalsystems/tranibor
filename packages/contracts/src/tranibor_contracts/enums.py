@@ -141,6 +141,8 @@ class Role(StrEnum):
     #: A contributor who also approves what leaves the project for production.
     APPROVER = "approver"
     VIEWER = "viewer"
+    #: A member in their own space (ADR 0348 §4): the space gives it, never a membership row.
+    SPACE_OWNER = "space_owner"
 
 
 class HumanRequestKind(StrEnum):
