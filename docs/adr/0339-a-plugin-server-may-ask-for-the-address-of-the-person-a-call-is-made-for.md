@@ -1,7 +1,8 @@
 # 0339 — A plugin server may ask for the address of the person a call is made for
 
-- **Status**: proposed, 2026-12-20 (the product owner's decision of 2026-12-20: a BoondManager connector may check
-  that the user token a member typed is their own)
+- **Status**: accepted, 2026-12-21 (the product owner's decision of 2026-12-20: a BoondManager connector may check
+  that the user token a member typed is their own; proposed on 2026-12-20, released in 0.33.6, and in service on
+  the product owner's instance since 2026-12-21)
 - **Concerns**: `plugin-server.schema.json` (`member_email`), `services/member_secrets.py` (`headers_for`),
   `services/plugin_servers.py` (`declare`); amends [ADR 0278](0278-a-plugin-server-may-ask-each-member-for-a-secret-of-their-own.md) §5 and §8
 
