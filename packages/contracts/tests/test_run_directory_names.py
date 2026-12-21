@@ -1,6 +1,6 @@
 """R9a of ADR 0226: the run directory and the stage documents' `schema` take the name `tranibor`.
 
-Since 0.32.0 the former twins are gone: `.choregos/` is a repository's folder like any other (still denied
+Since 0.34.0 the former twins are gone: `.choregos/` is a repository's folder like any other (still denied
 to agents by the default policy), and `choregos/<Name>/v1` is refused from an agent, a job or an API caller.
 A stage document recorded before 0.30.0 (a run's input or result, a Temporal history) is still read as it
 was written, by the models Temporal's data converter and the internal API deserialise it with (ADR 0008).
@@ -51,7 +51,7 @@ def test_the_run_directory_has_one_name() -> None:
     assert RUN_DIRECTORY == ".tranibor"
     assert run_path("result.json") == ".tranibor/result.json"
     for gone in ("FORMER_RUN_DIRECTORY", "RUN_DIRECTORIES", "run_paths", "schema_ids"):
-        assert not hasattr(wire, gone), f"`wire.{gone}` came back: the window closed in 0.32.0"
+        assert not hasattr(wire, gone), f"`wire.{gone}` came back: the window closed in 0.34.0"
 
 
 def test_a_path_under_the_run_directory_is_the_runner_s() -> None:
@@ -66,7 +66,7 @@ def test_a_path_outside_it_is_not() -> None:
         ".tranibor-x/result.json",
         "docs/.tranibor/result.json",
         ".github/x",
-        # The former name is a repository's own folder since 0.32.0.
+        # The former name is a repository's own folder since 0.34.0.
         ".choregos",
         ".choregos/result.json",
         "./.choregos/outputs/deck.pptx",
@@ -78,7 +78,7 @@ def test_a_path_outside_it_is_not() -> None:
 
 
 def test_the_default_deny_paths_still_hold_the_former_directory() -> None:
-    """Kept after 0.32.0: it costs nothing, and keeps an agent out of a repository's former folder."""
+    """Kept after 0.34.0: it costs nothing, and keeps an agent out of a repository's former folder."""
     assert ScopePolicy().deny_paths == [".tranibor/**", ".choregos/**", ".github/workflows/**", "charts/**"]
     schema = contracts.load_schema("policy.schema.json")
     assert schema["properties"]["scope"]["properties"]["deny_paths"]["default"] == ScopePolicy().deny_paths
@@ -125,7 +125,7 @@ def test_a_result_with_the_former_id_is_refused_by_the_schema_and_at_the_border(
     with pytest.raises(ValidationError):
         _validator("stage-result.schema.json").validate(former)
     refusal = refused_schema(former)
-    assert refusal is not None and "`tranibor/StageResult/v1`" in refusal and "0.32.0" in refusal
+    assert refusal is not None and "`tranibor/StageResult/v1`" in refusal and "0.34.0" in refusal
     assert refused_schema({**former, "schema": STAGE_RESULT_SCHEMA}) is None
     assert refused_schema({"status": "done"}) is None, "no `schema`: the runner fills it in"
     assert refused_schema(["not", "a", "document"]) is None

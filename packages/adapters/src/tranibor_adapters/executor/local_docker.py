@@ -24,7 +24,7 @@ from . import separate_agent
 from .isolation import refuse_unless_separate
 
 #: Where the runner leaves the step's result: `.tranibor/result.json` (the former `.choregos/` is not read
-#: since 0.32.0, ADR 0226 R9a).
+#: since 0.34.0, ADR 0226 R9a).
 RESULT_PATH = f"/workspace/{run_path('result.json')}"
 PULL_TIMEOUT_S = 900.0
 #: How many finished run containers are kept for `docker logs` and the result (#439). The older

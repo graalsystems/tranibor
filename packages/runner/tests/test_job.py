@@ -255,7 +255,7 @@ FORMER_JOB = JOB.replace('".tranibor"', '".choregos"').replace(
 async def test_a_job_image_that_knows_only_the_former_directory_fails(
     stage_input: StageInput, runner_settings: Any, tmp_path: Path
 ) -> None:
-    """Since 0.32.0 (ADR 0226, R9a) the runner lays nothing under `.choregos/`: such a job finds no task,
+    """Since 0.34.0 (ADR 0226, R9a) the runner lays nothing under `.choregos/`: such a job finds no task,
     exits non-zero, and its step fails; it cannot claim success. Rebuild the image."""
     assert '".tranibor"' not in FORMER_JOB and "task.md" in FORMER_JOB
     job = _job(stage_input, tmp_path, code=FORMER_JOB)

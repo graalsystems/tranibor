@@ -20,7 +20,7 @@ The agents under test come from `TRANIBOR_CONFORMANCE_CODE_AGENTS`, JSON `{name:
 without it, the plain example runs. `make conformance-agent IMAGE=<ref>` sets it for one image.
 
 The run directory is `.tranibor/`; its former name `.choregos/`, which an agent built on an SDK before
-0.30.0 writes, is not read since 0.32.0 (ADR 0226, R9a).
+0.30.0 writes, is not read since 0.34.0 (ADR 0226, R9a).
 """
 
 from __future__ import annotations

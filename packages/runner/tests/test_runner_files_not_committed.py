@@ -44,7 +44,7 @@ async def test_a_scratch_file_the_branch_already_tracks_is_not_committed_again(t
     for relative in (".tranibor/task.md", ".claude/skills/review/SKILL.md"):
         _write(tmp_path, relative, "from an older run\n")
     _write(tmp_path, ".tranibor/workflow.yaml", "the project's own\n")
-    # The run directory's former name is the repository's since 0.32.0 (ADR 0226, R9a).
+    # The run directory's former name is the repository's since 0.34.0 (ADR 0226, R9a).
     _write(tmp_path, ".choregos/job.json", "tracked\n")
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-q", "-m", "an older run committed its scratch files")

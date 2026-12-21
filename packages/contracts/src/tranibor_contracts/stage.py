@@ -16,7 +16,7 @@ from .permissions import Permissions as PermissionRules
 from .workflow import Strict
 
 #: The `schema` each stage document is written with (ADR 0226, R9a), and the only one its JSON Schema, the
-#: runner (an agent's result) and the MCP tools accept since 0.32.0. The second member of each `Literal` is
+#: runner (an agent's result) and the MCP tools accept since 0.34.0. The second member of each `Literal` is
 #: the id a document recorded before 0.30.0 carries: these models are also what Temporal's data converter
 #: and the internal API deserialise a recorded history and a stored run with, without a validation context,
 #: so they read it as written and a replay stays deterministic (ADR 0008; `recorded.FORMER_STAGE_SCHEMAS`).
@@ -30,14 +30,14 @@ ContextPackSchema = Literal["tranibor/ContextPack/v1", "choregos/ContextPack/v1"
 
 def refused_schema(document: Any) -> str | None:
     """Why a stage document an agent or a job hands in is refused for its `schema`: a former id
-    (`choregos/StageResult/v1`...), which only a recorded or stored document may still carry since 0.32.0
+    (`choregos/StageResult/v1`...), which only a recorded or stored document may still carry since 0.34.0
     (ADR 0226, R9a). `None` when it is not one; the message is worded to be sent back to the agent."""
     schema = document.get("schema") if isinstance(document, dict) else None
     successor = _recorded.FORMER_STAGE_SCHEMAS.get(schema) if isinstance(schema, str) else None
     if successor is None:
         return None
     return (
-        f"`schema` is `{schema}`, the former id, no longer accepted since 0.32.0: write `{successor}`, "
+        f"`schema` is `{schema}`, the former id, no longer accepted since 0.34.0: write `{successor}`, "
         "or leave `schema` out."
     )
 

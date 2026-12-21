@@ -2,7 +2,7 @@
 
 A run started from 0.30.0 records `.tranibor/outputs/**`; one recorded before records the former
 `.choregos/outputs/**` in the database. That is stored state (ADR 0226 §6): it stays a read-only run after
-0.32.0, when the runner stopped reading `.choregos/`, and neither may widen its scope.
+0.34.0, when the runner stopped reading `.choregos/`, and neither may widen its scope.
 """
 
 from __future__ import annotations

@@ -318,7 +318,7 @@ async def test_a_pending_request_the_work_item_cannot_hold_is_refused_and_nothin
 async def test_a_history_under_the_former_schema_id_is_refused_and_nothing_is_written(
     client: AsyncClient, project: dict[str, Any], demo: None
 ) -> None:
-    """`choregos/DemoHistory/v1` was accepted until 0.32.0 (ADR 0226, R9a): the document is taken in and
+    """`choregos/DemoHistory/v1` was accepted until 0.34.0 (ADR 0226, R9a): the document is taken in and
     never stored as sent, so nothing recorded carries it."""
     from tranibor_api.db.models import WorkItem
 

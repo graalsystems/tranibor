@@ -18,7 +18,6 @@ from typing import Any
 import pytest
 from tranibor_contracts import StageInput, StageResult, StageStatus
 from tranibor_contracts.delivery import Commands, Repository, ScopeMember, StageDelivery
-from tranibor_runner import run_dir
 from tranibor_runner import workspace as workspace_module
 from tranibor_runner.dod import run_checks
 from tranibor_runner.exits import Exit
@@ -525,16 +524,16 @@ SINGLE_REPOSITORY_GIT = [
     "status --porcelain",
     "add -A",
     "rev-parse --verify --quiet HEAD^{commit}",
-    "reset -q HEAD -- :(top,literal).tranibor/task.md :(top,literal)<former>/task.md "
-    ":(top,literal).tranibor/context.md :(top,literal)<former>/context.md "
-    ":(top,literal).tranibor/allowed_paths.txt :(top,literal)<former>/allowed_paths.txt "
-    ":(top,literal).tranibor/transcript.jsonl :(top,literal)<former>/transcript.jsonl "
-    ":(top,literal).tranibor/result.json :(top,literal)<former>/result.json "
-    ":(top,literal).tranibor/acp-session.json :(top,literal)<former>/acp-session.json "
-    ":(top,literal).tranibor/fields.json :(top,literal)<former>/fields.json "
-    ":(top,literal).tranibor/job.json :(top,literal)<former>/job.json "
-    ":(top,literal).tranibor/start_commit :(top,literal)<former>/start_commit "
-    ":(top,literal).tranibor/outputs :(top,literal)<former>/outputs "
+    "reset -q HEAD -- :(top,literal).tranibor/task.md "
+    ":(top,literal).tranibor/context.md "
+    ":(top,literal).tranibor/allowed_paths.txt "
+    ":(top,literal).tranibor/transcript.jsonl "
+    ":(top,literal).tranibor/result.json "
+    ":(top,literal).tranibor/acp-session.json "
+    ":(top,literal).tranibor/fields.json "
+    ":(top,literal).tranibor/job.json "
+    ":(top,literal).tranibor/start_commit "
+    ":(top,literal).tranibor/outputs "
     ":(top,literal).mcp.json",
     # The base fetched again, unless the scope check did, and whether the tree holds its changes, which the
     # commit would then record as its second parent (ADR 0315 §7): here the branch already holds it.

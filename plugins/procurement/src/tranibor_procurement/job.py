@@ -21,7 +21,7 @@ from typing import Any, Final
 #: The most an inline output may weigh. The runner sets no bound of its own (`tranibor_runner.job`
 #: keeps what `job.json` says); the value is what a workflow engine moves comfortably between steps.
 MAX_INLINE_BYTES: Final = 2 * 1024 * 1024
-#: The run directory (ADR 0226, R9a); its former name, `.choregos`, is not read since 0.32.0.
+#: The run directory (ADR 0226, R9a); its former name, `.choregos`, is not read since 0.34.0.
 RUN_DIRECTORY: Final = ".tranibor"
 
 

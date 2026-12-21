@@ -173,7 +173,7 @@ class DemoHistory(Strict):
     """The document `POST /projects/{id}/demo-history` takes."""
 
     #: `tranibor/DemoHistory/v1`: the document is taken in through the API and never stored as sent, so the
-    #: former `choregos/DemoHistory/v1` is refused since 0.32.0 (ADR 0226, R9a).
+    #: former `choregos/DemoHistory/v1` is refused since 0.34.0 (ADR 0226, R9a).
     schema_: Literal["tranibor/DemoHistory/v1"] = Field(alias="schema")
     workflow: str | None = Field(default=None, min_length=1, max_length=64)
     prices: dict[str, DemoPrice] = Field(default_factory=dict)

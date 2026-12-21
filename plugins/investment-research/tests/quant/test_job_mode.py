@@ -118,7 +118,7 @@ def test_a_stored_snapshot_is_not_reused_for_another_request_altered_bars_or_a_r
 
 
 def test_the_former_directory_alone_is_not_read(ws: Path) -> None:
-    """What a runner before 0.30.0 laid down, `.choregos/` only, is not read since 0.32.0 (ADR 0226, R9a)."""
+    """What a runner before 0.30.0 laid down, `.choregos/` only, is not read since 0.34.0 (ADR 0226, R9a)."""
     (ws / ".tranibor").rename(ws / ".choregos")
     assert main(["backtest"]) != 0
     assert not (ws / ".choregos" / "job.json").exists()

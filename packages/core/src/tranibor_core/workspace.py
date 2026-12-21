@@ -20,7 +20,7 @@ AgentWorkspace = Literal["none", "read", "write"]
 READ_ONLY_WRITE_PATHS: tuple[str, ...] = (f"{RUN_DIRECTORY}/outputs/**",)
 #: The same scope under the run directory's former name: what a run started before 0.30.0 recorded in the
 #: database (`runs.allowed_paths`). Stored state (ADR 0226 §6), still recognised as read-only after the
-#: runner stopped reading `.choregos/` in 0.32.0 (R9a): a run waiting on a person since then must never
+#: runner stopped reading `.choregos/` in 0.34.0 (R9a): a run waiting on a person since then must never
 #: widen its scope, and forgetting the form would let the policy's automatic grant turn its read into a
 #: write. Recognised only, never written.
 FORMER_READ_ONLY_WRITE_PATHS: tuple[str, ...] = (".choregos/outputs/**",)

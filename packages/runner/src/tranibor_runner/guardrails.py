@@ -221,7 +221,7 @@ class GuardRails:
                 "write",
                 path,
             )
-        # The run directory. Its former name, `.choregos/`, is a repository path since 0.32.0 (ADR 0226,
+        # The run directory. Its former name, `.choregos/`, is a repository path since 0.34.0 (ADR 0226,
         # R9a), judged below like any other: the default policy denies it.
         if (inside := run_relative(normalized)) is not None:
             if inside == "result.json":

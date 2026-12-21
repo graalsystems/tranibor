@@ -2,7 +2,7 @@
 """Binary deliverables: what an agent writes in `.tranibor/outputs/` (S31-05, ADR 0049).
 
 An agent that produces a slide deck, a spreadsheet, a document, an image or a video writes it in
-`.tranibor/outputs/`; the former `.choregos/outputs/` is not collected since 0.32.0 (ADR 0226, R9a). The
+`.tranibor/outputs/`; the former `.choregos/outputs/` is not collected since 0.34.0 (ADR 0226, R9a). The
 runner hands each file to the internal API, which hashes it, stores it in
 the object store and records it as a typed artifact; the runner then lists what was stored in the
 result's `artifacts.files` — itself, never the agent.

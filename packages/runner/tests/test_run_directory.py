@@ -1,4 +1,4 @@
-"""The run directory is `.tranibor/`, and only that one since 0.32.0 (ADR 0226, R9a).
+"""The run directory is `.tranibor/`, and only that one since 0.34.0 (ADR 0226, R9a).
 
 The runner wrote a copy of what an agent or a job reads under the former `.choregos/`, read what they
 wrote there, and took over a journal or a session a runner of 0.29 left there, for the window. It does none
@@ -31,7 +31,7 @@ def _write(root: Path, relative: str, data: str | bytes) -> None:
 
 def test_the_former_name_s_mechanisms_are_gone() -> None:
     for gone in ("FORMER_DIRECTORY", "DIRECTORIES", "MIRRORED", "mirror", "found", "adopt"):
-        assert not hasattr(run_dir, gone), f"`run_dir.{gone}` came back: the window closed in 0.32.0"
+        assert not hasattr(run_dir, gone), f"`run_dir.{gone}` came back: the window closed in 0.34.0"
     assert run_dir.excluded("result.json") == [".tranibor/result.json"]
 
 
@@ -45,7 +45,7 @@ def test_a_result_under_the_former_name_only_is_missing_and_the_agent_is_told(tm
     load = load_result(path)
     assert not load.ok
     assert load.error is not None and "is missing" in load.error
-    assert "`.choregos/result.json` is not read since 0.32.0: write `.tranibor/result.json`" in load.error
+    assert "`.choregos/result.json` is not read since 0.34.0: write `.tranibor/result.json`" in load.error
 
 
 def test_without_a_former_result_the_agent_is_told_only_that_it_is_missing(tmp_path: Path) -> None:
@@ -61,7 +61,7 @@ def test_a_result_with_the_former_schema_id_goes_back_to_the_agent(tmp_path: Pat
     )
     load = load_result(tmp_path / ".tranibor/result.json")
     assert not load.ok
-    assert load.error is not None and "`tranibor/StageResult/v1`" in load.error and "0.32.0" in load.error
+    assert load.error is not None and "`tranibor/StageResult/v1`" in load.error and "0.34.0" in load.error
     _write(tmp_path, ".tranibor/result.json", '{"status": "done", "summary": "ok"}')
     assert load_result(tmp_path / ".tranibor/result.json").ok, "no `schema`: the runner fills it in"
 

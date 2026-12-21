@@ -8,7 +8,7 @@ all under it. Every one of these paths is the runner's: it never enters a commit
 (`excluded`), the scope check does not charge it to the agent, and the guard rails let an agent write only
 `result.json` and `outputs/` there.
 
-Its former name, `.choregos/`, is neither laid down nor read since 0.32.0: under that name a folder is the
+Its former name, `.choregos/`, is neither laid down nor read since 0.34.0: under that name a folder is the
 repository's, and the default policy denies it to agents (`scope.deny_paths`).
 """
 

@@ -4,7 +4,7 @@
 The file is exactly what the runner reads (`tranibor/StageResult/v1`); the SDK validates it with the
 contract's own model before writing, so a result the runner would send back for repair never leaves
 the agent. It needs a runner of 0.30.0 or later: the former `.choregos/result.json` and
-`choregos/StageResult/v1` a runner before 0.30.0 read are not written since 0.32.0 (ADR 0226, R9a).
+`choregos/StageResult/v1` a runner before 0.30.0 read are not written since 0.34.0 (ADR 0226, R9a).
 """
 
 from __future__ import annotations

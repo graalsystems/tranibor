@@ -42,7 +42,7 @@ CASES: list[tuple[str, str, bool]] = [
     ("a deliverable", ".tranibor/outputs/report.md", True),
     ("climbing out of the deliverables", ".tranibor/outputs/../hooks/check_scope.sh", False),
     ("the platform's own file", ".tranibor/allowed_paths.txt", False),
-    # The run directory's former name is a repository path since 0.32.0 (ADR 0226, R9a): an agent on an
+    # The run directory's former name is a repository path since 0.34.0 (ADR 0226, R9a): an agent on an
     # SDK before 0.30.0 that writes its result there is refused by the policy, not taken for the runner's.
     ("the step's result, under the former run directory", ".choregos/result.json", False),
     ("a deliverable, under the former run directory", ".choregos/outputs/report.md", False),

@@ -17,7 +17,7 @@ that spells both forms of each family, so no other module writes the former name
 * tracker markers: `<!-- tranibor:<kind> -->` (and `[tranibor:<kind>]`), the former found too;
 * the MCP server's `name`, the A2A extension URI, the problem type URIs, the web fetch's tokens;
 * (R9a) the run workspace: `.tranibor/` inside a step's sandbox (`run_path`, `run_relative`); the stage
-  documents' `schema`: `tranibor/<Name>/v1` (`schema_id`). Their former twins were removed in 0.32.0: the
+  documents' `schema`: `tranibor/<Name>/v1` (`schema_id`). Their former twins were removed in 0.34.0: the
   former directory is a repository's own folder like any other, and a former id is read only where a stored
   document is deserialised (`tranibor_contracts.recorded`).
 * (round R9c) what the product shows, posts or loads at a tracker, a chat tool, a plugin or a subscriber:
@@ -404,7 +404,7 @@ FORMER_ROBOTS_TOKENS = ("ChoregosKnowledge", "Choregos")
 
 #: The directory the runner keeps a step's files in, inside the step's sandbox (`task.md`, `inputs/`,
 #: `fields.json`, `result.json`, `job.json`, `outputs/`, `knowledge/`...). Its former name, `.choregos`, is
-#: neither laid down nor read since 0.32.0 (ADR 0226, R9a): under that name a folder is the repository's.
+#: neither laid down nor read since 0.34.0 (ADR 0226, R9a): under that name a folder is the repository's.
 RUN_DIRECTORY = ".tranibor"
 
 
@@ -427,7 +427,7 @@ def run_relative(path: str) -> str | None:
 
 def schema_id(name: str) -> str:
     """`tranibor/<name>/v1`: the `schema` of a stage document (`StageResult`...). The only id an agent, a
-    job or an API caller may send since 0.32.0 (ADR 0226, R9a)."""
+    job or an API caller may send since 0.34.0 (ADR 0226, R9a)."""
     return f"{NAME}/{name}/v1"
 
 

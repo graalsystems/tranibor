@@ -29,8 +29,8 @@ from tranibor_contracts import (
     unrecommended_questions,
 )
 from tranibor_contracts.open_lists import STORED
-from tranibor_core.subscription_stop import disowned
 from tranibor_contracts.stage import refused_schema
+from tranibor_core.subscription_stop import disowned
 
 from . import run_dir, safe_files
 from .dod import merge_evidence
@@ -149,11 +149,11 @@ def load_result(
 
 def _former(path: Path) -> str:
     """A hint when the agent wrote its result under the run directory's former name, which no runner reads
-    since 0.32.0 (ADR 0226, R9a): an agent built on an agent SDK before 0.30.0 does."""
+    since 0.34.0 (ADR 0226, R9a): an agent built on an agent SDK before 0.30.0 does."""
     former = Path(".choregos") / path.name
     if not safe_files.is_regular(path.parent.parent, former):
         return ""
-    return f" `{former.as_posix()}` is not read since 0.32.0: write `{run_dir.path(path.name).as_posix()}`."
+    return f" `{former.as_posix()}` is not read since 0.34.0: write `{run_dir.path(path.name).as_posix()}`."
 
 
 def _drop_empty_facts(payload: dict[str, Any]) -> None:

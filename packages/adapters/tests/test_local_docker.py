@@ -166,7 +166,7 @@ async def test_the_result_is_read_from_the_stopped_container_and_bad_json_gives_
 
 
 async def test_a_result_under_the_former_run_directory_is_not_read() -> None:
-    """Since 0.32.0 (ADR 0226, R9a) only `.tranibor/result.json` is the result: a container that left
+    """Since 0.34.0 (ADR 0226, R9a) only `.tranibor/result.json` is the result: a container that left
     only the former `.choregos/result.json` has none."""
     former = json.dumps({"schema": "tranibor/StageResult/v1", "status": "done", "summary": "ok"}).encode()
     ex = LocalDockerExecutor(network="tranibor_net")

@@ -150,7 +150,7 @@ async def test_under_none_there_is_no_tree_and_nothing_is_pushed(
         (("write", "tests/.git/config", "[core]\n"), "tests/.git", "`.git` path"),
         (("write", ".tranibor/result.json", "{}"), ".tranibor/result.json", "only the files of"),
         (("write", ".tranibor/task.md", "do else"), ".tranibor/task.md", "only the files of"),
-        # The run directory's former name is a repository path since 0.32.0 (ADR 0226, R9a): judged by
+        # The run directory's former name is a repository path since 0.34.0 (ADR 0226, R9a): judged by
         # the scope like any other, never taken for the runner's.
         (("write", ".choregos/task.md", "do else"), ".choregos/task.md", "outside the allowed paths"),
         (("write", ".choregos/result.json", "{}"), ".choregos/result.json", "outside the allowed paths"),
@@ -277,7 +277,7 @@ async def test_a_deliverable_comes_back_from_the_outputs(
 async def test_a_deliverable_under_the_former_outputs_does_not_come_back(
     stage_input: StageInput, settings: Any, shared: Path
 ) -> None:
-    """A container whose agent knows only the former run directory: since 0.32.0 (ADR 0226, R9a) its
+    """A container whose agent knows only the former run directory: since 0.34.0 (ADR 0226, R9a) its
     `.choregos/outputs/` is a repository path, outside the scope, and stays in the container."""
     script = [("write", ".choregos/outputs/report.md", "# Report\n")]
     _, client, _ = await _go(_working(stage_input, "write"), script, settings, shared)

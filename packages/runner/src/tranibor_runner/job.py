@@ -13,7 +13,7 @@ The exit code is the status (0: done, anything else: failed); the job cannot cla
 is the whole difference with an agent, whose facts are what it says. A fact the project measures
 with a `dod.facts` command still wins over the job's.
 
-A job image built before ADR 0226 (R9a) knows only `.choregos/`: since 0.32.0 the runner lays nothing
+A job image built before ADR 0226 (R9a) knows only `.choregos/`: since 0.34.0 the runner lays nothing
 there and reads no `job.json` from it, so such a job finds no task and its step fails. Rebuild it.
 """
 

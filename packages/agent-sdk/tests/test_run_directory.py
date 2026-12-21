@@ -1,7 +1,7 @@
 """The SDK reads and writes the run directory `.tranibor/` only (ADR 0226, R9a).
 
 A runner before 0.30.0 laid `.choregos/` and read the result there with the former id; the SDK followed it
-until 0.32.0, and no longer does: it needs a runner of 0.30.0 or later.
+until 0.34.0, and no longer does: it needs a runner of 0.30.0 or later.
 """
 
 from __future__ import annotations

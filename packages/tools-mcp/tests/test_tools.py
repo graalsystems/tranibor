@@ -271,7 +271,7 @@ async def test_validate_result_says_before_finishing_what_the_runner_would_say_a
 
     assert (await mcp.call("validate_result", {"result": "{not json"}))["isError"] is True
 
-    # The former id (ADR 0226, R9a): the runner would refuse it since 0.32.0, so the tool says so first.
+    # The former id (ADR 0226, R9a): the runner would refuse it since 0.34.0, so the tool says so first.
     former = await mcp.call("validate_result", {"result": {**good, "schema": "choregos/StageResult/v1"}})
     assert former["isError"] is True and "`tranibor/StageResult/v1`" in former["content"][0]["text"]
 

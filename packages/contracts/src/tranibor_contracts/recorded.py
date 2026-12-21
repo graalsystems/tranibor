@@ -33,7 +33,7 @@ rewritten by Alembic data migrations. What no migration can reach stays readable
   upgrades) and in the database (`runs.stage_input`, `runs.result`, `runs.context_pack`), and are read with
   the same models, by Temporal's data converter without a validation context: `StageInput`, `StageResult`
   and `ContextPack` still read the former id and keep it (`FORMER_STAGE_SCHEMAS`). Nothing else does since
-  0.32.0: their JSON Schemas name the new id only, and a document an agent hands in (the runner's
+  0.34.0: their JSON Schemas name the new id only, and a document an agent hands in (the runner's
   `load_result`, the MCP tool `validate_result`) is refused with it (`stage.refused_schema`). A demo
   history (`DemoHistory`) is taken in through the API and never stored as sent: the former id is refused.
 - the policies of templates and content plugins: a template's `policy.yaml` (in a content plugin's archive

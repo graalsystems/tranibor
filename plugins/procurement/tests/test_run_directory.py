@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The job reads and writes the run directory `.tranibor/` only (ADR 0226, R9a).
 
-A runner before 0.30.0 laid and read `.choregos/` only; the job followed it until 0.32.0, and no longer
+A runner before 0.30.0 laid and read `.choregos/` only; the job followed it until 0.34.0, and no longer
 does: what that runner laid down is not a job's input any more.
 """
 

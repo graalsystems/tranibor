@@ -28,7 +28,7 @@ from typing import Any
 from tranibor_investment_research.quant.canon import dumps, write_text
 from tranibor_investment_research.quant.errors import InputError
 
-#: The run directory (ADR 0226, R9a); its former name, `.choregos`, is not read since 0.32.0.
+#: The run directory (ADR 0226, R9a); its former name, `.choregos`, is not read since 0.34.0.
 RUN_DIRECTORY = ".tranibor"
 
 #: What each command publishes: its JSON documents become inline outputs, its files are copied.
