@@ -103,12 +103,12 @@ describe("an entry, in words", () => {
   });
 
   it("says what it spent so far, and '—' when the gateway cannot say, never 0", () => {
-    expect(spendSoFar(entry({ spend: null }))).toEqual({ tokens: "—", cost: "—" });
-    expect(spendSoFar(entry())).toEqual({ tokens: "—", cost: "—" });
+    expect(spendSoFar(entry({ spend: null }))).toEqual({ tokens: "—", cost: "—", declared: false });
+    expect(spendSoFar(entry())).toEqual({ tokens: "—", cost: "—", declared: false });
     const read = spendSoFar(
       entry({ spend: { tokens_in: 184_000, tokens_out: 12_400, tokens_cached: 0, cost_usd: 1.92, read_at: "2026-11-11T10:00:00Z" } }),
     );
-    expect(read).toEqual({ tokens: "184 k in · 12 k out", cost: "US$1.92" });
+    expect(read).toEqual({ tokens: "184 k in · 12 k out", cost: "US$1.92", declared: false });
     // The cache's two sides sit side by side, the write (dearer) next to the read, once either is known.
     const cached = spendSoFar(
       entry({
