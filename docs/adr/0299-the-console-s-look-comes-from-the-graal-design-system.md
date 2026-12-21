@@ -53,7 +53,7 @@ implementation generates and any other implementation must reproduce.
 5. **Defaults are generated from `@graalsystems/theme` (amends ADR 0064 §4).** `load_defaults()` reads
    `defaults.json`; `themable_roles()` reads `roles.json`. The console's own `theme.css` is no longer the
    source of what the API measures.
-6. **The former names are read until 0.34.0.** A theme without `schema_version` is read with the
+6. **The former names are read until 0.35.0** (0.34.0 at first; moved on 2026-12-21, because the enterprise edition still detects the graal vocabulary by `LEGACY_ROLES`, so the shim goes in the same release as the edition's own change). A theme without `schema_version` is read with the
    `--tranibor-*` vocabulary (`roles.json`, `legacy.tranibor`: 87 names): the API renames each token
    (`accent` to `primary`, `accent-strong` to `primary-text`, `ink` to `foreground`…), lower-cases colours,
    reports `legacy.renamed` / `legacy.conflict` as warnings and serves the theme in the new names with

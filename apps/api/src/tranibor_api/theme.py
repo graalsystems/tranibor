@@ -10,7 +10,7 @@ This module is the Python half of `@graalsystems/theme`. It is driven by the fil
 the roles with their legacy names, the defaults, the derivation formulas and the shipped themes. A theme is
 judged in this order, which is the design system's:
 
-1. the legacy `--tranibor-*` role names are renamed (`normalise_legacy`; accepted until 0.34.0);
+1. the legacy `--tranibor-*` role names are renamed (`normalise_legacy`; accepted until 0.35.0);
 2. a source theme (`extends`) is flattened onto its shipped parent (`resolve`);
 3. the resolved-form JSON Schema (`jsonschema`, Draft 2020-12);
 4. the product's own constraint: files live under `/api/v1/`;
@@ -46,7 +46,7 @@ Mode = Literal["dark", "light"]
 MODES: tuple[Mode, ...] = ("dark", "light")
 
 #: The legacy `--tranibor-*` role names are read until this release, then refused (plan C.5).
-LEGACY_NAMES_UNTIL = "0.34.0"
+LEGACY_NAMES_UNTIL = "0.35.0"
 #: The console's files are served by this API: a theme may reference nothing else.
 ASSET_PREFIX = "/api/v1/"
 SCHEMA_VERSION = 1
@@ -794,7 +794,7 @@ DEFAULT_THEME: dict[str, Any] = {
 
 
 def check_theme(data: Any, *, strict: bool = False) -> list[Violation]:
-    """Every finding about `data`, warnings included (`legacy.renamed`: old names are read until 0.34.0)."""
+    """Every finding about `data`, warnings included (`legacy.renamed`: old names are read until 0.35.0)."""
     if not isinstance(data, dict):
         return [Violation("theme", "must be an object", "schema.type")]
     if "extends" in data:
