@@ -459,6 +459,8 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.knowledgeIndex.search": "Rechercher", // lang: fr-ok
   "partsA.knowledgeIndex.nothing": "Aucun résultat", // lang: fr-ok
   "partsA.knowledgeIndex.top": "début du document", // lang: fr-ok
+  "partsA.knowledgeIndex.draft": "brouillon", // lang: fr-ok
+  "partsA.knowledgeIndex.stale": "périmé", // lang: fr-ok
   "partsA.knowledgeIndex.evalSet": "Jeu d'évaluation", // lang: fr-ok
   "partsA.knowledgeIndex.recall": "rappel@{k} :", // lang: fr-ok
   "partsA.knowledgeIndex.firstHit": "premier résultat juste :", // lang: fr-ok

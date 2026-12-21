@@ -31,6 +31,17 @@ export function KnowledgeCitationView({
           {hit.filename} —{" "}
           {hit.heading_path.join(" > ") || t("partsA.knowledgeIndex.top")}
         </span>
+        {(hit.status === "draft" || hit.stale) && (
+          <span className="text-xs text-warn" data-testid="knowledge-hit-lifecycle">
+            {" · "}
+            {[
+              hit.status === "draft" && t("partsA.knowledgeIndex.draft"),
+              hit.stale && t("partsA.knowledgeIndex.stale"),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        )}
       </p>
       <p className="whitespace-pre-wrap text-xs">{hit.excerpt}</p>
       {hit.source_url &&

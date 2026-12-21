@@ -5231,6 +5231,10 @@ export type KnowledgeCitation = {
   score: number;
   /** an `external` base: where the document lives at its source, to link the citation to */
   source_url?: string | null;
+  /** the lifecycle its document's OKF header declares (ADR 0174); `stable` without one */
+  status: "draft" | "stable" | "deprecated";
+  /** now is past the document's `stale_after` (a date alone lasts its whole day, UTC) */
+  stale: boolean;
 };
 
 export type KnowledgeSearchResult = {

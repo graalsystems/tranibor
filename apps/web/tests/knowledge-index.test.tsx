@@ -100,6 +100,10 @@ describe("an index base (S33-03)", () => {
           heading_path: ["Encryption standard", "In transit"],
           excerpt: "TLS 1.3 is required.",
           score: 0.03,
+          status: "draft",
+          stale: true,
+          status: "draft",
+          stale: true,
         },
       ],
     });
@@ -123,6 +127,8 @@ describe("an index base (S33-03)", () => {
     expect(hits).toHaveTextContent(
       "encryption.docx — Encryption standard > In transit",
     );
+    // S88-18: a hit says its document is a draft, and out of date.
+    expect(hits).toHaveTextContent("draft · out of date");
     expect(api.searchKnowledgeBase).toHaveBeenCalledWith(
       "northwind",
       "framework",

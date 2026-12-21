@@ -345,6 +345,10 @@ class KnowledgeCitation(Dto):
     score: float
     #: an `external` base: where the document lives at its source
     source_url: str | None = None
+    #: the lifecycle its document's OKF header declares (ADR 0174); `stable` without one
+    status: Literal["draft", "stable", "deprecated"] = "stable"
+    #: computed when searched: now is past the document's `stale_after`
+    stale: bool = False
 
 
 class KnowledgeSearchResult(Dto):

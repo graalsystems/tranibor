@@ -440,6 +440,8 @@ export const partsA = {
   "partsA.knowledgeIndex.search": "Search",
   "partsA.knowledgeIndex.nothing": "Nothing matches",
   "partsA.knowledgeIndex.top": "top of the document",
+  "partsA.knowledgeIndex.draft": "draft",
+  "partsA.knowledgeIndex.stale": "out of date",
   "partsA.knowledgeIndex.evalSet": "Eval set",
   "partsA.knowledgeIndex.recall": "recall@{k}:",
   "partsA.knowledgeIndex.firstHit": "first hit right:",
