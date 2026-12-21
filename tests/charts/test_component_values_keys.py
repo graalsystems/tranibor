@@ -1,8 +1,8 @@
 """The chart takes the name tranibor (ADR 0226, R6): its keys, its objects, what keeps its name.
 
 * A component is set under `tranibor-<component>`, read through one helper (`templates/_values.tpl`).
-  Its former key `choregos-<component>`, read for the window (0.30.x, 0.31.x), refuses to render since
-  0.32.0 and names the key to use: Helm would otherwise ignore it and drop the operator's settings.
+  Its former key `choregos-<component>`, read for the window (0.30.x to 0.33.x), refuses to render since
+  0.34.0 and names the key to use: Helm would otherwise ignore it and drop the operator's settings.
 * The objects the chart renders are `tranibor-*` (or named after the release), except the short list
   of names something outside the chart holds: application code (R7, R9b), or data. The API's former
   Service `choregos-api`, kept for the runs in flight during the window, is gone, and a

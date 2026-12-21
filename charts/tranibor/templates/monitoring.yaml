@@ -31,7 +31,7 @@ metadata:
 spec:
   # The API alone: it computes the series from the database (`metriques.py`). The
   # front end, scraped too before, answered 404 every thirty seconds.
-  # Either value of `part-of` (ADR 0226, R9b: `global.labelValues`; former name, read until 0.32.0 (ADR 0226)).
+  # Either value of `part-of` (ADR 0226, R9b: `global.labelValues`; former name, read until 0.34.0 (ADR 0226)).
   selector:
     matchLabels:
       app.kubernetes.io/component: api

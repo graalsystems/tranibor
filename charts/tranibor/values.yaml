@@ -874,7 +874,7 @@ global:
 # are not where a deployment's values go: set a component under `tranibor-<component>`
 # (`tranibor-api.replicaCount`, `tranibor-orchestrator.runner.egressProxy`, `tranibor-websearch.enabled`).
 # `templates/_values.tpl` merges them. The former keys `choregos-<component>` are no longer read
-# since 0.32.0 (ADR 0226): a values file that still sets one refuses to render.
+# since 0.34.0 (ADR 0226): a values file that still sets one refuses to render.
 api:
   enabled: true
   # Ex. : [{ip: "172.16.3.2", hostnames: ["sso.example.com"]}]

@@ -45,7 +45,7 @@ tests:
       global.runner.executor: tekton
       global.rbac.clusterScoped: false
     asserts:
-      # The Service and the ServiceAccount (the former name's Service went in 0.32.0, ADR 0226 R6).
+      # The Service and the ServiceAccount (the former name's Service went in 0.34.0, ADR 0226 R6).
       - hasDocuments:
           count: 2
       - containsDocument:

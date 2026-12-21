@@ -4,8 +4,8 @@ directory's name (`api`, `web`, `orchestrator`…), which holds the chart's defa
 An operator sets a component under `tranibor-<component>` (`tranibor-api.runDoor.hostnames`): the key
 carries no default, so what is under it is what the operator wrote.
 `templates/values/keys/merged/first.yaml` merges it into the internal key before anything renders.
-The former keys `choregos-<component>` were read too for the window of ADR 0226 (0.30.x and 0.31.x);
-since 0.32.0 a values file that still sets one refuses to render and names the key to use: Helm
+The former keys `choregos-<component>` were read too for the window of ADR 0226 (0.30.x to 0.33.x);
+since 0.34.0 a values file that still sets one refuses to render and names the key to use: Helm
 ignores an unknown key without a word, and the operator's settings would be dropped.
 */}}
 
@@ -35,7 +35,7 @@ merge library's version, not Helm's rule.
 
 {{/*
 Reads `tranibor-<component>` into the component's internal key, once per render (merging twice gives
-the same values), after refusing what 0.32.0 no longer reads: a component's former top-level key, and
+the same values), after refusing what 0.34.0 no longer reads: a component's former top-level key, and
 a `global.internalApiUrl` that names the API's former Service in the cluster (`<service>`,
 `<service>.<namespace>`, `<service>.<namespace>.svc…`), which the chart no longer renders. A public
 hostname that happens to start with the former name is the operator's own and is not refused.
@@ -45,7 +45,7 @@ hostname that happens to start with the former name is the operator's own and is
 {{- $current := printf "tranibor-%s" $component -}}
 {{- $former := printf "choregos-%s" $component -}}
 {{- if hasKey $.Values $former -}}
-{{- fail (printf "%s is no longer read: it is the former name of %s, read only until 0.31.x (ADR 0226). Move its settings under %s (a values file's top-level `%s:`, a `--set %s.`); docs/deployment.md, \"Upgrading to 0.32.0: the chart reads only its own keys\"." $former $current $current $current $current) -}}
+{{- fail (printf "%s is no longer read: it is the former name of %s, read only until 0.33.x (ADR 0226). Move its settings under %s (a values file's top-level `%s:`, a `--set %s.`); docs/deployment.md, \"Upgrading to 0.34.0: the chart reads only its own keys\"." $former $current $current $current $current) -}}
 {{- end -}}
 {{- $value := index $.Values $current -}}
 {{- if not (kindIs "invalid" $value) -}}
@@ -62,7 +62,7 @@ hostname that happens to start with the former name is the operator's own and is
 {{- if $apiUrl -}}
 {{- $labels := (urlParse $apiUrl).host | default "" | splitList ":" | first | splitList "." -}}
 {{- if and (eq (first $labels) "choregos-api") (or (le (len $labels) 2) (eq (index $labels 2) "svc")) -}}
-{{- fail (printf "global.internalApiUrl=%s names the API's former Service, choregos-api, which the chart no longer renders since 0.32.0 (ADR 0226). Name tranibor-api (http://tranibor-api:8000, the default when the value is empty)." $apiUrl) -}}
+{{- fail (printf "global.internalApiUrl=%s names the API's former Service, choregos-api, which the chart no longer renders since 0.34.0 (ADR 0226). Name tranibor-api (http://tranibor-api:8000, the default when the value is empty)." $apiUrl) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

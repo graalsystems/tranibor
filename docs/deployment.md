@@ -2505,7 +2505,7 @@ global:
     format: splunk-hec
     url: https://splunk.example:8088/services/collector/event
     index: choregos_audit
-    caFile: /etc/siem/root-ca.pem       # the CA of HEC's certificate, mounted with choregos-api.extraVolumes
+    caFile: /etc/siem/root-ca.pem       # the CA of HEC's certificate, mounted with tranibor-api.extraVolumes
     token: { secretRef: siem-token, key: audit-export-token, scheme: Splunk }
 ```
 
@@ -4181,13 +4181,13 @@ container has ended. The job now carries the agent's container beside the runner
 | The agent's uid on `aca` | The image's own `USER`, the same as the runner's (1000): Container Apps has no `securityContext`. What keeps the run's credentials from the agent is its own process namespace and a container given no secret; a file the runner leaves in `/workspace` or `/exchange` is writable by the agent, as on the other executors through the shared group. | Nothing; an agent image with its own `USER` gives it another uid. |
 | A deployment on `aca` under `process` | Unchanged: one container (in staging and prod only with `acceptUnisolatedAgent`). | Nothing; or switch to `container`. |
 
-## Upgrading to 0.32.0: the chart reads only its own keys (ADR 0226, R6)
+## Upgrading to 0.34.0: the chart reads only its own keys (ADR 0226, R6)
 
 ([ADR 0226](adr/0226-the-former-name-leaves-every-layer-wire-included.md), round R6.) The window that
-"Upgrading to 0.30.0: the chart takes the name tranibor" below opened for 0.30.x and 0.31.x closes: the
+"Upgrading to 0.30.0: the chart takes the name tranibor" below kept open from 0.30.0 to 0.33.x closes: the
 chart no longer reads its former values keys, and no longer renders the API's former Service.
 
-| What | Up to 0.31.x | From 0.32.0 |
+| What | Up to 0.33.x | From 0.34.0 |
 | :-- | :-- | :-- |
 | The values keys `choregos-api`, `choregos-web`, `choregos-orchestrator`, `choregos-tools`, `choregos-postgresql`, `choregos-temporal`, `choregos-litellm`, `choregos-ecphoria`, `choregos-laya`, `choregos-websearch`, `choregos-objectstore`, `choregos-keycloak` | Read beside `tranibor-<component>`, a setting under both names refused | **Refused**: a values file or a `--set` that still sets one fails to render, `choregos-api is no longer read: it is the former name of tranibor-api … Move its settings under tranibor-api`. Helm would otherwise ignore the key without a word and drop its settings. The web search's switch is read from `tranibor-websearch.enabled` only |
 | The Service `choregos-api` | Rendered beside `tranibor-api`, on the same pods, for the runs in flight | **Not rendered**: `helm upgrade` (or a sync that prunes) deletes it. A `global.internalApiUrl` that names it (`http://choregos-api:8000`, `http://choregos-api.<ns>.svc…`) fails to render and names `tranibor-api` |
@@ -4204,10 +4204,10 @@ chart no longer reads its former values keys, and no longer renders the API's fo
    `global.internalApiUrl`, a relay's API address, a NetworkPolicy, an Ingress or a route, a monitoring
    rule.
 3. Let the runs started before your upgrade to 0.30.0 end: they were given `http://choregos-api:8000` and
-   call back there until they end, a suspended sandbox perhaps days later; from 0.32.0 that call finds
+   call back there until they end, a suspended sandbox perhaps days later; from 0.34.0 that call finds
    no Service and the run fails. `kubectl get pods -A -l choregos/sandbox=true
-   --sort-by=.metadata.creationTimestamp` lists the run pods oldest first. A run started on 0.30.x or
-   0.31.x was given `tranibor-api` and is not concerned.
+   --sort-by=.metadata.creationTimestamp` lists the run pods oldest first. A run started on 0.30.0 or
+   later was given `tranibor-api` and is not concerned.
 
 **What keeps its name.** This round does not move what "Upgrading to 0.30.0: the chart takes the name
 tranibor" keeps for other reasons (its table "What keeps the former name, and why"): the outpost's
@@ -4253,10 +4253,10 @@ vendored copy) changes the path from charts/choregos to `charts/tranibor`. The H
 the database and its role are deployment values and stay what each deployment chose.
 
 **The values keys.** A component is set under `tranibor-<component>`. The former key was read too, for the
-window (0.30.x and 0.31.x), and rendered the same objects; 0.32.0 refuses it ("Upgrading to 0.32.0: the
+window (0.30.x to 0.33.x), and rendered the same objects; 0.34.0 refuses it ("Upgrading to 0.34.0: the
 chart reads only its own keys" above):
 
-| The key from now on | The former key, read in 0.30.x and 0.31.x, refused from 0.32.0 |
+| The key from now on | The former key, read in 0.30.x to 0.33.x, refused from 0.34.0 |
 | :-- | :-- |
 | `tranibor-api`, `tranibor-web`, `tranibor-orchestrator`, `tranibor-tools` | `choregos-api`, `choregos-web`, `choregos-orchestrator`, `choregos-tools` |
 | `tranibor-postgresql`, `tranibor-temporal`, `tranibor-litellm`, `tranibor-ecphoria`, `tranibor-laya` | `choregos-postgresql`, `choregos-temporal`, `choregos-litellm`, `choregos-ecphoria`, `choregos-laya` |
@@ -4287,7 +4287,7 @@ the drawn Secrets `<release>-gateway`, `<release>-memory`…) do not change.
 **The in-cluster addresses follow.** The API's Service is `tranibor-api`, so the default
 `global.internalApiUrl` is `http://tranibor-api:8001`, the run's API on its own port ([ADR 0319](adr/0319-the-run-s-api-has-a-listener-of-its-own.md)); the builder is dialled at `tcp://tranibor-buildkitd:1234`;
 the routes send the console to `tranibor-web` and the door to `tranibor-outposts-door`. **The former
-`choregos-api` Service is kept for the window** (not rendered from 0.32.0), on the same pods (and not scraped twice): a run that
+`choregos-api` Service is kept for the window** (not rendered from 0.34.0), on the same pods (and not scraped twice): a run that
 started before the upgrade was given `http://choregos-api:8000` and calls back there until it ends, a
 suspended sandbox perhaps days later, and a `global.internalApiUrl`, a NetworkPolicy or a relay of yours
 that names `choregos-api` keeps working. Move them to `tranibor-api` within the window. Anything else of
