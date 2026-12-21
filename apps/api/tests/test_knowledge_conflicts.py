@@ -177,3 +177,39 @@ def test_the_key_does_not_depend_on_the_order_case_or_spacing_of_the_sides() -> 
     assert conflict_key(a, b) == conflict_key(b, a)
     assert conflict_key(a, Side("d2", "b.md", "", "logs  are kept ONE year.")) == conflict_key(a, b)
     assert conflict_key(a, Side("d2", "b.md", "", "Logs are kept two years.")) != conflict_key(a, b)
+
+
+async def test_a_search_hit_carries_its_open_conflict_only_where_the_deployment_serves_it(
+    client: AsyncClient, admin: str, monkeypatch: Any
+) -> None:
+    """S88-13: off by default (ADR 0246 §12); on, a hit holding a conflict's sentence names the other side,
+    and a dismissed conflict is not carried."""
+    from sqlalchemy import select
+    from tranibor_api.config import get_settings
+    from tranibor_api.db.models import KnowledgeBase
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge.conversion import conversions
+    from tranibor_api.knowledge.index import search
+
+    base, documents = await _base_with_two(client)
+    assert (await client.patch(f"{BASE}/ops", json={"serving_mode": "index"})).status_code == 200
+    await conversions.drain()
+    conflict_id = await _record(base.id, documents)
+
+    async def hits() -> list[Any]:
+        async with session_scope() as session:
+            fresh = (await session.execute(select(KnowledgeBase))).scalar_one()
+            return (await search(session, [fresh], "how long are application logs kept")).hits
+
+    assert all(hit.disputed == [] for hit in await hits()), "off by default"
+    monkeypatch.setattr(get_settings(), "knowledge_disputed_hits", True)
+    short = next(hit for hit in await hits() if hit.filename == "short.md")
+    assert short.disputed == [
+        {"filename": "long.md", "section": "Operations > Retention", "subject": "Log retention"}
+    ]
+    decided = await client.post(
+        f"{BASE}/ops/conflicts/{conflict_id}/decision",
+        json={"state": "dismissed", "reason": "not the same logs"},
+    )
+    assert decided.status_code == 200, decided.text
+    assert all(hit.disputed == [] for hit in await hits()), "a dismissed conflict is not carried"
