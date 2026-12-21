@@ -36,6 +36,7 @@ from ...knowledge.access import (
 )
 from ...knowledge.backends import router as backends
 from ...knowledge.backends.configure import check_external, config_dict
+from ...knowledge.index import is_indexed
 from ...schemas.knowledge import (
     KnowledgeBaseCreate,
     KnowledgeBaseDto,
@@ -254,6 +255,7 @@ async def _dto(
         index_connector=base.index_connector,
         index_config=KnowledgeIndexConfig.model_validate(base.index_config) if base.index_config else None,
         language=base.language or "simple",
+        indexed=is_indexed(base),
         status=base.status,
         document_count=sum(counts.values()),
         documents_by_status=counts,
@@ -262,7 +264,7 @@ async def _dto(
         updated_at=base.updated_at,
         documents=documents,
         index=await _index_state(session, base, live=with_documents)
-        if base.serving_mode == "index"
+        if base.serving_mode == "index" or is_indexed(base)
         else None,
         eval_set=list(base.eval_set or []),
         eval_result=base.eval_result,

@@ -5,16 +5,17 @@ from __future__ import annotations
 
 import asyncio
 from functools import partial
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Query, Response, status
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 
 from ...audit import record
 from ...db.models import (
     KnowledgeBase,
+    KnowledgeChunk,
     KnowledgeDocument,
     KnowledgeGrant,
 )
@@ -29,7 +30,7 @@ from ...knowledge.access import (
 )
 from ...knowledge.backends.configure import check_external, config_dict
 from ...knowledge.conversion import conversions
-from ...knowledge.index import refill_language, reindex_base
+from ...knowledge.index import is_indexed, refill_language, reindex_base
 from ...knowledge.serving import files_of
 from ...knowledge.states import READABLE_STATES
 from ...rbac import Permission
@@ -287,15 +288,58 @@ def _change_language(base: KnowledgeBase, language: str | None) -> bool:
     return changed
 
 
+async def _external_index(
+    session: AsyncSession, base: KnowledgeBase, changes: dict[str, Any], reconfigures: bool
+) -> tuple[str | None, dict[str, Any] | None]:
+    """Where an external base reads from once the patch applies, checked when it changes (ADR 0291)."""
+    new_config = base.index_config
+    if changes.get("index_config") is not None:
+        new_config = config_dict(changes["index_config"])
+    new_connector = changes.get("index_connector") or base.index_connector
+    if reconfigures or changes.get("serving_mode") is not None:
+        await check_external(
+            session,
+            base.org_id,
+            index_backend=base.index_backend,
+            serving_mode=changes.get("serving_mode") or base.serving_mode,
+            index_connector=new_connector,
+            index_config=new_config,
+        )
+    return new_connector, new_config
+
+
+async def _apply_fields(session: AsyncSession, base: KnowledgeBase, changes: dict[str, Any]) -> bool:
+    """The patch's plain fields on the base; whether it is now indexed and was not (its chunks are to build).
+
+    Indexing follows the flag and the mode (S88-07): chunks are built when a base becomes indexed, and a
+    `files` base no longer indexed loses them. Serving never changes with `indexed`."""
+    was_indexed = is_indexed(base)
+    for field in (
+        "name",
+        "description",
+        "serving_mode",
+        "indexed",
+        "status",
+        "restricted",
+        "hidden_from_ask",
+    ):
+        if field in changes and changes[field] is not None:
+            setattr(base, field, changes[field])
+    if was_indexed and not is_indexed(base):
+        await session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.knowledge_base_id == base.id))
+    return is_indexed(base) and not was_indexed
+
+
 async def _after_update(
     session: AsyncSession, org: str, base: KnowledgeBase, *, reindex: bool, refill: bool
 ) -> None:
-    """Switched to `index`: its ready documents are cut and embedded in the background. A new language of an
-    indexed base: its chunks are re-tokenised in the background (no new embedding)."""
+    """Now indexed (switched to `index`, or a `files` base indexed, S88-07): its ready documents are cut and
+    embedded in the background. A new language of an indexed base: its chunks are re-tokenised in the
+    background (no new embedding)."""
     if reindex:
         await session.commit()
         conversions.spawn("reindex", partial(reindex_base, org, base.id))
-    elif refill and base.serving_mode == "index":
+    elif refill and is_indexed(base):
         await session.commit()
         conversions.spawn("refill-language", partial(refill_language, org, base.id))
 
@@ -335,7 +379,7 @@ async def update_knowledge_base(
     if archives:
         _require(principal, org, base, KnowledgeAction.ARCHIVE)
     if not (widens or archives) or any(
-        changes.get(field) is not None for field in ("name", "description", "serving_mode")
+        changes.get(field) is not None for field in ("name", "description", "serving_mode", "indexed")
     ):
         _require(principal, org, base, KnowledgeAction.EDIT)
     scope = changes.get("scope", base.scope)
@@ -348,24 +392,10 @@ async def update_knowledge_base(
     await _known_projects(
         session, await organisation_by_slug(session, org), projects if scope == "projects" else []
     )
-    new_config = base.index_config
-    if changes.get("index_config") is not None:
-        new_config = config_dict(changes["index_config"])
-    new_connector = changes.get("index_connector") or base.index_connector
-    if reconfigures or changes.get("serving_mode") is not None:
-        await check_external(
-            session,
-            base.org_id,
-            index_backend=base.index_backend,
-            serving_mode=changes.get("serving_mode") or base.serving_mode,
-            index_connector=new_connector,
-            index_config=new_config,
-        )
-    reindex = changes.get("serving_mode") == "index" and base.serving_mode != "index"
+    new_connector, new_config = await _external_index(session, base, changes, reconfigures)
+    was_indexed = is_indexed(base)
     refill = _change_language(base, changes.get("language"))
-    for field in ("name", "description", "serving_mode", "status", "restricted", "hidden_from_ask"):
-        if field in changes and changes[field] is not None:
-            setattr(base, field, changes[field])
+    reindex = await _apply_fields(session, base, changes)
     base.index_connector, base.index_config = new_connector, new_config
     base.scope = scope
     base.projects = sorted(set(projects)) if scope == "projects" else []
@@ -384,6 +414,16 @@ async def update_knowledge_base(
         target_id=base.id,
         changes=sorted(changes),
     )
+    if was_indexed != is_indexed(base):
+        await record(
+            session,
+            principal,
+            "knowledge.index.toggle",
+            org_id=base.org_id,
+            target_type="knowledge_base",
+            target_id=base.id,
+            indexed=is_indexed(base),
+        )
     dto = await _dto(session, principal, org, base, with_documents=True)
     await _after_update(session, org, base, reindex=reindex, refill=refill)
     return dto

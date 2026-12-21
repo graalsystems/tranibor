@@ -15,6 +15,6 @@ from __future__ import annotations
 
 from ._router import router
 
-from . import bases, grants, documents, search, sources, distillation, ask_reach  # isort: skip  # noqa: F401
+from . import bases, grants, documents, search, sources, distillation, ask_reach, health  # isort: skip  # noqa: F401
 
 __all__ = ["router"]

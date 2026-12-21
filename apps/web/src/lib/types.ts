@@ -432,6 +432,8 @@ export type {
   KnowledgeGrants,
   KnowledgePermissions,
   KnowledgeSearchResult,
+  KnowledgeHealth,
+  KnowledgeHealthLine,
   KnowledgeSource,
   KnowledgeSourceCreate,
   KnowledgeSourcePatch,

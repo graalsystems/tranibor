@@ -19,7 +19,7 @@ from ...knowledge.access import (
 from ...knowledge.backends import router as backends
 from ...knowledge.backends.base import IndexMisconfiguredError
 from ...knowledge.conversion import conversions
-from ...knowledge.index import evaluate, reindex_base
+from ...knowledge.index import evaluate, is_indexed, reindex_base
 from ...knowledge.principals import reader_of_user
 from ...schemas.knowledge import (
     KnowledgeBaseDto,
@@ -72,8 +72,10 @@ async def reindex_knowledge_base(org: str, slug: Slug, session: Db, principal: M
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.EDIT)
     backends.require(base, "reindex")
-    if base.serving_mode != "index":
-        raise conflict(f"knowledge base `{slug}` is served as files: switch it to `index` first")
+    if not is_indexed(base):
+        raise conflict(
+            f"knowledge base `{slug}` is not indexed: switch it to `index`, or index it (`indexed`)"
+        )
     dto = await _dto(session, principal, org, base, with_documents=True)
     await session.commit()
     conversions.spawn("reindex", partial(reindex_base, org, base.id))
@@ -108,8 +110,8 @@ async def run_knowledge_eval(org: str, slug: Slug, session: Db, principal: Me) -
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.EDIT)
     backends.require(base, "evaluate")
-    if base.serving_mode != "index":
-        raise conflict(f"knowledge base `{slug}` is served as files: it has no index to evaluate")
+    if not is_indexed(base):
+        raise conflict(f"knowledge base `{slug}` is not indexed: it has no index to evaluate")
     if not base.eval_set:
         raise unprocessable("the eval set is empty: give questions and their expected documents first")
     result = await evaluate(session, base, k=5)

@@ -36,6 +36,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       ...real.api,
       knowledgeBase: vi.fn(),
       knowledgeDocuments: vi.fn(),
+      getKnowledgeHealth: vi.fn(),
       orgConnectors: vi.fn(),
       members: vi.fn(),
       projects: vi.fn(),
@@ -122,6 +123,10 @@ beforeEach(() => {
     meta: { has_more: false, next_cursor: null },
   });
   vi.mocked(api.projects).mockResolvedValue({ items: [] } as never);
+  vi.mocked(api.getKnowledgeHealth).mockResolvedValue({
+    computed_at: "2026-12-01T00:00:00Z", documents: 0, ready: 0, indexed: false, chunks: 0,
+    eval: { questions: 0 }, lines: [],
+  });
 });
 
 describe("whether the base can be used now", () => {

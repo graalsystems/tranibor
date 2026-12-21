@@ -97,11 +97,9 @@ from .knowledge import (
     KnowledgeGrant,
     KnowledgeSource,
     KnowledgeUpdateProposal,
-    MemoryFact,
-    MemoryProfile,
-    MemoryStore,
 )
 from .lent_accounts import LentAccount
+from .memory import MemoryFact, MemoryProfile, MemoryStore
 from .memory_ingestion import MemoryIngestionRecord
 from .notices import NoticeChannel, PersonalNotice, PlaceNotice
 from .offered_knowledge import KnowledgeSeedTombstone
