@@ -5,8 +5,9 @@ The browser asks for one address, `<origin>/p/page`, and the check answers it wi
 host would serve for that mode (the kit's stylesheet and the organisation's theme written after the doctype,
 `content/look.py`) and the page's own headers (`content/headers.py`: the sandbox, `connect-src 'none'`, fonts
 from `/libs/` only). `/libs/<file>` is answered from the platform's closed list: the kit's script, the chart
-library and the fonts (S97-03). Any other request is refused before it leaves, and is a policy refusal: the
-network is never reached, and names resolve to nothing.
+library and the fonts (S97-03), and the faces of the organisation's title font (`/libs/theme/`, S102-15). Any
+other request is refused before it leaves, and is a policy refusal: the network is never reached, and names
+resolve to nothing.
 
 Each of the four renders (light and dark, desktop and phone) is a context of its own, so that nothing passes
 from one to the next. A render that does not settle in its time is a script error: a page that never ends.
@@ -75,7 +76,8 @@ class PageInput:
     headers: Mapping[str, str]
     #: The document as the content host serves it, by mode.
     documents: Mapping[Mode, bytes]
-    #: The libraries a page may load, by file name (`chart-4.6.3.min.js`).
+    #: The libraries a page may load, by their address under `/libs/` (`chart-4.6.3.min.js`, and the title
+    #: font's faces, `theme/<org>/<sha256>.woff2`).
     libraries: Mapping[str, bytes]
 
 
