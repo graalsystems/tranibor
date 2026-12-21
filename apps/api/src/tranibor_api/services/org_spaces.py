@@ -6,15 +6,14 @@ would read nothing: every query here runs in the platform scope, and every one o
 count or a date, never a row of a space's content (a title, a discussion, a run, a file or an output).
 
 A space is `active` while its owner holds a membership of the organisation and `frozen` once they left it
-(ADR 0348 §10; S105-09 stops what runs in a frozen space).
+(ADR 0348 §10): `spaces.owner_is_member`, the one definition.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
 
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.tool_ledger import IN_FLIGHT
 
@@ -22,7 +21,6 @@ from ..db.models import (
     ArtifactSchedule,
     CostLedger,
     EventRule,
-    Membership,
     Project,
     TaskSubscription,
     User,
@@ -34,12 +32,7 @@ from ..keyset import keyset_page
 from ..schemas.spaces import OrgSpace, OrgSpacePage, SpaceOwner
 from .budgets import start_of_month
 from .space_policy import policy_of
-from .spaces import spaces_only
-
-
-def _member(org_id: str) -> Any:
-    """The space's owner still holds a membership of the organisation."""
-    return exists().where(Membership.org_id == org_id, Membership.user_id == Project.owner_user_id)
+from .spaces import owner_is_member, spaces_only
 
 
 async def list_spaces(
@@ -47,7 +40,7 @@ async def list_spaces(
 ) -> OrgSpacePage:
     """One page of the organisation's spaces, ordered by their owner's e-mail then id; `q` matches a
     substring of the e-mail or the display name, `state` keeps the active or the frozen ones."""
-    member = _member(org_id)
+    member = owner_is_member()
     query = (
         select(Project.id, User.id, User.email, User.display_name, member.label("member"))
         .join(User, User.id == Project.owner_user_id)

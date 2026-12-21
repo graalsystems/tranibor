@@ -300,6 +300,10 @@ async def _left_with_no_assistant(
     takes both, one at a time when the store refuses the other. It leaves the colleague's, and `notes`, which
     an assistant wrote for the owner and nobody else has."""
     ticket = await a_ticket(project)
+    # A departed member's space is erased after its own window (ADR 0348 §10, S105-09); kept longer here, so
+    # that this pass is the shared copies' alone.
+    kept = await client.put(f"{ORG}/space-policy", json={"frozen_retention_days": 90})
+    assert kept.status_code == 200, kept.text
     owner, colleague = await enter(OWNER), await enter(OTHER)
     reader = await enter(READER)
     await output(ticket)

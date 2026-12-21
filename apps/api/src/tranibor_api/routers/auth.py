@@ -1030,6 +1030,12 @@ async def _revoke_unmapped_memberships(
         from ..services.lent_subscriptions import withdraw_on_leaving
 
         await withdraw_on_leaving(session, None, row.org_id, user.id)
+        # And their space there freezes, as on an administrator's removal (ADR 0348 §10).
+        organisation = await session.get(Organization, row.org_id)
+        if organisation is not None:
+            from ..services.spaces import freeze
+
+            await freeze(session, organisation, user)
 
 
 async def _same_organisation(session: Any, first: str, second: str) -> bool:

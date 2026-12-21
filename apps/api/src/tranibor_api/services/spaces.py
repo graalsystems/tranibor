@@ -24,17 +24,20 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Collection
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Final
 
 from fastapi import status
-from sqlalchemy import ColumnElement, select
+from sqlalchemy import ColumnElement, exists, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_core import utcnow
 
-from ..db.models import Membership, Organization, Project, User
+from ..db.models import ArtifactSchedule, EventRule, Membership, Organization, Project, TaskSubscription, User
 from ..db.session import in_platform_scope
 from ..errors import ApiError
 from ..personal_installation import sole_member
+from ..schemas.spaces import SpaceState
 
 #: The kind of a space's row, and of a team's project (`db.models.projects.PROJECT_KINDS`). Read here only.
 PERSONAL: Final = "personal"
@@ -203,6 +206,28 @@ class NotAMemberError(ApiError):
 
 #: The code of `NotAMemberError`'s problem document.
 NOT_A_MEMBER: Final = "not_a_member"
+#: The code of `SpaceFrozenError`'s (ADR 0348 §10).
+SPACE_FROZEN: Final = "space_frozen"
+#: What a refusal in a frozen space says, where a reason is a sentence (a stage's reservation).
+FROZEN_REFUSAL: Final = "this space's member left the organisation: nothing of it runs (ADR 0348 §10)"
+
+
+class SpaceFrozenError(ApiError):
+    """A turn, a run or a stage in a space whose member left the organisation (ADR 0348 §10). 409: the space
+    exists and is kept for the organisation's window, but nothing of it starts."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            status.HTTP_409_CONFLICT, "Space frozen", FROZEN_REFUSAL, extra={"code": SPACE_FROZEN}
+        )
+
+
+def owner_is_member() -> ColumnElement[bool]:
+    """The one definition of a space's state (ADR 0348 §10), as a predicate correlated with `Project`: its
+    owner holds a membership of its organisation, on it or on one of its projects. A space is `frozen` where
+    this is false; every reader of the state (`is_frozen`, the administrator's list, the retention) asks
+    it."""
+    return exists().where(Membership.org_id == Project.org_id, Membership.user_id == Project.owner_user_id)
 
 
 async def _is_member(session: AsyncSession, organisation: Organization, user: User) -> bool:
@@ -266,11 +291,19 @@ async def ensure_for_membership(
     """Creates the space a person gets with their membership, in the caller's transaction (ADR 0348 §3):
     every path that makes a person a member of an organisation calls it after writing the membership.
     Idempotent; a machine account gets none (`None`). Runs in the platform scope: an administrator who adds
-    a member writes a space that row-level security lets only its owner read."""
+    a member writes a space that row-level security lets only its owner read.
+
+    It is also the thaw (ADR 0348 §10): a person who comes back finds their space as they left it, its
+    window stopped (`frozen_at` cleared) and what ran in their name still paused."""
     if user.is_service:
         return None
     async with in_platform_scope(session):
-        return await _read_or_create(session, organisation, user)
+        space = await _read_or_create(session, organisation, user)
+        _thaw(space)
+        # Written while the platform scope lasts: flushed at the commit, under the administrator's scope, the
+        # update would match no row, which row-level security shows only to the space's owner.
+        await session.flush()
+        return space
 
 
 async def space_of(session: AsyncSession, organisation: Organization, user: User) -> Project:
@@ -282,5 +315,79 @@ async def space_of(session: AsyncSession, organisation: Organization, user: User
     created here rather than a failure: a member is never refused their own space."""
     async with in_platform_scope(session):
         if not await _is_member(session, organisation, user):
+            # A former member's space is kept frozen for the organisation's window: nothing of it starts.
+            if not user.is_service and await _find(session, organisation, user) is not None:
+                raise SpaceFrozenError()
             raise NotAMemberError(organisation, user)
         return await _read_or_create(session, organisation, user)
+
+
+# -- a space follows its member (ADR 0348 §10, S105-09) ---------------------------------------------------
+
+
+async def is_frozen(session: AsyncSession, space: Project) -> bool:
+    """Whether its owner holds no membership of its organisation any more (`owner_is_member`). A team's
+    project is never frozen. Read in the platform scope: the memberships are the organisation's."""
+    if not is_space(space):
+        return False
+    async with in_platform_scope(session):
+        found = await session.execute(
+            select(Project.id).where(Project.id == space.id, ~owner_is_member()).limit(1)
+        )
+        return found.first() is not None
+
+
+async def state_of(session: AsyncSession, space: Project) -> SpaceState:
+    return "frozen" if await is_frozen(session, space) else "active"
+
+
+async def refuse_if_frozen(session: AsyncSession, space: Project) -> None:
+    """`SpaceFrozenError` for a frozen space: where a turn or a run starts from a space already found."""
+    if await is_frozen(session, space):
+        raise SpaceFrozenError()
+
+
+async def freeze(
+    session: AsyncSession, organisation: Organization, user: User, *, now: datetime | None = None
+) -> Project | None:
+    """Freezes the person's space once their last membership of the organisation ended, in the caller's
+    transaction: every path that ends a membership calls it after the deletion (an administrator's removal,
+    an identity provider's sign-in that maps the organisation no more, a merge). Nothing when they still hold
+    a membership there, have no space, or are a machine account; idempotent.
+
+    What runs in their name in the organisation is paused (their recipes' schedules, task subscriptions and
+    event rules) and their delegations there are revoked; `frozen_at` dates the retention's window, and
+    nothing else is written: the state itself is derived (`is_frozen`). A thaw resumes none of it: the person
+    who comes back resumes what they choose (ADR 0348 §10)."""
+    if user.is_service:
+        return None
+    async with in_platform_scope(session):
+        if await _is_member(session, organisation, user):
+            return None
+        space = await _find(session, organisation, user)
+        if space is None:
+            return None
+        if space.frozen_at is None:
+            space.frozen_at = now or utcnow()
+        for model, owner in (
+            (ArtifactSchedule, ArtifactSchedule.owner_user_id),
+            (TaskSubscription, TaskSubscription.user_id),
+            (EventRule, EventRule.user_id),
+        ):
+            await session.execute(
+                update(model)
+                .where(owner == user.id, model.org_id == organisation.id, model.enabled.is_(True))
+                .values(enabled=False)
+                .execution_options(synchronize_session="fetch")
+            )
+        from .assistant_delegations import end_all_of  # it reads this module's spaces
+
+        await end_all_of(session, user.id, org_id=organisation.id)
+        await session.flush()
+        return space
+
+
+def _thaw(space: Project) -> None:
+    """The person is a member again: the window stops. What was paused stays paused (ADR 0348 §10)."""
+    if space.frozen_at is not None:
+        space.frozen_at = None

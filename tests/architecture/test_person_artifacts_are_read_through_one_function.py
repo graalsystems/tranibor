@@ -182,6 +182,8 @@ INTERNAL: dict[str, dict[str, str]] = {
         # S95-08: what an installation's discussions wrote; each answers numbers, never a head
         "erase_of_person": "the caller's own heads of an installation, and what names the caller; counts",
         "erase_of_subject": "by the discussions an auditor's erasure found, at the platform scope; counts",
+        # S105-09: a frozen space erased past its organisation's window, or its owner's account deleted
+        "erase_of_space": "every head of a former member in the organisation, at the platform scope; counts",
         "count_of_subject": "how many revisions that erasure would take: a count",
         "purge_orphans": "the retention's: heads nobody kept whose discussion is gone; a count",
         "purge_left_copies": "the retention's: copies whose owner left the organisation; a count",
@@ -295,6 +297,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/assistant_retention.py": frozenset(
             {"BytesNotErasedError", "purge_kept", "purge_left_copies", "purge_orphans"}
         ),
+        # S105-09: the erasure of a frozen space (ADR 0348 §10)
+        "services/space_erasure.py": frozenset({"erase_of_space"}),
         # S95-15: whether a page runs, and the read asked again when its address is opened
         "services/artifact_pages.py": frozenset(
             {"MAX_PAGE_BYTES", "copied_from", "read_again", "revision_for"}
