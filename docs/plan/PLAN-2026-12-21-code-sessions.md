@@ -59,7 +59,7 @@ removes its own entries.
   `failed`. `CodeSessionThen`: `rerun`, `resume`, `keep`.
 - `CodeSessionOpen` (body): `project` (string, the project's slug; required), `work_item` (string or null: an id or a
   key such as `FON-123`), `tool` (default `claude-code`), `place` (default `local`), `credential` (`organisation`,
-  `personal` or null for the rule), `model` (string or null: an alias the organisation allows), `repository` (string
+  `personal` or null for the rule), `model` (string or null: an alias the organisation allows), `workspace_url` (string
   or null: the remote URL of the clone the CLI runs in, declared, for the record), `client` (object or null:
   `cli_version`, `tool_version`, strings of at most 64 characters).
 - `CodeSessionDto`: `id`, `org` (slug), `project` (slug), `project_id`, `work_item_id` (nullable), `work_item_key`
