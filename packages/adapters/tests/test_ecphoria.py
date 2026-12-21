@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from tranibor_adapters.memory.ecphoria import EcphoriaMemory, _memory
+from tranibor_adapters.memory.ecphoria import INGEST_BATCH_SIZE, EcphoriaMemory, _memory
 from tranibor_core.domain import Fact, Provenance
 
 from ._transport import Wire
@@ -145,6 +145,21 @@ async def test_batch_ingestion_and_the_connection_test() -> None:
     assert fil.body(0)["memories"][0]["metadata"]["provenance"] == {"source": "choregos", "ref": "e-1"}
     assert (await m.test())["ok"] is True
     assert (await memory_for(Wire({("GET", "/health"): (503, "down")})).test())["ok"] is False
+
+
+async def test_a_large_backlog_is_ingested_in_bounded_batches() -> None:
+    """One request per INGEST_BATCH_SIZE memories, in order, none lost: a whole backlog in one request
+    outgrew the timeout on every cycle and the project's memory stopped learning (learning, 2026-12-20)."""
+    fil = Wire({("POST", "/api/v1/memories/batch"): (200, {})})
+    events = [
+        {"subject": f"s{i}", "content": "c", "kind": "finding", "external_id": f"f-{i}"}
+        for i in range(2 * INGEST_BATCH_SIZE + 3)
+    ]
+    await memory_for(fil).ingest_events("learning", events)
+    sizes = [len(fil.body(i)["memories"]) for i in range(len(fil.requests))]
+    assert sizes == [INGEST_BATCH_SIZE, INGEST_BATCH_SIZE, 3]
+    refs = [m["metadata"]["provenance"]["ref"] for i in range(len(sizes)) for m in fil.body(i)["memories"]]
+    assert refs == [e["external_id"] for e in events]
 
 
 async def test_named_and_global_memories_travel_in_their_own_tenant_and_namespace() -> None:
