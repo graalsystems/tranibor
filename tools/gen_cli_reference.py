@@ -157,6 +157,11 @@ def _render(command: Any, path: list[str], output: list[str]) -> None:
             output.append(f"## `{name}`\n")
             if command.help:
                 output.append(command.help.strip() + "\n")
+            if getattr(command, "invoke_without_command", False):
+                # A group that also runs on its own (`tranibor code`): its own usage and options are shown.
+                own = command.make_context(name, [], resilient_parsing=True)
+                output.append(f"### `{name}`\n")
+                output.append("```text\n" + command.get_help(own).strip() + "\n```\n")
         for sub_name in sorted(subcommands):
             if getattr(subcommands[sub_name], "hidden", False):
                 continue  # not for people (`binary-info` is the binaries' smoke test's)

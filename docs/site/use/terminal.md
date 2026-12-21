@@ -18,6 +18,7 @@ through your instance.
 - Follow what runs: the tree of projects, work items and runs, then one run's steps.
 - Work in one screen: conversation, live tree and decisions side by side.
 - Approve or refuse what waits for you, one decision at a time.
+- Open your coding CLI on a project, or take a work item over, with [`tranibor code`](code.md).
 - Read the colours, and turn them off.
 
 ## Before you start

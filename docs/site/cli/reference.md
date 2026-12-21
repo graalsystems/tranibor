@@ -542,6 +542,55 @@ Options:
   --help                          Show this message and exit.
 ```
 
+## `tranibor code`
+
+Open a coding session of your own CLI on a project, or take a work item over (`--item`).
+
+### `tranibor code`
+
+```text
+Usage: tranibor code [OPTIONS] COMMAND [ARGS]...
+
+  Open a coding session of your own CLI on a project, or take a work item over
+  (`--item`).
+
+Options:
+  --item <str>        a work item to take over: its key (FON-123) or id
+  --project <str>     the project's slug; the one whose repository this
+                      clone's origin names
+  --tool <str>        the coding CLI: claude-code or opencode  [default:
+                      claude-code]
+  --credential <str>  organisation (the organisation's key) or personal (your
+                      own lent AI account); the platform's rule decides when
+                      omitted
+  --model <str>       a model the organisation allows; its default otherwise
+  --dir <path>        the clone to work in (default: the current directory)
+                      [default: .]
+  --no-worktree       with --item, switch this clone to the branch instead of
+                      a worktree
+  --then <str>        with --item, what becomes of it at the end: rerun,
+                      resume or keep (no question)
+  --org <str>         the organisation; the profile's otherwise
+  --help              Show this message and exit.
+
+Commands:
+  list  Your code sessions, newest first.
+```
+
+### `tranibor code list`
+
+```text
+Usage: tranibor code list [OPTIONS]
+
+  Your code sessions, newest first.
+
+Options:
+  --status <str>  only open, closed, expired, revoked or failed sessions
+  --json          print the sessions as a JSON array
+  --org <str>     the organisation; the profile's otherwise
+  --help          Show this message and exit.
+```
+
 ## `tranibor decide`
 
 Decide what waits for you: confirm a write, approve an action, answer a step. One at a time.

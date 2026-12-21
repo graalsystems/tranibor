@@ -134,11 +134,7 @@ NO_CLIENT_YET: dict[str, str] = {
     "/me/runners/{org}/revocation": "My runner (S89-54) revokes it; S89-15 serves it",
     # S104-01: the code sessions' contract (ADR 0344); S104-02 and S104-03 serve it, `tranibor code` (S104-07)
     # calls the person's routes and the handoff, the console (S104-08) the organisation's.
-    "/me/code-sessions": "`tranibor code` (S104-07) opens and lists them; S104-02 serves it",
-    "/me/code-sessions/{session_id}": "`tranibor code` (S104-07) reads one; S104-02 serves it",
-    "/me/code-sessions/{session_id}/heartbeat": "`tranibor code` (S104-07) beats; S104-02 serves it",
-    "/me/code-sessions/{session_id}/close": "`tranibor code` (S104-07) closes; S104-02 serves it",
-    "/work-items/{id}/handoff": "`tranibor code --item` (S104-07) reads it; S104-03 serves it",
+    "/me/code-sessions/{session_id}": "`tranibor code list` reads the list; no command reads one yet; S104-02 serves it",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.
