@@ -20,7 +20,6 @@ CONTRACT_ONLY: dict[str, str] = {
     "deleteMySpaceAutomation": "S105-07",
     "listMySpaceRuns": "S105-07",
     "getMySpaceCosts": "S105-07",
-    "listOrgSpaces": "S105-06",
 }
 CONTRACT_ONLY_PATHS: set[str] = {
     "/orgs/{org}/me/space",  # S105-07
@@ -30,7 +29,6 @@ CONTRACT_ONLY_PATHS: set[str] = {
     "/orgs/{org}/me/space/automations/{automation_id}/resume",  # S105-07
     "/orgs/{org}/me/space/runs",  # S105-07
     "/orgs/{org}/me/space/costs",  # S105-07
-    "/orgs/{org}/spaces",  # S105-06
 }
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an

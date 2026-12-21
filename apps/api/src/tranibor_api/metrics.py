@@ -241,6 +241,15 @@ def expose() -> bytes:
     return generate_latest(registry)
 
 
+def _summed[K](pairs: Iterable[tuple[K, Any]]) -> dict[K, float]:
+    """The values of the pairs, added up per label: several rows map to one label (each member's space to
+    `personal`, ADR 0134), and the gauge is their sum."""
+    sums: dict[K, float] = {}
+    for key, value in pairs:
+        sums[key] = sums.get(key, 0.0) + float(value or 0.0)
+    return sums
+
+
 async def refresh() -> Snapshot:
     """Recomputes the snapshot from the database. One pass: about ten bounded queries."""
     from .db.models import (
@@ -299,10 +308,12 @@ async def refresh() -> Snapshot:
             .where(CostLedger.project_id.is_not(None), measured_cost)
             .group_by(CostLedger.project_id, CostLedger.stage_role, CostLedger.model)
         )
-        fresh.cost = {
-            (slug.get(str(pid), "?"), str(stage or ""), str(model or "")): float(total or 0.0)
+        # Summed, not assigned: every space shares the `personal` label, and a comprehension kept only the
+        # last space's row (S105-06, ADR 0348 §7).
+        fresh.cost = _summed(
+            ((slug.get(str(pid), "?"), str(stage or ""), str(model or "")), total)
             for pid, stage, model, total in costs.all()
-        }
+        )
         # The prompt cache, per assistant (S63-128): `tokens_cached` and `tokens_cache_write` are parts of
         # `tokens_in` (`cache_pricing`), clamped as the pricing clamps them, so the three kinds add up.
         # `case`, not `least`/`greatest`: the same query runs on SQLite in the tests.
@@ -356,7 +367,7 @@ async def refresh() -> Snapshot:
             .where(CostLedger.ts >= midnight, CostLedger.project_id.is_not(None), measured_cost)
             .group_by(CostLedger.project_id)
         )
-        fresh.daily_cost = {slug.get(str(pid), "?"): float(total or 0.0) for pid, total in today.all()}
+        fresh.daily_cost = _summed((slug.get(str(pid), "?"), total) for pid, total in today.all())
         for pid, project in projects.items():
             policy = await effective_policy(session, pid)
             budget = policy.budgets.daily_project_usd
@@ -389,7 +400,7 @@ async def refresh() -> Snapshot:
             )
             .group_by(Run.project_id)
         )
-        fresh.denials = {slug.get(str(pid), "?"): float(n) for pid, n in denials.all()}
+        fresh.denials = _summed((slug.get(str(pid), "?"), n) for pid, n in denials.all())
 
         pending = await session.execute(
             select(func.count()).select_from(MemoryFact).where(MemoryFact.status == "pending")
