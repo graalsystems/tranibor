@@ -631,6 +631,8 @@ def code(  # noqa: PLR0913 - the command's options
     except CodeError as exc:
         _fail(str(exc))
         return
+    if item is not None:
+        _check_item_repository(api, item, origin)
     plan = Plan(
         org=organisation,
         project=str(found["slug"]),
@@ -644,6 +646,25 @@ def code(  # noqa: PLR0913 - the command's options
         then=then,
     )
     raise typer.Exit(_session(api, plan))
+
+
+def _check_item_repository(api: Client, item: str, origin: str) -> None:
+    """Before anything opens: the item's handoff (a read, it opens nothing) says its repository, and the
+    clone's `origin` must name it. An item with no repository cannot be taken over."""
+    handoff = api.get(f"/work-items/{item}/handoff")
+    workspace = (handoff or {}).get("workspace")
+    if not workspace:
+        _fail(
+            f"{clean(item)} has no repository: a session on a work item needs the repository its branch "
+            "lives in, and the project declares none for this item. Nothing was opened."
+        )
+        return
+    if normalise_remote(workspace["url"]) != normalise_remote(origin):
+        _fail(
+            f"{clean(item)}'s repository is {clean(workspace['url'])}, but this clone's origin is "
+            f"{without_credentials(origin)}: run it from a clone of the former (or pass --dir). "
+            "Nothing was opened and the item is not paused."
+        )
 
 
 def _open(api: Client, plan: Plan) -> dict[str, Any]:
@@ -677,8 +698,6 @@ def _session(api: Client, plan: Plan) -> int:
     session, access = opened["session"], opened["access"]
     sid = str(session["id"])
     handoff = opened.get("handoff")
-    if plan.item and handoff is None and session.get("work_item_id"):
-        handoff = api.get(f"/work-items/{session['work_item_id']}/handoff")
     started = time.monotonic()
     outcome = Outcome()
     workdir, branch, start = plan.clone, None, None

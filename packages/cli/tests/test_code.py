@@ -226,6 +226,12 @@ def _closed(**over: Any) -> Response:
     return Response(200, json={"session": ended, "handed_back": over.get("then"), "work_item_action": None})
 
 
+def _mock_handoff(world: World, **over: Any) -> Any:
+    return respx.get(f"{V1}/work-items/FON-1/handoff").mock(
+        return_value=Response(200, json=_handoff(world, **over))
+    )
+
+
 def _mock_projects(world: World) -> None:
     respx.get(f"{V1}/orgs/acme/projects").mock(
         return_value=Response(200, json={"items": [_project(world)], "meta": {"has_more": False}})
@@ -345,6 +351,7 @@ def test_item_checks_out_the_branch_writes_the_excluded_context_pushes_and_close
 ) -> None:
     monkeypatch.setenv("FAKE_COMMIT", "1")
     _mock_projects(world)
+    _mock_handoff(world)
     opened = respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened(handoff=_handoff(world)))
     closed = respx.post(f"{V1}/me/code-sessions/cs-1/close").mock(return_value=_closed(then="rerun"))
 
@@ -385,6 +392,7 @@ def test_item_checks_out_the_branch_writes_the_excluded_context_pushes_and_close
 @respx.mock
 def test_no_worktree_switches_the_clone_to_the_branch(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     _mock_projects(world)
+    _mock_handoff(world)
     respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened(handoff=_handoff(world)))
     closed = respx.post(f"{V1}/me/code-sessions/cs-1/close").mock(return_value=_closed(then="keep"))
 
@@ -405,6 +413,7 @@ def test_a_refused_push_is_said_and_closes_with_not_pushed_and_keep(
     hook.write_text("#!/bin/sh\necho 'protected branch' >&2\nexit 1\n")
     hook.chmod(0o755)
     _mock_projects(world)
+    _mock_handoff(world)
     respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened(handoff=_handoff(world)))
     closed = respx.post(f"{V1}/me/code-sessions/cs-1/close").mock(return_value=_closed(then="keep"))
 
@@ -454,6 +463,7 @@ def test_a_second_ctrl_c_closes_the_session_with_keep(world: World, monkeypatch:
     monkeypatch.setenv("FAKE_SLEEP", "60")
     monkeypatch.setenv("FAKE_COMMIT", "1")
     _mock_projects(world)
+    _mock_handoff(world)
     respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened(handoff=_handoff(world)))
     closed = respx.post(f"{V1}/me/code-sessions/cs-1/close").mock(return_value=_closed(then="keep"))
 
@@ -496,6 +506,7 @@ def test_a_missing_binary_is_refused_with_where_to_get_it(
 def test_a_dirty_tree_is_refused_for_an_item_and_nothing_is_opened(world: World) -> None:
     (world.clone / "README.md").write_text("changed\n")
     _mock_projects(world)
+    _mock_handoff(world)
     opened = respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened(handoff=_handoff(world)))
 
     shown = _run("--dir", str(world.clone), "--item", "FON-1")
@@ -531,6 +542,7 @@ def test_an_origin_no_project_names_is_refused_with_the_projects(world: World) -
 @respx.mock
 def test_a_refusal_of_the_api_is_relayed_with_what_to_do(world: World) -> None:
     _mock_projects(world)
+    _mock_handoff(world)
     respx.post(f"{V1}/me/code-sessions").mock(
         return_value=Response(409, json={"code": "work_item_held", "detail": "held by another session"})
     )
@@ -584,3 +596,39 @@ def test_the_files_written_are_never_replaced(tmp_path: Path) -> None:
     assert stat.S_IMODE(target.stat().st_mode) == 0o600
     with pytest.raises(FileExistsError):
         write_private({str(target): "{}"})
+
+
+@respx.mock
+def test_a_clone_of_another_repository_opens_nothing_and_pauses_nothing(world: World) -> None:
+    _mock_projects(world)
+    read = _mock_handoff(
+        world,
+        workspace={
+            "url": "git@github.com:acme/another.git",
+            "name": "other",
+            "base_ref": "main",
+            "work_ref": None,
+            "head": None,
+        },
+    )
+    opened = respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened(handoff=_handoff(world)))
+
+    shown = _run("--dir", str(world.clone), "--item", "FON-1")
+
+    assert shown.exit_code == 1
+    assert "git@github.com:acme/another.git" in shown.output and "Nothing was opened" in shown.output
+    assert read.call_count == 1
+    assert opened.call_count == 0, "openMyCodeSession is not called: the item is not paused"
+    assert not world.record.exists() and not (world.clone.parent / "proj-FON-1").exists()
+
+
+@respx.mock
+def test_an_item_without_a_repository_is_refused_before_anything_opens(world: World) -> None:
+    _mock_projects(world)
+    _mock_handoff(world, workspace=None)
+    opened = respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened(handoff=_handoff(world)))
+
+    shown = _run("--dir", str(world.clone), "--item", "FON-1")
+
+    assert shown.exit_code == 1 and "has no repository" in shown.output
+    assert opened.call_count == 0 and not world.record.exists()

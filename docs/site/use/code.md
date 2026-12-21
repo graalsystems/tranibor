@@ -70,7 +70,9 @@ tranibor code --item FON-123 --then resume
 
 `--item` takes a work item the agents left, by its key or its id:
 
-1. The platform **pauses** the item and records that your session holds it: no agent runs on its branch
+1. Before anything opens, the CLI reads the item's handoff and checks that your clone's `origin` is the
+   item's repository; another repository, or an item with none, is refused and nothing is paused.
+   Then the platform **pauses** the item and records that your session holds it: no agent runs on its branch
    meanwhile. It refuses when the item is closed, when one of its runs is queued or running (stop it
    first, with a reason), or when another session holds it.
 2. The CLI fetches the item's work branch and checks it out in a **worktree** beside your clone
