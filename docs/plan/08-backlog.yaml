@@ -10550,3 +10550,147 @@ stories:
     depends_on: [S88-12]
     acceptance:
       - "A sync that changed one document starts an audit of its pairs only, a sync that changed nothing starts none; red with the trigger removed"
+  - id: S104-00
+    title: "docs(adr, plan): a code session opens a person's coding CLI on a project, under a key of its own, and hands a work item back"
+    stream: S104
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0344 states the decision, what a local session does not guarantee, the amendments of ADR 0154 and ADR 0262, and the alternatives"
+      - "The plan of 2026-12-21 gives the contract in full and one section per story; stream S104 and its stories are in the backlog and have a status row"
+  - id: S104-01
+    title: "contract(api): code sessions, a work item's handoff, the organisation's setting, the activity's kind and the cost groupings"
+    stream: S104
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S104-00]
+    acceptance:
+      - "openapi.yaml holds the eight routes, the schemas and the problem codes of the plan of 2026-12-21; the generated types are committed and `make contracts-check` passes"
+      - "Each route no implementation serves yet is listed in CONTRACT_ONLY and in NO_CLIENT_YET with the story that serves or calls it"
+    notes: "A contract change (ADR 0001). No behaviour."
+  - id: S104-02
+    title: "feat(api): a code session opens on a person's session, beats, closes and is revoked, under the organisation's key or the person's lent account"
+    stream: S104
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S104-01]
+    acceptance:
+      - "A person with item:control opens a session from their session only (an API token is refused), when the deployment switch and the organisation's setting `code_sessions` are on; place platform is refused"
+      - "The credential is the organisation's by default and the person's lent account when it covers the project and the organisation's switch opens it; opencode never runs on a subscription; a subscription session mints no key"
+      - "An organisation session's key is reserved from the session cap, the project's day and the organisation's month, expires with the session, and is given once; nothing left refuses and mints nothing"
+      - "A session on a work item pauses it and holds it; a run in flight, another session's hold or a closed item refuses; close applies rerun, resume or keep and releases it"
+      - "Close and revoke (a reason, by an organisation administrator or a project maintainer) revoke the key and the MCP token at once; a beat after either tells the status"
+    notes: "ADR 0344 points 1-8. Adds the only migration of the stream (code_sessions and cost_ledger.code_session_id)."
+  - id: S104-03
+    title: "feat(api): a work item's handoff says what a person needs to take it over"
+    stream: S104
+    sprint: 2
+    priority: 2
+    size: M
+    depends_on: [S104-01]
+    acceptance:
+      - "GET /work-items/{id}/handoff gives the repository and work branch, the specification, the recap of the last ended run, the gates that refused last, the redacted tail of the last CI log, the pending question and the session that holds it"
+      - "A secret in the CI log is redacted and injection-flagged text is withheld from the recap; a person without item:control is refused"
+    notes: "ADR 0344 point 8. The recap is tranibor_core.recap's; the gate verdicts are read without importing the orchestrator."
+  - id: S104-04
+    title: "feat(core): a code session's launch is planned in one pure module"
+    stream: S104
+    sprint: 2
+    priority: 2
+    size: S
+    depends_on: [S104-01]
+    acceptance:
+      - "tranibor_core.code_launch plans the command, environment, unset variables and files of claude-code on the organisation's key, claude-code on the person's own sign-in, and opencode on the organisation's key"
+      - "The key never appears on the command line; a subscription plan removes every model variable; the model pins equal the runner's, pinned by a test"
+    notes: "ADR 0344 points 3, 4, 7."
+  - id: S104-05
+    title: "feat(chart): the model door routes a hostname of its own to the gateway's inference paths only"
+    stream: S104
+    sprint: 2
+    priority: 3
+    size: S
+    depends_on: [S104-01]
+    acceptance:
+      - "With hostnames set, the chart routes only /v1/messages, /v1/messages/count_tokens, /v1/chat/completions and /v1/models to the gateway, and gives the API and the workers TRANIBOR_CODE_SESSIONS and TRANIBOR_MODEL_DOOR_URL"
+      - "The gateway's administration paths are not routed; a hostname another door holds fails the render; off renders nothing"
+    notes: "ADR 0344 point 5."
+  - id: S104-06
+    title: "feat(api): a code session's spend reaches the ledger, a silent session expires, and both are seen in Activity and Costs"
+    stream: S104
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S104-02]
+    acceptance:
+      - "A session's spend is read back from the gateway once, at its close, revoke or expiry, into one ledger line that names the session and the person"
+      - "A session with no beat for twenty minutes or past its expiry is expired, its key and token revoked, its work item released paused, and its owner told"
+      - "Activity lists open code sessions; the cost report groups by person and by code session; a closed session that spent and declared no commit is marked no_change"
+    notes: "ADR 0344 points 6, 9."
+  - id: S104-07
+    title: "feat(cli): `tranibor code` opens a session, starts the person's coding CLI on it, and hands a work item back"
+    stream: S104
+    sprint: 3
+    priority: 2
+    size: L
+    depends_on: [S104-02, S104-03, S104-04]
+    acceptance:
+      - "`tranibor code` opens a session on the project of the clone and starts claude or opencode with the session's plan, beating while it runs and stopping it when the session is revoked or expires"
+      - "`tranibor code --item KEY` checks out the work branch in a worktree, writes the handoff into an excluded file, and at the end pushes with the person's own credentials and closes with rerun, resume or keep"
+      - "A token profile, a missing binary or a clone of another repository is refused before anything opens; the session's files are removed at exit"
+      - "docs/cli.md is regenerated and a user page describes code sessions and what a local session does not guarantee"
+    notes: "ADR 0344 points 3, 6, 7, 8, 10; amends the terminal's rule of ADR 0154 §1."
+  - id: S104-08
+    title: "feat(web): the console shows code sessions in Activity, holds their setting, and lets the people who govern a project revoke one"
+    stream: S104
+    sprint: 2
+    priority: 3
+    size: M
+    depends_on: [S104-01]
+    acceptance:
+      - "Administration has a Code sessions page with the setting, the session budget, the maximum hours and the open sessions, each with a Revoke that asks for a reason"
+      - "Activity filters and shows code sessions; a subscription session's spend reads as a dash; Costs offers the groupings person and code session"
+    notes: "ADR 0344 points 2, 6, 9, 10."
+  - id: S104-09
+    title: "feat(api, cli): a subscription session declares its tokens"
+    stream: S104
+    sprint: 4
+    priority: 4
+    size: M
+    depends_on: [S104-06, S104-07]
+    acceptance:
+      - "A session on the person's own account records the tokens the vendor CLI reported, labelled as the person's declaration, never as a measure"
+    notes: "Later. ADR 0344, alternatives: only as a declaration."
+  - id: S104-10
+    title: "deploy: the model door on the organisation's instances"
+    stream: S104
+    sprint: 4
+    priority: 2
+    size: S
+    depends_on: [S104-05, S104-07]
+    acceptance:
+      - "A real `tranibor code` runs on dev, then on production, through the model door, and its spend is in the ledger"
+    notes: "Later, outside this repository (deployment values, certificate, egress)."
+  - id: S104-11
+    title: "docs(adr): a code session in a platform sandbox"
+    stream: S104
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S104-02]
+    acceptance:
+      - "A record decides the hosted place of ADR 0344 point 11: the terminal, the capacity, the forge identity, the start from a kept workspace, what is kept"
+    notes: "Later. Before any code."
+  - id: S104-12
+    title: "feat(vscode, api): the editor and the MCP door read a work item's handoff"
+    stream: S104
+    sprint: 4
+    priority: 4
+    size: M
+    depends_on: [S104-03, S104-07]
+    acceptance:
+      - "The MCP door offers the handoff as a tool, and the editor extension opens a code session on a work item"
+    notes: "Later."

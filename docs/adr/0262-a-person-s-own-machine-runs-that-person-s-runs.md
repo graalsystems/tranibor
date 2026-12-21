@@ -1,5 +1,7 @@
 # 0262 — A person's own machine runs that person's runs: the personal runner is a personal outpost
 
+> **Amended by [ADR 0344](0344-a-code-session-opens-a-person-s-coding-cli-on-a-project-under-a-key-of-its-own-and-hands-a-work-item-back.md)** (2026-12-21): §9 — a run's key is still never offered to a person's runner; a code session's key, capped and alive only while its CLI beats, is given to the person's machine.
+
 - **Status**: proposed, 2026-11-26 (the product owner's decisions of 2026-11-26, stream S89; amends
   [ADR 0147](0147-an-outpost-only-dials-out.md) §1, §4, §11 and, for phase C only, its refused "A personal
   device as an execution place of a shared project's workflow",

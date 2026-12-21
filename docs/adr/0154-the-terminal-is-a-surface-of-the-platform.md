@@ -1,5 +1,7 @@
 # 0154 — The terminal is a surface of the platform
 
+> **Amended by [ADR 0344](0344-a-code-session-opens-a-person-s-coding-cli-on-a-project-under-a-key-of-its-own-and-hands-a-work-item-back.md)** (2026-12-21): §1 and §10 — a developer surface may start, as a separate process, a vendor's coding CLI the person chose, on a code session, and hand it that session's key and MCP token; its own process still runs no model, tool or agent.
+
 > **Amended (S63-39, 2026-11-30)**: `tranibor ask --about <project|work item>` starts a discussion on that
 > subject ([ADR 0235](0235-a-discussion-starts-somewhere-and-every-tool-it-calls-is-booked.md), point 8).
 

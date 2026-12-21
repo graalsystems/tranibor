@@ -130,5 +130,6 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S101](status/S101.md) | A software ticket's lead time: what the platform adds to the agents' work (ADRs 0320-0324) |
 | [S102](status/S102.md) | A person's automation: a recipe that reads through their connectors and proposes its writes as one batch (ADR 0334) |
 | [S103](status/S103.md) | A task's output keeps one address, and its owner publishes each new version (ADR 0335) |
+| [S104](status/S104.md) | Code sessions: a person's coding CLI on a project, under a key of its own, and a work item handed back (ADR 0344) |
 | [owner review](status/owner-review.md) | The owner review of 2026-11-03 |
 | [—](status/outside-backlog.md) | Rows that are not backlog stories, named by their pull request |
