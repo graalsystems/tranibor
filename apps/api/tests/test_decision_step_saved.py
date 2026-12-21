@@ -51,7 +51,14 @@ async def _catalogue(usages: list[str]) -> None:
         org = (
             await session.execute(select(Organization).where(Organization.slug == "northwind"))
         ).scalar_one()
-        session.add(ModelCatalogueRow(org_id=org.id, model_name="platform/decide", usages=usages))
+        session.add(
+            ModelCatalogueRow(
+                org_id=org.id,
+                model_name="platform/decide",
+                usages=usages,
+                gateway_facts={"input_cost_per_1k": 0.001, "output_cost_per_1k": 0.002},
+            )
+        )
 
 
 async def _save(client: AsyncClient, project: dict[str, Any]) -> Any:

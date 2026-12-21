@@ -37,5 +37,13 @@ async def vision(model: str, reads: bool) -> None:
             await session.execute(select(Organization).where(Organization.slug == "northwind"))
         ).scalar_one()
         session.add(
-            ModelCatalogueRow(org_id=org.id, model_name=model, gateway_facts={"supports_vision": reads})
+            ModelCatalogueRow(
+                org_id=org.id,
+                model_name=model,
+                gateway_facts={
+                    "supports_vision": reads,
+                    "input_cost_per_1k": 0.001,
+                    "output_cost_per_1k": 0.002,
+                },
+            )
         )

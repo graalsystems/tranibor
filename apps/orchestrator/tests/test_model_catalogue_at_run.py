@@ -24,7 +24,14 @@ async def _catalogue(setup: Fixture, **row: Any) -> None:
     async with session_scope() as session:
         project = await session.get(Project, setup.project_id)
         assert project is not None
-        session.add(ModelCatalogueRow(org_id=project.org_id, source="gateway", notes="", **row))
+        session.add(
+            ModelCatalogueRow(
+                org_id=project.org_id,
+                source="gateway",
+                notes="",
+                **{"gateway_facts": {"input_cost_per_1k": 0.001, "output_cost_per_1k": 0.002}, **row},
+            )
+        )
 
 
 async def _curate(setup: Fixture) -> None:

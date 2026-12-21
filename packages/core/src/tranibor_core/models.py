@@ -176,6 +176,9 @@ class CatalogueEntry:
     allowed_roles: tuple[str, ...] = ()
     usages: tuple[str, ...] = ("agent",)
     disabled_by: str = ""
+    #: False when nobody priced the model: no override, no provider price, and no declaration of free. An
+    #: unknown price is not a free price (ADR 0350), so the model is not offered to a run.
+    priced: bool = True
 
 
 @dataclass(slots=True)
@@ -223,6 +226,11 @@ class ModelPolicy:
             if not entry.enabled:
                 who = f" by {entry.disabled_by}" if entry.disabled_by else ""
                 return f"the model `{candidate}` is disabled{who} in the organisation's model catalogue"
+            if not entry.priced:
+                return (
+                    f"the model `{candidate}` has no price: an administrator must set a price for it "
+                    "in the model catalogue (/admin/models) before it can be used"
+                )
             if usage not in entry.usages:
                 return (
                     f"the model `{candidate}` is not enabled for the usage `{usage}` "

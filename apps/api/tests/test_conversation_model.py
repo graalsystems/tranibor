@@ -91,7 +91,13 @@ async def test_the_tier_aliases_read_as_their_model_once_each_and_the_side_job_o
     from tranibor_core.domain import GatewayModel
 
     upstream.gateway.models = [
-        GatewayModel(model_name=name, litellm_model=model, provider=model.split("/")[0])
+        GatewayModel(
+            model_name=name,
+            litellm_model=model,
+            provider=model.split("/")[0],
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
+        )
         for name, model in DEV_LIKE.items()
     ]
     await _agent(client, **({"model": version_model} if version_model else {}))
@@ -204,12 +210,20 @@ async def test_the_turns_effort_is_translated_for_the_chosen_model(
 
     upstream.gateway.models = [
         *(m.model_copy(update={"supports_reasoning": True}) for m in upstream.gateway.models),
-        GatewayModel(model_name="platform/thinker", litellm_model="openai/gpt-5.2", provider="openai"),
+        GatewayModel(
+            model_name="platform/thinker",
+            litellm_model="openai/gpt-5.2",
+            provider="openai",
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
+        ),
         GatewayModel(
             model_name="platform/plain",
             litellm_model="openai/gpt-4.1",
             provider="openai",
             supports_reasoning=False,
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
         ),
     ]
     await _agent(client, effort="max")
@@ -272,9 +286,27 @@ async def test_the_decision_model_is_neither_listed_nor_chosen_and_a_discussion_
 
     upstream.gateway.models = [
         *upstream.gateway.models,
-        GatewayModel(model_name="platform/decide", litellm_model="openai/house-decide", provider="openai"),
-        GatewayModel(model_name="acme/judge", litellm_model="openai/house-judge", provider="openai"),
-        GatewayModel(model_name="acme/decider", litellm_model="openai/house-decider", provider="openai"),
+        GatewayModel(
+            model_name="platform/decide",
+            litellm_model="openai/house-decide",
+            provider="openai",
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
+        ),
+        GatewayModel(
+            model_name="acme/judge",
+            litellm_model="openai/house-judge",
+            provider="openai",
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
+        ),
+        GatewayModel(
+            model_name="acme/decider",
+            litellm_model="openai/house-decider",
+            provider="openai",
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
+        ),
     ]
     await _agent(client)
     conversation = await _open("northwind", admin)
@@ -291,8 +323,22 @@ async def test_the_decision_model_is_neither_listed_nor_chosen_and_a_discussion_
         org_id = (
             await session.execute(select(Organization.id).where(Organization.slug == "northwind"))
         ).scalar_one()
-        session.add(ModelCatalogueRow(org_id=org_id, model_name="acme/judge", usages=["agent", "decide"]))
-        session.add(ModelCatalogueRow(org_id=org_id, model_name="acme/decider", usages=["decide"]))
+        session.add(
+            ModelCatalogueRow(
+                org_id=org_id,
+                model_name="acme/judge",
+                usages=["agent", "decide"],
+                gateway_facts={"input_cost_per_1k": 0.001, "output_cost_per_1k": 0.002},
+            )
+        )
+        session.add(
+            ModelCatalogueRow(
+                org_id=org_id,
+                model_name="acme/decider",
+                usages=["decide"],
+                gateway_facts={"input_cost_per_1k": 0.001, "output_cost_per_1k": 0.002},
+            )
+        )
     listed = set(await names())
     assert "acme/judge" in listed, "a chat model also enabled for `decide` stays choosable"
     assert not {"platform/decide", "acme/decider"} & listed, "an entry enabled for `decide` alone"

@@ -2606,6 +2606,8 @@ the usages (`agent`, `embed`, `distill`, `eval`, `route` — the workflow router
 replaces the gateway's in the ledger (only when the gateway reports tokens; a gateway that cannot read
 a spend back leaves the line `unmeasured`).
 
+  An entry with no price (no override, no price from its provider, or prices of zero its provider did not declare free) cannot be used by a run, a session or a conversation until an administrator prices it here; it stays in this list so that it can be priced. A model its provider declares free is shown as free and costs nothing.
+
 - **Which version?** Each row says `runs <upstream model> via <provider>`, with the context window and
   the Tools / Vision badges, and the Tiers card says what `platform/<tier>` resolves to. That is the
   upstream model **as the gateway is configured** (LiteLLM `/model/info`) at the last sync, dated on the

@@ -454,7 +454,14 @@ async def _rate(usd_per_minute: float) -> None:
 
     async with session_scope() as db:
         org = (await db.execute(select(Organization).where(Organization.slug == "northwind"))).scalar_one()
-        db.add(ModelCatalogueRow(org_id=org.id, model_name=MODEL, max_usd_per_minute=usd_per_minute))
+        db.add(
+            ModelCatalogueRow(
+                org_id=org.id,
+                model_name=MODEL,
+                max_usd_per_minute=usd_per_minute,
+                gateway_facts={"input_cost_per_1k": 0.001, "output_cost_per_1k": 0.002},
+            )
+        )
 
 
 async def test_the_session_closes_when_the_relays_measure_reaches_its_reservation(

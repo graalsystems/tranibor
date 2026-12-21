@@ -69,7 +69,14 @@ async def _publish(setup: Fixture) -> None:
     async with session_scope() as session:
         project = await session.get(Project, setup.project_id)
         assert project is not None
-        session.add(ModelCatalogueRow(org_id=project.org_id, model_name="platform/decide", usages=["decide"]))
+        session.add(
+            ModelCatalogueRow(
+                org_id=project.org_id,
+                model_name="platform/decide",
+                usages=["decide"],
+                gateway_facts={"input_cost_per_1k": 0.001, "output_cost_per_1k": 0.002},
+            )
+        )
         await session.flush()
         definition = await publish_workflow(session, SYSTEM, project, ROUTE)
         item = await session.get(WorkItem, setup.work_item_id)

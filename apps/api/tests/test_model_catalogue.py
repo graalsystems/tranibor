@@ -107,7 +107,11 @@ async def test_sync_enables_new_models_in_open_mode_and_disables_them_in_curated
     assert {e["enabled"] for e in (await _entries(client)).values()} == {True}
 
     assert (await client.put(f"{BASE}/settings", json={"mode": "curated"})).status_code == 200
-    gateway.models.append(GatewayModel(model_name="acme/new", litellm_model="acme/new"))
+    gateway.models.append(
+        GatewayModel(
+            model_name="acme/new", litellm_model="acme/new", input_cost_per_1k=0.001, output_cost_per_1k=0.002
+        )
+    )
     await client.post(f"{BASE}/sync")
     entries = await _entries(client)
     assert entries["acme/new"]["enabled"] is False, "a model discovered under curated mode arrives disabled"
@@ -126,6 +130,8 @@ async def test_a_decision_model_arrives_for_decision_steps_only(
             litellm_model="typesafe/multilingual",
             mode="evaluation",
             supports_tool_calling=False,
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
         )
     )
     await client.post(f"{BASE}/sync")
@@ -148,6 +154,8 @@ async def test_the_catalogue_exposes_the_upstream_model_and_context_window_of_ea
             provider="anthropic",
             max_input_tokens=200000,
             supports_vision=True,
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
         )
     ]
     await client.post(f"{BASE}/sync")
@@ -170,6 +178,8 @@ async def test_the_catalogue_keeps_the_provider_model_behind_an_alias(
             litellm_model="anthropic/tranibor-claude-sonnet",
             provider_model="anthropic/claude-sonnet-5-5",
             provider="anthropic",
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
         )
     ]
     await client.post(f"{BASE}/sync")
@@ -189,8 +199,16 @@ async def test_the_catalogue_says_whether_a_model_reasons_only_when_the_gateway_
             litellm_model="openai/o5",
             provider="openai",
             supports_reasoning=True,
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
         ),
-        GatewayModel(model_name="platform/standard", litellm_model="openai/gpt-5-mini", provider="openai"),
+        GatewayModel(
+            model_name="platform/standard",
+            litellm_model="openai/gpt-5-mini",
+            provider="openai",
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
+        ),
     ]
     await client.post(f"{BASE}/sync")
     entries = await _entries(client)
@@ -417,11 +435,41 @@ async def test_decision_and_embedding_models_are_not_offered_to_an_agent(
     model. The catalogue still lists them all."""
     gateway.models += [
         # As a deployment declares it behind an inference gateway: a chat model, by the gateway's word.
-        GatewayModel(model_name="platform/decide", litellm_model="openai/house-decide", provider="openai"),
-        GatewayModel(model_name="acme/judge", litellm_model="openai/house-judge", provider="openai"),
-        GatewayModel(model_name="acme/decider", litellm_model="openai/house-decider", provider="openai"),
-        GatewayModel(model_name="acme/evaluator", litellm_model="typesafe/multilingual", mode="evaluation"),
-        GatewayModel(model_name="platform/embed", litellm_model="openai/house-embed", mode="embedding"),
+        GatewayModel(
+            model_name="platform/decide",
+            litellm_model="openai/house-decide",
+            provider="openai",
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
+        ),
+        GatewayModel(
+            model_name="acme/judge",
+            litellm_model="openai/house-judge",
+            provider="openai",
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
+        ),
+        GatewayModel(
+            model_name="acme/decider",
+            litellm_model="openai/house-decider",
+            provider="openai",
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
+        ),
+        GatewayModel(
+            model_name="acme/evaluator",
+            litellm_model="typesafe/multilingual",
+            mode="evaluation",
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
+        ),
+        GatewayModel(
+            model_name="platform/embed",
+            litellm_model="openai/house-embed",
+            mode="embedding",
+            input_cost_per_1k=0.001,
+            output_cost_per_1k=0.002,
+        ),
     ]
 
     async def usable(**query: str) -> set[str]:

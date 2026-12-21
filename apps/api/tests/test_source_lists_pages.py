@@ -21,9 +21,18 @@ from .conftest import login
 ORG = "/api/v1/orgs/northwind"
 TRIGGERS = [{"name": f"hook-{index:02d}", "title": f"Title {index}", "workflow": None} for index in range(7)]
 MODELS = [
-    GatewayModel(model_name=f"acme/model-{index:02d}", litellm_model=f"up/m-{index}", provider="acme")
+    GatewayModel(
+        model_name=f"acme/model-{index:02d}",
+        litellm_model=f"up/m-{index}",
+        provider="acme",
+        input_cost_per_1k=0.001,
+    )
     for index in range(5)
-] + [GatewayModel(model_name="other/special", litellm_model="x/special", provider="zeta")]
+] + [
+    GatewayModel(
+        model_name="other/special", litellm_model="x/special", provider="zeta", input_cost_per_1k=0.001
+    )
+]
 
 
 async def _pages(client: AsyncClient, url: str, key: Any, **params: Any) -> list[Any]:

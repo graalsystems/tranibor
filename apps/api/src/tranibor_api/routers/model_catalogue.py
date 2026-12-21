@@ -513,6 +513,7 @@ async def usable_models(
                     supports_vision=m.supports_vision,
                     supports_reasoning=m.supports_reasoning,
                     mode=m.mode,
+                    free=m.free,
                 )
         except Exception:  # the catalogue alone still answers
             live = {}
@@ -536,10 +537,14 @@ async def usable_models(
             {
                 "input_cost_per_1k": facts.input_cost_per_1k,
                 "output_cost_per_1k": facts.output_cost_per_1k,
+                "free": facts.free,
             }
             if facts is not None
             else None,
         )
+        # An unknown price is not a free price: the entry stays in the administrator's list (S106-09).
+        if not price.usable:
+            continue
         out.append(
             UsableModel(
                 model_name=name,

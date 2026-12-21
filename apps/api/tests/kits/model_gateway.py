@@ -9,9 +9,19 @@ from tranibor_core import GatewayModel
 
 MODELS = [
     GatewayModel(
-        model_name="platform/standard", litellm_model="anthropic/claude-sonnet-5", provider="anthropic"
+        model_name="platform/standard",
+        litellm_model="anthropic/claude-sonnet-5",
+        provider="anthropic",
+        input_cost_per_1k=0.003,
+        output_cost_per_1k=0.015,
     ),
-    GatewayModel(model_name="platform/strong", litellm_model="anthropic/claude-opus-5", provider="anthropic"),
+    GatewayModel(
+        model_name="platform/strong",
+        litellm_model="anthropic/claude-opus-5",
+        provider="anthropic",
+        input_cost_per_1k=0.015,
+        output_cost_per_1k=0.075,
+    ),
 ]
 
 

@@ -72,7 +72,12 @@ async def _catalogue(setup: Fixture, usages: list[str] | None = ("decide",)) -> 
         assert project is not None
         if usages is not None:
             session.add(
-                ModelCatalogueRow(org_id=project.org_id, model_name="platform/decide", usages=list(usages))
+                ModelCatalogueRow(
+                    org_id=project.org_id,
+                    model_name="platform/decide",
+                    usages=list(usages),
+                    gateway_facts={"input_cost_per_1k": 0.001, "output_cost_per_1k": 0.002},
+                )
             )
 
 

@@ -20,6 +20,8 @@ from .kits.model_gateway import Scripted, gateway  # noqa: F401 - the fixture
 
 BASE = "/api/v1/orgs/northwind/knowledge"
 MODELS = "/api/v1/orgs/northwind/models"
+#: A model nobody priced is not used (S106-09): the entry this test makes carries a price.
+PRICE = {"input_per_1k": 0.0001, "output_per_1k": 0.0}
 
 
 async def _set_usages(client: AsyncClient, usages: list[str]) -> None:
@@ -30,9 +32,13 @@ async def _set_usages(client: AsyncClient, usages: list[str]) -> None:
     entries = (await client.get(MODELS)).json()["entries"]
     entry = next((e for e in entries if e["model_name"] == name), None)
     if entry is None:
-        answered = await client.post(MODELS, json={"model_name": name, "usages": usages})
+        answered = await client.post(
+            MODELS, json={"model_name": name, "usages": usages, "price_override": PRICE}
+        )
     else:
-        answered = await client.patch(f"{MODELS}/{entry['id']}", json={"usages": usages})
+        answered = await client.patch(
+            f"{MODELS}/{entry['id']}", json={"usages": usages, "price_override": PRICE}
+        )
     assert answered.status_code < 300, answered.text
 
 

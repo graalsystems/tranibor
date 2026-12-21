@@ -55,6 +55,7 @@ async def load_policy(session: AsyncSession, org_id: str) -> ModelPolicy:
                 allowed_roles=tuple(row.allowed_roles or ()),
                 usages=tuple(row.usages or ()),
                 disabled_by=(row.updated_by or "") if not row.enabled else "",
+                priced=price_from(row, None).usable,
             )
             for row in rows
         },
@@ -347,6 +348,7 @@ async def preview_curation(session: AsyncSession, organisation: Organization) ->
                 allowed_roles=tuple(r.allowed_roles or ()),
                 usages=tuple(r.usages or ()),
                 disabled_by=r.updated_by or "",
+                priced=price_from(r, None).usable,
             )
             for r in entries
         },
@@ -501,17 +503,32 @@ class Price:
     input_per_1k: float | None
     output_per_1k: float | None
     priced_by: Literal["gateway", "override", "none"]
+    #: The provider itself declared the model free (both prices zero, said so by the adapter): a price of
+    #: zero, not a missing one (S106-09).
+    free: bool = False
+
+    @property
+    def usable(self) -> bool:
+        """Priced or free: a model whose cost is unknown is not offered to a run (ADR 0350)."""
+        return self.priced_by != "none" or self.free
 
 
 def price_from(row: ModelCatalogueRow | None, facts: dict[str, Any] | None) -> Price:
     """The one rule of price resolution (ADR 0060): an override (both prices) wins, then the gateway's
-    facts (the catalogue row's, else the gateway's live ones), else none."""
+    facts (the catalogue row's, else the gateway's live ones), else none. Three states (S106-09): priced
+    (an override, or a provider price above zero), free (the provider declares it: `facts["free"] is True`)
+    and unpriced (`none`: no price at all, or prices of zero nobody declared free). An unknown price is
+    not a free price (ADR 0350)."""
     if row is not None and row.input_per_1k_override is not None and row.output_per_1k_override is not None:
         return Price(row.input_per_1k_override, row.output_per_1k_override, "override")
     if facts is None and row is not None:
         facts = row.gateway_facts or None
     if facts and (facts.get("input_cost_per_1k") is not None or facts.get("output_cost_per_1k") is not None):
-        return Price(facts.get("input_cost_per_1k"), facts.get("output_cost_per_1k"), "gateway")
+        price_in, price_out = facts.get("input_cost_per_1k"), facts.get("output_cost_per_1k")
+        if (price_in or 0) > 0 or (price_out or 0) > 0:
+            return Price(price_in, price_out, "gateway")
+        if facts.get("free") is True:
+            return Price(0.0, 0.0, "gateway", free=True)
     return Price(None, None, "none")
 
 
@@ -557,7 +574,7 @@ async def price_of(session: AsyncSession, org_id: str, model: str) -> Price:
         )
     ).scalar_one_or_none()
     price = price_from(row, None)
-    if price.priced_by != "none":
+    if price.usable:
         return price
     organisation = await session.get(Organization, org_id)
     if organisation is None or org_settings(organisation)["mode"] != "open":
@@ -573,6 +590,7 @@ async def price_of(session: AsyncSession, org_id: str, model: str) -> Price:
                     {
                         "input_cost_per_1k": listed.input_cost_per_1k,
                         "output_cost_per_1k": listed.output_cost_per_1k,
+                        "free": listed.free,
                     },
                 )
     except Exception:  # an unreachable gateway leaves the model unpriced, it does not stop an estimate
