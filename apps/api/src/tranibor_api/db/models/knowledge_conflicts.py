@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The register of a knowledge base's conflicts (S88-08, ADR 0246 §7).
+"""The register of a knowledge base's conflicts (S88-08, ADR 0346 §7).
 
 A conflict is two passages of ONE base that a judge found incompatible, each kept with its exact sentence.
 Its `key` is the digest of the two `(document, quote)` pairs in sorted order: the same conflict found again

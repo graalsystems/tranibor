@@ -1399,7 +1399,7 @@ async def test_a_personal_space_s_change_set_is_its_owner_s_only(two_organisatio
 
 
 async def test_knowledge_conflicts_stay_in_their_organisation(two_organisations: dict[str, str]) -> None:
-    """The conflict register of a base (S88-08, ADR 0246 §7) does not exist for the other organisation."""
+    """The conflict register of a base (S88-08, ADR 0346 §7) does not exist for the other organisation."""
     from datetime import UTC, datetime
 
     from sqlalchemy import select

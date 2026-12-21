@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The register of a knowledge base's conflicts (S88-08, ADR 0246 §7): `knowledge_conflicts`
+"""The register of a knowledge base's conflicts (S88-08, ADR 0346 §7): `knowledge_conflicts`
 
 An organisation table under forced row-level security like every other (ADR 0026), and restricted like a
 base's chunks: a conflict of a personal base (ADR 0237) is visible only where its base is.
 
 Revision ID: 9d4a6e2b1f70
 Revises: 5c1f9b7e2d48
-Create Date: 2026-12-01 17:00:00+00:00
+Create Date: 2026-12-21 10:10:00+00:00
 """
 
 from __future__ import annotations

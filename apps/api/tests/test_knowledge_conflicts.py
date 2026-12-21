@@ -1,4 +1,4 @@
-"""S88-08 (ADR 0246 §7-8): a base's conflict register. A conflict found again is the same row and keeps a
+"""S88-08 (ADR 0346 §7-8): a base's conflict register. A conflict found again is the same row and keeps a
 person's decision; the platform closes one only when a quoted sentence is gone; who cannot read the base
 does not see its register; who cannot curate it does not decide."""
 

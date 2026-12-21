@@ -9314,7 +9314,7 @@ paths:
     get:
       tags: [knowledge]
       operationId: listKnowledgeConflicts
-      description: The base's conflict register (S88-08, ADR 0246 §7), open ones first, with the count per state and the precision people see once 20 are closed. Whoever reads the base reads it; a base the caller may not read is 404.
+      description: The base's conflict register (S88-08, ADR 0346 §7), open ones first, with the count per state and the precision people see once 20 are closed. Whoever reads the base reads it; a base the caller may not read is 404.
       parameters:
         - { name: state, in: query, required: false, schema: { type: string, enum: [open, dismissed, accepted, resolved] } }
       responses:

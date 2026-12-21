@@ -302,7 +302,7 @@ class KnowledgeConflictSide(Dto):
 
 
 class KnowledgeConflictDto(Dto):
-    """Two passages of one base that cannot both hold (S88-08, ADR 0246 §7)."""
+    """Two passages of one base that cannot both hold (S88-08, ADR 0346 §7)."""
 
     id: str
     verdict: Literal["contradiction", "outdated"]

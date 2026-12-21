@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A knowledge base's conflicts (S88-08, ADR 0246 §7-8): who reads the base reads its register, who curates
+"""A knowledge base's conflicts (S88-08, ADR 0346 §7-8): who reads the base reads its register, who curates
 it decides a conflict."""
 
 from __future__ import annotations

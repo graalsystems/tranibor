@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The register of a knowledge base's conflicts (S88-08, ADR 0246 §7-8).
+"""The register of a knowledge base's conflicts (S88-08, ADR 0346 §7-8).
 
 A conflict joins two passages of ONE base: a pair across two bases would show each base's text to the
 readers of the other. Each side is kept with its exact sentence, which must occur in its document when the
