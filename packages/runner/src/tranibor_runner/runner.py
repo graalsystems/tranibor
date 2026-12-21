@@ -1052,15 +1052,15 @@ class Runner:
             "" if stage_input.callbacks.run_token == REDACTED else stage_input.callbacks.run_token
         )
         env = {
-                **workspace_env(stage_input),
-                # The run token is the run's, scoped to it and short-lived: what a job uses to call a
-                # connector through the internal API (`POST /runs/{id}/tools/{name}`), never a provider key.
-                # Named here on purpose: no command inherits it from the runner (ADR 0115).
-                "TRANIBOR_RUN_ID": stage_input.run_id,
-                "TRANIBOR_API_URL": stage_input.callbacks.api_url,
-                "TRANIBOR_RUN_TOKEN": token,
-                "TRANIBOR_WORKSPACE": str(workspace.path),
-            }
+            **workspace_env(stage_input),
+            # The run token is the run's, scoped to it and short-lived: what a job uses to call a
+            # connector through the internal API (`POST /runs/{id}/tools/{name}`), never a provider key.
+            # Named here on purpose: no command inherits it from the runner (ADR 0115).
+            "TRANIBOR_RUN_ID": stage_input.run_id,
+            "TRANIBOR_API_URL": stage_input.callbacks.api_url,
+            "TRANIBOR_RUN_TOKEN": token,
+            "TRANIBOR_WORKSPACE": str(workspace.path),
+        }
         # A recipe that names tools (ADR 0334 §2): the bridge on a Unix socket, its path in one variable, the
         # generated client in the run directory. Nothing for any other job.
         served = await job_tools.serve(client, journal, stage_input, workspace.path, secrets=(token,))

@@ -147,7 +147,7 @@ async def test_the_executor_hands_the_run_secrets_to_the_runner(executor: str) -
 
 @pytest.mark.parametrize("executor", sorted(EXECUTORS))
 async def test_the_executor_hands_no_variable_under_the_former_name(executor: str) -> None:
-    """ADR 0176 R4 closed in 0.32.0: the runner reads `TRANIBOR_*` only, and no executor writes the
+    """ADR 0176 R4 closed in 0.34.0: the runner reads `TRANIBOR_*` only, and no executor writes the
     former `CHOREGOS_*` twin of a variable any more, a credential least of all."""
     env = await EXECUTORS[executor](_spec())
     assert not [name for name in env if name.startswith("CHOREGOS_")], sorted(env)  # compat-ok
@@ -195,7 +195,7 @@ AGENT_SEES = {
     "run-token": "",
     "remote-token": "",
     "gateway-key": "OPENAI_API_KEY",
-    # The run id is no credential; it has one name since ADR 0176 R4 closed (0.32.0).
+    # The run id is no credential; it has one name since ADR 0176 R4 closed (0.34.0).
     "run-variables": "TRANIBOR_RUN_ID",
 }
 
@@ -369,7 +369,7 @@ def test_every_run_variable_but_the_run_id_is_left_out() -> None:
 
 
 def test_a_run_variable_under_the_former_name_is_left_out_too() -> None:
-    """A worker of 0.31.x (a rolling upgrade, a run queued before it) still hands the runner each run
+    """A worker of 0.33.x (a rolling upgrade, a run queued before it) still hands the runner each run
     variable under its former name too: `CHOREGOS_RUN_TOKEN` is the same credential, so it stays out of
     every process the runner starts, and the former run id goes with it (nothing reads it any more)."""
     environ = {

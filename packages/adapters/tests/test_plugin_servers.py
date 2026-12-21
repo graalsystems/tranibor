@@ -71,7 +71,7 @@ def test_no_host_no_egress_at_all() -> None:
 
 def test_the_secret_gives_the_token_under_its_name_only() -> None:
     """#2191 gave a server the token under its former name too, for the images published before the
-    rename; ADR 0176's R4 window closed with 0.32.0, and the Secret holds the server's configuration and
+    rename; ADR 0176's R4 window closed with 0.34.0, and the Secret holds the server's configuration and
     `TRANIBOR_SERVER_TOKEN`, nothing under the former name."""
     data = _kind(server_manifests(_server()), "Secret")["data"]
     env = {k: base64.b64decode(v).decode() for k, v in data.items()}  # type: ignore[union-attr]

@@ -4301,17 +4301,17 @@ locked. The local demo's administrator `admin@choregos.local`, the Slack notifie
 the audit chain's `choregos.audit/1` and the A2A task ids' namespace keep theirs for the reasons the 0.30.0 R9c
 notes give (stored state, or an input to a hash).
 
-## Upgrading to 0.32.0: the former Python package names and environment variables are gone (ADR 0176, R2 and R4)
+## Upgrading to 0.34.0: the former Python package names and environment variables are gone (ADR 0176, R2 and R4)
 
 ([ADR 0176](adr/0176-the-core-is-named-tranibor.md), rounds R2 and R4.) The import aliases `choregos_<x>`
 and the adoption of the `CHOREGOS_*` variables were kept for a deprecation window while the enterprise
-edition and the plugins moved; they have, and 0.32.0 removes both. A process imports `tranibor_<x>` and
+edition and the plugins moved; they have, and 0.34.0 removes both. A process imports `tranibor_<x>` and
 reads `TRANIBOR_*`, and nothing else.
 
-| What | No longer, from 0.32.0 | What to do before upgrading |
+| What | No longer, from 0.34.0 | What to do before upgrading |
 | :-- | :-- | :-- |
 | The import names `choregos_<x>` (`choregos_api`, `choregos_core`…) and the distributions `choregos-<x>` | Not released (the release's wheels are the `tranibor-*` ones only), not installed in the API image (nor in an image built FROM it), and `import choregos_api` fails with `ModuleNotFoundError`; `python -m choregos_<x>.<module>` fails the same way | Import `tranibor_<x>` (`grep -rnE 'choregos_(api\|core\|contracts\|adapters\|runner\|tools_mcp\|playbooks\|cli\|orchestrator\|agent_sdk\|outpost)\b'` finds what is left), run `python -m tranibor_<x>.<module>`, and install the `tranibor-*` wheels only <!-- compat-ok --> |
-| A variable set under its former name, `CHOREGOS_<NAME>`, in a values file, a `.env`, a compose file, an image's `ENV` | Not read: from 0.27.17 to 0.31.x each was adopted as `TRANIBOR_<NAME>` when a process started; now its value reaches no setting, which keeps its default. A process that finds one says so once at start-up (logger `tranibor.env`: `… is no longer read since 0.32.0 (ADR 0176 R4): set TRANIBOR_<NAME> instead`) and changes nothing. A Kubernetes service link (a Service named `choregos-*`) is not reported | On 0.31.x, look in the logs of the API, the workers, the runners and the outposts for `is deprecated: set TRANIBOR_`: each line names a variable still set under its former name. Rename each one, `global.extraEnv` entries included: the chart still renders an entry under the name it was written with, and no process reads the former one any more |
+| A variable set under its former name, `CHOREGOS_<NAME>`, in a values file, a `.env`, a compose file, an image's `ENV` | Not read: from 0.27.17 to 0.33.x each was adopted as `TRANIBOR_<NAME>` when a process started; now its value reaches no setting, which keeps its default. A process that finds one says so once at start-up (logger `tranibor.env`: `… is no longer read since 0.34.0 (ADR 0176 R4): set TRANIBOR_<NAME> instead`) and changes nothing. A Kubernetes service link (a Service named `choregos-*`) is not reported | On 0.33.x, look in the logs of the API, the workers, the runners and the outposts for `is deprecated: set TRANIBOR_`: each line names a variable still set under its former name. Rename each one, `global.extraEnv` entries included: the chart still renders an entry under the name it was written with, and no process reads the former one any more |
 | What the platform hands another process: a run's runner and job (`TRANIBOR_RUN_ID`, `TRANIBOR_API_URL`, `TRANIBOR_RUN_TOKEN`, `TRANIBOR_WORKSPACE`, `TRANIBOR_PROJECT`, `TRANIBOR_WORK_ITEM`…), an agent written in code (`TRANIBOR_MAX_TURNS`), a hosted agent's container (`TRANIBOR_MCP_URL`…), a plugin server's Secret (`TRANIBOR_SERVER_TOKEN`, `TRANIBOR_INSTANCE_NAME`) | Given under the `TRANIBOR_*` name only, by every executor (`k8s_job`, `agent_sandbox`, `tekton`, `aca`, `local_docker`); the former twin of each is no longer written | A job command, an agent image or a plugin server image of yours that reads a former name reads the `TRANIBOR_*` one ([plugins](plugins.md#what-the-server-must-do)): a plugin server that reads only the former token name refuses to start |
 | The install scripts (`/cli/install.sh`, `/cli/install.ps1`) | Read `TRANIBOR_INSTALL_PREFIX`, `TRANIBOR_URL` and `TRANIBOR_INSTALL_DIR` only | A script that sets one of them under its former prefix sets the `TRANIBOR_*` name |
 | The gateway's span callback, the console's image build | The callback reads `TRANIBOR_CONTEXT_API_URL` only (the chart sets it); `docker/web.Dockerfile` takes the build argument `TRANIBOR_API_URL` only | A build that passes the API's address under its former name passes `TRANIBOR_API_URL` |
@@ -4320,7 +4320,7 @@ reads `TRANIBOR_*`, and nothing else.
 agent version's `env`, a plugin server's configuration and fake variables, and the in-process server
 registry refuse `CHOREGOS_*` as they refuse `TRANIBOR_*`, since an image built on an earlier SDK may still
 read it. The runner keeps every former run variable out of the agent's, the checks' and the jobs'
-environment: a worker of 0.31.x, during the rolling upgrade, still hands the runner each credential under
+environment: a worker of 0.33.x, during the rolling upgrade, still hands the runner each credential under
 both names. Not in this change: the chart's own handling of a former name in `global.extraEnv` (ADR 0226,
 R9b), the workspace's name `choregos-workspace`, and the console scripts' former names (ADR 0226, R5).
 
@@ -4935,7 +4935,7 @@ chart's defaults switch before that; each step is announced here.
 **The Python packages have two names too** (S75-02, ADR 0176 R2). The distributions and import
 packages are `tranibor-<x>` / `tranibor_<x>`; each former `choregos-<x>` is an empty wheel that depends on
 `tranibor-<x>` of the same version and makes `import choregos_<x>…` give the very same module (one
-`DeprecationWarning` per package). 0.32.0 removed them (see "Upgrading to 0.32.0: the former Python
+`DeprecationWarning` per package). 0.34.0 removed them (see "Upgrading to 0.34.0: the former Python
 package names and environment variables are gone" above). Three things to know before you lean on the
 former names on an earlier release:
 

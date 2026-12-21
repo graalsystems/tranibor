@@ -533,7 +533,7 @@ def _script(name: str) -> str:
 
 
 def test_the_install_scripts_read_no_former_variable() -> None:
-    """ADR 0176 R4 closed in 0.32.0: `TRANIBOR_INSTALL_PREFIX`, `TRANIBOR_URL` and `TRANIBOR_INSTALL_DIR`
+    """ADR 0176 R4 closed in 0.34.0: `TRANIBOR_INSTALL_PREFIX`, `TRANIBOR_URL` and `TRANIBOR_INSTALL_DIR`
     only; a variable under the former name is not read (the scripts' own placeholders are not variables)."""
     for name in ("install.sh", "install.ps1"):
         text = _script(name)

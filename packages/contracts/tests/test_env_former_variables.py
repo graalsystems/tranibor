@@ -1,6 +1,6 @@
-"""ADR 0176 R4 closed in 0.32.0: a `CHOREGOS_*` variable is no longer read, and a process says so.
+"""ADR 0176 R4 closed in 0.34.0: a `CHOREGOS_*` variable is no longer read, and a process says so.
 
-From 0.27.17 to 0.31.x each `CHOREGOS_X` was adopted as `TRANIBOR_X` when a package was imported. Now
+From 0.27.17 to 0.33.x each `CHOREGOS_X` was adopted as `TRANIBOR_X` when a package was imported. Now
 nothing is adopted: the value of a former variable reaches no setting, and one warning per variable names
 the one to set instead. Kubernetes service links (#2057, #2084) have the former prefix without being
 settings, and are not reported.

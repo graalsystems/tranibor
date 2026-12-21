@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The former `CHOREGOS_*` environment variables are no longer read (ADR 0176 R4, closed in 0.32.0).
+"""The former `CHOREGOS_*` environment variables are no longer read (ADR 0176 R4, closed in 0.34.0).
 
 `TRANIBOR_<NAME>` is the only name a process of the platform reads, and the only one it hands to another
-process (a run's, a job's, an agent's, a plugin server's). From 0.27.17 to 0.31.x a `CHOREGOS_<NAME>` was
+process (a run's, a job's, an agent's, a plugin server's). From 0.27.17 to 0.33.x a `CHOREGOS_<NAME>` was
 adopted under the new name when a package was imported; that adoption is gone, and nothing gives a
 former variable's value to anything.
 
@@ -72,6 +72,6 @@ def report_former_variables(
             continue
         _reported.add(name)
         new = PREFIX + name[len(FORMER_PREFIX) :]
-        _log.warning("%s is no longer read since 0.32.0 (ADR 0176 R4): set %s instead", name, new)
+        _log.warning("%s is no longer read since 0.34.0 (ADR 0176 R4): set %s instead", name, new)
         reported.append(name)
     return reported

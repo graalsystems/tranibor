@@ -25,7 +25,9 @@ EXAMPLE = (
 
 #: sha256 of the canonical JSON of the PipelineRun of a scope of one, measured before S58-10 changed the
 #: executor. A change of this digest is a change of every single-repository run: say why in the PR.
-ONE_REPOSITORY_DIGEST = "ad3c5a4c0ebd4a4a34847d1464e6615565491eb73a275e5637030d6e6b5e9cfd"
+#: 0.34.0 (ADR 0176, R4): the step's five `CHOREGOS_*` variables are no longer written beside their
+#: `TRANIBOR_*` twins; the run rendered before differs from this one by those five entries alone.
+ONE_REPOSITORY_DIGEST = "60f3f160e61817d6df7b2205b9c2c3ae2a499ac9a314824d8451a0212af0ed0c"
 
 
 def _stage_input(*, several: bool) -> StageInput:

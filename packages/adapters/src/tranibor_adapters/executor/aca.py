@@ -198,27 +198,27 @@ class AcaExecutor:
             "image": spec.runner_image,
             "args": ["run"],
             "env": [
-                    {"name": "TRANIBOR_RUN_ID", "value": spec.run_id},
-                    {"name": "TRANIBOR_API_URL", "value": spec.api_url},
-                    # The token goes through a job secret: it does not appear in the definition
-                    # rendered by ARM, so not in an `az containerapp job show` either.
-                    {"name": "TRANIBOR_RUN_TOKEN", "secretRef": "run-token"},
-                    # The run's gateway key, a job secret too (#523): never in the rendered definition.
-                    *(
-                        [{"name": RUN_GATEWAY_KEY_ENV, "secretRef": "run-gateway-key"}]
-                        if spec.gateway_key
-                        else []
-                    ),
-                    # The access token of a remote agent (ADR 0062), a job secret like the key above.
-                    *(
-                        [{"name": RUN_REMOTE_TOKEN_ENV, "secretRef": "run-remote-token"}]
-                        if spec.remote_token
-                        else []
-                    ),
-                    # The subscription its work owner lent to the platform (ADR 0297 §5), a job secret too.
-                    *([{"name": lent[0], "secretRef": "run-lent-subscription"}] if lent else []),
-                    *[{"name": key, "value": value} for key, value in spec.env.items()],
-                ],
+                {"name": "TRANIBOR_RUN_ID", "value": spec.run_id},
+                {"name": "TRANIBOR_API_URL", "value": spec.api_url},
+                # The token goes through a job secret: it does not appear in the definition
+                # rendered by ARM, so not in an `az containerapp job show` either.
+                {"name": "TRANIBOR_RUN_TOKEN", "secretRef": "run-token"},
+                # The run's gateway key, a job secret too (#523): never in the rendered definition.
+                *(
+                    [{"name": RUN_GATEWAY_KEY_ENV, "secretRef": "run-gateway-key"}]
+                    if spec.gateway_key
+                    else []
+                ),
+                # The access token of a remote agent (ADR 0062), a job secret like the key above.
+                *(
+                    [{"name": RUN_REMOTE_TOKEN_ENV, "secretRef": "run-remote-token"}]
+                    if spec.remote_token
+                    else []
+                ),
+                # The subscription its work owner lent to the platform (ADR 0297 §5), a job secret too.
+                *([{"name": lent[0], "secretRef": "run-lent-subscription"}] if lent else []),
+                *[{"name": key, "value": value} for key, value in spec.env.items()],
+            ],
             "resources": self._resources(spec),
         }
         template: dict[str, Any] = {"containers": [container]}

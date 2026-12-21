@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from .env import report_former_variables
 
-# A variable under its former prefix is no longer read (ADR 0176 R4, 0.32.0): said once, never adopted.
+# A variable under its former prefix is no longer read (ADR 0176 R4, 0.34.0): said once, never adopted.
 report_former_variables()
 
 import json

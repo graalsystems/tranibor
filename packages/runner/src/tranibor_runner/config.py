@@ -20,7 +20,7 @@ from tranibor_core.subscription_credentials import SUBSCRIPTION_VARIABLES
 #: environment from the run's Secret (#519, #523, ADR 0062). `agent_sandbox` keeps the token in
 #: memory and puts the other two in the environment its assignment carries.
 RUN_VARIABLE_PREFIX = "TRANIBOR_RUN_"
-#: The former spelling (ADR 0176 R4). Nothing reads or writes it since 0.32.0, but a worker of 0.31.x (a
+#: The former spelling (ADR 0176 R4). Nothing reads or writes it since 0.34.0, but a worker of 0.33.x (a
 #: rolling upgrade) still puts both spellings in the runner's environment, and both are credentials: left
 #: out of every process the runner starts all the same, the former run id included.
 LEGACY_RUN_VARIABLE_PREFIX = "CHOREGOS_RUN_"  # compat-ok

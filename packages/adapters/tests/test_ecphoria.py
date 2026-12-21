@@ -238,7 +238,7 @@ def test_the_by_id_tools_follow_the_deployment_s_variable_and_not_its_former_nam
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """#2388: the chart writes `TRANIBOR_MEMORY_SCOPED_BY_ID`. The former name was adopted under it for
-    ADR 0176's R4 window, which closed with 0.32.0: set alone, it turns nothing on."""
+    ADR 0176's R4 window, which closed with 0.34.0: set alone, it turns nothing on."""
     from tranibor_adapters.registry import build
 
     monkeypatch.delenv("TRANIBOR_FAKES", raising=False)

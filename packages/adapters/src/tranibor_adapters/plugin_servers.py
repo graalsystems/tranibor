@@ -11,7 +11,7 @@ What runs:
 - a **Secret** with the server's configuration as environment variables and the platform's bearer
   token (`TRANIBOR_SERVER_TOKEN`), the server refusing any call without it. Under that name only: ADR
   0176's R4 window, during which every `TRANIBOR_*` variable was also given under its former name for
-  server images published before the rename (#2191), closed with 0.32.0;
+  server images published before the rename (#2191), closed with 0.34.0;
 - a **Deployment** of one replica (none while the configuration is incomplete), the image pinned by
   digest, non-root, read-only root filesystem, no ServiceAccount token, capabilities dropped,
   resource limits, the RuntimeClass the deployment names (gVisor), the pull secrets the deployment

@@ -1105,8 +1105,8 @@ approval) runs each of its servers and governs it:
   `paths.mcp`. A server that answers without it lets anything in the cluster that reaches it act with
   its credentials.
   **Which variable to read.** Read `TRANIBOR_SERVER_TOKEN`: every core from 0.28.0 gives the pod the
-  token under that name. Cores 0.29.2 to 0.31.x also gave it under its former name, for ADR 0176's R4
-  window (#2191); from 0.32.0 the former name is no longer given, and a server that reads only it refuses
+  token under that name. Cores 0.29.2 to 0.33.x also gave it under its former name, for ADR 0176's R4
+  window (#2191); from 0.34.0 the former name is no longer given, and a server that reads only it refuses
   to start. The same holds for any other `TRANIBOR_*` variable the platform sets in the pod.
 - **Answer MCP over HTTP** (`protocol: mcp-http`) at `paths.mcp`, and `200` at `paths.health`
   (readiness and liveness probes).

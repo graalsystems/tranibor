@@ -109,7 +109,7 @@ def _without_the_new_label_family(value: Any) -> Any:
 
 def _without_the_former_variables(value: Any) -> Any:
     """The rendering of 0.27.15 without the former twin of each variable (`{"name": ...}` entries of
-    a container, `--env NAME` pairs of a `docker run`): ADR 0176 R4 closed in 0.32.0, and nothing writes
+    a container, `--env NAME` pairs of a `docker run`): ADR 0176 R4 closed in 0.34.0, and nothing writes
     them any more."""
     if isinstance(value, dict):
         return {key: _without_the_former_variables(item) for key, item in value.items()}
@@ -130,7 +130,7 @@ async def test_process_renders_exactly_what_it_did_before() -> None:
     """The rollback: a deployment that sets `process` gets the Job and the containers of 0.27.15, but for
     the pod's `choregos/sandbox` label (finding #2082: the run-pod policy holds a Job's pod in any mode),
     the `tranibor/*` labels written beside the `choregos/*` ones (ADR 0226), and without the former
-    variables (ADR 0176 R4, 0.32.0)."""
+    variables (ADR 0176 R4, 0.34.0)."""
     rendered = json.loads(json.dumps(await _render()))
     before = json.loads(BEFORE.read_text(encoding="utf-8"))
     assert FORMER in json.dumps(before), "the fixture holds the former variables this test sets aside"

@@ -1,4 +1,4 @@
-"""ADR 0176 R2 and R4 closed in 0.32.0: the former import names and environment variables are gone.
+"""ADR 0176 R2 and R4 closed in 0.34.0: the former import names and environment variables are gone.
 
 R2 kept a `choregos_<x>` import alias of every `tranibor_<x>` package (the `compat/choregos-<x>` empty
 wheels and the meta-path finder of `tranibor_contracts._compat`) for the enterprise edition and the

@@ -58,7 +58,7 @@ EXCLUDED_PREFIXES = (
     "trials/",
     "uv.lock",
     "tools/rename_python_packages.py",
-    # The tests that the old names are gone (ADR 0176 R2, 0.32.0) spell them, on purpose.
+    # The tests that the old names are gone (ADR 0176 R2, 0.34.0) spell them, on purpose.
     "tests/compat/",
     # The former name's ceilings (ADR 0226) list files by path, some of which held the old names.
     "tools/former_name_baseline.tsv",
