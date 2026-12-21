@@ -10,7 +10,8 @@ from pydantic import Field, StringConstraints
 
 from .base import Dto, absent
 
-ActionStatus = Literal["proposed", "confirmed", "executed", "refused", "expired", "governed"]
+#: `replaced`: a make proposed again in the same discussion took its place before anyone decided it (S63-152).
+ActionStatus = Literal["proposed", "confirmed", "executed", "refused", "expired", "governed", "replaced"]
 
 
 class Phrase(Dto):
@@ -80,6 +81,39 @@ class ScriptChange(Dto):
     version: int | None = None
 
 
+class RecipeRead(Dto):
+    """A source a proposed make's script reads (ADR 0334 §1): the connector and the operations it calls."""
+
+    connector: str
+    operations: list[str]
+
+
+class RecipeValue(Dto):
+    """One field of a proposed make's form and the value it would run with, said in words (`""`: none)."""
+
+    name: str
+    label: str
+    value: str
+
+
+class RecipeView(Dto):
+    """What a proposed make would do, from what it proposes (S63-152): the sources its script reads, its form
+    with the values, and the script itself, cut past 20,000 characters (`script_truncated`). Two proposals of
+    the same make differ here, where their titles and their questions may be the same."""
+
+    reads: list[RecipeRead] = Field(default_factory=list)
+    parameters: list[RecipeValue] = Field(default_factory=list)
+    script: str | None = None
+    script_truncated: bool = False
+
+
+class ReplacedProposal(Dto):
+    """The proposal a new one replaced in the same discussion (S63-152), and when it was proposed."""
+
+    action: str
+    proposed_at: datetime
+
+
 class ActionPreview(Dto):
     """What a proposal does, built by the server in plain words: never a tool name nor JSON (ADR 0158,
     amended, S63-63)."""
@@ -100,6 +134,10 @@ class ActionPreview(Dto):
     restricted: bool = False
     #: A make that revises a recipe's script: what changes (S102-17); `None` for any other proposal.
     script_change: ScriptChange | None = None
+    #: A make: the sources it reads, its form with the values and its script (S63-152); `None` otherwise.
+    recipe: RecipeView | None = None
+    #: The proposal this one replaced, still undecided when this one was proposed (S63-152).
+    replaces: ReplacedProposal | None = None
 
 
 class ActionReceipt(Dto):

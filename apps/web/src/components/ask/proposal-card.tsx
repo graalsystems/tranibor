@@ -11,8 +11,9 @@ import { useSourceTitle } from "@/components/source-name";
 import { unsentForAccount } from "@/lib/assistants";
 import { assistantsApi } from "@/lib/assistants-api";
 import { connectHref } from "@/lib/connect-return";
+import { clockOrDate } from "@/lib/format";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
-import type { ActionFormField, ScriptChange } from "@tranibor/contracts/api";
+import type { ActionFormField, RecipeView, ReplacedProposal, ScriptChange } from "@tranibor/contracts/api";
 import type { ConversationAction } from "@/lib/assistants-api";
 
 /** What the person changed on the form, as the confirm route takes it (`ConversationActionConfirmation`). */
@@ -100,6 +101,62 @@ function ScriptChangeView({ change }: { change: ScriptChange }) {
         </details>
       )}
     </div>
+  );
+}
+
+/**
+ * What a proposed make would do (S63-152): the sources its script reads, its form with the values it would run
+ * with, and the script, folded. Two proposals of one make may share their title and question; they differ here.
+ */
+function RecipeViewBlock({ recipe }: { recipe: RecipeView }) {
+  const { t } = useMessages();
+  const titleOf = useSourceTitle();
+  const reads = recipe.reads ?? [];
+  const parameters = recipe.parameters ?? [];
+  return (
+    <div className="mt-2 space-y-1 text-sm" data-testid="proposal-recipe">
+      <dl className="space-y-1">
+        <div className="flex flex-wrap gap-x-2" data-testid="recipe-reads">
+          <dt className="text-ink-muted">{t("proposal.recipeReads")}</dt>
+          <dd>
+            {reads.length === 0
+              ? t("proposal.recipeReadsNone")
+              : reads.map((read) => `${titleOf(read.connector)} (${read.operations.join(", ")})`).join(" · ")}
+          </dd>
+        </div>
+        {parameters.length > 0 && (
+          <div data-testid="recipe-form">
+            <dt className="text-ink-muted">{t("proposal.recipeForm")}</dt>
+            <dd>
+              <ul className="ml-4 list-disc">
+                {parameters.map((field) => (
+                  <li key={field.name}>
+                    {field.label}: {field.value === "" ? t("proposal.recipeNoValue") : field.value}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        )}
+      </dl>
+      {recipe.script && (
+        <details className="text-xs" data-testid="recipe-script">
+          <summary className="cursor-pointer">{t("proposal.recipeScript")}</summary>
+          <pre className="mt-1 max-h-80 overflow-auto rounded border border-line p-2 font-mono whitespace-pre">{recipe.script}</pre>
+          {recipe.script_truncated && <p className="mt-1 text-ink-muted">{t("proposal.recipeScriptCut")}</p>}
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** The proposal a make proposed again replaced (S63-152): "Replaces the proposal of 10:36". */
+function ReplacesNote({ replaced }: { replaced: ReplacedProposal }) {
+  const { t } = useMessages();
+  return (
+    <p className="mt-1 text-xs text-ink-muted" data-testid="proposal-replaces">
+      {t("proposal.replaces", { when: clockOrDate(replaced.proposed_at) })}
+    </p>
   );
 }
 
@@ -231,6 +288,7 @@ export function ProposalCard({
         </>
       )}
       <p className="mt-1 text-xs text-ink-muted">{t("proposal.safe")}</p>
+      {preview?.replaces && <ReplacesNote replaced={preview.replaces} />}
       {preview && preview.lines.length > 0 && (
         <dl className="space-y-1 text-sm">
           {preview.lines.map((line, index) => (
@@ -242,6 +300,7 @@ export function ProposalCard({
         </dl>
       )}
       {preview?.script_change && <ScriptChangeView change={preview.script_change} />}
+      {preview?.recipe && <RecipeViewBlock recipe={preview.recipe} />}
       {form && (
         <fieldset className="mt-3 space-y-2" disabled={busy}>
           <legend className="text-xs text-ink-muted">{t("proposal.formLegend")}</legend>

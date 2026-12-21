@@ -14,6 +14,9 @@ NOT started by the call: it stores a `ConversationAction` of kind `launch` (targ
 confirms through the existing confirm route, in a session (`conversation_launches.confirm` starts it, as
 them). A task without `confirm` behaves as before. A run started from the conversation remembers it, for
 the `conversation` delivery of its report.
+
+S63-152: a make proposed while another make of the same discussion still awaits the person replaces it (the
+earlier one becomes `replaced` and can no longer be confirmed), and its card names the proposal it replaced.
 """
 
 from __future__ import annotations
@@ -23,6 +26,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role
+from tranibor_core.domain import aware
 from tranibor_core.prompt_loop import LoopTool
 
 from ..db.models import (
@@ -281,6 +285,31 @@ def refusal_of(refused: ApiError) -> str:
     return f"{told}. " + "; ".join(said) + (f"; and {more} more" if more > 0 else "")
 
 
+async def _pending_makes(session: AsyncSession, record: AgentSessionRecord) -> list[ConversationAction]:
+    """The makes of this discussion still awaiting the person, oldest first (S63-152): a make proposed again
+    replaces them, so that the person never has two cards of one tool to choose between. A proposal already
+    confirmed, refused or expired is left as it is."""
+    rows = (
+        await session.execute(
+            select(ConversationAction)
+            .where(
+                ConversationAction.conversation_id == record.id,
+                ConversationAction.kind == "launch",
+                ConversationAction.need == make_jobs.TASK,
+                ConversationAction.status == "proposed",
+            )
+            .order_by(ConversationAction.created_at, ConversationAction.id)
+        )
+    ).scalars()
+    return [row for row in rows if (row.target or {}).get("task") == make_jobs.TASK]
+
+
+def _replaced(previous: ConversationAction) -> dict[str, str]:
+    """What a new make's card keeps of the proposal it replaces: its id and when it was proposed."""
+    proposed_at = aware(previous.created_at)
+    return {"action": previous.id, "proposed_at": proposed_at.isoformat() if proposed_at else ""}
+
+
 async def _propose(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -305,6 +334,7 @@ async def _propose(
     except ApiError as refused:
         return refusal_of(refused)
     revised = await _revised(session, record) if task == make_jobs.TASK else None
+    pending = await _pending_makes(session, record) if task == make_jobs.TASK else []
     action = ConversationAction(
         org_id=record.org_id,
         conversation_id=record.id,
@@ -328,11 +358,18 @@ async def _propose(
             # The tool this make would revise, when the discussion made one (ADR 0341 §3): what its card's
             # "Replay on the last run" replays the proposed script on.
             **({"revises": revised} if revised is not None else {}),
+            # The make still awaiting the person that this one replaces (S63-152): its card says so.
+            **({"replaces": _replaced(pending[-1])} if pending else {}),
         },
     )
     marked = carry_mark(record, action)
     session.add(action)
     await session.flush()
+    for previous in pending:
+        previous.status, previous.result = "replaced", {"replaced_by": action.id}
+        await journal(
+            session, record, "action.replaced", {"action_id": previous.id, "replaced_by": action.id}
+        )
     # The journal keeps labels, never content (ADR 0235 §5): the task's description, never the person's
     # question, which the stored proposal and its card carry.
     labelled = in_words(declared, {}) + (MARKED_SUMMARY if marked else "")
@@ -348,9 +385,16 @@ async def _propose(
         if change and change.get("diff") is not None
         else ""
     )
+    replacing = (
+        " It replaces your earlier proposal "
+        + ", ".join(f"`{previous.id}`" for previous in pending)
+        + ", which the person can no longer confirm."
+        if pending
+        else ""
+    )
     return (
         f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. NOTHING "
-        f"was started.{edited} Tell the person what you propose and that they confirm or refuse it on the "
-        f"card shown in this discussion; once confirmed, its result comes back {comes_back(declared)}. Do "
-        "not call the tool again for the same request."
+        f"was started.{edited}{replacing} Tell the person what you propose and that they confirm or refuse "
+        "it on the card shown in this discussion; once confirmed, its result comes back "
+        f"{comes_back(declared)}. Do not call the tool again for the same request."
     )

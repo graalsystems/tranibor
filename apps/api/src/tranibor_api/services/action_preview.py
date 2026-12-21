@@ -18,7 +18,8 @@ Pure functions of the stored row: no query, no write. The kinds are the eight th
 
 - `launch` of a bound start (`need` is the launch's name, `operation` `start`);
 - `launch` of an assistant's task (`target.task`, S63-94): its description, its question, where it comes back;
-  a make that revises a recipe's script also shows what changes (`script_change`, S102-17);
+  a make that revises a recipe's script also shows what changes (`script_change`, S102-17); every make shows
+  the sources it reads, its form with the values and its script, and the proposal it replaced (S63-152);
 - `launch` of `propose_work_item` (reserved need `tranibor`, operation `create_work_item`, with a form);
 - `write` of `propose_item_action` (operation `item_action`) and of `save_to_ticket` (`save_to_ticket`);
 - `write` of `propose_project` (operation `create_project`) and of `propose_workflow_copy` (`copy_workflow`);
@@ -40,6 +41,10 @@ from ..schemas.conversation_actions import (
     ActionPreview,
     ActionReceipt,
     Phrase,
+    RecipeRead,
+    RecipeValue,
+    RecipeView,
+    ReplacedProposal,
     ScriptChange,
 )
 from .conversation_web import MARKED_SUMMARY
@@ -52,6 +57,10 @@ CREATE_PROJECT: Final = "create_project"
 COPY_WORKFLOW: Final = "copy_workflow"
 START_APPLICATION: Final = "start_application"
 VALUE_MAX = 500
+#: The most characters of a proposed make's script the card shows (the diff of a revision has the same cap).
+SCRIPT_SHOWN = 20_000
+#: The task whose proposals are recipes (`make_jobs.TASK`, not imported: the preview stays a leaf module).
+MAKE: Final = "make"
 LINES_MAX = 20
 TEXT_SHOWN = 300
 
@@ -471,7 +480,9 @@ def _task_launch(action: ConversationAction) -> ActionPreview:
     """An assistant's task started from a discussion (`run_task` with `confirm: proposal`; S63-94, keyed as
     S63-110 asked): the task's description, the question it was given and where its result comes back. No
     workflow, no project, no ticket: the person never reads the task's code name nor its other inputs (a
-    captured card, file ids)."""
+    captured card, file ids). A make is the exception (S63-152): two proposals of it may share their
+    description and their question, so its card also shows what tells them apart, the sources its script
+    reads, its form with the values and the script, folded."""
     target, arguments = _target(action), dict(action.arguments or {})
     description = str(target.get("description") or "").strip()
     translated = target.get("description_i18n")
@@ -487,6 +498,8 @@ def _task_launch(action: ConversationAction) -> ActionPreview:
     )
     return ActionPreview(
         script_change=_script_change(target),
+        recipe=_recipe(inputs) if str(target.get("task")) == MAKE and isinstance(inputs, dict) else None,
+        replaces=_replaces(target),
         title=_clip(description, TEXT_SHOWN) if description else "Start a background task",
         title_phrase=None if description else ph("title.start_task"),
         title_i18n=title_i18n,
@@ -496,6 +509,48 @@ def _task_launch(action: ConversationAction) -> ActionPreview:
         ],
         warnings=[],
     )
+
+
+def _recipe(inputs: dict[str, Any]) -> RecipeView:
+    """What a proposed make does (S63-152), from its stored inputs, which the platform checked before the card
+    was stored: the sources its script reads, its form with the values it would run with, its script."""
+    reads = [
+        RecipeRead(
+            connector=str(tool["connector"]), operations=[str(o) for o in tool.get("operations") or []]
+        )
+        for tool in inputs.get("tools") or []
+        if isinstance(tool, dict) and tool.get("connector")
+    ]
+    schema = inputs.get("parameters")
+    properties = schema.get("properties") if isinstance(schema, dict) else None
+    given = inputs.get("params")
+    values: dict[str, Any] = given if isinstance(given, dict) else {}
+    parameters = [
+        RecipeValue(name=str(name), label=_label(name, field), value=say(values.get(name)))
+        for name, field in (properties.items() if isinstance(properties, dict) else [])
+    ]
+    script = inputs.get("script")
+    shown = script if isinstance(script, str) and script else None
+    return RecipeView(
+        reads=reads,
+        parameters=parameters[:LINES_MAX],
+        script=shown[:SCRIPT_SHOWN] if shown is not None else None,
+        script_truncated=shown is not None and len(shown) > SCRIPT_SHOWN,
+    )
+
+
+def _label(name: Any, field: Any) -> str:
+    """A form field's label: its title, else its name in words."""
+    title = field.get("title") if isinstance(field, dict) else None
+    return str(title) if title else humanise(str(name))
+
+
+def _replaces(target: dict[str, Any]) -> ReplacedProposal | None:
+    """The proposal this one replaced (S63-152), as the proposal kept it."""
+    replaced = target.get("replaces")
+    if not isinstance(replaced, dict) or not replaced.get("action") or not replaced.get("proposed_at"):
+        return None
+    return ReplacedProposal(action=str(replaced["action"]), proposed_at=replaced["proposed_at"])
 
 
 def _script_change(target: dict[str, Any]) -> ScriptChange | None:

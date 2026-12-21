@@ -775,6 +775,13 @@ export const fr: Messages = {
   "proposal.scriptDiff": "Voir la modification du script", // lang: fr-ok
   "proposal.scriptDiffOf": "Modifications du script de {artifact}, version {version}", // lang: fr-ok
   "proposal.scriptDiffCut": "La modification est plus longue : seul son début est affiché.", // lang: fr-ok
+  "proposal.recipeReads": "Sources lues", // lang: fr-ok
+  "proposal.recipeReadsNone": "Aucune source : seulement les fichiers de cette discussion", // lang: fr-ok
+  "proposal.recipeForm": "Formulaire", // lang: fr-ok
+  "proposal.recipeNoValue": "(vide)", // lang: fr-ok
+  "proposal.recipeScript": "Voir le script", // lang: fr-ok
+  "proposal.recipeScriptCut": "Le script est plus long : seul son début est affiché.", // lang: fr-ok
+  "proposal.replaces": "Remplace la proposition de {when}", // lang: fr-ok
   "proposal.restricted": "Restreint", // lang: fr-ok
   "proposal.refused": "Refusé", // lang: fr-ok
   "proposal.doneHeading": "Fait depuis cette conversation", // lang: fr-ok

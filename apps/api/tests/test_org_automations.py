@@ -140,7 +140,8 @@ async def test_off_the_assistant_is_told_and_its_make_with_tools_is_refused_one_
 
     await automations_turned("on")
     assert "NOTHING was started" in await propose(ready, with_tools)
-    assert len(await _proposed(ready)) == 2
+    (replacing,) = await _proposed(ready)  # S63-152: the make proposed again replaces the one still waiting
+    assert replacing.arguments["inputs"]["tools"] == TOOLS and replacing.id != action.id
 
 
 async def test_a_proposal_confirmed_once_it_was_turned_off_starts_nothing(

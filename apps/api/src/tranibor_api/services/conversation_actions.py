@@ -667,7 +667,7 @@ async def confirm(
             "this action needs a console approval: it is decided as a governed action, not confirmed here",
             "governed",
         )
-    if action.status in ("executed", "refused", "expired"):
+    if action.status in ("executed", "refused", "expired", "replaced"):
         raise _typed(f"action {action.id} is {action.status}", f"action_{action.status}")
     if _late(action):
         action.status = "expired"

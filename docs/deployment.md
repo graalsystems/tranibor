@@ -1150,6 +1150,12 @@ refusal giving the script as it stands), when the edited script is empty or over
 (`which_script`). The card shows the sentence and the unified diff the platform computed (`preview.script_change`,
 cut at a line past 20,000 characters); the proposal keeps the base script's digest, and its confirmation answers
 `409 revision_moved`, starting nothing, when a make changed that artifact's script since.
+Every make's card shows **what tells two proposals apart** (S63-152): the sources its script reads (each
+connector and its operations), its form with the values it would run with, and the script, folded
+(`preview.recipe`, the script cut past 20,000 characters). A make proposed while another make of the same
+discussion still waits **replaces** it: the earlier one becomes `replaced` (`result.replaced_by` names the new
+one), its confirmation answers `409 action_replaced` and starts nothing, and the new card says "Replaces the
+proposal of 10:36" (`preview.replaces`). A proposal already confirmed, refused or expired is left as it is.
 Ask's artifact corpus measures it with C19 (`plugins/ask/evals/artifact-corpus.yaml`), a weekly copy between
 two invented connectors. Nothing for the operator to set.
 
