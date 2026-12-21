@@ -37,6 +37,10 @@ RUNNER_ACCOUNT = "tranibor-runner"
 #: is immutable, so it stays there, and on the proxy's pods, after the platform stopped writing it on
 #: anything else (0.34.0).
 IMMUTABLE_PROJECT_KEY = f"{wire.FORMER_NAME}/project"
+#: Argo CD's sync options of the proxy's Deployment: replaced, and recreated when an immutable field (its
+#: selector) changed, rather than left failing its sync (#3538).
+SYNC_OPTIONS = "argocd.argoproj.io/sync-options"
+REPLACE_WHEN_IMMUTABLE = "Replace=true,Force=true"
 #: The orchestrator's service account, in the platform's namespace, which the executor Role is bound to.
 #: The chart's workers still run as the former one: a namespace provisioned before 0.30.0 binds only that
 #: one (`docs/deployment.md`, R9b). The new one is bound beside it from now on, so that once every project
@@ -122,7 +126,15 @@ def render_egress_proxy(
             {
                 "apiVersion": "apps/v1",
                 "kind": "Deployment",
-                "metadata": {"name": EGRESS_NAME, "namespace": namespace, "labels": labels},
+                "metadata": {
+                    "name": EGRESS_NAME,
+                    "namespace": namespace,
+                    "labels": labels,
+                    # 0.34.0 changed the selector's `app.kubernetes.io/name` (R9b): a proxy provisioned
+                    # before keeps the old one, which Kubernetes refuses to update. Argo CD deletes and
+                    # recreates the Deployment instead (#3538); the proxy holds no state.
+                    "annotations": {SYNC_OPTIONS: REPLACE_WHEN_IMMUTABLE},
+                },
                 "spec": {
                     "replicas": 1,
                     "selector": {"matchLabels": selected},

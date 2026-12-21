@@ -166,3 +166,20 @@ def test_the_proxy_s_selector_keeps_the_key_it_was_created_with_and_nothing_else
     for other in (d for d in documents if d["kind"] in ("ConfigMap", "Service")):
         assert IMMUTABLE_PROJECT_KEY not in other["metadata"]["labels"], other["kind"]
         assert other["metadata"]["labels"]["tranibor/project"] == "acme"
+
+
+def test_a_proxy_provisioned_before_0_34_is_recreated_rather_than_left_failing_its_sync() -> None:
+    """#3538: R9b changed the selector's `app.kubernetes.io/name`, which Kubernetes refuses to update on a
+    proxy provisioned before 0.34.0. Argo CD recreates the Deployment (`Replace=true,Force=true`); nothing
+    else of the project is replaced."""
+    from tranibor_orchestrator.gitops import REPLACE_WHEN_IMMUTABLE, SYNC_OPTIONS, render_egress_proxy
+
+    documents = list(yaml.safe_load_all(render_egress_proxy("proj-acme-runners", "acme", ["pypi.org"])))
+    deployment = next(d for d in documents if d["kind"] == "Deployment")
+    assert (
+        deployment["metadata"]["annotations"][SYNC_OPTIONS]
+        == REPLACE_WHEN_IMMUTABLE
+        == "Replace=true,Force=true"
+    )
+    for other in (d for d in documents if d["kind"] != "Deployment"):
+        assert SYNC_OPTIONS not in (other["metadata"].get("annotations") or {}), other["kind"]
