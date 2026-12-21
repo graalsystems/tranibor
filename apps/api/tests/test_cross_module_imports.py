@@ -32,6 +32,7 @@ ALLOWED_SOURCES = frozenset(
         # and the rules' helpers.
         # S88-09: the knowledge audit's tests reuse the sources tests' SharePoint source.
         # #3530: the render checks' tests reuse the theme title font tests' fixtures.
+        # ADR 0347 (#3507): a project's health tests reuse the MCP door readers' contributor and reader run.
         "test_a2a_guide",
         "test_a2a_inbound",
         "test_a2a_push",
@@ -70,6 +71,7 @@ ALLOWED_SOURCES = frozenset(
         "test_knowledge_sources",
         "test_mcp_assistants",
         "test_mcp_door",
+        "test_mcp_door_readers",
         "test_member_secrets",
         "test_migrations",
         "test_network_policy_api",

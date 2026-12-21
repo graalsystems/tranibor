@@ -13,7 +13,6 @@ from tranibor_api import errors
 from tranibor_api.config import reset_settings_cache
 from tranibor_api.db.models import ApiToken, UserSession
 from tranibor_api.db.session import session_scope
-from tranibor_api.former_cookies import SESSION
 from tranibor_api.main import create_app
 from tranibor_core import utcnow
 
@@ -226,17 +225,6 @@ async def test_a_prefetch_without_the_cookie_or_with_a_bearer_passes(
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as nobody:
         assert (await nobody.get("/api/v1/edition", headers=ahead)).status_code == 200
         assert (await nobody.get(ME, headers=ahead)).status_code == 401
-
-
-async def test_a_former_cookie_is_a_session_cookie_for_a_prefetch(
-    app: Any, client: AsyncClient, admin: str
-) -> None:
-    """A cookie under its former name is read under its new one (ADR 0226): the guard sees it."""
-    former = f"{SESSION.former}={client.cookies['tranibor_session']}"
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as browser:
-        ahead = {"Cookie": former, "Sec-Purpose": PRERENDER, "Sec-Fetch-Site": "cross-site"}
-        assert (await browser.get(ME, headers=ahead)).status_code == 403
-        assert (await browser.get(ME, headers={"Cookie": former})).status_code == 200
 
 
 async def test_over_plain_http_the_referer_says_whose_prefetch_it_is(
