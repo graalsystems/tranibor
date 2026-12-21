@@ -30,7 +30,7 @@ from tranibor_core.models import is_decision_model
 from tranibor_core.permissions import model_refusal
 
 from ..db.models import AgentSessionRecord, ModelCatalogueRow, Organization, Project
-from ..errors import ApiError
+from ..errors import ApiError, unprocessable
 from ..schemas.agent_sessions import ConversationModel, ConversationModelList
 from .model_catalogue import load_policy, org_settings
 
@@ -330,6 +330,68 @@ async def still_choosable(
         raise not_choosable(name, refused)
 
 
+async def data_class_refusal_of(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    spec: Any,
+    model_name: str,
+    *,
+    site: str,
+) -> str | None:
+    """The data policy's verdict on `model_name` for this discussion (ADR 0351, S106-13): the class of what
+    its assistant can reach in its project and installation, read again at every call; None in `off`."""
+    from .data_class_check import data_class_refusal
+    from .data_reach import conversation_reach
+
+    organisation = await session.get(Organization, record.org_id)
+    if organisation is None:
+        return None
+
+    async def reach() -> Any:
+        return await conversation_reach(
+            session,
+            organisation,
+            project,
+            record.agent_slug,
+            version=record.agent_version,
+            spec=spec,
+            installation_id=record.installation_id,
+        )
+
+    return await data_class_refusal(
+        session,
+        organisation,
+        model_name=model_name,
+        reach=reach,
+        where={
+            "site": site,
+            "project": project.slug,
+            "project_id": project.id,
+            "subject": record.id,
+            "conversation_id": record.id,
+            "agent": record.agent_slug,
+            "agent_version": record.agent_version,
+        },
+    )
+
+
+async def refuse_by_data_class(
+    session: AsyncSession, record: AgentSessionRecord, project: Project, spec: Any
+) -> None:
+    """Before a turn's key: the model the turn calls answers to the data its assistant can reach NOW, so a
+    connector reclassified since the last turn changes the verdict at this one. A model the person chose is
+    refused as `422 model_not_choosable`; the version's own, as an unprocessable configuration."""
+    refused = await data_class_refusal_of(
+        session, record, project, spec, record.model, site="conversation.turn"
+    )
+    if refused is None:
+        return
+    if record.model_choice is not None:
+        raise not_choosable(record.model_choice, refused)
+    raise unprocessable(refused, [{"loc": ["agent", "model"], "msg": refused}])
+
+
 async def choose(session: AsyncSession, record: AgentSessionRecord, name: str | None) -> None:
     """Sets the discussion's model from its next turn on: `name` among `choosable`, or `None` for the
     assistant version's. Refused `422 model_not_choosable` otherwise; journaled when it changes."""
@@ -360,6 +422,12 @@ async def choose(session: AsyncSession, record: AgentSessionRecord, name: str | 
         if name is None:
             raise
         raise not_choosable(name, refusal.detail) from refusal
+    if (
+        refused := await data_class_refusal_of(
+            session, record, project, spec, str(resolved.litellm_model), site="conversation.choose"
+        )
+    ) is not None:
+        raise not_choosable(name or str(resolved.litellm_model), refused)
     before = record.model
     record.model_choice = name
     record.model = str(resolved.litellm_model)

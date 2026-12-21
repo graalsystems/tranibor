@@ -17,6 +17,21 @@ from .human_groups import groups_for_org
 from .org_groups import groups_of
 
 
+class EveryGroup(frozenset[str]):
+    """A person who carries every group there is, for a question about what a run CAN reach (ADR 0351 §4):
+    the data class of a run is the highest among what some person's groups could open, not among what the
+    person behind this run happens to carry, so that the class does not change with who starts it. It is
+    never a real person's groups: `may_use` reads it as a member of whatever group a connector names."""
+
+    __slots__ = ()
+
+    def __and__(self, other: object) -> frozenset[str]:
+        return frozenset(other) if isinstance(other, frozenset | set) else frozenset()
+
+
+EVERY_GROUP = EveryGroup()
+
+
 async def groups_of_user(session: AsyncSession, org_id: str, user_id: str | None) -> frozenset[str] | None:
     """The groups `user_id` carries for the organisation (the identity provider's claim and the table's), or
     `None` when there is no such user or they are not a member of it."""

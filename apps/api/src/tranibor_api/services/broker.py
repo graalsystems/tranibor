@@ -305,14 +305,21 @@ def profile_entries_of_spec(spec: dict[str, Any] | None) -> list[ProfileEntry]:
 
 
 async def broker_tools(
-    session: AsyncSession, run: Run, project: Project, report: ProfileReport | None = None
+    session: AsyncSession,
+    run: Run,
+    project: Project,
+    report: ProfileReport | None = None,
+    *,
+    everyone: bool = False,
 ) -> dict[str, BrokerTool]:
-    from .connector_persons import groups_of_run
+    """The tools a run reaches. `everyone` reads them as if the person behind the run carried every group:
+    what the run CAN reach whoever starts it (the data class of a run, ADR 0351 §4)."""
+    from .connector_persons import EVERY_GROUP, groups_of_run
 
     selection = await _selection_of_run(session, run, project.org_id)
     entries = [] if is_job_step(run) else await _profile_entries_of_run(session, run, project.org_id)
     # ADR 0279: the person the run acts for decides which restricted connectors it reaches.
-    person = await groups_of_run(session, run, project)
+    person = EVERY_GROUP if everyone else await groups_of_run(session, run, project)
     return await tools_of_selection(
         session, selection, project, profiles=entries, report=report, person=person
     )

@@ -29,6 +29,7 @@ from sqlalchemy import func, select
 from tranibor_adapters.base import llm_guard_plan
 from tranibor_adapters.errors import ConfigurationError
 from tranibor_api.db.models import GatewayKeyRow, Run, RunEvent
+from tranibor_api.services.data_class_check import run_refusal
 from tranibor_contracts import Budget, StageInput
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
@@ -145,6 +146,20 @@ async def mint_run_key(session: Any, bundle: Any, run: Run, stage_input: StageIn
         )
     ) is not None:
         raise ConfigurationError(refusal)
+    # And to the data the run can reach (ADR 0351): the same check as the API's sessions, `off` unless the
+    # organisation turned it on, and before any key exists.
+    if (
+        refused := await run_refusal(
+            session,
+            bundle.project,
+            run,
+            model_name=stage_input.model.litellm_model,
+            provider_model=stage_input.model.provider_model,
+            work_item=stage_input.work_item.key,
+            role=stage_input.transition.role,
+        )
+    ) is not None:
+        raise ConfigurationError(refused)
     key = await mint_key(
         bundle,
         {

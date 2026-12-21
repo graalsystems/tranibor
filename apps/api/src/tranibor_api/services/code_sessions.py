@@ -489,6 +489,8 @@ async def _model(
     policy and its permission rules, as an agent's model is)."""
     from tranibor_contracts import ModelProfile
 
+    from .data_class_check import data_class_refusal
+    from .data_reach import project_reach
     from .gateway import org_gateway_url
     from .model_catalogue import load_policy
     from .permission_rules import levels_for
@@ -514,6 +516,24 @@ async def _model(
     refused = model_refusal(await levels_for(session, project, None), resolved.litellm_model)
     if refused is not None:
         raise problem(422, "Model not allowed", MODEL_NOT_ALLOWED, refused)
+    # And to the data the session can reach (ADR 0351): a session has no agent, so the project's own class.
+    if (
+        by_data := await data_class_refusal(
+            session,
+            organisation,
+            model_name=resolved.litellm_model,
+            provider_model=resolved.provider_model,
+            reach=project_reach(organisation, project),
+            where={
+                "site": "code_session.open",
+                "project": project.slug,
+                "project_id": project.id,
+                "subject": project.slug,
+                "tool": tool,
+            },
+        )
+    ) is not None:
+        raise problem(422, "Model not allowed", MODEL_NOT_ALLOWED, by_data)
     return resolved.litellm_model, await session_gateway(session, organisation.id, resolved.litellm_model)
 
 

@@ -268,6 +268,13 @@ async def open_session(
         )
     ) is not None:
         raise unprocessable(model_refused, [{"loc": ["agent", "model"], "msg": model_refused}])
+    # And to the data its agent can reach (ADR 0351), before any key: `off` costs nothing.
+    if (
+        data_refused := await _data_class_refusal(
+            session, organisation, project, resolved, model, conversation=conversation
+        )
+    ) is not None:
+        raise unprocessable(data_refused, [{"loc": ["agent", "model"], "msg": data_refused}])
     # A voice session is measured by its relay (S41-15): its prices are settled before any key.
     terms = (
         await _voice_terms(session, organisation.id, gateway, model.litellm_model)
@@ -357,6 +364,52 @@ async def open_session(
         reserved_usd=reservation.usd,
     )
     return record
+
+
+async def _data_class_refusal(
+    session: AsyncSession,
+    organisation: Organization,
+    project: Project,
+    resolved: Any,
+    model: Any,
+    *,
+    conversation: ConversationTerms | None,
+) -> str | None:
+    """The data policy's verdict on the session's model (S106-13): the class of what the agent version can
+    reach in the project, a conversation's with its installation's needs."""
+    from .data_class_check import data_class_refusal
+    from .data_reach import conversation_reach, reach_of
+
+    async def reach() -> Any:
+        if conversation is not None:
+            return await conversation_reach(
+                session,
+                organisation,
+                project,
+                resolved.agent,
+                version=resolved.version,
+                spec=resolved.spec,
+                installation_id=conversation.installation_id,
+            )
+        return await reach_of(
+            session, organisation, project, resolved.agent, version=resolved.version, spec=resolved.spec
+        )
+
+    return await data_class_refusal(
+        session,
+        organisation,
+        model_name=model.litellm_model,
+        provider_model=getattr(model, "provider_model", None),
+        reach=reach,
+        where={
+            "site": "conversation.open" if conversation is not None else "agent_session.open",
+            "project": project.slug,
+            "project_id": project.id,
+            "subject": resolved.agent.slug,
+            "agent": resolved.agent.slug,
+            "agent_version": resolved.version,
+        },
+    )
 
 
 def project_team(project_id: str) -> str:

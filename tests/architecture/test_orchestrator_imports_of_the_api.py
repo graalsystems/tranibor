@@ -20,7 +20,9 @@ ORCHESTRATOR_SRC = ROOT / "apps" / "orchestrator" / "src"
 # start of the run opens it through an import that was already there).
 # S97-04: +2 (the render check's activity mints its pod's run token and reads and settles the check on the
 # revision, as the account check's activity does).
-CEILING = 154
+# S106-13: +1 (`mint_run_key` asks the data policy's check, the API's one computation of what a run can reach;
+# a copy in the orchestrator would be a second interpretation of grants).
+CEILING = 155
 
 HTTP_LAYER = (
     "tranibor_api.routers",

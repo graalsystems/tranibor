@@ -511,9 +511,18 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
         # this line cannot lose it. A run offered to a person's runner gets no gateway key: the runner runs
         # subscription runs only and an offer carries none (ADR 0262 §9), and a live key would wait, with
         # the budget it holds, for a laptop that may sleep for hours (ADR 0262, consequences).
+        try:
+            gateway_key = None if claims else await _gateway_key(session, bundle, run, stage_input)
+        except ConfigurationError as refusal:
+            # The model's own refusals (the permission rules', the data policy's) end the run, once: a retry
+            # would be refused the same way, and would record the refusal again.
+            await _fail_run_on_configuration(session, bundle, run, payload, stage_input.run_id, refusal)
+            raise ApplicationError(
+                str(refusal), type=getattr(refusal, "code", START_REFUSED), non_retryable=True
+            ) from refusal
         spec = spec.model_copy(
             update={
-                "gateway_key": None if claims else await _gateway_key(session, bundle, run, stage_input),
+                "gateway_key": gateway_key,
                 "remote_token": await mint_remote_token(session, bundle.project.org_id, stage_input),
             }
         )

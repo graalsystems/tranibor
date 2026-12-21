@@ -71,7 +71,7 @@ from .budgets import lock_budget_scopes
 from .conversation_follow import NOTE_PREFIX, is_note
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
-from .conversation_models import still_choosable
+from .conversation_models import refuse_by_data_class, still_choosable
 from .conversation_phrases import made_files, make_phrase, note_phrase, notice_phrase
 from .conversation_placement import on_a_runner, placement_of
 from .conversation_report import parse_report, report_link_of
@@ -275,6 +275,8 @@ async def _turn(
     # S63-92: a chosen model the organisation disabled or a rule forbade since is refused, never called;
     # judged from the database before the installation's lock, which every member's turn waits on.
     await still_choosable(session, record, project, resolved.spec)
+    # ADR 0351: the model answers to the data the assistant can reach today, before any key is minted.
+    await refuse_by_data_class(session, record, project, resolved.spec)
     # S89-97: the person's own AI account answers when they chose so and nothing in the turn needs the
     # gateway. It costs the organisation nothing, so no budget is asked (ADR 0307).
     if account := await account_for(session, record, project, resolved.spec, images=bool(images)):

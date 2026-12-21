@@ -60,7 +60,7 @@ from .broker import (
     spec_of_run_in,
     tools_of_selection,
 )
-from .connector_persons import groups_of_run
+from .connector_persons import EVERY_GROUP, groups_of_run
 from .extension_tools import extension_access, extension_tools
 from .guardrails import guardrails_of
 from .mcp_gateway import OUTPOST_TYPE
@@ -171,11 +171,13 @@ async def tool_reach(
     *,
     list_extensions: ExtensionTools = extension_tools,
     include_writers: bool = False,
+    everyone: bool = False,
 ) -> ToolReach:
     """What a run of `project` is offered given the stored `spec` of its agent version.
 
     `spec` None (no registry agent): the project's behaviour, nothing closed. `include_writers` is the
-    direct call's (it answers a refused writer with the way out); the listing never offers a writer."""
+    direct call's (it answers a refused writer with the way out); the listing never offers a writer.
+    `everyone` reads the connectors as a person of every group would (what a run CAN reach, ADR 0351 §4)."""
     from .recipe_tools import reach_of_run
 
     # A recipe's job step (ADR 0334 §1, §2): the reads it names that its person may call in Ask, and nothing
@@ -227,7 +229,7 @@ async def tool_reach(
 
     note = ProfileReport()
     if spec is not None:
-        person = await groups_of_run(session, run, project)
+        person = EVERY_GROUP if everyone else await groups_of_run(session, run, project)
         plain, from_needs = await _task_need_tools(session, run, spec, project, person)
         left_out: dict[str, str] = {}
         reach.brokered = await tools_of_selection(
@@ -247,7 +249,7 @@ async def tool_reach(
             if name not in reach.brokered
         ]
     else:
-        reach.brokered = await broker_tools(session, run, project, note)
+        reach.brokered = await broker_tools(session, run, project, note, everyone=everyone)
     reach.refused += [
         _refusal(f"profile:{profile}", "connector", f"profile.unbound: {why}")
         for profile, why in sorted(note.unbound.items())

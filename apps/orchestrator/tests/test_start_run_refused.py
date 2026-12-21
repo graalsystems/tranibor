@@ -14,6 +14,7 @@ from tranibor_adapters.errors import ConfigurationError
 from tranibor_adapters.fakes.executor import FakeExecutor
 
 from .conftest import Fixture
+from .kits.stage_start import _prepare, _start
 
 pytestmark = pytest.mark.asyncio
 
@@ -21,36 +22,6 @@ REASON = (
     "the run asks for RuntimeClass `gvisor`, the warm pool `choregos-runner` runs `the cluster default`: "
     "set `runner.runtimeClass` to match the policy"
 )
-
-
-async def _prepare(setup: Fixture) -> dict[str, Any]:
-    from tranibor_orchestrator.activities import stage as activities
-
-    return await activities.prepare_stage(
-        {
-            "project_id": setup.project_id,
-            "work_item_id": setup.work_item_id,
-            "transition_id": "t-implement",
-            "role": "implement",
-            "actor": "dev",
-            "from_state": "ready",
-            "to_state": "in_progress",
-            "attempt": 1,
-        }
-    )
-
-
-async def _start(setup: Fixture, plan: dict[str, Any]) -> dict[str, Any]:
-    from tranibor_orchestrator.activities import stage as activities
-
-    return await activities.start_run(
-        {
-            "project_id": setup.project_id,
-            "work_item_id": setup.work_item_id,
-            "run_id": str(plan["run_id"]),
-            "stage_input": plan["stage_input"],
-        }
-    )
 
 
 async def test_a_configuration_refusal_fails_the_run_and_is_not_retried(setup: Fixture) -> None:

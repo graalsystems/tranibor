@@ -235,3 +235,21 @@ async def identities_of(session: AsyncSession, record: AgentSessionRecord, spec:
         if server.identity and server.connector
     }
     return {**picked, **await need_identities(session, record)}
+
+
+async def tools_reachable_by_needs(
+    session: AsyncSession, installation_id: str, spec: AgentSpec, project: Project
+) -> list[BrokerTool]:
+    """Every tool, read or write, the needs of an installation's conversations reach through the connectors
+    they are bound to, for a person of every group: what a conversation CAN reach, not what this person's
+    groups open (the data class of a conversation, ADR 0351 §4)."""
+    from .connector_persons import EVERY_GROUP
+
+    _, reached = await _reached_needs(
+        session,
+        installation_id,
+        selection_of_spec(spec.model_dump(mode="json")),
+        project,
+        person=EVERY_GROUP,
+    )
+    return [tool for _, _, found in reached for tool in found]

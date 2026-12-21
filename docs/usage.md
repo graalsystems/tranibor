@@ -2637,6 +2637,40 @@ a spend back leaves the line `unmeasured`).
   minute begun, on top of its reservation. A voice session needs the model's audio prices, from the
   gateway or from the override above ([hosted agents](hosted-agents.md), S41-15).
 
+#### What a refused model looks like and how to resolve it
+
+Once an organisation's data policy is `report` or `enforce` (`GET` and `PUT /orgs/{org}/data-policy`,
+[ADR 0351](adr/0351-data-classes-bound-the-model-a-run-may-use.md)), the model of an agent run, an agent session, a code
+session or an Ask conversation answers to the data its agent **can** reach in its project, not to what it read:
+the highest class among the project's minimum, the connectors and operations the agent is granted (for a connector
+limited to some operations, those operations only) and the knowledge bases it names (a restricted base is at least
+`secret`). A conversation's class is never below the organisation's default and is read again at each turn. Web search
+and web fetch are `public` and raise nothing. An organisation that never wrote a policy is `off`: nothing is read and
+nothing changes.
+
+In `report` the model is accepted and the event `tranibor.security.data_class_checked` records `would_refuse` with
+the class, the source that raises it and the sentence. In `enforce` the run, session or turn is refused **before any
+key is minted**, with one sentence, which is the run's failure reason or the session's problem detail (`422`):
+
+> the model `openrouter/x/y:free` may not see secret data, which the connector `hr-suite` brings in: either it is not
+> known how long the provider keeps the prompts; or it is not known where it is hosted.
+
+The sentence names the model, the class, **what raises it** and, for each alternative of the rule for that class, what
+the model lacks. A model with no entry in the catalogue has no facts: every fact is unknown, and an unknown fact
+satisfies no condition. To resolve it, in this order of preference:
+
+1. **The source is over-classified.** If the connector, operation, knowledge base or project named in the sentence
+   does not hold data of that class, classify it lower (its page, or the `data_class` of its `PATCH`). The
+   administrator's value wins over what a server declares, in either direction.
+2. **Choose a model the policy allows.** The model selectors say which models may serve a class.
+3. **Attest the model's facts** in `/admin/models` (retention, training use, hosting, assurance, region) when you know
+   them from the provider's contract; the facts are the organisation's word.
+4. **Change the rule** of that class in the data policy, if the guarantee it asks for is not the one the organisation
+   needs.
+
+Embedding, deciding, distilling, routing and evaluating are not an agent's usage: they are reported, never refused by
+this policy.
+
 ### Registering a remote agent (A2A)
 
 The organisation's credentials are listed by `GET /orgs/{org}/remote-credentials`, paged by the server (ADR 0206):

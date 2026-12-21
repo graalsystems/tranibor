@@ -246,6 +246,9 @@ class EventType(StrEnum):
     #: A content guard (personal data, moderation, denied topics, grounding) looked at a text and did
     #: something other than nothing: masked, warned or blocked (ADR 0257 §7). Never the text.
     SECURITY_CONTENT_CHECKED = "tranibor.security.content_checked"
+    #: The organisation's data policy judged the model of a run, a session or a conversation against the data
+    #: its agent can reach, and it would refuse (`report`) or did (`enforce`): ADR 0351 §8. Never the data.
+    SECURITY_DATA_CLASS_CHECKED = "tranibor.security.data_class_checked"
     COST_RECORDED = "tranibor.cost.recorded"
     COST_ALERT = "tranibor.cost.alert"
     PROVISIONING_STEP = "tranibor.project.provisioning.step"
