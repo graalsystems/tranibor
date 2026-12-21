@@ -1173,8 +1173,11 @@ user_consent:
 ```
 
 The three endpoints must be plain `https` addresses. `client_secret_ref` can only be the connector's own
-`store:connector/<name>/oauth_client_secret` (the catalogue install writes it) or, for a platform
-administrator, an `env:` reference. The platform calls the token and revocation endpoints under the
+`store:connector/<name>/oauth_client_secret` or, for a platform administrator, an `env:` reference. The
+catalogue install writes the sealed one; a connector a plugin's server created (its server declares no secret
+field for it) names it in its `user_consent` and a manager types it once with
+`PUT /api/v1/orgs/{org}/connectors/{name}/secrets/oauth_client_secret`: sealed, never returned, kept out of
+`secret_refs`, so the server never receives it. The platform calls the token and revocation endpoints under the
 organisation's egress allowlist (the install gate opens their hosts). The account remembers what the person
 consented to (authorization server, client, source address): if a connector's editor changes one, the account
 is not used until the person connects again.

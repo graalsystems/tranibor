@@ -521,6 +521,39 @@ async def test_the_client_secret_reference_cannot_read_a_sealed_secret_that_is_n
     assert done.status_code == 422 and provider.requests == [], "no secret was read, nothing was sent"
 
 
+async def test_the_connectors_own_client_secret_is_typed_once_sealed_and_sent_to_the_token_endpoint(
+    client: AsyncClient,
+    project: dict[str, Any],
+    provider: FakeOAuthProvider,
+    source: Any,
+    sealed_store: None,
+) -> None:
+    """A plugin's server declares no secret field for the OAuth client secret: the connector names its own
+    sealed one and a manager types it once. It never joins `secret_refs` (the server never receives it), no
+    route returns it, and the token endpoint receives it."""
+    own = "store:connector/fournisseur/oauth_client_secret"
+    await _declare(client, _consent_config(client_secret_ref=own))
+    typed = await client.put(
+        f"{ORG}/connectors/fournisseur/secrets/oauth_client_secret", json={"value": CLIENT_SECRET}
+    )
+    assert typed.status_code == 200, typed.text
+    assert CLIENT_SECRET not in typed.text and "oauth_client_secret" not in typed.json()["secret_refs"]
+
+    done = await _begin_and_call_back(client, provider)
+    assert done.status_code == 303, done.text
+    ((path, form),) = provider.requests
+    assert path == "/token" and form["client_secret"] == CLIENT_SECRET
+
+    # A connector that does not name it as its own keeps the field unknown.
+    await _edit_connector(
+        lambda config: config["user_consent"].update(client_secret_ref="env:CONNECTOR_TEST_OAUTH_SECRET")
+    )
+    refused = await client.put(
+        f"{ORG}/connectors/fournisseur/secrets/oauth_client_secret", json={"value": "other"}
+    )
+    assert refused.status_code == 422 and "no secret field oauth_client_secret" in refused.text, refused.text
+
+
 @pytest.mark.parametrize(
     "endpoint", ["javascript:alert(1)", "https://user:pw@source.example/authorize", "file:///etc/passwd"]
 )

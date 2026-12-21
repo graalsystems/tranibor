@@ -77,6 +77,7 @@ from ..services.connectors import (
     RANK,
     check_type_config,
     consent_env_reference,
+    consent_secret_reference,
     declared_operation,
     human_floor,
     spec_to_declare,
@@ -640,6 +641,10 @@ async def _describe(
         )
 
 
+#: The OAuth client secret a `user_consent` connector names as its own sealed one (S63-08).
+CONSENT_SECRET_FIELD = "oauth_client_secret"  # noqa: S105 - a field name, not a secret
+
+
 @router.put(
     "/orgs/{org}/connectors/{name}/secrets/{field}",
     response_model=OrgConnectorDto,
@@ -653,10 +658,27 @@ async def set_org_connector_secret(
     session: Db,
     principal: Me,
 ) -> OrgConnectorDto:
-    """Type a secret once (or replace it): sealed, never returned. The response says it is set."""
+    """Type a secret once (or replace it): sealed, never returned. The response says it is set.
+
+    `oauth_client_secret` is the OAuth client secret of a connector whose `user_consent` names its own
+    sealed one (`store:connector/<name>/oauth_client_secret`): a plugin's server declares no secret field
+    for it, and the catalogue install is not the only way to type it. It stays out of `secret_refs`: the
+    platform reads it to redeem a person's consent, the server never receives it."""
     organisation = await organisation_by_slug(session, org)
     instance = await _instance(session, organisation, name)
     require_connector_manager(principal, org, instance.manager_groups)
+    if field == CONSENT_SECRET_FIELD and consent_secret_reference(instance.config) == (
+        f"store:connector/{name}/{CONSENT_SECRET_FIELD}"
+    ):
+        store = require_store({field: body.value})
+        metas = await put_values(
+            session, store, organisation.id, f"connector/{name}", {field: body.value}, principal.email
+        )
+        await session.flush()
+        await _audit_secrets(
+            session, principal, organisation, instance, "connector.secret.set", {field: metas[field].version}
+        )
+        return await _dto(session, instance, principal)
     verify_secrets(
         plugin_servers.spec_of_connector(instance) or type_spec(instance.kind, instance.type),
         instance.type,
