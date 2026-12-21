@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Response
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import StageRole
 from tranibor_core import utcnow
@@ -32,6 +32,7 @@ from ..db.models import (
     User,
     WorkItem,
 )
+from ..db.session import in_platform_scope
 from ..deps import Db, Me, ProjectCtx
 from ..display_currency import DisplayCurrency
 from ..display_currency import read as read_display_currency
@@ -47,6 +48,7 @@ from ..schemas import (
 )
 from ..services import effective_policy
 from ..services.definitions import ceiling_of
+from ..services.personal_spaces import PERSONAL
 
 router = APIRouter(tags=["costs"])
 
@@ -100,36 +102,39 @@ def _default_since() -> datetime:
     return utcnow() - timedelta(days=30)
 
 
-async def _report(
-    session: Db,
-    *,
-    where: list[Any],
-    group_by: str,
-    budget_usd: float | None = None,
-) -> CostReport:
-    column: Any = GROUPS.get(group_by, CostLedger.project_id)
+def _column(group_by: str) -> Any:
     if group_by == "day":
-        column = func.date(CostLedger.ts)
-    query = (
-        select(
-            column.label("key"),
-            func.sum(CostLedger.cost_usd),
-            func.sum(CostLedger.cost_eur),
-            func.sum(CostLedger.tokens_in),
-            func.sum(CostLedger.tokens_out),
-            func.sum(CostLedger.tokens_cached),
-            func.sum(CostLedger.tokens_cache_write),
-            func.sum(CostLedger.tokens_cache_write_1h),
-            func.count(CostLedger.id),
-            # What an imported demonstration history contributes to the line (ADR 0216): never measured.
-            func.sum(case((CostLedger.imported.is_(True), CostLedger.cost_usd), else_=0.0)),
-        )
-        .where(*where)
-        .group_by(column)
-        .order_by(column)
-    )
-    rows = (await session.execute(query)).all()
-    report_rows = [
+        return func.date(CostLedger.ts)
+    return GROUPS.get(group_by, CostLedger.project_id)
+
+
+async def _rows(
+    session: Db, *, where: list[Any], column: Any, joined: Any = None, key: str | None = None
+) -> list[CostRow]:
+    """The ledger lines of `where`, one row per value of `column` (joined to `joined` when it reads it); with
+    `key`, one row of that name for them all (none when there is no line)."""
+    if key is not None:
+        column = literal(key)
+    query = select(
+        column.label("key"),
+        func.sum(CostLedger.cost_usd),
+        func.sum(CostLedger.cost_eur),
+        func.sum(CostLedger.tokens_in),
+        func.sum(CostLedger.tokens_out),
+        func.sum(CostLedger.tokens_cached),
+        func.sum(CostLedger.tokens_cache_write),
+        func.sum(CostLedger.tokens_cache_write_1h),
+        func.count(CostLedger.id),
+        # What an imported demonstration history contributes to the line (ADR 0216): never measured.
+        func.sum(case((CostLedger.imported.is_(True), CostLedger.cost_usd), else_=0.0)),
+    ).select_from(CostLedger)
+    if joined is not None:
+        query = query.join(joined, joined.id == CostLedger.project_id)
+    query = query.where(*where)
+    if key is None:
+        query = query.group_by(column).order_by(column)
+    rows = [row for row in (await session.execute(query)).all() if row[8]]
+    return [
         CostRow(
             key=str(row[0] if row[0] is not None else "—"),
             cost_usd=round(float(row[1] or 0), 6),
@@ -144,6 +149,19 @@ async def _report(
         )
         for row in rows
     ]
+
+
+async def _report(
+    session: Db,
+    *,
+    where: list[Any],
+    group_by: str,
+    budget_usd: float | None = None,
+) -> CostReport:
+    return _totalled(group_by, await _rows(session, where=where, column=_column(group_by)), budget_usd)
+
+
+def _totalled(group_by: str, report_rows: list[CostRow], budget_usd: float | None = None) -> CostReport:
     return CostReport(
         group_by=group_by,
         rows=report_rows,
@@ -324,14 +342,28 @@ async def org_costs(  # noqa: PLR0913 - the report's period and filters, as quer
     project_ids = (
         (await session.execute(select(Project.id).where(Project.org_id == organization.id))).scalars().all()
     )
+    filters = [*_period(since, until, kind), *_narrowed(agent, workflow, work_item, assistant)]
+    async with in_platform_scope(session):
+        spaces = list(
+            (
+                await session.execute(
+                    select(Project.id).where(Project.org_id == organization.id, Project.kind == PERSONAL)
+                )
+            ).scalars()
+        )
     # The organisation's projects' lines, and its own (a distillation of a base with no owning
-    # project, ADR 0092): the lines with no project are only ever visible here.
+    # project, ADR 0092): the lines with no project are only ever visible here. A member's space is not one
+    # of its projects: its lines come below, as one line.
+    teams = [pid for pid in project_ids if pid not in set(spaces)]
     where: list[Any] = [
-        or_(CostLedger.project_id.in_(list(project_ids) or [""]), CostLedger.org_id == organization.id),
-        *_period(since, until, kind),
-        *_narrowed(agent, workflow, work_item, assistant),
+        or_(CostLedger.project_id.in_(teams or [""]), CostLedger.org_id == organization.id),
+        or_(CostLedger.project_id.is_(None), CostLedger.project_id.not_in(spaces or [""])),
+        *filters,
     ]
-    report = await _report(session, where=where, group_by=group_by)
+    rows = await _rows(session, where=where, column=_column(group_by))
+    if spaces:
+        rows = _merged(rows, await _spaces_rows(session, spaces, group_by, filters), by_day=group_by == "day")
+    report = _totalled(group_by, rows)
     _show_in(report, read_display_currency(organization.settings))
     # The organisation's daily budget: what its projects may spend a day, summed (S29-03).
     daily = [(await effective_policy(session, pid)).budgets.daily_project_usd for pid in project_ids]
@@ -340,6 +372,53 @@ async def org_costs(  # noqa: PLR0913 - the report's period and filters, as quer
     if budgets:
         report.total.budget_set = await _budget_set_by_a_person(session, organization, list(project_ids))
     return await _readable_keys(session, report, organization.id)
+
+
+#: The groupings that would name what is in a member's space (a work item, a run, a code session) or the space
+#: itself, which names its owner: every space's lines are one *Spaces* line there (ADR 0348 §7).
+SPACES_AS_ONE = frozenset({"project", "work_item", "run", "code_session"})
+#: The key of that line; a project slug is lower case, so it is never a project's name.
+SPACES = "Spaces"
+TOKEN_COUNTS = ("tokens_in", "tokens_out", "tokens_cached", "tokens_cache_write", "tokens_cache_write_1h")
+
+
+async def _spaces_rows(session: Db, spaces: list[str], group_by: str, filters: list[Any]) -> list[CostRow]:
+    """The organisation's spaces' lines, read in the platform scope (row-level security shows a space to its
+    owner only, ADR 0134) and reduced to sums (ADR 0348 §7): one *Spaces* line where the grouping would name
+    a space or what is in it, the space's owner per person (an automation's line has no person of its own),
+    and the report's own grouping otherwise (a day, a model, an assistant)."""
+    where = [CostLedger.project_id.in_(spaces), *filters]
+    async with in_platform_scope(session):
+        if group_by in SPACES_AS_ONE:
+            return await _rows(session, where=where, column=None, key=SPACES)
+        if group_by == "person":
+            return await _rows(session, where=where, column=Project.owner_user_id, joined=Project)
+        return await _rows(session, where=where, column=_column(group_by))
+
+
+def _merged(rows: list[CostRow], more: list[CostRow], *, by_day: bool) -> list[CostRow]:
+    """`more` added to `rows`, line by line where their keys meet (a person who spent in a team project and in
+    their space is one line)."""
+    lines = {row.key: row for row in rows}
+    for row in more:
+        line = lines.get(row.key)
+        if line is None:
+            lines[row.key] = row
+            continue
+        line.cost_usd = round(line.cost_usd + row.cost_usd, 6)
+        line.cost_eur = round(line.cost_eur + row.cost_eur, 6)
+        line.imported_usd = round(line.imported_usd + row.imported_usd, 6)
+        for count in (
+            "tokens_in",
+            "tokens_out",
+            "tokens_cached",
+            "tokens_cache_write",
+            "tokens_cache_write_1h",
+        ):
+            setattr(line, count, getattr(line, count) + getattr(row, count))
+        line.runs += row.runs
+    merged = list(lines.values())
+    return sorted(merged, key=lambda row: row.key) if by_day else merged
 
 
 async def _budget_set_by_a_person(

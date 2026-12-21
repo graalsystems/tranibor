@@ -126,6 +126,9 @@ of the answer until S105-05 and S105-11 fill them.
 - `routers/costs.py`: the organisation report sums spaces' lines in the platform scope and returns them as one
   *Spaces* line with a per-person breakdown; the CSV likewise.
 - `metrics.py`: cost, daily cost and denials summed per label (today a dict comprehension keeps the last row).
+- Grouped by work item, run or code session, the spaces' lines are the same one *Spaces* line (a grouping that
+  would name what is in a space never does); by any other grouping (a day, a model), they join the report's
+  lines. A space is `frozen` in the list once its owner holds no membership of the organisation.
 - **Proves**: two members' spend appear in the report of an administrator who is neither; the gauge of two spaces
   is their sum.
 
