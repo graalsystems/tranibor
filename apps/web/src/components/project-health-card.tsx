@@ -102,7 +102,9 @@ export function ProjectHealthCard({ slug }: { slug: string }) {
               label={t("project.health.leadTime")}
             />
           </div>
-          <div className="overflow-x-auto">
+          {/* Focusable, so that a keyboard can scroll the weeks when they are wider than the screen (axe: scrollable-region-focusable). */}
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scroller must be reachable by keyboard */}
+          <div className="overflow-x-auto" tabIndex={0}>
             <table>
               <thead>
                 <tr>
