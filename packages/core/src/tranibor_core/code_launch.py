@@ -35,7 +35,7 @@ Credential = Literal["gateway", "subscription"]
 CONTEXT_FILE: Final = ".tranibor/code-session.md"
 #: The MCP server's name in the tool's configuration.
 MCP_SERVER_NAME: Final = "tranibor"
-#: opencode's provider id for the model door (the runner's is `choregos`).
+#: opencode's provider id for the model door.
 OPENCODE_PROVIDER: Final = "tranibor"
 
 #: Copies of the runner's `ClaudeCodeBackend.model_env` pins: every alias Claude Code may pick resolves to
