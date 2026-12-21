@@ -33,7 +33,7 @@ from typing import Any
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
-from tranibor_contracts import EventType, HumanActor, StateOutcome, SystemActor, Workflow, wire
+from tranibor_contracts import EventType, HumanActor, StateOutcome, SystemActor, Workflow
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
 from tranibor_core.run_journal import GATE_OUTCOME
@@ -244,7 +244,7 @@ async def load_facts(session: AsyncSession, project: Project, principal: Princip
             select(Event.work_item_id, Event.ts, Event.payload)
             .where(
                 Event.project_id == project.id,
-                Event.type.in_(wire.event_type_twins(EventType.WORKITEM_STATE_CHANGED)),
+                Event.type == EventType.WORKITEM_STATE_CHANGED,
                 Event.ts >= start,
             )
             .order_by(Event.ts, Event.id)
