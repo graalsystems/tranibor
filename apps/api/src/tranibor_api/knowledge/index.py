@@ -48,6 +48,7 @@ from .language import DEFAULT as DEFAULT_LANGUAGE
 from .language import config_of, folded_sql, query_terms
 from .language import tokens as tokenize
 from .states import READABLE_STATES
+from .terms import content_words
 
 logger = get_logger("choregos.knowledge.index")
 
@@ -358,7 +359,8 @@ async def _full_text(
     group at a time and their candidates merged by that rank. "Verbatim" is word for word with the accents
     and the punctuation folded on both sides, the query by `words` and the stored `search_tsv` by
     `language.folded_sql` (#3084), as the in-process ranking does on SQLite."""
-    terms = sorted(set(words(query)))
+    # The question's content words only (S88-15): a stop word never drives the verbatim rank.
+    terms = content_words(words(query))
     if not terms:
         return []
     only = " AND document_id IN :docs" if documents is not None else ""

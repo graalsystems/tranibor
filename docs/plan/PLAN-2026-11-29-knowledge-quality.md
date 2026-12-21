@@ -182,6 +182,9 @@ minus S88-08, and ADR 0346 is amended to keep its health half only.
 
 ### S88-15 · fix(api): French full text, the same normalisation on both sides
 
+> **Adapted on 2026-12-21.** Folding accents on both sides and a language's other forms of a word reached main
+> first (#3084, S93-04, ADR 0291). This story keeps its other half: the query asks content words only.
+
 - The index and the query normalise alike: an `unaccent`-wrapped `simple` configuration, or a language
   configuration chosen per base, with stopwords; the query built with `websearch_to_tsquery`, not an OR of
   every token. A migration rebuilds the index (human review: a migration).

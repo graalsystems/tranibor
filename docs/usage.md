@@ -2922,7 +2922,10 @@ background, without cutting or embedding them again. On PostgreSQL the stems com
 text-search configuration of the language, kept in a second column, `search_tsv_lang`; on SQLite, from a
 light per-language rule. On both, a search ignores accents and reads punctuation as a space: an accented word
 is found by either spelling, and `4412` finds `ZX-4412` (#3084; on PostgreSQL the stored text is folded the
-way the query is, and `search_tsv_lang` holds the text both as written and folded).
+way the query is, and `search_tsv_lang` holds the text both as written and folded). On PostgreSQL the verbatim
+match asks a question's content words only, never the English or French words every sentence has (`the`, `de`,
+`la`, …): a passage made of them answers no question, and a question made of them asks the full text nothing
+(S88-15).
 
 An upload (Word, PowerPoint, Excel, PDF, HTML, markdown, text, and structured text: YAML (`.yaml`,
 `.yml`), JSON, TOML; 20 MiB by default,

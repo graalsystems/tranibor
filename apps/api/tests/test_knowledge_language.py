@@ -222,7 +222,8 @@ async def test_a_language_base_asks_both_matches_and_a_simple_base_only_the_verb
     sql, arguments = by_bases[("b-fr",)]
     assert "search_tsv @@ qs OR search_tsv_lang @@ ql" in sql and "CAST(:config AS regconfig)" in sql
     assert arguments["config"] == "french" and arguments["ql"] == "dossier | du | factures"
-    assert arguments["q"] == "dossier | du | factures"
+    # The verbatim query asks the content words only (S88-15): `du` is a stop word.
+    assert arguments["q"] == "dossier | factures"
     sql, arguments = by_bases[("b-simple",)]
     assert "search_tsv_lang" not in sql and "config" not in arguments
 
