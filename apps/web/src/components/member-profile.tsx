@@ -360,7 +360,7 @@ function AccessCard({
               email={p.email}
               role={p.org_role ? neutralRole(p.org_role) : null}
               isSelf={isSelf}
-              providerRole={p.provider_role ?? null}
+              providerRole={p.provider_role ? neutralRole(p.provider_role) : null}
             />
           ) : p.org_role ? (
             <span title={p.org_role}>{roleLabel(p.org_role, t)}</span>

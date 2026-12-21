@@ -392,13 +392,15 @@ async def publish_artifact(id: str, body: ArtifactPublish, session: Db, principa
     operation_id="makeArtifactAgain",
 )
 async def make_artifact_again(
-    id: str, session: Db, principal: Me, body: ArtifactAgain | None = None
+    id: str, session: Db, principal: Me, request: Request, body: ArtifactAgain | None = None
 ) -> ArtifactMadeAgain:
     """The owner runs the artifact's recipe again (S97-11, ADR 0309 §5): the same script on its input files as
     they are now, in a make of its own, whose delivery writes the artifact's next version. Their session only
     (403 `decision_requires_session`); 404 for anyone else; 409 or 403 with a `code` when it cannot run. With
     `version`, that revision's recipe runs (ADR 0334 §6; 409 `revision_not_a_recipe` for a version no make
     wrote)."""
+    if "again" in request.query_params:  # declared by S105-01, served by S105-08: refuse, never ignore
+        raise unprocessable("`again` is not served yet (S105-08).")
     version = body.version if body is not None else None
     after = body.after if body is not None else None
     item = await make_again.make_again(session, principal, id, version=version, after=after)

@@ -25,23 +25,47 @@ capability table instead of comparing `kind`.
 
 ## S105-01 — the contract
 
-`packages/contracts` (`openapi.yaml`, `ts/api.ts`) in one `contract-change` pull request:
+`packages/contracts` (`openapi.yaml`, `ts/api.ts`) in one `contract-change` pull request (tag `spaces`); the names
+below are the contract's:
 
-- `GET /orgs/{org}/me/space` → `MySpace`: `org`, `created_at`, `state` (`active`, `frozen`), `month` (`spent_usd`,
-  `cap_usd`), `counts` (`discussions`, `automations_active`, `runs_open`, `waiting`), `policy` (the derived summary).
-- `GET /orgs/{org}/me/space/automations` → `SpaceAutomation[]`: `id`, `kind` (`recipe`, `task`, `event_rule`),
-  `title`, `trigger` (a sentence), `last_run`, `next_run_at`, `month_spent_usd`, `state` (`active`, `paused`,
-  `failing`, `stopped`), `open_path`; `POST …/{id}/pause`, `…/resume`, `DELETE …/{id}`.
-- `GET /orgs/{org}/me/space/runs` (the space's work items, newest first, keyset-paged) and
-  `GET /orgs/{org}/me/space/costs` (the `CostReport` shape, `group_by` `day`, `automation`, `assistant`).
-- `GET` and `PUT /orgs/{org}/space-policy` → `SpacePolicy` (point 6) and `GET /orgs/{org}/spaces` → per-member
-  aggregates for an administrator (point 7).
-- `OrgConnector.available_in_spaces` (boolean).
-- `space_owner` in the contracts' `Role` (`packages/contracts/src/tranibor_contracts/enums.py`).
-- `subject_project` on cost rows and `discussions_about` in a project's cost report (point 11).
+- `GET /orgs/{org}/me/space` (`getMySpace`) → `MySpace`: `id`, `org`, `created_at`, `state` (`SpaceState`: `active`,
+  `frozen`), `month` (`SpaceMonth`: `period`, `spent_usd`, `cap_usd`), `counts` (`MySpaceCounts`: `discussions`,
+  `automations_active`, `runs_open`, `waiting`), `policy` (`MySpacePolicy`, the derived summary: `may_spend`,
+  `month_cap_usd`, `run_cap_usd`, `network`, `memory_enabled`, `personal_runner_allowed`,
+  `lent_subscription_allowed`, `run_retention_days`, `discussion_retention_days`).
+- `GET /orgs/{org}/me/space/automations` (`listMySpaceAutomations`, filters `kind`, `state`) → `SpaceAutomationPage`
+  of `SpaceAutomation`: `id` (`<kind>:<row id>`, unambiguous across kinds), `kind` (`SpaceAutomationKind`: `recipe`,
+  `task`, `event_rule`), `title`, `trigger` (a sentence), `last_run` (`SpaceAutomationLastRun`: `at`, `outcome`,
+  `work_item_id`), `next_run_at`, `month_spent_usd`, `state` (`SpaceAutomationState`: `active`, `paused`,
+  `failing`, `stopped`), `state_detail`, `open_path`; `POST …/{automation_id}/pause` (`pauseMySpaceAutomation`),
+  `…/resume` (`resumeMySpaceAutomation`), `DELETE …/{automation_id}` (`deleteMySpaceAutomation`).
+- `GET /orgs/{org}/me/space/runs` (`listMySpaceRuns`: the space's work items, newest first, keyset-paged, a
+  `WorkItemPage`; filters `open`, `automation`) and `GET /orgs/{org}/me/space/costs` (`getMySpaceCosts`: the
+  `CostReport` shape, `group_by` `day`, `automation`, `assistant`).
+- `GET` and `PUT /orgs/{org}/space-policy` (`getSpacePolicy`, `putSpacePolicy`) → `SpacePolicy` (point 6):
+  `audience_groups` (default `["@members"]`), `month_cap_usd` (default 50), `run_cap_usd`, `network`
+  (`SpaceNetwork`: `allow_domains`, `deny_domains`, the words of a project policy's `sandbox.network`),
+  `memory_enabled`, `personal_runner_allowed`, `lent_subscription_allowed` (default true each: today's
+  behaviour), `run_retention_days` (default 90), `discussion_retention_days` (null: the installation's),
+  `frozen_retention_days` (default 30). `GET /orgs/{org}/spaces` (`listOrgSpaces`, filters `state`, `q`) →
+  `OrgSpacePage` of `OrgSpace` (point 7): `user` (`SpaceOwner`: `id`, `display_name`, `email`), `state`,
+  `month_spent_usd`, `month_cap_usd`, `automations_active`, `last_activity_at`; amounts and counts only.
+- `OrgConnector.available_in_spaces` (boolean) and the same property on its update, `OrgConnectorUpdate`.
+- `space_owner` in the contracts' `Role` (`packages/contracts/src/tranibor_contracts/enums.py`); a membership that
+  asks for it is refused (422, `addMember`), the administration door does not offer it, and `rbac` maps it to no
+  permission until S105-04.
+- `subject_project` on cost rows and `discussions_about` (`CostDiscussionsAbout`: `spent_usd`, `count`) in a
+  project's cost report (point 11).
+- `again` (boolean query parameter, default false) on `runMyTask` (`POST /me/assistants/{org}/{slug}/tasks/{task}/run`)
+  and `makeArtifactAgain` (`POST /artifacts/{id}/again`): start another run even when one is open (point 9,
+  served by S105-08).
 
 Each route enters `CONTRACT_ONLY` in `apps/api/tests/test_contract_conformance.py` and `NO_CLIENT_YET` in
-`tests/web/test_api_routes_have_a_client.py` with the story that serves or calls it.
+`tests/web/test_api_routes_have_a_client.py` with the story that serves or calls it: S105-07 the `me/space` routes,
+S105-05 `space-policy`, S105-06 `spaces`, S105-10 the console. The inputs the API already reaches by a served
+operation (`available_in_spaces` on `updateOrgConnector`, `again` on the two runs) enter `CONTRACT_ONLY_INPUTS` and
+are refused (422) until S105-05 and S105-08 serve them; the fields a served answer gains are optional and left out
+of the answer until S105-05 and S105-11 fill them.
 
 ## S105-02 — one module, one table, one gate
 
