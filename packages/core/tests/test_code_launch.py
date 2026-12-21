@@ -18,7 +18,7 @@ from tranibor_core.code_launch import (
 KEY = "sk-code-session-key-1234"
 # gitleaks:allow
 TOKEN = "mcp-token-abcdef-5678"
-DIR = "/home/p/.cache/tranibor/code/s1"
+DIR = "/home/user/.cache/tranibor/code/s1"
 
 
 def _input(**changes: object) -> CodeLaunchInput:
