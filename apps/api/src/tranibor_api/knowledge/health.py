@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db.models import KnowledgeBase, KnowledgeChunk, KnowledgeDocument, KnowledgeSource
 from . import okf
 from .index import is_indexed
+from .minhash import THRESHOLD, near_duplicates
 
 #: How many documents a line names; the count is always whole.
 NAMED = 50
@@ -65,6 +66,44 @@ def overdue(source: KnowledgeSource, now: datetime) -> bool:
         else timedelta(minutes=max(int(source.interval_minutes or 0), 5) * LATE_INTERVALS)
     )
     return now - nxt > late
+
+
+async def _near_duplicates(session: AsyncSession, base: KnowledgeBase) -> tuple[Line, Line]:
+    """Pairs of ready documents whose MinHash signatures say they are near duplicates (S88-06): each pair
+    is one item, named `a ≈ b (0.86)`. Documents converted before signatures existed are counted apart."""
+    twins = Line(
+        "near_duplicates",
+        "Pairs of documents that are near duplicates (often two versions of one document)",
+        note=f"Estimated from MinHash signatures, reported at a similarity of {THRESHOLD:.0%} or more.",
+    )
+    unsigned = Line(
+        "unsigned",
+        "Documents not compared for near duplicates yet (converted before; reindex or convert again)",
+    )
+    names: dict[str, str] = {}
+    signed: list[tuple[str, list[int]]] = []
+    for doc_id, filename, value, markdown_head in (
+        await session.execute(
+            select(
+                KnowledgeDocument.id,
+                KnowledgeDocument.filename,
+                KnowledgeDocument.minhash,
+                func.substr(KnowledgeDocument.markdown, 1, okf.HEAD_CHARS),
+            )
+            .where(KnowledgeDocument.knowledge_base_id == base.id, KnowledgeDocument.status == "ready")
+            .order_by(KnowledgeDocument.filename, KnowledgeDocument.id)
+        )
+    ).tuples():
+        if okf.deprecated(markdown_head or ""):
+            continue
+        names[doc_id] = filename
+        if value:
+            signed.append((doc_id, list(value)))
+        else:
+            unsigned.add(doc_id, filename)
+    for first, second, estimate in near_duplicates(signed):
+        twins.add(f"{first}|{second}", f"{names[first]} ≈ {names[second]} ({estimate:.2f})")
+    return twins, unsigned
 
 
 async def _source_lines(session: AsyncSession, base: KnowledgeBase, now: datetime) -> tuple[Line, Line]:
@@ -149,7 +188,8 @@ async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> d
         if filename.lower() not in expected and title.lower() not in expected:
             unasked.add(doc_id, filename)
 
-    lines = [failed, waiting, warned, flat, deprecated, draft, stale, failing, late, unasked]
+    twins, unsigned = await _near_duplicates(session, base)
+    lines = [failed, waiting, warned, flat, deprecated, draft, stale, twins, unsigned, failing, late, unasked]
     result = base.eval_result or {}
     chunks = (
         await session.execute(
