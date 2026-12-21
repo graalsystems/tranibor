@@ -17,7 +17,7 @@ from tranibor_adapters.fakes.storage import FakeObjectStore
 from .agent_scopes_kit import ADMIN, add_member
 from .kits.mcp_admin_kit import mint_token as token_of
 from .kits.mcp_admin_kit import rpc
-from .test_work_item_handoff import _born, _run
+from .kits.work_item_handoff import _born, _run
 
 MEMBER = "lea@northwind.dev"
 TOOL = "get_work_item_handoff"
