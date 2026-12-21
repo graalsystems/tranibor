@@ -26,8 +26,10 @@ from tranibor_core.recipe_parameters import (
     OptionsFrom,
     ParametersError,
     checked,
+    ordered,
     params_problem,
     read_parameters,
+    with_order,
 )
 
 SCHEMA = Draft202012Validator(contracts.load_schema("recipe-parameters.schema.json"))
@@ -191,3 +193,43 @@ def test_a_recipe_whose_values_do_not_fit_its_form_is_refused() -> None:
         _recipe({"since": "2026-12-01"}, parameters=None)
     assert _recipe({}, parameters=None).parameters is None, "a recipe without a form, as before"
     assert checked(None, None) == (None, {})
+
+
+# -- the order of the form (S63-156) ------------------------------------------------------------------------
+
+
+def _reordered(value: Any) -> Any:
+    """`value` as PostgreSQL's `jsonb` hands it back: every object's keys by length, then bytewise."""
+    if isinstance(value, dict):
+        return {k: _reordered(value[k]) for k in sorted(value, key=lambda k: (len(k.encode()), k.encode()))}
+    if isinstance(value, list):
+        return [_reordered(v) for v in value]
+    return value
+
+
+def test_a_form_stored_with_its_order_is_read_in_that_order_after_the_database_reorders_it() -> None:
+    """Found in production on 2026-12-21 (S63-156): `jsonb` keeps an object's keys in its own order, so a form
+    stored as it was written came back with its fields and its table's columns shuffled."""
+    written = list(EXAMPLE["properties"])
+    columns = list(EXAMPLE["properties"]["mapping"]["items"]["properties"])
+    stored = with_order(EXAMPLE)
+    assert SCHEMA.is_valid(stored), "the contract takes `x-order`"
+    back = _reordered(stored)
+    assert list(back["properties"]) != written, "what the finding saw: the database's order"
+
+    assert [p.name for p in read_parameters(back).parameters] == written
+    served = ordered(back)
+    assert list(served["properties"]) == written
+    assert list(served["properties"]["mapping"]["items"]["properties"]) == columns
+    assert with_order(back) == back, "a form that says its order keeps it"
+    assert ordered(EXAMPLE) == EXAMPLE and with_order("nope") == "nope", "a form without it, or no form"
+
+
+@pytest.mark.parametrize(
+    "order",
+    [["since"], ["since", "since", "cards", "mapping", "dry_run"], "since", ["since", "cards", "nope"]],
+)
+def test_an_order_that_does_not_name_each_property_once_is_refused(order: Any) -> None:
+    declared = with_order(EXAMPLE) | {"x-order": order}
+    with pytest.raises(ParametersError, match="`x-order` lists each declared property once"):
+        read_parameters(declared)

@@ -43,7 +43,13 @@ from tranibor_core.make import (
     image_digest,
     recipe_tools,
 )
-from tranibor_core.recipe_parameters import ParametersError, checked, params_problem, read_parameters
+from tranibor_core.recipe_parameters import (
+    ParametersError,
+    checked,
+    params_problem,
+    read_parameters,
+    with_order,
+)
 from tranibor_core.render_check import LOST, SILENT, TOLD, WAIT
 
 from ..db.models import (
@@ -116,13 +122,17 @@ PARAMS_REFUSED: Final = "params_refused"
 
 def checked_parameters(inputs: dict[str, Any]) -> None:
     """A make's `parameters` and `params` (ADR 0334 §5): the form in the closed subset, the values within it.
-    Refused (422 `params_refused`) with a sentence that names the parameter, the row and the column."""
+    Refused (422 `params_refused`) with a sentence that names the parameter, the row and the column. An
+    accepted form is stored with the order it was written in (`x-order`, S63-156): the database keeps an
+    object's keys in its own order, and the card and the tool's page would follow that one."""
     if "parameters" not in inputs and "params" not in inputs:
         return
     try:
         checked(inputs.get("parameters"), inputs.get("params"))
     except ParametersError as refused:
         raise ApiError(422, "Unprocessable Entity", str(refused), extra={"code": PARAMS_REFUSED}) from refused
+    if inputs.get("parameters") is not None:
+        inputs["parameters"] = with_order(inputs["parameters"])
 
 
 def current_params(kept: dict[str, Any] | None, recipe: Recipe) -> dict[str, Any]:

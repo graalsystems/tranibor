@@ -35,7 +35,7 @@ from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core.make import Recipe
-from tranibor_core.recipe_parameters import Parameters, params_problem, read_parameters
+from tranibor_core.recipe_parameters import Parameters, ordered, params_problem, read_parameters
 
 from ..audit import record as audit
 from ..db.models import AgentSessionRecord, Project
@@ -114,7 +114,8 @@ def _current(head: Any, recipe: Recipe) -> dict[str, Any]:
 def _form(head: Any, recipe: Recipe, version: int) -> Form:
     return Form(
         artifact_id=head.id,
-        parameters=recipe.parameters,
+        # The order the form was written in, not the database's (S63-156).
+        parameters=ordered(recipe.parameters),
         params=_current(head, recipe),
         script_digest=recipe.script_digest,
         version=version,

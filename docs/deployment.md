@@ -1060,7 +1060,9 @@ carries them and their values in its fields; `tranibor-make` checks the values a
 `params.json` beside the script (`.tranibor/make/params.json`), and refuses to run the script on values that do
 not fit, saying which. The values are kept beside the recipe, outside the script and its digest: the artifact's
 owner changes them in the console (`PUT /artifacts/{id}/recipe/params`) with no model, and the next run, by hand
-or on the schedule, takes them. Nothing for the operator to set.
+or on the schedule, takes them. The platform stores an accepted form with the order of its fields and of each
+table's columns (`x-order`, S63-156), since PostgreSQL's `jsonb` keeps an object's keys in its own order, and
+serves it in that order. Nothing for the operator to set.
 
 A recipe may name `tools` (ADR 0334 §1-2, S102-02): a list of `{connector, operations}`, at most 8
 connectors and 32 operations, each a read its person may call in Ask (ADR 0282) or a write they may propose

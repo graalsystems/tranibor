@@ -74,7 +74,10 @@ _NAME: Final = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 Kind = Literal["string", "number", "integer", "boolean", "date", "enum", "list", "table"]
 _SUBSET: Final = "a recipe's parameters"
 _WORDS: Final = frozenset({"title", "description"})
-_SCHEMA_KEYS: Final = frozenset({"type", "properties", "required", "additionalProperties"})
+#: The order a form declares its parameters in, and a table its columns (S63-156): the platform writes it when
+#: it accepts a form (`with_order`), because the database keeps a JSON object's keys in an order of its own.
+ORDER_KEY: Final = "x-order"
+_SCHEMA_KEYS: Final = frozenset({"type", "properties", "required", "additionalProperties", ORDER_KEY})
 _ARRAY_KEYS: Final = frozenset({"type", "items", "maxItems", *_WORDS})
 _STRINGS: Final = frozenset({"string", "date", "enum"})
 
@@ -138,11 +141,67 @@ class Parameters:
 # -- what it declares ---------------------------------------------------------------------------------------
 
 
+def with_order(value: Any) -> Any:
+    """`value` with the order of its parameters and of each table's columns, as `x-order` (S63-156): what
+    the platform stores when it accepts a form, while the order is still the one it was written in. A form
+    that already says its order keeps it; anything that is not a form is handed back as it is."""
+    if not isinstance(value, Mapping) or not isinstance(value.get("properties"), Mapping):
+        return value
+    shaped = ordered(value)
+    properties = {
+        name: (
+            {**spec, "items": with_order(spec["items"])}
+            if isinstance(spec, Mapping) and isinstance(spec.get("items"), Mapping)
+            else spec
+        )
+        for name, spec in shaped["properties"].items()
+    }
+    return {**shaped, "properties": properties, ORDER_KEY: list(properties)}
+
+
+def ordered(value: Any) -> Any:
+    """`value` with its parameters, and each table's columns, in the order its `x-order` says: what a reader
+    is served, since the database hands an object's keys back in its own order (S63-156). Names `x-order`
+    leaves out follow, in the order they came; a form without it, or that is not a form, is handed back as it
+    is."""
+    if not isinstance(value, Mapping) or not isinstance(value.get("properties"), Mapping):
+        return value
+    properties: Mapping[str, Any] = value["properties"]
+    said = value.get(ORDER_KEY)
+    first = [n for n in said if isinstance(n, str) and n in properties] if isinstance(said, list) else []
+    names = list(dict.fromkeys([*first, *properties]))
+    return {
+        **value,
+        "properties": {
+            name: (
+                {**spec, "items": ordered(spec["items"])}
+                if isinstance(spec, Mapping) and isinstance(spec.get("items"), Mapping)
+                else spec
+            )
+            for name, spec in ((n, properties[n]) for n in names)
+        },
+    }
+
+
+def _order(where: str, value: Mapping[str, Any], properties: Mapping[str, Any]) -> None:
+    """`x-order`, when given, names each declared property once, and nothing else."""
+    if ORDER_KEY not in value:
+        return
+    said = value[ORDER_KEY]
+    if (
+        not isinstance(said, list)
+        or not all(isinstance(n, str) for n in said)
+        or sorted(said) != sorted(str(n) for n in properties)
+    ):
+        raise ParametersError(where, "`x-order` lists each declared property once, in the form's order")
+
+
 def read_parameters(value: Any) -> Parameters:
-    """The parameters `value` (parsed JSON) declares, or `ParametersError` naming what is wrong and where."""
+    """The parameters `value` (parsed JSON) declares, in the order its `x-order` says, or `ParametersError`
+    naming what is wrong and where."""
     where = "the recipe's parameters"
     try:
-        return _read(where, value)
+        return _read(where, ordered(value))
     except ParametersError:
         raise
     except ManifestError as error:  # the records' reader, on a scalar: the same sentence, our type
@@ -165,6 +224,7 @@ def _read(where: str, value: Any) -> Parameters:
             where,
             f"they declare {len(properties)} parameters, and a recipe declares at most {MAX_PARAMETERS}",
         )
+    _order(where, value, properties)
     named = _required(where, value.get("required", []), properties)
     return Parameters(
         tuple(_parameter(where, str(name), spec, required=name in named) for name, spec in properties.items())
@@ -281,6 +341,7 @@ def _columns(at: str, items: Mapping[str, Any]) -> tuple[Column, ...]:
         raise ParametersError(
             where, f"it declares {len(properties)} columns, and a table has at most {MAX_COLUMNS}"
         )
+    _order(where, items, properties)
     named = _required(where, items.get("required", []), properties)
     return tuple(_column(at, str(name), spec, required=name in named) for name, spec in properties.items())
 
@@ -402,6 +463,7 @@ __all__ = [
     "MAX_PARAMS_BYTES",
     "MAX_ROWS",
     "MAX_TITLE",
+    "ORDER_KEY",
     "PARAMS_FILE",
     "Column",
     "OptionsFrom",
@@ -409,6 +471,8 @@ __all__ = [
     "Parameters",
     "ParametersError",
     "checked",
+    "ordered",
     "params_problem",
     "read_parameters",
+    "with_order",
 ]

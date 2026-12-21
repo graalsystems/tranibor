@@ -34,6 +34,15 @@
     "additionalProperties": {
       "const": false,
       "description": "The values are always closed: `false`, or left out."
+    },
+    "x-order": {
+      "type": "array",
+      "maxItems": 20,
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      },
+      "description": "The order of the declared properties, each named once (S63-156): the platform writes it when it accepts a form, since the database keeps an object's keys in its own order."
     }
   },
   "$defs": {
@@ -394,6 +403,15 @@
             },
             "additionalProperties": {
               "const": false
+            },
+            "x-order": {
+              "type": "array",
+              "maxItems": 8,
+              "uniqueItems": true,
+              "items": {
+                "type": "string"
+              },
+              "description": "The order of the declared properties, each named once (S63-156): the platform writes it when it accepts a form, since the database keeps an object's keys in its own order."
             }
           }
         }

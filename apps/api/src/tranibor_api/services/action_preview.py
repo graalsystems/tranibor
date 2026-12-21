@@ -33,6 +33,8 @@ from __future__ import annotations
 
 from typing import Any, Final
 
+from tranibor_core.recipe_parameters import ordered
+
 from ..db.models import ConversationAction
 from ..schemas.conversation_actions import (
     ActionForm,
@@ -521,12 +523,15 @@ def _recipe(inputs: dict[str, Any]) -> RecipeView:
         for tool in inputs.get("tools") or []
         if isinstance(tool, dict) and tool.get("connector")
     ]
-    schema = inputs.get("parameters")
+    # The order the form was written in, its fields' and its tables' columns', not the database's (S63-156).
+    schema = ordered(inputs.get("parameters"))
     properties = schema.get("properties") if isinstance(schema, dict) else None
     given = inputs.get("params")
     values: dict[str, Any] = given if isinstance(given, dict) else {}
     parameters = [
-        RecipeValue(name=str(name), label=_label(name, field), value=say(values.get(name)))
+        RecipeValue(
+            name=str(name), label=_label(name, field), value=say(_in_columns(field, values.get(name)))
+        )
         for name, field in (properties.items() if isinstance(properties, dict) else [])
     ]
     script = inputs.get("script")
@@ -537,6 +542,17 @@ def _recipe(inputs: dict[str, Any]) -> RecipeView:
         script=shown[:SCRIPT_SHOWN] if shown is not None else None,
         script_truncated=shown is not None and len(shown) > SCRIPT_SHOWN,
     )
+
+
+def _in_columns(field: Any, value: Any) -> Any:
+    """A table's rows with their cells in the order of its columns; any other value as it is."""
+    items = field.get("items") if isinstance(field, dict) else None
+    columns = items.get("properties") if isinstance(items, dict) else None
+    if not isinstance(columns, dict) or not isinstance(value, list):
+        return value
+    return [
+        {**{c: row[c] for c in columns if c in row}, **row} if isinstance(row, dict) else row for row in value
+    ]
 
 
 def _label(name: Any, field: Any) -> str:

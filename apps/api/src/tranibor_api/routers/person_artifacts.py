@@ -36,6 +36,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Path, Query, Request, Response, status
 from tranibor_contracts import ARTIFACT_TYPES, Artifact, ArtifactProducer
+from tranibor_core.recipe_parameters import ordered
 from tranibor_core.recipe_trace import MAX_CALL_BYTES, MAX_RUN_BYTES
 
 from ..db.models import ArtifactRecord
@@ -542,7 +543,7 @@ async def get_artifact_recipe(id: str, session: Db, principal: Me) -> ArtifactRe
                 script_digest=r.script_digest,
                 question=r.question,
                 made_at=r.made_at,
-                parameters=r.parameters,
+                parameters=ordered(r.parameters),  # the order the form was written in (S63-156)
                 tools=[
                     ArtifactRecipeReach(
                         connector=t.connector,

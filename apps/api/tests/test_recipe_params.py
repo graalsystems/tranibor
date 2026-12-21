@@ -20,6 +20,7 @@ from typing import Any
 
 from httpx import AsyncClient
 from tranibor_adapters.fakes.render_check import FakeRenderChecker
+from tranibor_core.recipe_parameters import with_order
 
 from .agent_scopes_kit import as_user
 from .kits.ask_sources import SUPPLIER, _open_to_ask
@@ -61,14 +62,15 @@ async def _made_with_a_form(client: AsyncClient) -> tuple[str, str]:
     started = await _start(client, conversation, parameters=PARAMETERS, params=VALUES)
     assert started.status_code == 201, started.text
     (item,) = await _makes()
-    assert item.fields["parameters"] == PARAMETERS and item.fields["params"] == VALUES, (
+    # The form is kept with the order it was written in (S63-156).
+    assert item.fields["parameters"] == with_order(PARAMETERS) and item.fields["params"] == VALUES, (
         "the job is handed both"
     )
     await _job(item.id, {"week.html": ("html", PAGE)})
     await _deliver()
     await _deliver()
     page = (await _revisions(conversation))["week.html"]
-    assert page.recipe["parameters"] == PARAMETERS and page.recipe["params"] == VALUES
+    assert page.recipe["parameters"] == with_order(PARAMETERS) and page.recipe["params"] == VALUES
     return conversation, str(page.head_id)
 
 
@@ -103,7 +105,12 @@ async def test_the_owner_changes_a_value_and_neither_the_script_nor_its_digest_c
     conversation, artifact = await _made_with_a_form(client)
     form = await client.get(f"{API}/artifacts/{artifact}/recipe/params")
     assert form.status_code == 200, form.text
-    assert form.json()["parameters"] == PARAMETERS and form.json()["params"] == VALUES
+    assert form.json()["parameters"] == with_order(PARAMETERS) and form.json()["params"] == VALUES
+    # Served in the order it was written in, which PostgreSQL's `jsonb` does not keep (S63-156): the console
+    # lists the fields and a table's columns in the order it is handed them.
+    served = form.json()["parameters"]["properties"]
+    assert list(served) == ["since", "mapping"]
+    assert list(served["mapping"]["items"]["properties"]) == ["category", "kind", "other"]
     digest = form.json()["script_digest"]
 
     changed = await client.put(f"{API}/artifacts/{artifact}/recipe/params", json={"params": NEXT})
@@ -123,7 +130,7 @@ async def test_the_owner_changes_a_value_and_neither_the_script_nor_its_digest_c
     assert item.fields["script"] == SCRIPT and item.fields["params"] == NEXT, (
         "the next run takes the new values"
     )
-    assert item.fields["parameters"] == PARAMETERS
+    assert item.fields["parameters"] == with_order(PARAMETERS)
 
     scheduled = await client.put(f"{API}/artifacts/{artifact}/schedule", json={"cron": "0 7 * * *"})
     assert scheduled.status_code == 200, scheduled.text

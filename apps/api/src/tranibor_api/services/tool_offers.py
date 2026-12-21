@@ -46,7 +46,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 from tranibor_core.make import Recipe, tool_names
-from tranibor_core.recipe_parameters import ParametersError, params_problem, read_parameters
+from tranibor_core.recipe_parameters import ParametersError, ordered, params_problem, read_parameters
 
 from ..audit import record as audit
 from ..db.models import AgentSessionRecord, AssistantInstallation, Organization, ToolOffer, User
@@ -138,7 +138,7 @@ def _dto(
         script=recipe.script,
         question=recipe.question,
         tools=[ToolOfferTool(connector=t.connector, operations=list(t.operations)) for t in recipe.tools],
-        parameters=recipe.parameters,
+        parameters=ordered(recipe.parameters),  # the order the form was written in (S63-156)
         params=dict(offer.params or {}),
         groups=list(offer.groups or []),
         state=_state(offer),

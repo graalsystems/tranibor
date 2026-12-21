@@ -5373,6 +5373,14 @@ stories:
     size: S
     depends_on: [S102-02]
     notes: "Found in production on 2026-12-21: a deck a make wrote was announced by its name only, in English, with no way to open it. The notice links each file's version, the discussion shows its card to whoever may read it, and the phrases `notice.make_made` and `notice.make_failed` are translated."
+  - id: S63-156
+    title: "fix(core,api,contracts): a recipe's form keeps the order it was written in"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S102-05, S63-153]
+    notes: "Found on 2026-12-21: PostgreSQL's `jsonb` reorders an object's keys, so a form's fields and a table's columns were shown in the database's order. The platform stores `x-order` when it accepts a form and serves the form in that order."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
