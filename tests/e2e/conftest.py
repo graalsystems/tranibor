@@ -136,6 +136,9 @@ class BridgedTemporal:
     async def start_knowledge_sync(self, workflow_id: str, payload: dict[str, Any]) -> str:
         return await self._start("KnowledgeSync", workflow_id, payload)
 
+    async def start_knowledge_audit(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("KnowledgeAudit", workflow_id, payload)
+
     async def start_reconciliation(self, workflow_id: str, payload: dict[str, Any]) -> str:
         return await self._start("TrackerReconciliation", workflow_id, payload)
 
