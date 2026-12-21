@@ -766,6 +766,12 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.libraryModels.col.reads": "Lit / écrit", // lang: fr-ok
   "partsB.libraryModels.col.context": "Contexte", // lang: fr-ok
   "partsB.libraryModels.col.usableFor": "Utilisable pour", // lang: fr-ok
+  "partsB.libraryModels.col.usedFor": "Utilisé pour", // lang: fr-ok
+  "partsB.libraryModels.usage.agent": "Agents", // lang: fr-ok
+  "partsB.libraryModels.usage.embed": "Vectorisation", // lang: fr-ok
+  "partsB.libraryModels.usage.distill": "Distillation", // lang: fr-ok
+  "partsB.libraryModels.usage.eval": "Évaluation", // lang: fr-ok
+  "partsB.libraryModels.usage.decide": "Décisions", // lang: fr-ok
   "partsB.libraryModels.notStated": "Non précisé", // lang: fr-ok
   "partsB.libraryModels.priceIn": "Entrée {price}", // lang: fr-ok
   "partsB.libraryModels.priceOut": "Sortie {price}", // lang: fr-ok
@@ -847,6 +853,7 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.libraryModels.detail.use.no": "La politique de données de l'organisation n'autorise pas ce modèle pour les {class}", // lang: fr-ok
   "partsB.libraryModels.detail.use.unassessed": "On ne sait pas encore ce qu'on peut confier à ce modèle", // lang: fr-ok
   "partsB.libraryModels.detail.use.others": "Modèles pour les {class}", // lang: fr-ok
+  "partsB.libraryModels.detail.use.unrestricted": "Cette organisation ne restreint pas les modèles selon la classe des données.", // lang: fr-ok
   "partsB.libraryModels.detail.tags": "Étiquettes", // lang: fr-ok
   "partsB.dataClasses.sentence.any": "Tout modèle", // lang: fr-ok
   "partsB.dataClasses.sentence.model": "Un modèle", // lang: fr-ok

@@ -26,16 +26,19 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: { email: "ada@acme.dev" } }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, usableModels: vi.fn() } };
+  return { ...real, api: { ...real.api, usableModels: vi.fn(), dataPolicy: vi.fn() } };
 });
+const policy = (mode: "off" | "report" | "enforce") =>
+  vi.mocked(api.dataPolicy).mockResolvedValue({ mode, default_class: "internal", rules: { public: [{}], internal: [{}], secret: [] } });
 
 /** The demo's own models: five cases, one per kind of fact the API may or may not state. */
-const demo = () => usableModelsOf("/orgs/acme/models/usable").items;
+const demo = () => usableModelsOf("/orgs/acme/models/usable").items.map((m) => ({ ...m, usages: ["agent"] }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   search.current = "";
   vi.mocked(api.usableModels).mockResolvedValue(demo());
+  policy("enforce");
 });
 afterEach(cleanup);
 
@@ -53,15 +56,60 @@ async function table() {
 
 const row = (table: HTMLElement, name: string) => within(table).getByTestId(`model-${name}`);
 
-describe("the list of the models", () => {
-  it("is one row per usable model, asked without a usage", async () => {
+describe("a policy that is off restricts nothing (S106-26)", () => {
+  it("has no data-class column and no filter on it, and shows what each model is used for", async () => {
+    policy("off");
     page();
     const t = await table();
-    expect(api.usableModels).toHaveBeenCalledWith("acme");
+    await waitFor(() => expect(within(t).queryByRole("columnheader", { name: /^May be used for/ })).toBeNull());
+    expect(screen.queryByRole("combobox", { name: "May be used for" })).toBeNull();
+    expect(within(t).getByRole("columnheader", { name: /^Used for/ })).toBeInTheDocument();
+    expect(within(row(t, "platform/strong")).getByText("Agents")).toBeInTheDocument();
+    expect(within(t).queryByText("Public data")).toBeNull();
+  });
+
+  it("answers `usage=any` in the demo with each model's usages", () => {
+    const every = usableModelsOf("/orgs/acme/models/usable?usage=any").items;
+    expect(every.length).toBeGreaterThan(0);
+    expect(every.every((m) => (m.usages ?? []).length > 0)).toBe(true);
+  });
+
+  it("ignores a class left in the address", async () => {
+    policy("off");
+    search.current = "class=secret";
+    page();
+    const t = await table();
+    expect(within(t).getAllByTestId(/^model-(platform|aggregator)\//).length).toBe(demo().length);
+  });
+
+  it("reads the policy as off when it cannot be read", async () => {
+    vi.mocked(api.dataPolicy).mockRejectedValue(new Error("unreadable"));
+    page();
+    const t = await table();
+    expect(within(t).queryByRole("columnheader", { name: /^May be used for/ })).toBeNull();
+  });
+
+  it("keeps the column and the filter in report and in enforce", async () => {
+    for (const mode of ["report", "enforce"] as const) {
+      policy(mode);
+      page();
+      const t = await table();
+      expect(await within(t).findByRole("columnheader", { name: /^May be used for/ })).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: "May be used for" })).toBeInTheDocument();
+      cleanup();
+    }
+  });
+});
+
+describe("the list of the models", () => {
+  it("is one row per usable model, asked for every usage", async () => {
+    page();
+    const t = await table();
+    expect(api.usableModels).toHaveBeenCalledWith("acme", { usage: "any" });
     for (const name of ["platform/strong", "platform/standard", "platform/cheap", "aggregator/free-llama", "aggregator/image-maker"])
       expect(row(t, name)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Models" })).toBeInTheDocument();
-    for (const col of ["Model", "Vendor", "Served by", "Price (per million tokens)", "Reads / writes", "Context", "May be used for"])
+    for (const col of ["Model", "Vendor", "Served by", "Price (per million tokens)", "Reads / writes", "Context", "Used for", "May be used for"])
       expect(within(t).getByRole("columnheader", { name: new RegExp(`^${col.replace(/[()/]/g, "\\$&")}`) })).toBeInTheDocument();
     // Members only read: no tick, no Create.
     expect(within(t).queryAllByRole("checkbox")).toHaveLength(0);

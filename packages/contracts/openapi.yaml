@@ -17436,8 +17436,8 @@ components:
         allowed_classes: { type: array, items: { $ref: "#/components/schemas/DataClass" } }
         cached_input_cost_per_1k: { type: [number, "null"], description: "the cached-input price per 1 000 tokens when the catalogue knows one" }
         usages: { type: array, items: { type: string }, description: "what the model is enabled for; present with `usage=any`" }
-        allowed: { type: [boolean, "null"], description: "whether the data policy's rules admit the model for the context asked (`project`, `agent`), whatever the policy's mode: in `off` and `report` it says what `enforce` would do. Null when no context was asked" }
-        refusal: { type: [string, "null"], description: "a sentence saying which source raises the class and what the model lacks; null when it is allowed or not asked" }
+        allowed: { type: [boolean, "null"], description: "whether the data policy's rules admit the model for the context asked (`project`, `agent`): in `report` it says what `enforce` would do. Null when no context was asked, or when the organisation's data policy is `off`" }
+        refusal: { type: [string, "null"], description: "a sentence saying which source raises the class and what the model lacks; null when it is allowed, when no context was asked, or when the organisation's data policy is `off`" }
     ProjectModels:
       type: object
       required: [profiles]
@@ -17761,8 +17761,8 @@ components:
         reasoning: { type: [boolean, "null"], description: "takes a reasoning effort (ADR 0255); null when the gateway does not say" }
         default: { type: boolean, description: "the one the discussion's assistant version calls when nothing is chosen" }
         allowed_classes: { type: array, items: { $ref: "#/components/schemas/DataClass" }, description: "the classes of data the organisation's policy admits the model for" }
-        allowed: { type: [boolean, "null"], description: "whether the policy's rules admit it for this discussion, whatever the policy's mode (in `off` and `report` it says what `enforce` would do); null when no discussion was named" }
-        refusal: { type: [string, "null"], description: "a sentence saying why not, when `allowed` is false" }
+        allowed: { type: [boolean, "null"], description: "whether the policy's rules admit it for this discussion (in `report` it says what `enforce` would do); null when no context was asked, or when the organisation's data policy is `off`" }
+        refusal: { type: [string, "null"], description: "a sentence saying why not, when `allowed` is false; null when no context was asked, or when the organisation's data policy is `off`" }
     ConversationModelList:
       type: object
       required: [items]

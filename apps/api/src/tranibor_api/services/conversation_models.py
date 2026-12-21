@@ -254,6 +254,7 @@ async def choosable(
     """What a discussion of the organisation may be given; with `record`, what that discussion may be given
     (its levels' rules too) and which one its assistant version calls when nothing is chosen."""
     candidates = await _candidates(session, organisation)
+    policy = data_policy.load_policy(organisation)
     default: str | None = None
     reach: Reach | None = None
     if record is not None:
@@ -261,6 +262,8 @@ async def choosable(
         candidates = [c for c in candidates if model_refusal(levels, c.name) is None]
         if project is not None and spec is not None:
             default = await _version_model(session, record, project, spec)
+        # `off` changes nothing a member sees: the reach is not even computed (S106-26).
+        if project is not None and spec is not None and policy["mode"] != "off":
             reach = await conversation_reach(
                 session,
                 organisation,
@@ -271,14 +274,14 @@ async def choosable(
                 installation_id=record.installation_id,
             )
     candidates = [c for c in candidates if c.name == default or not _side_job_only(c)]
-    rules = data_policy.load_policy(organisation)["rules"]
+    rules = policy["rules"]
     items = []
     for c in _one_per_upstream(candidates, default):
         profile = profile_of(c.name, c.tiers, c.upstream)
         line = c.notes.splitlines()[0][:200] if c.notes else None
         description = line or (DESCRIPTIONS[profile] if profile else None)
-        # What the rules say, whatever the policy's mode: a picker shows "would be refused" truthfully, and
-        # this listing is a read, never a decision (no security event).
+        # What the rules say, in `report` and `enforce`: a picker shows "would be refused" truthfully, and
+        # this listing is a read, never a decision (no security event). `off`: `reach` is None, nothing said.
         facts = model_facts(c.row) if c.row is not None else ModelFacts(model_name=c.name)
         refusal = refusal_of(facts, reach.data_class, reach.raised_by, rules) if reach is not None else None
         items.append(

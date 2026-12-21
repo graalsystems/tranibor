@@ -565,8 +565,10 @@ class UsableModel(Dto):
     cached_input_cost_per_1k: float | None = None
     #: What the model is enabled for; answered with `usage=any`.
     usages: list[str] | None = Field(default=None, exclude_if=absent)
-    #: With a `project`: whether the policy's rules admit the model for what it reaches, and why not.
+    #: With a `project`: whether the policy's rules admit the model for what it reaches. Null when no context
+    #: was asked, or when the organisation's data policy is `off`.
     allowed: bool | None = None
+    #: Why not, when `allowed` is false; null when no context was asked, or when the policy is `off`.
     refusal: str | None = None
 
 

@@ -25,6 +25,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
     api: {
       ...real.api,
       usableModels: vi.fn(),
+      dataPolicy: vi.fn(),
       platformModels: vi.fn().mockResolvedValue([]),
       projects: vi.fn().mockResolvedValue({ items: [{ slug: "billing-api", name: "Billing API" }], meta: { has_more: false } }),
       backends: vi.fn().mockResolvedValue([{ name: "claude-code", enabled: true, capabilities: [] }]),
@@ -50,7 +51,11 @@ const bare = { model_name: "platform/cheap", display_name: "platform/cheap" };
 const wrap = (ui: ReactNode) =>
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 
+const policy = (mode: "off" | "report" | "enforce") =>
+  vi.mocked(api.dataPolicy).mockResolvedValue({ mode, default_class: "internal", rules: { public: [{}], internal: [{}], secret: [] } });
+
 beforeEach(() => {
+  policy("enforce");
   vi.mocked(api.usableModels).mockReset();
   vi.mocked(api.orgConnectors).mockImplementation(byFilters([]));
   vi.mocked(api.models).mockResolvedValue({ profiles: {}, inherited: {} } as never);
@@ -259,10 +264,11 @@ describe("Ask's model chip", () => {
   const mistral = { name: "platform/mistral", label: "Mistral", description: "Runs on site.", profile: null, allowed: false, refusal: SENTENCE };
   const listed = (items: unknown[]) => ({ items, default: "platform/sonnet" }) as never;
 
-  it("lists the forbidden model in its place, disabled, labelled and described by the API's sentence", () => {
+  it("lists the forbidden model in its place, disabled, labelled and described by the API's sentence", async () => {
     const onChange = vi.fn();
-    render(<ModelChip models={listed([sonnet, mistral])} value={null} onChange={onChange} />);
+    wrap(<ModelChip models={listed([sonnet, mistral])} value={null} onChange={onChange} />);
     fireEvent.click(screen.getByTestId("model-chip"));
+    await waitFor(() => expect(screen.getAllByRole("menuitemradio")[2]).toHaveAttribute("aria-disabled", "true"));
     const items = screen.getAllByRole("menuitemradio");
     expect(items).toHaveLength(3);
     const item = items[2]!;
@@ -278,9 +284,10 @@ describe("Ask's model chip", () => {
     expect(onChange).toHaveBeenCalledWith("platform/sonnet");
   });
 
-  it("a forbidden current model stays checked, with the warning, and the chip says so", () => {
+  it("a forbidden current model stays checked, with the warning, and the chip says so", async () => {
     const onChange = vi.fn();
-    render(<ModelChip models={listed([sonnet, mistral])} value="platform/mistral" onChange={onChange} />);
+    wrap(<ModelChip models={listed([sonnet, mistral])} value="platform/mistral" onChange={onChange} />);
+    await screen.findByTestId("model-chip-warning");
     const chip = screen.getByTestId("model-chip");
     expect(chip).toHaveAccessibleName("Model: Mistral");
     expect(screen.getByTestId("model-chip-warning")).toBeInTheDocument();
@@ -294,7 +301,7 @@ describe("Ask's model chip", () => {
 
   it("without the fields, the menu is drawn as before", () => {
     const plain = { name: "platform/haiku", label: "Haiku", description: "Fast.", profile: null };
-    render(<ModelChip models={listed([sonnet, plain])} value={null} onChange={vi.fn()} />);
+    wrap(<ModelChip models={listed([sonnet, plain])} value={null} onChange={vi.fn()} />);
     fireEvent.click(screen.getByTestId("model-chip"));
     for (const item of screen.getAllByRole("menuitemradio")) expect(item).not.toHaveAttribute("aria-disabled");
     expect(screen.queryByRole("menuitem")).toBeNull();
@@ -355,5 +362,214 @@ describe("the messages", () => {
     expect(fr["agents.model.forbiddenNow"]).toBe(
       "Ce modèle n'est plus autorisé pour les données que cet agent peut atteindre : ses exécutions seront refusées quand la politique est appliquée.", // lang: fr-ok
     );
+  });
+});
+
+// ───────────── S106-26: a data policy that is off changes nothing a member sees ─────────────
+
+describe("the pickers follow the policy's mode (S106-26)", () => {
+  const sonnet = { name: "platform/sonnet", label: "Sonnet", description: "Balanced.", profile: null, default: true, allowed: true, refusal: null };
+  const mistral = { name: "platform/mistral", label: "Mistral", description: "Runs on site.", profile: null, allowed: false, refusal: SENTENCE };
+  const listed = (items: unknown[]) => ({ items, default: "platform/sonnet" }) as never;
+
+  const builder = (model: string | null) => {
+    vi.mocked(api.usableModels).mockResolvedValue([allowed, forbidden, bare] as never);
+    const agent = { slug: "developer-billing-api", project: "billing-api", scope: "project", latest_version: 1, versions: [] };
+    wrap(<AgentBuilder org="acme" mode={{ kind: "version", agent: agent as never }} start={{ model }} />);
+  };
+  const section = () => {
+    vi.mocked(api.usableModels).mockResolvedValue([allowed, forbidden] as never);
+    vi.mocked(api.models).mockResolvedValue({ profiles: { standard: { litellm_model: "platform/standard" } }, inherited: {} } as never);
+    wrap(<AgentsModelsSection slug="billing-api" />);
+  };
+  const chip = (value: string | null) => wrap(<ModelChip models={listed([sonnet, mistral])} value={value} onChange={vi.fn()} />);
+  // The mode is read once, then every picker follows it.
+  const settled = async () => {
+    await waitFor(() => expect(api.dataPolicy).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+
+  describe("the agent builder's select", () => {
+    it("off: today's pre-stream rendering, nothing shown, even with a stale verdict in the data", async () => {
+      policy("off");
+      builder("platform/standard");
+      const select = screen.getByLabelText("Model");
+      await within(select).findByRole("option", { name: "platform/standard" });
+      await settled();
+      expect(within(select).getAllByRole("option").some((o) => (o as HTMLOptionElement).disabled)).toBe(false);
+      expect(screen.queryByTestId("builder-model-forbidden")).toBeNull();
+      expect(screen.queryByTestId("model-refusal-current")).toBeNull();
+      expect(screen.queryByTestId("model-would-refuse")).toBeNull();
+      expect(select).not.toHaveAttribute("aria-invalid");
+      expect(select).not.toHaveAttribute("aria-describedby");
+      expect(within(select).getByRole("option", { name: "platform/standard" }).outerHTML).toBe('<option value="platform/standard">platform/standard</option>');
+    });
+
+    it("report: selectable, with the soft note, the sentence and the link; the current value is not invalid", async () => {
+      policy("report");
+      builder("platform/standard");
+      const select = screen.getByLabelText("Model") as HTMLSelectElement;
+      await screen.findAllByTestId("model-would-refuse", {}, { timeout: 3000 });
+      const note = screen.getAllByTestId("model-would-refuse").find((n) => n.id.endsWith("-refusal-current"))!;
+      expect(within(select).getByRole("option", { name: "platform/standard" })).not.toBeDisabled();
+      expect(select.value).toBe("platform/standard");
+      expect(select).not.toHaveAttribute("aria-invalid");
+      expect(note).toHaveTextContent(en["agents.model.wouldBeRefused"]);
+      expect(note).toHaveTextContent(SENTENCE);
+      expect(within(note).getByRole("link", { name: en["agents.model.seeUse"] })).toHaveAttribute("href", "/library/models/platform/standard");
+      expect(screen.queryByTestId("model-refusal-current")).toBeNull();
+      expect(select).toHaveAccessibleDescription(note.textContent!);
+    });
+
+    it("report: another model with a verdict is listed in the disclosure and stays selectable", async () => {
+      policy("report");
+      builder("platform/strong");
+      const select = screen.getByLabelText("Model");
+      const list = await screen.findByTestId("builder-model-forbidden", {}, { timeout: 3000 });
+      expect(within(list).getByText(SENTENCE, { exact: false })).toBeInTheDocument();
+      expect(screen.getByText(en["agents.model.wouldBeRefusedCount"].replace("{count}", "1"))).toBeInTheDocument();
+      expect(within(select).getByRole("option", { name: "platform/standard" })).not.toBeDisabled();
+      expect(within(select).queryByRole("option", { name: /not allowed for this data/ })).toBeNull();
+    });
+
+    it("enforce: what S106-20 built", async () => {
+      policy("enforce");
+      builder("platform/standard");
+      const select = screen.getByLabelText("Model");
+      const option = await within(select).findByRole("option", { name: `platform/standard${en["agents.model.notAllowedSuffix"]}` });
+      expect(option).toBeDisabled();
+      expect(select).toHaveAttribute("aria-invalid", "true");
+      expect(screen.getByTestId("model-refusal-current")).toHaveTextContent(en["agents.model.forbiddenNow"]);
+      expect(screen.queryByTestId("model-would-refuse")).toBeNull();
+    });
+
+    it("a policy that cannot be read is off: the picker never blocks", async () => {
+      vi.mocked(api.dataPolicy).mockRejectedValue(new Error("unreadable"));
+      builder("platform/standard");
+      const select = screen.getByLabelText("Model");
+      await within(select).findByRole("option", { name: "platform/standard" });
+      await settled();
+      expect(within(select).getAllByRole("option").some((o) => (o as HTMLOptionElement).disabled)).toBe(false);
+      expect(screen.queryByTestId("builder-model-forbidden")).toBeNull();
+    });
+  });
+
+  describe("the project's model profiles", () => {
+    it("off: the option is drawn as any other, and the current value carries nothing", async () => {
+      policy("off");
+      section();
+      await settled();
+      await screen.findByRole("combobox", { name: "profile:standard" });
+      await settled();
+      expect(screen.queryByTestId("model-refusal-current")).toBeNull();
+      expect(screen.queryByTestId("model-would-refuse")).toBeNull();
+      const field = screen.getByRole("combobox", { name: "profile:standard" });
+      expect(field).not.toHaveAttribute("aria-invalid");
+      fireEvent.click(screen.getByRole("combobox", { name: "profile:cheap" }));
+      const row = within(screen.getByRole("listbox")).getAllByRole("option").find((o) => o.dataset.value === "platform/standard")!;
+      expect(row).not.toHaveAttribute("aria-disabled");
+      expect(row).not.toHaveTextContent(SENTENCE);
+    });
+
+    it("report: the option stays selectable with its soft note, and the current value is not invalid", async () => {
+      policy("report");
+      section();
+      const note = await screen.findByTestId("model-would-refuse", {}, { timeout: 3000 });
+      expect(note).toHaveTextContent(en["agents.model.wouldBeRefused"]);
+      expect(note).toHaveTextContent(SENTENCE);
+      expect(screen.getByRole("combobox", { name: "profile:standard" })).not.toHaveAttribute("aria-invalid");
+      expect(screen.queryByTestId("model-refusal-current")).toBeNull();
+      fireEvent.click(screen.getByRole("combobox", { name: "profile:cheap" }));
+      const row = within(screen.getByRole("listbox")).getAllByRole("option").find((o) => o.dataset.value === "platform/standard")!;
+      expect(row).not.toHaveAttribute("aria-disabled");
+      expect(row).toHaveTextContent(en["agents.model.wouldBeRefused"]);
+      expect(row).toHaveTextContent(SENTENCE);
+      expect(row).not.toHaveTextContent(en["agents.model.notAllowedSuffix"]);
+      fireEvent.click(row);
+      expect(screen.getByRole("combobox", { name: "profile:cheap" })).toHaveValue("platform/standard");
+    });
+
+    it("enforce: what S106-20 built", async () => {
+      policy("enforce");
+      section();
+      await screen.findByTestId("model-refusal-current", {}, { timeout: 3000 });
+      expect(screen.getByRole("combobox", { name: "profile:standard" })).toHaveAttribute("aria-invalid", "true");
+      fireEvent.click(screen.getByRole("combobox", { name: "profile:cheap" }));
+      const row = within(screen.getByRole("listbox")).getAllByRole("option").find((o) => o.dataset.value === "platform/standard")!;
+      expect(row).toHaveAttribute("aria-disabled", "true");
+    });
+
+    it("a policy that cannot be read is off", async () => {
+      vi.mocked(api.dataPolicy).mockRejectedValue(new Error("unreadable"));
+      section();
+      await settled();
+      await screen.findByRole("combobox", { name: "profile:standard" });
+      expect(screen.queryByTestId("model-refusal-current")).toBeNull();
+      expect(screen.getByRole("combobox", { name: "profile:standard" })).not.toHaveAttribute("aria-invalid");
+    });
+  });
+
+  describe("Ask's model chip", () => {
+    it("off: the menu is drawn as before, whatever the data says", async () => {
+      policy("off");
+      chip("platform/mistral");
+      await settled();
+      expect(screen.queryByTestId("model-chip-warning")).toBeNull();
+      fireEvent.click(screen.getByTestId("model-chip"));
+      const items = screen.getAllByRole("menuitemradio");
+      for (const item of items) expect(item).not.toHaveAttribute("aria-disabled");
+      expect(items[2]).toHaveAccessibleName("Mistral");
+      expect(items[2]).toHaveAccessibleDescription("Runs on site.");
+      expect(screen.queryByRole("menuitem")).toBeNull();
+    });
+
+    it("report: chosen as any other, with the soft note, the sentence and the link; no warning", async () => {
+      policy("report");
+      const onChange = vi.fn();
+      wrap(<ModelChip models={listed([sonnet, mistral])} value="platform/mistral" onChange={onChange} />);
+      await waitFor(() => expect(screen.getByTestId("model-chip")).toBeInTheDocument());
+      fireEvent.click(screen.getByTestId("model-chip"));
+      await waitFor(() => expect(screen.getAllByRole("menuitemradio")[2]).toHaveAccessibleDescription(new RegExp(en["agents.model.wouldBeRefused"])));
+      const item = screen.getAllByRole("menuitemradio")[2]!;
+      expect(item).not.toHaveAttribute("aria-disabled");
+      expect(item).toHaveAccessibleName("Mistral");
+      expect(item).toHaveAccessibleDescription(`${en["agents.model.wouldBeRefused"]} ${SENTENCE}`);
+      expect(screen.getByRole("menuitem", { name: en["agents.model.seeUse"] })).toHaveAttribute("href", "/library/models/platform/mistral");
+      expect(screen.queryByTestId("model-chip-warning")).toBeNull();
+      expect(screen.getByTestId("model-chip")).not.toHaveAccessibleDescription(en["agents.model.forbiddenNow"]);
+      fireEvent.click(screen.getAllByRole("menuitemradio")[1]!);
+      expect(onChange).toHaveBeenCalledWith("platform/sonnet");
+    });
+
+    it("report: a model with a verdict can be chosen", async () => {
+      policy("report");
+      const onChange = vi.fn();
+      wrap(<ModelChip models={listed([sonnet, mistral])} value={null} onChange={onChange} />);
+      await settled();
+      fireEvent.click(screen.getByTestId("model-chip"));
+      await waitFor(() => expect(screen.getAllByRole("menuitemradio")[2]).toHaveAccessibleDescription(new RegExp(en["agents.model.wouldBeRefused"])));
+      fireEvent.click(screen.getAllByRole("menuitemradio")[2]!);
+      expect(onChange).toHaveBeenCalledWith("platform/mistral");
+    });
+
+    it("enforce: what S106-20 built", async () => {
+      policy("enforce");
+      chip("platform/mistral");
+      await screen.findByTestId("model-chip-warning");
+      fireEvent.click(screen.getByTestId("model-chip"));
+      expect(screen.getAllByRole("menuitemradio")[2]).toHaveAttribute("aria-disabled", "true");
+    });
+
+    it("a policy that cannot be read is off", async () => {
+      vi.mocked(api.dataPolicy).mockRejectedValue(new Error("unreadable"));
+      chip("platform/mistral");
+      await settled();
+      expect(screen.queryByTestId("model-chip-warning")).toBeNull();
+    });
+  });
+
+  it("the mode is spoken in both languages", () => {
+    expect(fr["agents.model.wouldBeRefused"]).toMatch(/Serait refusé si la politique de données était appliquée/); // lang: fr-ok
+    expect(en["agents.model.wouldBeRefused"]).toMatch(/Would be refused if the data policy were applied/);
   });
 });

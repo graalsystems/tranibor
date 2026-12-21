@@ -75,6 +75,7 @@ written by its administrator through the API; none belongs in this repository.
 | 4 | S106-16 to S106-20 | The console, mock data first (`src/mocks/data.ts`). |
 | 5 | S106-21 | A route that reaches only endpoints that keep nothing. |
 | 6 | S106-22, S106-24 | Plugins' descriptors and remote servers' hints. |
+| 7 | S106-26 | A correction: a policy that is `off` changes nothing a member sees. |
 
 ## Stories
 
@@ -391,6 +392,30 @@ networks and public DNS are `public`. An operation more sensitive than its serve
 and store it as `data_class_declared`. It is a suggestion: the administrator's value wins (ADR 0351 §3).
 
 **Proof.** An API test (hint stored, never effective by itself, the administrator's value wins).
+
+### S106-26 · fix(api,web): a data policy that is off changes nothing a member sees
+
+**Goal.** A policy in `off` (every organisation's default) says nothing about which model suits which data; one in
+`report` warns without blocking. Size M. Depends on S106-14, S106-16, S106-17 and S106-20.
+
+**Why.** S106-14 filled `allowed` and `refusal` in every mode, `off` included; S106-20 disabled any model with
+`allowed === false`, whatever the mode; and under the default rules a model with no attested facts is not allowed for
+`internal` data, which is every class's default. Together, on a deployment that never wrote a policy every picker
+would have disabled almost every model, and the Library would have shown "May be used for: public data" as a
+restriction that does not exist (ADR 0351: `off` changes nothing).
+
+**What to do.** The usable list and the conversation list leave `allowed` and `refusal` null, and compute no reach,
+when the policy is `off` (`allowed_classes` is served in every mode: an administrator reads it while preparing a
+policy); the contract's descriptions say so. One hook, `useDataPolicyMode`, reads the mode (`off` while it loads or
+when it cannot be read, so a picker never blocks on it); the three pickers decide through it: `off` draws what they drew
+before the stream, `report` leaves a model the rules would refuse selectable with a soft note, `enforce` disables it.
+The Library list and the model's page drop the data-class column, its filter and the "Where to use it" card in `off`
+(one sentence replaces the card), keep them in `report` and `enforce`, ask for every usage and show each model's
+usages. The administrator's pages are unchanged.
+
+**Proof.** API tests per mode (null and no reach computed in `off`, filled in `report` and `enforce`, on both lists);
+component tests of the three pickers in each mode and with the policy unreadable; Library list and page tests; the
+English and French catalogues agree.
 
 ### Later (not in the first waves)
 

@@ -134,7 +134,7 @@ import { egressApi } from "./egress";
 import { mcpRequestsApi } from "./mcp-requests";
 import { lentSubscriptionsApi } from "./lent-subscriptions";
 import { codeSessionsApi, mockCodeSessionCosts } from "./code-sessions";
-import { dataPolicyApi } from "./data-policy";
+import { dataPolicyApi, demoDataPolicyMode } from "./data-policy";
 import { providersApi } from "./providers";
 import { MOCK_INSTALLATIONS, activityApi } from "./activity";
 import { peopleOps, peopleOpsApi, peopleOpsFixtures } from "./joiners-leavers";
@@ -2479,7 +2479,7 @@ function usableModelsAll(path: string): UsableModel[] {
   const role = query.get("role");
   const usage = query.get("usage") ?? "agent";
   return modelCatalogue.entries
-    .filter((e) => e.enabled && (e.usages ?? []).includes(usage as "agent") && (!role || !(e.allowed_roles ?? []).length || (e.allowed_roles ?? []).includes(role)))
+    .filter((e) => e.enabled && (usage === "any" ? (e.usages ?? []).length > 0 : (e.usages ?? []).includes(usage as "agent")) && (!role || !(e.allowed_roles ?? []).length || (e.allowed_roles ?? []).includes(role)))
     .map((e): UsableModel => ({
       model_name: e.model_name,
       display_name: e.display_name,
@@ -2489,8 +2489,10 @@ function usableModelsAll(path: string): UsableModel[] {
       priced_by: e.price_override ? ("override" as const) : e.gateway?.input_cost_per_1k != null ? ("gateway" as const) : ("none" as const),
       tiers: [],
       ...(USABLE_FACTS[e.model_name] ?? {}),
+      // `usage=any`: each model says what it is enabled for.
+      ...(usage === "any" ? { usages: [...(e.usages ?? [])] } : {}),
     }))
-    .concat(usage === "agent" ? USABLE_EXTRA : [])
+    .concat(usage === "agent" ? USABLE_EXTRA : usage === "any" ? USABLE_EXTRA.map((m) => ({ ...m, usages: ["agent"] })) : [])
     .map((m) => withDataVerdict(m, query.get("project"), query.get("agent")));
 }
 
@@ -2501,7 +2503,8 @@ function usableModelsAll(path: string): UsableModel[] {
  * the fields are absent, as in an API that was not asked for a context.
  */
 function withDataVerdict(model: UsableModel, project: string | null, agent: string | null): UsableModel {
-  if (!project) return model;
+  // `off` (a fresh demo organisation's mode) says nothing, as the API does: the verdict is for `report` and `enforce`.
+  if (!project || demoDataPolicyMode() === "off") return model;
   if (model.model_name !== "platform/standard" || project !== "billing-api") return { ...model, allowed: true, refusal: null };
   const reached = agent
     ? `this agent reaches the connector "hr-suite", which is classified secret`

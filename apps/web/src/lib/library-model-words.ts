@@ -24,3 +24,17 @@ export function modalityWord(t: Translate, kind: string): string {
   const key = MODALITY_LABEL[kind as keyof typeof MODALITY_LABEL];
   return key ? t(key) : kind;
 }
+
+const USAGE_LABEL: Record<string, MessageKey> = {
+  agent: "partsB.libraryModels.usage.agent",
+  embed: "partsB.libraryModels.usage.embed",
+  distill: "partsB.libraryModels.usage.distill",
+  eval: "partsB.libraryModels.usage.eval",
+  decide: "partsB.libraryModels.usage.decide",
+};
+
+/** What a model is enabled for, in words; a usage the console has no word for is shown as the API states it. */
+export function usageWord(t: Translate, usage: string): string {
+  const key = USAGE_LABEL[usage];
+  return key ? t(key) : usage;
+}

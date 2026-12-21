@@ -12,6 +12,8 @@ import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 import { en } from "@/lib/i18n/en";
 import { modelHref } from "@/lib/library-models";
+import { useSession } from "@/lib/session";
+import { useModelVerdict } from "@/components/model-refusal";
 
 /** The problem code of a model the discussion may not be given (ADR 0327 §3). */
 export const MODEL_NOT_CHOOSABLE = "model_not_choosable";
@@ -64,6 +66,8 @@ interface Choice {
   hint: string | null;
   /** The data policy does not admit the model for this discussion (S106-20): listed, read, never chosen. */
   forbidden?: boolean;
+  /** `report` mode (S106-26): the rules would refuse it, nothing does. Chosen as any other, with a note and a link. */
+  soft?: boolean;
   /** The forbidden model is the one in force: its hint says the runs will be refused. */
   warn?: boolean;
 }
@@ -91,6 +95,8 @@ export function ModelChip({
 }) {
   const { t } = useMessages();
   const lineOf = useModelLine();
+  const { org } = useSession();
+  const verdict = useModelVerdict(org);
   if (!models || !modelChoiceShown(models, value)) return null;
   const byName = new Map(models.items.map((m) => [m.name, m]));
   const fallback = models.default ? byName.get(models.default) : undefined;
@@ -102,7 +108,17 @@ export function ModelChip({
       hint: t("ask.modelDefaultHint"),
     },
     ...models.items.map((m): Choice => {
-      if (m.allowed !== false) return { value: m.name, label: m.label, hint: lineOf(m) };
+      const what = verdict({ allowed: m.allowed });
+      if (what === "ok") return { value: m.name, label: m.label, hint: lineOf(m) };
+      if (what === "would-refuse") {
+        // `report`: chosen as any other, with a soft note; never an alarm (nothing is refused).
+        return {
+          value: m.name,
+          label: m.label,
+          hint: [t("agents.model.wouldBeRefused"), m.refusal ?? lineOf(m)].filter(Boolean).join(" "),
+          soft: true,
+        };
+      }
       // The API's sentence is the explanation, as it came; the console adds the short label only.
       const warn = m.name === value;
       return {
@@ -279,7 +295,7 @@ function ModelChoices({
             </span>
           </button>
         );
-        if (!choice.forbidden || choice.value === null) return button;
+        if (!(choice.forbidden || choice.soft) || choice.value === null) return button;
         // A link cannot sit inside a button: it follows the forbidden model, under its explanation.
         return (
           <div key={choice.value} role="none">

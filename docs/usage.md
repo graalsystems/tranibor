@@ -2735,6 +2735,13 @@ there is no tick and no Create button; the administrator's choices are made in `
 The toolbar filters by vendor, by what the model reads, by price (free or paid) and by the data it may be used for;
 the filters are kept in the address, so a filtered list can be shared. A row opens the page of that model.
 
+What the data columns show depends on the organisation's data policy mode (see *Data classes*). With the policy **off**
+(the default), the organisation does not restrict models by data class: the list has no *May be used for* column and no
+filter on it, the page of a model says "This organisation does not restrict models by data class." in place of *Where
+to use it* (its *Data and security* facts stay: they are facts, not a restriction), and no model is marked as refused.
+In **report** and **enforce** the column, the filter and the card are shown. The list asks for every usage and shows,
+in *Used for*, what each model is enabled for (agents, embeddings, and so on).
+
 **One model** (`/library/models/<name>`; the name keeps its slashes, so a link reads `/library/models/openrouter/google/some-model%3Afree`)
 says in five parts what a member needs before giving the model to an agent. A model the organisation does not offer
 (an administrator may have disabled it) says so, with a link back to the list. Every fact has three states: a value,
@@ -2798,6 +2805,13 @@ verdict (*Allowed*, *Would be refused*, *Refused*). *Enforce*: a run whose model
 before it starts. Switching to *Enforce* asks first and says how many rows of the current report would be refused:
 **read the report, and change the models or the rules it points at, before you enforce.** The report's filters (verdict,
 class) are kept in the address.
+
+**What a member sees in each mode.** With the policy *off*, nothing: the model pickers (the agent builder, the project's
+model profiles, Ask's model chip) offer every model as before, and the Library shows no data restriction. In *report*, a
+model the rules would refuse for the data an agent can reach stays selectable, with a note, "Would be refused if the
+data policy were applied", the reason and a link to the model's page; nothing is blocked. In *enforce*, such a model is
+listed but greyed and cannot be chosen, with the reason and the link; a model already chosen stays, with a warning that
+its runs will be refused. If the policy cannot be read, the pickers behave as in *off*: the API still decides.
 
 ### Registering a remote agent (A2A)
 

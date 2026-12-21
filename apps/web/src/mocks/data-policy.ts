@@ -20,6 +20,11 @@ const rows: DataPolicyReport["rows"] = [
   { subject: "embed", subject_kind: "usage", project: null, data_class: "internal", raised_by: "the project's floor", model: "platform/embedder", verdict: "allowed", message: "Admitted: platform/embedder runs on the organisation's own infrastructure." },
 ];
 
+/** The demo policy's mode now: `off` for a fresh demo organisation, until an administrator changes it. */
+export function demoDataPolicyMode(): DataPolicy["mode"] {
+  return policy.mode;
+}
+
 function administrator(): boolean {
   try {
     return !(typeof window !== "undefined" && window.sessionStorage.getItem(storedName("mock.role")) === "contributor");

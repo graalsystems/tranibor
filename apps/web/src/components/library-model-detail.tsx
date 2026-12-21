@@ -22,6 +22,7 @@ import {
   vendorLabel,
 } from "@/lib/library-models";
 import { CLASS_LABEL, modalityWord } from "@/lib/library-model-words";
+import { useDataPolicyMode } from "@/lib/data-policy";
 import { useSession } from "@/lib/session";
 import type { ModelDataHandling, UsableModel } from "@/lib/types";
 
@@ -63,9 +64,10 @@ export function ModelDetail({ segments }: { segments: readonly string[] }) {
   const name = modelNameOf(segments);
   // The same read as the list: there is no route for one model, and an unknown one is simply not in it.
   const models = useQuery({
-    queryKey: ["usable-models", org, "library"],
-    queryFn: () => api.usableModels(org),
+    queryKey: ["usable-models", org, "library", "any"],
+    queryFn: () => api.usableModels(org, { usage: "any" }),
   });
+  const restricted = useDataPolicyMode(org) !== "off";
   const model = (models.data ?? []).find((m) => m.model_name === name);
   const back = (
     <p className="text-sm">
@@ -120,7 +122,14 @@ export function ModelDetail({ segments }: { segments: readonly string[] }) {
       <ProviderCard model={model} />
       <AbilitiesCard model={model} />
       <DataCard handling={model.data_handling} />
-      <UseCard model={model} />
+      {restricted ? (
+        <UseCard model={model} />
+      ) : (
+        // A policy that is `off` restricts nothing: the classes are the administrator's to read, not a limit here.
+        <p className="text-sm text-ink-muted" data-testid="use-unrestricted">
+          {t(key("use.unrestricted"))}
+        </p>
+      )}
     </div>
   );
 }

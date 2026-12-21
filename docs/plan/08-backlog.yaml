@@ -11224,3 +11224,12 @@ stories:
     depends_on: [S106-11]
     acceptance:
       - "A hint from a remote MCP server is stored as declared and never decides by itself"
+  - id: S106-26
+    title: "fix(api,web): a data policy that is off changes nothing a member sees"
+    stream: S106
+    sprint: 7
+    priority: 1
+    size: M
+    depends_on: [S106-14, S106-16, S106-17, S106-20]
+    acceptance:
+      - "With the policy off no usable model carries a verdict and no picker or Library page shows a restriction; in report a picker warns without blocking; in enforce it blocks as before"

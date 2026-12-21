@@ -1548,6 +1548,8 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.model.notAllowedSuffix": " — non autorisé pour ces données", // lang: fr-ok
   "agents.model.notAllowedCount": "Modèles non autorisés pour ces données ({count})", // lang: fr-ok
   "agents.model.seeUse": "Voir pour quelles données ce modèle est utilisable", // lang: fr-ok
+  "agents.model.wouldBeRefused": "Serait refusé si la politique de données était appliquée.", // lang: fr-ok
+  "agents.model.wouldBeRefusedCount": "Modèles qui seraient refusés si la politique de données était appliquée ({count})", // lang: fr-ok
   "agents.model.forbiddenNow":
     "Ce modèle n'est plus autorisé pour les données que cet agent peut atteindre : ses exécutions seront refusées quand la politique est appliquée.", // lang: fr-ok
   "agents.model.alias": "alias « {alias} »", // lang: fr-ok

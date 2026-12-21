@@ -9,6 +9,8 @@
  * and the report all use, as the permission rules have theirs (`permission-rules.ts`). The console decides
  * nothing: the checks here only give feedback before a save, and the API refuses the same faults.
  */
+import { useQuery } from "@tanstack/react-query";
+import { api } from "./api";
 import { globPhrase, type Translate } from "./permission-rules";
 import type { DataClass, DataPolicy, DataPolicyMode, DataPolicyRules, ModelFilter } from "./types";
 
@@ -24,6 +26,18 @@ export type ModeKey = "off" | "report" | "enforce";
 export const MODES: readonly ModeKey[] = ["off", "report", "enforce"];
 export const modeKey = (mode: DataPolicyMode): ModeKey => mode;
 export const modeValue = (key: ModeKey): DataPolicyMode => key;
+
+/**
+ * The organisation's data-policy mode, for a screen that must follow it (S106-26): a policy that is `off` (the
+ * default of every organisation) changes nothing a member sees. One cache entry, shared with the administrator's
+ * page. While the policy loads, or when it cannot be read, the answer is `off`: a picker must never block
+ * because the policy could not be read (the API stays the judge).
+ */
+export function useDataPolicyMode(org: string): ModeKey {
+  const policy = useQuery({ queryKey: ["data-policy", org], queryFn: () => api.dataPolicy(org), retry: false });
+  const mode = policy.isError ? undefined : policy.data?.mode;
+  return mode === "report" || mode === "enforce" ? mode : "off";
+}
 
 const HOSTING_WORDS = {
   on_premise: "partsB.dataClasses.sentence.hosting.onPremise",

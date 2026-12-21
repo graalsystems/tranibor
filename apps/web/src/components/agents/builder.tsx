@@ -60,7 +60,7 @@ import { EvalSuiteEditor, TrialBench } from "./trial";
 import { usableModels } from "@/lib/usable-models";
 import { EffortSelect } from "@/components/effort-select";
 import { ModelMark } from "@/components/model-mark";
-import { ModelRefusal, isForbiddenModel } from "@/components/model-refusal";
+import { ModelRefusal, useModelVerdict } from "@/components/model-refusal";
 import { someOf, usd } from "@/lib/format";
 import {
   grantNames,
@@ -396,10 +396,17 @@ export function AgentBuilder({
     queryFn: () => usableModels(org, { usage: "agent", ...dataContext }),
     retry: false,
   });
-  const forbidden = (models.data ?? []).filter(isForbiddenModel);
+  // What the policy's mode makes of `allowed` (S106-26): `off` shows nothing, `report` a soft note on a model
+  // that stays selectable, `enforce` a model that is listed but cannot be chosen.
+  const verdict = useModelVerdict(org);
+  const forbidden = (models.data ?? []).filter((m) => verdict(m) === "refuse");
+  const wouldRefuse = (models.data ?? []).filter((m) => verdict(m) === "would-refuse");
+  const noted = [...forbidden, ...wouldRefuse];
   // The current value may itself be forbidden (the policy or a connector's class changed after the agent was
-  // configured): it stays selected, with a warning; saving is not blocked here, the API judges.
+  // configured): it stays selected, with a warning (a soft note in `report`); saving is not blocked here, the
+  // API judges.
   const currentForbidden = spec.model ? forbidden.find((m) => m.model_name === spec.model) : undefined;
+  const currentNoted = spec.model ? noted.find((m) => m.model_name === spec.model) : undefined;
   const backends = useQuery({
     queryKey: ["platform-backends"],
     queryFn: () => api.backends(),
@@ -746,9 +753,9 @@ export function AgentBuilder({
                     value={spec.model ?? ""}
                     onChange={(e) => set({ model: e.target.value || null })}
                     aria-describedby={
-                      currentForbidden
+                      currentNoted
                         ? `${id}-refusal-current`
-                        : forbidden.length > 0
+                        : noted.length > 0
                           ? `${id}-forbidden`
                           : undefined
                     }
@@ -767,7 +774,7 @@ export function AgentBuilder({
                     {(models.data ?? []).length > 0 && (
                       <optgroup label={t("agents.builder.models")}>
                         {(models.data ?? []).map((m) =>
-                          isForbiddenModel(m) ? (
+                          verdict(m) === "refuse" ? (
                             // Listed in its place, never selectable; the reason is under the field.
                             <option
                               key={m.model_name}
@@ -779,7 +786,12 @@ export function AgentBuilder({
                               {t("agents.model.notAllowedSuffix")}
                             </option>
                           ) : (
-                            <option key={m.model_name} value={m.model_name}>
+                            // `report`: still selectable, its note under the field; `off`: nothing at all.
+                            <option
+                              key={m.model_name}
+                              value={m.model_name}
+                              title={verdict(m) === "would-refuse" ? (m.refusal ?? undefined) : undefined}
+                            >
                               {m.display_name || m.model_name}
                             </option>
                           ),
@@ -799,26 +811,35 @@ export function AgentBuilder({
                       )}
                   </Select>
                 </div>
-                {currentForbidden && (
+                {currentNoted && (
                   <ModelRefusal
                     id={`${id}-refusal-current`}
                     current
-                    model={currentForbidden.model_name}
-                    refusal={currentForbidden.refusal}
+                    soft={!currentForbidden}
+                    model={currentNoted.model_name}
+                    refusal={currentNoted.refusal}
                   />
                 )}
-                {forbidden.length > 0 && (
+                {noted.length > 0 && (
                   <details data-testid="builder-model-forbidden" className="text-xs">
                     <summary id={`${id}-forbidden`} className="cursor-pointer text-ink-muted">
-                      {t("agents.model.notAllowedCount", { count: forbidden.length })}
+                      {t(
+                        forbidden.length > 0 ? "agents.model.notAllowedCount" : "agents.model.wouldBeRefusedCount",
+                        { count: noted.length },
+                      )}
                     </summary>
                     <ul className="mt-1 space-y-1.5">
-                      {forbidden.map((m) => (
+                      {noted.map((m) => (
                         <li key={m.model_name}>
                           <span className="font-mono" data-verbatim>
                             {m.display_name || m.model_name}
                           </span>
-                          <ModelRefusal id={`${id}-refusal-${m.model_name}`} model={m.model_name} refusal={m.refusal} />
+                          <ModelRefusal
+                            id={`${id}-refusal-${m.model_name}`}
+                            model={m.model_name}
+                            refusal={m.refusal}
+                            soft={verdict(m) === "would-refuse"}
+                          />
                         </li>
                       ))}
                     </ul>

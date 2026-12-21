@@ -29,7 +29,11 @@ export interface ComboboxOption {
    * the arrows still reach it so its `note` is read, and Enter or a press on it does nothing.
    */
   disabled?: boolean;
-  /** Why the option is what it is, under its name: the reason of a disabled one, in the API's own words. */
+  /**
+   * Why the option is what it is, under its name: the reason of a disabled one, in the API's own words. An option
+   * that is not `disabled` may carry one too (S106-26: a model a policy in `report` mode would refuse stays
+   * selectable, with its note).
+   */
   note?: string;
   /** A link beside the note (opens the page the note speaks of). */
   link?: { href: string; label: string };

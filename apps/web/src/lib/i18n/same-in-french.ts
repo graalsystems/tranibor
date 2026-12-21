@@ -60,6 +60,8 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.myRunners.col.org",
   "shell.myRunners.col.claude",
   "admin.refusal.alias",
+  "partsB.libraryModels.usage.agent",
+  "partsB.libraryModels.usage.distill",
   "admin.refusal.code",
   "agents.builder.minutes",
   "agents.builder.runtime.code",

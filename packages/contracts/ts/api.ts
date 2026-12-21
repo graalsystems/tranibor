@@ -6882,9 +6882,9 @@ export type UsableModel = {
   cached_input_cost_per_1k?: number | null;
   /** what the model is enabled for; present with `usage=any` */
   usages?: Array<string>;
-  /** whether the data policy's rules admit the model for the context asked (`project`, `agent`), whatever the policy's mode: in `off` and `report` it says what `enforce` would do. Null when no context was asked */
+  /** whether the data policy's rules admit the model for the context asked (`project`, `agent`): in `report` it says what `enforce` would do. Null when no context was asked, or when the organisation's data policy is `off` */
   allowed?: boolean | null;
-  /** a sentence saying which source raises the class and what the model lacks; null when it is allowed or not asked */
+  /** a sentence saying which source raises the class and what the model lacks; null when it is allowed, when no context was asked, or when the organisation's data policy is `off` */
   refusal?: string | null;
 };
 
@@ -7199,9 +7199,9 @@ export type ConversationModel = {
   default?: boolean;
   /** the classes of data the organisation's policy admits the model for */
   allowed_classes?: Array<DataClass>;
-  /** whether the policy's rules admit it for this discussion, whatever the policy's mode (in `off` and `report` it says what `enforce` would do); null when no discussion was named */
+  /** whether the policy's rules admit it for this discussion (in `report` it says what `enforce` would do); null when no context was asked, or when the organisation's data policy is `off` */
   allowed?: boolean | null;
-  /** a sentence saying why not, when `allowed` is false */
+  /** a sentence saying why not, when `allowed` is false; null when no context was asked, or when the organisation's data policy is `off` */
   refusal?: string | null;
 };
 

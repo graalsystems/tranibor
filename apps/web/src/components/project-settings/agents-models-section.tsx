@@ -4,7 +4,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { EvalMatrixTable } from "@/components/eval-matrix";
-import { ModelRefusal, isForbiddenModel } from "@/components/model-refusal";
+import { ModelRefusal, useModelVerdict } from "@/components/model-refusal";
 import { modelHref } from "@/lib/library-models";
 import { Combobox, type ComboboxOption } from "@/components/pickers/combobox";
 import {
@@ -42,6 +42,7 @@ const PROFILES = ["standard", "strong", "cheap", "by_size"];
 /** The models the project's agents call, and the combinations the nightly evals have validated. */
 export function AgentsModelsSection({ slug }: { slug: string }) {
   const { org } = useSession();
+  const verdict = useModelVerdict(org);
   const { t } = useMessages();
   const matrix = useQuery({
     queryKey: ["matrix", slug],
@@ -70,27 +71,39 @@ export function AgentsModelsSection({ slug }: { slug: string }) {
       <Card title={t("project.agentsModels.profilesCard")}>
         <ModelsEditor
           models={models.data}
-          disponibles={(platformModels.data ?? []).map((m) => ({
-            value: m.model_name,
-            label: isForbiddenModel(m)
-              ? `${m.model_name}${t("agents.model.notAllowedSuffix")}`
-              : m.model_name,
-            detail:
-              m.display_name && m.display_name !== m.model_name
-                ? m.display_name
-                : undefined,
-            // Listed, read, never chosen: the API's sentence is its second line (a disabled option).
-            ...(isForbiddenModel(m)
-              ? {
-                  disabled: true,
-                  note: m.refusal ?? undefined,
-                  link: {
-                    href: modelHref(m.model_name),
-                    label: t("agents.model.seeUse"),
-                  },
-                }
-              : {}),
-          }))}
+          disponibles={(platformModels.data ?? []).map((m): ModelOption => {
+            const what = verdict(m);
+            return {
+              value: m.model_name,
+              label:
+                what === "refuse"
+                  ? `${m.model_name}${t("agents.model.notAllowedSuffix")}`
+                  : m.model_name,
+              detail:
+                m.display_name && m.display_name !== m.model_name
+                  ? m.display_name
+                  : undefined,
+              // `enforce`: listed, read, never chosen (a disabled option). `report`: still chosen, with a soft
+              // note. `off`: nothing at all.
+              ...(what === "ok"
+                ? {}
+                : {
+                    disabled: what === "refuse",
+                    soft: what === "would-refuse",
+                    refusal: m.refusal ?? undefined,
+                    note:
+                      what === "refuse"
+                        ? (m.refusal ?? undefined)
+                        : [t("agents.model.wouldBeRefused"), m.refusal]
+                            .filter(Boolean)
+                            .join(" "),
+                    link: {
+                      href: modelHref(m.model_name),
+                      label: t("agents.model.seeUse"),
+                    },
+                  }),
+            };
+          })}
           onSave={(body) =>
             faire(
               () => api.putModels(slug, body),
@@ -124,13 +137,16 @@ export function AgentsModelsSection({ slug }: { slug: string }) {
   );
 }
 
+/** A model of the list: the combobox's option, with the API's sentence and whether its note is only a remark. */
+type ModelOption = ComboboxOption & { refusal?: string; soft?: boolean };
+
 export function ModelsEditor({
   models,
   disponibles,
   onSave,
 }: {
   models?: ProjectModels;
-  disponibles: ComboboxOption[];
+  disponibles: ModelOption[];
   onSave: (body: ProjectModels) => Promise<void>;
 }) {
   const { t } = useMessages();
@@ -150,14 +166,14 @@ export function ModelsEditor({
     setAllowUnvalidated(models.allow_unvalidated ?? false);
   }
   // A model the project already names stays offered even when the catalogue no longer lists it.
-  const options: ComboboxOption[] = [
+  const options: ModelOption[] = [
     ...disponibles,
     ...Object.values(profils)
       .filter((m) => m && !disponibles.some((o) => o.value === m))
       .map((m) => ({ value: m, label: m })),
   ];
   const forbiddenNow = (profil: string) =>
-    options.find((o) => o.value === profils[profil] && o.disabled);
+    options.find((o) => o.value === profils[profil] && (o.disabled || o.soft));
   return (
     <div className="space-y-2 text-sm">
       {PROFILES.map((profil) => (
@@ -171,7 +187,7 @@ export function ModelsEditor({
             aria-describedby={
               forbiddenNow(profil) ? `refusal-${profil}` : undefined
             }
-            aria-invalid={forbiddenNow(profil) ? true : undefined}
+            aria-invalid={forbiddenNow(profil)?.disabled ? true : undefined}
             value={profils[profil] ?? ""}
             options={options}
             placeholder={
@@ -192,8 +208,9 @@ export function ModelsEditor({
           <ModelRefusal
             id={`refusal-${profil}`}
             current
+            soft={forbiddenNow(profil)!.soft}
             model={profils[profil]!}
-            refusal={forbiddenNow(profil)!.note}
+            refusal={forbiddenNow(profil)!.refusal ?? forbiddenNow(profil)!.note}
           />
         )}
         </div>

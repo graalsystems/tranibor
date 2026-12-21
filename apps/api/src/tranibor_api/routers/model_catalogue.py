@@ -489,9 +489,12 @@ async def _context_reach(
     organisation: Organization,
     project_slug: str | None,
     agent_slug: str | None,
+    *,
+    compute: bool = True,
 ) -> Reach | None:
     """The data class the caller's context reaches (`project`, and `agent` within it), computed once; None
-    when no context was asked. A project the caller cannot read, or an agent they cannot see, is a 404."""
+    when no context was asked. A project the caller cannot read, or an agent they cannot see, is a 404.
+    With `compute=False` (a policy that is `off`) the context is still checked, and nothing is reached."""
     if project_slug is None:
         if agent_slug is not None:
             raise unprocessable(
@@ -503,6 +506,8 @@ async def _context_reach(
     if not principal.can(Permission.PROJECT_READ, organisation.slug, project.slug):
         raise not_found("Project", f"{organisation.slug}/{project_slug}")
     if agent_slug is None:
+        if not compute:
+            return None
         return project_reach(organisation, project)
     agent = await agent_in_org(session, organisation, agent_slug)
     subject = await subject_of(session, agent)
@@ -511,6 +516,8 @@ async def _context_reach(
         or usable_in_project(agent.scope, agent.project_id, agent.slug, project.id) is not None
     ):
         raise not_found("Agent", f"{organisation.slug}/{agent_slug}")
+    if not compute:
+        return None
     try:
         resolved = await resolve_agent(session, organisation.id, project.id, agent.slug)
     except AgentUnavailable as refusal:
@@ -536,15 +543,21 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
     enabled, priced model the role may use, whatever its usages, each carrying them.
 
     Each item says what the model is (its facts, the data classes the organisation's rules admit it for)
-    and, with a `project` (and an `agent`), whether those rules admit it for the data that context
-    reaches, whatever the policy's mode: a read, never a decision, so no security event is recorded.
+    and, with a `project` (and an `agent`) and a policy in `report` or `enforce` mode, whether those rules
+    admit it for the data that context reaches: a read, never a decision, so no security event is
+    recorded. With the policy `off` (the default) nothing is said about it.
 
     By name, one page at a time (ADR 0206). The list merges catalogue rows with the gateway's live list
     and is cut by the organisation's policy: none of that is one SQL table, so it is built whole, then
     filtered on `q` (name, display name or provider) and cut by position."""
     _read(principal, org)
     organisation = await organisation_by_slug(session, org)
-    reach = await _context_reach(session, principal, organisation, project, agent)
+    rules = data_policy.load_policy(organisation)
+    # A policy that is `off` changes nothing a member sees: no reach is computed, nothing is said about
+    # `allowed` (S106-26).
+    reach = await _context_reach(
+        session, principal, organisation, project, agent, compute=rules["mode"] != "off"
+    )
     settings = service.org_settings(organisation)
     policy = await service.load_policy(session, organisation.id)
     rows = {r.model_name: r for r in await _rows(session, organisation)}
@@ -570,7 +583,6 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
         except Exception:  # the catalogue alone still answers
             live = {}
     tiers = settings["tiers"]
-    rules = data_policy.load_policy(organisation)
     out: list[UsableModel] = []
     for name in sorted(set(rows) | set(live)):
         row = rows.get(name)

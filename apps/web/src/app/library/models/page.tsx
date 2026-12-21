@@ -27,7 +27,8 @@ import {
   vendorLabel,
   type ModelFilters,
 } from "@/lib/library-models";
-import { CLASS_LABEL, modalityWord } from "@/lib/library-model-words";
+import { CLASS_LABEL, modalityWord, usageWord } from "@/lib/library-model-words";
+import { useDataPolicyMode } from "@/lib/data-policy";
 import { useSession } from "@/lib/session";
 import type { UsableModel } from "@/lib/types";
 
@@ -65,11 +66,14 @@ function Models() {
   const { org } = useSession();
   const router = useRouter();
   const query = useSearchParams();
-  const filters = filtersOf(query);
-  // No usage is asked: the route's default is `agent`, the models a member may give an agent.
+  // A policy that is `off` restricts nothing: no data-class column, no filter on it, and a `?class=` left in an
+  // old address is ignored (S106-26).
+  const restricted = useDataPolicyMode(org) !== "off";
+  const filters = { ...filtersOf(query), ...(restricted ? {} : { dataClass: "" as const }) };
+  // Every usage is asked, each model saying what it is enabled for (agents, embeddings, …).
   const models = useQuery({
-    queryKey: ["usable-models", org, "library"],
-    queryFn: () => api.usableModels(org),
+    queryKey: ["usable-models", org, "library", "any"],
+    queryFn: () => api.usableModels(org, { usage: "any" }),
   });
   const all = models.data ?? [];
   const rows = all.filter((m) => matchesFilters(m, filters));
@@ -150,12 +154,34 @@ function Models() {
       sortValue: (m) => m.max_input_tokens,
     },
     {
-      key: "usableFor",
-      header: t("partsB.libraryModels.col.usableFor"),
+      key: "usedFor",
+      header: t("partsB.libraryModels.col.usedFor"),
       className: "text-xs",
-      cell: (m) => <UsableFor classes={m.allowed_classes} />,
-      sortValue: (m) => (m.allowed_classes ? m.allowed_classes.length : null),
+      cell: (m) =>
+        (m.usages ?? []).length > 0 ? (
+          <span className="flex flex-wrap gap-1" data-testid="usages-of">
+            {(m.usages ?? []).map((u) => (
+              <Badge key={u} tone="neutral">
+                {usageWord(t, u)}
+              </Badge>
+            ))}
+          </span>
+        ) : (
+          <span className="text-ink-muted">{t("partsB.libraryModels.notStated")}</span>
+        ),
+      sortValue: (m) => (m.usages ?? []).join(", "),
     },
+    ...(restricted
+      ? [
+          {
+            key: "usableFor",
+            header: t("partsB.libraryModels.col.usableFor"),
+            className: "text-xs",
+            cell: (m: UsableModel) => <UsableFor classes={m.allowed_classes} />,
+            sortValue: (m: UsableModel) => (m.allowed_classes ? m.allowed_classes.length : null),
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -216,18 +242,20 @@ function Models() {
                 <option value="free">{t("partsB.libraryModels.filter.free")}</option>
                 <option value="paid">{t("partsB.libraryModels.filter.paid")}</option>
               </Select>
-              <Select
-                aria-label={t("partsB.libraryModels.filter.class")}
-                value={filters.dataClass}
-                onChange={(event) => show({ dataClass: event.target.value as ModelFilters["dataClass"] })}
-              >
-                <option value="">{t("partsB.libraryModels.filter.classAll")}</option>
-                {DATA_CLASSES.map((c) => (
-                  <option key={c} value={c}>
-                    {t(CLASS_LABEL[c])}
-                  </option>
-                ))}
-              </Select>
+              {restricted && (
+                <Select
+                  aria-label={t("partsB.libraryModels.filter.class")}
+                  value={filters.dataClass}
+                  onChange={(event) => show({ dataClass: event.target.value as ModelFilters["dataClass"] })}
+                >
+                  <option value="">{t("partsB.libraryModels.filter.classAll")}</option>
+                  {DATA_CLASSES.map((c) => (
+                    <option key={c} value={c}>
+                      {t(CLASS_LABEL[c])}
+                    </option>
+                  ))}
+                </Select>
+              )}
             </div>
           }
           empty={

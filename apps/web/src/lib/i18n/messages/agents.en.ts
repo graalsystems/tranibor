@@ -1512,6 +1512,8 @@ export const agents = {
   "agents.model.notAllowedSuffix": " — not allowed for this data",
   "agents.model.notAllowedCount": "Models not allowed for this data ({count})",
   "agents.model.seeUse": "See what this model may be used for",
+  "agents.model.wouldBeRefused": "Would be refused if the data policy were applied.",
+  "agents.model.wouldBeRefusedCount": "Models that would be refused if the data policy were applied ({count})",
   "agents.model.forbiddenNow":
     "This model is no longer allowed for the data this agent can reach: its runs will be refused when the policy is enforced.",
   "agents.model.alias": "alias {alias}",

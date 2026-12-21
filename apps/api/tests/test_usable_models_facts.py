@@ -2,7 +2,8 @@
 
 `GET /orgs/{org}/models/usable` serves each model's facts and the data classes the organisation's rules
 admit it for; with a `project` (and an `agent`) it says whether those rules admit it for what the
-context reaches, whatever the policy's mode, and records nothing: it is a read, not a decision.
+context reaches and the policy is `report` or `enforce`, and records nothing: it is a read, not a decision.
+With the policy `off` nothing is said and no reach is computed (S106-26).
 `usage=any` is the member's Library list. The conversation list says the same for a discussion.
 """
 
@@ -174,6 +175,7 @@ async def test_with_an_agent_a_secret_connector_refuses_the_model_that_attests_n
     await agent(client, connector="hr-suite")
     await _row("acme/attested", data_handling_override=ATTESTED)
     await _row("acme/blank")
+    await policy(client, "report")
     items = await _usable(client, project=project["slug"], agent="helper")
     assert items["acme/attested"]["allowed"] is True and items["acme/attested"]["refusal"] is None
     blank = items["acme/blank"]
@@ -190,6 +192,7 @@ async def test_with_a_project_only_its_floor_decides(
     client: AsyncClient, admin: str, project: dict[str, Any], gateway: Scripted
 ) -> None:
     await _row("acme/declared", gateway_facts={**PRICES, "data_handling": DECLARED})
+    await policy(client, "enforce")
     items = await _usable(client, project=project["slug"])
     assert items["acme/declared"]["allowed"] is True, "the organisation's default class is internal"
     await floor(client, project, "secret")
@@ -199,17 +202,80 @@ async def test_with_a_project_only_its_floor_decides(
     assert "may not see secret data, which the project's minimum data class brings in" in declared["refusal"]
 
 
+@pytest.fixture
+def reach_spy(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Every call to a function that computes what a context reaches, on either listing."""
+    from tranibor_api.routers import model_catalogue
+    from tranibor_api.services import conversation_models
+
+    calls: list[str] = []
+
+    def spy(name: str, real: Any) -> Any:
+        async def wrapped(*args: Any, **kwargs: Any) -> Any:
+            calls.append(name)
+            return await real(*args, **kwargs)
+
+        return wrapped
+
+    def spy_sync(name: str, real: Any) -> Any:
+        def wrapped(*args: Any, **kwargs: Any) -> Any:
+            calls.append(name)
+            return real(*args, **kwargs)
+
+        return wrapped
+
+    monkeypatch.setattr(model_catalogue, "reach_of", spy("reach_of", model_catalogue.reach_of))
+    monkeypatch.setattr(
+        model_catalogue, "project_reach", spy_sync("project_reach", model_catalogue.project_reach)
+    )
+    monkeypatch.setattr(
+        conversation_models,
+        "conversation_reach",
+        spy("conversation_reach", conversation_models.conversation_reach),
+    )
+    return calls
+
+
 @pytest.mark.parametrize("mode", ["off", "report", "enforce"])
-async def test_the_verdict_is_what_the_rules_say_in_every_mode_and_no_event_is_recorded(
-    client: AsyncClient, admin: str, project: dict[str, Any], gateway: Scripted, vendor: Any, mode: str
+async def test_the_verdict_follows_the_mode_and_no_event_is_recorded(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    gateway: Scripted,
+    vendor: Any,
+    reach_spy: list[str],
+    mode: str,
 ) -> None:
     await connect(client, "hr-suite", data_class="secret")
     await agent(client, connector="hr-suite")
     await _row("acme/blank")
     await policy(client, mode)
-    blank = (await _usable(client, project=project["slug"], agent="helper"))["acme/blank"]
-    assert blank["allowed"] is False and "may not see secret data" in blank["refusal"]
+    items = await _usable(client, project=project["slug"], agent="helper")
+    blank = items["acme/blank"]
+    if mode == "off":
+        assert blank["allowed"] is None and blank["refusal"] is None
+        assert all(m["allowed"] is None and m["refusal"] is None for m in items.values())
+        assert reach_spy == [], "`off` costs what it cost before the stream: no reach is computed"
+        # the project alone: the same
+        await _usable(client, project=project["slug"])
+        assert reach_spy == []
+    else:
+        assert blank["allowed"] is False and "may not see secret data" in blank["refusal"]
+        assert reach_spy == ["reach_of"]
+    # the classes are served in every mode: an administrator reads them while preparing a policy
+    assert blank["allowed_classes"] == ["public"]
     assert await checks() == [], "a listing is a read: it records no security event"
+
+
+async def test_a_context_that_does_not_exist_is_still_refused_when_the_policy_is_off(
+    client: AsyncClient, admin: str, project: dict[str, Any], gateway: Scripted
+) -> None:
+    await policy(client, "off")
+    assert (await client.get(USABLE, params={"project": "ghost"})).status_code == 404
+    assert (
+        await client.get(USABLE, params={"project": project["slug"], "agent": "ghost"})
+    ).status_code == 404
+    assert (await client.get(USABLE, params={"agent": "helper"})).status_code == 422
 
 
 async def test_a_project_that_does_not_exist_or_belongs_to_another_organisation_is_refused(
@@ -292,24 +358,31 @@ async def test_the_cached_input_price_is_the_catalogues_when_it_knows_one(
 
 @pytest.mark.parametrize("mode", ["off", "report", "enforce"])
 async def test_the_conversation_list_says_allowed_and_why_not_and_hides_nothing(
-    client: AsyncClient, admin: str, upstream: Upstream, vendor: Any, mode: str
+    client: AsyncClient, admin: str, upstream: Upstream, vendor: Any, reach_spy: list[str], mode: str
 ) -> None:
     await connect(client, "hr-suite", data_class="secret")
     await agent(client, connector="hr-suite")
     await _row("platform/standard", data_handling_override=ATTESTED)
     await policy(client, mode)
     conversation = await _open("northwind", admin)
+    reach_spy.clear()
     listed = await client.get(f"{ME}/models", params={"conversation": conversation})
     assert listed.status_code == 200, listed.text
     items = {m["name"]: m for m in listed.json()["items"]}
     assert sorted(items) == ["platform/cheap", "platform/standard", "platform/strong"], "nothing is hidden"
     standard = items["platform/standard"]
-    assert standard["allowed"] is True and standard["refusal"] is None
     assert standard["allowed_classes"] == ["public", "internal", "secret"]
-    strong = items["platform/strong"]
-    assert strong["allowed"] is False and strong["allowed_classes"] == ["public"]
-    assert "the model `platform/strong` may not see secret data" in strong["refusal"]
-    assert "the connector `hr-suite`" in strong["refusal"]
+    assert items["platform/strong"]["allowed_classes"] == ["public"]
+    if mode == "off":
+        assert all(m["allowed"] is None and m["refusal"] is None for m in items.values())
+        assert reach_spy == [], "`off`: the reach is not computed"
+    else:
+        assert standard["allowed"] is True and standard["refusal"] is None
+        strong = items["platform/strong"]
+        assert strong["allowed"] is False
+        assert "the model `platform/strong` may not see secret data" in strong["refusal"]
+        assert "the connector `hr-suite`" in strong["refusal"]
+        assert reach_spy == ["conversation_reach"]
     assert await checks() == []
     # without a discussion: the classes only
     bare = await client.get(f"{ME}/models", params={"org": "northwind"})

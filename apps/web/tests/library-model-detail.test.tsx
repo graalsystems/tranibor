@@ -17,15 +17,18 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: { email: "ada@acme.dev" } }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, usableModels: vi.fn() } };
+  return { ...real, api: { ...real.api, usableModels: vi.fn(), dataPolicy: vi.fn() } };
 });
 
-const demo = () => usableModelsOf("/orgs/acme/models/usable").items;
+const demo = () => usableModelsOf("/orgs/acme/models/usable").items.map((m) => ({ ...m, usages: ["agent"] }));
+const policy = (mode: "off" | "report" | "enforce") =>
+  vi.mocked(api.dataPolicy).mockResolvedValue({ mode, default_class: "internal", rules: { public: [{}], internal: [{}], secret: [] } });
 const base: UsableModel = { model_name: "x/model", display_name: "Model", provider: "x", tiers: [], priced_by: "gateway" };
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.usableModels).mockResolvedValue(demo());
+  policy("enforce");
 });
 afterEach(cleanup);
 
@@ -188,6 +191,38 @@ describe("data and security", () => {
     await open(["platform", "cheap"]);
     expect(section("data").getByText("Nothing is known about how this model handles data.")).toBeInTheDocument();
     expect(section("data").queryByText("Retention")).toBeNull();
+  });
+});
+
+describe("a policy that is off or reports (S106-26)", () => {
+  it("says in one sentence that nothing is restricted when the policy is off, and keeps the facts", async () => {
+    policy("off");
+    await open(["platform", "strong"]);
+    const sentence = await screen.findByTestId("use-unrestricted");
+    expect(sentence).toHaveTextContent("This organisation does not restrict models by data class.");
+    expect(screen.queryByTestId("section-use")).toBeNull();
+    expect(screen.queryByTestId("use-public")).toBeNull();
+    expect(screen.queryByText(/Where to use it/)).toBeNull();
+    // what the model is stays: those are facts, not a restriction
+    expect(screen.getByTestId("section-data")).toBeInTheDocument();
+  });
+
+  it("asks for every usage", async () => {
+    await open(["platform", "strong"]);
+    expect(api.usableModels).toHaveBeenCalledWith("acme", { usage: "any" });
+  });
+
+  it("shows the card in report and in enforce, and reads the policy as off while it cannot be read", async () => {
+    for (const mode of ["report", "enforce"] as const) {
+      policy(mode);
+      await open(["platform", "strong"]);
+      expect(await screen.findByTestId("section-use")).toBeInTheDocument();
+      expect(screen.queryByTestId("use-unrestricted")).toBeNull();
+      cleanup();
+    }
+    vi.mocked(api.dataPolicy).mockRejectedValue(new Error("unreadable"));
+    await open(["platform", "strong"]);
+    expect(await screen.findByTestId("use-unrestricted")).toBeInTheDocument();
   });
 });
 
