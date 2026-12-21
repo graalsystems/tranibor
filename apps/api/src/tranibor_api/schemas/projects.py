@@ -11,7 +11,7 @@ from pydantic import AfterValidator, Field, field_validator, model_validator
 from tranibor_contracts import ProjectConfig
 from tranibor_core.subscription_credentials import refuse_in_values as refuse_subscription_in_values
 
-from .base import Dto, PageMeta
+from .base import DataClassName, Dto, PageMeta
 from .org_groups import GROUP_SLUG_PATTERN
 
 #: The longest note for Ask a project's owners may write, in characters (S63-66).
@@ -298,6 +298,9 @@ class OperationDto(Dto):
     hinted_effects: list[str] = Field(default_factory=list)
     #: a person set `access` and `effects`; a discovery never overwrites them (ADR 0253 §2)
     access_set_by_person: bool = False
+    #: the class of data this operation serves when it differs from its connector's, as the administrator
+    #: set it (ADR 0351); null: its connector's applies
+    data_class: DataClassName | None = None
     #: the digest of the tool's whole definition in force (ADR 0254 §1); none until its next discovery
     definition_digest: str | None = None
     #: the definition in force: `inputSchema`, `description`, `title`, `annotations` (ADR 0254 §1)
@@ -416,6 +419,10 @@ class OrgConnectorDto(Dto):
     manager_groups: list[str] = Field(default_factory=list)
     #: the groups whose members may use its tools; empty: everyone (ADR 0279)
     user_groups: list[str] = Field(default_factory=list)
+    #: the class of data it serves, as the administrator set it (ADR 0351); null: not set
+    data_class: DataClassName | None = None
+    #: the class its plugin's server declares; read only, the administrator's value wins
+    data_class_declared: DataClassName | None = None
 
     @field_validator("secret_refs", mode="before")
     @classmethod
@@ -477,6 +484,8 @@ class OrgConnectorUpdate(Dto):
     manager_groups: list[GroupSlug] | None = None
     #: the groups whose members may use its tools, `[]` for everyone; administrator only (ADR 0279)
     user_groups: list[GroupSlug] | None = None
+    #: the class of data it serves; the organisation's administrator only; null clears it (ADR 0351)
+    data_class: DataClassName | None = None
 
     @model_validator(mode="after")
     def _no_subscription_credential(self) -> Self:
@@ -543,6 +552,8 @@ class OperationPatch(Dto):
     platform_arguments: list[PlatformArgument] | None = None
     #: null or false (sent) withdraws it; absent leaves it (S65-14, ADR 0149 §6)
     in_doubt_accepted: bool | None = None
+    #: the class of data this operation serves; null (sent) clears it and its connector's applies (ADR 0351)
+    data_class: DataClassName | None = None
 
     @field_validator("platform_arguments")
     @classmethod

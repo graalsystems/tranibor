@@ -279,6 +279,7 @@ async def _dto(
         owner_project=base.owner_project,
         restricted=base.restricted,
         hidden_from_ask=base.hidden_from_ask,
+        data_class=base.data_class,
         can=can,
         cannot_reason=allowed[KnowledgeAction.EDIT].reason,
         my_role=role_of(principal, org, base, held),

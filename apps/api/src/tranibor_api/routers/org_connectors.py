@@ -49,7 +49,7 @@ from ..schemas import (
     SecretValue,
 )
 from ..secret_store import secret_states
-from ..services import connector_view, outpost_writes, plugin_servers
+from ..services import connector_view, data_classes, outpost_writes, plugin_servers
 from ..services.argument_grants import refuse_condition, refuse_constraint
 from ..services.ask_person_listing import declares as lists_per_person
 from ..services.catalogue_rights import (
@@ -423,16 +423,29 @@ async def update_org_connector(
         or body.manager_groups is not None
         or body.user_groups is not None
         or body.allow_egress
+        or "data_class" in body.model_fields_set
     ):
         raise forbidden(
-            f"who manages and who uses the connector `{name}`, where it is available and the hosts it opens "
-            f"are decided by the administrator of {org}"
+            f"who manages and who uses the connector `{name}`, where it is available, the hosts it opens "
+            f"and the class of data it serves are decided by the administrator of {org}"
         )
     if "description" in body.model_fields_set:
         await _describe(session, principal, organisation, instance, body.description)
     if body.model_fields_set & {"title", "website_url"}:
         await _name(session, principal, organisation, instance, body)
-    if body.model_fields_set <= {"description", "title", "website_url", "manager_groups", "user_groups"}:
+    if "data_class" in body.model_fields_set:
+        await data_classes.set_class(
+            session, principal, instance, body.data_class, action="org.connector.data_class",
+            org_id=organisation.id, target_type="org_connector", name=name,
+        )  # fmt: skip
+    if body.model_fields_set <= {
+        "description",
+        "title",
+        "website_url",
+        "manager_groups",
+        "user_groups",
+        "data_class",
+    }:
         # Only its words or who manages and uses it change: its configuration, its secrets and its state
         # are not touched, and a plugin's server is not rolled.
         await _set_groups(session, principal, organisation, instance, body)
@@ -804,6 +817,11 @@ async def update_operation(
             if field in body.model_fields_set
         },
     )
+    if "data_class" in body.model_fields_set:
+        await data_classes.set_class(
+            session, principal, op_row, body.data_class, action="org.connector.operation.data_class",
+            org_id=organisation.id, target_type="connector_operation", connector=name, operation=operation,
+        )  # fmt: skip
     if body.policy is not None:
         op_row.policy = body.policy
     if body.groups is not None:
@@ -834,7 +852,7 @@ async def update_operation(
         target_id=op_row.id,
         connector=name,
         operation=operation,
-        **body.model_dump(exclude_unset=True),
+        **body.model_dump(exclude_unset=True, exclude={"data_class"}),
     )
     return operation_dto(op_row, instance)
 

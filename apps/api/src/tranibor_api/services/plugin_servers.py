@@ -464,6 +464,7 @@ async def _sync_operations(session: AsyncSession, instance: OrgConnector) -> Non
                     input_schema=op.get("input_schema"),
                     description=op.get("description") or None,
                     effects=sorted(op.get("effects") or []),
+                    data_class_declared=op.get("data_class"),
                 )
             )
             continue
@@ -473,6 +474,8 @@ async def _sync_operations(session: AsyncSession, instance: OrgConnector) -> Non
         # the organisation added.
         row.effects = sorted(set(row.effects or []) | set(op.get("effects") or []))
         row.description = op.get("description") or row.description
+        # What the server declares follows its upgrade; the administrator's `data_class` is never touched.
+        row.data_class_declared = op.get("data_class")
         if op.get("input_schema") is not None:
             row.input_schema = op["input_schema"]
     for row in rows.values():
@@ -556,6 +559,7 @@ async def provision_instance(
         await _drop_fake(instance, decl, settings)
         instance.plugin_server = decl
         instance.catalogue_entry = f"plugin:{plugin}/{doc['name']}@{version}"[:128]
+    instance.data_class_declared = doc.get("data_class")
     await _sync_operations(session, instance)
     await reconcile(session, instance, settings)
     return instance

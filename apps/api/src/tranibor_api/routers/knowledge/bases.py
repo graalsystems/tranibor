@@ -41,6 +41,7 @@ from ...schemas.knowledge import (
     KnowledgeBasePatch,
     ProjectKnowledgeBaseCreate,
 )
+from ...services import data_classes
 from ...services.organisations import organisation_by_slug
 from ._common import (
     _base,
@@ -365,6 +366,9 @@ async def update_knowledge_base(
     if changes.get("hidden_from_ask") is not None and not can_manage(principal, org):
         # What Ask may read is the administrators' decision, not the base owners' (ADR 0238).
         raise forbidden("hiding a knowledge base from Ask needs org_admin")
+    if "data_class" in changes and not can_manage(principal, org):
+        # What a base holds is classified by the organisation's administrators (ADR 0351 §3).
+        raise forbidden("classifying the data a knowledge base holds needs agent:manage")
     reconfigures = any(changes.get(field) is not None for field in ("index_connector", "index_config"))
     if reconfigures:
         # Where an external base reads from, and which principal everyone holds there, is part of its reach.
@@ -398,6 +402,11 @@ async def update_knowledge_base(
     was_indexed = is_indexed(base)
     refill = _change_language(base, changes.get("language"))
     reindex = await _apply_fields(session, base, changes)
+    if "data_class" in changes:
+        await data_classes.set_class(
+            session, principal, base, changes["data_class"], action="knowledge.data_class",
+            org_id=base.org_id, target_type="knowledge_base", slug=base.slug,
+        )  # fmt: skip
     base.index_connector, base.index_config = new_connector, new_config
     base.scope = scope
     base.projects = sorted(set(projects)) if scope == "projects" else []

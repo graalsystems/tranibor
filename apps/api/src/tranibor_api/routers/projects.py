@@ -28,6 +28,7 @@ from tranibor_core.code_sessions_setting import (
     code_session_max_hours_of,
     code_sessions_of,
 )
+from tranibor_core.data_classes import DATA_CLASSES
 from tranibor_core.memory_scope import MEMORY_KEY_SETTING, memory_key
 from tranibor_core.project_subscriptions_switch import ORG_SETTING as PROJECT_SUBSCRIPTIONS_SETTING
 from tranibor_core.project_subscriptions_switch import org_project_subscriptions
@@ -519,6 +520,13 @@ async def get_project_tools(ctx: ProjectCtx, session: Db) -> dict[str, Any]:
     }
 
 
+def _lowers_floor(before: str | None, after: str | None) -> bool:
+    """Whether a new `data_class` of a project is lower than the one it has (None is the lowest)."""
+    if before is None:
+        return False
+    return after is None or DATA_CLASSES.index(after) < DATA_CLASSES.index(before)
+
+
 @router.patch("/projects/{id}", response_model=ProjectDto, operation_id="updateProject")
 async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> ProjectDto:
     ctx.require(Permission.PROJECT_WRITE)
@@ -549,6 +557,17 @@ async def update_project(ctx: ProjectCtx, body: ProjectUpdate, session: Db) -> P
             # opens to the project. Leaving them to the project team would make its own list the only
             # control — a project owner could thus open the tools of another trade.
             ctx.require(Permission.TOOLS_GRANT)
+        # ADR 0351 §3: a project's owner may set or raise the floor of its class; lowering or clearing
+        # it is the organisation administrator's (a configuration sent without `data_class` clears it).
+        floor_before, floor_after = config_before.get("data_class"), body.config.data_class
+        if _lowers_floor(floor_before, floor_after) and not ctx.principal.can(
+            Permission.TOOLS_GRANT, ctx.org_slug
+        ):
+            raise forbidden(
+                f"the class of data of {ctx.org_slug}/{ctx.project.slug} is a floor: its owner may raise it, "
+                f"and lowering or clearing it (it is `{floor_before}`) is decided by the administrator of "
+                f"{ctx.org_slug}"
+            )
         routed = notice_routes.routing_of_project(ctx.project)
         await notice_routes.require_valid(
             session, ctx.project.org_id, ctx.project, body.config.notify, before=routed

@@ -89,6 +89,12 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     #: Slugs of the groups whose members may use its tools (ADR 0279). Empty: everyone, as before.
     #: Non-empty: a run or a discussion acting for none of them is not offered the connector.
     user_groups: Mapped[list[str]] = mapped_column(Json, default=list, server_default="[]")
+    #: The class of data it serves, as the organisation's administrator set it (ADR 0351 §3): the value
+    #: that wins, in either direction. `NULL`: not set; the declared class, else the default, applies.
+    data_class: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: The class its plugin's server declares, refreshed by every install and upgrade; never written by a
+    #: person. `NULL`: the server declares none.
+    data_class_declared: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class OrgConnectorProject(Base, PkMixin, TimestampMixin):
@@ -163,6 +169,10 @@ class ConnectorOperation(Base, PkMixin, TimestampMixin):
     #: The definition the server changed to, held until a person reopens the operation naming its digest
     #: (ADR 0254 §3): `{definition_digest, definition, access, effects}`. None: nothing waits.
     pending_definition: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: The class of data this operation serves, as the administrator set it (ADR 0351 §3), and the one its
+    #: plugin's server declares (refreshed by an upgrade, never by a person). `NULL`: its connector's applies.
+    data_class: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    data_class_declared: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class ProjectOperationPolicy(Base, PkMixin, TimestampMixin):

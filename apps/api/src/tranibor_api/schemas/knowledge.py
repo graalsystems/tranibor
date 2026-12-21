@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
-from .base import Dto, PageMeta
+from .base import DataClassName, Dto, PageMeta
 
 SLUG = r"^[a-z][a-z0-9-]{1,62}$"
 Scope = Literal["org", "projects", "groups"]
@@ -99,6 +99,8 @@ class KnowledgeBasePatch(Dto):
     index_config: KnowledgeIndexConfig | None = None
     #: a built-in base's search language (S93-04); changing it re-tokenises the base's chunks in place
     language: SearchLanguage | None = None
+    #: the class of data it holds; `agent:manage` only; null (sent) clears it (ADR 0351)
+    data_class: DataClassName | None = None
 
 
 GrantSubject = Literal["user", "group", "project"]
@@ -239,6 +241,9 @@ class KnowledgeBaseDto(Dto):
     restricted: bool = False
     #: an administrator opted it out of Ask (S63-71): no conversation of a house assistant is served it
     hidden_from_ask: bool = False
+    #: the class of data it holds, as its owner set it (ADR 0351); null: not set. A restricted base reaches
+    #: `secret` whatever this says
+    data_class: DataClassName | None = None
     #: what the caller may do, and the server's sentence when it may not edit (S42-11)
     can: KnowledgePermissions | None = None
     cannot_reason: str | None = None

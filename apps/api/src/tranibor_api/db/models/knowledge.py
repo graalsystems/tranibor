@@ -83,6 +83,9 @@ class KnowledgeBase(Base, PkMixin, TimestampMixin):
     #: an `external` base: `project`, `sources`, `containers`, `everyone_principal`
     index_config: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     language: Mapped[str] = mapped_column(String(16), default="simple", server_default="simple")  # S93-04
+    #: The class of data it holds, as the administrator set it (ADR 0351 §2); a `restricted` base is at least
+    #: `secret` whatever this says. `NULL`: the organisation's default class applies.
+    data_class: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class KnowledgeGrant(Base, PkMixin, TimestampMixin):

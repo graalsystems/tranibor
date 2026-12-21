@@ -3,9 +3,12 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
+
+#: The scale of data classes (ADR 0351 §1), in the order `tranibor_core.data_classes.DATA_CLASSES` keeps.
+DataClassName = Literal["public", "internal", "secret"]
 
 
 class Dto(BaseModel):
