@@ -61,6 +61,7 @@ from ..db.models import (
     AssistantToolBinding,
     ConnectorOperation,
     Delegation,
+    Membership,
     Organization,
     OrgConnector,
     User,
@@ -713,6 +714,21 @@ async def _claim(session: AsyncSession, sub: Subscription, window: datetime) -> 
     return bool(claimed.rowcount)  # type: ignore[attr-defined]
 
 
+async def _organisation_role(session: AsyncSession, organisation: Organization, user: User) -> Role | None:
+    """The subscriber's role in the organisation itself, read from their membership now; `None` for a person
+    who is not, or no longer, a member of it (a project role alone is not one)."""
+    found = (
+        await session.execute(
+            select(Membership.role).where(
+                Membership.org_id == organisation.id,
+                Membership.user_id == user.id,
+                Membership.project_id.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    return Role(found) if found is not None else None
+
+
 @dataclass(slots=True)
 class Gate:
     """What a run of a subscription is judged on: the entities, the delegation, and why it is refused."""
@@ -751,11 +767,15 @@ async def gate(session: AsyncSession, sub: Subscription, now: datetime) -> Gate 
         refusal = "the task is no longer declared by the assistant"
     elif row.status != assistants.READY:
         refusal = f"the installation is {row.status}"
+    elif (role := await _organisation_role(session, organisation, user)) is None:
+        # A subscription outlives its subscriber's membership: the person who left is judged on what they
+        # hold now, never on a role made up for the check (ADR 0348 §10).
+        refusal = "the subscriber is no longer a member of the organisation"
     elif not holds(
         Principal(
             user_id=user.id,
             email=user.email,
-            org_roles={organisation.slug: Role.VIEWER},
+            org_roles={organisation.slug: role},
             groups=await groups_of(session, user),
         ),
         Permission.ASSISTANT_USE,
