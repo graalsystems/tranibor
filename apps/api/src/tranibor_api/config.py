@@ -680,6 +680,15 @@ class Settings(BaseSettings):
     #: terms for their deployment. The workers read the same variable: off, placement reads no lent token
     #: and a run recorded on one is refused at its start.
     lent_subscriptions: bool = False
+    #: `TRANIBOR_CODE_SESSIONS` (ADR 0344 §2): whether a person may open a code session, their coding CLI
+    #: under a key of its own or their lent account, through `/me/code-sessions` and
+    #: `/orgs/{org}/code-sessions`; both answer 404 when it is off. Off by default in every posture: the
+    #: organisation's own setting `code_sessions` is the second lock.
+    code_sessions: bool = False
+    #: `TRANIBOR_MODEL_DOOR_URL` (ADR 0344 §5): the address a person's machine sends a code session's model
+    #: requests to (the model door, routed by the chart to the gateway's inference paths only). Unset: an
+    #: organisation-credential session is refused (409 `model_door_not_configured`), a subscription one opens.
+    model_door_url: str = ""
     #: `TRANIBOR_CHAT_SOCKET` (ADR 0273 §6): whether this replica opens a Socket Mode connection for each
     #: `slack` chat connector whose mode is `socket`. Unset, it follows the posture: on in a personal
     #: installation (no public address needed), off everywhere else; an operator may set it either way.

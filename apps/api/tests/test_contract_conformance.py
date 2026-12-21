@@ -10,25 +10,8 @@ PREFIX = "/api/v1"
 
 # Contract-first (ADR 0001): operations the contract declares before the API serves them. Each entry
 # names the story that implements it; an entry the API does serve must be removed from here.
-CONTRACT_ONLY: dict[str, str] = {
-    # S104-01 (ADR 0344): the contract of the code sessions lands first; S104-02 serves the sessions' routes,
-    # S104-03 the handoff, and each removes its own entries (here and in `CONTRACT_ONLY_PATHS`).
-    "openMyCodeSession": "S104-02",
-    "listMyCodeSessions": "S104-02",
-    "getMyCodeSession": "S104-02",
-    "beatMyCodeSession": "S104-02",
-    "closeMyCodeSession": "S104-02",
-    "listOrgCodeSessions": "S104-02",
-    "revokeCodeSession": "S104-02",
-}
-CONTRACT_ONLY_PATHS: set[str] = {
-    "/me/code-sessions",  # S104-02
-    "/me/code-sessions/{session_id}",  # S104-02
-    "/me/code-sessions/{session_id}/heartbeat",  # S104-02
-    "/me/code-sessions/{session_id}/close",  # S104-02
-    "/orgs/{org}/code-sessions",  # S104-02
-    "/orgs/{org}/code-sessions/{session_id}/revoke",  # S104-02
-}
+CONTRACT_ONLY: dict[str, str] = {}
+CONTRACT_ONLY_PATHS: set[str] = set()
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
 #: operation the API already serves, before the API honours it. Until the story named serves it, the API

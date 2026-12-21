@@ -59,6 +59,7 @@ from .automation_grants import AutomationGrant
 from .capabilities import RunCapabilityGrant
 from .change_requests import CHANGE_REQUEST_STATES, ChangeRequest
 from .chat import ChatEventRecord, EventProposal, EventRule
+from .code_sessions import CodeSession
 from .connectors import (
     ConnectorOperation,
     GitHubAppRegistration,
@@ -266,6 +267,7 @@ __all__ = [
     "ChangeRequest",
     "ChatEventRecord",
     "CheckConstraint",
+    "CodeSession",
     "ConnectedAccount",
     "Connector",
     "ConnectorOperation",

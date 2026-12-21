@@ -14,6 +14,7 @@ from tranibor_core.artifact_pages import ArtifactPages
 from tranibor_core.artifact_records_setting import ArtifactRecords
 from tranibor_core.artifact_sharing import ArtifactSharing
 from tranibor_core.automations_setting import Automations
+from tranibor_core.code_sessions_setting import CodeSessions
 from tranibor_core.project_subscriptions_switch import OrgProjectSubscriptions
 from tranibor_core.start_workflows import StartWorkflows
 from tranibor_core.tool_scripts_switch import OrgToolScripts
@@ -174,8 +175,6 @@ class BrowserSessionPage(Dto):
 
 #: The languages the console's catalogue holds (ADR 0241).
 ConsoleLanguage = Literal["en", "fr"]
-#: The organisation setting `code_sessions` (ADR 0344); S104-02 may move it to the core.
-CodeSessions = Literal["on", "off"]
 
 
 class OrgDto(Dto):
@@ -227,7 +226,7 @@ class OrgDto(Dto):
     #: 403 `automations_off`) or `on`. Its administrator changes it.
     automations: Automations = "off"
     #: Whether a person may open a code session on its projects (ADR 0344, S104-01): `off` (the default) or
-    #: `on`. Its administrator changes it; the router writes it from S104-02.
+    #: `on`. Its administrator changes it; the router writes it (S104-02).
     code_sessions: CodeSessions = "off"
     #: The cap of the model key a code session mints, in USD (ADR 0344).
     code_session_budget_usd: float = Field(default=20, gt=0, le=500)
@@ -285,11 +284,11 @@ class OrgUpdate(Dto):
     #: default (`off`), like `tool_scripts`.
     automations: Automations | None = None
     #: Absent: unchanged. `on` or `off`: whether a person may open a code session (ADR 0344). `null`: back to
-    #: the default (`off`). Served from S104-02.
+    #: the default (`off`).
     code_sessions: CodeSessions | None = None
-    #: Absent: unchanged. `null`: back to the default (20). Served from S104-02.
+    #: Absent: unchanged. `null`: back to the default (20).
     code_session_budget_usd: float | None = Field(default=None, gt=0, le=500)
-    #: Absent: unchanged. `null`: back to the default (8). Served from S104-02.
+    #: Absent: unchanged. `null`: back to the default (8).
     code_session_max_hours: int | None = Field(default=None, ge=1, le=12)
 
 

@@ -20,6 +20,14 @@ from tranibor_core.artifact_sharing import ORG_SETTING as ARTIFACT_SHARING_SETTI
 from tranibor_core.artifact_sharing import artifact_sharing_of
 from tranibor_core.automations_setting import ORG_SETTING as AUTOMATIONS_SETTING
 from tranibor_core.automations_setting import automations_of
+from tranibor_core.code_sessions_setting import BUDGET_SETTING as CODE_SESSION_BUDGET_SETTING
+from tranibor_core.code_sessions_setting import MAX_HOURS_SETTING as CODE_SESSION_HOURS_SETTING
+from tranibor_core.code_sessions_setting import ORG_SETTING as CODE_SESSIONS_SETTING
+from tranibor_core.code_sessions_setting import (
+    code_session_budget_usd_of,
+    code_session_max_hours_of,
+    code_sessions_of,
+)
 from tranibor_core.memory_scope import MEMORY_KEY_SETTING, memory_key
 from tranibor_core.project_subscriptions_switch import ORG_SETTING as PROJECT_SUBSCRIPTIONS_SETTING
 from tranibor_core.project_subscriptions_switch import org_project_subscriptions
@@ -194,6 +202,9 @@ def _display_fields(organisation: Organization) -> dict[str, Any]:
         "artifacts_pages": artifact_pages_of(organisation.settings),
         "artifacts_records": "on" if records_enabled_of(organisation.settings) else "off",
         "automations": automations_of(organisation.settings),
+        "code_sessions": code_sessions_of(organisation.settings),
+        "code_session_budget_usd": code_session_budget_usd_of(organisation.settings),
+        "code_session_max_hours": code_session_max_hours_of(organisation.settings),
     }
 
 
@@ -242,6 +253,9 @@ def _audited(organisation: Organization) -> dict[str, Any]:
         "artifacts_pages": artifact_pages_of(organisation.settings),
         "artifacts_records": "on" if records_enabled_of(organisation.settings) else "off",
         "automations": automations_of(organisation.settings),
+        "code_sessions": code_sessions_of(organisation.settings),
+        "code_session_budget_usd": code_session_budget_usd_of(organisation.settings),
+        "code_session_max_hours": code_session_max_hours_of(organisation.settings),
     }
 
 
@@ -271,6 +285,11 @@ def _refuse_admin_switches(org: str, body: OrgUpdate) -> None:
         raise forbidden(f"whether a page reaches its records in {org} is its org_admin's choice")
     if "automations" in body.model_fields_set:
         raise forbidden(f"whether the recipes of {org}'s members may call tools is its org_admin's choice")
+    for field in ("code_sessions", "code_session_budget_usd", "code_session_max_hours"):
+        if field in body.model_fields_set:
+            raise forbidden(
+                f"whether {org}'s people may open code sessions, and their limits, is its org_admin's choice"
+            )
 
 
 @router.patch("/orgs/{org}", response_model=OrgDto, operation_id="updateOrg")
@@ -360,6 +379,9 @@ async def update_org(org: str, body: OrgUpdate, session: Db, principal: Me) -> O
         ("artifacts_pages", ARTIFACT_PAGES_SETTING),
         ("artifacts_records", ARTIFACT_RECORDS_SETTING),
         ("automations", AUTOMATIONS_SETTING),
+        ("code_sessions", CODE_SESSIONS_SETTING),
+        ("code_session_budget_usd", CODE_SESSION_BUDGET_SETTING),
+        ("code_session_max_hours", CODE_SESSION_HOURS_SETTING),
     ):
         if field in body.model_fields_set:
             settings = {k: v for k, v in (organisation.settings or {}).items() if k != key}

@@ -1015,7 +1015,38 @@ def _publication_entry(event: Event) -> TimelineEntry:
     )
 
 
+#: A code session's opening and end on a work item (ADR 0344 §9, S104-02); `services.code_sessions` writes it.
+CODE_SESSION_EVENT = EventType.WORKITEM_CODE_SESSION.value
+
+
+def _code_session_entry(event: Event) -> TimelineEntry:
+    said = event.payload
+    gesture = str(said.get("gesture") or "")
+    who = str(said.get("by") or "")
+    tool = str(said.get("tool") or "")
+    if gesture == "opened":
+        title, detail = f"held by a code session ({tool})", "the work item is paused while it lasts"
+    elif gesture == "closed":
+        cost = said.get("cost_usd")
+        spent = f"{cost:.2f} $" if isinstance(cost, int | float) else "spend unknown"
+        title = f"handed back from a code session: {said.get('then') or 'kept'}"
+        detail = f"{said.get('commits', 0)} commits, {said.get('duration_s', 0) // 60} min, {spent}"
+    else:
+        title = f"code session {gesture}"
+        detail = f"{said.get('reason') or ''}; the work item stays paused"
+    return TimelineEntry(
+        ts=event.ts,
+        kind="comment",
+        title=title,
+        detail=detail,
+        actor=who,
+        actor_kind="user" if who else "system",
+    )
+
+
 def _event_entry(event: Event) -> TimelineEntry | None:
+    if event.type == CODE_SESSION_EVENT:
+        return _code_session_entry(event)
     if event.type in _PUBLICATIONS:
         return _publication_entry(event)
     if event.type == EventType.WORKITEM_STATE_CHANGED:
@@ -1122,6 +1153,7 @@ _TIMELINE_EVENTS = (
     EventType.WORKITEM_MIGRATED,
     EventType.WORKITEM_MIGRATION_REFUSED,
     *_PUBLICATIONS,
+    CODE_SESSION_EVENT,
 )
 
 

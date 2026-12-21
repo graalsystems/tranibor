@@ -5243,6 +5243,369 @@
   ],
   "uniques": []
  },
+ "code_sessions": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "work_item_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "user_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "tool",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "place",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'local'",
+    "server_default": null
+   },
+   {
+    "name": "credential",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "provider",
+    "type": "String(length=32)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "model",
+    "type": "String(length=200)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "status",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'open'",
+    "server_default": null
+   },
+   {
+    "name": "reason",
+    "type": "String(length=32)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "budget_usd",
+    "type": "Float()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "spent_usd",
+    "type": "Float()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "tokens",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "opened_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "expires_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "last_seen_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "closed_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "repository",
+    "type": "String(length=500)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "client",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "final_head",
+    "type": "String(length=40)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "commits",
+    "type": "Integer()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "files_changed",
+    "type": "Integer()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "pushed",
+    "type": "Boolean()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "then_choice",
+    "type": "String(length=8)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "revoked_by",
+    "type": "String(length=320)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "revoke_reason",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "gateway_key_id",
+    "type": "String(length=128)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "mcp_token_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "spend_collected",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
+   },
+   {
+    "name": "item_paused_by_session",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_code_sessions_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_code_sessions_project_id_projects"
+   ],
+   [
+    [
+     "user_id"
+    ],
+    [
+     "users.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_code_sessions_user_id_users"
+   ],
+   [
+    [
+     "work_item_id"
+    ],
+    [
+     "work_items.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_code_sessions_work_item_id_work_items"
+   ]
+  ],
+  "uniques": [],
+  "checks": [
+   [
+    "ck_code_sessions_credential",
+    "credential IN ('gateway', 'subscription')"
+   ],
+   [
+    "ck_code_sessions_place",
+    "place IN ('local', 'platform')"
+   ],
+   [
+    "ck_code_sessions_status",
+    "status IN ('open', 'closed', 'expired', 'revoked', 'failed')"
+   ],
+   [
+    "ck_code_sessions_tool",
+    "tool IN ('claude-code', 'opencode')"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_code_sessions_expires_at",
+    [
+     "code_sessions.expires_at"
+    ],
+    false
+   ],
+   [
+    "ix_code_sessions_org_id",
+    [
+     "code_sessions.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_code_sessions_org_status",
+    [
+     "code_sessions.org_id",
+     "code_sessions.status"
+    ],
+    false
+   ],
+   [
+    "ix_code_sessions_project_id",
+    [
+     "code_sessions.project_id"
+    ],
+    false
+   ],
+   [
+    "ix_code_sessions_user_id",
+    [
+     "code_sessions.user_id"
+    ],
+    false
+   ],
+   [
+    "ix_code_sessions_user_opened",
+    [
+     "code_sessions.user_id",
+     "code_sessions.opened_at"
+    ],
+    false
+   ],
+   [
+    "ix_code_sessions_work_item_id",
+    [
+     "code_sessions.work_item_id"
+    ],
+    false
+   ]
+  ]
+ },
  "connected_accounts": {
   "checks": [],
   "columns": [
@@ -6457,6 +6820,13 @@
     "type": "String(length=36)"
    },
    {
+    "default": null,
+    "name": "code_session_id",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
     "default": "False",
     "name": "imported",
     "nullable": false,
@@ -6472,6 +6842,17 @@
    }
   ],
   "foreign_keys": [
+   [
+    [
+     "code_session_id"
+    ],
+    [
+     "code_sessions.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_cost_ledger_code_session_id_code_sessions"
+   ],
    [
     [
      "org_id"
@@ -6533,6 +6914,13 @@
     "ix_cost_ledger_agent_slug",
     [
      "cost_ledger.agent_slug"
+    ],
+    false
+   ],
+   [
+    "ix_cost_ledger_code_session_id",
+    [
+     "cost_ledger.code_session_id"
     ],
     false
    ],

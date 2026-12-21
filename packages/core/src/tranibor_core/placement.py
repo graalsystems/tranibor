@@ -596,6 +596,105 @@ def _lent_obstacles(
     return found
 
 
+#: Why a code session asked for the person's own lent account is refused for the project's masking: the
+#: project's policy has the gateway mask secrets or personal data, which a session on a subscription never
+#: crosses (ADR 0344 §3). The code `_lent_obstacles` gives the same reason as a run's, `not_for_a_runner`.
+MASKING_REQUIRED: Final = "masking_required"
+#: The obstacles of a run that do not apply to a code session: the person is the session's own, never a
+#: work owner a run needs; the model and the reserve are the vendor CLI's and the person's, which the
+#: platform neither serves nor holds back; the provider's hosts are reached from the person's machine.
+_RUN_ONLY: Final = frozenset(
+    {NO_WORK_OWNER, LENT_RESERVED, LENT_MODEL_NOT_SERVED, LENT_REVIEWS_ITS_OWN, PROVIDER_HOST_DENIED}
+)
+
+
+def code_session_obstacles(
+    *,
+    person: str,
+    person_name: str,
+    backend: str,
+    facts: RunFacts,
+    shared: bool,
+    project_subscriptions: OrgProjectSubscriptions | None,
+    lent: LentAccounts,
+) -> list[tuple[str, str]]:
+    """What stands between a person's code session and their own lent account, in the order they fix it (ADR
+    0344 §3): the lent account's obstacles of a run that stays on the platform (`_lent_obstacles`) without
+    the ones only a run has (`_RUN_ONLY`: no work owner, the person's reserve, the step's model, the review
+    by another backend, the provider's hosts). What the project's masking keeps off it is `masking_required`.
+    Empty: the account serves. `backend` is the vendor CLI the tool is (`claude-code`)."""
+    found = _lent_obstacles(
+        person, person_name, replace(facts, backend=backend), shared, project_subscriptions, lent
+    )
+    return [
+        (MASKING_REQUIRED if code == NOT_FOR_A_RUNNER else code, why)
+        for code, why in found
+        if code not in _RUN_ONLY
+    ]
+
+
+#: The tool of a code session that is the vendor's own CLI, and so the one a subscription may serve; the
+#: other tool (`opencode`) is never on a subscription (ADR 0344 §3, ADR 0264 §5).
+CODE_SESSION_VENDOR_TOOLS: Final = frozenset({"claude-code"})
+#: Why a code session asked to be on the person's own account for a tool that is not the vendor's CLI.
+SUBSCRIPTION_NOT_FOR_TOOL: Final = "subscription_not_for_tool"
+
+
+@dataclass(frozen=True, slots=True)
+class CodeCredential:
+    """Which credential a code session has (ADR 0344 §3): `gateway` (the organisation's key), `subscription`
+    (the person's lent account: no key, the vendor CLI's own sign-in) or `None` when the person asked for
+    their own account and it does not serve, `obstacles` saying why (code, sentence), in the order they fix
+    it. `obstacles` is also what kept a session that asked for no credential on the gateway."""
+
+    credential: str | None
+    provider: str | None = None
+    obstacles: tuple[tuple[str, str], ...] = ()
+
+
+def code_session_credential(
+    *,
+    tool: str,
+    asked: str | None,
+    person: str,
+    person_name: str,
+    facts: RunFacts,
+    shared: bool,
+    project_subscriptions: OrgProjectSubscriptions | None,
+    lent: LentAccounts,
+) -> CodeCredential:
+    """The credential of a person's code session: the organisation's by default, the person's own lent account
+    instead when all of these hold: the tool is the vendor's CLI, the person lent that vendor's account,
+    their choice covers the project, it is not at rest, and the organisation's switch opens the project (the
+    masking rule of ADR 0303 unchanged). `asked` is `organisation`, `personal` or None (the rule decides). The
+    share a person keeps of their plan for themself does not apply: the session is their own use."""
+    if asked == "organisation":
+        return CodeCredential("gateway")
+    if tool not in CODE_SESSION_VENDOR_TOOLS:
+        if asked == "personal":
+            why = (
+                f"`{tool}` is not the vendor's own CLI: a subscription is used through the vendor's CLI only"
+            )
+            return CodeCredential(None, None, ((SUBSCRIPTION_NOT_FOR_TOOL, why),))
+        return CodeCredential("gateway")
+    backend = "claude-code"
+    obstacles = tuple(
+        code_session_obstacles(
+            person=person,
+            person_name=person_name,
+            backend=backend,
+            facts=facts,
+            shared=shared,
+            project_subscriptions=project_subscriptions,
+            lent=lent,
+        )
+    )
+    provider = provider_of(backend)
+    if not obstacles and provider is not None:
+        return CodeCredential("subscription", provider.value)
+    return CodeCredential(None if asked == "personal" else "gateway", None, obstacles)
+
+
 def _masked_on_the_gateway(facts: RunFacts) -> str:
     """Why a project that masks secrets keeps its runs off a lent subscription, and who can change it."""
     why = (

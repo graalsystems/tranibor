@@ -161,11 +161,11 @@ The heart of the stream. Files:
   `ON DELETE SET NULL`, indexed). A test of the migration on PostgreSQL under RLS (`test_<name>_migration.py` pattern).
 - **Service** `apps/api/src/tranibor_api/services/code_sessions.py`:
   - `open_session(...)`: refuse `place == platform` (`place_not_offered`); refuse an API token
-    (`principal.kind != "surface"`, see `rbac.py` near line 157 and `decision_session.py`); `item:control` on the
+    (`decision_session.holds_a_person_session`: the console's cookie, a frame token or a surface session, as a decision does; the principal's `credential`, not its `kind`, says it); `item:control` on the
     project; the organisation's setting; resolve the credential (below); for a work item, the refusals of ADR 0344
     point 8 and the pause through `services/work_item_controls.apply_control` (action `pause`, the reason), then
     `item_paused_by_session = True`; mint the key (below); mint the MCP token (below); write the row; audit
-    `code_session.opened`; a timeline event on the item. All in one transaction; a failure after the mint revokes the
+    `code_session.opened`; a timeline event on the item (`tranibor.workitem.code_session`, added to `EventType`; the timeline shows it as a `comment` entry). All in one transaction; a failure after the mint revokes the
     key (idempotent, ADR 0008).
   - **Credential**: a function `code_session_credential(...)` that reuses `tranibor_core.placement._lent_obstacles`
     (make a public wrapper in `placement.py` rather than importing a private name; keep run-only obstacles out:
@@ -182,8 +182,7 @@ The heart of the stream. Files:
     conversation's `model_choice` is checked, S63-92, ADR 0327, and reuse it); `model_not_allowed` otherwise.
   - **MCP token**: find how `tranibor tokens create --scope mcp:write --project` mints a token (the tokens router and
     service) and call that service with an expiry at the session's, bound to the project; keep its id; the token in
-    the answer only. `mcp_url` = the instance's public URL + `/mcp/projects/{org}:{slug}` (classify the new
-    `public_url` read in `apps/api/tests/test_public_url_call_sites.py`).
+    the answer only. `mcp_url` = `tenant_host.org_base_url(org)` + `/mcp/projects/{org}:{slug}` (no new `public_url` read). The token is minted inline as `POST /me/tokens` does: no token service exists.
   - `beat(...)`: owner only; updates `last_seen_at`; answers the status of a session that ended (never 404 to its
     owner).
   - `close(...)`: owner only, `open` only; `then` rules; revoke the key and the MCP token; for a work item:

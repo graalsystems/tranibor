@@ -215,6 +215,10 @@ class EventType(StrEnum):
     #: assigned or released. Its data carries the gesture, the states and the people's ids, never the
     #: reason; a marked work item's carries no content (ADR 0114 §6).
     WORKITEM_RESPONSIBLE_CHANGED = "tranibor.workitem.responsible_changed"
+    #: A person's code session held, handed back or lost a work item (ADR 0344 §8-§9, S104-02): its data
+    #: carries the gesture (`opened`, `closed`, `revoked`, `expired`), the session's id, the tool and the
+    #: credential. Never a key, a token or any content of the session.
+    WORKITEM_CODE_SESSION = "tranibor.workitem.code_session"
     #: The workflow shared one of the work item's outputs with the audience it declares (S95-12). Its data
     #: names the output, its version, the audience and for whom the platform acted.
     WORKITEM_OUTPUT_PUBLISHED = "tranibor.workitem.output_published"

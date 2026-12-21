@@ -87,6 +87,11 @@ class CostLedger(Base, PkMixin):
     #: summed on them, and they survive the deletion of the conversation, which detaches `session_id`.
     installation_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    #: The code session whose key spent it (ADR 0344 §9, S104-02): a person's coding CLI, with `user_id`
+    #: naming them. Booked by S104-06; the column is here so the ledger and the migration move once.
+    code_session_id: Mapped[str | None] = mapped_column(
+        ForeignKey("code_sessions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     #: A line a demonstration history import wrote (ADR 0216): no model call measured it. Reports show it
     #: apart (`imported_usd`) and no budget counts it.
     imported: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), index=True)
