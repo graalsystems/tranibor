@@ -67,7 +67,7 @@ removes its own entries.
   for a subscription), `model` (nullable), `status`, `reason` (nullable: `closed`, `expired`, `no_heartbeat`,
   `revoked`, `budget_exceeded`, `failed`), `budget_usd` (nullable: null for a subscription), `spent_usd` (nullable:
   unknown is null, never 0), `tokens` (nullable `{input, output, cache_read, cache_write}`), `opened_at`,
-  `expires_at`, `last_seen_at`, `closed_at` (nullable), `repository` (nullable), `final_head` (nullable), `commits`
+  `expires_at`, `last_seen_at`, `closed_at` (nullable), `workspace_url` (nullable), `final_head` (nullable), `revisions`
   (nullable integer), `files_changed` (nullable integer), `pushed` (nullable boolean), `then` (nullable
   `CodeSessionThen`), `no_change` (boolean), `revoked_by` (nullable display), `revoke_reason` (nullable).
 - `CodeSessionAccess`: `model_door_url` (nullable), `model_key` (nullable; present once, in the answer that opens a
@@ -78,16 +78,16 @@ removes its own entries.
 - `CodeSessionBeat`: `status`, `expires_at`, `reason` (nullable), `revoke_reason` (nullable), `spent_usd`
   (nullable). A beat on a session that is no longer `open` answers 200 with its status, so the CLI can stop the tool
   and say why; it never answers 404 for the owner.
-- `CodeSessionClose` (body): `final_head` (nullable, 40 hex), `commits` (integer ≥ 0), `files_changed` (integer ≥ 0),
+- `CodeSessionClose` (body): `final_head` (nullable, 40 hex), `revisions` (integer ≥ 0, the commits made), `files_changed` (integer ≥ 0),
   `pushed` (boolean), `then` (`CodeSessionThen`, required when the session holds a work item, refused otherwise).
 - `CodeSessionClosed`: `session` (`CodeSessionDto`), `handed_back` (nullable `CodeSessionThen`), `work_item_action`
   (nullable string: the action applied, `rerun_stage`, `resume`, or null for `keep`).
 - `CodeSessionRevoke` (body): `reason` (string, 1 to 500 characters, required).
 - `CodeSessionPage`: the convention of the other server-paged lists (`items`, `next_cursor`).
 - `WorkItemHandoff`: `work_item_id`, `key` (nullable), `title`, `state`, `state_display`, `paused`, `fields` (object),
-  `repository` (nullable `{url, name, base_branch, work_branch, head}`; `work_branch` and `head` nullable),
+  `workspace` (nullable `HandoffWorkspace` `{url, name, base_ref, work_ref, head}`; `work_ref` and `head` nullable),
   `specification` (nullable markdown), `recap` (nullable `{run_id, stage, text, truncated, withheld}`),
-  `refused_gates` (array of `{name, detail, annotations}`), `ci_log` (nullable `{lines, truncated, ref}`),
+  `refused_gates` (array of `{name, detail, annotations}`), `check_log` (nullable `HandoffCheckLog` `{lines, truncated, ref}`: the last CI log),
   `pending_question` (nullable `{request_id, kind, text}`), `held_by` (nullable `{code_session_id, user_display,
   since}`), `last_run` (nullable `{id, stage, status, ended_at}`).
 - `OrgDto` and `OrgUpdate` gain `code_sessions` (`on` or `off`, default `off`), `code_session_budget_usd` (number,
@@ -96,6 +96,9 @@ removes its own entries.
   entry of that kind shows and the others do not have (optional: `tool`, `credential`, `person`); read the schema and
   add only what is missing.
 - The cost report's `group_by` (its four operations) gains `person` and `code_session`.
+- **Neutral names** (ADR 0181, guarded by `tests/architecture/test_contracts_speak_no_trade.py`): a repository is a
+  `workspace`, a branch a `ref`, a commit a `revision`, the CI's log a `check_log`. The prose may say repository and
+  branch; the names may not.
 
 ### Problem codes
 

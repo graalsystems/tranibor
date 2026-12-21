@@ -11019,7 +11019,7 @@ components:
         place: { $ref: "#/components/schemas/CodeSessionPlace", default: local }
         credential: { type: [string, "null"], enum: [organisation, personal, null], default: null, description: "`organisation`: the organisation's gateway key; `personal`: the caller's own lent account (422 when the rules do not allow it); null: the rule decides (ADR 0344)" }
         model: { type: [string, "null"], maxLength: 200, description: "an alias the organisation allows (422 `model_not_allowed`); null: the organisation's default for the tool" }
-        repository: { type: [string, "null"], maxLength: 500, description: "the remote URL of the clone the CLI runs in, declared, for the record" }
+        workspace_url: { type: [string, "null"], maxLength: 500, description: "the remote URL of the clone the CLI runs in, declared, for the record" }
         client: { oneOf: [{ $ref: "#/components/schemas/CodeSessionClient" }, { type: "null" }] }
     CodeSessionTokens:
       type: object
@@ -11031,7 +11031,7 @@ components:
         cache_write: { type: integer, minimum: 0 }
     CodeSessionDto:
       type: object
-      required: [id, org, project, project_id, work_item_id, work_item_key, user_id, user_display, tool, place, credential, provider, model, status, reason, budget_usd, spent_usd, tokens, opened_at, expires_at, last_seen_at, closed_at, repository, final_head, commits, files_changed, pushed, then, no_change, revoked_by, revoke_reason]
+      required: [id, org, project, project_id, work_item_id, work_item_key, user_id, user_display, tool, place, credential, provider, model, status, reason, budget_usd, spent_usd, tokens, opened_at, expires_at, last_seen_at, closed_at, workspace_url, final_head, revisions, files_changed, pushed, then, no_change, revoked_by, revoke_reason]
       properties:
         id: { type: string }
         org: { type: string, description: "the organisation's slug" }
@@ -11055,9 +11055,9 @@ components:
         expires_at: { type: string, format: date-time }
         last_seen_at: { type: string, format: date-time }
         closed_at: { type: [string, "null"], format: date-time }
-        repository: { type: [string, "null"], description: "the remote URL the CLI declared" }
+        workspace_url: { type: [string, "null"], description: "the remote URL the CLI declared" }
         final_head: { type: [string, "null"], description: "the commit the clone stood at when the session was closed" }
-        commits: { type: [integer, "null"], minimum: 0 }
+        revisions: { type: [integer, "null"], minimum: 0 }
         files_changed: { type: [integer, "null"], minimum: 0 }
         pushed: { type: [boolean, "null"] }
         then: { oneOf: [{ $ref: "#/components/schemas/CodeSessionThen" }, { type: "null" }], description: "what the person chose for the work item at close; null until then" }
@@ -11094,10 +11094,10 @@ components:
         spent_usd: { type: [number, "null"], description: "null when unknown" }
     CodeSessionClose:
       type: object
-      required: [commits, files_changed, pushed]
+      required: [revisions, files_changed, pushed]
       properties:
         final_head: { type: [string, "null"], pattern: "^[0-9a-f]{40}$", description: "the commit the clone stands at; null when there is none" }
-        commits: { type: integer, minimum: 0, description: "commits made during the session" }
+        revisions: { type: integer, minimum: 0, description: "commits made during the session" }
         files_changed: { type: integer, minimum: 0 }
         pushed: { type: boolean, description: "whether the work branch was pushed" }
         then: { oneOf: [{ $ref: "#/components/schemas/CodeSessionThen" }, { type: "null" }], description: "required when the session holds a work item (422 `then_required`), refused otherwise (422 `then_without_work_item`)" }
@@ -11120,14 +11120,14 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/CodeSessionDto" } }
         meta: { $ref: "#/components/schemas/PageMeta" }
-    HandoffRepository:
+    HandoffWorkspace:
       type: object
-      required: [url, name, base_branch, work_branch, head]
+      required: [url, name, base_ref, work_ref, head]
       properties:
         url: { type: string }
         name: { type: string, description: "the repository's name in the project" }
-        base_branch: { type: string }
-        work_branch: { type: [string, "null"], description: "the branch the agents worked on; null when none was pushed" }
+        base_ref: { type: string }
+        work_ref: { type: [string, "null"], description: "the branch the agents worked on; null when none was pushed" }
         head: { type: [string, "null"], description: "the work branch's last commit" }
     HandoffRecap:
       type: object
@@ -11145,7 +11145,7 @@ components:
         name: { type: string }
         detail: { type: string }
         annotations: { type: array, items: { type: string }, description: "the points the gate attached to its refusal" }
-    HandoffCiLog:
+    HandoffCheckLog:
       type: object
       required: [lines, truncated, ref]
       properties:
@@ -11177,7 +11177,7 @@ components:
     WorkItemHandoff:
       type: object
       description: What a person needs to take a work item over in a code session (ADR 0344). Nothing secret.
-      required: [work_item_id, key, title, state, state_display, paused, fields, repository, specification, recap, refused_gates, ci_log, pending_question, held_by, last_run]
+      required: [work_item_id, key, title, state, state_display, paused, fields, workspace, specification, recap, refused_gates, check_log, pending_question, held_by, last_run]
       properties:
         work_item_id: { type: string }
         key: { type: [string, "null"], description: "the tracker key, such as `FON-123`" }
@@ -11186,11 +11186,11 @@ components:
         state_display: { type: string }
         paused: { type: boolean }
         fields: { type: object, additionalProperties: true }
-        repository: { oneOf: [{ $ref: "#/components/schemas/HandoffRepository" }, { type: "null" }] }
+        workspace: { oneOf: [{ $ref: "#/components/schemas/HandoffWorkspace" }, { type: "null" }] }
         specification: { type: [string, "null"], description: "markdown" }
         recap: { oneOf: [{ $ref: "#/components/schemas/HandoffRecap" }, { type: "null" }] }
         refused_gates: { type: array, items: { $ref: "#/components/schemas/HandoffRefusedGate" } }
-        ci_log: { oneOf: [{ $ref: "#/components/schemas/HandoffCiLog" }, { type: "null" }] }
+        check_log: { oneOf: [{ $ref: "#/components/schemas/HandoffCheckLog" }, { type: "null" }] }
         pending_question: { oneOf: [{ $ref: "#/components/schemas/HandoffPendingQuestion" }, { type: "null" }] }
         held_by: { oneOf: [{ $ref: "#/components/schemas/HandoffHeldBy" }, { type: "null" }], description: "the code session that holds the item now; null when none" }
         last_run: { oneOf: [{ $ref: "#/components/schemas/HandoffLastRun" }, { type: "null" }] }

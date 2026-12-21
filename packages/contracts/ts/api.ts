@@ -230,7 +230,7 @@ export type CodeSessionOpen = {
   /** an alias the organisation allows (422 `model_not_allowed`); null: the organisation's default for the tool */
   model?: string | null;
   /** the remote URL of the clone the CLI runs in, declared, for the record */
-  repository?: string | null;
+  workspace_url?: string | null;
   client?: CodeSessionClient | null;
 };
 
@@ -272,10 +272,10 @@ export type CodeSessionDto = {
   last_seen_at: string;
   closed_at: string | null;
   /** the remote URL the CLI declared */
-  repository: string | null;
+  workspace_url: string | null;
   /** the commit the clone stood at when the session was closed */
   final_head: string | null;
-  commits: number | null;
+  revisions: number | null;
   files_changed: number | null;
   pushed: boolean | null;
   /** what the person chose for the work item at close; null until then */
@@ -324,7 +324,7 @@ export type CodeSessionClose = {
   /** the commit the clone stands at; null when there is none */
   final_head?: string | null;
   /** commits made during the session */
-  commits: number;
+  revisions: number;
   files_changed: number;
   /** whether the work branch was pushed */
   pushed: boolean;
@@ -350,13 +350,13 @@ export type CodeSessionPage = {
   meta: PageMeta;
 };
 
-export type HandoffRepository = {
+export type HandoffWorkspace = {
   url: string;
   /** the repository's name in the project */
   name: string;
-  base_branch: string;
+  base_ref: string;
   /** the branch the agents worked on; null when none was pushed */
-  work_branch: string | null;
+  work_ref: string | null;
   /** the work branch's last commit */
   head: string | null;
 };
@@ -378,7 +378,7 @@ export type HandoffRefusedGate = {
   annotations: Array<string>;
 };
 
-export type HandoffCiLog = {
+export type HandoffCheckLog = {
   lines: Array<string>;
   truncated: boolean;
   /** the commit or build the log belongs to */
@@ -416,12 +416,12 @@ export type WorkItemHandoff = {
   fields: {
     [key: string]: unknown;
   };
-  repository: HandoffRepository | null;
+  workspace: HandoffWorkspace | null;
   /** markdown */
   specification: string | null;
   recap: HandoffRecap | null;
   refused_gates: Array<HandoffRefusedGate>;
-  ci_log: HandoffCiLog | null;
+  check_log: HandoffCheckLog | null;
   pending_question: HandoffPendingQuestion | null;
   /** the code session that holds the item now; null when none */
   held_by: HandoffHeldBy | null;
