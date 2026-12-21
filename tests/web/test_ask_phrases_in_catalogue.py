@@ -70,4 +70,6 @@ def test_the_discussion_module_keys_are_the_ones_it_emits() -> None:
         module.NOTE_MOVED_OPEN,
         module.NOTE_STOPPED,
         module.TASK_ENDED,
+        module.MAKE_MADE,
+        module.MAKE_FAILED,
     }

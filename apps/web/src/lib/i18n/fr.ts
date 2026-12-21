@@ -820,6 +820,8 @@ export const fr: Messages = {
   "ask.phrase.note.moved_open": "{key} est passé à {state} [Ouvert]", // lang: fr-ok
   "ask.phrase.note.stopped": "Arrêté avant la réponse. Votre message est conservé : réessayez pour le renvoyer.", // lang: fr-ok
   "ask.phrase.notice.task_ended": "Le travail en arrière-plan lancé depuis cette discussion est terminé : [lire son rapport]({link}).", // lang: fr-ok
+  "ask.phrase.notice.make_made": "La fabrication est terminée : elle a produit {files}.", // lang: fr-ok
+  "ask.phrase.notice.make_failed": "La fabrication s'est terminée sans fichier : son script a échoué.", // lang: fr-ok
   "ask.phrase.receipt.created": "{key} créé", // lang: fr-ok
   "ask.phrase.receipt.created_bare": "Créé", // lang: fr-ok
   "ask.phrase.receipt.started": "Démarré", // lang: fr-ok

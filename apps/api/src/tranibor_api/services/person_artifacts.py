@@ -332,6 +332,13 @@ class Found:
     owner_name: str | None = None
 
 
+def page_of(revision: ArtifactRecord) -> str | None:
+    """The console's page of a revision a make wrote, with its version (S63-152): where its notice links to
+    for the person who made it; the page asks this module's doors before it shows anything. `None` for a
+    revision of no head."""
+    return f"/artifacts/{revision.head_id}?version={revision.version}" if revision.head_id else None
+
+
 def storage_key(org_id: str, user_id: str, head_id: str, digest: str) -> str:
     """Where the bytes of a person's file output are kept (ADR 0295 §2): content-addressed, like a work
     item's (ADR 0049 §3), under the person and the output's head."""

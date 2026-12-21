@@ -144,6 +144,8 @@ INTERNAL: dict[str, dict[str, str]] = {
         "published_title": "a field of the head it is handed",
         "published_layout": "a field of the head it is handed",
         "storage_key": "a string put together from ids; it reads nothing",
+        # S63-152: the console's address of a revision the caller already holds; the page asks the doors
+        "page_of": "a string put together from the revision it is handed; it reads nothing",
         "write_revision": "a write under the owner the caller names: the assistant's tools, for their person",
         # S102-18: what a make proposed in a discussion revises, among that discussion's person's own heads
         "tools_of_conversation": "the heads of the discussion's own person, whose owner the caller hands",
@@ -311,6 +313,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "Checked",
                 "carry_recipe_params",
                 "checked_revision",
+                "page_of",
                 "revision_before",
                 "write_revision",
             }

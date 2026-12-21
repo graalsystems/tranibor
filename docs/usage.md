@@ -4891,6 +4891,10 @@ scheduled, its page says that automations are off, and its schedule stops at its
 member asks the house assistant for a repeated piece of work between sources and confirms its card; every write
 it would make is proposed as one batch they confirm.
 
+When a make ends, the discussion says so in the person's language and shows each file it made as a card that
+opens it; the file's name links to its page. A file a discussion made is listed on *Artifacts* only once it is
+kept; until then the discussion is where to find it. A make that made nothing says that its script failed.
+
 To change a tool, say what is wrong in the discussion that made it ("fix the calculation", "leave out the refunds").
 The assistant proposes only what changes in the script, and the card says it in one sentence; **Show the change to
 the script** opens the lines it changes, as the platform computed them from the tool's latest version. Nothing

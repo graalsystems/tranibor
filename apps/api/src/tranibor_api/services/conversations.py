@@ -55,6 +55,7 @@ from ..schemas.agent_sessions import (
     Conversation,
     ConversationMessage,
     ConversationSummary,
+    MessageArtifact,
 )
 from .agent_sessions import (
     DEFAULT_SESSION_USD,
@@ -71,7 +72,7 @@ from .conversation_follow import NOTE_PREFIX, is_note
 from .conversation_installation import apply_installation
 from .conversation_instructions import render_instructions_of
 from .conversation_models import still_choosable
-from .conversation_phrases import note_phrase, notice_phrase
+from .conversation_phrases import made_files, make_phrase, note_phrase, notice_phrase
 from .conversation_placement import on_a_runner, placement_of
 from .conversation_report import parse_report, report_link_of
 from .conversation_search import days_left
@@ -902,13 +903,20 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
         link = report_link_of(m)
         report = parse_report(quoted, link, read_at) if quoted is not None and link else None
         quoted = None
+        content = str(m["content"])
+        made = made_files(content) if m["role"] == "assistant" else []
         said.append(
             ConversationMessage(
                 role=m["role"],
-                content=str(m["content"]),
+                content=content,
                 report=report,
-                phrase=notice_phrase(str(m["content"])) if link else None,
+                phrase=notice_phrase(content)
+                if link
+                else (make_phrase(content) if m["role"] == "assistant" else None),
                 images=[str(i) for i in m.get("images") or []],
+                # What a make made (S63-152): its notice's links, checked against what the reader reads by
+                # `conversation_steps.attach_to_messages`.
+                artifacts=[MessageArtifact(id=a, name=name, version=v) for a, name, v in made],
             )
         )
     lease = aware(record.turn_lease_until)

@@ -845,12 +845,28 @@ async def _give_artifacts(
     reads, is not shown: the heads come from the one door (`person_artifacts.heads_of_conversation`)."""
     from . import person_artifacts
 
-    if not any(turn["artifacts"] for turn in matched.values()):
+    noticed = [i for i, m in enumerate(conversation.messages) if m.artifacts and i not in matched]
+    if not noticed and not any(turn["artifacts"] for turn in matched.values()):
         return
     held = {
         head.id: head
         for head in await person_artifacts.heads_of_conversation(session, principal, conversation.id)
     }
+    for index in noticed:
+        # A make's notice (S63-152) names its files by link: shown only while the reader reads their head,
+        # with the head's title and layout.
+        message = conversation.messages[index]
+        message.artifacts = [
+            artifact.model_copy(
+                update={
+                    "name": head.name,
+                    "title": head.title,
+                    "layout": head.layout if head.layout in person_artifacts.LAYOUTS else None,
+                }
+            )
+            for artifact in message.artifacts
+            if (head := held.get(artifact.id)) is not None
+        ]
     for index, turn in matched.items():
         written: dict[str, MessageArtifact] = {}
         for row in turn["artifacts"]:

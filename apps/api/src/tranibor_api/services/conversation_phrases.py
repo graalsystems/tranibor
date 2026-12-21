@@ -24,7 +24,16 @@ NOTE_MOVED: Final = "note.moved"
 NOTE_MOVED_OPEN: Final = "note.moved_open"
 NOTE_STOPPED: Final = "note.stopped"
 TASK_ENDED: Final = "notice.task_ended"
-PHRASES: Final = ("note.moved", "note.moved_open", "note.stopped", "notice.task_ended")
+MAKE_MADE: Final = "notice.make_made"
+MAKE_FAILED: Final = "notice.make_failed"
+PHRASES: Final = (
+    "note.moved",
+    "note.moved_open",
+    "note.stopped",
+    "notice.task_ended",
+    "notice.make_made",
+    "notice.make_failed",
+)
 
 #: What `conversation_follow.append_notes` writes after `NOTE_PREFIX`: `REC-12 moved to waiting legal [Open]`.
 OPEN_MARK: Final = " [Open]"
@@ -39,6 +48,14 @@ NOTICE_DONE: Final = "The background work you started from this discussion is do
 _NOTICE = re.compile(
     rf"^(?:{re.escape(NOTICE_DONE)}|The task `[^`]+` ended): \[[^\]]+\]\((?P<link>[^)\s]+)\)\.?$"
 )
+
+#: What `make_jobs` writes when a make ends (S63-152): each file it made is a link to its artifact's page,
+#: with the version made, so that the console shows it as a card that opens it; the console says the
+#: sentence in the person's language. A make that made nothing says so in a sentence of its own.
+MAKE_FAILED_TEXT: Final = "The make ended without a file: its script failed."
+_MADE = re.compile(r"^The make ended: it made (?P<files>.+)\.$", re.S)
+_MADE_AGAIN = re.compile(r"^\[[^\]]+\]\(/artifacts/[^)\s]+\) was made again: ", re.S)
+_FILE = re.compile(r"\[(?P<name>[^\]]+)\]\(/artifacts/(?P<id>[0-9A-Za-z-]+)\?version=(?P<version>\d+)\)")
 
 
 def humanise_state(state: str) -> str:
@@ -67,6 +84,33 @@ def notice_phrase(text: str) -> Phrase | None:
     if found is None:
         return None
     return Phrase(key=TASK_ENDED, params={"link": found.group("link")})
+
+
+def make_phrase(text: str) -> Phrase | None:
+    """The phrase of the notice a make posted when it ended, or `None` for any other assistant message."""
+    text = text.strip()
+    if text == MAKE_FAILED_TEXT:
+        return Phrase(key=MAKE_FAILED)
+    found = _MADE.match(text)
+    if found is None or not _FILE.search(found.group("files")):
+        return None
+    return Phrase(key=MAKE_MADE, params={"files": found.group("files")})
+
+
+def made_files(text: str) -> list[tuple[str, str, int]]:
+    """The files a make's notice links to, as (artifact id, name, version), in their order; none for any other
+    message: what the model wrote is never read for a link."""
+    text = text.strip()
+    if not (_MADE.match(text) or _MADE_AGAIN.match(text)):
+        return []
+    return [(f.group("id"), f.group("name"), int(f.group("version"))) for f in _FILE.finditer(text)]
+
+
+def made_link(name: str, page: str) -> str:
+    """A file a make made, as its notice links to it (`made_files` reads it back): `page` is
+    `person_artifacts.page_of` the revision."""
+    shown = name.replace("[", "(").replace("]", ")")
+    return f"[{shown}]({page})"
 
 
 def note_text(key: str, state: str, waiting: bool) -> str:

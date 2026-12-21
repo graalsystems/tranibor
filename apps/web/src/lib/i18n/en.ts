@@ -850,6 +850,8 @@ export const en = {
   "ask.phrase.note.moved_open": "{key} moved to {state} [Open]",
   "ask.phrase.note.stopped": "Stopped before the answer. Your message is kept: try again to send it again.",
   "ask.phrase.notice.task_ended": "The background work you started from this discussion is done: [read its report]({link}).",
+  "ask.phrase.notice.make_made": "The make ended: it made {files}.",
+  "ask.phrase.notice.make_failed": "The make ended without a file: its script failed.",
   "ask.phrase.receipt.created": "Created {key}",
   "ask.phrase.receipt.created_bare": "Created",
   "ask.phrase.receipt.started": "Started",
