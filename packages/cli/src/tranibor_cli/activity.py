@@ -114,7 +114,7 @@ def activity(
     project: Annotated[str | None, typer.Option(help="only this project (its slug)")] = None,
     workflow: Annotated[str | None, typer.Option(help="only the work items born in this workflow")] = None,
     agent: Annotated[str | None, typer.Option(help="only this agent (its slug)")] = None,
-    kind: Annotated[str | None, typer.Option(help="run, session or turn")] = None,
+    kind: Annotated[str | None, typer.Option(help="run, session, turn or code_session")] = None,
     org: Annotated[
         str | None, typer.Option("--org", help="the organisation; the profile's otherwise")
     ] = None,

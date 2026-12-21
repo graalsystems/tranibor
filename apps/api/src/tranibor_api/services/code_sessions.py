@@ -22,13 +22,15 @@ the answer that opens it and nowhere else: the row keeps their ids.
 
 from __future__ import annotations
 
+import asyncio
+import time
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import ProjectConfig
+from tranibor_contracts import ChoregosEvent, ProjectConfig
 from tranibor_contracts.enums import EventType, RunStatus
 from tranibor_core import ModelResolutionError, ModelResolver, utcnow
 from tranibor_core.code_sessions_setting import (
@@ -36,6 +38,7 @@ from tranibor_core.code_sessions_setting import (
     code_session_max_hours_of,
     code_sessions_enabled_of,
 )
+from tranibor_core.domain import Spend
 from tranibor_core.domain import aware as _aware_or_none
 from tranibor_core.lent_choice import LentAccounts
 from tranibor_core.permissions import model_refusal
@@ -58,6 +61,7 @@ from ..db.models import (
 )
 from ..decision_session import holds_a_person_session
 from ..errors import ApiError, forbidden, not_found
+from ..events import broadcast
 from ..keyset import keyset_page
 from ..logging import get_logger
 from ..object_store import object_store
@@ -245,15 +249,115 @@ async def _project_of(session: AsyncSession, row: CodeSession) -> tuple[Project,
     return project, organisation.slug
 
 
-# ───────────────────────────── what the hooks of other stories fill ─────────────────────────────
+# ───────────────────────────── the spend ─────────────────────────────
+
+#: How long a read of a key's spend serves a beat (the CLI beats every five minutes, Activity reads the row).
+LIVE_SPEND_TTL_S: Final = 60.0
+#: The read-back of a key that spent but whose spend the gateway has not written yet (LiteLLM batches its
+#: spend logs, ADR 0289): read again every step until it shows, or the timeout is out.
+READBACK_STEP_S: Final = 1.5
+READBACK_TIMEOUT_S: Final = 20.0
+#: The last read of a session's spend by a beat: `(monotonic time, spend or None)`, per session.
+_LIVE: dict[str, tuple[float, Spend | None]] = {}
+
+
+def _measured(gateway: Any) -> bool:
+    return "spend_readback" in getattr(gateway, "capabilities", {"spend_readback"})
+
+
+async def _read_back(gateway: Any, key_id: str, *, expects: bool) -> Spend:
+    """The spend of the session's key, once the gateway has written it (ADR 0289): a session a beat saw
+    spend on is read again until tokens show, as a run's key is (`outcome._read_back`, which the API may not
+    import: a session has no runner to count turns, so the beat's own reading is the evidence)."""
+    spend: Spend = await gateway.spend(key_id)
+    deadline = time.monotonic() + READBACK_TIMEOUT_S
+    while expects and not (spend.tokens_in or spend.tokens_out) and time.monotonic() < deadline:
+        await asyncio.sleep(min(READBACK_STEP_S, max(deadline - time.monotonic(), 0.0)))
+        spend = await gateway.spend(key_id)
+    return spend
 
 
 async def book_code_session_spend(session: AsyncSession, row: CodeSession) -> None:
-    """Read the session's key spend back from the gateway and book it in the ledger (`code_session_id`,
-    `user_id`), once (`spend_collected`): S104-06's. Every end of a session calls it, after its key was
-    read and
-    before it is revoked, so that this function is the one place spend is booked; it books nothing yet."""
-    return
+    """Read the session's key spend back from the gateway and book it in the ledger, once (`spend_collected`).
+
+    Every end of a session calls it, before the key is revoked, so that this is the one place a session's
+    spend is booked. One ledger line `kind="model"`, `backend` the tool, `code_session_id` and `user_id`,
+    priced as a run is (the organisation's price override replaces the gateway's figure). A session on the
+    person's own account has no key and nothing the organisation spent: no line, `spent_usd` stays unknown."""
+    _LIVE.pop(row.id, None)
+    if row.spend_collected:
+        return
+    row.spend_collected = True
+    if not row.gateway_key_id:
+        return
+    from .costs import record_cost
+    from .model_catalogue import priced_spend
+
+    gateway = await session_gateway(session, row.org_id, row.model, settling=True)
+    measured = _measured(gateway)
+    spend = await _read_back(gateway, row.gateway_key_id, expects=bool(row.spent_usd))
+    spend, _priced = await priced_spend(
+        session, row.org_id, [row.model or "", *spend.models_used], spend, measured=measured
+    )
+    entry = await record_cost(
+        session,
+        project_id=row.project_id,
+        work_item_id=row.work_item_id,
+        run_id=None,
+        provider=spend.models_used[0].split("/")[0] if spend.models_used else "",
+        model=row.model or "",
+        backend=row.tool,
+        stage_role=None,
+        size=None,
+        tokens_in=spend.tokens_in,
+        tokens_out=spend.tokens_out,
+        tokens_cached=spend.tokens_cached,
+        tokens_cache_write=spend.tokens_cache_write,
+        tokens_cache_write_1h=spend.tokens_cache_write_1h,
+        cost_usd=spend.cost_usd,
+        fx_rate=get_settings().fx_usd_eur,
+    )
+    entry.code_session_id = row.id
+    entry.user_id = row.user_id
+    row.spent_usd = round(spend.cost_usd, 6)
+    row.tokens = _tokens_of(spend)
+
+
+def _tokens_of(spend: Spend) -> dict[str, int]:
+    return {
+        "input": spend.tokens_in,
+        "output": spend.tokens_out,
+        "cache_read": spend.tokens_cached,
+        "cache_write": spend.tokens_cache_write,
+    }
+
+
+async def live_spend(session: AsyncSession, row: CodeSession) -> Spend | None:
+    """What the session's key has spent so far, as the gateway says, read at most once a minute; none for a
+    session without a key, or when the gateway does not answer. It also writes it on the row, so that the
+    session's page and Activity show it live."""
+    if row.status != "open" or not row.gateway_key_id:
+        return None
+    seen = _LIVE.get(row.id)
+    if seen is not None and time.monotonic() - seen[0] < LIVE_SPEND_TTL_S:
+        return seen[1]
+    try:
+        gateway = await session_gateway(session, row.org_id, row.model, settling=True)
+        read: Spend | None = await gateway.spend(row.gateway_key_id)
+    except Exception as error:  # a reading: the beat still answers
+        log.warning("code_session.spend_unread", session_id=row.id, error=str(error)[:300])
+        read = None
+    _LIVE[row.id] = (time.monotonic(), read)
+    if read is not None and (read.tokens_in or read.tokens_out):
+        row.spent_usd, row.tokens = round(read.cost_usd, 6), _tokens_of(read)
+    return read
+
+
+async def _cap_reached(session: AsyncSession, row: CodeSession) -> bool:
+    spend = await live_spend(session, row)
+    return bool(
+        spend is not None and row.budget_usd and row.budget_usd > 0 and spend.cost_usd >= row.budget_usd
+    )
 
 
 # ───────────────────────────── opening ─────────────────────────────
@@ -681,8 +785,25 @@ async def _note(
     who: str,
     **detail: Any,
 ) -> None:
-    """The work item's timeline: who held it, who handed it back, and how it ended."""
+    """The work item's timeline: who held it, who handed it back, and how it ended. A session that holds no
+    item has no timeline: its event only goes on the bus, which Activity's stream follows."""
     if item is None:
+        await broadcast(
+            session,
+            ChoregosEvent.emit(
+                CODE_SESSION_EVENT,
+                source="/tranibor/api",
+                subject=row.id,
+                project_slug=project.slug,
+                project_id=project.id,
+                gesture=gesture,
+                code_session_id=row.id,
+                by=who,
+                tool=row.tool,
+                credential=row.credential,
+                **detail,
+            ),
+        )
         return
     await persist_event(
         session,
@@ -741,9 +862,15 @@ async def expire_due(
     if org_id is not None:
         query = query.where(CodeSession.org_id == org_id)
     rows = list((await session.execute(query)).scalars().all())
+    ended = 0
     for row in rows:
-        await _expire(session, row)
-    return len(rows)
+        try:
+            async with session.begin_nested():  # one session that cannot end does not stop the others
+                await _expire(session, row)
+            ended += 1
+        except Exception as error:
+            log.warning("code_session.expire_failed", session_id=row.id, error=str(error)[:300])
+    return ended
 
 
 async def _expire(session: AsyncSession, row: CodeSession) -> None:
@@ -763,6 +890,57 @@ async def _expire(session: AsyncSession, row: CodeSession) -> None:
         reason=reason,
     )
     await _note(session, row, project, item, "expired", "the platform", reason=reason, held=True)
+    await _tell_the_owner(session, row, project, item)
+
+
+async def _tell_the_owner(
+    session: AsyncSession, row: CodeSession, project: Project, item: WorkItem | None
+) -> None:
+    """A session that ended without its person (`expired`) tells them once, in person (ADR 0246): it names no
+    content, only that the key and token are gone and where the work item stands."""
+    from ..tenant_host import org_base_url_of_id
+    from . import personal_notices
+
+    base = await org_base_url_of_id(session, row.org_id)
+    where = f"/p/{project.slug}/items/{item.id}" if item is not None else f"/p/{project.slug}"
+    await personal_notices.queue(
+        session,
+        org_id=row.org_id,
+        user_id=row.user_id,
+        kind=personal_notices.CODE_SESSION_EXPIRED,
+        reference=row.id,
+        payload=personal_notices.code_session_expired_of(
+            url=f"{base}{where}", project_slug=project.slug, tracker_key=item.tracker_key if item else None
+        ),
+    )
+
+
+async def _close_on_budget(session: AsyncSession, row: CodeSession) -> None:
+    """The gateway says the key's cap is reached: the session closes (`budget_exceeded`), the item it holds
+    released, paused. The CLI reads it on the beat that answers."""
+    await _end(session, row, status="closed", reason="budget_exceeded")
+    project, _ = await _project_of(session, row)
+    item = await session.get(WorkItem, row.work_item_id) if row.work_item_id else None
+    await record(
+        session,
+        None,
+        "code_session.budget_exceeded",
+        org_id=row.org_id,
+        target_type="code_session",
+        target_id=row.id,
+        project=project.slug,
+        spent_usd=row.spent_usd,
+    )
+    await _note(
+        session,
+        row,
+        project,
+        item,
+        "closed",
+        "the platform",
+        reason="budget_exceeded",
+        cost_usd=row.spent_usd,
+    )
 
 
 # ───────────────────────────── the person's own routes ─────────────────────────────
@@ -813,6 +991,8 @@ async def beat(session: AsyncSession, principal: Principal, session_id: str) -> 
     await _expire_if_due(session, row)
     if row.status == "open":
         row.last_seen_at = utcnow()
+        if await _cap_reached(session, row):
+            await _close_on_budget(session, row)
     return CodeSessionBeat(
         status=row.status,
         expires_at=row.expires_at,
@@ -923,7 +1103,7 @@ async def _hand_back(
 # ───────────────────────────── the governors' routes ─────────────────────────────
 
 
-def _maintained(principal: Principal, org: str) -> list[str] | None:
+def maintained(principal: Principal, org: str) -> list[str] | None:
     """The slugs of the projects the caller governs, `None` for all of them (an organisation administrator),
     the empty list for none."""
     from tranibor_contracts import Role
@@ -955,7 +1135,7 @@ async def list_org(
     org = organisation.slug
     if not member_of(principal, org):
         raise not_found("Organisation", org)
-    governed = _maintained(principal, org)
+    governed = maintained(principal, org)
     if governed is not None and not governed:
         raise forbidden(
             "the code sessions of an organisation are read by its administrators and its project maintainers"

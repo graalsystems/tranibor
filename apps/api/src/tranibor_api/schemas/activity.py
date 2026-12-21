@@ -10,7 +10,9 @@ from pydantic import Field
 
 from .base import Dto
 
-ActivityKind = Literal["run", "session", "turn"]
+ActivityKind = Literal["run", "session", "turn", "code_session"]
+CodeSessionTool = Literal["claude-code", "opencode"]
+CodeSessionCredential = Literal["gateway", "subscription"]
 
 
 class SpendSoFar(Dto):
@@ -62,6 +64,10 @@ class ActivityEntry(Dto):
     failure: ActivityFailure | None = None
     #: Only a run whose status is `queued`: why it waits, in its executor's words (finding #3299).
     queued_reason: str | None = None
+    #: Only a `code_session` (ADR 0344): the coding CLI, what pays for its model, and its person.
+    tool: CodeSessionTool | None = None
+    credential: CodeSessionCredential | None = None
+    person: str | None = None
 
 
 class ActivityList(Dto):

@@ -149,7 +149,7 @@ Options:
   --project <str>   only this project (its slug)
   --workflow <str>  only the work items born in this workflow
   --agent <str>     only this agent (its slug)
-  --kind <str>      run, session or turn
+  --kind <str>      run, session, turn or code_session
   --org <str>       the organisation; the profile's otherwise
   --run <str>       one run's steps instead: its plan, tool calls and context
   --json            with --run: one JSON object, nothing drawn

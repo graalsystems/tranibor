@@ -5,7 +5,6 @@ The gateway is the `FakeGateway`; nothing here starts a real Claude Code or reac
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from datetime import timedelta
 from typing import Any
 
@@ -15,52 +14,19 @@ from sqlalchemy import select
 from tranibor_adapters.fakes import FakeGateway
 
 from .agent_scopes_kit import ADMIN, add_member, as_user
+from .kits import code_sessions as code_kit
 from .kits import lent_subscriptions as lent_kit
+from .kits.code_sessions import DOOR, ME, ORG, item_of, open_session, row_of, turn_on
 from .kits.lent_subscriptions import choose, lend
-from .kits.work_item_migration import make_work_item, signals_of
+from .kits.work_item_migration import signals_of
 from .test_agent_release_channels import token_client
 
+served = code_kit.served
 sealed_store = lent_kit.sealed_store
 lending = lent_kit.lending
 
-ME = "/api/v1/me/code-sessions"
-ORG = {"org": "northwind"}
-DOOR = "https://models.northwind.test"
 DEV = "dev@northwind.dev"
 VIEWER = "viewer@northwind.dev"
-
-
-@pytest.fixture
-def served(app: Any, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeGateway]:
-    """The operator turned it on and named a model door; the gateway is the fake."""
-    from tranibor_api.config import reset_settings_cache
-    from tranibor_api.services.agent_sessions import set_session_gateway
-
-    monkeypatch.setenv("TRANIBOR_CODE_SESSIONS", "true")
-    monkeypatch.setenv("TRANIBOR_MODEL_DOOR_URL", DOOR)
-    reset_settings_cache()
-    gateway = FakeGateway()
-    set_session_gateway(gateway)
-    yield gateway
-    set_session_gateway(None)
-
-
-async def turn_on(client: AsyncClient, **more: Any) -> None:
-    await as_user(client, ADMIN)
-    done = await client.patch("/api/v1/orgs/northwind", json={"code_sessions": "on", **more})
-    assert done.status_code == 200, done.text
-
-
-async def open_session(client: AsyncClient, project: dict[str, Any], **body: Any) -> Any:
-    return await client.post(ME, params=ORG, json={"project": project["slug"], **body})
-
-
-async def row_of(session_id: str) -> Any:
-    from tranibor_api.db.models import CodeSession
-    from tranibor_api.db.session import ALL_ORGS, session_scope
-
-    async with session_scope(orgs=ALL_ORGS) as session:
-        return await session.get(CodeSession, session_id)
 
 
 async def audit_actions() -> list[str]:
@@ -351,10 +317,6 @@ async def test_a_lent_account_that_covers_the_project_serves_and_mints_no_key(
 
 
 # ───────────────────────────── a work item is held and handed back ─────────────────────────────
-
-
-async def item_of(client: AsyncClient, project: dict[str, Any]) -> dict[str, Any]:
-    return await make_work_item(client, project)
 
 
 async def item_row(item_id: str) -> Any:

@@ -84,6 +84,9 @@ AUTOMATION_STOPPED: Final = "automation_stopped"
 BATCH_PROPOSED: Final = "batch_proposed"
 BATCH_EXPIRING: Final = "batch_expiring"
 AUTOMATION_KINDS: Final = (AUTOMATION_FAILED, AUTOMATION_STOPPED, BATCH_PROPOSED, BATCH_EXPIRING)
+#: A code session ended without its person: it stopped beating or reached its expiry (S104-06, ADR 0344 §6).
+#: Its reference is the session's id.
+CODE_SESSION_EXPIRED: Final = "code_session_expired"
 SEVERAL: Final = "several"
 KINDS: Final = (
     HUMAN_STEP,
@@ -92,6 +95,7 @@ KINDS: Final = (
     DEPENDENCY_ABANDONED,
     ARTIFACT_VERSION_READY,
     *AUTOMATION_KINDS,
+    CODE_SESSION_EXPIRED,
 )
 
 TITLES: Final = {
@@ -104,6 +108,7 @@ TITLES: Final = {
     AUTOMATION_STOPPED: "The schedule of your automation stopped",
     BATCH_PROPOSED: "Your automation proposes writes",
     BATCH_EXPIRING: "Your automation's writes expire tomorrow",
+    CODE_SESSION_EXPIRED: "Your code session ended",
     SEVERAL: "Several things are waiting for you",
 }
 #: The line of an `artifact_shared` notice: the same for every artifact, since nothing of it is said.
@@ -191,6 +196,19 @@ def automation_notice_of(kind: str, *, url: str, refs: dict[str, str]) -> dict[s
     if kind not in AUTOMATION_LINES:
         raise ValueError(f"`{kind}` is not an automation's notice")
     return {"kind": kind, "title": TITLES[kind], "line": AUTOMATION_LINES[kind], "url": url, "refs": refs}
+
+
+def code_session_expired_of(*, url: str, project_slug: str, tracker_key: str | None) -> dict[str, Any]:
+    """The words of a `code_session_expired` notice (S104-06): the closed title, the project and the work
+    item's key, and what became of them. It takes no content: no prompt, no file, no spend."""
+    held = f" · {tracker_key} stays paused" if tracker_key else ""
+    return {
+        "kind": CODE_SESSION_EXPIRED,
+        "title": TITLES[CODE_SESSION_EXPIRED],
+        "line": f"{project_slug}{held}: its key and token are revoked.",
+        "url": url,
+        "refs": {},
+    }
 
 
 def several_of(count: int, url: str) -> dict[str, Any]:

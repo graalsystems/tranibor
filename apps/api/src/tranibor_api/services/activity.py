@@ -36,7 +36,17 @@ from tranibor_core import utcnow
 from tranibor_core.domain import aware
 from tranibor_core.redaction import redact
 
-from ..db.models import AgentSessionEvent, AgentSessionRecord, Project, Run, RunEvent, WorkflowDef, WorkItem
+from ..db.models import (
+    AgentSessionEvent,
+    AgentSessionRecord,
+    CodeSession,
+    Project,
+    Run,
+    RunEvent,
+    User,
+    WorkflowDef,
+    WorkItem,
+)
 from ..knowledge.marked import readable
 from ..logging import get_logger
 from ..rbac import Permission
@@ -87,8 +97,8 @@ class ActivityFilters:
             return self.project is None and self.workflow is None
         if self.assistant is not None:
             return False  # only a turn belongs to an assistant
-        # A session belongs to no workflow.
-        return not (kind == "session" and self.workflow is not None)
+        # A session, a code session, belongs to no workflow.
+        return not (kind in ("session", "code_session") and self.workflow is not None)
 
     def keeps(self, entry: ActivityEntry) -> bool:
         """The same filters, on one entry: what the stream applies to each event's entry."""
@@ -335,6 +345,86 @@ async def _session_entries(
     return entries
 
 
+def _code_session_visible(reader: ActivityReader, row: CodeSession, project: Project) -> bool:
+    """A code session is its person's, and is read by those who may revoke it: an organisation administrator
+    and a maintainer of its project (`code_sessions.list_org`)."""
+    from .code_sessions import maintained
+
+    if row.user_id == reader.principal.user_id:
+        return True
+    governed = maintained(reader.principal, reader.org_slug)
+    return governed is None or project.slug in governed
+
+
+async def _code_session_entries(
+    session: AsyncSession, reader: ActivityReader, rows: list[CodeSession], projects: dict[str, Project]
+) -> list[ActivityEntry]:
+    """What a code session shows (ADR 0344 §9): its person, project, work item, tool and credential, when it
+    began and ended, and what it spent: the figure the last beat read while it is open, the booked one once
+    it ended, none for a person's own account (never zero for unknown)."""
+    people = {
+        u.id: u
+        for u in (await session.execute(select(User).where(User.id.in_({r.user_id for r in rows})))).scalars()
+    }
+    keys = {r.work_item_id for r in rows if r.work_item_id}
+    items = (
+        {i.id: i for i in (await session.execute(select(WorkItem).where(WorkItem.id.in_(keys)))).scalars()}
+        if keys
+        else {}
+    )
+    entries = []
+    for row in rows:
+        project = projects.get(row.project_id)
+        if project is None or not _code_session_visible(reader, row, project):
+            continue
+        item = items.get(row.work_item_id or "")
+        person = people.get(row.user_id)
+        is_open = row.status == "open"
+        tokens = row.tokens or {}
+        spend = (
+            SpendSoFar(
+                tokens_in=int(tokens.get("input", 0)),
+                tokens_out=int(tokens.get("output", 0)),
+                tokens_cached=int(tokens.get("cache_read", 0)),
+                tokens_cache_write=int(tokens.get("cache_write", 0)),
+                cost_usd=float(row.spent_usd),
+                read_at=aware(row.closed_at or row.last_seen_at) or utcnow(),
+                booked=row.spend_collected,
+            )
+            if row.spent_usd is not None
+            else None
+        )
+        entries.append(
+            ActivityEntry(
+                kind="code_session",
+                id=row.id,
+                status=row.status,
+                project_slug=project.slug,
+                work_item_id=item.id if item else None,
+                work_item_key=item.tracker_key if item else None,
+                work_item_title=item.title if item else None,
+                model=row.model,
+                initiated_by=initiator("person", person.email if person else None),
+                started_at=aware(row.opened_at) or utcnow(),
+                ended_at=aware(row.closed_at),
+                last_event=None,
+                spend=spend,
+                can_stop=is_open and _can_revoke(reader, project),
+                tool=row.tool,
+                credential=row.credential,
+                person=(person.display_name or person.email) if person else None,
+            )
+        )
+    return entries
+
+
+def _can_revoke(reader: ActivityReader, project: Project) -> bool:
+    from .code_sessions import maintained
+
+    governed = maintained(reader.principal, reader.org_slug)
+    return governed is None or project.slug in governed
+
+
 async def _readable_projects(session: AsyncSession, reader: ActivityReader) -> dict[str, Project]:
     """The organisation's projects whose runs this reader may see, narrowed to the `project` filter."""
     query = select(Project).where(Project.org_id == reader.org_id)
@@ -406,6 +496,22 @@ async def list_activity(session: AsyncSession, reader: ActivityReader) -> Activi
             .limit(FINISHED_MAX)
         )
         finished += await _session_entries(session, reader, list(closed.scalars()), projects, gateways)
+    if filters.wants("code_session") and projects:
+        code = select(CodeSession).where(
+            CodeSession.org_id == reader.org_id, CodeSession.project_id.in_(list(projects))
+        )
+        live_code = await session.execute(
+            code.where(CodeSession.status == "open")
+            .order_by(CodeSession.opened_at.desc())
+            .limit(IN_FLIGHT_MAX)
+        )
+        in_flight += await _code_session_entries(session, reader, list(live_code.scalars()), projects)
+        ended_code = await session.execute(
+            code.where(CodeSession.status != "open", CodeSession.closed_at >= since)
+            .order_by(CodeSession.closed_at.desc())
+            .limit(FINISHED_MAX)
+        )
+        finished += await _code_session_entries(session, reader, list(ended_code.scalars()), projects)
     if filters.wants("turn"):
         turns_live, turns_ended = await turn_entries(reader, since, gateways.of_sessions(reader.org_id))
         in_flight += turns_live
@@ -475,6 +581,23 @@ async def _session_of_event(
     return ("activity.upsert" if entry.status == "open" else "activity.ended"), entry
 
 
+async def _code_session_of_event(
+    session: AsyncSession, reader: ActivityReader, event: ChoregosEvent
+) -> tuple[str, ActivityEntry] | None:
+    """The code session a work item's `code_session` event names, if the reader may see it."""
+    row = await session.get(CodeSession, str(event.data.get("code_session_id") or ""))
+    if row is None or row.org_id != reader.org_id:
+        return None
+    project = await _project_seen(session, reader, row.project_id)
+    if project is None:
+        return None
+    entries = await _code_session_entries(session, reader, [row], {project.id: project})
+    if not entries:
+        return None
+    entry = entries[0]
+    return ("activity.upsert" if entry.status == "open" else "activity.ended"), entry
+
+
 async def _turn_of_event(
     session: AsyncSession, reader: ActivityReader, event: ChoregosEvent
 ) -> tuple[str, ActivityEntry] | None:
@@ -502,6 +625,9 @@ async def entry_of_event(
     found: tuple[str, ActivityEntry] | None = None
     if event.type in RUN_EVENTS and event.data.get("run_id") and reader.filters.wants("run"):
         found = await _run_of_event(session, reader, event)
+    elif event.data.get("code_session_id"):
+        if reader.filters.wants("code_session"):
+            found = await _code_session_of_event(session, reader, event)
     elif event.data.get("session_id"):
         if reader.filters.wants("session"):
             found = await _session_of_event(session, reader, event)

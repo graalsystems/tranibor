@@ -16,7 +16,7 @@ from .kits.cost_ledger import seed_cost_ledger
 
 GROUPS = [
     "day", "stage", "model", "backend", "size", "kind", "agent", "workflow", "work_item", "project", "origin",
-    "run", "assistant",
+    "run", "assistant", "person", "code_session",
 ]  # fmt: skip
 
 

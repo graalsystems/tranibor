@@ -852,7 +852,7 @@ async def task_loop(interval_s: float = INTERVAL_S) -> None:
     import asyncio
 
     from ..db.session import session_scope
-    from . import make_again, write_batches
+    from . import code_sessions, make_again, write_batches
     from .task_delivery import deliver_pending
 
     while True:
@@ -868,6 +868,10 @@ async def task_loop(interval_s: float = INTERVAL_S) -> None:
             async with session_scope(orgs="*") as session:
                 # A recipe's batch of writes not confirmed in 7 days expires (ADR 0334 §4).
                 await write_batches.expire_due(session)
+            async with session_scope(orgs="*") as session:
+                # A code session that stopped beating or passed its expiry ends: key and token revoked,
+                # spend booked, its item released paused, its person told (ADR 0344 §6, S104-06).
+                await code_sessions.expire_due(session)
             await personal_notices.run_pass()
             await place_notices.run_pass()
         except asyncio.CancelledError:

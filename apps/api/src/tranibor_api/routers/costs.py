@@ -22,12 +22,14 @@ from tranibor_core.tool_ledger import IN_FLIGHT
 
 from ..db.models import (
     AssistantInstallation,
+    CodeSession,
     CostLedger,
     Finding,
     Organization,
     PolicyDef,
     Project,
     Run,
+    User,
     WorkItem,
 )
 from ..deps import Db, Me, ProjectCtx
@@ -71,9 +73,17 @@ GROUPS: dict[str, Any] = {
     # One assistant installation (ADR 0141 §1): its conversations' turns and its tasks, named by the
     # installation's slug in `_readable_keys`; a line no assistant spent is `—`.
     "assistant": CostLedger.installation_id,
+    # The person a line belongs to (ADR 0344 §9): a code session's, a conversation turn's. Named by their
+    # display name in `_readable_keys`; a line no person spent is `—`.
+    "person": CostLedger.user_id,
+    # One code session (ADR 0344 §9): named `tool · project · opened_at` in `_readable_keys`.
+    "code_session": CostLedger.code_session_id,
 }
 #: Every grouping, at project and organisation scope alike, and in the CSV.
-GROUP_PATTERN = "^(day|stage|model|backend|size|kind|agent|workflow|work_item|project|origin|run|assistant)$"
+GROUP_PATTERN = (
+    "^(day|stage|model|backend|size|kind|agent|workflow|work_item|project|origin|run|assistant"
+    "|person|code_session)$"
+)
 
 #: The filters that narrow a report to one agent, one workflow, one work item, one assistant installation
 #: (ADR 0141 §1), validated as the contract declares them.
@@ -188,7 +198,8 @@ def _narrowed(
 async def _readable_keys(session: Db, report: CostReport, org_id: str | None) -> CostReport:
     """A project is named by its slug, a work item by its tracker key, a run by its work item's key and
     its stage (`B-1 · implement`, `B-1 · implement #2` from the second attempt), and an assistant by its
-    installation's slug, not by their identifiers."""
+    installation's slug, a person by their display name, a code session by `tool · project · opened_at`, not
+    by their identifiers."""
     if report.group_by == "project":
         query = select(Project.id, Project.slug)
         if org_id is not None:
@@ -223,6 +234,22 @@ async def _readable_keys(session: Db, report: CostReport, org_id: str | None) ->
             )
         ).all()
         names = {str(r[0]): str(r[1]) for r in rows}
+    elif report.group_by == "person":
+        ids = [r.key for r in report.rows if r.key != "—"]
+        people = (
+            await session.execute(select(User.id, User.display_name, User.email).where(User.id.in_(ids)))
+        ).all()
+        names = {str(i): str(name or email) for i, name, email in people}
+    elif report.group_by == "code_session":
+        ids = [r.key for r in report.rows if r.key != "—"]
+        sessions = (
+            await session.execute(
+                select(CodeSession.id, CodeSession.tool, Project.slug, CodeSession.opened_at)
+                .join(Project, Project.id == CodeSession.project_id)
+                .where(CodeSession.id.in_(ids))
+            )
+        ).all()
+        names = {str(i): f"{tool} · {slug} · {opened:%Y-%m-%d %H:%M}" for i, tool, slug, opened in sessions}
     else:
         return report
     for row in report.rows:
