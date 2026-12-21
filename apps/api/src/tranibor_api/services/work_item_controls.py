@@ -21,7 +21,7 @@ from ..rbac import Permission, Principal
 from ..temporal import deliver_control
 from .definitions import work_item_workflow, workflow_model
 from .events import persist_event
-from .pending_requests import supersede_parking_requests
+from .pending_requests import open_requests, supersede_parking_requests
 from .run_cancel import cancel_current_runs
 
 #: The reason a run stopped with its work item carries when the stop gave none.
@@ -84,12 +84,47 @@ async def stop_before_start(
     says it (`state_changed`, `closed`), and the audit row is the console's `workitem.stop`. Starting it
     was asked nowhere, so nothing else is undone: no run, no request, no interpreter. The caller checked
     `ITEM_CONTROL`."""
+    await _close_stopped(session, principal, project, item, reason, STOPPED_BEFORE_START, before_start=True)
+
+
+#: The reason an orphaned work item's move to its end state carries on its timeline.
+STOPPED_ORPHANED = "stopped: its interpreter had already ended"
+
+
+async def stop_orphaned(
+    session: AsyncSession, principal: Principal, project: Project, item: WorkItem, reason: str | None
+) -> None:
+    """Stop an open work item whose interpreter ended without closing it: nothing receives the signal, so it
+    closes here, as `stop_before_start` does.
+
+    A work item left open by an interpreter that is gone (an old workflow version's, a failed one) could only
+    be stopped by starting it again, which ran its agents first. On prod, 2026-12-21, fifteen findings of
+    learning-dev v5 waited for a person this way, and `stop` answered 409 for each. Its open requests are
+    closed with it (nobody will act on them) and its runs, if any are still recorded as running, cancelled.
+    The caller checked `ITEM_CONTROL`."""
+    for row in await open_requests(session, item.id):
+        row.decided_at = utcnow()
+        row.decided_by = principal.email
+        row.decision = {"approved": False, "superseded": "the work item was stopped"}
+    await cancel_current_runs(session, principal, item, reason or STOPPED_ORPHANED, channel="work_item")
+    await _close_stopped(session, principal, project, item, reason, STOPPED_ORPHANED, orphaned=True)
+
+
+async def _close_stopped(
+    session: AsyncSession,
+    principal: Principal,
+    project: Project,
+    item: WorkItem,
+    reason: str | None,
+    why: str,
+    **audit: bool,
+) -> None:
     engine = WorkflowEngine(workflow_model(await work_item_workflow(session, item)))
     previous, ended = item.state, engine.stopped_state()
     common = {"project_id": project.id, "work_item_id": item.id, "project_slug": project.slug}
     if ended is not None and ended != previous:
         item.state = ended
-        said = f"{STOPPED_BEFORE_START}: {reason}" if reason else STOPPED_BEFORE_START
+        said = f"{why}: {reason}" if reason else why
         await persist_event(
             session,
             EventType.WORKITEM_STATE_CHANGED,
@@ -116,8 +151,8 @@ async def stop_before_start(
         target_type="work_item",
         target_id=item.id,
         reason=reason,
-        before_start=True,
         state=item.state,
+        **audit,
     )
 
 
