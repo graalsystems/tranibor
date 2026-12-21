@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { PlaceName } from "@/components/space/place-name";
+import { isSpaceSlug } from "@/lib/spaces";
 import { ImportedBadge } from "@/components/imported-badge";
 import { CircleCheck, ExternalLink } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -706,8 +708,8 @@ function EntryDetail({
         )}
         <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
           {!project && (
-            <Fact label={t("inbox.fact.project")}>
-              <span data-verbatim>{item.project_slug}</span>
+            <Fact label={t(isSpaceSlug(item.project_slug) ? "inbox.fact.where" : "inbox.fact.project")}>
+              <PlaceName slug={item.project_slug} />
             </Fact>
           )}
           <Fact label={t("inbox.fact.ticket")}>
@@ -799,8 +801,8 @@ function EntryDetail({
         </p>
         <dl className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
           {!project && (
-            <Fact label={t("inbox.fact.project")}>
-              <span data-verbatim>{action.project_slug}</span>
+            <Fact label={t(isSpaceSlug(action.project_slug) ? "inbox.fact.where" : "inbox.fact.project")}>
+              <PlaceName slug={action.project_slug} />
             </Fact>
           )}
           <Fact label="Status">

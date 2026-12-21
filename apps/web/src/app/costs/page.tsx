@@ -13,6 +13,7 @@ import {
   reportKey,
   type Scope,
 } from "@/components/spend/breakdown";
+import { DiscussionsAboutSpend } from "@/components/spend/discussions-about";
 import { ToolCallsByDoorCard } from "@/components/spend/doors";
 import { MonthPanel } from "@/components/spend/month";
 import { Card, Empty, ErrorNote, ReadState, Select } from "@/components/ui";
@@ -163,6 +164,8 @@ function Spend() {
             <PeriodTokens total={byDay.data.total} />
           </>
         )}
+        {/* Shown even when the project spent nothing itself: its discussions are paid by their people's spaces. */}
+        <DiscussionsAboutSpend report={byDay.data} />
       </Card>
 
       <div className="grid gap-6 lg:grid-cols-2">

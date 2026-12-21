@@ -28,6 +28,7 @@ const EXCEPTIONS: Record<string, string> = {
   "components/admin/mcp-gateway.tsx: audience": "a token's audience, not people",
   "components/knowledge-index-fields.tsx: value.project": "a project of the external index, not of the platform",
   'components/project-operations.tsx: operation.project_policy ?? ""': "a policy, not a project",
+  "components/space/spend.tsx: group": "how a space's spend is grouped (day, automation, assistant), not people",
 };
 
 function files(folder: string): string[] {

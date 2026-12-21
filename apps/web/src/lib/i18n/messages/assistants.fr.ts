@@ -144,7 +144,7 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.workspace.bindingOff":
     "Désactivé par les propriétaires de l'assistant.", // lang: fr-ok
   "assistants.workspace.unreachable":
-    "Vos conversations ne peuvent pas encore joindre ce connecteur : un administrateur doit l'activer pour votre espace personnel.", // lang: fr-ok
+    "Vos conversations ne peuvent pas encore joindre ce connecteur : un administrateur doit le rendre disponible dans les espaces des membres.", // lang: fr-ok
   "assistants.workspace.operationsOne": "1 opération", // lang: fr-ok
   "assistants.workspace.operations": "{count} opérations", // lang: fr-ok
   "assistants.workspace.operationsClosed": "{count} non appelables", // lang: fr-ok
@@ -1005,9 +1005,9 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.madeOf.guardrails": "Garde-fous", // lang: fr-ok
   "assistants.madeOf.locked": "fixé par l'organisation", // lang: fr-ok
   "assistants.madeOf.noSpace":
-    "Affiché une fois que vous avez un espace personnel : ouvrez d'abord une conversation avec l'assistant.", // lang: fr-ok
+    "Affiché une fois que vous avez ouvert une conversation avec l'assistant.", // lang: fr-ok
   "assistants.madeOf.readIn":
-    "Le modèle et les garde-fous sont lus dans votre espace personnel, là où tournent vos conversations.", // lang: fr-ok
+    "Le modèle et les garde-fous sont lus dans Mon espace, là où tournent vos conversations.", // lang: fr-ok
   "assistants.madeOf.wherePlugin":
     "Se change par une nouvelle version du plugin", // lang: fr-ok
   "assistants.madeOf.whereHere": "Se change sur cette page", // lang: fr-ok

@@ -201,6 +201,14 @@ export default function ProjectOverview({
                 }
                 label={t("project.home.dailyBudget")}
               />
+              {(costs.data?.discussions_about?.count ?? 0) > 0 && (
+                <Stat
+                  value={usd(costs.data?.discussions_about?.spent_usd)}
+                  label={t("project.home.discussionsAbout", {
+                    count: costs.data?.discussions_about?.count ?? 0,
+                  })}
+                />
+              )}
               {(parNature.data?.rows ?? [])
                 .filter((row) => row.key === "tool")
                 .map((row) => {

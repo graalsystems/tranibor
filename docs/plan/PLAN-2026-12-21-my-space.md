@@ -199,8 +199,12 @@ of the answer until S105-05 and S105-11 fill them.
 ## S105-10 — the console's My space
 
 - `apps/web/src/app/space/` with the tabs of ADR 0348 (overview, discussions, automations, runs, artifacts, files,
-  memory, connections, spend); a nav entry after Home; `/p/personal-…` redirects to `/space`.
-- The overview's waiting band replaces the event proposal's `/me/pending` link (`services/my_waiting.open_path`).
+  memory, connections, spend); a nav entry after Home; `/p/personal-…` redirects to `/space`, except a space's work
+  item, run and action (`/p/personal-…/items/{id}`, `/runs/{id}`, `/actions/{id}`): the API serves them for a space
+  (S105-02's declared routes) and notices, the waiting list and the space's runs link there, so they keep their
+  address, under My space's trail.
+- The overview's waiting band replaces the event proposal's `/me/pending` link (`services/my_waiting.open_path`):
+  `/space?proposal=<id>`.
 - **Administration › Spaces**: the policy form and the per-member table.
 - Strings: "personal space" leaves `messages/*`; the guard in `tests/web/` refuses it back.
 

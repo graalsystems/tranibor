@@ -143,7 +143,7 @@ describe("my AI accounts", () => {
       ["About My AI accounts", /the platform does not mask secrets or personal data in them\./],
       ["About Token of your Claude subscription", /^Run `claude setup-token` on your machine and paste what it prints\.$/],
       ["How the test works", /^Sends Claude one short message:/],
-      ["About Use it for", /^A run is yours in your personal space/],
+      ["About Use it for", /^A run is yours in My space/],
       ["About Also answer my questions in Ask", /^For the discussions whose model is a Claude one/],
       ["About Keep for myself", /^Past it, your next runs and answers use the organisation's model/],
     ] as const) {
