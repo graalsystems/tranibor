@@ -11,7 +11,7 @@ from pydantic import AfterValidator, Field, field_validator, model_validator
 from tranibor_contracts import ProjectConfig
 from tranibor_core.subscription_credentials import refuse_in_values as refuse_subscription_in_values
 
-from .base import Dto, PageMeta, absent
+from .base import Dto, PageMeta
 from .org_groups import GROUP_SLUG_PATTERN
 
 #: The longest note for Ask a project's owners may write, in characters (S63-66).
@@ -390,8 +390,8 @@ class OrgConnectorDto(Dto):
     availability: Literal["all_projects", "selected_projects"] = "all_projects"
     #: the projects it is on for, among those the caller sees; empty with `all_projects`
     enabled_projects: list[str] = Field(default_factory=list)
-    #: whether its members' spaces reach it (ADR 0348 §6); left out of the answer until S105-05 serves it
-    available_in_spaces: bool | None = Field(default=None, exclude_if=absent)
+    #: whether its members' spaces reach it (ADR 0348 §6): `available_in_spaces`, or on for all projects
+    available_in_spaces: bool = False
     #: the plugin server it runs: its configuration is the server's schema, not the `mcp` type's
     server: OrgConnectorServer | None = None
     #: what it is for, in one sentence (OR-1204-22): the organisation's own, else the plugin's or the server's
@@ -479,6 +479,8 @@ class OrgConnectorUpdate(Dto):
     manager_groups: list[GroupSlug] | None = None
     #: the groups whose members may use its tools, `[]` for everyone; administrator only (ADR 0279)
     user_groups: list[GroupSlug] | None = None
+    #: whether its members' spaces reach it (ADR 0348 §6); administrator only; null: unchanged
+    available_in_spaces: bool | None = None
 
     @model_validator(mode="after")
     def _no_subscription_credential(self) -> Self:

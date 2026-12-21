@@ -606,9 +606,9 @@ async def test_a_governed_write_of_a_selected_projects_connector_is_proposed_onl
     not for a governed action, which is an action of the person's space judged against it
     (`actions.propose`, `effects._decided`). Offering it there made the model's call a 422 that failed the
     whole turn ("action forbidden in this project"): it is not offered until the space reaches the
-    connector, and then it is a governed action as everywhere else."""
-    from tranibor_api.db.models import Action, Agent, AssistantToolBinding, OrgConnector, Project
-    from tranibor_api.db.models.connectors import OrgConnectorProject
+    connector, and then it is a governed action as everywhere else. Since S105-05 (ADR 0348 §6) a space
+    reaches a `selected_projects` connector when the organisation makes it available in spaces."""
+    from tranibor_api.db.models import Action, Agent, AssistantToolBinding, OrgConnector
     from tranibor_api.db.session import session_scope
 
     ids = await _ready(client, approval="console")
@@ -621,7 +621,7 @@ async def test_a_governed_write_of_a_selected_projects_connector_is_proposed_onl
         connector = (
             await session.execute(select(OrgConnector).where(OrgConnector.name == "fournisseur"))
         ).scalar_one()
-        connector.availability = "selected_projects"  # turned on for no project
+        connector.availability = "selected_projects"  # turned on for no project, nor for spaces
     await _agent(client, mcp_servers=NEEDS)
     async with session_scope(orgs="*") as session:
         for agent in (await session.execute(select(Agent))).scalars():
@@ -637,14 +637,12 @@ async def test_a_governed_write_of_a_selected_projects_connector_is_proposed_onl
     assert (await client.get(f"{ME}/{conversation}/actions")).json()["items"] == []
     assert _writes(source) == []
 
-    # The administrator turns the connector on for the person's space: the write is a governed action.
-    async with session_scope(orgs="*") as session:
-        space = (await session.execute(select(Project).where(Project.kind == "personal"))).scalar_one()
-        session.add(
-            OrgConnectorProject(
-                org_id=connector.org_id, connector_id=connector.id, project_id=space.id, enabled_by="admin"
-            )
-        )
+    # The administrator makes the connector available in spaces (ADR 0348 §6, S105-05): the person's space
+    # reaches it, and the write is a governed action.
+    made = await client.patch(
+        "/api/v1/orgs/northwind/connectors/fournisseur", json={"available_in_spaces": True}
+    )
+    assert made.status_code == 200 and made.json()["available_in_spaces"] is True, made.text
     upstream.model.call(WRITE, ARGUMENTS).say("I proposed it; it needs an approval.")
     turn = await _say(client, conversation, "Order two laptops, now.")
     assert turn.status_code == 200, turn.text

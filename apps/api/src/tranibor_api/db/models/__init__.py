@@ -128,6 +128,7 @@ from .runs import (
 from .saml import OrgSamlIdp, SamlConsumedAssertion
 from .secrets import OrgSecret, RemoteCredential, TemporalDataKey
 from .skills import Skill, SkillVersion
+from .spaces import OrgSpacePolicy
 from .tasks import Delegation, TaskEvent, TaskSubscription
 from .tool_offers import ToolOffer
 from .work_item_dependencies import WorkItemDependency
@@ -157,6 +158,7 @@ ALL_TABLES = [
     MachineAccount,
     OrgGroup,
     OrgGroupMember,
+    OrgSpacePolicy,
     AssistantInstallation,
     AssistantRead,
     AssistantLaunchBinding,
@@ -333,6 +335,7 @@ __all__ = [
     "OrgSamlIdp",
     "OrgSecret",
     "OrgSlugAlias",
+    "OrgSpacePolicy",
     "OrgWorkflow",
     "Organization",
     "Outpost",

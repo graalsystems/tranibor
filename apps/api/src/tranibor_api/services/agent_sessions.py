@@ -561,6 +561,13 @@ async def reserve_budget(
             - await open_reservations(session, org_id=org_id)
         )
     left.update(extra_caps or {})
+    # A member's space (ADR 0348 §6): the organisation's audience, and the person's month across the space.
+    from . import space_policy
+
+    rungs, refusal = await space_policy.spend_rungs(session, project, lock=True)
+    if refusal is not None:
+        raise ApiError(409, "Spend refused", refusal, extra={"code": "space_spend_refused"})
+    left.update(rungs)
     return reserve(left)
 
 

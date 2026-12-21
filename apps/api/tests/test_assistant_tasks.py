@@ -567,6 +567,45 @@ async def test_a_run_is_refused_when_the_subscribers_month_is_spent(
     assert await _runs() == []
 
 
+async def test_a_run_is_refused_once_the_person_s_space_is_spent_across_installations_and_automations(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    markets: Any,  # noqa: F811
+) -> None:
+    """S105-05 (ADR 0348 §6): the organisation's monthly cap per person counts every line of the person's
+    space, whichever installation or automation wrote it; the assistant's own caps are not reached. A person
+    outside the policy's audience starts nothing."""
+    from tranibor_api.db.models import CostLedger, Organization, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_core import utcnow
+
+    await _ready(client)
+    mine = await _subscriber(client, app, "mine@northwind.dev")
+    await as_admin(client)
+    assert (await client.put(f"{ORG}/space-policy", json={"month_cap_usd": 1})).status_code == 200
+    assert (await mine.post(f"{TASKS}/morning_brief/run")).status_code == 201, "nothing spent yet"
+    async with session_scope(orgs="*") as session:
+        user = (await session.execute(select(User).where(User.email == "mine@northwind.dev"))).scalar_one()
+        organisation = (await session.execute(select(Organization))).scalar_one()
+        space = await personal_space(session, organisation, user)
+        # A recipe's run, booked in the space by no installation.
+        session.add(CostLedger(project_id=space.id, kind="model", cost_usd=1.0, ts=utcnow()))
+    before = len(await _runs())
+    refused = await mine.post(f"{TASKS}/morning_brief/run")
+    assert refused.status_code == 409 and "monthly cap across their space" in refused.text, refused.text
+    assert len(await _runs()) == before
+
+    assert (
+        await client.put(f"{ORG}/space-policy", json={"month_cap_usd": None, "audience_groups": ["finance"]})
+    ).status_code == 200
+    outside = await mine.post(f"{TASKS}/morning_brief/run")
+    assert outside.status_code == 409 and "space policy" in outside.text, outside.text
+    assert len(await _runs()) == before
+
+
 # ───────────────────────── spend, the webhook key, the `run_task` tool (E3) ─────────────────────────
 
 

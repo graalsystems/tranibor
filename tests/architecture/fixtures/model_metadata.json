@@ -13508,6 +13508,13 @@
     "type": "Json()"
    },
    {
+    "default": "False",
+    "name": "available_in_spaces",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,
@@ -14653,6 +14660,156 @@
    "alias"
   ],
   "uniques": []
+ },
+ "org_space_policies": {
+  "checks": [],
+  "columns": [
+   {
+    "default": null,
+    "name": "org_id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function OrgSpacePolicy.<lambda>>",
+    "name": "audience_groups",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "month_cap_usd",
+    "nullable": true,
+    "server_default": null,
+    "type": "Float()"
+   },
+   {
+    "default": null,
+    "name": "run_cap_usd",
+    "nullable": true,
+    "server_default": null,
+    "type": "Float()"
+   },
+   {
+    "default": "<function list>",
+    "name": "allow_domains",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": "<function list>",
+    "name": "deny_domains",
+    "nullable": false,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": "True",
+    "name": "memory_enabled",
+    "nullable": false,
+    "server_default": null,
+    "type": "Boolean()"
+   },
+   {
+    "default": "True",
+    "name": "personal_runner_allowed",
+    "nullable": false,
+    "server_default": null,
+    "type": "Boolean()"
+   },
+   {
+    "default": "True",
+    "name": "lent_subscription_allowed",
+    "nullable": false,
+    "server_default": null,
+    "type": "Boolean()"
+   },
+   {
+    "default": "90",
+    "name": "run_retention_days",
+    "nullable": false,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
+    "default": null,
+    "name": "discussion_retention_days",
+    "nullable": true,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
+    "default": "30",
+    "name": "frozen_retention_days",
+    "nullable": false,
+    "server_default": null,
+    "type": "Integer()"
+   },
+   {
+    "default": null,
+    "name": "updated_by",
+    "nullable": true,
+    "server_default": null,
+    "type": "String(length=320)"
+   },
+   {
+    "default": "<function uuid7>",
+    "name": "id",
+    "nullable": false,
+    "server_default": null,
+    "type": "String(length=36)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "created_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": "<function utcnow>",
+    "name": "updated_at",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.functions.now; now>",
+    "type": "DateTime(timezone=True)"
+   }
+  ],
+  "foreign_keys": [
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_org_space_policies_org_id_organizations"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_org_space_policies_org_id",
+    [
+     "org_space_policies.org_id"
+    ],
+    false
+   ]
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "uniques": [
+   [
+    "uq_org_space_policies_org_id",
+    [
+     "org_id"
+    ]
+   ]
+  ]
  },
  "org_workflows": {
   "checks": [],
