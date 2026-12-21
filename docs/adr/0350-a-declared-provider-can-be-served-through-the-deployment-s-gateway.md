@@ -167,3 +167,123 @@ To be filled by S106-01 (the spike), with the request and the answer for each:
 - (f) streaming and a tool call go through.
 
 If (b) or (d) is no, the stream stops and the plan is discussed again.
+
+## Checked on 2026-12-21, against a stand-in upstream
+
+No real provider key was used or exists for this check. The embedded gateway of `compose.yaml` (image
+`ghcr.io/berriai/litellm-database:v1.108.12`, its own throwaway PostgreSQL) ran with the chart's real guardrail file
+(`choregos_guardrail.ChoregosGuardrail`, on for every request) and a trial hook, and every upstream call went to a
+small stand-in that speaks the chat-completions wire format, records each request it receives (path, headers
+without the authorization, full JSON body) and answers a plain completion, a stream, a tool call, an optional
+`usage.cost`, or an OpenAI-style 404 when the body carries `provider.zdr == true` for a model whose name holds
+`nozdr`. The provider's key was a made-up value in the gateway's environment. What the stand-in proves is what the
+**gateway** does with a wildcard route; what only the real provider can answer is listed under "Not checked".
+
+**Headline: (b) is safe.** A key restricted to one model is refused (HTTP 403, `key_model_access_denied`, nothing
+reaches the upstream) on every other model, including the second prefix, an unrelated alias, a case or path
+variation of the allowed name, and the other endpoints (`/v1/completions`, `/v1/messages`). Leading and trailing
+whitespace is stripped before the check, so it is not a way round it.
+
+| Point | Answer | Evidence |
+|:--|:--|:--|
+| (a) wildcard serves `openrouter/google/gemma-4-31b-it:free` | **Yes** | Client `model: openrouter/google/gemma-4-31b-it:free`; the upstream received `POST /api/v1/chat/completions` with `"model": "google/gemma-4-31b-it:free"` (the route's prefix is stripped, the `api_base` path is kept) and an added `"usage": {"include": true}`. The gateway answered 200 and echoed `openrouter/google/gemma-4-31b-it:free`. |
+| (b) a key restricted to one model | **Yes, safe** | `models: ["openrouter/google/gemma-4-31b-it:free"]`: that model 200; `openrouter/other/model-x` 403, upstream untouched. `models: ["openrouter/*"]`: any `openrouter/…` model 200 (prefix match), `openrouter-zdr/…` 403. `models: ["openrouter/google/*"]`: `openrouter/google/…` 200, `openrouter/other/…` 403. `models: ["platform/standard"]`: 403 on every `openrouter/…` model. `models: ["openrouter-zdr/*"]`: zdr 200, plain 403. The rule: an exact string, or a trailing `*` on a prefix, compared with the name the client asked for. |
+| (c) a `pre_call` hook writes `provider` into the upstream body | **Yes, with one trap** | Trial hook setting `data["provider"] = {"zdr": True, "data_collection": "deny"}` for `openrouter-zdr/…`: the upstream body carried `"provider": {"zdr": true, "data_collection": "deny"}`. A client-sent top-level `provider` is overwritten. **A client-sent `extra_body.provider` is not**: it overwrote the hook's value and the upstream received `{"order": ["evil"], "zdr": false}`. See the hook below. |
+| (c) client `provider` on a plain `openrouter/…` model | **Reaches the upstream untouched** | `provider: {"order": ["x"], "data_collection": "allow"}` and `extra_body: {"provider": {"order": ["y"]}}` were both forwarded as sent; nothing in the gateway or the repo's guard looks at them. |
+| (c) refusal when no endpoint keeps nothing (stand-in) | **Yes, as the stand-in answers it** | `openrouter-zdr/acme/nozdr-1`: the upstream got `provider.zdr: true`, answered 404; the gateway returned HTTP 404 `NotFoundError … No endpoints found matching your data policy (Zero data retention)`. This is the stand-in's imitation, not the provider's. |
+| (d) spend and tokens | **Yes: `usage.cost` wins, then the price map, else 0** | Response with `usage.cost: 0.00042`: `/key/info` spend `0.00042` (`0.5` gave `0.5`; `0` gave `0.0`). Response without cost: a model of LiteLLM's own map (`openrouter/cloudflare/clef`, 11 prompt tokens) gave `2.112e-06` (11 × the map's input price); a model absent from the map (the free model, `openrouter/openai/gpt-4o`) gave `0.0`. Same figures for a stream. Spend appears after about a minute (batched write). Tokens are recorded either way (`LiteLLM_SpendLogs`: 11 prompt, 7 completion, 18 total). |
+| (e) second prefix `openrouter-zdr/…` | **Yes** | `openrouter-zdr/google/gemma-4-31b-it:free` 200; the upstream received `"model": "google/gemma-4-31b-it:free"`, the same string as through the first prefix. |
+| (f) streaming and tool call | **Yes** | Stream: SSE chunks and the final usage chunk came back; the upstream got `"stream": true`, plus `"stream_options": {"include_usage": true}` and `"usage": {"include": true}` added by the gateway. Tools: `tools` and `tool_choice` reached the upstream unchanged and `tool_calls` (`get_weather`, `finish_reason: tool_calls`) came back. |
+| (g) `/model/info`, `/v1/models` | **The wildcard is not listed as a wildcard** | With the master key, `GET /model/info` has no `openrouter/*` entry: it expands each prefix into the `openrouter/…` ids of LiteLLM's built-in price map (21 entries per prefix in this image, with the map's prices, `openrouter-zdr/…` likewise), and not the free model. `GET /v1/models` lists the same. A key restricted to one model sees exactly that model in `/v1/models` (even one absent from the map) and `{"data": []}` in `/model/info`; a key with `openrouter/*` sees the expansion. |
+| (h) the guard on a wildcard-routed model | **Yes** | A key whose metadata is `{"choregos_llm_guard": "redact"}`, prompt `use token <a token-shaped value> please`: the upstream received `use token [REDACTED] please` on both prefixes; the stand-in's answer, holding another token-shaped value, reached the client as `[REDACTED]`. The same key without the metadata: both values passed in clear. |
+
+### The configuration used
+
+```yaml
+model_list:
+  - model_name: "openrouter/*"
+    litellm_params:
+      model: "openrouter/*"
+      api_key: os.environ/OPENROUTER_API_KEY   # the deployment's key, never in the file
+      api_base: http://<stand-in>:47801/api/v1  # omitted for the real provider (not checked)
+  - model_name: "openrouter-zdr/*"
+    litellm_params:
+      model: "openrouter/*"
+      api_key: os.environ/OPENROUTER_API_KEY
+      api_base: http://<stand-in>:47801/api/v1
+litellm_settings:
+  drop_params: true
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+  database_url: os.environ/DATABASE_URL
+  store_model_in_db: false
+  disable_budget_reservation: true
+guardrails:
+  - guardrail_name: choregos-secrets
+    litellm_params:
+      guardrail: choregos_guardrail.ChoregosGuardrail
+      mode: [pre_call, post_call]
+      default_on: true
+  - guardrail_name: trial-provider
+    litellm_params:
+      guardrail: trial_hook.TrialProvider
+      mode: pre_call
+      default_on: true
+```
+
+### The hook that makes `provider` arrive
+
+A top-level `data["provider"]` arrives, but loses to a client's `extra_body.provider`. Writing into `extra_body`
+wins over both client spots (checked: top-level and nested client values were replaced); clearing the client's
+nested value and writing the top level also works (checked, "both"):
+
+```python
+async def async_pre_call_hook(self, user_api_key_dict, cache, data, call_type):
+    if str(data.get("model", "")).startswith("openrouter-zdr/"):
+        data.setdefault("extra_body", {})["provider"] = {"zdr": True, "data_collection": "deny"}
+    return data
+```
+
+A client that sends `extra_body` as something other than an object was not tried; the real hook must replace it.
+
+### Not checked
+
+Everything only the real provider can answer:
+
+- the free tier's daily quota, its rate limits, and whether the free model is available at any given moment;
+- the provider's own refusal when no endpoint keeps nothing (the 404 above is the stand-in's imitation of it), the
+  exact name and meaning of its routing fields (`zdr`, `data_collection`) and whether it honours them;
+- the provider's cost figures: whether it returns `usage.cost`, in which unit, for a free model and for a paid one.
+  Everything in (d) is what the gateway does with a field the stand-in chose to send;
+- the provider's model list, prices and endpoints (discovery goes to the provider, not the gateway: see (g));
+- the real endpoint's URL and path with no `api_base` set, and that its key is accepted;
+- availability, latency, quotas and the behaviour of a model the provider has retired.
+
+### What the next stories must do differently
+
+- **S106-21 (and any use of the second prefix)**: the guard must write the routing field into
+  `extra_body["provider"]`, not only `data["provider"]`, or clear a client's `extra_body.provider`; a client's
+  top-level `provider` is already replaced when the hook writes `extra_body`. On a plain `openrouter/…` model a
+  client's `provider` and `extra_body.provider` reach the provider untouched (data collection, ordering, fallbacks):
+  the guard must remove or pin them for every `openrouter…/` model, as the plan says. The prefix `openrouter-zdr/`
+  is only a name: it guarantees nothing when the guard is off, so the route must be refused or the key not minted
+  for it when the guard is not loaded.
+- **S106-03 (chart)**: render the route exactly as in the configuration above; `api_base` only when the operator
+  sets one. Both prefixes can share one key variable. The guard's `default_on: true` entry must stay on the path of
+  every route.
+- **S106-05 and S106-06 (sync, provider test)**: the gateway does not list the wildcard route and does not know the
+  provider's real catalogue. The catalogue of a gateway-served provider must be read from the provider (the sealed
+  key of ADR 0350 §2), and the provider test must not look for a literal `openrouter/*` in `/model/info`. A route's
+  presence can be shown by a model entry whose name starts with the prefix, but only as long as LiteLLM's price map
+  has ids under it; a reliable probe is a minimal completion with a key restricted to a known model. `mint_key`
+  with `models=["<prefix>/<id>"]` is enough to restrict a run to one model, as in (b), so nothing changes there.
+- **S106-09 (price rule)**: a paid model that is absent from LiteLLM's price map and whose response carries no
+  `usage.cost` is priced **0** by the gateway, silently, and a run's budget is then never consumed. Budget
+  enforcement on such a model depends on the provider returning `usage.cost` (not checked), or on a price set in the
+  gateway (`model_info` per model, which a wildcard route cannot hold). The plan's rule that a model without a
+  price is unusable must therefore be enforced by the platform before the call, not left to the gateway.
+- Keep the stand-in's lesson for any test with a fake upstream: a constant response `id` makes LiteLLM drop every
+  spend-log row after the first (the id is the row's key), while the key's spend still moves. Give each answer a
+  distinct id.
+- A model name with a trailing space passes the allowlist check (whitespace is stripped) and the gateway then drops the
+  connection while building the response header; no other model is reachable that way.
