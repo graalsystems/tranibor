@@ -78,6 +78,9 @@ import type {
   AgentLifecycleChange,
   AgentLifecycleResult,
   AgentMetrics,
+  CodeSessionDto,
+  CodeSessionPage,
+  CodeSessionStatus,
   AgentEvaluation,
   AgentExposure,
   AgentRelease,
@@ -1065,6 +1068,29 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
+  /**
+   * The organisation's code sessions, newest first, one page at a time (ADR 0344, ADR 0206): an organisation
+   * administrator reads all of them, a project maintainer those of their projects. Never a key or a token.
+   */
+  listOrgCodeSessions: (
+    org: string,
+    params: {
+      project?: string;
+      person?: string;
+      status?: CodeSessionStatus;
+      cursor?: string;
+      limit?: number;
+    } = {},
+  ) =>
+    request<CodeSessionPage>(
+      `/orgs/${encodeURIComponent(org)}/code-sessions${query(compact({ project: params.project, person: params.person, status: params.status, cursor: params.cursor, limit: params.limit?.toString() }))}`,
+    ),
+  /** Ends someone's code session at once (an organisation administrator or a maintainer of its project); a reason is required. */
+  revokeCodeSession: (org: string, sessionId: string, reason: string) =>
+    request<CodeSessionDto>(
+      `/orgs/${encodeURIComponent(org)}/code-sessions/${encodeURIComponent(sessionId)}/revoke`,
+      { method: "POST", body: JSON.stringify({ reason }) },
+    ),
   /** One page of the organisation's memberships, by e-mail (ADR 0206); with `project`, that project's only (S30-06); `q` filters on the e-mail. */
   members: (
     org: string,
@@ -3676,7 +3702,7 @@ export type ActivityFilter = {
   workflow?: string;
   agent?: string;
   assistant?: string;
-  kind?: "run" | "session" | "turn";
+  kind?: "run" | "session" | "turn" | "code_session";
 };
 
 /**

@@ -18,6 +18,9 @@ export function entryLabel(entry: ActivityEntry): string {
   }
   // "Session" is the same word in English and French.
   if (entry.kind === "session") return `Session ${entry.id.slice(0, 8)}`;
+  if (entry.kind === "code_session") {
+    return entry.work_item_key ?? tl("lib.activity.codeSession", { id: entry.id.slice(0, 8) });
+  }
   return tl("lib.activity.turn", { id: entry.id.slice(0, 8) });
 }
 
@@ -57,8 +60,8 @@ export function spendSoFar(entry: Pick<ActivityEntry, "spend">): { tokens: strin
 
 /** The tone family of an entry's status, for its badge (a word always goes with it). */
 export function statusKind(status: string): "work" | "terminal" | "blocked" | "wait" {
-  if (status === "succeeded" || status === "completed" || status === "closed") return "terminal";
-  if (status === "failed" || status === "cancelled" || status === "timed_out") return "blocked";
+  if (status === "succeeded" || status === "completed" || status === "closed" || status === "expired") return "terminal";
+  if (status === "failed" || status === "cancelled" || status === "timed_out" || status === "revoked") return "blocked";
   if (status === "queued") return "wait";
   return "work";
 }

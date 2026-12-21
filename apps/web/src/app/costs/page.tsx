@@ -206,6 +206,22 @@ function Spend() {
           group="assistant"
           filtre={filtre}
         />
+        <BreakdownCard
+          scope={scope}
+          currency={currency}
+          measure={measure}
+          title={t("shell.costs.topPeople")}
+          group="person"
+          filtre={filtre}
+        />
+        <BreakdownCard
+          scope={scope}
+          currency={currency}
+          measure={measure}
+          title={t("shell.costs.topCodeSessions")}
+          group="code_session"
+          filtre={filtre}
+        />
         {!project && (
           <BreakdownCard
             scope={scope}

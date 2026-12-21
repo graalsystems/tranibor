@@ -128,6 +128,7 @@ import { journeyInProgress, journeyFinished, journeyOf } from "./journey";
 import { egressApi } from "./egress";
 import { mcpRequestsApi } from "./mcp-requests";
 import { lentSubscriptionsApi } from "./lent-subscriptions";
+import { codeSessionsApi, mockCodeSessionCosts } from "./code-sessions";
 import { providersApi } from "./providers";
 import { MOCK_INSTALLATIONS, activityApi } from "./activity";
 import { peopleOps, peopleOpsApi, peopleOpsFixtures } from "./joiners-leavers";
@@ -1249,6 +1250,9 @@ export function mockCostReport(path: string): CostReport {
   const workflowName = query.get("workflow");
   const workItem = query.get("work_item");
   const assistant = query.get("assistant");
+  // The demo's code sessions (ADR 0344) spent through the organisation's key: a few lines of their own, so that the
+  // ledger's other groupings keep their totals. `—` is what the ledger holds for a line a person or session lacks.
+  if (group === "person" || group === "code_session") return mockCodeSessionCosts(group, project);
   const day = (daysAgo: number) => new Date(now.getTime() - daysAgo * 86_400_000).toISOString().slice(0, 10);
   const key = (line: MockLine): string => {
     switch (group) {
@@ -4618,6 +4622,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   // The model providers of the organisation and of the platform (S91-23, ADR 0258).
   const providers = providersApi(method, path.split("?")[0] ?? path, body);
   if (providers !== undefined) return providers as T;
+  // The organisation's code sessions and their revocation (ADR 0344).
+  const codeSessions = codeSessionsApi(method, path, body);
+  if (codeSessions !== undefined) return codeSessions as T;
   // What is running, and stopping it (S64-06): the list, a run's cancel, an agent's stop.
   const activity = activityApi(method, path, body);
   if (activity !== undefined) return activity as T;

@@ -144,10 +144,10 @@ describe("the Activity screen", () => {
     const inFlight = await screen.findByTestId("in-flight");
     const finished = screen.getByTestId("finished");
     expect(inFlight.compareDocumentPosition(finished) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(inFlight).getByRole("heading", { name: "In flight (4)" })).toBeInTheDocument();
-    expect(within(finished).getByRole("heading", { name: "Finished (2)" })).toBeInTheDocument();
+    expect(within(inFlight).getByRole("heading", { name: "In flight (6)" })).toBeInTheDocument();
+    expect(within(finished).getByRole("heading", { name: "Finished (3)" })).toBeInTheDocument();
     const rows = within(inFlight).getAllByTestId("activity-entry");
-    expect(rows.map((r) => r.getAttribute("data-entry"))).toEqual(["r3", "r-checkout-review", "s-7f3a91c2", "t-0c41d9e7"]);
+    expect(rows.map((r) => r.getAttribute("data-entry"))).toEqual(["r3", "r-checkout-review", "s-7f3a91c2", "t-0c41d9e7", "cs-3e8a1f20", "cs-91b7c4d5"]);
     // A running run: its label, agent, model, tokens and cost so far, its status.
     const running = rows[0]!;
     expect(running).toHaveTextContent("BILL-42 · implement");
@@ -181,7 +181,7 @@ describe("the Activity screen", () => {
       fireEvent.click(confirm);
     });
     expect(api.cancelRun).toHaveBeenCalledWith("r3", "it is rewriting the wrong module");
-    await waitFor(() => expect(screen.getByRole("heading", { name: "In flight (3)" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "In flight (5)" })).toBeInTheDocument());
     const finished = screen.getByTestId("finished");
     expect(within(finished).getAllByTestId("activity-entry")[0]).toHaveAttribute("data-entry", "r3");
     expect(within(finished).getAllByTestId("activity-entry")[0]).toHaveTextContent("Cancelled");
@@ -288,11 +288,12 @@ describe("the Activity screen", () => {
   it("is narrowed to a project by `?project=` and by the project's own section", async () => {
     search.current = new URLSearchParams({ project: "billing-api" });
     await show(<ActivityPage />);
-    expect(await screen.findByRole("heading", { name: "In flight (1)" })).toBeInTheDocument();
+    // BILL-42's run and the code session that holds it (ADR 0344).
+    expect(await screen.findByRole("heading", { name: "In flight (2)" })).toBeInTheDocument();
     expect(api.activity).toHaveBeenCalledWith("acme", { project: "billing-api" });
     vi.mocked(api.activity).mockClear();
     await show(<ActivityView org="acme" project="checkout-web" />);
-    expect(await screen.findByRole("heading", { name: "In flight (1)" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "In flight (2)" })).toBeInTheDocument();
     expect(api.activity).toHaveBeenCalledWith("acme", { project: "checkout-web" });
     // A project's sidebar leads to the same screen, narrowed to it.
     const work = projectGroups("checkout-web").find((g) => g.title === "Work")!;

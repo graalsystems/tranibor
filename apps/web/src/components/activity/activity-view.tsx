@@ -157,6 +157,7 @@ export function ActivityView({
             <option value="run">{t("shell.activity.runs")}</option>
             <option value="session">{t("shell.common.sessions")}</option>
             <option value="turn">{t("shell.activity.turns")}</option>
+            <option value="code_session">{t("shell.activity.codeSessions")}</option>
           </Select>
         </label>
         <p
@@ -181,6 +182,7 @@ export function ActivityView({
             now={now}
             names={names}
             narrow={(id) => set("assistant", id)}
+            org={org}
             inFlight
           />
           <EntryList
@@ -191,6 +193,7 @@ export function ActivityView({
             now={now}
             names={names}
             narrow={(id) => set("assistant", id)}
+            org={org}
           />
         </>
       )}
@@ -210,8 +213,10 @@ function EntryList({
   now,
   names,
   narrow,
+  org,
   inFlight = false,
 }: AssistantNaming & {
+  org: string;
   title: string;
   entries: ActivityEntry[];
   now: number;
@@ -242,6 +247,7 @@ function EntryList({
               now={now}
               names={names}
               narrow={narrow}
+              org={org}
               inFlight={inFlight}
             />
           ))}
@@ -256,8 +262,14 @@ function EntryRow({
   now,
   names,
   narrow,
+  org,
   inFlight,
-}: AssistantNaming & { entry: ActivityEntry; now: number; inFlight: boolean }) {
+}: AssistantNaming & {
+  entry: ActivityEntry;
+  now: number;
+  inFlight: boolean;
+  org: string;
+}) {
   const client = useQueryClient();
   const { t } = useMessages();
   const [open, setOpen] = useState(false);
@@ -266,7 +278,9 @@ function EntryRow({
   const href =
     entry.kind === "run" && entry.project_slug
       ? `/p/${encodeURIComponent(entry.project_slug)}/runs/${encodeURIComponent(entry.id)}`
-      : null;
+      : entry.kind === "code_session" && entry.project_slug && entry.work_item_id
+        ? `/p/${encodeURIComponent(entry.project_slug)}/items/${encodeURIComponent(entry.work_item_id)}`
+        : null;
   const stepsId = `steps-${entry.kind}-${entry.id}`;
   return (
     <li
@@ -309,6 +323,7 @@ function EntryRow({
           {entry.kind === "turn" && (
             <TurnOf entry={entry} names={names} narrow={narrow} />
           )}
+          {entry.kind === "code_session" && <CodeSessionOf entry={entry} />}
           <QueuedReason status={entry.status} reason={entry.queued_reason} />
         </span>
         <span
@@ -363,6 +378,24 @@ function EntryRow({
             }
           />
         )}
+        {inFlight && entry.kind === "code_session" && entry.can_stop && (
+          <StopWithReason
+            question={
+              <>
+                {t("shell.activity.revokeBefore")}{" "}
+                <strong data-verbatim>{label}</strong>{" "}
+                {t("shell.activity.revokeAfter")}
+              </>
+            }
+            confirm={t("shell.activity.revokeConfirm")}
+            action={(reason) => api.revokeCodeSession(org, entry.id, reason)}
+            onDone={() =>
+              void client.invalidateQueries({ predicate: isActivity })
+            }
+          >
+            {t("shell.activity.revoke")}
+          </StopWithReason>
+        )}
       </div>
       {open && entry.kind === "run" && (
         <div id={stepsId} className="mt-3 pl-8">
@@ -410,6 +443,33 @@ function TurnOf({
           {name ? ", " : ""}
           {t("shell.activity.for")}{" "}
           <span data-verbatim>{entry.initiated_by}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Whose a code session is (ADR 0344): the person, the coding tool and what pays for the model. Its label is the
+ * work item it holds (a link to it), or its own id for a session on the project alone.
+ */
+function CodeSessionOf({ entry }: { entry: ActivityEntry }) {
+  const { t } = useMessages();
+  return (
+    <span
+      className="ml-2 text-xs font-normal text-ink-muted"
+      data-testid="code-session-of"
+    >
+      <span data-verbatim>
+        {t("shell.activity.codeSessionOf", {
+          tool: entry.tool ?? "—",
+          person: entry.person ?? entry.initiated_by ?? "—",
+        })}
+      </span>
+      {entry.credential && (
+        <>
+          {", "}
+          {t(`shell.activity.credential.${entry.credential}`)}
         </>
       )}
     </span>

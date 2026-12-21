@@ -346,8 +346,9 @@ Against the contract of S104-01 and the mocks (`apps/web/src/mocks/`), so it run
   does not (ADR 0344 point 10), the open sessions (`listOrgCodeSessions`) with **Revoke** asking for a reason.
 - **Activity**: the kind `code_session` in the filter and its rendering (person, project, item, tool, credential,
   elapsed, spend or "—"); a session's pane links to its work item.
-- **A work item's page**: "Held by <person>'s code session since …" when `handoff.held_by` is set (read from the
-  item's handoff or timeline, whichever the contract gives without a new call per row).
+- **A work item's page**: "Held by <person>'s code session since …" is **not built** here. `WorkItemDto` carries no
+  `held_by`; only `getWorkItemHandoff` does, and reading it would add one call to every item page. It waits for the API to
+  put `held_by` on the item (or for a page that already loads the handoff, such as the one `tranibor code --item` reads).
 - **Costs**: the groupings `person` and `code_session` in its selector.
 - i18n in `admin.en.ts` and `admin.fr.ts` (and the other message modules touched), English in code.
 - **Tests** (`apps/web/tests/code-sessions-admin.test.tsx`, `activity-code-sessions.test.tsx`): the setting saves; a

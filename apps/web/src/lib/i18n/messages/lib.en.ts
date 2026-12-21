@@ -8,6 +8,7 @@ export const lib = {
   "lib.format.seconds": "{seconds} s",
   "lib.activity.run": "Run {id}",
   "lib.activity.turn": "Conversation turn {id}",
+  "lib.activity.codeSession": "Code session {id}",
   "lib.activity.tokens": "{input} in · {output} out{cache}",
   "lib.activity.cache": " · {read} cached · {written} cache written",
   "lib.spend.fxNote":

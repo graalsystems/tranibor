@@ -1692,6 +1692,36 @@ export const admin: Record<keyof typeof english, string> = {
     "L'assistant maison peut proposer une recette qui lit les connecteurs que sa propriétaire atteint dans Ask et propose des écritures ; les membres la lancent à la main ou sur un calendrier.", // lang: fr-ok
   "admin.automations.save": "Enregistrer", // lang: fr-ok
   "admin.automations.saved": "Enregistré", // lang: fr-ok
+  "admin.codeSessions.title": "Sessions de code", // lang: fr-ok
+  "admin.codeSessions.intro":
+    "Une session de code ouvre l'outil de programmation d'une personne sur sa propre machine, sur un projet de l'organisation, avec une clé de modèle à elle qui expire avec la session.", // lang: fr-ok
+  "admin.codeSessions.guarantee":
+    "Une session locale garantit que sa clé et son jeton de projet lui sont propres, plafonnés, révocables sur demande et journalisés, et que ce qu'elle dépense par la clé de l'organisation est compté. Elle ne garantit pas ce qui se passe sur la machine de la personne : l'outil, le clone et ce qui y est tapé lui appartiennent, et une session sur l'abonnement personnel dépense ce que nous ne pouvons pas lire.", // lang: fr-ok
+  "admin.codeSessions.setting":
+    "Les membres peuvent ouvrir des sessions de code", // lang: fr-ok
+  "admin.codeSessions.option.off": "Non", // lang: fr-ok
+  "admin.codeSessions.option.on": "Oui", // lang: fr-ok
+  "admin.codeSessions.budget": "Budget d'une session (USD)", // lang: fr-ok
+  "admin.codeSessions.hours": "Session la plus longue (heures, de 1 à 12)", // lang: fr-ok
+  "admin.codeSessions.save": "Enregistrer", // lang: fr-ok
+  "admin.codeSessions.saved": "Enregistré", // lang: fr-ok
+  "admin.codeSessions.invalid":
+    "Le budget est un montant positif et la session la plus longue un nombre entier d'heures de 1 à 12.", // lang: fr-ok
+  "admin.codeSessions.open": "Sessions ouvertes", // lang: fr-ok
+  "admin.codeSessions.none": "Aucune session de code n'est ouverte.", // lang: fr-ok
+  "admin.codeSessions.reading": "les sessions de code", // lang: fr-ok
+  "admin.codeSessions.person": "Personne", // lang: fr-ok
+  "admin.codeSessions.project": "Projet", // lang: fr-ok
+  "admin.codeSessions.item": "Élément de travail", // lang: fr-ok
+  "admin.codeSessions.tool": "Outil", // lang: fr-ok
+  "admin.codeSessions.credential": "Identifiant", // lang: fr-ok
+  "admin.codeSessions.opened": "Ouverte", // lang: fr-ok
+  "admin.codeSessions.spent": "Dépensé", // lang: fr-ok
+  "admin.codeSessions.revoke": "Révoquer", // lang: fr-ok
+  "admin.codeSessions.revokeOf": "la session de code de", // lang: fr-ok
+  "admin.codeSessions.revokeQuestion":
+    "maintenant ? Sa clé et son jeton cessent de fonctionner aussitôt et l'élément de travail qu'elle avait mis en pause est libéré.", // lang: fr-ok
+  "admin.codeSessions.revokeConfirm": "Révoquer la session", // lang: fr-ok
   "admin.automationGrants.whenOff":
     "Les automatisations sont désactivées dans cette organisation : ces autorisations sont conservées, et ne prennent effet qu'une fois qu'un administrateur active les automatisations ci-dessus.", // lang: fr-ok
   "admin.automationGrants.intro":

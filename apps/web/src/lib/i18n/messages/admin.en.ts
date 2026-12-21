@@ -1654,6 +1654,35 @@ export const admin = {
     "The house assistant may propose a recipe that reads the connectors its owner reaches in Ask and proposes writes; members run it by hand or on a schedule.",
   "admin.automations.save": "Save",
   "admin.automations.saved": "Saved",
+  "admin.codeSessions.title": "Code sessions",
+  "admin.codeSessions.intro":
+    "A code session opens a person's coding tool on their own machine, on one of the organisation's projects, under a model key of its own that expires with the session.",
+  "admin.codeSessions.guarantee":
+    "A local session guarantees that its key and its project token are the session's alone, capped, revoked on request and journaled, and that what it spends through the organisation's key is counted. It does not guarantee what happens on the person's machine: the tool, the clone and what is typed there are the person's own, and a session on the person's own subscription spends nothing we can read.",
+  "admin.codeSessions.setting": "Members may open code sessions",
+  "admin.codeSessions.option.off": "No",
+  "admin.codeSessions.option.on": "Yes",
+  "admin.codeSessions.budget": "Budget of a session (USD)",
+  "admin.codeSessions.hours": "Longest session (hours, 1 to 12)",
+  "admin.codeSessions.save": "Save",
+  "admin.codeSessions.saved": "Saved",
+  "admin.codeSessions.invalid":
+    "The budget is a positive amount and the longest session a whole number of hours from 1 to 12.",
+  "admin.codeSessions.open": "Open sessions",
+  "admin.codeSessions.none": "No code session is open.",
+  "admin.codeSessions.reading": "the code sessions",
+  "admin.codeSessions.person": "Person",
+  "admin.codeSessions.project": "Project",
+  "admin.codeSessions.item": "Work item",
+  "admin.codeSessions.tool": "Tool",
+  "admin.codeSessions.credential": "Credential",
+  "admin.codeSessions.opened": "Opened",
+  "admin.codeSessions.spent": "Spent",
+  "admin.codeSessions.revoke": "Revoke",
+  "admin.codeSessions.revokeOf": "the code session of",
+  "admin.codeSessions.revokeQuestion":
+    "now? Its key and token stop working at once and the work item it paused is released.",
+  "admin.codeSessions.revokeConfirm": "Revoke the session",
   "admin.automationGrants.whenOff":
     "Automations are off in this organisation: these grants are kept, and take effect only once an administrator turns automations on above.",
   "admin.automationGrants.intro":

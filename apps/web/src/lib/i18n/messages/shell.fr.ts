@@ -40,6 +40,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.groups": "Groupes", // lang: fr-ok
   "shell.nav.notifications": "Notifications",
   "shell.nav.automations": "Automatisations", // lang: fr-ok
+  "shell.nav.codeSessions": "Sessions de code", // lang: fr-ok
   "shell.nav.artifactSettings": "Artefacts", // lang: fr-ok
   "shell.nav.installedConnectors": "Connecteurs installés", // lang: fr-ok
   "shell.nav.models": "Modèles", // lang: fr-ok
@@ -103,6 +104,16 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.activity.everything": "Tout", // lang: fr-ok
   "shell.activity.runs": "Exécutions", // lang: fr-ok
   "shell.activity.turns": "Tours de conversation", // lang: fr-ok
+  "shell.activity.codeSessions": "Sessions de code", // lang: fr-ok
+  "shell.activity.codeSessionOf": "{tool} pour {person}", // lang: fr-ok
+  "shell.activity.credential.gateway": "Clé de l'organisation", // lang: fr-ok
+  "shell.activity.credential.subscription": "Abonnement personnel", // lang: fr-ok
+  "shell.activity.revokeBefore": "Révoquer", // lang: fr-ok
+  "shell.activity.revokeAfter":
+    "maintenant ? Sa clé et son jeton cessent de fonctionner aussitôt, l'élément de travail qu'elle avait mis en pause est libéré, et l'outil de la personne l'apprend à son prochain battement.", // lang: fr-ok
+  "shell.activity.revokeConfirm": "Révoquer la session", // lang: fr-ok
+  "shell.activity.revoke": "Révoquer", // lang: fr-ok
+  "shell.activity.openItem": "Ouvrir l'élément de travail", // lang: fr-ok
   "shell.activity.live": "En direct", // lang: fr-ok
   "shell.activity.polled": "Relu toutes les {seconds} s", // lang: fr-ok
   "shell.activity.readWhat": "ce qui tourne", // lang: fr-ok
@@ -509,6 +520,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.costs.topWorkItems": "Dossiers les plus coûteux", // lang: fr-ok
   "shell.costs.topRuns": "Exécutions les plus coûteuses", // lang: fr-ok
   "shell.costs.topAssistants": "Assistants les plus coûteux", // lang: fr-ok
+  "shell.costs.topPeople": "Par personne", // lang: fr-ok
+  "shell.costs.topCodeSessions": "Par session de code", // lang: fr-ok
   "shell.costs.projects": "Projets", // lang: fr-ok
   "shell.costs.byModel": "Par modèle", // lang: fr-ok
   "shell.costs.byTool": "Par outil", // lang: fr-ok

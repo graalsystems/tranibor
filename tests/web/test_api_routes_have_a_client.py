@@ -139,8 +139,6 @@ NO_CLIENT_YET: dict[str, str] = {
     "/me/code-sessions/{session_id}/heartbeat": "`tranibor code` (S104-07) beats; S104-02 serves it",
     "/me/code-sessions/{session_id}/close": "`tranibor code` (S104-07) closes; S104-02 serves it",
     "/work-items/{id}/handoff": "`tranibor code --item` (S104-07) reads it; S104-03 serves it",
-    "/orgs/{org}/code-sessions": "Code sessions administration (S104-08) lists them; S104-02 serves it",
-    "/orgs/{org}/code-sessions/{session_id}/revoke": "the console (S104-08) revokes; S104-02 serves it",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.

@@ -9,6 +9,7 @@
  * cancelled; resuming answers 409 when the assistant is not stopped (S64-09, ADR 0142 §4 bis).
  */
 import { ApiError } from "@/lib/api";
+import { codeSessionEntries } from "@/mocks/code-sessions";
 import type { Assistant, AssistantStopResult } from "@/lib/assistants-api";
 import type { ActivityEntry, ActivityList, AgentStopResult, Run } from "@/lib/types";
 
@@ -179,7 +180,12 @@ export function activityApi(method: string, path: string, body: unknown): unknow
   const [route = "", search = ""] = path.split("?");
   if (method === "GET" && /^\/orgs\/[^/]+\/activity$/.test(route)) {
     const query = new URLSearchParams(search);
-    return structuredClone({ in_flight: narrowed(state.in_flight, query), finished: narrowed(state.finished, query) });
+    // The code sessions (ADR 0344) are read from their own list, so that revoking one moves its entry.
+    const sessions = codeSessionEntries();
+    return structuredClone({
+      in_flight: narrowed([...state.in_flight, ...sessions.in_flight], query),
+      finished: narrowed([...state.finished, ...sessions.finished], query),
+    });
   }
   const cancelled = /^\/runs\/([^/]+)\/cancel$/.exec(route);
   if (method === "POST" && cancelled) {

@@ -12,6 +12,7 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.format.seconds": "{seconds} s", // lang: fr-ok
   "lib.activity.run": "Exécution {id}", // lang: fr-ok
   "lib.activity.turn": "Tour de conversation {id}", // lang: fr-ok
+  "lib.activity.codeSession": "Session de code {id}", // lang: fr-ok
   "lib.activity.tokens": "{input} en entrée · {output} en sortie{cache}", // lang: fr-ok
   "lib.activity.cache": " · {read} lus en cache · {written} écrits en cache", // lang: fr-ok
   "lib.spend.fxNote":

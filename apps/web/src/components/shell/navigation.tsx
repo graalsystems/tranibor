@@ -47,6 +47,7 @@ import {
   GitBranch,
   MessageSquareText,
   CalendarClock,
+  Terminal,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -458,6 +459,7 @@ export function adminGroups(
         pages("/admin/groups", t("shell.nav.groups"), UsersRound),
         page("/admin/ask", t("shell.nav.ask"), MessageSquareText),
         page("/admin/automations", t("shell.nav.automations"), CalendarClock),
+        page("/admin/code-sessions", t("shell.nav.codeSessions"), Terminal),
         page("/admin/artifacts", t("shell.nav.artifactSettings"), FileStack),
         page("/admin/notifications", t("shell.nav.notifications"), Bell),
         page("/admin/models", t("shell.nav.models"), Cpu),

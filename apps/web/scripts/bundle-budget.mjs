@@ -188,7 +188,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // and its way back to the discussion (S102-11/12/16/18/19), about 50 kB of forms and views. No new dependency.
 // 2026-12-20 (S90-23): the agent's Contents tab (its view, its messages in both languages, a small YAML writer) adds
 // 9 kB on top of the line above: 4460 -> 4470 kB. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4470);
+// 2026-12-21 (S104-08): 4470 -> 4500 kB. The code sessions' page of the administration, their rows in Activity and
+// their two cost groupings, with both languages, measure 4480 kB (+10 kB on the line above). No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4500);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
