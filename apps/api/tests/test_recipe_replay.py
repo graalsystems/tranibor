@@ -20,6 +20,7 @@ from httpx import AsyncClient
 from .agent_scopes_kit import add_member, as_user
 from .kits.discussion_offers import plugins  # noqa: F401
 from .kits.make_jobs import MAKE_REF, PAGE, _deliver, _job, _messages, _revisions, checker, store  # noqa: F401
+from .kits.recipe_replays import AFTER, REVISED, _replay, _replay_run  # noqa: F401
 from .kits.recipe_tools import INTERNAL, READ
 from .kits.run_traces import _read_trace, _traced
 from .kits.task_inputs import _actions
@@ -29,43 +30,6 @@ from .kits.write_batches import CAROL, TOOLS, WRITE, ready  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 API = "/api/v1"
-REVISED = "import json\nprint('revised')\n"
-
-
-async def _replay_run(item_id: str) -> tuple[str, dict[str, str]]:
-    """The replay's job step in the `make` image, and its run's token, as the orchestrator would start it."""
-    from tranibor_api.db.models import Project, Run, WorkItem
-    from tranibor_api.db.session import session_scope
-    from tranibor_api.security import mint_run_token
-
-    run_id = f"run-replay-{item_id[-12:]}"
-    async with session_scope(orgs="*") as session:
-        row = await session.get(WorkItem, item_id)
-        assert row is not None
-        session.add(
-            Run(
-                id=run_id,
-                work_item_id=row.id,
-                project_id=row.project_id,
-                stage_role="make",
-                status="running",
-                backend="job",
-                stage_input={"job": {"command": ["tranibor-make"], "image": MAKE_REF}},
-            )
-        )
-        project = await session.get(Project, row.project_id)
-        assert project is not None
-        slug, key = project.slug, row.tracker_key
-    token = mint_run_token(run_id, project_slug=slug, work_item_key=key, ttl_minutes=30)
-    return run_id, {"Authorization": f"Bearer {token}"}
-
-
-async def _replay(client: AsyncClient, artifact: str, **body: Any) -> tuple[str, str, dict[str, str]]:
-    started = await client.post(f"{API}/artifacts/{artifact}/replay", json=body or None)
-    assert started.status_code == 201, started.text
-    item_id = str(started.json()["work_item_id"])
-    run_id, auth = await _replay_run(item_id)
-    return item_id, run_id, auth
 
 
 async def _batches_of(item_id: str) -> list[Any]:
@@ -77,17 +41,6 @@ async def _batches_of(item_id: str) -> list[Any]:
         return list(
             (await session.execute(select(WriteBatch).where(WriteBatch.work_item_id == item_id))).scalars()
         )
-
-
-AFTER = {
-    "printed": "read 2 orders\ntotal 1200",
-    "figures": {
-        "total": {"value": 1200, "unit": "EUR", "from": [1, 2]},
-        "orders": {"value": 2, "from": [1, 2]},
-        "late": {"value": 1},
-    },
-    "figures_refused": None,
-}
 
 
 async def test_a_replay_answers_its_calls_from_the_trace_and_reads_no_source(

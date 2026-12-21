@@ -24,13 +24,13 @@ from .kits.conversations import ME
 from .kits.discussion_offers import plugins  # noqa: F401
 from .kits.make_again import API
 from .kits.make_jobs import PAGE, QUESTION, _deliver, _job, _messages, checker, store  # noqa: F401
+from .kits.recipe_replays import AFTER, REVISED, _replay
 from .kits.run_traces import _traced
 from .kits.task_inputs import _actions
 from .kits.task_inputs import _call as propose
 from .kits.user_exchange import EMAIL, idp, source  # noqa: F401
 from .kits.write_batches import CAROL, ready  # noqa: F401
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_recipe_replay import AFTER, REVISED, _replay
 from .test_tool_offers import (
     FORM,
     ORG,
