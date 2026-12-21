@@ -172,7 +172,7 @@ async def test_a_resent_message_is_the_same_task(client: AsyncClient, project: d
     assert first["id"] == again["id"] != other["id"]
     assert first["status"]["state"] == "working"
     assert first["metadata"]["tranibor"]["project"] == "northwind:billing-api"
-    # The block is written under the new key only since 0.32.0 (ADR 0226, R9c).
+    # The block is written under the new key only since 0.34.0 (ADR 0226, R9c).
     assert set(first["metadata"]) == {"tranibor"}
     async with session_scope() as session:
         items = list((await session.execute(select(WorkItem))).scalars())

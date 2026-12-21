@@ -31,7 +31,7 @@ from typing import Final, Literal
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import EventType, wire
+from tranibor_contracts import EventType
 from tranibor_core.automations_setting import automations_enabled_of
 from tranibor_core.make import TASK, Recipe, tool_names
 from tranibor_core.recipe_trace import Figure, figures_of, printed_lines
@@ -452,7 +452,7 @@ async def _calls(session: AsyncSession, item_ids: list[str]) -> dict[str, list[E
         return {}
     rows = await session.execute(
         select(Event)
-        .where(Event.work_item_id.in_(item_ids), Event.type == wire.event_type(EventType.TOOL_CALLED))
+        .where(Event.work_item_id.in_(item_ids), Event.type == EventType.TOOL_CALLED)
         .order_by(Event.ts)
     )
     found: dict[str, list[Event]] = {}

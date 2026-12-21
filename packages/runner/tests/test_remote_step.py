@@ -105,7 +105,7 @@ async def test_a_remote_agent_carries_the_step_and_its_answer_goes_through_the_p
     assert types.index("remote.started") < types.index("remote.update") < types.index("remote.finished")
     sent = fake.requests[0]["params"]["message"]
     assert sent["metadata"]["tranibor"]["run_id"] == step.run_id
-    # The new key only since 0.32.0 (ADR 0226, R9c).
+    # The new key only since 0.34.0 (ADR 0226, R9c).
     assert set(sent["metadata"]) == {"tranibor"}
     assert fake.tokens and set(fake.tokens) == {TOKEN}, "the run's access token is what the endpoint receives"
 

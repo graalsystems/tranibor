@@ -103,7 +103,7 @@ async def test_a_new_state_label_replaces_the_state_label() -> None:
 
 
 async def test_a_former_state_label_is_not_the_platform_s_and_goes_only_when_named() -> None:
-    """ADR 0226, R9c: since 0.32.0 `choregos:<state>` is not read as a state; an issue last moved before
+    """ADR 0226, R9c: since 0.34.0 `choregos:<state>` is not read as a state; an issue last moved before
     0.30.0 loses it because `mirror_state` names it in `remove_labels`, and another former label stays."""
     labels = [{"name": "choregos:inbox"}, {"name": "choregos:other"}, {"name": "bug"}]
     wire = Wire(
@@ -475,7 +475,7 @@ def test_the_webhook_signature_is_verified_in_constant_time() -> None:
 
 
 def test_the_command_is_read_under_its_new_word_only() -> None:
-    """ADR 0226, R9c: `/tranibor <verb>`; the former word is plain text since 0.32.0, never a decision."""
+    """ADR 0226, R9c: `/tranibor <verb>`; the former word is plain text since 0.34.0, never a decision."""
     assert parse_command("thanks\n/tranibor approve") == {"verb": "approve", "argument": ""}
     assert parse_command("/Tranibor pause now") == {"verb": "pause", "argument": "now"}
     assert parse_command("/choregos stop") is None and parse_command("/Choregos approve") is None

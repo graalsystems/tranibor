@@ -49,7 +49,7 @@ from .gates import (
 )
 
 #: The check-runs the verdicts are published as on the pull request (S3-05): `tranibor/<check>` (ADR 0226,
-#: R9c: the former twin is not posted since 0.32.0).
+#: R9c: the former twin is not posted since 0.34.0).
 CHECK_RUNS = {
     "scope_respected": (wire.check_name("scope"),),
     "evidence_present": (wire.check_name("evidence"),),

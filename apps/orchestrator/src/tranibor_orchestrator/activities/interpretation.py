@@ -17,7 +17,7 @@ from temporalio.exceptions import ActivityError, ApplicationError
 from tranibor_api.db.models import ArtifactRecord, Event, Run, WorkflowDef, WorkItem
 from tranibor_api.services import persist_event, work_item_workflow, workflow_model
 from tranibor_api.services.budgets import ticket_budget, ticket_spent
-from tranibor_contracts import EventType, artifact_digest, inline_bytes, wire
+from tranibor_contracts import EventType, artifact_digest, inline_bytes
 from tranibor_core import utcnow
 from tranibor_core.domain import TRIAL_STATE
 from tranibor_core.dsl.measured import stored_outputs

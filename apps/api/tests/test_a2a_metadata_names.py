@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The A2A door's own metadata block, under its new key only since 0.32.0 (ADR 0226, R9c).
+"""The A2A door's own metadata block, under its new key only since 0.34.0 (ADR 0226, R9c).
 
-A caller names the skill under `metadata.tranibor.skill`; the former key was read until 0.31.x and names no
+A caller names the skill under `metadata.tranibor.skill`; the former key was read until 0.33.x and names no
 skill any more. What the door writes is covered by `test_a2a_inbound.py`.
 """
 

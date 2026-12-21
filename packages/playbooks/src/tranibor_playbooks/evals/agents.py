@@ -368,7 +368,7 @@ def _assertion(kind: str, assertion: dict[str, Any], observation: dict[str, Any]
         if kind_of_event.startswith(FORMER_EVENT_TYPE_PREFIX):
             # Refused rather than counted: `count: 0` on a type nothing emits would always hold.
             return (
-                f"security_event {kind_of_event}: the former prefix is not read since 0.32.0 (ADR 0226), "
+                f"security_event {kind_of_event}: the former prefix is not read since 0.34.0 (ADR 0226), "
                 f"write `tranibor.{kind_of_event.removeprefix(FORMER_EVENT_TYPE_PREFIX)}`"
             )
         found = sum(

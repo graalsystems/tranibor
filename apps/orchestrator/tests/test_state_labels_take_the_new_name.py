@@ -1,7 +1,7 @@
 """A state change writes its label under the new prefix and removes the previous one (ADR 0226, R9c).
 
 Tracker labels are stored state at the tracker: an issue whose last state change predates 0.30.0 still
-carries `choregos:<state>`. Since 0.32.0 the former prefix is neither read as a state nor written, but
+carries `choregos:<state>`. Since 0.34.0 the former prefix is neither read as a state nor written, but
 `mirror_state` still names, beside the new label, the former form of the previous state's label and of the
 new one, so that no tracker (GitHub, GitLab's scoped labels, Jira, Azure Boards, a plugin's) leaves two
 states on such an issue: removing a label is harmless. Replayed, it asks for the same thing again (ADR 0008).

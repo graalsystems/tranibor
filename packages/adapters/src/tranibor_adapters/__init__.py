@@ -115,7 +115,7 @@ FAUX_METIER: dict[str, Any] = {}  # lang: fr-ok (not renamed by S45-10: the busi
 
 #: The entry-point group the platform reads at startup. A package installed alongside (the
 #: enterprise edition, an in-house connector) declares itself there and registers itself. A plugin that
-#: still registers under the former group only is refused by name since 0.32.0 (`wire.entry_points`,
+#: still registers under the former group only is refused by name since 0.34.0 (`wire.entry_points`,
 #: ADR 0226, R9c).
 EXTENSION_GROUP = "tranibor.plugins"
 

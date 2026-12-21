@@ -398,7 +398,7 @@ def test_cancel_stops_the_task() -> None:
 
 @pytest.mark.parametrize(("key", "state"), [("tranibor", "review"), ("choregos", "")], ids=["new", "former"])
 def test_the_workflow_state_is_read_under_the_new_metadata_key_only(key: str, state: str) -> None:
-    """ADR 0226, R9c: the door writes `metadata.tranibor`; since 0.32.0 the CLI no longer reads the former
+    """ADR 0226, R9c: the door writes `metadata.tranibor`; since 0.34.0 the CLI no longer reads the former
     key a door of 0.29 wrote."""
     from tranibor_cli.a2a import Printer
 

@@ -16,7 +16,7 @@ function entries(storage: Storage): Record<string, string | null> {
 beforeEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
-  delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.mode;
   delete document.documentElement.dataset.defaultTheme;
 });
 
@@ -26,12 +26,12 @@ describe("the console's stored names", () => {
     expect(THEME_KEY).toBe("tranibor.theme");
   });
 
-  it("since 0.32.0 the head script neither reads nor moves a key under the former prefix", () => {
+  it("since 0.34.0 the head script neither reads nor moves a key under the former prefix", () => {
     seed(window.localStorage);
     seed(window.sessionStorage);
     const before = entries(window.localStorage);
     new Function(SCRIPT_DES_PREFERENCES)();
-    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(document.documentElement.dataset.mode).toBe("dark");
     expect(entries(window.localStorage)).toEqual(before);
     expect(entries(window.sessionStorage)).toEqual(before);
   });

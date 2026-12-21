@@ -25,7 +25,7 @@ that spells both forms of each family, so no other module writes the former name
   `tranibor:<state>` (and GitLab's scoped `tranibor::<state>`), the check runs `tranibor/<check>`, the
   chat buttons' `action_id`, the MCP client's `clientInfo.name`, the internal event types
   `tranibor.<object>.<event>` and the Python entry-point groups `tranibor.plugins`, `tranibor.migrations`
-  and `tranibor.procedures`. Their former forms were removed in 0.32.0: a package that still registers
+  and `tranibor.procedures`. Their former forms were removed in 0.34.0: a package that still registers
   under a former group is refused by name (`entry_points`).
 
 The former forms are removed in the minor that closes the window, in their own PR (ADR 0226 §1).
@@ -430,7 +430,7 @@ def schema_id(name: str) -> str:
 
 
 # ─── round R9c: what the product shows, posts and loads ─────────────────────────────────────────────
-# The former forms of this round were read until 0.31.x and are gone since 0.32.0 (ADR 0226, R9c): the
+# The former forms of this round were read until 0.33.x and are gone since 0.34.0 (ADR 0226, R9c): the
 # A2A block, the comment command, the state labels read as the platform's, the check runs, the buttons'
 # prefix, the event types and the entry-point groups. Two remain, neither read as the platform's: the state
 # label of an issue last moved before 0.30.0, which a state change removes (`former_state_label`), and the
@@ -447,19 +447,19 @@ def a2a_metadata(block: Mapping[str, Any]) -> dict[str, Any]:
 
 def read_a2a_metadata(meta: Mapping[str, Any] | None) -> dict[str, Any]:
     """The platform's block of an A2A `metadata` (`metadata.tranibor`), else `{}`. The former key is not
-    read since 0.32.0."""
+    read since 0.34.0."""
     block = (meta or {}).get(A2A_METADATA_KEY)
     return dict(block) if isinstance(block, Mapping) else {}
 
 
 #: The word of a tracker comment command: `/tranibor approve`. The former word is not a command since
-#: 0.32.0.
+#: 0.34.0.
 COMMAND_WORD = NAME
 
 #: A tracker state label: `tranibor:<state>` (GitLab's scoped `tranibor::<state>` starts the same way).
 STATE_LABEL_PREFIX = f"{NAME}:"
 #: The former prefix (GitLab's scoped form starts the same way), written until 0.29.x. It is never read as
-#: a state nor written since 0.32.0; a state change still removes it (`former_state_label`).
+#: a state nor written since 0.34.0; a state change still removes it (`former_state_label`).
 FORMER_STATE_LABEL_PREFIX = f"{FORMER_NAME}:"
 
 
@@ -506,7 +506,7 @@ def chat_action(action: str) -> str:
 
 def chat_action_name(action_id: str) -> str | None:
     """The platform's action of a button's `action_id` (`tranibor:<action>`), `None` for a button that is
-    not the platform's. The former prefix is not the platform's since 0.32.0."""
+    not the platform's. The former prefix is not the platform's since 0.34.0."""
     return action_id.removeprefix(CHAT_ACTION_PREFIX) if action_id.startswith(CHAT_ACTION_PREFIX) else None
 
 
@@ -514,12 +514,12 @@ def chat_action_name(action_id: str) -> str | None:
 MCP_CLIENT_NAME = NAME
 
 #: An internal event's type (CloudEvents `type`): `tranibor.<object>.<event>`. The rows of `events` written
-#: under the former prefix before 0.30.0 are rewritten by the migration of 0.32.0
+#: under the former prefix before 0.30.0 are rewritten by the migration of 0.34.0
 #: (`adb964c7b22c`), so nothing reads that prefix any more.
 EVENT_TYPE_PREFIX = f"{NAME}."
 
 
-#: The former Python entry-point groups' prefix, read until 0.31.x. Since 0.32.0 nothing is loaded from
+#: The former Python entry-point groups' prefix, read until 0.33.x. Since 0.34.0 nothing is loaded from
 #: those groups: a package that still registers there only is refused by name (`entry_points`), never
 #: silently left out.
 FORMER_ENTRY_POINT_PREFIX = f"{FORMER_NAME}."
@@ -534,7 +534,7 @@ def entry_points(group: str) -> list[metadata.EntryPoint]:
 
     A name registered under the former group (same suffix) and not under `group` is refused with
     `FormerEntryPointGroupError`, naming the package and the group to register under: a plugin built for
-    0.31.x or earlier that is silently not loaded would leave a platform that looks complete and is not.
+    0.33.x or earlier that is silently not loaded would leave a platform that looks complete and is not.
     A package that registers under both (the transition's advice) loads once, from `group`."""
     found = list(metadata.entry_points(group=group))
     if group.startswith(f"{NAME}."):
@@ -548,6 +548,6 @@ def entry_points(group: str) -> list[metadata.EntryPoint]:
         if stale:
             raise FormerEntryPointGroupError(
                 f"{', '.join(stale)}: registered under the entry-point group `{former_group}`, which is not "
-                f"read since 0.32.0 (ADR 0226). Register it under `{group}` and reinstall the package."
+                f"read since 0.34.0 (ADR 0226). Register it under `{group}` and reinstall the package."
             )
     return found

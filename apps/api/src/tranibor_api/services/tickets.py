@@ -642,7 +642,7 @@ async def project_tracker(session: AsyncSession, project: Project) -> tuple[Conn
 
 ORIGIN_MARKER = wire.marker("origin")  # formerly `<!-- choregos:origin -->` (ADR 0226)
 #: The label of an issue the platform files: `source:tranibor` (ADR 0226, R9c; the former twin is not
-#: written since 0.32.0).
+#: written since 0.34.0).
 FILED_LABEL = f"source:{wire.NAME}"
 
 
@@ -994,7 +994,7 @@ def _publication_entry(event: Event) -> TimelineEntry:
     said = event.payload
     name, to = said.get("name"), _audiences(said.get("to"))
     by = str(said.get("workflow") or "workflow")
-    if wire.event_type(event.type) == EventType.WORKITEM_OUTPUT_PUBLISHED:
+    if event.type == EventType.WORKITEM_OUTPUT_PUBLISHED:
         owner = f"{said.get('acted_for_name') or 'a member'}, {_BASIS.get(str(said.get('basis')), '')}"
         return TimelineEntry(
             ts=event.ts,
@@ -1116,12 +1116,12 @@ def _finding_entry(finding: Finding) -> TimelineEntry:
 _PUBLICATIONS = (EventType.WORKITEM_OUTPUT_PUBLISHED, EventType.WORKITEM_OUTPUT_NOT_PUBLISHED)
 #: The events a timeline shows (the others are the platform's own bookkeeping).
 _TIMELINE_EVENTS = (
-    *wire.event_type_twins(EventType.WORKITEM_STATE_CHANGED),
-    *wire.event_type_twins(EventType.WORKITEM_STATUS_COMMENT_MISSED),
-    *wire.event_type_twins(EventType.WORKITEM_START_WHEN_UNBLOCKED),
-    *wire.event_type_twins(EventType.WORKITEM_MIGRATED),
-    *wire.event_type_twins(EventType.WORKITEM_MIGRATION_REFUSED),
-    *(twin for published in _PUBLICATIONS for twin in wire.event_type_twins(published)),
+    EventType.WORKITEM_STATE_CHANGED,
+    EventType.WORKITEM_STATUS_COMMENT_MISSED,
+    EventType.WORKITEM_START_WHEN_UNBLOCKED,
+    EventType.WORKITEM_MIGRATED,
+    EventType.WORKITEM_MIGRATION_REFUSED,
+    *_PUBLICATIONS,
 )
 
 

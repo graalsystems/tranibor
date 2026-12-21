@@ -9,7 +9,7 @@
  */
 import { storedName } from "./stored-names";
 
-/** What the sign-in popup says to the frame that opened it (the only message taken since 0.32.0, ADR 0226 R9c). */
+/** What the sign-in popup says to the frame that opened it (the only message taken since 0.34.0, ADR 0226 R9c). */
 export const SIGNED_IN_MESSAGE = "tranibor.embed.signed-in";
 export const EMBED_HEADER = "X-Tranibor-Embed";
 const KEY = storedName("embed.token");

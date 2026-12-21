@@ -271,7 +271,7 @@ describe("the embedded assistant (S63-12)", () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
-  it("ignores the former sign-in message since 0.32.0 and takes the new one (ADR 0226, R9c)", async () => {
+  it("ignores the former sign-in message since 0.34.0 and takes the new one (ADR 0226, R9c)", async () => {
     expect(SIGNED_IN_MESSAGE).toBe("tranibor.embed.signed-in");
     const calls = fakeApi({ needsToken: true, expired: true });
     vi.stubGlobal("location", { ...window.location, assign: vi.fn(), pathname: "/embed/assistants/northwind/coach", search: "" });

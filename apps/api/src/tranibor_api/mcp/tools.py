@@ -1342,7 +1342,7 @@ async def _changes_of_projects(
         payload = event.payload or {}
         moved = (
             (str(payload.get("from", "?")), str(payload.get("to", "?")))
-            if wire.event_type(event.type) == EventType.WORKITEM_STATE_CHANGED
+            if event.type == EventType.WORKITEM_STATE_CHANGED
             else None
         )
         shown.append(

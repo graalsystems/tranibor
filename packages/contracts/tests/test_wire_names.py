@@ -119,7 +119,7 @@ def test_a_whole_marker_has_two_forms_and_is_found_under_either() -> None:
 
 
 # ─── round R9c: what the product shows, posts and loads (ADR 0226) ──────────────────────────────────
-# The former forms were read until 0.31.x; since 0.32.0 they are refused or ignored.
+# The former forms were read until 0.33.x; since 0.34.0 they are refused or ignored.
 
 
 def test_the_a2a_block_is_written_and_read_under_the_new_key_only() -> None:
@@ -187,7 +187,7 @@ def test_a_package_registered_under_the_former_group_only_is_refused_by_name(
 
 
 def test_an_event_is_read_back_under_the_new_type_only() -> None:
-    """The `events` rows written under the former prefix are rewritten by 0.32.0's migration; a type under the
+    """The `events` rows written under the former prefix are rewritten by 0.34.0's migration; a type under the
     former prefix is refused like any type that does not match (ADR 0226, R9c)."""
     from pydantic import ValidationError
     from tranibor_contracts import EVENT_TYPES, ChoregosEvent, EventType, TraniborEvent

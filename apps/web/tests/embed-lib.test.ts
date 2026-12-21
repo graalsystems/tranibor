@@ -37,7 +37,7 @@ describe("where the events go (S63-12)", () => {
     const host = { postMessage: vi.fn() };
     createEmitter("northwind", "coach", ["https://app.northwind.test"], host)("action.confirmed", { action_id: "a1" });
     const event = { type: "action.confirmed", org: "northwind", installation: "coach", action_id: "a1" };
-    // Once, under the new source only: the former one is not posted since 0.32.0 (ADR 0226, R9c).
+    // Once, under the new source only: the former one is not posted since 0.34.0 (ADR 0226, R9c).
     expect(host.postMessage.mock.calls).toEqual([[{ source: "tranibor.assistant", ...event }, "https://app.northwind.test"]]);
     createEmitter("northwind", "coach", [], host)("resize");
     createEmitter("northwind", "coach", ["https://app.northwind.test"], null)("resize");

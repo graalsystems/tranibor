@@ -537,7 +537,7 @@ async def _audit(door: Door, method: str, outcome: str) -> None:
 
 
 def _pick_skill(served: list[Skill], metadata: dict[str, Any]) -> Skill:
-    # The platform's block under `metadata.tranibor` (ADR 0226, R9c: the former key is not read since 0.32.0).
+    # The platform's block under `metadata.tranibor` (ADR 0226, R9c: the former key is not read since 0.34.0).
     wanted = metadata.get("skill") or wire.read_a2a_metadata(metadata).get("skill")
     if wanted is None:
         if len(served) == 1:

@@ -138,11 +138,11 @@ def test_every_assertion_kind_has_its_fixtures() -> None:
 
 
 def test_a_security_event_under_the_former_prefix_is_refused_never_counted() -> None:
-    """ADR 0226, R9c: the former `choregos.` prefix is not read since 0.32.0. Counted, `count: 0` on a type
+    """ADR 0226, R9c: the former `choregos.` prefix is not read since 0.34.0. Counted, `count: 0` on a type
     nothing emits any more would always hold; refused, the case names the type to write."""
     former = {"kind": "security_event", "type": "choregos.security.injection_suspected", "count": 0}
     [failure] = unmet([former], _observation(security_events=[]))
-    assert "the former prefix is not read since 0.32.0" in failure
+    assert "the former prefix is not read since 0.34.0" in failure
     assert "`tranibor.security.injection_suspected`" in failure
 
 

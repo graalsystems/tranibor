@@ -6,7 +6,7 @@
 
 /**
  * The envelope of every message posted to the host: `{ source: "tranibor.assistant", type, ... }`. Each event
- * is posted once, under this source only, since 0.32.0 (ADR 0226, R9c: the former source is not posted).
+ * is posted once, under this source only, since 0.34.0 (ADR 0226, R9c: the former source is not posted).
  */
 export const EMBED_SOURCE = "tranibor.assistant";
 

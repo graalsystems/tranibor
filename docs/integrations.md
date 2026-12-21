@@ -314,7 +314,7 @@ system's secret store:
 /plugin install tranibor@tranibor
 ```
 
-Installed before 0.32.0 as `choregos@choregos`? Re-install it under its new name (see "Upgrading to 0.32.0"
+Installed before 0.34.0 as `choregos@choregos`? Re-install it under its new name (see "Upgrading to 0.34.0"
 in [deployment.md](deployment.md)).
 
 The same skill, zipped from `integrations/claude-code/skills/tranibor/`, uploads to claude.ai as a

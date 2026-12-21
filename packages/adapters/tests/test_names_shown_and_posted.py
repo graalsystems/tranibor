@@ -1,4 +1,4 @@
-"""What the adapters show and post under the new name (ADR 0226, R9c); since 0.32.0 the former is not read.
+"""What the adapters show and post under the new name (ADR 0226, R9c); since 0.34.0 the former is not read.
 
 The chat buttons' `action_id`, the MCP client's `clientInfo.name`, the fake tracker's state labels and the
 extension loader's entry-point groups: each has a case for the new name and, where something was read, one
@@ -39,7 +39,7 @@ async def test_the_slack_open_link_carries_the_new_action_prefix() -> None:
     (actions,) = [block for block in sent[0]["blocks"] if block["type"] == "actions"]  # type: ignore[attr-defined]
     ids = [element["action_id"] for element in actions["elements"]]
     assert ids == ["tranibor:open"]
-    # A button posted before 0.30.0 names its action under the former prefix: not the platform's since 0.32.0.
+    # A button posted before 0.30.0 names its action under the former prefix: not the platform's since 0.34.0.
     assert [wire.chat_action_name(i) for i in [*ids, "choregos:approve"]] == ["open", None]
 
 
@@ -58,7 +58,7 @@ async def test_the_fake_tracker_keeps_one_state_label() -> None:
 
 
 async def test_a_former_state_label_goes_only_when_the_mapping_names_it() -> None:
-    """Since 0.32.0 a `choregos:` label is not the platform's state: the tracker removes it only because
+    """Since 0.34.0 a `choregos:` label is not the platform's state: the tracker removes it only because
     `mirror_state` names its former form in `remove_labels` (ADR 0226, R9c)."""
     tracker = FakeTracker()
     key = tracker.seed("t", "b", labels=["choregos:inbox", "choregos:other", "bug"])
@@ -108,7 +108,7 @@ def test_extensions_load_from_the_new_group_once_each(
 def test_a_plugin_registered_under_the_former_group_only_stops_the_start(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """ADR 0226, R9c: `choregos.plugins` is not read since 0.32.0. A plugin still registered there only would
+    """ADR 0226, R9c: `choregos.plugins` is not read since 0.34.0. A plugin still registered there only would
     be silently absent, so the loader refuses it by name, and loads nothing."""
     _distribution(tmp_path, "r9c_ext_new", ["tranibor.plugins"])
     _distribution(tmp_path, "r9c_ext_former", ["choregos.plugins"])

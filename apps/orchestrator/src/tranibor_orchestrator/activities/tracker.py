@@ -96,7 +96,7 @@ def _stale_state_labels(label: str | None, previous: str | None) -> list[str]:
     removes none, as before. Replayed, the same list: removing a label the issue no longer has changes
     nothing.
 
-    Since 0.32.0 the former prefix is neither read as a state nor written (ADR 0226, R9c), but an issue whose
+    Since 0.34.0 the former prefix is neither read as a state nor written (ADR 0226, R9c), but an issue whose
     last state change predates 0.30.0 still carries its state under it: the former form of the previous
     and of the new state's label is removed too (`wire.former_state_label`), and so is a previous label a
     workflow still declares under the former prefix. Removing a label is harmless; leaving it would show
@@ -780,7 +780,7 @@ async def _was_stopped(session: Any, item: WorkItem) -> bool:
             select(Event)
             .where(
                 Event.work_item_id == item.id,
-                Event.type.in_(wire.event_type_twins(EventType.WORKITEM_STATE_CHANGED)),
+                Event.type == EventType.WORKITEM_STATE_CHANGED,
             )
             .order_by(Event.ts.desc())
             .limit(1)

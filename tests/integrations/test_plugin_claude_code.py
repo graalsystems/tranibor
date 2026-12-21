@@ -3,7 +3,7 @@
 `/plugin marketplace add <owner>/tranibor` (the publishing identity's owner) reads
 `.claude-plugin/marketplace.json` at the root, then `/plugin install tranibor@tranibor` installs
 `integrations/claude-code`: its MCP gate (ADR 0030) and its skill. The marketplace and the plugin were
-`choregos@choregos` until 0.31.x; they moved in 0.32.0 (ADR 0226, R9c), with a re-install named in the
+`choregos@choregos` until 0.33.x; they moved in 0.34.0 (ADR 0226, R9c), with a re-install named in the
 upgrade notes. The user's token never lives in
 the repository: it is a sensitive value of their configuration, kept by Claude Code in their
 machine's vault.
@@ -43,7 +43,7 @@ def test_the_plugin_has_the_version_of_the_repository() -> None:
 
 
 def test_the_plugin_and_its_server_take_the_name_tranibor() -> None:
-    """ADR 0226, R9c: nothing of the plugin keeps the former name since 0.32.0."""
+    """ADR 0226, R9c: nothing of the plugin keeps the former name since 0.34.0."""
     assert _json(PLUGIN / ".claude-plugin" / "plugin.json")["name"] == "tranibor"
     assert set(_json(PLUGIN / ".mcp.json")["mcpServers"]) == {"tranibor"}
     assert not (PLUGIN / "skills" / "choregos").exists()

@@ -54,7 +54,7 @@ def test_a_type_no_one_declares_is_refused_and_a_stored_one_is_read() -> None:
         {"type": "tranibor.incident.opened", "source": "/test"}, context={STORED: True}
     )
     assert stored.type == "tranibor.incident.opened"
-    # Under the former prefix, refused even as stored: 0.32.0's migration rewrote the rows (ADR 0226, R9c).
+    # Under the former prefix, refused even as stored: 0.34.0's migration rewrote the rows (ADR 0226, R9c).
     with pytest.raises(ValidationError):
         ChoregosEvent.model_validate(
             {"type": "choregos.incident.opened", "source": "/test"}, context={STORED: True}
@@ -62,7 +62,7 @@ def test_a_type_no_one_declares_is_refused_and_a_stored_one_is_read() -> None:
 
 
 def test_a_release_event_under_the_former_prefix_is_no_one_s() -> None:
-    """ADR 0226, R9c: `choregos.release.*` was read as the train's until 0.31.x; since 0.32.0 it is not."""
+    """ADR 0226, R9c: `choregos.release.*` was read as the train's until 0.33.x; since 0.34.0 it is not."""
     assert EVENT_TYPES.plugin_of(ReleaseEvent.FROZEN) == NAME
     assert EVENT_TYPES.plugin_of("choregos.release.frozen") is None
     with pytest.raises(ValueError, match="unknown event type"):

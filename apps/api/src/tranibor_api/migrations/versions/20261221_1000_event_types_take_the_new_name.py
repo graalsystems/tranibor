@@ -2,8 +2,8 @@
 """The stored events' former type prefix leaves the rows: `choregos.run.finished` is `tranibor.run.finished`
 
 ADR 0226 round R9c gave the internal event types their `tranibor.` name in 0.30.0. Since then the platform
-writes the new type only, and until 0.31.x it read a row of `events` written before 0.30.0 under the former
-`choregos.` prefix as its twin (every query on stored events matched both spellings). 0.32.0 closes that
+writes the new type only, and until 0.33.x it read a row of `events` written before 0.30.0 under the former
+`choregos.` prefix as its twin (every query on stored events matched both spellings). 0.34.0 closes that
 window: this migration rewrites the rows that still carry the former prefix, so no reader has to know it.
 
 Only `events.type` holds an internal event type: the CloudEvents `source` is not stored, `received_events`
@@ -11,12 +11,12 @@ and `webhook_deliveries` hold the trackers' and forges' own types (`scm.pr.opene
 the runner's journal (`session/request_permission`). The audit log is not touched: it is a hash chain, and
 its actions were never event types.
 
-Idempotent: a row already rewritten no longer matches. Nothing to undo: the release before this one (0.31.x)
+Idempotent: a row already rewritten no longer matches. Nothing to undo: the release before this one (0.33.x)
 already reads and writes `tranibor.`.
 
 Revision ID: adb964c7b22c
-Revises: c629b27b85f6
-Create Date: 2026-12-01 14:00:00+00:00
+Revises: 3a8e0c5d7b21
+Create Date: 2026-12-21 10:00:00+00:00
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "adb964c7b22c"
-down_revision: str | None = "c629b27b85f6"
+down_revision: str | None = "3a8e0c5d7b21"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

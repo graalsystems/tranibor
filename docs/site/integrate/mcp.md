@@ -164,8 +164,8 @@ token in your system's secret store:
 /plugin install tranibor@tranibor
 ```
 
-Installed before 0.32.0 under the former name? Uninstall it and its marketplace, then install it again
-with the two lines above (the upgrade notes of 0.32.0 give the commands).
+Installed before 0.34.0 under the former name? Uninstall it and its marketplace, then install it again
+with the two lines above (the upgrade notes of 0.34.0 give the commands).
 
 ### Claude Desktop
 

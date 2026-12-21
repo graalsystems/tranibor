@@ -1,6 +1,6 @@
-"""The stored events' former type prefix leaves the rows (ADR 0226, R9c, window closed in 0.32.0).
+"""The stored events' former type prefix leaves the rows (ADR 0226, R9c, window closed in 0.34.0).
 
-An `events` row written before 0.30.0 carries the former prefix; 0.32.0 reads only `tranibor.`, so
+An `events` row written before 0.30.0 carries the former prefix; 0.34.0 reads only `tranibor.`, so
 the migration rewrites the type of every such row, leaves every other type alone (an inbound type, a type
 already new, a type that only contains the former name), and a second run changes nothing. Played on SQLite.
 """
@@ -18,7 +18,7 @@ from sqlalchemy import create_engine, text
 from tranibor_api.config import get_settings
 
 API = pathlib.Path(__file__).resolve().parents[1]
-BEFORE = "c629b27b85f6"
+BEFORE = "3a8e0c5d7b21"
 AFTER = "adb964c7b22c"
 NOW = "2026-12-01 14:00:00"
 
@@ -31,7 +31,7 @@ def _config(url: str) -> Config:
 
 
 def _migration() -> Any:
-    path = API / "src/tranibor_api/migrations/versions/20261201_1400_event_types_take_the_new_name.py"
+    path = API / "src/tranibor_api/migrations/versions/20261221_1000_event_types_take_the_new_name.py"
     spec = importlib.util.spec_from_file_location("event_types_take_the_new_name", path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)

@@ -195,7 +195,7 @@ def test_every_kept_name_is_still_shown(kept: Kept) -> None:
         "the release train's `choregos.release.*` events",
         "run `choregos-quant` in the plugin's job image",
         'label: "choregos:inbox"',
-        # Round R9c, 0.32.0: the Claude Code plugin and its marketplace moved to `tranibor@tranibor`.
+        # Round R9c, 0.34.0: the Claude Code plugin and its marketplace moved to `tranibor@tranibor`.
         "/plugin install choregos@choregos",
     ],
 )

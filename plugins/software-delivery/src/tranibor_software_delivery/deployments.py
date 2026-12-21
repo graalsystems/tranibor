@@ -48,7 +48,7 @@ async def merged_at(session: Any, item: Any, workflow: Any) -> datetime | None:
     last word (a pull request a person merged)."""
     from sqlalchemy import select
     from tranibor_api.db.models import Event, ReceivedEvent
-    from tranibor_contracts import EventType, wire
+    from tranibor_contracts import EventType
     from tranibor_contracts.workflow import transition_effect
 
     from .names import DeliveryEvent
@@ -60,7 +60,7 @@ async def merged_at(session: Any, item: Any, workflow: Any) -> datetime | None:
                 select(Event)
                 .where(
                     Event.work_item_id == item.id,
-                    Event.type.in_(wire.event_type_twins(EventType.WORKITEM_STATE_CHANGED)),
+                    Event.type == EventType.WORKITEM_STATE_CHANGED,
                 )
                 .order_by(Event.ts.desc())
             )

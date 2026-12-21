@@ -35,7 +35,7 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import EventType, HumanRequestKind, Transition, Workflow, wire
+from tranibor_contracts import EventType, HumanRequestKind, Transition, Workflow
 from tranibor_core import WorkflowEngine, utcnow
 
 from ..db.models import Event, HumanRequest, Run, WorkItem
@@ -111,7 +111,7 @@ async def parked_stage(session: AsyncSession, item: WorkItem, workflow: Workflow
             select(Event)
             .where(
                 Event.work_item_id == item.id,
-                Event.type.in_(wire.event_type_twins(EventType.WORKITEM_STATE_CHANGED)),
+                Event.type == EventType.WORKITEM_STATE_CHANGED,
             )
             .order_by(Event.ts.desc())
             .limit(20)

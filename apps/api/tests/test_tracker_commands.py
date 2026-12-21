@@ -122,7 +122,7 @@ async def test_a_control_command_is_answered_with_the_item_link(
 async def test_the_former_command_word_is_plain_text_since_0_32(
     client: AsyncClient, project: dict[str, Any], tracker: FakeTracker
 ) -> None:
-    """ADR 0226, R9c: `/choregos <verb>` was read until 0.31.x; it is now a comment like any other."""
+    """ADR 0226, R9c: `/choregos <verb>` was read until 0.33.x; it is now a comment like any other."""
     await _routed_item(client, project)
     answered = await _comment(client, "d6", "/choregos approve")
     assert answered.status_code == 202, answered.text

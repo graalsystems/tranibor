@@ -114,8 +114,8 @@ FINDING_TYPE_PATTERN = r"^[a-z][a-z0-9-]{0,31}$"
 MEMORY_KIND_PATTERN = r"^[a-z][a-z0-9_]{0,31}$"
 CONNECTOR_KIND_PATTERN = r"^[a-z][a-z0-9_]{0,31}$"
 #: `tranibor.<object>.<event>`: an internal event's type (CloudEvents `type`). Open since round D, when the
-#: release train's types became the `software-delivery` plugin's. The former prefix was read until 0.31.x;
-#: since 0.32.0 a type under it is refused like any other that does not match (ADR 0226, R9c).
+#: release train's types became the `software-delivery` plugin's. The former prefix was read until 0.33.x;
+#: since 0.34.0 a type under it is refused like any other that does not match (ADR 0226, R9c).
 EVENT_TYPE_PATTERN = r"^tranibor(\.[a-z][a-z0-9_]*)+$"
 #: The pattern of an agent's `role` in the workflow schema.
 STAGE_ROLE_PATTERN = r"^[a-z][a-z0-9_]{1,31}$"
