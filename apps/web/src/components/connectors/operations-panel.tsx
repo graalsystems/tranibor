@@ -13,6 +13,7 @@ import {
   suggestedPolicy,
 } from "@/components/connectors/operation-review";
 import { OperationStatements, type StatementRefusal } from "@/components/outposts/operation-statements";
+import { OperationDataClass } from "@/components/connectors/connector-data-class";
 import { Badge, Button, ErrorNote, Input, buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
 import { deliveryOf, deliveryPatch, statementRefusals, type DeliveryDraft } from "@/lib/outposts";
@@ -527,6 +528,7 @@ function OperationSettings({
   return (
     <>
       <Classification connector={connector} operation={operation} onChange={onChange} />
+      <OperationDataClass org={org} connector={connector} operation={operation} />
       <div className="space-y-2 sm:col-span-3">
         {operation.approval_when && (
           <ApprovalCondition

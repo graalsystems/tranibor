@@ -2755,6 +2755,50 @@ an explicit *No*, and *Not stated by the provider*, which is not a no.
   the models cleared for that class. *Not assessed yet* for all three means the platform has not assessed the model;
   it is neither a yes nor a no. The administrator's tags show under the title.
 
+### Data classes
+
+`/admin/data-classes` (**Data classes**, in the Administration group, next to *Models*) is where an organisation
+administrator says which models may see which data
+([ADR 0351](adr/0351-data-classes-bound-the-model-a-run-may-use.md)). Every member can read the page; changing it takes
+the administrator.
+
+**The classes.** Three, in this order, the same everywhere: *public*, *internal*, *secret*. A run's class is the highest
+class of what its agent **can** reach (the project's minimum, its connectors and operations, its knowledge bases), not of
+what it ends up reading: the model cannot change in the middle of a run. What a person types is not classified; every
+discussion is at least the default class.
+
+**Who classifies what.** The organisation's value always wins, in either direction.
+
+- A **connector** has its own *Data class* on its page. When its plugin's server declares one, the page shows *Declared
+  by the server*; choosing a class **below** it is allowed and warned, choosing above is not. An **operation** may carry
+  its own class (*Same as the connector* otherwise), in the operation's settings.
+- A **knowledge base** has its class in its page. A restricted base is always secret and the field says so.
+- A **project** has a *Minimum data class* in its general settings, a floor: its owner raises it, only an administrator
+  lowers or clears it (the API's sentence is shown otherwise).
+- Anything that declares none takes the **default class** (*internal* until you set another). Only an administrator
+  classifies a connector, an operation or a base.
+
+**Rules, in words.** For each class a card lists **alternatives**; a model may be used for the class when **at least one**
+holds (the card puts *or* between them). An alternative is a list of conditions that must **all** hold, written through
+a form (tag, vendor, provider, a name pattern where `*` matches anything, maximum retention in days or *Keeps nothing*,
+*does not train on what is sent*, who vouches, hosting, region) with the sentence shown as you type. A fact the model
+does not state satisfies no condition. Two examples:
+
+- *Any model* is the public class's rule: every enabled model.
+- *A model of the vendor Anthropic, called at its maker, that keeps nothing after the call, under a contract held by the
+  platform's operator* for secret data: only models of that vendor, called at it, with zero retention and a contract.
+
+Rules are written on facts, never on versions: a name pattern containing `<`, `>` or `=` is refused. A class with no
+alternative admits no model and cannot be saved. *Reset to the platform's defaults* restores a class's own rules. **Save
+the policy** sends the whole policy; a refusal names the alternative and the key it concerns.
+
+**Modes.** *Off* (the default for every existing organisation): nothing is checked. *Report*: nothing is refused, and the
+report below the rules shows, for every project and platform use, its class, **what raises it**, its model and the
+verdict (*Allowed*, *Would be refused*, *Refused*). *Enforce*: a run whose model is not allowed for its data is refused
+before it starts. Switching to *Enforce* asks first and says how many rows of the current report would be refused:
+**read the report, and change the models or the rules it points at, before you enforce.** The report's filters (verdict,
+class) are kept in the address.
+
 ### Registering a remote agent (A2A)
 
 The organisation's credentials are listed by `GET /orgs/{org}/remote-credentials`, paged by the server (ADR 0206):

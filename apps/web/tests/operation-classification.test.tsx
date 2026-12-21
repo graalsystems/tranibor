@@ -13,8 +13,23 @@ import type { ConnectorOperation } from "@/lib/types";
  */
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
-  return { ...real, api: { ...real.api, updateConnectorOperation: vi.fn().mockResolvedValue({}) } };
+  return {
+    ...real,
+    api: {
+      ...real.api,
+      updateConnectorOperation: vi.fn().mockResolvedValue({}),
+      // The settings also offer the tool's data class (ADR 0351), which reads the organisation's default.
+      dataPolicy: vi.fn().mockResolvedValue({
+        mode: "off",
+        default_class: "internal",
+        rules: { public: [{}], internal: [{}], secret: [{}] },
+      }),
+    },
+  };
 });
+vi.mock("@/lib/session", () => ({
+  useSession: () => ({ org: "acme", me: { memberships: [{ org: "acme", project_slug: null, role: "org_admin" }] } }),
+}));
 
 const op = (name: string, extra: Partial<ConnectorOperation> = {}) =>
   ({ name, access: "write", policy: "forbidden", groups: [], description: `does ${name}`, ...extra }) as ConnectorOperation;

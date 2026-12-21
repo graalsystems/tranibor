@@ -3,6 +3,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { ProjectDataClass } from "@/components/project-settings/data-class-card";
 import { SettingsSection } from "@/components/project-settings/section";
 import { Button, Card, ErrorNote, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -172,6 +173,13 @@ export function GeneralSection({ slug }: { slug: string }) {
     >
       {project.error && <ErrorNote>{String(project.error)}</ErrorNote>}
       {project.data && <ProjectActivation project={project.data} slug={slug} />}
+      {project.data && (
+        <ProjectDataClass
+          key={String((project.data.config as ProjectConfigValue).data_class ?? "")}
+          slug={slug}
+          config={project.data.config as ProjectConfigValue}
+        />
+      )}
       {project.data && (
         // Re-seeded from the server after each save, never while a person is typing.
         <GeneralForm

@@ -313,6 +313,8 @@ import type {
   McpGatewayTestRequest,
   OutboundProxyPut,
   OutboundProxyState,
+  DataPolicy,
+  DataPolicyReport,
   ModelProvider,
   ModelProviderCreate,
   ModelProviderPage,
@@ -2133,6 +2135,17 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
+  /** Which models may see which class of data (ADR 0351): every member reads it, the catalogue's managers write it. */
+  dataPolicy: (org: string) => request<DataPolicy>(`/orgs/${org}/data-policy`),
+  /** The whole policy is sent: a 422 names each fault by `errors[].loc` (`<class>[<index>].<key>`). */
+  saveDataPolicy: (org: string, body: DataPolicy) =>
+    request<DataPolicy>(`/orgs/${org}/data-policy`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  /** What the policy would do, or does, for each project and platform use (ADR 0351 §8, §10). */
+  dataPolicyReport: (org: string) =>
+    request<DataPolicyReport>(`/orgs/${org}/data-policy/report`),
   /** The deployment's gateway when no provider is named (no body, as before); else that declared provider (ADR 0350 §7). */
   syncModelCatalogue: (org: string, provider?: string) =>
     request<ModelSyncResult>(`/orgs/${org}/models/sync`, {

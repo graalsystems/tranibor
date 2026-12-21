@@ -134,6 +134,7 @@ import { egressApi } from "./egress";
 import { mcpRequestsApi } from "./mcp-requests";
 import { lentSubscriptionsApi } from "./lent-subscriptions";
 import { codeSessionsApi, mockCodeSessionCosts } from "./code-sessions";
+import { dataPolicyApi } from "./data-policy";
 import { providersApi } from "./providers";
 import { MOCK_INSTALLATIONS, activityApi } from "./activity";
 import { peopleOps, peopleOpsApi, peopleOpsFixtures } from "./joiners-leavers";
@@ -3370,6 +3371,8 @@ export const orgConnectors: OrgConnector[] = [
     // A reference an operator wrote: the console shows it as such (ADR 0058).
     secrets: [{ field: "client_secret", source: "reference", reference: "env:CONNECTOR_ENTRA_CLIENT_SECRET" }],
     status: "ok",
+    // What its plugin declares (ADR 0351): the administrator's own class, when set, wins.
+    data_class_declared: "secret",
     created_by: "lea@acme.dev",
     availability: "all_projects",
     enabled_projects: [],
@@ -4902,6 +4905,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   // The person's own AI accounts (ADR 0303).
   const lent = lentSubscriptionsApi(method, bare, body);
   if (lent !== undefined) return lent as T;
+  // The organisation's data policy and its report (S106-19, ADR 0351).
+  const dataPolicy = dataPolicyApi(method, path.split("?")[0] ?? path, body);
+  if (dataPolicy !== undefined) return dataPolicy as T;
   // The model providers of the organisation and of the platform (S91-23, ADR 0258).
   const providers = providersApi(method, path.split("?")[0] ?? path, body);
   if (providers !== undefined) return providers as T;
@@ -5604,6 +5610,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     if ("approver_group" in patch) operation.approver_group = patch.approver_group ?? null;
     if ("result_max_bytes" in patch) operation.result_max_bytes = patch.result_max_bytes ?? null;
     if ("approval_when" in patch) operation.approval_when = patch.approval_when ?? null;
+    if ("data_class" in patch) operation.data_class = patch.data_class ?? null;
     return structuredClone(operation) as T;
   }
   // Connector secrets (ADR 0058): the mock keeps what the console may know — set, version, who — and,
@@ -5687,6 +5694,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
         target.website_url = reqBody.website_url?.trim() || null;
         target.website_url_source = target.website_url ? "organisation" : null;
       }
+      if ("data_class" in reqBody) target.data_class = (reqBody as { data_class?: OrgConnector["data_class"] }).data_class ?? null;
       target.config = reqBody.config ?? target.config;
       if (reqBody.availability && reqBody.availability !== target.availability) {
         // As the API does: restricting turns it on for no project.

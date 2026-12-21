@@ -64,6 +64,7 @@ describe("the documentation's pages and the screens that point to them (S62-11)"
       ["/p/billing-api/settings/security", "use/budgets-and-policies"],
       ["/costs", "use/budgets-and-policies"],
       ["/admin/identity", "host"],
+      ["/admin/data-classes", "use/budgets-and-policies"],
       ["/account", null],
     ];
     for (const [route, slug] of expected) expect(docsSlugFor(route), route).toBe(slug);

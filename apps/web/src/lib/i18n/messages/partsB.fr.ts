@@ -848,4 +848,119 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.libraryModels.detail.use.unassessed": "On ne sait pas encore ce qu'on peut confier à ce modèle", // lang: fr-ok
   "partsB.libraryModels.detail.use.others": "Modèles pour les {class}", // lang: fr-ok
   "partsB.libraryModels.detail.tags": "Étiquettes", // lang: fr-ok
+  "partsB.dataClasses.sentence.any": "Tout modèle", // lang: fr-ok
+  "partsB.dataClasses.sentence.model": "Un modèle", // lang: fr-ok
+  "partsB.dataClasses.sentence.tag": "étiqueté {tag}", // lang: fr-ok
+  "partsB.dataClasses.sentence.vendor": "de l'éditeur {vendor}", // lang: fr-ok
+  "partsB.dataClasses.sentence.provider": "servi par le fournisseur {provider}", // lang: fr-ok
+  "partsB.dataClasses.sentence.anyName": "de n'importe quel nom", // lang: fr-ok
+  "partsB.dataClasses.sentence.name": "dont le nom {glob}", // lang: fr-ok
+  "partsB.dataClasses.sentence.hosting.onPremise": "hébergé sur l'infrastructure de l'organisation", // lang: fr-ok
+  "partsB.dataClasses.sentence.hosting.vendor": "appelé chez son concepteur", // lang: fr-ok
+  "partsB.dataClasses.sentence.hosting.aggregator": "appelé via un intermédiaire", // lang: fr-ok
+  "partsB.dataClasses.sentence.region": "traité en {regions}", // lang: fr-ok
+  "partsB.dataClasses.sentence.retentionNone": "qui ne conserve rien après l'appel", // lang: fr-ok
+  "partsB.dataClasses.sentence.retentionOne": "qui conserve ce qu'il reçoit 1 jour au plus", // lang: fr-ok
+  "partsB.dataClasses.sentence.retentionDays": "qui conserve ce qu'il reçoit {n} jours au plus", // lang: fr-ok
+  "partsB.dataClasses.sentence.noTraining": "qui n'apprend pas de ce qu'il reçoit", // lang: fr-ok
+  "partsB.dataClasses.sentence.assurance.contract": "sous un contrat détenu par l'opérateur de la plateforme", // lang: fr-ok
+  "partsB.dataClasses.sentence.assurance.declared": "déclaré par le fournisseur", // lang: fr-ok
+  "partsB.dataClasses.or": "ou", // lang: fr-ok
+  "partsB.dataClasses.name.public": "publiques", // lang: fr-ok
+  "partsB.dataClasses.name.internal": "internes", // lang: fr-ok
+  "partsB.dataClasses.name.secret": "secrètes", // lang: fr-ok
+  "partsB.dataClasses.fault.empty": "Renseignez ce champ, ou laissez-le de côté.", // lang: fr-ok
+  "partsB.dataClasses.fault.version": "Les règles portent sur des faits, pas sur des versions", // lang: fr-ok
+  "partsB.dataClasses.fault.days": "Un nombre entier de jours, zéro ou plus.", // lang: fr-ok
+  "partsB.dataClasses.fault.emptyList": "Choisissez-en au moins un, ou laissez ce champ de côté.", // lang: fr-ok
+  "partsB.dataClasses.fault.noAlternative": "Au moins une alternative : sans elle, aucun modèle ne peut voir ces données", // lang: fr-ok
+  "partsB.dataClasses.title": "Classes de données", // lang: fr-ok
+  "partsB.dataClasses.intro.what": "Une classe de données dit la sensibilité d'une source : publique, interne ou secrète. La politique ci-dessous dit quels modèles peuvent voir chaque classe.", // lang: fr-ok
+  "partsB.dataClasses.intro.run": "La classe d'un run est la plus haute classe de ce que son agent peut atteindre, et non de ce qu'il lit.", // lang: fr-ok
+  "partsB.dataClasses.reading": "la politique de données", // lang: fr-ok
+  "partsB.dataClasses.mode.title": "Mode", // lang: fr-ok
+  "partsB.dataClasses.mode.off": "Désactivé", // lang: fr-ok
+  "partsB.dataClasses.mode.offNote": "Rien n'est vérifié.", // lang: fr-ok
+  "partsB.dataClasses.mode.report": "Rapport", // lang: fr-ok
+  "partsB.dataClasses.mode.reportNote": "Rien n'est refusé ; le rapport ci-dessous montre ce qui le serait.", // lang: fr-ok
+  "partsB.dataClasses.mode.enforce": "Appliqué", // lang: fr-ok
+  "partsB.dataClasses.mode.enforceNote": "Un run dont le modèle n'est pas autorisé pour ses données est refusé avant de démarrer.", // lang: fr-ok
+  "partsB.dataClasses.default.title": "Classe par défaut", // lang: fr-ok
+  "partsB.dataClasses.default.note": "La classe de tout ce qui n'en déclare aucune, et de chaque discussion.", // lang: fr-ok
+  "partsB.dataClasses.rules.title": "Règles", // lang: fr-ok
+  "partsB.dataClasses.rules.lead": "Un modèle peut servir pour cette classe dès qu'au moins une alternative est satisfaite.", // lang: fr-ok
+  "partsB.dataClasses.rules.add": "Ajouter une alternative", // lang: fr-ok
+  "partsB.dataClasses.rules.edit": "Modifier", // lang: fr-ok
+  "partsB.dataClasses.rules.editNamed": "Modifier l'alternative {n} de {class}", // lang: fr-ok
+  "partsB.dataClasses.rules.remove": "Retirer", // lang: fr-ok
+  "partsB.dataClasses.rules.removeNamed": "Retirer l'alternative {n} de {class}", // lang: fr-ok
+  "partsB.dataClasses.rules.reset": "Revenir aux valeurs par défaut de la plateforme", // lang: fr-ok
+  "partsB.dataClasses.form.tag": "Étiquette", // lang: fr-ok
+  "partsB.dataClasses.form.vendor": "Éditeur", // lang: fr-ok
+  "partsB.dataClasses.form.provider": "Fournisseur", // lang: fr-ok
+  "partsB.dataClasses.form.model": "Motif du nom du modèle", // lang: fr-ok
+  "partsB.dataClasses.form.modelHint": "* remplace n'importe quoi.", // lang: fr-ok
+  "partsB.dataClasses.form.retention": "Conservation maximale, en jours", // lang: fr-ok
+  "partsB.dataClasses.form.keepsNothing": "Ne conserve rien", // lang: fr-ok
+  "partsB.dataClasses.form.training": "N'apprend pas de ce qui est envoyé", // lang: fr-ok
+  "partsB.dataClasses.form.assurance": "Qui s'en porte garant", // lang: fr-ok
+  "partsB.dataClasses.form.assurance.contract": "Un contrat", // lang: fr-ok
+  "partsB.dataClasses.form.assurance.declared": "La déclaration du fournisseur", // lang: fr-ok
+  "partsB.dataClasses.form.hosting": "Hébergement", // lang: fr-ok
+  "partsB.dataClasses.form.region": "Région", // lang: fr-ok
+  "partsB.dataClasses.form.hosting.onPremise": "Hébergé sur l'infrastructure de l'organisation", // lang: fr-ok
+  "partsB.dataClasses.form.hosting.vendor": "Appelé chez son concepteur", // lang: fr-ok
+  "partsB.dataClasses.form.hosting.aggregator": "Appelé via un intermédiaire", // lang: fr-ok
+  "partsB.dataClasses.form.regionAdd": "Ajouter une région", // lang: fr-ok
+  "partsB.dataClasses.form.regionRemove": "Retirer la région {region}", // lang: fr-ok
+  "partsB.dataClasses.form.preview": "Aperçu", // lang: fr-ok
+  "partsB.dataClasses.form.apply": "Garder cette alternative", // lang: fr-ok
+  "partsB.dataClasses.form.cancel": "Annuler", // lang: fr-ok
+  "partsB.dataClasses.save": "Enregistrer la politique", // lang: fr-ok
+  "partsB.dataClasses.saved": "La politique de données est enregistrée.", // lang: fr-ok
+  "partsB.dataClasses.readOnly": "Seul un administrateur de l'organisation peut modifier la politique de données.", // lang: fr-ok
+  "partsB.dataClasses.refused": "La politique de données a été refusée.", // lang: fr-ok
+  "partsB.dataClasses.confirm.title": "Appliquer la politique de données ?", // lang: fr-ok
+  "partsB.dataClasses.confirm.body": "Désormais, un run dont le modèle n'est pas autorisé pour ses données est refusé avant de démarrer.", // lang: fr-ok
+  "partsB.dataClasses.confirm.count.one": "1 ligne du rapport actuel serait refusée.", // lang: fr-ok
+  "partsB.dataClasses.confirm.count.many": "{n} lignes du rapport actuel seraient refusées.", // lang: fr-ok
+  "partsB.dataClasses.confirm.verb": "Appliquer", // lang: fr-ok
+  "partsB.dataClasses.confirm.cancel": "Annuler", // lang: fr-ok
+  "partsB.dataClasses.report.title": "Rapport", // lang: fr-ok
+  "partsB.dataClasses.report.reading": "le rapport", // lang: fr-ok
+  "partsB.dataClasses.report.col.subject": "Sujet", // lang: fr-ok
+  "partsB.dataClasses.report.col.class": "Classe", // lang: fr-ok
+  "partsB.dataClasses.report.col.raisedBy": "Ce qui l'élève", // lang: fr-ok
+  "partsB.dataClasses.report.col.model": "Modèle", // lang: fr-ok
+  "partsB.dataClasses.report.col.verdict": "Verdict", // lang: fr-ok
+  "partsB.dataClasses.report.col.message": "Message", // lang: fr-ok
+  "partsB.dataClasses.report.kind.project": "Projet", // lang: fr-ok
+  "partsB.dataClasses.report.kind.agent": "Agent", // lang: fr-ok
+  "partsB.dataClasses.report.kind.usage": "Usage de la plateforme", // lang: fr-ok
+  "partsB.dataClasses.report.raisedBy": "Élevée par {source}", // lang: fr-ok
+  "partsB.dataClasses.report.raisedByDefault": "La classe par défaut", // lang: fr-ok
+  "partsB.dataClasses.report.verdict.allowed": "Autorisé", // lang: fr-ok
+  "partsB.dataClasses.report.verdict.wouldRefuse": "Serait refusé", // lang: fr-ok
+  "partsB.dataClasses.report.verdict.refused": "Refusé", // lang: fr-ok
+  "partsB.dataClasses.report.verdict.unassessed": "Non évalué", // lang: fr-ok
+  "partsB.dataClasses.report.filter.verdict": "Verdict", // lang: fr-ok
+  "partsB.dataClasses.report.filter.verdictAll": "Tous les verdicts", // lang: fr-ok
+  "partsB.dataClasses.report.filter.class": "Classe de données", // lang: fr-ok
+  "partsB.dataClasses.report.filter.classAll": "Toutes les classes", // lang: fr-ok
+  "partsB.dataClasses.report.empty": "Rien à signaler : aucun projet n'utilise encore de modèle", // lang: fr-ok
+  "partsB.dataClasses.report.search": "Chercher dans le rapport", // lang: fr-ok
+  "partsB.dataClassField.label": "Classe de données", // lang: fr-ok
+  "partsB.dataClassField.unset": "Non définie — reprend la classe par défaut de l'organisation ({class})", // lang: fr-ok
+  "partsB.dataClassField.declared": "Déclarée par le serveur : {class}", // lang: fr-ok
+  "partsB.dataClassField.warning": "Le serveur dit servir des données {declared}. La classer plus bas laisse lire ces données à des modèles qui ne devraient pas voir des données {declared}.", // lang: fr-ok
+  "partsB.dataClassField.sameAsConnector": "Identique au connecteur", // lang: fr-ok
+  "partsB.dataClassField.adminOnly": "Seul un administrateur de l'organisation peut le classer.", // lang: fr-ok
+  "partsB.dataClassField.restricted": "Une base restreinte est toujours secrète", // lang: fr-ok
+  "partsB.dataClassField.projectLabel": "Classe de données minimale de ce projet", // lang: fr-ok
+  "partsB.dataClassField.projectNone": "Aucune — ce que déclarent ses sources s'applique", // lang: fr-ok
+  "partsB.dataClassField.projectHint": "Rien dans ce projet ne tourne en dessous. Le propriétaire peut la relever ; la baisser revient à un administrateur.", // lang: fr-ok
+  "partsB.dataClassField.operationLabel": "Classe de données de {name}", // lang: fr-ok
+  "partsB.dataClassField.save": "Enregistrer la classe", // lang: fr-ok
+  "partsB.dataClassField.saved": "La classe de données est enregistrée.", // lang: fr-ok
+  "partsB.dataClassField.refused": "La classe de données a été refusée.", // lang: fr-ok
 };

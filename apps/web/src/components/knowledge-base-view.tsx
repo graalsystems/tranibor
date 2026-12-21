@@ -11,6 +11,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { KnowledgeAccess } from "@/components/knowledge-access";
+import { KnowledgeDataClass } from "@/components/knowledge-data-class";
 import { KnowledgeDistill } from "@/components/knowledge-distill";
 import { KnowledgeConflictsCard } from "@/components/knowledge-conflicts";
 import { KnowledgeExternal } from "@/components/knowledge-external";
@@ -701,6 +702,11 @@ export function KnowledgeBaseView({
         </>
       )}
       <KnowledgeAccess
+        org={org}
+        base={base.data}
+        onChange={() => void refresh()}
+      />
+      <KnowledgeDataClass
         org={org}
         base={base.data}
         onChange={() => void refresh()}

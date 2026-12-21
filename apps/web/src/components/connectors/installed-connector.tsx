@@ -22,6 +22,7 @@ import {
   useEgressGuard,
 } from "@/components/egress/egress-provider";
 import { ConnectorAccess } from "@/components/connectors/connector-access";
+import { ConnectorDataClass } from "@/components/connectors/connector-data-class";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { OutpostConnectorFields } from "@/components/outposts/connector-fields";
 import { RefusalNote } from "@/components/outposts/refusal";
@@ -245,6 +246,9 @@ function About({
           </Fact>
           <Fact label={t("admin.connectors.access.label")}>
             <ConnectorAccess org={org} instance={instance} />
+          </Fact>
+          <Fact label={t("partsB.dataClassField.label")}>
+            <ConnectorDataClass org={org} instance={instance} />
           </Fact>
           <Fact label={t("admin.connectors.detail.installed")}>
             <span data-testid="connector-installed">

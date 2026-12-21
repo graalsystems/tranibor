@@ -68,6 +68,7 @@ describe("the sidebar (S24-03, ADR 0043)", () => {
     ["/connectors/installed", "Connectors"],
     ["/connectors/types", "Connectors"],
     ["/admin", "Overview"],
+    ["/admin/data-classes", "Data classes"],
   ])("on %s, a single entry is active: %s", (pathname, expected) => {
     const barre = mount(pathname);
     const actives = within(barre).getAllByRole("link").filter((lien) => lien.getAttribute("aria-current") === "page");

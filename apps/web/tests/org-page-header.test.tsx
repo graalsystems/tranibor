@@ -70,6 +70,7 @@ describe("the header of an organisation's page (S55-11)", () => {
     ["/admin", "Administration"],
     ["/admin/members", "Members"],
     ["/admin/audit", "Audit"],
+    ["/admin/data-classes", "Data classes"],
   ])("the administration's %s is titled %s, on the hue of what one configures", async (pathname, label) => {
     path.current = pathname;
     const { default: AdminLayout } = await import("@/app/admin/layout");

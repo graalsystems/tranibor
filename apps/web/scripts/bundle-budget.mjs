@@ -201,7 +201,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-22 (S106-18): 4545 -> 4570 kB. The administrator's models page shows and edits a model's facts (the
 // attestation form, the tags, the provider's account posture, the sync per provider): 4566 kB (CI of #3616). No new
 // dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4570);
+// 2026-12-22 (S106-19): 4570 -> 4605 kB. The Data classes page of the administration (the rules as sentences and their
+// form, the mode, the report) and the data class fields of a connector, an operation, a knowledge base and a project:
+// 4602 kB (CI of #3617). No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4605);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

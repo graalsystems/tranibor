@@ -472,6 +472,7 @@ export function adminGroups(
         page("/admin/notifications", t("shell.nav.notifications"), Bell),
         page("/admin/models", t("shell.nav.models"), Cpu),
         page("/admin/models/providers", t("shell.nav.providers"), PlugZap),
+        page("/admin/data-classes", t("shell.nav.dataClasses"), ShieldCheck),
         page("/admin/remote-agents", t("shell.nav.remoteAgents"), Bot),
         page("/admin/egress", t("shell.nav.network"), Globe),
         ...(can.outposts

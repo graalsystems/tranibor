@@ -748,6 +748,7 @@ export const shell = {
   "shell.common.organisation": "Organisation",
   "shell.sidebar.createAgent": "Create an agent",
   "shell.nav.providers": "Providers",
+  "shell.nav.dataClasses": "Data classes",
   "shell.nav.connectors": "Connectors",
   "shell.connectors.tabs": "Connectors",
   "shell.connectors.installed": "Installed",

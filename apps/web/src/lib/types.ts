@@ -405,6 +405,13 @@ export type {
   ModelSyncResult,
   ModelTiers,
   DataClass,
+  DataPolicy,
+  DataPolicyMode,
+  DataPolicyReport,
+  DataPolicyReportRow,
+  DataPolicyRules,
+  DataPolicyVerdict,
+  ModelFilter,
   UsableModel,
 } from "@tranibor/contracts/api";
 
