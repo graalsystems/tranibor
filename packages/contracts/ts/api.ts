@@ -12,7 +12,7 @@ import type * as S from "./schemas";
 /** Either `#rrggbb` or the strict `oklch(L C H)` form: no var(), no name, no alpha, so it is safe to emit as CSS and measurable for contrast */
 export type ThemeColour = string;
 
-/** Sparse overrides of the console's colour roles. The property names are the 101 overridable roles of the graal design system (`--g-<role>`, without the prefix), generated from `@graalsystems/theme`. A role left out keeps the console default. The legacy `--tranibor-*` role names are accepted on input until 0.34.0 and normalised to these names by the API: this contract describes the new names only. */
+/** Sparse overrides of the console's colour roles. The property names are the 101 overridable roles of the graal design system (`--g-<role>`, without the prefix), generated from `@graalsystems/theme`. A role left out keeps the console default. The legacy `--tranibor-*` role names are accepted on input until 0.35.0 and normalised to these names by the API: this contract describes the new names only. */
 export type ThemeTokens = {
   agent?: ThemeColour;
   "agent-foreground"?: ThemeColour;

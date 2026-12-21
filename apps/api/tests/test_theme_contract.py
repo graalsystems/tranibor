@@ -125,7 +125,7 @@ def test_a_schema_version_other_than_1_is_refused() -> None:
     assert {v.id for v in validate_theme(sample(schema_version=2))} == {"schema.const"}
 
 
-def test_the_legacy_names_are_read_and_warned_about_until_0_34_0() -> None:
+def test_the_legacy_names_are_read_and_warned_about_until_0_35_0() -> None:
     from tranibor_api.theme import LEGACY_NAMES_UNTIL, LEGACY_ROLES, check_theme
 
     legacy = {"id": "old", "product_name": "Old", "default_mode": "dark",
@@ -134,13 +134,13 @@ def test_the_legacy_names_are_read_and_warned_about_until_0_34_0() -> None:
     assert {v.id for v in found} == {"legacy.renamed"} and all(v.severity == "warning" for v in found)
     assert validate_theme(legacy) == []
     assert LEGACY_ROLES["accent"] == "primary" and LEGACY_ROLES["ink"] == "foreground"
-    assert LEGACY_NAMES_UNTIL == "0.34.0"
+    assert LEGACY_NAMES_UNTIL == "0.35.0"
     # With `schema_version` the names are graal's and `accent` is not a role any more.
     assert {v.id for v in validate_theme({**legacy, "schema_version": 1})} == {"schema.propertyNames"}
 
 
-def test_the_legacy_names_are_removed_with_0_34_0() -> None:
-    """The window closes: at 0.34.0 this turns red until the shim is removed."""
+def test_the_legacy_names_are_removed_with_0_35_0() -> None:
+    """The window closes: at 0.35.0 this turns red until the shim is removed."""
     import tomllib
     from pathlib import Path
 

@@ -53,7 +53,9 @@ implementation generates and any other implementation must reproduce.
 5. **Defaults are generated from `@graalsystems/theme` (amends ADR 0064 §4).** `load_defaults()` reads
    `defaults.json`; `themable_roles()` reads `roles.json`. The console's own `theme.css` is no longer the
    source of what the API measures.
-6. **The former names are read until 0.34.0.** A theme without `schema_version` is read with the
+6. **The former names are read until 0.35.0** (0.34.0 when this was decided; moved by one minor at the
+   0.34.0 release, 2026-12-21: 0.34.0 already closes the former product name's window, ADR 0226, and a
+   stored theme refused the same night would be a second breaking change nobody was told about)**.** A theme without `schema_version` is read with the
    `--tranibor-*` vocabulary (`roles.json`, `legacy.tranibor`: 87 names): the API renames each token
    (`accent` to `primary`, `accent-strong` to `primary-text`, `ink` to `foreground`…), lower-cases colours,
    reports `legacy.renamed` / `legacy.conflict` as warnings and serves the theme in the new names with
@@ -62,8 +64,8 @@ implementation generates and any other implementation must reproduce.
    moves a colour; a graal name set explicitly beats its legacy alias. (The design system's JavaScript did
    rename every such theme unconditionally; it now reads a document without `schema_version` as legacy only
    on that same condition, and the conformance suite has the cases for it, so the two agree.) A theme that carries
-   `schema_version` is never renamed: `accent` is then an unknown role. At 0.34.0 the vocabulary is refused;
-   `tests/test_theme_contract.py::test_the_legacy_names_are_removed_with_0_34_0` turns red when the API
+   `schema_version` is never renamed: `accent` is then an unknown role. At 0.35.0 the vocabulary is refused;
+   `tests/test_theme_contract.py::test_the_legacy_names_are_removed_with_0_35_0` turns red when the API
    reaches that version, until the shim is deleted. Stored themes of the enterprise edition are normalised
    by it on read.
 7. **ADR 0120's hues keep their meaning.** `cat-1..8` become `cat-N`, `cat-N-text`, `cat-N-subtle`,

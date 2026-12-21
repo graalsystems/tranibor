@@ -1493,7 +1493,7 @@ console's contrast budget on the effective colours). The colours are the graal d
 (`primary`, `primary-text`, `surface-1`, `foreground`…, as `#rrggbb` or `oklch(L C H)`), the theme carries
 `schema_version: 1`, and it may `extends` a shipped theme (`graal`, `graal-night`); a theme written with the
 former `--tranibor-*` role names (no `schema_version`) is still read, renamed and served in the new names
-until 0.34.0 ([ADR 0299](adr/0299-the-console-s-look-comes-from-the-graal-design-system.md)). An invalid theme is replaced by the default
+until 0.35.0 ([ADR 0299](adr/0299-the-console-s-look-comes-from-the-graal-design-system.md)). An invalid theme is replaced by the default
 (`X-Tranibor-Theme: fallback`, with the violations in the API log); an extension can check a theme
 itself with `tranibor_api.theme.validate_theme`. The radii a theme may set are `radius.control` (0 to 8 px),
 `radius.surface` (0 to 12 px) and `radius.pill` (0 to 999 px, on badges, chips, counters and bars; absent
@@ -4714,7 +4714,7 @@ this repository may still know only `.choregos/` and `choregos/StageResult/v1`: 
 | The shipped job images (`tranibor-procurement`, `choregos-quant`) | `.tranibor/` | `.choregos/` under a runner before 0.30.0, the same way | Nothing |
 | The policy's default `scope.deny_paths`, the presets | `.tranibor/**`, `.choregos/**`, `.github/workflows/**`, `charts/**` | `.choregos/**` stays in the list | A policy that lists its own `deny_paths` adds `.tranibor/**` |
 | The write scope of a `workspace: read` run | `.tranibor/outputs/**` | A run recorded before the upgrade with `.choregos/outputs/**` is still read-only: it never widens its scope | Nothing |
-| The `schema` of `StageInput`, `StageResult`, `ContextPack` and the demo history document | `tranibor/<Name>/v1` | `choregos/<Name>/v1` is accepted on input until 0.34.0. A document stored before the upgrade (a run's input and result, a Temporal history) is read as it was written and keeps its id: replay stays deterministic (ADR 0008) | An agent that writes its result itself writes `tranibor/StageResult/v1`, or leaves `schema` out (the runner fills it in) |
+| The `schema` of `StageInput`, `StageResult`, `ContextPack` and the demo history document | `tranibor/<Name>/v1` | `choregos/<Name>/v1` is accepted on input until 0.35.0. A document stored before the upgrade (a run's input and result, a Temporal history) is read as it was written and keeps its id: replay stays deterministic (ADR 0008) | An agent that writes its result itself writes `tranibor/StageResult/v1`, or leaves `schema` out (the runner fills it in) |
 
 The A2A task id namespace, the Temporal task queues and workflow types and the stored documents are not renamed
 (ADR 0226 §6). The former directory, its copies and the former ids on input are removed in 0.34.0, in their own

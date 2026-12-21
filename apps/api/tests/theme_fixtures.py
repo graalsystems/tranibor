@@ -40,7 +40,7 @@ SAMPLE_THEME: dict[str, Any] = {
 }
 
 
-#: The same palette in the legacy `--tranibor-*` names (no `schema_version`), accepted until 0.34.0.
+#: The same palette in the legacy `--tranibor-*` names (no `schema_version`), accepted until 0.35.0.
 LEGACY_SAMPLE_THEME: dict[str, Any] = {
     **{k: v for k, v in SAMPLE_THEME.items() if k not in ("schema_version", "tokens")},
     "tokens": {
