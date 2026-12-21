@@ -5,11 +5,11 @@
 index: ghcr.io/graalsystems/tranibor-agents/index:latest
 plugins:
   ask:
-    version: 0.3.13
-    digest: sha256:19853dcf5466574892989c10bb42d8bcda9d74d04fe21f0792ce36fae021fa56
+    version: 0.3.15
+    digest: sha256:c66d2e1f2d1e8336653150433d5e2dea9341163051242869fe2fcb69ad35a565
     source: plugins/ask
     artifact: ''
-    file: ask-0.3.13.tar.gz
+    file: ask-0.3.15.tar.gz
     signature: none, packed from plugins/ask of this repository (nothing pulled, nothing
       verified)
   authoring:
@@ -20,11 +20,11 @@ plugins:
     file: authoring-1.1.2.tar.gz
     signature: keyless, https://github.com/graalsystems/tranibor-agents/.github/workflows/publish.yml@refs/heads/main
   investment-research:
-    version: 0.1.2
-    digest: sha256:682c4e40c3abe69580fc4cb4d496333796eeb1ff91797b3381867ae133df1582
-    source: ghcr.io/graalsystems/tranibor-agents/investment-research:0.1.2
-    artifact: sha256:5e7b121fafb7943939a8bab4e6d9b643b00b41ea988e077e994f20eefeba66fb
-    file: investment-research-0.1.2.tar.gz
+    version: 0.1.8
+    digest: sha256:9c242233269ea98691510443ac475efeca557e1ced8b0773b843a25a6892e7c5
+    source: ghcr.io/graalsystems/tranibor-agents/investment-research:0.1.8
+    artifact: sha256:11daf96a036866430b2a6b447fae59772f5231c31e8eeaa78895191a67155667
+    file: investment-research-0.1.8.tar.gz
     signature: keyless, https://github.com/graalsystems/tranibor-agents/.github/workflows/publish.yml@refs/heads/main
   mcp-clients:
     version: 1.0.1

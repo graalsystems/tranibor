@@ -701,4 +701,134 @@ export const partsA: Record<keyof typeof english, string> = {
     "Aucun projet n'a ce groupe : l'opération serait fermée à tous les projets.", // lang: fr-ok
   "partsA.picker.noProjectGroup":
     "Aucun projet n'a encore de groupe. Laissez vide pour ouvrir à tous les projets.", // lang: fr-ok
+  "partsA.knowledgeHealth.title":
+    "Santé", // lang: fr-ok
+  "partsA.knowledgeHealth.intro":
+    "Ce que la plateforme peut prouver sur cette base, lu dans ses documents et ses sources sans modèle. Il n'y a pas de note globale, à dessein : chaque ligne est un fait à corriger.", // lang: fr-ok
+  "partsA.knowledgeHealth.more":
+    "… et {count} de plus", // lang: fr-ok
+  "partsA.knowledgeHealth.clean":
+    "Rien à corriger parmi les {count} contrôles.", // lang: fr-ok
+  "partsA.knowledgeHealth.cleanList":
+    "Sans défaut : {lines}.", // lang: fr-ok
+  "partsA.knowledgeHealth.eval":
+    "Évaluation : {line}", // lang: fr-ok
+  "partsA.knowledgeHealth.eval.none":
+    "Pas de jeu d'évaluation : rien ne mesure si les questions trouvent leurs documents.", // lang: fr-ok
+  "partsA.knowledgeHealth.eval.questions.one":
+    "{count} question", // lang: fr-ok
+  "partsA.knowledgeHealth.eval.questions.many":
+    "{count} questions", // lang: fr-ok
+  "partsA.knowledgeHealth.eval.neverRun":
+    "{asked}, jamais lancé.", // lang: fr-ok
+  "partsA.knowledgeHealth.eval.scores":
+    "{asked} : rappel@5 {recall}, premier résultat {hit}.", // lang: fr-ok
+  "partsA.knowledgeHealth.eval.outdated":
+    "Les documents ont changé depuis : relancez-le.", // lang: fr-ok
+  "partsA.knowledgeHealth.indexLabel":
+    "indexer cette base", // lang: fr-ok
+  "partsA.knowledgeHealth.index":
+    "Indexer cette base pour son évaluation et son audit. Les exécutions reçoivent toujours ses fichiers ; chaque document est découpé et vectorisé, ce qui coûte un plongement par passage, à nouveau à chaque modification.", // lang: fr-ok
+  "partsA.knowledgeHealth.line.failed":
+    "Documents dont la conversion a échoué", // lang: fr-ok
+  "partsA.knowledgeHealth.line.converting":
+    "Documents pas encore convertis", // lang: fr-ok
+  "partsA.knowledgeHealth.line.warnings":
+    "Documents convertis avec une partie laissée de côté", // lang: fr-ok
+  "partsA.knowledgeHealth.line.no_outline":
+    "Documents sans titre de section", // lang: fr-ok
+  "partsA.knowledgeHealth.line.deprecated":
+    "Documents qui se déclarent obsolètes (ni servis ni cherchés)", // lang: fr-ok
+  "partsA.knowledgeHealth.line.draft":
+    "Documents qui se déclarent brouillons (toujours servis)", // lang: fr-ok
+  "partsA.knowledgeHealth.line.stale":
+    "Documents au-delà de leur `stale_after` et toujours servis", // lang: fr-ok
+  "partsA.knowledgeHealth.line.near_duplicates":
+    "Paires de documents quasi identiques (souvent deux versions d'un même document)", // lang: fr-ok
+  "partsA.knowledgeHealth.line.unsigned":
+    "Documents pas encore comparés aux autres (convertis avant ; réindexer ou reconvertir)", // lang: fr-ok
+  "partsA.knowledgeHealth.line.sources_failing":
+    "Sources dont la dernière synchronisation a échoué", // lang: fr-ok
+  "partsA.knowledgeHealth.line.sources_overdue":
+    "Sources dont la prochaine synchronisation est en retard", // lang: fr-ok
+  "partsA.knowledgeHealth.line.not_in_eval":
+    "Documents prêts qu'aucune question du jeu d'évaluation n'attend", // lang: fr-ok
+  "partsA.knowledgeHealth.line.conflicts_open":
+    "Conflits ouverts entre passages (voir le registre des conflits)", // lang: fr-ok
+  "partsA.knowledgeHealth.note.no_outline":
+    "Lu en base comme une ligne qui commence par `#` ; un titre dans un bloc de code compte.", // lang: fr-ok
+  "partsA.knowledgeHealth.note.near_duplicates":
+    "Estimé à partir des signatures MinHash, signalé à partir d'une similarité de {threshold}.", // lang: fr-ok
+  "partsA.knowledgeConflicts.title":
+    "Conflits", // lang: fr-ok
+  "partsA.knowledgeConflicts.intro":
+    "Passages de cette base qu'un modèle a jugés incompatibles, chacun avec sa phrase exacte. Un conflit ne dit pas quel document a raison : corrigez la source, ou dites pourquoi les deux tiennent.", // lang: fr-ok
+  "partsA.knowledgeConflicts.notIndexed":
+    "Indexez cette base pour l'auditer.", // lang: fr-ok
+  "partsA.knowledgeConflicts.never":
+    "Jamais auditée.", // lang: fr-ok
+  "partsA.knowledgeConflicts.running":
+    "Audit en cours…", // lang: fr-ok
+  "partsA.knowledgeConflicts.overBudget":
+    "Arrêté à son budget : ", // lang: fr-ok
+  "partsA.knowledgeConflicts.pairs.one":
+    "{count} paire jugée", // lang: fr-ok
+  "partsA.knowledgeConflicts.pairs.many":
+    "{count} paires jugées", // lang: fr-ok
+  "partsA.knowledgeConflicts.leftOut":
+    " ({count} laissées de côté)", // lang: fr-ok
+  "partsA.knowledgeConflicts.found.one":
+    "{count} conflit", // lang: fr-ok
+  "partsA.knowledgeConflicts.found.many":
+    "{count} conflits", // lang: fr-ok
+  "partsA.knowledgeConflicts.dropped.one":
+    ", {count} verdict écarté", // lang: fr-ok
+  "partsA.knowledgeConflicts.dropped.many":
+    ", {count} verdicts écartés", // lang: fr-ok
+  "partsA.knowledgeConflicts.leftBase":
+    " (sorti de la base)", // lang: fr-ok
+  "partsA.knowledgeConflicts.untitled":
+    "Conflit", // lang: fr-ok
+  "partsA.knowledgeConflicts.verdict.contradiction":
+    "contradiction", // lang: fr-ok
+  "partsA.knowledgeConflicts.verdict.outdated":
+    "périmé", // lang: fr-ok
+  "partsA.knowledgeConflicts.state.open":
+    "ouvert", // lang: fr-ok
+  "partsA.knowledgeConflicts.state.dismissed":
+    "écarté", // lang: fr-ok
+  "partsA.knowledgeConflicts.state.accepted":
+    "accepté", // lang: fr-ok
+  "partsA.knowledgeConflicts.state.resolved":
+    "résolu", // lang: fr-ok
+  "partsA.knowledgeConflicts.reasonLabel":
+    "raison", // lang: fr-ok
+  "partsA.knowledgeConflicts.reasonPlaceholder":
+    "Pourquoi (obligatoire)", // lang: fr-ok
+  "partsA.knowledgeConflicts.dismiss":
+    "Pas un conflit", // lang: fr-ok
+  "partsA.knowledgeConflicts.accept":
+    "Les deux tiennent", // lang: fr-ok
+  "partsA.knowledgeConflicts.refused":
+    "Refusé", // lang: fr-ok
+  "partsA.knowledgeConflicts.audit":
+    "Auditer…", // lang: fr-ok
+  "partsA.knowledgeConflicts.estimate":
+    "{pairs} paires, {calls} nouveaux jugements", // lang: fr-ok
+  "partsA.knowledgeConflicts.estimate.price":
+    ", environ {price} $", // lang: fr-ok
+  "partsA.knowledgeConflicts.estimate.unpriced":
+    ", sans prix connu", // lang: fr-ok
+  "partsA.knowledgeConflicts.estimate.leftOut":
+    " ; {count} paires laissées de côté", // lang: fr-ok
+  "partsA.knowledgeConflicts.start":
+    "Lancer l'audit", // lang: fr-ok
+  "partsA.knowledgeConflicts.afterSyncLabel":
+    "auditer après chaque synchronisation", // lang: fr-ok
+  "partsA.knowledgeConflicts.afterSync":
+    "Auditer à nouveau après chaque synchronisation qui modifie la base (seules les paires modifiées sont jugées, sous le même budget).", // lang: fr-ok
+  "partsA.knowledgeConflicts.counts":
+    "{open} ouverts · {dismissed} écartés · {accepted} acceptés · {resolved} résolus", // lang: fr-ok
+  "partsA.knowledgeConflicts.confirmed":
+    " · {pct} % confirmés", // lang: fr-ok
 };

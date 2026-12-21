@@ -806,6 +806,12 @@ async def _book_the_response(
         error = AgentResponseError(
             code="max_turns", message=f"stopped after {outcome.turns} model calls without an answer"
         )
+    if outcome is not None and outcome.status == "output_cut":
+        # Named, never an empty `completed` (found in production on 2026-12-21): the answers were too long.
+        error = AgentResponseError(
+            code="output_cut",
+            message=f"stopped after {outcome.cuts} answers cut at the output limit ({outcome.cut_at} tokens)",
+        )
     record.messages = messages
     record.responses += 1
     text = outcome.text if outcome is not None and error is None else ""

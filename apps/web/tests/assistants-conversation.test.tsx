@@ -182,7 +182,9 @@ describe("a conversation", () => {
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "hi" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByText("world", { selector: "strong" })).toBeInTheDocument();
-    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "hi", expect.anything(), expect.anything(), {});
+    // The discussion's page sends its turns detached (ADR 0154 §4): opening another discussion, reloading or closing
+    // the tab no longer cancels a turn that was reading (found in production, 2026-12-21).
+    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "hi", expect.anything(), expect.anything(), { detach: true });
     mocks.conversation.mockResolvedValue({ ...summary, messages: [{ role: "user", content: "hi" }, { role: "assistant", content: "Hello **world**" }] });
     finish();
     await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument());

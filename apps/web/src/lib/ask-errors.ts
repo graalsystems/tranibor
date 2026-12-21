@@ -15,6 +15,7 @@ export const ASK_ERROR_CODES = [
   "budget_exhausted",
   "model_error",
   "max_turns",
+  "output_cut",
   "tool_calls_exceeded",
   "cancelled",
   "no_assistant_available",

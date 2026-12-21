@@ -65,4 +65,9 @@ def test_the_discussion_module_keys_are_the_ones_it_emits() -> None:
     """The constants the module emits are the keys it lists (`PHRASES` is read as a literal above)."""
     from tranibor_api.services import conversation_phrases as module
 
-    assert set(module.PHRASES) == {module.NOTE_MOVED, module.NOTE_MOVED_OPEN, module.TASK_ENDED}
+    assert set(module.PHRASES) == {
+        module.NOTE_MOVED,
+        module.NOTE_MOVED_OPEN,
+        module.NOTE_STOPPED,
+        module.TASK_ENDED,
+    }

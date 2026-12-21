@@ -10,17 +10,20 @@ runner now reads the shim's line in the call's output, which it journals anyway,
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
+import pytest
 from tranibor_contracts import StageInput
 from tranibor_runner.exits import Exit
-from tranibor_runner.refusal_shims import EVENT, SHIMMED, ShimRefusals
+from tranibor_runner.refusal_shims import EVENT, LINE, SHIMMED, ShimRefusals
 
 from .test_runner_flow import execute, valid_result
 
 ROOT = Path(__file__).resolve().parents[3]
 SHIM = ROOT / "docker" / "shims" / "refuse.sh"
+HELM = ROOT / "docker" / "shims" / "helm.sh"
 DOCKERFILE = ROOT / "docker" / "runner.Dockerfile"
 
 
@@ -63,10 +66,65 @@ def test_the_shim_holds_no_credential_and_posts_nothing() -> None:
 
 
 def test_the_shimmed_tools_are_the_images() -> None:
-    """The runner journals a refusal of a tool the image replaces with the shim, and only of one."""
-    loop = re.search(r"for binary in ([^;]+); do", DOCKERFILE.read_text(encoding="utf-8"))
+    """The runner journals a refusal of a tool the image replaces with the shim, and only of one: the
+    tools the loop links to it, and helm, whose refused commands reach it under helm's name."""
+    text = DOCKERFILE.read_text(encoding="utf-8")
+    loop = re.search(r"for binary in ([^;]+); do", text)
     assert loop is not None, "the Dockerfile's shim loop moved"
-    assert set(loop.group(1).split()) == SHIMMED
+    partly = set(re.findall(r"COPY docker/shims/refuse.sh /usr/local/lib/tranibor/refused/(\w+)", text))
+    assert partly == {"helm"}
+    assert "COPY docker/shims/helm.sh /usr/local/bin/helm" in text
+    assert set(loop.group(1).split()) | partly == SHIMMED
+
+
+def _helm(tmp_path: Path) -> tuple[Path, Path]:
+    """`docker/shims/helm.sh` as the image installs it, its two paths moved under `tmp_path`: a fake real
+    helm that prints its arguments, and the refusal shim linked under helm's name."""
+    real = tmp_path / "lib" / "helm" / "helm"
+    real.parent.mkdir(parents=True)
+    real.write_text('#!/bin/sh\necho "real helm: $*"\n', encoding="utf-8")
+    real.chmod(0o755)
+    refused = tmp_path / "lib" / "refused" / "helm"
+    refused.parent.mkdir(parents=True)
+    refused.symlink_to(SHIM)
+    script = HELM.read_text(encoding="utf-8")
+    script = script.replace("/usr/local/lib/tranibor/helm/helm", str(real))
+    script = script.replace("/usr/local/lib/tranibor/refused/helm", str(refused))
+    wrapper = tmp_path / "bin" / "helm"
+    wrapper.parent.mkdir()
+    wrapper.write_text(script, encoding="utf-8")
+    wrapper.chmod(0o755)
+    return wrapper, real
+
+
+@pytest.mark.parametrize("command", ["template", "lint", "show", "version", "help"])
+def test_helm_renders_and_reads_a_chart_offline(tmp_path: Path, command: str) -> None:
+    wrapper, _ = _helm(tmp_path)
+    run = subprocess.run([str(wrapper), command, "deploy/app"], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout == f"real helm: {command} deploy/app\n"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["install", "app", "deploy/app"],
+        ["upgrade", "app", "deploy/app"],
+        ["uninstall", "app"],
+        ["repo", "add"],
+        ["registry", "login"],
+        ["plugin", "install"],
+        ["--kube-context", "prod", "template"],
+        [],
+    ],
+)
+def test_every_other_helm_command_is_refused_under_helm_s_name(tmp_path: Path, args: list[str]) -> None:
+    wrapper, _ = _helm(tmp_path)
+    run = subprocess.run([str(wrapper), *args], capture_output=True, text=True, check=False)
+    assert run.returncode == 127 and run.stdout == ""
+    found = LINE.search(run.stderr)
+    assert found is not None and found.group(1) == "helm", "the runner journals it as a refusal of helm"
+    assert "`helm template`" in run.stderr, "the agent learns what does run"
 
 
 def _update(kind: str, **fields: Any) -> dict[str, Any]:

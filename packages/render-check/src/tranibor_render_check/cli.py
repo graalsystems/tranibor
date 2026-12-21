@@ -4,21 +4,25 @@
 `INPUT/request.json` says what to open, every path in it a file name of `INPUT`:
 
     {"page": {"origin": "https://content.render-check.invalid", "headers": {...},
-              "documents": {"light": "light.html", "dark": "dark.html"}},
+              "documents": {"light": "light.html", "dark": "dark.html"},
+              "fonts": {"theme/<org>/<sha256>.woff2": "font-1.woff2"}},
      "exports": [{"format": "pptx", "file": "export.pptx"}]}
 
-A page, its exports, or both (a report, S97-06). The program reads nothing else but the platform's
-libraries (`--libs`), writes nothing else, and needs no network and no credential: the runner fetched the
-input and posts the output. Exit 0 once `findings.json` is written, whatever it says; 2 when the input could
-not be understood, with a document that says so.
+A page, its exports, or both (a report, S97-06). `fonts` are the faces of the organisation's title font,
+served under `/libs/` at the address the page loads them from, each named by the digest of its bytes. The
+program reads nothing else but the platform's libraries (`--libs`), writes nothing else, and needs no network
+and no credential: the runner fetched the input and posts the output. Exit 0 once `findings.json` is written,
+whatever it says; 2 when the input could not be understood, with a document that says so.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -33,6 +37,8 @@ REQUEST: Final = "request.json"
 FORMATS: Final = get_args(OfficeFormat)
 #: What `/libs/` answers in the content host, by extension: scripts and fonts (ADR 0301 point 7, ADR 0309 §4).
 SERVED: Final = frozenset({".js", ".woff2"})
+#: Where a face of the organisation's title font is loaded from under `/libs/` (`content/theme_fonts.py`).
+THEME_FACE: Final = re.compile(r"theme/(?:_|[a-z0-9][a-z0-9-]{0,62})/([0-9a-f]{64})\.woff2")
 
 
 class InputError(ValueError):
@@ -61,6 +67,25 @@ def libraries(directory: Path | None) -> dict[str, bytes]:
     }
 
 
+def theme_faces(source: Path, fonts: object) -> dict[str, bytes]:
+    """The title font's faces the request names, by their address under `/libs/`: each named by the digest of
+    its bytes, as the content host names it."""
+    if not fonts:
+        return {}
+    if not isinstance(fonts, dict):
+        raise InputError("a page's fonts are given by their address")
+    faces: dict[str, bytes] = {}
+    for path, name in fonts.items():
+        address = THEME_FACE.fullmatch(str(path))
+        if address is None:
+            raise InputError(f"`{path}` is not the address of a face of the theme")
+        data = _file(source, name).read_bytes()
+        if hashlib.sha256(data).hexdigest() != address.group(1):
+            raise InputError(f"`{name}` is not the face `{path}` names")
+        faces[str(path)] = data
+    return faces
+
+
 async def check(source: Path, out: Path, libs: Path | None) -> Report:
     """What `source` asks, checked; the report is not written yet."""
     from .office import check_export
@@ -82,7 +107,7 @@ async def check(source: Path, out: Path, libs: Path | None) -> Report:
             origin=str(page.get("origin") or ""),
             headers={str(k): str(v) for k, v in (page.get("headers") or {}).items()},
             documents={mode: _file(source, documents[mode]).read_bytes() for mode in ("light", "dark")},
-            libraries=libraries(libs),
+            libraries={**libraries(libs), **theme_faces(source, page.get("fonts"))},
         )
         if not page_input.origin.startswith(("https://", "http://")):
             raise InputError("a page is served from an origin")

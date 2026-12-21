@@ -380,6 +380,18 @@ async def served(data: bytes, org_id: str, mode: Mode | None) -> bytes:
     return look.dressed(data, look.style(theme, mode, await _faces(theme, slug)))
 
 
+async def theme_files(org_id: str) -> dict[str, bytes]:
+    """The faces of the organisation's title font by where its pages load them under `/libs/`: what the render
+    check serves the page it opens, so that a page wearing the title font is not refused for it (S97-04). A
+    face that cannot be read is left out, as `served` leaves it out of the page."""
+    theme, slug = await _theme_of(org_id)
+    try:
+        return await theme_fonts.served_files(theme_fonts.title_font(theme), slug)
+    except Exception:
+        logger.exception("content.theme_font_failed", org=slug)
+        return {}
+
+
 async def theme_font(key: str, digest: str) -> bytes | None:
     """The content host's `FontResolver`: the face of the title font of `key`'s CURRENT theme (`_`: the
     instance's) whose bytes have this digest, or `None`. The theme is read as `GET /theme?org=` reads it,

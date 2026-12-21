@@ -33,7 +33,8 @@ FIXTURE = (
 
 #: The connector kinds a first-party plugin registers (ADR 0181 round D, O4-4), by the plugin's package.
 PLUGIN_KINDS = {
-    "tranibor_software_delivery": {"scm", "ci", "cd"},
+    # `verification` (S99-04): a project's verification account, its `http` type.
+    "tranibor_software_delivery": {"scm", "ci", "cd", "verification"},
     "tranibor_investment_research": {"marketdata"},
 }
 

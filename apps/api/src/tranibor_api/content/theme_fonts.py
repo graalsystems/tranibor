@@ -250,6 +250,20 @@ async def served_faces(font: TitleFont | None, slug: str | None) -> tuple[Served
     return tuple(served)
 
 
+async def served_files(font: TitleFont | None, slug: str | None) -> dict[str, bytes]:
+    """The faces of `font` by where a page loads them under `/libs/` (`theme/<org>/<sha256>.woff2`): what the
+    render check serves the page it opens, as the content host would (S97-04)."""
+    key = key_of(slug)
+    if font is None or key is None:
+        return {}
+    files: dict[str, bytes] = {}
+    for face in font.faces:
+        data = await read(face.src)
+        if data is not None:
+            files[f"theme/{key}/{digest(data)}.woff2"] = data
+    return files
+
+
 async def file_of(theme: Mapping[str, Any], asked: str) -> bytes | None:
     """The bytes of the face of `theme`'s title font whose digest is `asked`, or none: a file the theme does
     not declare is never served, whatever its digest."""

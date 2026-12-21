@@ -2,7 +2,7 @@
 
 A work item is a campaign: a universe of symbols, a period, an out-of-sample start and thresholds.
 The three job steps (ADR 0056) run the **real** runner in job mode, which runs the real
-`choregos-quant` command in a subprocess; the snapshot job reads the bars through the platform —
+`tranibor-quant` command in a subprocess; the snapshot job reads the bars through the platform —
 `POST /internal/runs/{id}/tools/marketdata__get_bars` with its run's token — served by a real HTTP
 server, and the platform calls the scripted `FakeMarketData`. The two agent steps are scripted:
 the strategist returns strategies, the analyst a memo built from the measured metrics.
@@ -308,7 +308,7 @@ async def _organisation(client: AsyncClient) -> dict[str, Any]:
               "secret_refs": {"api_key": "env:CONNECTOR_E2E_MARKETDATA_KEY"}},
     )  # fmt: skip
     assert connector.status_code == 201, connector.text
-    plugin = {"source": "offline", "name": "investment-research", "version": "0.1.2"}
+    plugin = {"source": "offline", "name": "investment-research", "version": "0.1.8"}
     installed = await client.post(f"{ORG}/plugins/install", json=plugin)
     assert installed.status_code == 201, installed.text
     created = await client.post(
@@ -755,17 +755,17 @@ async def _until(what: str, condition: Callable[[], bool], tries: int = 1200) ->
 
 
 def _engine_dies_after_computing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, times: int) -> None:
-    """The first `times` runs of `choregos-quant backtest` compute for real, then exit non-zero (the
+    """The first `times` runs of `tranibor-quant backtest` compute for real, then exit non-zero (the
     pod died once its files were written): a crash of the engine, not a verdict. Done with a shim
     ahead of the real command on the PATH of the job's subprocess."""
     import shutil
 
-    real = shutil.which("choregos-quant")
-    assert real, "choregos-quant is not installed"
+    real = shutil.which("tranibor-quant")
+    assert real, "tranibor-quant is not installed"
     bin_dir, left = tmp_path / "shim", tmp_path / "shim" / "deaths_left"
     bin_dir.mkdir()
     left.write_text(str(times), encoding="utf-8")
-    shim = bin_dir / "choregos-quant"
+    shim = bin_dir / "tranibor-quant"
     shim.write_text(
         f'#!/bin/sh\n"{real}" "$@"\ncode=$?\n[ "$1" = backtest ] && [ "$code" = 0 ] || exit "$code"\n'
         f'n=$(cat "{left}")\n[ "$n" -gt 0 ] || exit 0\necho $((n - 1)) > "{left}"\nexit 3\n',

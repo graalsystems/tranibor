@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from tranibor_adapters.memory.ecphoria import EcphoriaMemory, _memory
+from tranibor_adapters.memory.ecphoria import INGEST_BATCH_SIZE, EcphoriaMemory, _memory
 from tranibor_core.domain import Fact, Provenance
 
 from ._transport import Wire
@@ -147,6 +147,21 @@ async def test_batch_ingestion_and_the_connection_test() -> None:
     assert (await memory_for(Wire({("GET", "/health"): (503, "down")})).test())["ok"] is False
 
 
+async def test_a_large_backlog_is_ingested_in_bounded_batches() -> None:
+    """One request per INGEST_BATCH_SIZE memories, in order, none lost: a whole backlog in one request
+    outgrew the timeout on every cycle and the project's memory stopped learning (learning, 2026-12-20)."""
+    fil = Wire({("POST", "/api/v1/memories/batch"): (200, {})})
+    events = [
+        {"subject": f"s{i}", "content": "c", "kind": "finding", "external_id": f"f-{i}"}
+        for i in range(2 * INGEST_BATCH_SIZE + 3)
+    ]
+    await memory_for(fil).ingest_events("learning", events)
+    sizes = [len(fil.body(i)["memories"]) for i in range(len(fil.requests))]
+    assert sizes == [INGEST_BATCH_SIZE, INGEST_BATCH_SIZE, 3]
+    refs = [m["metadata"]["provenance"]["ref"] for i in range(len(sizes)) for m in fil.body(i)["memories"]]
+    assert refs == [e["external_id"] for e in events]
+
+
 async def test_named_and_global_memories_travel_in_their_own_tenant_and_namespace() -> None:
     """S40-11: a global memory is the organisation's tenant; every namespace but the project's shared one
     is sent in full in `X-Ecphoria-Namespace`."""
@@ -248,3 +263,31 @@ def test_the_by_id_tools_follow_the_deployment_s_variable_and_not_its_former_nam
     monkeypatch.setenv("TRANIBOR_MEMORY_SCOPED_BY_ID", "1")
     assert build("memory", "ecphoria").scoped_by_id is True
     assert build("memory", "ecphoria", {"scoped_by_id": False}).scoped_by_id is False
+
+
+async def test_a_read_that_takes_the_time_of_an_embedding_reaches_the_run() -> None:
+    """Ecphoria embeds the query through the model gateway before it searches: 0.9 to 1.3 s on an operator's
+    production instance (2026-12-21). The former 300 ms default gave every run an empty pack for a month."""
+    import asyncio
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.9)
+        memory = {"id": "m1", "kind": "run_lesson", "subject": "s", "content": "c", "score": 0.8}
+        return httpx.Response(200, json={"memories": [memory]})
+
+    memory = EcphoriaMemory(URL, token="tok", client=httpx.AsyncClient(transport=httpx.MockTransport(slow)))
+    pack = await memory.context_pack("learning", "a query", [], 2000)
+    assert [m.id for m in pack.memories] == ["m1"]
+
+
+def test_the_deployment_sets_the_read_timeout_and_a_project_s_connection_overrides_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_adapters.registry import build
+
+    monkeypatch.delenv("TRANIBOR_FAKES", raising=False)
+    monkeypatch.delenv("TRANIBOR_MEMORY_READ_TIMEOUT_MS", raising=False)
+    assert build("memory", "ecphoria").read_timeout == 2.0
+    monkeypatch.setenv("TRANIBOR_MEMORY_READ_TIMEOUT_MS", "3500")
+    assert build("memory", "ecphoria").read_timeout == 3.5
+    assert build("memory", "ecphoria", {"read_timeout_ms": 800}).read_timeout == 0.8

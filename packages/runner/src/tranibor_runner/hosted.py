@@ -173,7 +173,11 @@ def result_of(stage_input: StageInput, workspace: Path, text: str) -> tuple[Stag
     except safe_files.LinkRefusedError as exc:
         return None, str(exc)
     load = load_result(
-        path, inline_outputs(stage_input), list(files.values()), stage_input.transition.artifact_displays
+        path,
+        inline_outputs(stage_input),
+        list(files.values()),
+        stage_input.transition.artifact_displays,
+        denied=list(stage_input.permissions.deny_paths),
     )
     return load.result, load.error
 

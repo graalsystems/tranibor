@@ -30,7 +30,7 @@ def _plan(setup: Fixture, image: str | None = None) -> dict[str, Any]:
         "max_minutes": 20,
         "outputs": ["metrics"],
         "output_types": {"metrics": "json"},
-        "job": {"command": ["choregos-quant", "backtest", "--out", "out"], "image": image},
+        "job": {"command": ["tranibor-quant", "backtest", "--out", "out"], "image": image},
     }
 
 
@@ -50,7 +50,7 @@ async def test_a_job_is_prepared_without_a_model_or_a_key(setup: Fixture, images
 
     stage_input = prepared["stage_input"]
     assert stage_input["job"] == {
-        "command": ["choregos-quant", "backtest", "--out", "out"],
+        "command": ["tranibor-quant", "backtest", "--out", "out"],
         "image": QUANT,
         "tools": {},
     }

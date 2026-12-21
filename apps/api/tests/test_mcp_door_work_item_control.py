@@ -136,11 +136,12 @@ async def test_when_the_work_item_waits_for_a_person_the_answer_says_where_and_w
 
 
 def _with_a_due_date() -> str:
-    """The default workflow, named `dated`, with one field: `due`."""
-    from tranibor_core.dsl import template_yaml
+    """A workflow of the core's, named `dated`, with one field: `due` (`default-simple` names the
+    `software-delivery` plugin's gates and step effects, which a deployment without its extension refuses)."""
+    from tranibor_testkit.workflows import CORE_SIMPLE
 
-    return template_yaml("default-simple").replace(
-        "  name: default-simple\n",
+    return CORE_SIMPLE.replace(
+        "  name: core-simple\n",
         "  name: dated\n  inputs:\n    type: object\n    properties:\n      due: { type: string }\n",
         1,
     )
@@ -155,7 +156,9 @@ async def test_update_work_item_changes_its_fields_through_the_route(
         app, token, "update_work_item", work_item=undeclared["key"], fields={"due": "soon"}
     )
     assert refused["isError"] is True
-    assert refused["content"][0]["text"].startswith("422 Unprocessable entity: workflow `default-simple`")
+    # The project's default: `default-simple` with the `software-delivery` plugin, `default-request` without.
+    assert refused["content"][0]["text"].startswith("422 Unprocessable entity: workflow `default-")
+    assert "declares no field" in refused["content"][0]["text"]
 
     saved = await _result(app, token, "save_workflow", project=PROJECT, yaml=_with_a_due_date())
     assert saved["isError"] is False, saved

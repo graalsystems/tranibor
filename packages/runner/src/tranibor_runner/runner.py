@@ -791,7 +791,11 @@ class Runner:
                     )
                 displays = stage_input.transition.artifact_displays
                 load = load_result(
-                    workspace.result_path(), inline_outputs(stage_input), _files(stage_input), displays
+                    workspace.result_path(),
+                    inline_outputs(stage_input),
+                    _files(stage_input),
+                    displays,
+                    denied=list(stage_input.permissions.deny_paths),
                 )
                 while (not load.ok or load.nudge) and repairs < MAX_RESULT_REPAIRS and not refused:
                     repairs += 1
@@ -807,7 +811,11 @@ class Runner:
                         place=self.settings.run_place,
                     )
                     load = load_result(
-                        workspace.result_path(), inline_outputs(stage_input), _files(stage_input), displays
+                        workspace.result_path(),
+                        inline_outputs(stage_input),
+                        _files(stage_input),
+                        displays,
+                        denied=list(stage_input.permissions.deny_paths),
                     )
                 agent_result = load.result
                 diagnostics = Diagnostics(

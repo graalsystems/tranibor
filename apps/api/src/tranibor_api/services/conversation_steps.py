@@ -58,6 +58,7 @@ from ..schemas.agent_sessions import (
 )
 from ..schemas.conversation_actions import Phrase
 from .context_breakdown import breakdown_of
+from .conversation_phrases import NOTE_STOPPED
 
 if TYPE_CHECKING:
     from ..db.models import AgentSessionRecord
@@ -906,6 +907,7 @@ async def attach_to_messages(
                 current_turn["asked_at"] = ts
         elif type_ == "turn.started":
             current_turn = {
+                "number": (payload or {}).get("turn"),
                 "asked_at": None,
                 "answered_at": None,
                 "steps": [],
@@ -954,6 +956,26 @@ async def attach_to_messages(
             message.at = _aware(turn["answered_at"])
             position = found + 1
             matched[index] = turn
-    _date_questions(conversation, matched, asked)
+    # The question a stopped turn asked takes that turn's time, as an answered one does.
+    _date_questions(conversation, {**matched, **_stopped_turns(conversation, turns)}, asked)
     await _give_artifacts(session, principal, conversation, matched)
     return conversation
+
+
+def _stopped_turns(conversation: Conversation, turns: list[dict[str, Any]]) -> dict[int, dict[str, Any]]:
+    """The note of a cancelled turn (`keep_stopped_turn`) shows what that turn did before it stopped: its
+    steps, and what it cost (the calls were made and paid for). Found by the turn number the note names: a
+    turn replaced since (Try again) left no note, so counting notes would match the wrong turn. Returns the
+    notes' positions and their turns."""
+    by_number = {t["number"]: t for t in turns if isinstance(t["number"], int)}
+    stopped: dict[int, dict[str, Any]] = {}
+    for index, message in enumerate(conversation.messages):
+        if message.role != "note" or message.phrase is None or message.phrase.key != NOTE_STOPPED:
+            continue
+        turn = by_number.get(int(message.phrase.params.get("turn", "0")))
+        if turn is None:
+            continue
+        message.steps, message.usage = turn["steps"], turn["usage"]
+        message.reach = turn["reach"]
+        stopped[index] = turn
+    return stopped

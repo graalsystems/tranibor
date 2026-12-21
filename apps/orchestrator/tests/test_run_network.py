@@ -177,7 +177,7 @@ async def test_a_job_step_gets_the_projects_network(setup: Fixture, monkeypatch:
         setup, project={"allow_domains": ["pypi.org"]}, ceiling={"deny_domains": ["tracker.example"]}
     )
     plan = _plan(setup, role="backtest", actor="engine", max_minutes=20)
-    plan["job"] = {"command": ["choregos-quant", "backtest"], "image": "quant"}
+    plan["job"] = {"command": ["tranibor-quant", "backtest"], "image": "quant"}
     permissions = (await prepare_stage(plan))["stage_input"]["permissions"]
     assert permissions["allow_domains"] == ["pypi.org", "github.com"]
     assert permissions["deny_domains"] == ["tracker.example"]

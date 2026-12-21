@@ -237,7 +237,8 @@ def _b64(data: bytes) -> str:
 
 async def input_of(session: AsyncSession, run_id: str) -> dict[str, Any]:
     """What the pod opens: a page's documents as the content host would serve them in each mode, with the
-    page's headers for the sandbox's own origin; or the Office file a download of the revision gives."""
+    page's headers for the sandbox's own origin and the title font's faces; or the Office file a download of
+    the revision gives."""
     from ..object_store import object_store
     from . import artifact_exports, artifact_pages
     from .artifacts import content_or_conflict
@@ -252,6 +253,10 @@ async def input_of(session: AsyncSession, run_id: str) -> dict[str, Any]:
                 "headers": content_headers.page_headers(ORIGIN, ORIGIN),
                 "light": _b64(await artifact_pages.served(data, row.org_id, "light")),
                 "dark": _b64(await artifact_pages.served(data, row.org_id, "dark")),
+                # The title font's faces, which the content host serves under `/libs/theme/`.
+                "fonts": {
+                    path: _b64(face) for path, face in (await artifact_pages.theme_files(row.org_id)).items()
+                },
             },
             "exports": [],
         }

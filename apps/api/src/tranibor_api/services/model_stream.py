@@ -6,6 +6,12 @@ text chunk to `on_delta` the moment it is read, and returns the completion the p
 same shape as a non-streamed answer: `choices[0].message` with the whole text and the assembled tool
 calls, and `usage`). So the loop is unchanged: every model call of a turn streams, whether it ends in
 text or in tool calls, and the tool calls stay journaled by the loop as they happen.
+
+The answer's `finish_reason` is the stream's own (the last one a chunk carried), never a constant: an answer
+cut at the output limit says `length`, and the loop must see it to keep a cut tool call from running
+(tranibor#2807). Found in production on 2026-12-21: Anthropic sends a tool's input by whole key-value
+pairs, so a long script cut at 16 000 tokens arrived as `{"task": "make"` alone, the loop read a plain
+`stop`, and the turn ended with no answer and nothing said.
 """
 
 from __future__ import annotations
@@ -32,6 +38,7 @@ async def stream_completion(
     text: list[str] = []
     calls: dict[int, dict[str, Any]] = {}
     usage: dict[str, Any] = {}
+    finish_reason = "stop"
     async with http.stream("POST", url, json=request, headers=headers) as answer:
         if answer.status_code != 200:
             raise StreamRefused(answer.status_code, (await answer.aread()).decode("utf-8", "replace"))
@@ -48,6 +55,8 @@ async def stream_completion(
             if isinstance(event.get("usage"), dict):
                 usage = event["usage"]
             for choice in event.get("choices") or []:
+                if isinstance(choice.get("finish_reason"), str) and choice["finish_reason"]:
+                    finish_reason = choice["finish_reason"]
                 delta = choice.get("delta") or {}
                 if isinstance(delta.get("content"), str) and delta["content"]:
                     text.append(delta["content"])
@@ -66,6 +75,6 @@ async def stream_completion(
         message["tool_calls"] = [calls[index] for index in sorted(calls)]
     return {
         "object": "chat.completion",
-        "choices": [{"index": 0, "message": message, "finish_reason": "stop"}],
+        "choices": [{"index": 0, "message": message, "finish_reason": finish_reason}],
         "usage": usage,
     }

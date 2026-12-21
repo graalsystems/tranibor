@@ -16,6 +16,9 @@ upstream:
 # `outputCostPerToken` (USD, its internal price: ADR 0004) and `modelInfo` (the rest of its price sheet,
 # verbatim: `cache_read_input_token_cost`, `cache_creation_input_token_cost`, `tiered_pricing`). `global.decisions.embedded` adds
 # `platform/decide` (Laya, ADR 0121) to this list.
+# `fromUpstream: true` (ADR 0345), for a model sent to an alias of another LiteLLM: no price here, the init
+# container reads the alias's price sheet and the provider's model behind it from `<apiBase>/model/info` at each
+# start, and the pod does not start without them. `modelInfo` may still name `provider_model` or a capability.
 models:
   - alias: platform/standard
     model: openai/gpt-5.5

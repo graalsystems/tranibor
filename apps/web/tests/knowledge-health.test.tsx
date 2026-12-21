@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { KnowledgeHealthCard, evalLine } from "@/components/knowledge-health";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { KnowledgeHealthCard, evalLine, lineLabel, lineNote } from "@/components/knowledge-health";
 import { api } from "@/lib/api";
+import { LOCALE_KEY, loadCatalogue, translate, type MessageKey } from "@/lib/i18n";
 import type { KnowledgeBase, KnowledgeHealth } from "@/lib/types";
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -36,7 +37,11 @@ function mount(onIndexed = vi.fn(), canEdit = true) {
   return onIndexed;
 }
 
+const en = (key: MessageKey, values?: Record<string, string | number>) => translate("en", key, values);
+const fr = (key: MessageKey, values?: Record<string, string | number>) => translate("fr", key, values);
+
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => window.localStorage.removeItem(LOCALE_KEY));
 
 describe("the health card", () => {
   it("shows a defect with its count, opens on what it counts, and folds the clean lines", async () => {
@@ -73,8 +78,51 @@ describe("the health card", () => {
 
 describe("the eval sentence", () => {
   it("says what was measured and when it no longer measures this corpus", () => {
-    expect(evalLine(report().eval)).toBe("2 questions: recall@5 50 %, first hit 25 %. The documents changed since: run it again.");
-    expect(evalLine({ questions: 0 })).toMatch(/No eval set/);
-    expect(evalLine({ questions: 1 })).toBe("1 question, never run.");
+    expect(evalLine(report().eval, en)).toBe("2 questions: recall@5 50 %, first hit 25 %. The documents changed since: run it again.");
+    expect(evalLine({ questions: 0 }, en)).toMatch(/No eval set/);
+    expect(evalLine({ questions: 1 }, en)).toBe("1 question, never run.");
+  });
+
+  it("reads in French", async () => {
+    await loadCatalogue("fr");
+    expect(evalLine(report().eval, fr)).toBe(
+      "2 questions : rappel@5 50 %, premier résultat 25 %. Les documents ont changé depuis : relancez-le.", // lang: fr-ok
+    );
+    expect(evalLine({ questions: 1 }, fr)).toBe("1 question, jamais lancé."); // lang: fr-ok
+  });
+});
+
+describe("a line in the reader's language", () => {
+  const twins = {
+    key: "near_duplicates",
+    label: "Pairs of documents that are near duplicates (often two versions of one document)",
+    count: 1,
+    note: "Estimated from MinHash signatures, reported at a similarity of 70% or more.",
+  };
+
+  it("is keyed by its code, its note keeps the API's threshold, and an unknown code reads as the API wrote it", async () => {
+    await loadCatalogue("fr");
+    expect(lineLabel(twins, fr)).toBe("Paires de documents quasi identiques (souvent deux versions d'un même document)"); // lang: fr-ok
+    expect(lineNote(twins, fr)).toBe("Estimé à partir des signatures MinHash, signalé à partir d'une similarité de 70 %."); // lang: fr-ok
+    expect(lineNote(twins, en)).toBe("Estimated from MinHash signatures, reported at a similarity of 70 % or more.");
+    const later = { key: "from_a_later_api", label: "Something new", count: 2, note: "Its own note." };
+    expect(lineLabel(later, fr)).toBe("Something new");
+    expect(lineNote(later, fr)).toBe("Its own note.");
+  });
+
+  it("translates the whole card in French", async () => {
+    await loadCatalogue("fr");
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    vi.mocked(api.getKnowledgeHealth).mockResolvedValue(report());
+    mount();
+    const failed = await screen.findByTestId("health-failed");
+    const card = screen.getByTestId("knowledge-health");
+    expect(card).toHaveTextContent("Il n'y a pas de note globale"); // lang: fr-ok
+    fireEvent.click(screen.getByText("Documents dont la conversion a échoué")); // lang: fr-ok
+    expect(failed).toHaveTextContent("… et 51 de plus"); // lang: fr-ok
+    expect(card).toHaveTextContent("Sans défaut : documents au-delà de leur `stale_after` et toujours servis."); // lang: fr-ok
+    expect(screen.getByTestId("health-eval")).toHaveTextContent("Évaluation : 2 questions : rappel@5 50 %"); // lang: fr-ok
+    expect(screen.getByLabelText("indexer cette base")).toBeInTheDocument(); // lang: fr-ok
+    expect(card).not.toHaveTextContent(/Documents whose|Clean:|Eval:/);
   });
 });

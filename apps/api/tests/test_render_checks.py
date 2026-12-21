@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from httpx import AsyncClient
 from pptx import Presentation
 from tranibor_adapters.fakes import FakeObjectStore
@@ -266,6 +267,37 @@ async def test_the_pod_reads_the_page_as_the_content_host_serves_it_and_its_answ
     assert [{k: v for k, v in f.items() if v is not None} for f in checks["findings"]] == [LOW]
     assert (checks["attempt"], checks["turn"]) == (0, 0), "the platform's own, whatever the pod said"
     assert (await client.get(url, headers=_token(run_id))).status_code == 409, "over: nothing to open"
+
+
+@pytest.mark.usefixtures("content_host")
+async def test_the_pod_is_given_the_title_font_s_faces_at_the_address_the_page_loads_them_from(
+    app: FastAPI, client: AsyncClient, org: str, plugins: Path, upstream: Upstream, checker: FakeRenderChecker
+) -> None:
+    """A page wears the organisation's title font from `/libs/theme/` (S102-15): the pod is handed those
+    faces, so that the check serves them as the content host does instead of refusing them as foreign
+    libraries."""
+    from tranibor_api.extensions import reset
+
+    from .test_page_title_font import FACE_PATH, FONT, _files, _provider, _sha
+    from .theme_fixtures import sample
+
+    _files(app, {FACE_PATH: FONT})
+    _provider(sample())
+    try:
+        await _house(client)
+        conversation, _ = await _ask_turn(client, upstream, _page())
+        artifact = await _artifact(client, conversation)
+        run_id = await _running(artifact["id"], 1)
+        asked = await client.get(f"{API}/internal/render-checks/{run_id}", headers=_token(run_id))
+        assert asked.status_code == 200, asked.text
+        page = asked.json()["page"]
+        ((address, face),) = page["fonts"].items()
+        assert address.startswith("theme/") and address.endswith(f"/{_sha(FONT)}.woff2")
+        assert base64.b64decode(face) == FONT
+        light = base64.b64decode(page["light"]).decode()
+        assert f'url("/libs/{address}")' in light, "the very address the page loads the face from"
+    finally:
+        reset()
 
 
 async def test_the_pod_reads_an_office_layout_as_the_file_a_download_gives(

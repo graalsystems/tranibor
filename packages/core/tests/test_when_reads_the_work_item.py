@@ -10,6 +10,8 @@ from tranibor_core import WorkflowEngine
 from tranibor_core.dsl import parse_workflow
 from tranibor_core.dsl.when_values import MAX_TEXT_VALUE, is_a_when_value, item_values_needed, when_values
 
+#: Its approved state is not named `pr_approved`: a platform step into a `pr_` state opens a pull request (the
+#: name's effect, #175), a step effect of the `software-delivery` plugin, which the core alone refuses.
 WORKFLOW = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: pull-request-route, version: 1 }
@@ -23,17 +25,17 @@ states:
   inbox: { display: To triage }
   triaged: { display: Triaged }
   awaiting_pr_approval: { display: Pull request to approve, kind: wait }
-  pr_approved: { display: Approved }
+  approved: { display: Approved }
   sent_back: { display: Sent back }
   integrated: { display: Merged, terminal: true }
 transitions:
   - { id: t-triage, from: inbox, to: triaged, by: triager, outputs: [size, risk] }
   - { id: t-review, from: triaged, to: awaiting_pr_approval, by: reviewer, outputs: [verdict, done] }
   - { id: t-again, from: awaiting_pr_approval, to: sent_back, by: platform, when: { done: false } }
-  - { id: t-auto, from: awaiting_pr_approval, to: pr_approved, by: platform, when: { risk: low, size: S } }
-  - { id: t-approve-pr, from: awaiting_pr_approval, to: pr_approved, by: maintainers }
+  - { id: t-auto, from: awaiting_pr_approval, to: approved, by: platform, when: { risk: low, size: S } }
+  - { id: t-approve-pr, from: awaiting_pr_approval, to: approved, by: maintainers }
   - { id: t-back, from: sent_back, to: triaged, by: platform }
-  - { id: t-merge, from: pr_approved, to: integrated, by: platform }
+  - { id: t-merge, from: approved, to: integrated, by: platform }
 """
 
 

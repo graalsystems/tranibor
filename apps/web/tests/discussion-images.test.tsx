@@ -129,7 +129,7 @@ describe("images in the thread", () => {
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "read the board" } });
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalled());
-    expect(mocks.streamTurn.mock.calls[0]![4]).toEqual({ files: ["id-board.png"] });
+    expect(mocks.streamTurn.mock.calls[0]![4]).toEqual({ files: ["id-board.png"], detach: true });
     expect(await screen.findByText(/The assistant cannot see images in this discussion/)).toBeInTheDocument();
     expect(screen.queryByText(/platform\/cheap/)).toBeNull();
     await waitFor(() => expect(screen.getByLabelText("Message")).toHaveValue("read the board"));
@@ -141,7 +141,7 @@ describe("images in the thread", () => {
     handOver("c1", { text: "what does the board say?", files: ["i9"] });
     wrap(<AskThread id="c1" conversation={{ ...conversation, messages: [] } as never} />);
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalled());
-    expect(mocks.streamTurn.mock.calls[0]![4]).toEqual({ files: ["i9"] });
+    expect(mocks.streamTurn.mock.calls[0]![4]).toEqual({ files: ["i9"], detach: true });
     expect(await screen.findByText(/The assistant cannot see images in this discussion/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText("Message")).toHaveValue("what does the board say?"));
   });

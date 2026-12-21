@@ -123,6 +123,19 @@ async def test_the_loop_stops_at_max_turns(stage_input: StageInput, runner_setti
     assert outcome.exit_code is Exit.OK
 
 
+async def test_answers_cut_twice_at_the_output_limit_fail_the_step_and_say_so(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    """The loop stops at the second cut answer (2026-12-21): the step's error names the limit."""
+    model = FakeModelServer(key=KEY).call("list_files", '{"path": "', cut=True).cut().say("never asked")
+    _, client = await _run(_prompt(stage_input), model, runner_settings)
+
+    assert len(model.requests) == 2, "no model call past the second cut"
+    result = client.results[-1]
+    assert result.status is StageStatus.FAILED
+    assert "cut at the output limit" in result.model_dump_json(), result
+
+
 async def test_a_tool_the_model_was_not_offered_is_never_relayed(
     stage_input: StageInput, runner_settings: Any
 ) -> None:

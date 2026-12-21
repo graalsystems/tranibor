@@ -89,6 +89,7 @@ from .conversation_turns import (
     cut_last_exchange,
     forget_turn,
     is_quoted,
+    keep_stopped_turn,
     refuse_if_not_allowed,
     register_turn,
     retention_until,
@@ -366,8 +367,9 @@ async def _turn(
             record.title = written or derive_title(text)
     except asyncio.CancelledError:
         cancelled = True
-        # Tool calls already made are journaled as they happen; the half answer is not kept. The turn is
-        # cancelled once: the poller, which reads the request a stop also wrote, leaves its settlement alone.
+        # Tool calls already made are journaled as they happen; the half answer is not kept, the person's
+        # message is (`keep_stopped_turn`, below). The turn is cancelled once: the poller, which reads the
+        # request a stop also wrote, leaves its settlement alone.
         current = asyncio.current_task()
         assert current is not None
         took_cancel(current)
@@ -377,6 +379,8 @@ async def _turn(
         await _end_lease(session, record)
     if cancelled:
         await journal(session, record, "turn.cancelled", {"turn": number})
+        if answer is None:  # not booked: the person's message and a note of the stop stay (finding 2)
+            keep_stopped_turn(record, text, number, list(images))
         answer = AgentResponse(
             id=f"resp_{uuid4().hex}",
             session_id=record.id,
@@ -385,7 +389,7 @@ async def _turn(
         )
     assert answer is not None
     answer = answer.model_copy(update={"model": record.model})  # S63-87: what answered, for the client
-    if first and answer.status == "completed" and record.title is None:
+    if first and (answer.status == "completed" or cancelled) and record.title is None:
         record.title = derive_title(text)  # the turn was cancelled before the title was written
     stamped = utcnow()
     record.last_activity_at = stamped
@@ -491,6 +495,8 @@ async def _runner_turn(
     used = await runner_turns.settle(session, record, number) or {}
     if cancelled:
         await journal(session, record, "turn.cancelled", {"turn": number})
+        if answer is None:  # the runner booked no answer: the person's message and a note of the stop stay
+            keep_stopped_turn(record, text, number)
         answer = AgentResponse(
             id=f"resp_{uuid4().hex}",
             session_id=record.id,
@@ -499,7 +505,7 @@ async def _runner_turn(
         )
     assert answer is not None
     answer = answer.model_copy(update={"model": record.model})
-    if first and answer.status == "completed" and record.title is None:
+    if first and (answer.status == "completed" or cancelled) and record.title is None:
         record.title = derive_title(text)
     usage = AgentTurnUsage(
         model=record.model,

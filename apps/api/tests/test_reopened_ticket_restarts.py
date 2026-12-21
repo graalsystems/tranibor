@@ -397,7 +397,9 @@ async def test_a_person_starts_a_stopped_work_item_again_where_it_stopped(
     the start went to an interpreter id Temporal had already completed. It answered 202 and nothing
     ran (2026-12-18, twenty work items). Starting it now begins a new pass, in the state it stopped in,
     its pull request kept."""
-    item_id = await _ended(project["id"], KEY, state="in_progress")
+    # `ready` is a state of the project's default with the `software-delivery` plugin (`default-simple`) and
+    # without it (`default-request`): the pass begins where it stopped in both.
+    item_id = await _ended(project["id"], KEY, state="ready")
     restarted = len(_temporal().restarted)
 
     answer = await client.post(
@@ -406,11 +408,11 @@ async def test_a_person_starts_a_stopped_work_item_again_where_it_stopped(
 
     assert answer.status_code == 202, answer.text
     item = await _row(item_id)
-    assert (item.recurrence, item.state, item.closed_at) == (1, "in_progress", None)
+    assert (item.recurrence, item.state, item.closed_at) == (1, "ready", None)
     assert item.pr_url is not None and item.pr_url.endswith("/pull/3")
     workflow_id = "wi-billing-api-northwind_billing-api-7"
     assert _temporal().restarted[restarted:] == [workflow_id]
-    assert _temporal().started[workflow_id]["resume_from"] == "in_progress"
+    assert _temporal().started[workflow_id]["resume_from"] == "ready"
     (event,) = await _reopenings(item_id)
     assert event["door"] == "console" and event["why"] == "go on"
 

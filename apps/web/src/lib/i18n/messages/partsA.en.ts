@@ -678,4 +678,134 @@ export const partsA = {
     "No project has this group: the operation would be closed to every project.",
   "partsA.picker.noProjectGroup":
     "No project has a group yet. Leave empty to open it to every project.",
+  "partsA.knowledgeHealth.title":
+    "Health",
+  "partsA.knowledgeHealth.intro":
+    "What the platform can prove about this base, read from its documents and sources with no model. There is no overall score, by design; each line is a fact to fix.",
+  "partsA.knowledgeHealth.more":
+    "… and {count} more",
+  "partsA.knowledgeHealth.clean":
+    "Nothing to fix among the {count} checks.",
+  "partsA.knowledgeHealth.cleanList":
+    "Clean: {lines}.",
+  "partsA.knowledgeHealth.eval":
+    "Eval: {line}",
+  "partsA.knowledgeHealth.eval.none":
+    "No eval set: nothing measures whether questions find their documents.",
+  "partsA.knowledgeHealth.eval.questions.one":
+    "{count} question",
+  "partsA.knowledgeHealth.eval.questions.many":
+    "{count} questions",
+  "partsA.knowledgeHealth.eval.neverRun":
+    "{asked}, never run.",
+  "partsA.knowledgeHealth.eval.scores":
+    "{asked}: recall@5 {recall}, first hit {hit}.",
+  "partsA.knowledgeHealth.eval.outdated":
+    "The documents changed since: run it again.",
+  "partsA.knowledgeHealth.indexLabel":
+    "index this base",
+  "partsA.knowledgeHealth.index":
+    "Index this base for its eval and its audit. Runs are still served its files; every document is cut and embedded, which costs one embedding per passage, again at each change.",
+  "partsA.knowledgeHealth.line.failed":
+    "Documents whose conversion failed",
+  "partsA.knowledgeHealth.line.converting":
+    "Documents not converted yet",
+  "partsA.knowledgeHealth.line.warnings":
+    "Documents converted with a part left out",
+  "partsA.knowledgeHealth.line.no_outline":
+    "Documents with no heading",
+  "partsA.knowledgeHealth.line.deprecated":
+    "Documents that declare themselves deprecated (neither served nor searched)",
+  "partsA.knowledgeHealth.line.draft":
+    "Documents that declare themselves drafts (still served)",
+  "partsA.knowledgeHealth.line.stale":
+    "Documents past their `stale_after` and still served",
+  "partsA.knowledgeHealth.line.near_duplicates":
+    "Pairs of documents that are near duplicates (often two versions of one document)",
+  "partsA.knowledgeHealth.line.unsigned":
+    "Documents not compared for near duplicates yet (converted before; reindex or convert again)",
+  "partsA.knowledgeHealth.line.sources_failing":
+    "Sources whose last sync failed",
+  "partsA.knowledgeHealth.line.sources_overdue":
+    "Sources whose next sync is overdue",
+  "partsA.knowledgeHealth.line.not_in_eval":
+    "Ready documents no question of the eval set expects",
+  "partsA.knowledgeHealth.line.conflicts_open":
+    "Open conflicts between passages (see the conflicts register)",
+  "partsA.knowledgeHealth.note.no_outline":
+    "Read in the database as a line starting with `#`; a heading inside a fenced block counts.",
+  "partsA.knowledgeHealth.note.near_duplicates":
+    "Estimated from MinHash signatures, reported at a similarity of {threshold} or more.",
+  "partsA.knowledgeConflicts.title":
+    "Conflicts",
+  "partsA.knowledgeConflicts.intro":
+    "Passages of this base that a model found incompatible, each with its exact sentence. A conflict is not a verdict on which document is right: fix the source, or say why both stand.",
+  "partsA.knowledgeConflicts.notIndexed":
+    "Index this base to audit it.",
+  "partsA.knowledgeConflicts.never":
+    "Never audited.",
+  "partsA.knowledgeConflicts.running":
+    "Auditing…",
+  "partsA.knowledgeConflicts.overBudget":
+    "Stopped at its budget: ",
+  "partsA.knowledgeConflicts.pairs.one":
+    "{count} pair judged",
+  "partsA.knowledgeConflicts.pairs.many":
+    "{count} pairs judged",
+  "partsA.knowledgeConflicts.leftOut":
+    " ({count} left out)",
+  "partsA.knowledgeConflicts.found.one":
+    "{count} conflict",
+  "partsA.knowledgeConflicts.found.many":
+    "{count} conflicts",
+  "partsA.knowledgeConflicts.dropped.one":
+    ", {count} verdict dropped",
+  "partsA.knowledgeConflicts.dropped.many":
+    ", {count} verdicts dropped",
+  "partsA.knowledgeConflicts.leftBase":
+    " (left the base)",
+  "partsA.knowledgeConflicts.untitled":
+    "Conflict",
+  "partsA.knowledgeConflicts.verdict.contradiction":
+    "contradiction",
+  "partsA.knowledgeConflicts.verdict.outdated":
+    "outdated",
+  "partsA.knowledgeConflicts.state.open":
+    "open",
+  "partsA.knowledgeConflicts.state.dismissed":
+    "dismissed",
+  "partsA.knowledgeConflicts.state.accepted":
+    "accepted",
+  "partsA.knowledgeConflicts.state.resolved":
+    "resolved",
+  "partsA.knowledgeConflicts.reasonLabel":
+    "reason",
+  "partsA.knowledgeConflicts.reasonPlaceholder":
+    "Why (required)",
+  "partsA.knowledgeConflicts.dismiss":
+    "Not a conflict",
+  "partsA.knowledgeConflicts.accept":
+    "Both stand",
+  "partsA.knowledgeConflicts.refused":
+    "Refused",
+  "partsA.knowledgeConflicts.audit":
+    "Audit…",
+  "partsA.knowledgeConflicts.estimate":
+    "{pairs} pairs, {calls} new judgements",
+  "partsA.knowledgeConflicts.estimate.price":
+    ", about ${price}",
+  "partsA.knowledgeConflicts.estimate.unpriced":
+    ", not priced",
+  "partsA.knowledgeConflicts.estimate.leftOut":
+    "; {count} pairs left out",
+  "partsA.knowledgeConflicts.start":
+    "Start the audit",
+  "partsA.knowledgeConflicts.afterSyncLabel":
+    "audit after each sync",
+  "partsA.knowledgeConflicts.afterSync":
+    "Audit again after each sync that changes the base (only the changed pairs are judged, under the same budget).",
+  "partsA.knowledgeConflicts.counts":
+    "{open} open · {dismissed} dismissed · {accepted} accepted · {resolved} resolved",
+  "partsA.knowledgeConflicts.confirmed":
+    " · {pct} % confirmed",
 } as const;

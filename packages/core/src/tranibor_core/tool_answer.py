@@ -27,7 +27,7 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-from .mcp import RESULT_MAX_BYTES, text_result
+from .mcp import RESULT_MAX_BYTES, data_once, text_result
 
 #: The room of the notices beside the result: the guard's reasons (each named once, a hundred
 #: characters at most), an unfinished write's action and decision path or a failure, the calls left.
@@ -45,12 +45,20 @@ _CUT = "\n[cut by the tool server: the first {shown} of {total} characters]"
 
 def render(answer: Mapping[str, Any], body: str, caller: str) -> dict[str, Any]:
     """The MCP `tools/call` result of `answer`: `body` between its notices, `isError` for a status of
-    400 or more. `structuredContent` is the answer as it came plus the same `notices`, when its JSON
-    fits the same room: half an object is not the object (the broker's rule)."""
+    400 or more. `structuredContent` is the answer as it came plus the same `notices` — a connector's
+    result with its data once, as the body and the API's bound count it — when its JSON fits the same
+    room: half an object is not the object (the broker's rule)."""
     code = status_of(answer)
     head, tail = notices(answer, caller)
     most = bound_of(answer) + MAX_NOTICES
     said = {key: value for key, value in answer.items() if key != BOUND_KEY}
+    # Its data once, as the body and the API's bound count it (#1374): a connector's MCP result carries
+    # its data as `structuredContent` and again as the text that serializes it, and the structure is
+    # measured here against a bound that counted it one time. With both, an answer of 30 to 64 KB
+    # reached the model whole in the text and never in the structure: a client that prefers the
+    # structure fell back on the text, which is the result alone, without the `status_code` it reads.
+    if isinstance(said.get("result"), Mapping) and isinstance(said["result"].get("content"), list):
+        said["result"] = data_once(dict(said["result"]))
     structured: dict[str, Any] = {**({"notices": [*head, *tail]} if head or tail else {}), **said}
     fits = len(json.dumps(structured, ensure_ascii=False, default=str)) <= most
     return text_result(

@@ -149,3 +149,16 @@ async def test_the_answer_is_posted_again_when_the_platform_is_briefly_away(
         is Exit.OK
     )
     assert len(platform.posted) == 1
+
+
+def test_the_title_font_s_faces_are_written_as_files_the_request_names_by_address(tmp_path: Path) -> None:
+    face = b"wOF2 a face"
+    address = f"theme/northwind/{'a' * 64}.woff2"
+    page = {**PAGE, "fonts": {address: base64.b64encode(face).decode()}}
+    check.write_input({"page": page, "exports": []}, tmp_path)
+    request = json.loads((tmp_path / "request.json").read_text(encoding="utf-8"))
+    assert request["page"]["fonts"] == {address: "font-1.woff2"}
+    assert (tmp_path / "font-1.woff2").read_bytes() == face
+    (tmp_path / "none").mkdir()
+    check.write_input({"page": PAGE, "exports": []}, tmp_path / "none")
+    assert "fonts" not in json.loads((tmp_path / "none" / "request.json").read_text(encoding="utf-8"))["page"]

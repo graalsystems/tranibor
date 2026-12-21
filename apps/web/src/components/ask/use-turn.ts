@@ -81,12 +81,11 @@ const IDLE: TurnView = {
  * shows its text, steps and sources as they stream, stops it, and follows a turn this page did not start.
  * When the turn cannot be followed (`GET .../events` answers 409: another replica runs it) the conversation
  * is read every 2 s while it says a turn holds it, and its steps are rebuilt from `messages[].steps`.
- * `detach` (the side panel, S63-56): the turn keeps running on the server when this client goes away.
+ * Every turn is sent `detach`ed (ADR 0154 §4): it keeps running on the server when this client goes away (another
+ * discussion opened, the page reloaded, the tab closed), and is followed again when the discussion is shown. A turn
+ * that died with its page cost the person the minutes and the money it had spent (found in production, 2026-12-21).
  */
-export function useTurn(
-  id: string,
-  settings: { detach?: boolean } = {},
-): TurnView & {
+export function useTurn(id: string): TurnView & {
   /** Resolves to false when the turn was refused before it started (nothing was said to the model). */
   send: (text: string, options?: { replaceLast?: boolean; files?: string[]; images?: string[] }) => Promise<boolean>;
   stop: () => Promise<void>;
@@ -145,7 +144,7 @@ export function useTurn(
       abort.current = controller;
       setView({ ...IDLE, pending: text, pendingImages: images, replacing: !!options.replaceLast, busy: true });
       try {
-        await streamTurn(id, text, handlers({ text: "" }), controller.signal, settings.detach ? { ...options, detach: true } : options);
+        await streamTurn(id, text, handlers({ text: "" }), controller.signal, { ...options, detach: true });
         return true;
       } catch (cause) {
         if (!(cause instanceof DOMException && cause.name === "AbortError")) {
@@ -159,7 +158,7 @@ export function useTurn(
         await settle();
       }
     },
-    [handlers, id, settle, settings.detach, t],
+    [handlers, id, settle, t],
   );
 
   const poll = useCallback(

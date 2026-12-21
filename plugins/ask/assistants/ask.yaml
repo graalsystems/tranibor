@@ -94,7 +94,9 @@ surfaces:
       properties:
         about: { type: string, maxLength: 500, description: What the page the person is on is about. }
 policy:
-  budget: { per_user_month_usd: 10, per_conversation_usd: 1, per_installation_month_usd: 500 }
+  # A discussion that builds a tool reads, writes and corrects over several turns of 200 000 tokens and more: 1 $
+  # held one turn and a proposal (found in production, 2026-12-21). The platform's own default for a discussion.
+  budget: { per_user_month_usd: 50, per_conversation_usd: 5, per_installation_month_usd: 500 }
   conversation: { retention_days: 90, max_turns: 60, idle_close_minutes: 120 }
   data: { classification: internal, erasure: [by_user] }
 evals: [evals/ask-conversations.yaml]

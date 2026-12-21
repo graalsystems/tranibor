@@ -13,6 +13,13 @@ tool half an answer. Each call is answered with the cut instead (tranibor#2807).
 output limit asks for `DEFAULT_MAX_OUTPUT_TOKENS`, so the limit never depends on a gateway adapter's own
 default (4096 through LiteLLM's Anthropic adapter).
 
+An answer cut at the limit with neither a tool call nor text said nothing: what the model wrote was a
+tool's input the gateway never sent (Anthropic sends a tool's input by whole key-value pairs, so a long
+value cut in the middle never leaves). It is not an answer: the model is told it was cut, as a cut call is.
+After `MAX_CUTS_IN_A_ROW` cut answers in a row the loop stops (`output_cut`): the model was told and was cut
+again, and each cut answer costs the whole output limit. Found in production on 2026-12-21: three cut
+answers of 16 000 tokens each, two minutes apiece, then a turn that ended with no answer and no reason.
+
 Each call's `prompt_tokens` is kept (`LoopOutcome.prompt_tokens`), and `on_call` hears every call with
 the request it sent and the usage it got back: what a caller measures the context with (ADR 0141 §3).
 """
@@ -40,6 +47,8 @@ _EXCERPT = 500
 #: The output limit a request that sets none asks for (tranibor#2807): every current Claude and GPT
 #: model serves at least this much, and a step that needs more sets `max_output_tokens` itself.
 DEFAULT_MAX_OUTPUT_TOKENS = 16_000
+#: Answers cut at the output limit in a row after which the loop stops with `output_cut`.
+MAX_CUTS_IN_A_ROW = 2
 
 
 @dataclass(frozen=True)
@@ -63,13 +72,17 @@ class LoopTool:
 
 @dataclass
 class LoopOutcome:
-    """How the loop ended: `final` (the model answered), `stopped` (`stop_when` said so), or
-    `max_turns` (the loop stopped the model)."""
+    """How the loop ended: `final` (the model answered), `stopped` (`stop_when` said so), `max_turns` (the
+    loop stopped the model), or `output_cut` (`MAX_CUTS_IN_A_ROW` answers in a row were cut at the output
+    limit)."""
 
-    status: Literal["final", "stopped", "max_turns"]
+    status: Literal["final", "stopped", "max_turns", "output_cut"]
     text: str = ""
     turns: int = 0
     tool_calls: int = 0
+    #: Answers cut at the output limit, and the limit they were cut at (`None` when none was cut).
+    cuts: int = 0
+    cut_at: int | None = None
     refused: list[str] = field(default_factory=list)
     usage: dict[str, int] = field(default_factory=dict)
     #: Each call's `prompt_tokens`, in order (`None` for a call whose answer did not say).
@@ -126,6 +139,7 @@ async def run_loop(  # noqa: PLR0913 - the loop and its four hooks
     used `request.max_turns` model calls. `tools` is read again before each call: `call_tool` may extend it in
     place, and what it adds is offered from the next call on (ADR 0296)."""
     outcome = LoopOutcome(status="max_turns")
+    cut_in_a_row = 0
 
     async def emit(type_: str, payload: dict[str, Any]) -> None:
         if on_event is not None:
@@ -136,17 +150,7 @@ async def run_loop(  # noqa: PLR0913 - the loop and its four hooks
         body = request.body(messages, tools)
         answer = await complete(body)
         outcome.turns += 1
-        usage = answer.get("usage")
-        usage = usage if isinstance(usage, dict) else {}
-        for key, value in usage.items():
-            if isinstance(value, int):
-                outcome.usage[key] = outcome.usage.get(key, 0) + value
-        # OpenAI's (and LiteLLM's normalised) cache read sits one level down: kept flat as `cached_tokens`.
-        details = usage.get("prompt_tokens_details")
-        if isinstance(details, dict) and isinstance(details.get("cached_tokens"), int):
-            outcome.usage["cached_tokens"] = outcome.usage.get("cached_tokens", 0) + details["cached_tokens"]
-        reported = usage.get("prompt_tokens")
-        outcome.prompt_tokens.append(reported if isinstance(reported, int) else None)
+        usage = _counted(outcome, answer)
         if on_call is not None:
             await on_call(body, usage)
         message = _message(answer)
@@ -154,6 +158,21 @@ async def run_loop(  # noqa: PLR0913 - the loop and its four hooks
         content = message.get("content")
         text = content if isinstance(content, str) else ""
         await emit("prompt.turn", {"turn": outcome.turns, "tool_calls": len(calls), "text": text[:_EXCERPT]})
+        cut = _finish_reason(answer) == "length" and (bool(calls) or not text)
+        cut_in_a_row = cut_in_a_row + 1 if cut else 0
+        if cut:
+            outcome.cuts, outcome.cut_at = outcome.cuts + 1, body["max_tokens"]
+            await emit(
+                "prompt.output_cut",
+                {"turn": outcome.turns, "tool_calls": len(calls), "limit": body["max_tokens"]},
+            )
+        if cut and not calls:
+            # Nothing came back to keep: no assistant message, only what the model is told.
+            if cut_in_a_row >= MAX_CUTS_IN_A_ROW:
+                outcome.status = "output_cut"
+                return outcome
+            messages.append({"role": "user", "content": _cut_silent(body["max_tokens"])})
+            continue
         messages.append(
             {"role": "assistant", "content": text or None, **({"tool_calls": calls} if calls else {})}
         )
@@ -164,10 +183,11 @@ async def run_loop(  # noqa: PLR0913 - the loop and its four hooks
                 return outcome
             messages.append({"role": "user", "content": follow_up})
             continue
-        if _finish_reason(answer) == "length":
-            limit = body["max_tokens"]
-            await emit("prompt.output_cut", {"turn": outcome.turns, "tool_calls": len(calls), "limit": limit})
-            messages.extend(_cut(call, limit) for call in calls)
+        if cut:
+            messages.extend(_cut(call, body["max_tokens"]) for call in calls)
+            if cut_in_a_row >= MAX_CUTS_IN_A_ROW:
+                outcome.status = "output_cut"
+                return outcome
             continue
         for call in calls:
             messages.append(await _answer(call, offered, call_tool, outcome, emit))
@@ -175,6 +195,22 @@ async def run_loop(  # noqa: PLR0913 - the loop and its four hooks
             outcome.status = "stopped"
             return outcome
     return outcome
+
+
+def _counted(outcome: LoopOutcome, answer: dict[str, Any]) -> dict[str, Any]:
+    """The call's `usage`, added to the outcome's: each integer summed, and its `prompt_tokens` kept."""
+    usage = answer.get("usage")
+    usage = usage if isinstance(usage, dict) else {}
+    for key, value in usage.items():
+        if isinstance(value, int):
+            outcome.usage[key] = outcome.usage.get(key, 0) + value
+    # OpenAI's (and LiteLLM's normalised) cache read sits one level down: kept flat as `cached_tokens`.
+    details = usage.get("prompt_tokens_details")
+    if isinstance(details, dict) and isinstance(details.get("cached_tokens"), int):
+        outcome.usage["cached_tokens"] = outcome.usage.get("cached_tokens", 0) + details["cached_tokens"]
+    reported = usage.get("prompt_tokens")
+    outcome.prompt_tokens.append(reported if isinstance(reported, int) else None)
+    return usage
 
 
 async def _answer(
@@ -215,6 +251,16 @@ def _cut(call: dict[str, Any], limit: object) -> dict[str, Any]:
         f"`{name[:200]}` was NOT called: your answer was cut at the output limit ({limit} tokens), so its "
         "arguments are incomplete. Call it again with a shorter answer, or write the long part first "
         "with `write_output` if it is offered to you.",
+    )
+
+
+def _cut_silent(limit: object) -> str:
+    """What the model is told when its answer was cut before anything of it came back."""
+    return (
+        f"Your previous answer was cut at the output limit ({limit} tokens) before any of it arrived: "
+        "nothing was called and nothing was said. A tool's arguments were probably too long. Make the "
+        "call again with much shorter arguments (split the work into several smaller calls), or answer "
+        "in text."
     )
 
 

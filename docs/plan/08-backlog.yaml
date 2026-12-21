@@ -5333,6 +5333,30 @@ stories:
     size: S
     depends_on: [S63-123]
     notes: "ADR 0339, amends ADR 0278 (§5, §8). `member_email` in `plugin-server.schema.json`; `X-Tranibor-Member-Email` next to the member's secrets, never alone."
+  - id: S63-148
+    title: "fix(api,web): leaving a discussion no longer cancels its turn, and a cancelled turn keeps the person's message"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-54, S63-56]
+    notes: "Found in production on 2026-12-21. ADR 0154 §4: every Ask turn is detached. A cancelled turn keeps the question and a note `note.stopped` with the turn's steps; Try again replaces it."
+  - id: S63-150
+    title: "fix(api,core,runner,web): a streamed answer cut at the output limit is seen as cut, and a turn cut twice says so"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-04]
+    notes: "Found in production on 2026-12-21 (discussion 299b8cc8). `stream_completion` returned `finish_reason: stop` for every answer, so the tranibor#2807 guard never ran on a streamed turn. Empty cut answers are told to the model; two cuts in a row stop the loop with `output_cut`."
+  - id: S63-151
+    title: "fix(plugin): Ask's discussion may spend what building a tool costs"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: XS
+    depends_on: [S63-50]
+    notes: "Found in production on 2026-12-21. Ask 0.3.15: 5 $ per discussion (the platform's default) and 50 $ per person and month, was 1 $ and 10 $."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

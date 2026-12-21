@@ -103,32 +103,26 @@ async def _gitlab_connector(project: dict[str, Any], config: dict[str, Any]) -> 
         session.add(Connector(project_id=project["id"], kind="scm", type="gitlab", config=config))
 
 
-async def test_a_gitlab_run_receives_a_token_of_its_project_journaled_without_it(
-    client: AsyncClient, project: dict[str, Any]
+async def test_a_gitlab_connector_this_deployment_has_no_adapter_for_gives_the_run_no_token(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """finding (GitLab run token): a run on the project of the project's GitLab connector gets a project
-    access token minted for it (the fake SCM's under `TRANIBOR_FAKES`), and its journal says which connector
-    minted it so that the run's end revokes it, never the token. Another project or another host gets none."""
+    """The GitLab `scm` type is the `software-delivery` plugin's (ADR 0181, round D): a deployment without its
+    extension keeps the connectors stored before, and a run on their repository was answered 500 by the
+    adapter registry (a `KeyError`, in the nightly's `core-without-plugins` from 2026-12-19). It gets no
+    token, as on any forge the platform cannot mint for, and nothing is journaled. The minting
+    itself is the plugin's (`plugins/software-delivery/tests/api/test_gitlab_run_token.py`)."""
     from sqlalchemy import select
+    from tranibor_adapters import registry
     from tranibor_api.db.models import RunEvent
     from tranibor_api.db.session import session_scope
 
+    for pair in (("scm", "gitlab"), ("scm", "fake")):  # absent already where the plugin is not installed
+        monkeypatch.delitem(registry._SPECS, pair, raising=False)
+        monkeypatch.delitem(registry._REGISTRY, pair, raising=False)
     await _gitlab_connector(project, {"project": "acme/app", "base_url": "https://gitlab.example.com/tools"})
     run_id = await run_with_repository(project, "https://gitlab.example.com/tools/acme/app.git")
     response = await client.post(f"/api/v1/internal/runs/{run_id}/git-token", headers=run_token_for(run_id))
     assert response.status_code == 200, response.text
-    body = response.json()
-    assert (body["token"], body["repository"]) == ("fake-token-acme-app-3600", "acme/app")
+    assert (response.json()["token"], response.json()["repository"]) == (None, None)
     async with session_scope(orgs="*") as session:
-        lines = (await session.execute(select(RunEvent).where(RunEvent.run_id == run_id))).scalars().all()
-    assert [(line.type, line.payload["repository"], line.seq < 0) for line in lines] == [
-        ("credential.git_token_minted", "acme/app", True)
-    ]
-    assert "fake-token" not in str(lines[0].payload)
-
-    for elsewhere in ("https://gitlab.example.com/tools/acme/other.git", "https://gitlab.com/acme/app.git"):
-        other = await run_with_repository(project, elsewhere)
-        body = (
-            await client.post(f"/api/v1/internal/runs/{other}/git-token", headers=run_token_for(other))
-        ).json()
-        assert (body["token"], body["repository"]) == (None, None), elsewhere
+        assert not (await session.execute(select(RunEvent).where(RunEvent.run_id == run_id))).scalars().all()

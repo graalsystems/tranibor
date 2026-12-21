@@ -1,8 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
 """A GitLab run's token is revoked when the run ends (finding (GitLab run token), #1289).
 
 The API mints it on the project's GitLab connector, named after the run, and journals
 `credential.git_token_minted`; `release_run_key`, the end of every run, has the project's SCM adapter delete
 it and journals `credential.git_token_revoked`. Replayed, it asks the forge nothing more (ADR 0008).
+
+The SCM adapter that mints and revokes is the `software-delivery` plugin's (the `scm` kind, ADR 0181 round D):
+these tests left `apps/orchestrator/tests` for the plugin's suite.
 """
 
 from __future__ import annotations
@@ -10,8 +14,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
-
-from .conftest import Fixture
+from tranibor_testkit.orchestrator import Fixture
 
 pytestmark = pytest.mark.asyncio
 

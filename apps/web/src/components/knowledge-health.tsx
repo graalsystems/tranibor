@@ -10,26 +10,73 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Card, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import type { KnowledgeBase, KnowledgeHealth, KnowledgeHealthLine } from "@/lib/types";
 
+type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** The lines the console knows by their code: a code it does not know yet reads in the API's English. */
+const LINES: ReadonlySet<string> = new Set([
+  "failed",
+  "converting",
+  "warnings",
+  "no_outline",
+  "deprecated",
+  "draft",
+  "stale",
+  "near_duplicates",
+  "unsigned",
+  "sources_failing",
+  "sources_overdue",
+  "not_in_eval",
+  "conflicts_open",
+]);
+const NOTES: ReadonlySet<string> = new Set(["no_outline", "near_duplicates"]);
+
+/** A line's label in the reader's language, keyed by its stable code (`key`). */
+export function lineLabel(line: KnowledgeHealthLine, t: Translate): string {
+  return LINES.has(line.key) ? t(`partsA.knowledgeHealth.line.${line.key}` as MessageKey) : line.label;
+}
+
+/** A line's note in the reader's language. The near-duplicate threshold is the API's (`70%` in its note). */
+export function lineNote(line: KnowledgeHealthLine, t: Translate): string | null {
+  if (!line.note) return null;
+  if (!NOTES.has(line.key)) return line.note;
+  if (line.key !== "near_duplicates") return t(`partsA.knowledgeHealth.note.${line.key}` as MessageKey);
+  const threshold = /(\d+)\s?%/.exec(line.note)?.[1];
+  return threshold === undefined
+    ? line.note
+    : t("partsA.knowledgeHealth.note.near_duplicates", { threshold: `${threshold} %` });
+}
+
 /** The eval's part of the report, in one sentence. */
-export function evalLine(evaluation: KnowledgeHealth["eval"]): string {
-  if (!evaluation.questions) return "No eval set: nothing measures whether questions find their documents.";
-  const asked = `${evaluation.questions} question${evaluation.questions === 1 ? "" : "s"}`;
-  if (!evaluation.ran_at) return `${asked}, never run.`;
+export function evalLine(evaluation: KnowledgeHealth["eval"], t: Translate): string {
+  if (!evaluation.questions) return t("partsA.knowledgeHealth.eval.none");
+  const asked = t(
+    evaluation.questions === 1
+      ? "partsA.knowledgeHealth.eval.questions.one"
+      : "partsA.knowledgeHealth.eval.questions.many",
+    { count: evaluation.questions },
+  );
+  if (!evaluation.ran_at) return t("partsA.knowledgeHealth.eval.neverRun", { asked });
   const pct = (value: number | null | undefined) => (value == null ? "—" : `${Math.round(value * 100)} %`);
-  const scores = `recall@5 ${pct(evaluation.recall)}, first hit ${pct(evaluation.hit_at_1)}`;
-  const outdated = evaluation.outdated ? " The documents changed since: run it again." : "";
-  return `${asked}: ${scores}.${outdated}`;
+  const scores = t("partsA.knowledgeHealth.eval.scores", {
+    asked,
+    recall: pct(evaluation.recall),
+    hit: pct(evaluation.hit_at_1),
+  });
+  return evaluation.outdated ? `${scores} ${t("partsA.knowledgeHealth.eval.outdated")}` : scores;
 }
 
 function Line({ line }: { line: KnowledgeHealthLine }) {
+  const { t } = useMessages();
   const [open, setOpen] = useState(false);
   const items = line.items ?? [];
+  const note = lineNote(line, t);
   return (
     <li data-testid={`health-${line.key}`} className="rounded border border-line px-3 py-2">
       <button type="button" className="flex w-full items-baseline justify-between gap-3 text-left" onClick={() => setOpen(!open)}>
-        <span>{line.label}</span>
+        <span>{lineLabel(line, t)}</span>
         <span className="font-mono text-sm">{line.count}</span>
       </button>
       {open && (
@@ -39,10 +86,10 @@ function Line({ line }: { line: KnowledgeHealthLine }) {
               {item.name}
             </li>
           ))}
-          {line.count > items.length && <li>… and {line.count - items.length} more</li>}
+          {line.count > items.length && <li>{t("partsA.knowledgeHealth.more", { count: line.count - items.length })}</li>}
         </ul>
       )}
-      {line.note && <p className="mt-1 text-xs text-ink-muted">{line.note}</p>}
+      {note && <p className="mt-1 text-xs text-ink-muted">{note}</p>}
     </li>
   );
 }
@@ -62,6 +109,7 @@ export function KnowledgeHealthCard({
   why?: string;
   onIndexed: (indexed: boolean) => void;
 }) {
+  const { t } = useMessages();
   const health = useQuery({
     queryKey: ["knowledge-health", org, slug, base.updated_at, base.document_count],
     queryFn: () => api.getKnowledgeHealth(org, slug),
@@ -70,12 +118,9 @@ export function KnowledgeHealthCard({
   const found = lines.filter((line) => line.count > 0);
   const clean = lines.filter((line) => line.count === 0);
   return (
-    <Card title="Health">
+    <Card title={t("partsA.knowledgeHealth.title")}>
       <div className="space-y-3 text-sm" data-testid="knowledge-health">
-        <p className="text-xs text-ink-muted">
-          What the platform can prove about this base, read from its documents and sources with no model. There is no
-          overall score, by design; each line is a fact to fix.
-        </p>
+        <p className="text-xs text-ink-muted">{t("partsA.knowledgeHealth.intro")}</p>
         {health.error ? <ErrorNote>{String(health.error)}</ErrorNote> : null}
         {health.data && (
           <>
@@ -86,15 +131,17 @@ export function KnowledgeHealthCard({
                 ))}
               </ul>
             ) : (
-              <p data-testid="health-clean">Nothing to fix among the {clean.length} checks.</p>
+              <p data-testid="health-clean">{t("partsA.knowledgeHealth.clean", { count: clean.length })}</p>
             )}
             {found.length > 0 && clean.length > 0 && (
               <p className="text-xs text-ink-muted">
-                Clean: {clean.map((line) => line.label.toLowerCase()).join("; ")}.
+                {t("partsA.knowledgeHealth.cleanList", {
+                  lines: clean.map((line) => lineLabel(line, t).toLowerCase()).join("; "),
+                })}
               </p>
             )}
             <p className="text-xs" data-testid="health-eval">
-              Eval: {evalLine(health.data.eval)}
+              {t("partsA.knowledgeHealth.eval", { line: evalLine(health.data.eval, t) })}
             </p>
           </>
         )}
@@ -102,15 +149,12 @@ export function KnowledgeHealthCard({
           <label className="flex items-start gap-2 border-t border-line pt-3 text-xs" title={canEdit ? undefined : why}>
             <input
               type="checkbox"
-              aria-label="index this base"
+              aria-label={t("partsA.knowledgeHealth.indexLabel")}
               checked={Boolean(base.indexed)}
               disabled={!canEdit}
               onChange={(e) => onIndexed(e.target.checked)}
             />
-            <span>
-              Index this base for its eval and its audit. Runs are still served its files; every document is cut and
-              embedded, which costs one embedding per passage, again at each change.
-            </span>
+            <span>{t("partsA.knowledgeHealth.index")}</span>
           </label>
         )}
       </div>

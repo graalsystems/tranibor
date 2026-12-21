@@ -30,6 +30,8 @@ ALLOWED_SOURCES = frozenset(
         # S97-09e: a page's records reuse the pages tests' change to an artifact's records.
         # S98: the parked abandon's tests replay the escalation tests' workflow and helpers.
         # and the rules' helpers.
+        # S88-09: the knowledge audit's tests reuse the sources tests' SharePoint source.
+        # #3530: the render checks' tests reuse the theme title font tests' fixtures.
         "test_a2a_guide",
         "test_a2a_inbound",
         "test_a2a_push",
@@ -65,6 +67,7 @@ ALLOWED_SOURCES = frozenset(
         "test_knowledge_index",
         "test_knowledge_project_owned",
         "test_knowledge_rights",
+        "test_knowledge_sources",
         "test_mcp_assistants",
         "test_mcp_door",
         "test_member_secrets",
@@ -72,6 +75,7 @@ ALLOWED_SOURCES = frozenset(
         "test_network_policy_api",
         "test_org_slug_aliases",
         "test_outbound_proxy",
+        "test_page_title_font",
         "test_person_artifacts_sharing",
         "test_plugin_installer",
         "test_plugin_servers",

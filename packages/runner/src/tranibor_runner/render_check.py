@@ -47,6 +47,14 @@ def write_input(answer: dict[str, Any], directory: Path) -> None:
             (directory / f"{mode}.html").write_bytes(base64.b64decode(page[mode]))
             documents[mode] = f"{mode}.html"
         request["page"] = {"origin": page["origin"], "headers": page["headers"], "documents": documents}
+        # The title font's faces, by where the page loads them under `/libs/`; written under names of our own.
+        fonts = {}
+        for number, (path, content) in enumerate(sorted((page.get("fonts") or {}).items()), start=1):
+            name = f"font-{number}.woff2"
+            (directory / name).write_bytes(base64.b64decode(content))
+            fonts[path] = name
+        if fonts:
+            request["page"]["fonts"] = fonts
     exports = []
     for number, export in enumerate(answer.get("exports") or [], start=1):
         name = f"export-{number}.{export['format']}"

@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from tranibor_contracts import Role
 
 from .kits.assistant_install import FIXTURE, ORG
 from .kits.assistant_tasks import (  # noqa: F401
@@ -166,6 +167,28 @@ async def test_a_task_that_declares_no_confirmation_is_started_as_before(
 
 
 # 2 ───────────────────────────── confirm: proposal ─────────────────────────────
+
+
+async def test_a_refused_proposal_tells_the_assistant_which_input_and_why(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    inputs_plugin: Path,
+    markets: Any,  # noqa: F811
+) -> None:
+    """Found in production (2026-12-21): told only "fields refused by workflow", Ask proposed again without
+    the inputs it was asked for. The refusal names each refused input and the reason, so it corrects them."""
+    _, conversation = await _setup(client, app)
+
+    wrong = await _call(conversation, {"task": "ask_confirmed", "inputs": {**INPUTS, "files": "a.pdf"}})
+    assert wrong.startswith("task not proposed: fields refused by workflow"), wrong
+    assert "inputs.files: 'a.pdf' is not of type 'array'" in wrong, wrong
+    extra = await _call(conversation, {"task": "ask_confirmed", "inputs": {**INPUTS, "nope": 1}})
+    assert "inputs: Additional properties are not allowed ('nope' was unexpected)" in extra, extra
+    assert await _actions(conversation) == [], "a refused proposal stores no card"
+
+    told = await _call(conversation, {"task": "ask_confirmed", "inputs": INPUTS})
+    assert "NOTHING was started" in told, "corrected as told, the proposal is made"
 
 
 async def test_a_task_that_needs_confirmation_starts_nothing_until_the_person_confirms(
@@ -686,7 +709,13 @@ async def test_a_confirm_task_is_not_started_by_a_schedule_or_a_poll(monkeypatch
 
     monkeypatch.setattr(assistant_tasks.assistants, "manifest", manifest)
     monkeypatch.setattr(assistant_tasks, "holds", lambda *_a, **_k: True)
+
+    async def a_member(_s: Any, _o: Any, _u: Any) -> Role:
+        return Role.VIEWER
+
     monkeypatch.setattr(assistant_tasks, "groups_of", nobody)
+    # The subscriber's membership is read since #3542; this fake session answers `get` only.
+    monkeypatch.setattr(assistant_tasks, "_organisation_role", a_member)
     judged = await assistant_tasks.gate(Session(), sub, assistant_tasks.utcnow())  # type: ignore[arg-type]
     assert judged is not None and judged.refusal is not None and "confirmation" in judged.refusal
     declared["confirm"] = "auto"

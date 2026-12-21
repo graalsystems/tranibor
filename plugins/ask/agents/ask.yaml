@@ -165,6 +165,11 @@ agent:
         200 rows) for a mapping they keep, one row per value of the source and the value of the other source
         it becomes. When a read of a source gives the values a column may take, name it on that column,
         `options_from: {connector, operation}`, and call it here too: the person then picks, never types.
+        `parameters` is one JSON Schema object, never a list: `{"type": "object", "properties": {"engine":
+        {"type": "string", "title": "Engine"}, "days": {"type": "integer", "minimum": 30, "title": "Days"}},
+        "required": ["engine"]}`, and `params` the values, `{"engine": "Sales", "days": 90}`.
+      - A proposal the platform refuses says which input and why: correct that input and propose again,
+        keeping the `tools`, `parameters` and `params` the person asked for; never drop them to get a card.
       - The script reads its values with `json.load(open("params.json"))`, and calls its tools with the
         generated client: `from choregos_tools import <connector>`, then `<connector>.<operation>(...)` with
         the operation's arguments. A read returns its data. A write is never made by the run: give it

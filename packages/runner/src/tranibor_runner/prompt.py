@@ -309,6 +309,7 @@ class PromptRun:
             inline_outputs(self.stage_input),
             list(self.files.values()),
             self.stage_input.transition.artifact_displays,
+            denied=list(self.stage_input.permissions.deny_paths),
         )
         if load.result is None:
             self.last_error = load.error
@@ -425,6 +426,11 @@ async def _run(
         if step.outcome is not None and step.outcome.status == "max_turns":
             step.reason = "max_turns"
             step.error = f"stopped by the runner: {stage_input.budget.max_turns} model calls without a result"
+        elif step.outcome is not None and step.outcome.status == "output_cut":
+            step.error = (
+                f"stopped by the runner: {step.outcome.cuts} answers cut at the output limit "
+                f"({step.outcome.cut_at} tokens); set a larger `max_output_tokens` or ask for shorter answers"
+            )
         else:
             step.error = run.last_error or "the model ended without submitting a result"
     return step

@@ -95,6 +95,40 @@ async def test_each_subscriber_runs_at_their_own_local_hour_once(
     assert len(_keys(runs)) == 2, "one run per subscriber and window"
 
 
+async def test_a_subscriber_removed_from_the_organisation_runs_nothing_more(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    markets: Any,  # noqa: F811
+) -> None:
+    """A subscription outlives its subscriber's membership: once the person is removed, their schedule starts
+    no run and says why, whatever audience the installation names (ADR 0348 §10)."""
+    from tranibor_api.db.models import TaskSubscription, User
+    from tranibor_api.db.session import session_scope
+
+    await _ready(client)
+    gone = await _subscriber(client, app, "gone@northwind.dev")
+    stays = await _subscriber(client, app, "stays@northwind.dev")
+    paris = {"kind": "schedule", "timezone": "Europe/Paris"}
+    for person in (gone, stays):
+        put = await person.put(f"{TASKS}/morning_brief", json=paris)
+        assert put.status_code == 200, put.text
+    async with session_scope(orgs="*") as session:
+        user = (await session.execute(select(User).where(User.email == "gone@northwind.dev"))).scalar_one()
+    removed = await client.delete(f"{ORG}/members/{user.id}")
+    assert removed.status_code == 204, removed.text
+
+    started = await _pass(at(6, 30))
+    assert len(started) == 1, "only the member who stays runs"
+    assert [o for _, o in await _runs()] == ["stays@northwind.dev"]
+    async with session_scope(orgs="*") as session:
+        subscription = (
+            await session.execute(select(TaskSubscription).where(TaskSubscription.user_id == user.id))
+        ).scalar_one()
+        assert subscription.last_refusal == "the subscriber is no longer a member of the organisation"
+
+
 async def test_a_window_that_passed_before_subscribing_does_not_run(
     client: AsyncClient,
     org: str,

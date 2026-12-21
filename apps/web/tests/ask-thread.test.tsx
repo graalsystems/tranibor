@@ -303,7 +303,7 @@ describe("the thread", () => {
     wrap(<AskThread id="c1" conversation={said as never} />);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
-    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "Why did rates move?", expect.anything(), expect.anything(), { replaceLast: true });
+    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "Why did rates move?", expect.anything(), expect.anything(), { replaceLast: true, detach: true });
     expect(screen.queryByText("Rates rose", { exact: false })).not.toBeInTheDocument();
     expect(screen.getAllByText("Why did rates move?")).toHaveLength(1);
     await act(async () => finish());
@@ -333,7 +333,7 @@ describe("the thread", () => {
     fireEvent.change(box, { target: { value: "And after that?" } });
     fireEvent.click(screen.getByRole("button", { name: "Send again" }));
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalled());
-    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "And after that?", expect.anything(), expect.anything(), { replaceLast: true });
+    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "And after that?", expect.anything(), expect.anything(), { replaceLast: true, detach: true });
   });
 
   it("marks \"Your discussions about this\" to be read again once a turn has run", async () => {
@@ -366,6 +366,67 @@ describe("the thread", () => {
     await waitFor(() => expect(mocks.cancelTurn).toHaveBeenCalledWith("c1"));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("a turn that was stopped before its answer (found in production, 2026-12-21)", () => {
+  const stopped = {
+    ...summary,
+    title: "Why did rates move?",
+    messages: [
+      { role: "user", content: "Why did rates move?" },
+      {
+        role: "note",
+        content: "Turn 1 was stopped before its answer.",
+        phrase: { key: "note.stopped", params: { turn: "1" } },
+        steps: [{ id: "s1", kind: "read", label: "Read the rate policy", state: "done" }],
+      },
+    ],
+  };
+
+  it("keeps the question, says the turn stopped, shows what it did, and tries again in its place", async () => {
+    mocks.streamTurn.mockReturnValue(new Promise(() => undefined));
+    wrap(<AskThread id="c1" conversation={stopped as never} />);
+    expect(screen.getByText("Why did rates move?")).toBeInTheDocument();
+    const note = screen.getByTestId("stopped-turn");
+    expect(note).toHaveTextContent("Stopped before the answer.");
+    expect(within(note).getByText("Read the rate policy", { exact: false })).toBeInTheDocument();
+    fireEvent.click(within(note).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
+    expect(mocks.streamTurn).toHaveBeenCalledWith("c1", "Why did rates move?", expect.anything(), expect.anything(), { replaceLast: true, detach: true });
+  });
+
+  it("offers no Try again on a stopped turn that a later exchange answered", () => {
+    const later = { ...stopped, messages: [...stopped.messages, { role: "user", content: "And now?" }, { role: "assistant", content: "Now." }] };
+    wrap(<AskThread id="c1" conversation={later as never} />);
+    expect(within(screen.getByTestId("stopped-turn")).queryByRole("button")).toBeNull();
+  });
+});
+
+describe("a turn the person walks away from (ADR 0154 §4)", () => {
+  it("is not cancelled when the discussion's page goes away, and is followed again when the person comes back", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    let signal: AbortSignal | undefined;
+    mocks.streamTurn.mockImplementation((_id: string, _text: string, _handlers: unknown, given: AbortSignal) => {
+      signal = given;
+      return new Promise(() => undefined);
+    });
+    const page = wrap(<ConversationView id="c1" />);
+    await screen.findByLabelText("Message");
+    fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Write the tool" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));
+    expect(mocks.streamTurn.mock.calls[0]![4]).toEqual({ detach: true });
+    page.unmount(); // another discussion opened: the stream closes, the turn runs on, nothing asks it to stop
+    expect(signal?.aborted).toBe(true);
+    expect(mocks.cancelTurn).not.toHaveBeenCalled();
+
+    const held = { ...summary, turn_lease_until: new Date(Date.now() + 60_000).toISOString(), messages: [] };
+    mocks.conversation.mockResolvedValue(held);
+    mocks.followTurn.mockReturnValue(new Promise(() => undefined));
+    wrap(<ConversationView id="c1" />);
+    await waitFor(() => expect(mocks.followTurn).toHaveBeenCalledTimes(1));
+    expect(mocks.followTurn.mock.calls[0]![0]).toBe("c1");
   });
 });
 

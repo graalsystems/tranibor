@@ -33,7 +33,9 @@ pytestmark = pytest.mark.asyncio
 
 HISTORIES = pathlib.Path(__file__).resolve().parents[3] / "tests" / "replay" / "histories"
 
-#: The shape of the production project's development workflow (learning-dev v5), its review round kept.
+#: The shape of the production project's development workflow (learning-dev v5), its review round kept. Its
+#: responder carries `implement` where learning-dev's carries `address_review`: that role and its playbook
+#: are the `software-delivery` plugin's (ADR 0181, round D), and the round runs the same on the core's roles.
 REVIEW_ROUND = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: review-round, version: 1 }
@@ -43,7 +45,7 @@ actors:
   tester: { type: agent, role: verify, model: "profile:standard" }
   docs_writer: { type: agent, role: brief, model: "profile:standard" }
   reviewer: { type: agent, role: review, model: "profile:standard" }
-  responder: { type: agent, role: address_review, model: "profile:standard" }
+  responder: { type: agent, role: implement, model: "profile:standard" }
   platform: { type: system }
   maintainers: { type: human, group: maintainers, sla_hours: 8 }
 states:

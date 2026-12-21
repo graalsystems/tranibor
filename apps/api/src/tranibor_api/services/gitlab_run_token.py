@@ -11,6 +11,10 @@ token, and the orchestrator revokes it when the run ends (`activities/run_key.py
 A repository that is not the connector's gets no token, as before: the connector's own credential
 (Maintainer, `api`) never leaves the platform, and no token opens a repository the project did not
 declare.
+
+The GitLab `scm` type is the `software-delivery` plugin's (ADR 0181, round D). A deployment without its
+extension keeps the connectors stored before, but has no adapter to mint with: the run gets no token, as on
+any forge the platform cannot mint for, rather than a 500 from the adapter registry.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_adapters import spec_of
 from tranibor_adapters.errors import ConfigurationError
 from tranibor_adapters.tracker.gitlab_instance import normalize_base_url
 from tranibor_core import utcnow
@@ -67,7 +72,10 @@ def _serves(row: Connector, path: str) -> bool:
 
 
 async def gitlab_run_token(session: AsyncSession, run: Run, project: Project, url: str) -> GitToken | None:
-    """The run's GitLab token, or `None` when no GitLab connector of the project serves its repository."""
+    """The run's GitLab token, or `None` when no GitLab connector of the project serves its repository, or
+    when this deployment has no GitLab adapter (the `software-delivery` plugin's extension not installed)."""
+    if spec_of(SCM, GITLAB) is None:
+        return None
     rows = (
         (
             await session.execute(
