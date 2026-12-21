@@ -211,3 +211,30 @@ def test_a_route_changes_the_checksum_so_the_gateway_rolls(tmp_path: pathlib.Pat
     one = _checksum(_docs([ROUTE], tmp_path))
     other = _checksum(_docs([{**ROUTE, "apiKeyEnv": "ANOTHER_KEY"}], tmp_path))
     assert len({none, one, other}) == 3
+
+
+ZDR = {"prefix": "openrouter-zdr", "model": "openrouter/*", "apiKeyEnv": "OPENROUTER_API_KEY"}
+
+
+def test_the_zero_retention_route_is_refused_without_the_guard(tmp_path: pathlib.Path) -> None:
+    """The prefix alone guarantees nothing: the guard writes the demand into each request (S106-21)."""
+    values = tmp_path / "v.yaml"
+    values.write_text(yaml.safe_dump({L: {"providerRoutes": [ROUTE, ZDR], "guardrail": {"enabled": False}}}))
+    off = subprocess.run(
+        ["helm", "template", "c", str(CHART), "--set", "global.gateway.embedded=true", "-f", str(values)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert off.returncode != 0 and "openrouter-zdr" in off.stderr and "needs the guard" in off.stderr
+    assert _run([ROUTE, ZDR], tmp_path).returncode == 0  # the guard is on by default
+    values.write_text(yaml.safe_dump({L: {"providerRoutes": [ROUTE], "guardrail": {"enabled": False}}}))
+    plain = subprocess.run(
+        ["helm", "template", "c", str(CHART), "--set", "global.gateway.embedded=true", "-f", str(values)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert plain.returncode == 0, plain.stderr  # the plain route alone still renders without the guard

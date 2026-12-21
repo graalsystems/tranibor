@@ -40,6 +40,12 @@ models:
 # render refuses a route without one of the three, a malformed or repeated prefix, and a prefix that is the
 # first segment of an alias the chart renders (`platform`). A route makes the models reachable; one is usable
 # only once an administrator enables it in an organisation's catalogue.
+# A second route for the same provider reaches only endpoints that keep nothing (S106-21, ADR 0350). Same key
+# variable, same pattern; the GUARD forces the demand (`provider: {zdr: true, data_collection: deny}`) into every
+# request on it, so the render refuses this route while `guardrail.enabled` is false:
+#   providerRoutes:
+#     - { prefix: openrouter,     model: "openrouter/*", apiKeyEnv: OPENROUTER_API_KEY }
+#     - { prefix: openrouter-zdr, model: "openrouter/*", apiKeyEnv: OPENROUTER_API_KEY }
 providerRoutes: []
 database:
   # Dedicated database on the same server (created at initdb by the postgresql subchart).
@@ -67,7 +73,9 @@ localModelCostMap: false
 budgetReservation: false
 # ADR 0084: the secrets-masking guard, loaded on every request, fails closed. On by default; an
 # operator that has not yet decided to load it on its gateway switches it off here and nothing changes
-# for it. It acts only for a key the platform marked (`sandbox.llm_security_analyzer`).
+# for it. It masks only for a key the platform marked (`sandbox.llm_security_analyzer`). Provider routing is
+# not per key (S106-21): for every `openrouter/…` and `openrouter-zdr/…` request the guard removes or forces
+# the client's `provider` object, whatever the key's metadata says; off, a client's own routing reaches the provider.
 guardrail:
   enabled: true
 # ADR 0018: each call made with a run's key is a span of its trace; inert without an OTLP endpoint.

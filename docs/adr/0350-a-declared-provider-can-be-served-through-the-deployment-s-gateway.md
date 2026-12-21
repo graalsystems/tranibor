@@ -153,6 +153,34 @@ was whether a run can use one. Checked on `main` at `2f5491425`:
   a model is not shown (it costs one call per model); an organisation-level provider and the direct mode are not
   wired; the two copies of the key are rotated by hand.
 
+## The zero-retention route, as built (S106-21)
+
+Decided by the spike and built in S106-21:
+
+- **The guard decides, not the caller.** For a model under `openrouter-zdr/`, the guard (`llm_guardrail.py`, the
+  chart's copy identical) deletes a client's `provider` at the top level and in `extra_body`, then sets
+  `extra_body["provider"] = {"zdr": true, "data_collection": "deny"}`: the whole object, so no `order`, `only`,
+  `ignore` or `allow_fallbacks` of the caller's. A client `extra_body` that is not an object is replaced. For a model
+  under `openrouter/`, a client's `provider` (both spots) is removed. This is not a per-key option: it happens
+  before the key's metadata is read, for every request the guard sees. **With the guard off, none of it is enforced**,
+  which is why the chart refuses to render an `openrouter-zdr` route while `guardrail.enabled` is false.
+- **The caller chooses the model through the model name only.** On both routes the guard also removes the request
+  fields by which the aggregator lets a caller pick another model, route or third party (`models`, `route`,
+  `preset`, `plugins`, `transforms`, `service_tier`, `debug`, `trace`, `deferred_tools`, `stop_server_tools_when`
+  and server tools such as `openrouter:web_search`), keeps in `extra_body` only `reasoning`, `usage` and
+  `cache_control`, and refuses the routing suffixes `:online`, `:nitro` and `:floor`; the adapter never lists an
+  id with one. The gateway's per-key allowlist checks only `model`, so without this a key restricted to one model
+  could reach others through `models` or `preset`.
+- **The list of endpoints that keep nothing** is the provider's public, unauthenticated `GET /api/v1/endpoints/zdr`
+  (one row per endpoint: `model_id`, `pricing`, `safety_retention`), read on 2026-12-21 with no key and linked from
+  the provider's page on zero data retention. A model gets a twin `openrouter-zdr/<id>` when at least one of its rows
+  is not `safety_retention`. The provider's documentation says `zdr: true` on a request follows the account's
+  choice about safety retention: an account must be set to zero retention only for the demand to exclude those
+  endpoints. The twin's price is the dearest of the headline and the zero-retention endpoints' (they differ widely:
+  121 of the 414 listed models have endpoints at different prices), so a run is never under-priced.
+- **A twin is usable only where the gateway serves its route.** The provider records which of its prefixes the
+  gateway listed; `provider_refusal` refuses an entry under a prefix that is not listed, naming the route.
+
 ## Checked against a live gateway
 
 To be filled by S106-01 (the spike), with the request and the answer for each:

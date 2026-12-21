@@ -69,5 +69,7 @@ class ModelProviderRow(Base, PkMixin, TimestampMixin):
     created_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     #: `gateway`: the deployment's gateway routes this provider's models (ADR 0350); `direct`: it does not.
     served_through: Mapped[str] = mapped_column(String(16), default="direct", server_default="direct")
+    #: The kind's route prefixes the gateway listed at the last test or refresh (S106-21); null: unread.
+    served_prefixes: Mapped[list[str] | None] = mapped_column(Json, nullable=True)
     #: What the provider said of the account behind the key at the last test; null until read.
     account: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)

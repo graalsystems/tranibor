@@ -28,7 +28,7 @@ from ..logging import get_logger
 from ..secret_store import SecretStoreUnavailable
 from . import model_catalogue as catalogue
 from .gateway import deployment_gateway, org_gateway
-from .model_providers import build_gateway, open_key, served_through_of, status_of
+from .model_providers import build_gateway, open_key, served_prefixes_of, served_through_of, status_of
 
 log = get_logger("tranibor.model_refresh")
 
@@ -90,8 +90,11 @@ async def _reread_served_through(row: ModelProviderRow, served: dict[str, str]) 
                 await close()
     now = served_through_of(row, names)
     served[row.name] = now
+    prefixes = served_prefixes_of(row, names)
     if row.served_through != now:
         row.served_through = now
+    if row.served_prefixes != prefixes:
+        row.served_prefixes = prefixes
 
 
 async def refresh_catalogues(

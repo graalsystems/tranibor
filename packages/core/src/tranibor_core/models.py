@@ -19,6 +19,7 @@ from .domain import GatewayModel
 from .effort import EffortDecision
 from .effort import resolve as resolve_effort
 from .errors import ModelResolutionError
+from .provider_routes import PROVIDER_ROUTE_PREFIXES, all_route_prefixes
 
 PROFILE_PREFIX = "profile:"
 BY_SIZE = "profile:by_size"
@@ -188,6 +189,10 @@ class CatalogueEntry:
     #: What the provider's standing is, as the console says it: `ok` (or `untested`), `disabled`, `no_key`,
     #: `error` (its last test failed) or `missing` (it was deleted). Read only for a gateway-served entry.
     provider_state: str = "ok"
+    #: The route prefixes the deployment's gateway lists for the provider (`openrouter`, `openrouter-zdr`), as
+    #: the platform read them. `None`: not told, and only the first prefix is then taken as served, so a
+    #: second route (the zero-retention one) is never assumed (S106-21). Read only for a gateway-served entry.
+    served_prefixes: tuple[str, ...] | None = None
 
 
 #: What a provider's state says to do, for each one that makes its models unusable (ADR 0258 §5).
@@ -199,13 +204,35 @@ PROVIDER_STATE_REFUSALS: dict[str, tuple[str, str]] = {
 }
 
 
+def route_refusal(model: str, entry: CatalogueEntry) -> str | None:
+    """The refusal of a gateway-served entry whose own route prefix the gateway does not list, naming the
+    missing route (S106-21): `openrouter-zdr/x` is a promise that only a second route keeps, and the gateway
+    may serve the first one only. `None` for a model under no provider route."""
+    prefix = model.partition("/")[0]
+    if not entry.served_through_gateway or prefix not in all_route_prefixes():
+        return None
+    listed = entry.served_prefixes
+    if listed is None:
+        listed = tuple(prefixes[0] for prefixes in PROVIDER_ROUTE_PREFIXES.values())
+    if prefix in listed:
+        return None
+    return (
+        f"the model `{model}` is reached through the gateway route `{prefix}/*`, which the deployment's "
+        f"gateway does not serve: an operator must add the route (`prefix: {prefix}`) to the gateway's "
+        '`providerRoutes` (docs/deployment.md, "Serving a provider through the gateway"), then run the '
+        "provider's test again"
+    )
+
+
 def provider_refusal(model: str, entry: CatalogueEntry) -> str | None:
     """The refusal of an entry whose provider, served through the gateway, cannot serve it now, naming the
     provider and saying what to do; `None` otherwise. A `direct` provider is not wired (ADR 0350 §5) and
     keeps today's behaviour. The one rule: the resolver, the usable list and the conversation list all read
     it through `ModelPolicy.check`."""
-    if not entry.served_through_gateway or entry.provider_state not in PROVIDER_STATE_REFUSALS:
+    if not entry.served_through_gateway:
         return None
+    if entry.provider_state not in PROVIDER_STATE_REFUSALS:
+        return route_refusal(model, entry)
     why, todo = PROVIDER_STATE_REFUSALS[entry.provider_state]
     return f"the model `{model}` is served by the provider `{entry.provider_name}`, which {why}: {todo}"
 

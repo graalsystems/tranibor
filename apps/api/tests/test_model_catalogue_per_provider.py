@@ -2,6 +2,8 @@
 another's rows, an entry of a declared provider arrives disabled whatever the mode, and a platform
 `openrouter` provider records whether the deployment's gateway serves it."""
 
+# ruff: noqa: F811 - a fixture imported from another module is redefined by the parameter that names it
+
 from __future__ import annotations
 
 import json
@@ -16,64 +18,17 @@ from tranibor_core.domain import ModelDataHandling
 from .conftest import login
 from .kits.model_gateway import Scripted, gateway  # noqa: F401 - the fixture
 from .kits.model_providers import KEY_1, ORG, PLATFORM, _declare, sealed_key  # noqa: F401 - the fixture
-
-BASE = "/api/v1/orgs/northwind/models"
+from .kits.provider_catalogue import BASE, Listing, _entries, _ready, providers  # noqa: F401 - the fixture
 
 
 def _model(name: str, **facts: Any) -> GatewayModel:
     return GatewayModel(model_name=name, litellm_model=name, provider="openrouter", **facts)
 
 
-class Listing:
-    """What a provider's adapter lists, scripted; records that it was closed."""
-
-    capabilities = frozenset({"list_models"})
-
-    def __init__(self, models: list[GatewayModel]) -> None:
-        self.models = models
-        self.fail: str | None = None
-        self.closed = False
-
-    async def list_models(self) -> list[GatewayModel]:
-        if self.fail:
-            raise RuntimeError(self.fail)
-        return list(self.models)
-
-    async def aclose(self) -> None:
-        self.closed = True
-
-
-@pytest.fixture
-def providers(monkeypatch: pytest.MonkeyPatch) -> dict[str, Listing]:
-    """`build_gateway` answers by the provider's name."""
-    from tranibor_api.services import model_providers
-
-    listings: dict[str, Listing] = {}
-    monkeypatch.setattr(model_providers, "build_gateway", lambda row, key: listings[row.name])
-    return listings
-
-
-async def _ready(client: AsyncClient, name: str, path: str = ORG) -> None:
-    """Declare an `openrouter` provider with a key and a passing last test."""
-    from sqlalchemy import select
-    from tranibor_api.db.models import ModelProviderRow
-    from tranibor_api.db.session import session_scope
-
-    await _declare(client, path, {"name": name, "kind": "openrouter"})
-    assert (await client.put(f"{path}/{name}/key", json={"value": KEY_1})).status_code == 200
-    async with session_scope(orgs="*") as db:
-        row = (await db.execute(select(ModelProviderRow).where(ModelProviderRow.name == name))).scalar_one()
-        row.test_status = "ok"
-
-
-async def _entries(client: AsyncClient) -> dict[str, dict[str, Any]]:
-    return {e["model_name"]: e for e in (await client.get(BASE)).json()["entries"]}
-
-
 async def test_syncing_a_provider_adds_its_models_disabled_even_in_open_mode_and_serves_the_facts(
     client: AsyncClient,
     admin: str,
-    gateway: Scripted,  # noqa: F811
+    gateway: Scripted,
     providers: dict[str, Listing],
 ) -> None:
     await client.post(f"{BASE}/sync")  # the deployment's gateway, `open` mode
@@ -115,7 +70,7 @@ async def test_syncing_a_provider_adds_its_models_disabled_even_in_open_mode_and
 async def test_one_provider_sync_marks_only_its_own_rows_missing(
     client: AsyncClient,
     admin: str,
-    gateway: Scripted,  # noqa: F811
+    gateway: Scripted,
     providers: dict[str, Listing],
 ) -> None:
     await client.post(f"{BASE}/sync")
@@ -139,7 +94,7 @@ async def test_one_provider_sync_marks_only_its_own_rows_missing(
 async def test_syncing_the_gateway_leaves_a_providers_rows_alone(
     client: AsyncClient,
     admin: str,
-    gateway: Scripted,  # noqa: F811
+    gateway: Scripted,
     providers: dict[str, Listing],
 ) -> None:
     await _ready(client, "or-a")
@@ -158,7 +113,7 @@ async def test_syncing_the_gateway_leaves_a_providers_rows_alone(
 async def test_a_route_the_gateway_declares_for_a_provider_is_not_a_model(
     client: AsyncClient,
     admin: str,
-    gateway: Scripted,  # noqa: F811
+    gateway: Scripted,
 ) -> None:
     """`openrouter/*` is how the deployment's gateway serves a provider; an entry of that name, enabled in
     `open` mode, would let a run's key reach every model of the provider."""
@@ -171,7 +126,7 @@ async def test_a_route_the_gateway_declares_for_a_provider_is_not_a_model(
 async def test_a_name_held_by_another_provider_or_the_gateway_is_not_taken_over(
     client: AsyncClient,
     admin: str,
-    gateway: Scripted,  # noqa: F811
+    gateway: Scripted,
     providers: dict[str, Listing],
 ) -> None:
     from sqlalchemy import select
@@ -260,7 +215,7 @@ def test_served_through_is_decided_by_what_the_gateway_lists_under_the_prefix() 
     assert served_through_of(platform, wildcard) == "gateway"
     assert served_through_of(platform, expanded) == "gateway"
     assert served_through_of(platform, ["openrouter/acme/fast"]) == "gateway"
-    assert served_through_of(platform, ["platform/standard", "openrouter-zdr/acme/fast"]) == "direct"
+    assert served_through_of(platform, ["platform/standard", "openrouter-zdr/acme/fast"]) == "gateway"
     assert served_through_of(platform, ["platform/standard", "openrouterx/a", "openrouter"]) == "direct"
     assert served_through_of(platform, ["openrouter/"]) == "direct"
     assert served_through_of(platform, ["platform/standard"]) == "direct"
@@ -270,13 +225,15 @@ def test_served_through_is_decided_by_what_the_gateway_lists_under_the_prefix() 
 
 
 def test_the_adapters_naming_and_the_route_prefixes_agree() -> None:
-    from tranibor_adapters.gateway.openrouter import ROUTE_PREFIX
+    from tranibor_adapters.gateway.openrouter import ROUTE_PREFIX, ZDR_ROUTE_PREFIX
     from tranibor_core.provider_routes import all_route_prefixes, is_under_route_prefix, route_prefixes
 
-    assert route_prefixes("openrouter") == (ROUTE_PREFIX,) and ROUTE_PREFIX == "openrouter"
+    assert route_prefixes("openrouter") == (ROUTE_PREFIX, ZDR_ROUTE_PREFIX)
+    assert (ROUTE_PREFIX, ZDR_ROUTE_PREFIX) == ("openrouter", "openrouter-zdr")
     assert route_prefixes("litellm") == route_prefixes("direct") == route_prefixes("nothing") == ()
-    assert all_route_prefixes() == {"openrouter"}
+    assert all_route_prefixes() == {"openrouter", "openrouter-zdr"}
     assert is_under_route_prefix("openrouter/a/b") and is_under_route_prefix("openrouter/*")
+    assert is_under_route_prefix("openrouter-zdr/a/b") and is_under_route_prefix("openrouter-zdr/*")
     assert not is_under_route_prefix("platform/standard") and not is_under_route_prefix("openrouter")
     assert not is_under_route_prefix("openrouterx/a")
 
@@ -397,7 +354,7 @@ async def test_a_test_reads_a_gateway_that_lists_only_the_expanded_names_as_serv
 async def test_the_gateway_sync_ignores_every_name_under_a_provider_route(
     client: AsyncClient,
     admin: str,
-    gateway: Scripted,  # noqa: F811
+    gateway: Scripted,
     providers: dict[str, Listing],
     mode: str,
 ) -> None:
@@ -435,7 +392,7 @@ async def test_the_gateway_sync_ignores_every_name_under_a_provider_route(
 async def test_a_row_the_gateway_sync_made_under_a_route_prefix_is_left_alone_and_reported(
     client: AsyncClient,
     admin: str,
-    gateway: Scripted,  # noqa: F811
+    gateway: Scripted,
     providers: dict[str, Listing],
 ) -> None:
     """An organisation that synced before this fix may own `openrouter/<id>` with no provider. Nothing is

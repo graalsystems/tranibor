@@ -77,7 +77,9 @@ def test_the_migration_is_the_one_head_and_adds_the_two_columns_and_removes_them
     from tranibor_api.migrate import configuration
 
     config = configuration(with_extensions=False)
-    assert ScriptDirectory.from_config(config).get_heads() == [REVISION]
+    # S106-21 added `d5a81f3c9e27` on top of this revision: it is the one head now.
+    assert ScriptDirectory.from_config(config).get_heads() == ["d5a81f3c9e27"]
+    assert ScriptDirectory.from_config(config).get_revision("d5a81f3c9e27").down_revision == REVISION  # type: ignore[union-attr]
     assert ScriptDirectory.from_config(config).get_revision(REVISION).down_revision == PARENT  # type: ignore[union-attr]
     command.upgrade(config, "head")
     columns = _columns(migrated)

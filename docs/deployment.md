@@ -465,6 +465,9 @@ tranibor-litellm:
       model: "openrouter/*"         # the gateway's provider pattern the prefix maps to
       apiKeyEnv: OPENROUTER_API_KEY # the NAME of the variable that holds the provider's key
       # apiBase: https://…          # optional: the provider's own endpoint
+    - prefix: openrouter-zdr        # optional second route: the same models, only through endpoints that keep nothing
+      model: "openrouter/*"         # the same pattern: the upstream receives the same model id as through the first
+      apiKeyEnv: OPENROUTER_API_KEY # the same key variable
 ```
 
 - **The key never appears in a manifest.** The route renders `api_key: os.environ/OPENROUTER_API_KEY` and
@@ -481,9 +484,27 @@ tranibor-litellm:
   (ADR 0350). Entries arrive disabled; an administrator enables the ones the organisation accepts. The
   provider must also be declared in the console, so that the catalogue can discover its models; a wildcard
   route is never a catalogue entry itself.
+- **The zero-retention route (`openrouter-zdr`, S106-21).** A model is served by an aggregator through several
+  hosting endpoints, and "zero data retention" is a property of an *endpoint*. The second route sends the same
+  models with a demand that the guard writes into every request: `provider: {"zdr": true, "data_collection":
+  "deny"}`. The aggregator then reaches only endpoints that declare they keep nothing, or refuses the call when
+  none exists. Whatever a client sends as `provider` (top level or in `extra_body`) is deleted first, so the forced
+  object is the whole object: no `order`, `only`, `ignore` or `allow_fallbacks` of the caller's. On the plain
+  `openrouter/…` route a client's `provider` is removed too: routing is the platform's. What this guarantees: the
+  platform asks for it on each request, and its catalogue entries (`openrouter-zdr/<id>`) state zero retention and
+  no training, with the assurance `declared`. What it does not: **the aggregator's word is not a contract** (an
+  organisation's data policy admits such a model for `internal` data, never `secret`); a model with no qualifying
+  endpoint is refused by the aggregator at call time; and an endpoint that retains data for safety review
+  (`safety_retention`) may still be reached on an account that allows it (set the account to zero retention only).
+  On a provider route the caller chooses the model through the model name only: fallback models, presets,
+  plugins, server tools and routing preferences are removed by the guard, a client's `extra_body` is cut to an
+  allowlist of answer-shaping keys, and a model name with a routing suffix (`:online`, `:nitro`, `:floor`) is refused.
+  **The route requires the guard**: the prefix alone guarantees nothing, so the chart refuses to render the route
+  while `tranibor-litellm.guardrail.enabled` is false. An entry under `openrouter-zdr/` is unusable until the
+  gateway lists that route (the provider's test or refresh records it), with a sentence naming the missing route.
 - **How the platform recognises a served provider.** The provider's test (and the daily refresh) reads the gateway's
   model listing and takes the provider as served when it holds `<prefix>/*` or at least one model named
-  `<prefix>/…`; a real gateway never lists the wildcard, it expands it into the names of its own price map. The
+  `<prefix>/…` (either prefix of the kind: `openrouter` or `openrouter-zdr`); a real gateway never lists the wildcard, it expands it into the names of its own price map. The
   gateway's own listing of a provider's models is ignored on purpose: the sync of the gateway skips every name under
   a provider's prefix, whose models come only from the provider's own sync (disabled on arrival). A row under the
   prefix that an earlier gateway sync created with no provider is left as it is, and the provider's sync reports it

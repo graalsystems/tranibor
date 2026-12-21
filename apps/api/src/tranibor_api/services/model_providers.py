@@ -231,15 +231,26 @@ def served_through_of(row: ModelProviderRow, gateway_models: Iterable[str]) -> s
     return "direct"
 
 
-async def _read_served_through(row: ModelProviderRow) -> str:
+def served_prefixes_of(row: ModelProviderRow, gateway_models: Iterable[str]) -> list[str]:
+    """Which of the provider kind's route prefixes the gateway lists (`<prefix>/…`, wildcard included), in the
+    table's order. A provider is served when any is (`served_through_of`); an entry under a prefix that is not
+    in this list is refused as unusable (S106-21). Pure."""
+    if row.org_id is not None:
+        return []
+    heads = {name.partition("/")[0] for name in gateway_models if name.partition("/")[2]}
+    return [prefix for prefix in route_prefixes(row.kind) if prefix in heads]
+
+
+async def _read_served_through(row: ModelProviderRow) -> tuple[str, list[str]]:
     """Ask the deployment's gateway which routes it declares; an unreachable gateway serves nothing."""
     if row.org_id is not None or not route_prefixes(row.kind):
-        return "direct"
+        return "direct", []
     gateway = deployment_gateway()
     try:
-        return served_through_of(row, [m.model_name for m in await gateway.list_models()])
+        names = [m.model_name for m in await gateway.list_models()]
+        return served_through_of(row, names), served_prefixes_of(row, names)
     except Exception:
-        return "direct"
+        return "direct", []
     finally:
         close = getattr(gateway, "aclose", None)
         if close is not None:
@@ -296,7 +307,7 @@ async def run_test(row: ModelProviderRow) -> ModelProviderTest:
     row.last_error, row.last_tested_at = result.error, now
     row.capabilities = result.capabilities if result.ok else row.capabilities
     if key is not None and result.ok:
-        row.served_through = await _read_served_through(row)
+        row.served_through, row.served_prefixes = await _read_served_through(row)
     return result
 
 
@@ -331,11 +342,23 @@ def serves_through_gateway(row: ModelProviderRow) -> bool:
     return row.served_through == "gateway"
 
 
+def listed_prefixes(row: ModelProviderRow) -> tuple[str, ...] | None:
+    """The route prefixes the gateway listed for a gateway-served provider, `None` when it is not served. A
+    provider served before the prefixes were recorded (`served_prefixes` null) is taken as serving only the
+    kind's first prefix, which is all a gateway could serve then: the zero-retention route is not assumed."""
+    if not serves_through_gateway(row):
+        return None
+    if row.served_prefixes is None:
+        return route_prefixes(row.kind)[:1]
+    return tuple(str(prefix) for prefix in row.served_prefixes)
+
+
 async def provider_standing(
     session: AsyncSession, org_id: str, names: Iterable[str]
-) -> dict[str, tuple[bool, str]]:
+) -> dict[str, tuple[bool, str, tuple[str, ...] | None]]:
     """For each provider an organisation's catalogue entries name and that it sees: whether the deployment's
-    gateway serves it, and its standing (`ok`, `untested`, `disabled`, `no_key`, `error`). A name absent from
+    gateway serves it, its standing (`ok`, `untested`, `disabled`, `no_key`, `error`), the route prefixes the
+    gateway lists for it (`None` when it is not served). A name absent from
     the answer no longer exists. This is what a `CatalogueEntry` is told, so that the pure resolver, the
     usable list and the conversations judge a gateway-served entry by one rule."""
     wanted = set(names)
@@ -353,7 +376,7 @@ async def provider_standing(
         .scalars()
         .all()
     )
-    return {row.name: (serves_through_gateway(row), status_of(row)) for row in rows}
+    return {row.name: (serves_through_gateway(row), status_of(row), listed_prefixes(row)) for row in rows}
 
 
 async def entries_using(session: AsyncSession, name: str, org_id: str | None = None) -> list[str]:

@@ -115,13 +115,17 @@ async def test_an_aggregator_guarantees_nothing_about_data() -> None:
 async def test_the_public_list_is_the_fallback_of_the_users_list(status: int) -> None:
     wire = Wire({("GET", "/api/v1/models/user"): (status, "no"), ("GET", "/api/v1/models"): (200, LIST)})
     assert len(await gateway(wire).list_models()) == 4
-    assert wire.sent() == [("GET", "/api/v1/models/user"), ("GET", "/api/v1/models")]
+    assert wire.sent() == [
+        ("GET", "/api/v1/models/user"),
+        ("GET", "/api/v1/models"),
+        ("GET", "/api/v1/endpoints/zdr"),
+    ]
 
 
 async def test_the_users_list_is_preferred() -> None:
     wire = Wire({("GET", "/api/v1/models/user"): (200, LIST), ("GET", "/api/v1/models"): (500, "x")})
     assert len(await gateway(wire).list_models()) == 4
-    assert wire.sent() == [("GET", "/api/v1/models/user")]
+    assert wire.sent() == [("GET", "/api/v1/models/user"), ("GET", "/api/v1/endpoints/zdr")]
 
 
 async def test_another_error_is_not_hidden_by_the_fallback() -> None:

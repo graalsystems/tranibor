@@ -25,6 +25,7 @@ from typing import Any
 
 import httpx
 from tranibor_core.domain import GatewayModel, ModelDataHandling, Spend, VirtualKey
+from tranibor_core.llm_guardrail import ROUTING_SUFFIXES
 from tranibor_core.provider_routes import route_prefixes
 
 from ..errors import UpstreamError
@@ -33,6 +34,10 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_HOST = "openrouter.ai"
 #: The prefix the deployment's gateway routes this provider under (ADR 0350): read from the one table.
 ROUTE_PREFIX = route_prefixes("openrouter")[0]
+#: The second route (S106-21): the same models, reached only through endpoints that keep nothing.
+ZDR_ROUTE_PREFIX = route_prefixes("openrouter")[1]
+#: The provider's public page on zero data retention: where the twin's terms are written down.
+ZDR_TERMS_REF = "https://openrouter.ai/docs/guides/features/zdr"
 #: What this adapter does. No `teams`: OpenRouter has none; no `realtime`, `llm_guard`, `systemone`.
 OPENROUTER_CAPABILITIES: frozenset[str] = frozenset(
     {"list_models", "virtual_keys", "hard_budget", "spend_readback", "pricing"}
@@ -127,7 +132,12 @@ class OpenRouterGateway:
     async def list_models(self) -> list[GatewayModel]:
         """The models this account may call (`/models/user`: its privacy settings applied), else the
         public list. Each is named `openrouter/<id>`, the name the deployment's gateway routes (ADR 0350).
-        Dynamic routers (a price of `-1`) and `~` aliases are not models and are left out."""
+        Dynamic routers (a price of `-1`), `~` aliases and ids with a routing suffix (`:online`) are not
+        models and are left out.
+
+        Each model that has an endpoint keeping nothing (`/endpoints/zdr`, the provider's public list) is
+        listed a second time as `openrouter-zdr/<id>`: same facts, zero-retention `data_handling` (S106-21).
+        A list that cannot be read gives no twin and never fails the listing."""
         try:
             data = await self._request("GET", "/models/user")
         except UpstreamError as exc:
@@ -138,7 +148,7 @@ class OpenRouterGateway:
         for item in (data or {}).get("data", []):
             ident = str(item.get("id") or "")
             pricing = item.get("pricing") or {}
-            if not ident or ident.startswith("~") or _is_router(pricing):
+            if not ident or ident.startswith("~") or _is_router(pricing) or _routes_elsewhere(ident):
                 continue
             params = item.get("supported_parameters")
             arch = item.get("architecture") or {}
@@ -169,7 +179,61 @@ class OpenRouterGateway:
                     data_handling=ModelDataHandling(hosting="aggregator"),
                 )
             )
-        return models
+        return models + await self._zero_retention_twins(models)
+
+    async def _zero_retention_endpoints(self) -> dict[str, list[dict[str, Any]]]:
+        """The endpoints that keep nothing, by model id (`GET /endpoints/zdr`: public, one row per endpoint).
+        An endpoint the provider marks `safety_retention` is left out: it keeps what it deems unsafe. Empty
+        when the list cannot be read or has not the documented shape."""
+        try:
+            data = await self._request("GET", "/endpoints/zdr")
+        except (UpstreamError, httpx.HTTPError, ValueError):
+            return {}
+        rows = data.get("data") if isinstance(data, dict) else None
+        found: dict[str, list[dict[str, Any]]] = {}
+        for row in rows if isinstance(rows, list) else []:
+            if not isinstance(row, dict) or not isinstance(row.get("model_id"), str):
+                continue
+            found.setdefault(row["model_id"], []).append(row)
+        return found
+
+    async def _zero_retention_twins(self, models: list[GatewayModel]) -> list[GatewayModel]:
+        endpoints = await self._zero_retention_endpoints()
+        twins: list[GatewayModel] = []
+        for model in models:
+            ident = model.model_name.removeprefix(f"{ROUTE_PREFIX}/")
+            rows = endpoints.get(ident, [])
+            if not any(row.get("safety_retention") is not True for row in rows):
+                continue  # no endpoint that keeps nothing: no twin, a free model's included
+            name = f"{ZDR_ROUTE_PREFIX}/{ident}"
+            prices: list[dict[str, Any]] = [
+                row["pricing"] if isinstance(row.get("pricing"), dict) else {} for row in rows
+            ]
+            inputs = _highest(model.input_cost_per_1k, [_per_1k(p.get("prompt")) for p in prices])
+            outputs = _highest(model.output_cost_per_1k, [_per_1k(p.get("completion")) for p in prices])
+            cached = _highest(
+                model.cached_input_cost_per_1k, [_per_1k(p.get("input_cache_read")) for p in prices]
+            )
+            twins.append(
+                model.model_copy(
+                    update={
+                        "model_name": name,
+                        "litellm_model": name,
+                        "input_cost_per_1k": inputs,
+                        "output_cost_per_1k": outputs,
+                        "cached_input_cost_per_1k": cached,
+                        "free": inputs == 0.0 and outputs == 0.0,
+                        "data_handling": ModelDataHandling(
+                            retention_days=0,
+                            training_use=False,
+                            hosting="aggregator",
+                            assurance="declared",
+                            terms_ref=ZDR_TERMS_REF,
+                        ),
+                    }
+                )
+            )
+        return twins
 
     async def account(self) -> dict[str, Any]:
         """The key's own standing (`GET /key`): free tier, the free models' daily quota and whether
@@ -187,7 +251,8 @@ class OpenRouterGateway:
     async def test(self) -> dict[str, Any]:
         """Lists the catalogue, then asks whether the key can mint: a plain key (403) falls back to
         discovery only, and `capabilities` says so."""
-        models = await self.list_models()
+        # A zero-retention twin is the same model reached another way: it is not counted twice.
+        models = [m for m in await self.list_models() if not m.model_name.startswith(f"{ZDR_ROUTE_PREFIX}/")]
         can_mint = True
         try:
             await self._request("GET", "/keys")
@@ -206,6 +271,18 @@ def _per_1k(per_token: Any) -> float | None:
     except (TypeError, ValueError):
         return None
     return None if value < 0 else round(value * 1000, 8)
+
+
+def _routes_elsewhere(ident: str) -> bool:
+    """An id with a routing suffix (`:online` adds web search, `:nitro` and `:floor` sort providers) is a way
+    of calling a model, not a model: such an entry would send prompts to a search provider (S106-21)."""
+    return ":" in ident and ident.rpartition(":")[2] in ROUTING_SUFFIXES
+
+
+def _highest(headline: float | None, from_endpoints: list[float | None]) -> float | None:
+    """The dearest of a model's headline price and its zero-retention endpoints' (never under-priced)."""
+    known = [price for price in (headline, *from_endpoints) if price is not None]
+    return max(known) if known else None
 
 
 def _int(value: Any) -> int | None:

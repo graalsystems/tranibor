@@ -12849,183 +12849,192 @@
   "uniques": []
  },
  "model_providers": {
-  "checks": [],
   "columns": [
    {
-    "default": null,
     "name": "org_id",
+    "type": "String(length=36)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "name",
+    "type": "String(length=40)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=40)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "kind",
+    "type": "String(length=32)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=32)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "display_name",
+    "type": "String(length=80)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=80)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "base_url",
+    "type": "String(length=2048)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=2048)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "True",
     "name": "enabled",
+    "type": "Boolean()",
     "nullable": false,
-    "server_default": null,
-    "type": "Boolean()"
+    "default": "True",
+    "server_default": null
    },
    {
-    "default": null,
     "name": "egress_host",
+    "type": "String(length=255)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=255)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "<function list>",
     "name": "capabilities",
+    "type": "Json()",
     "nullable": false,
-    "server_default": null,
-    "type": "Json()"
+    "default": "<function list>",
+    "server_default": null
    },
    {
-    "default": "'untested'",
     "name": "test_status",
+    "type": "String(length=16)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=16)"
+    "default": "'untested'",
+    "server_default": null
    },
    {
-    "default": null,
     "name": "last_error",
+    "type": "Text()",
     "nullable": true,
-    "server_default": null,
-    "type": "Text()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "last_tested_at",
+    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "ciphertext",
+    "type": "LargeBinary()",
     "nullable": true,
-    "server_default": null,
-    "type": "LargeBinary()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "nonce",
+    "type": "LargeBinary()",
     "nullable": true,
-    "server_default": null,
-    "type": "LargeBinary()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "wrapped_dek",
+    "type": "LargeBinary()",
     "nullable": true,
-    "server_default": null,
-    "type": "LargeBinary()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "dek_nonce",
+    "type": "LargeBinary()",
     "nullable": true,
-    "server_default": null,
-    "type": "LargeBinary()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "kek_id",
+    "type": "String(length=32)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=32)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "0",
     "name": "key_version",
+    "type": "Integer()",
     "nullable": false,
-    "server_default": null,
-    "type": "Integer()"
+    "default": "0",
+    "server_default": null
    },
    {
-    "default": null,
     "name": "key_set_at",
+    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "key_set_by",
+    "type": "String(length=200)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=200)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "created_by",
+    "type": "String(length=200)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=200)"
-   },
-   {
-    "default": "'direct'",
-    "name": "served_through",
-    "nullable": false,
-    "server_default": "'direct'",
-    "type": "String(length=16)"
-   },
-   {
     "default": null,
-    "name": "account",
+    "server_default": null
+   },
+   {
+    "name": "served_through",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'direct'",
+    "server_default": "'direct'"
+   },
+   {
+    "name": "served_prefixes",
+    "type": "Json()",
     "nullable": true,
-    "server_default": null,
-    "type": "Json()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "<function uuid7>",
+    "name": "account",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": "<function uuid7>",
+    "server_default": null
    },
    {
-    "default": "<function utcnow>",
     "name": "created_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    },
    {
-    "default": "<function utcnow>",
     "name": "updated_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    }
+  ],
+  "primary_key": [
+   "id"
   ],
   "foreign_keys": [
    [
@@ -13040,6 +13049,16 @@
     "fk_model_providers_org_id_organizations"
    ]
   ],
+  "uniques": [
+   [
+    "uq_model_providers_org_name",
+    [
+     "org_id",
+     "name"
+    ]
+   ]
+  ],
+  "checks": [],
   "indexes": [
    [
     "ix_model_providers_org_id",
@@ -13054,18 +13073,6 @@
      "model_providers.name"
     ],
     true
-   ]
-  ],
-  "primary_key": [
-   "id"
-  ],
-  "uniques": [
-   [
-    "uq_model_providers_org_name",
-    [
-     "org_id",
-     "name"
-    ]
    ]
   ]
  },

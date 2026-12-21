@@ -7,7 +7,9 @@ place that says which prefixes belong to which provider kind: the adapter that n
 the provider test and the gateway sync all read it here.
 
 A later prefix of the same kind (a second route that sends the same models with other provider
-preferences) is one more string in the kind's tuple.
+preferences) is one more string in the kind's tuple: `openrouter-zdr` sends the aggregator's models with the
+demand to reach only endpoints that keep nothing, which the guard forces (S106-21). `llm_guardrail.py` cannot
+import this file (it is copied into the gateway image), so a test keeps its two constants in agreement.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from __future__ import annotations
 #: Each provider kind that a gateway can serve, with the prefixes of its routes. The first is the one the
 #: provider's own adapter names its models with.
 PROVIDER_ROUTE_PREFIXES: dict[str, tuple[str, ...]] = {
-    "openrouter": ("openrouter",),
+    "openrouter": ("openrouter", "openrouter-zdr"),
 }
 
 

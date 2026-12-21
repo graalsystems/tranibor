@@ -63,6 +63,7 @@ async def load_policy(session: AsyncSession, org_id: str) -> ModelPolicy:
                 provider_name=row.provider_name,
                 served_through_gateway=_standing(row, standing)[0],
                 provider_state=_standing(row, standing)[1],
+                served_prefixes=_standing(row, standing)[2],
             )
             for row in rows
         },
@@ -70,12 +71,15 @@ async def load_policy(session: AsyncSession, org_id: str) -> ModelPolicy:
     )
 
 
-def _standing(row: ModelCatalogueRow, standing: dict[str, tuple[bool, str]]) -> tuple[bool, str]:
-    """(served through the gateway, the provider's state) of an entry; an entry that names no provider is the
-    deployment's own gateway's, and one whose provider is gone is `missing`."""
+def _standing(
+    row: ModelCatalogueRow, standing: dict[str, tuple[bool, str, tuple[str, ...] | None]]
+) -> tuple[bool, str, tuple[str, ...] | None]:
+    """(served through the gateway, the provider's state, the route prefixes the gateway lists for it) of an
+    entry; an entry that names no provider is the deployment's own gateway's, and one whose provider is gone
+    is `missing`."""
     if row.provider_name is None:
-        return False, "ok"
-    return standing.get(row.provider_name, (False, "missing"))
+        return False, "ok", None
+    return standing.get(row.provider_name, (False, "missing", None))
 
 
 def facts_of(model: GatewayModel) -> dict[str, Any]:

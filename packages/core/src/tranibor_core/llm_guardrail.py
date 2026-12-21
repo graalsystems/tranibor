@@ -34,6 +34,14 @@ reasoning and refusal, a tool call's arguments (a legacy `function_call`'s too),
 block's text, JSON or thinking, a Responses event's `delta`. Each chunk is then masked whole on its
 way out, for the fields no channel holds.
 
+Routing is not the caller's (ADR 0350, S106-21). Whatever the key's metadata says, a request whose model sits
+under the aggregator's route prefixes has its `provider` routing object decided here: on `openrouter-zdr/…` it
+is forced to `{"zdr": true, "data_collection": "deny"}` (the aggregator then reaches only endpoints that keep
+nothing, or refuses), on `openrouter/…` it is removed. On both, the caller chooses the model by its name only:
+fallback models, presets, plugins and routing preferences are removed, and `extra_body` is cut to an
+allowlist. The prefix alone guarantees nothing: the route is only as good as this guard,
+which the chart refuses to render without for the zero-retention route.
+
 Stdlib only: LiteLLM's image has no Tranibor package. When LiteLLM is importable the class is a
 `CustomGuardrail`; otherwise a plain class the tests drive the same way.
 """
@@ -52,6 +60,48 @@ from typing import Any, NamedTuple
 #: The key metadata entry the guard reads, and the one value that turns it on.
 GUARD_METADATA_KEY = "choregos_llm_guard"
 GUARD_REDACT = "redact"
+
+#: The aggregator's route prefixes (`tranibor_core.provider_routes` holds the table; this file is copied into
+#: the gateway image and imports nothing, so a test keeps the two in agreement).
+ROUTE_PLAIN = "openrouter"
+ROUTE_ZERO_RETENTION = "openrouter-zdr"
+#: What the platform demands of the aggregator on the zero-retention route: the whole object, nothing added.
+ZERO_RETENTION_ROUTING: dict[str, Any] = {"zdr": True, "data_collection": "deny"}
+
+#: The request fields by which the aggregator lets a caller change which model or route answers, or send the
+#: prompt elsewhere, from its public API reference (read 2026-12-21). Removed on a provider route; the caller
+#: chooses the model through the model name only. `models` (fallback models), `route` (deprecated alias of
+#: provider sorting), `provider` (routing preferences), `preset` (a stored configuration, which may
+#: name models
+#: and plugins), `plugins` (web search, file parsing: the prompt leaves for a third party), `transforms`
+#: (legacy prompt rewriting), `service_tier` (picks endpoints and their price), `debug` (echoes the upstream
+#: body), `trace` (metadata forwarded to the account's broadcast destinations), `deferred_tools` and
+#: `stop_server_tools_when` (the aggregator's server-tool loop). Fields that only shape the answer stay.
+ROUTING_FIELDS: tuple[str, ...] = (
+    "models",
+    "route",
+    "provider",
+    "preset",
+    "plugins",
+    "transforms",
+    "service_tier",
+    "debug",
+    "trace",
+    "deferred_tools",
+    "stop_server_tools_when",
+)
+#: Suffixes of a model name that make the aggregator route differently (`:online` adds web search,
+#: `:nitro` and
+#: `:floor` sort providers by speed or price). `:free`, `:thinking` and `:extended` are real models and stay.
+ROUTING_SUFFIXES: tuple[str, ...] = ("online", "nitro", "floor")
+#: AN ALLOWLIST, NOT A DENYLIST: the only keys of a client's `extra_body` that survive on a
+#: provider route. The
+#: spike (ADR 0350) found that `extra_body` beats what a hook sets at the top level, and that LiteLLM forwards
+#: whatever it holds to the aggregator, so a denylist would leave the next routing field open. Each key only
+#: shapes the answer: `reasoning` (effort and budget of a reasoning model), `usage` (asks the aggregator to
+#: report the cost, which the gateway's budget reads), `cache_control` (prompt-cache breakpoints, which the
+#: platform's own calls use for Anthropic models).
+EXTRA_BODY_ALLOWED: tuple[str, ...] = ("reasoning", "usage", "cache_control")
 
 #: A key's personal-data guard, `mode:type,type` (`mask:email,phone`, `block:iban`), written like
 #: `choregos_llm_guard` at mint time from the policy's `content.pii` (ADR 0257 section 7, S91-26).
@@ -702,6 +752,58 @@ def _scan(run: Callable[[], Any], types: tuple[str, ...]) -> int:
     return tally[0]
 
 
+def pin_provider_routing(data: dict[str, Any]) -> str | None:
+    """Decide how the aggregator is reached, in place (S106-21): the caller names the model, nothing else.
+
+    For a model under a provider-route prefix (`openrouter/…`, `openrouter-zdr/…`): the request
+    fields by which the aggregator lets a caller change which model or route answers, or send the prompt
+    elsewhere (`ROUTING_FIELDS`, and a server tool such as `openrouter:web_search`) are removed at the top
+    level and the client's `extra_body` is cut down to `EXTRA_BODY_ALLOWED`. On `openrouter-zdr/…` the demand
+    `ZERO_RETENTION_ROUTING` is then written into `extra_body["provider"]` (the spike showed that is where it
+    wins). A model name with a routing suffix (`:online`, `:nitro`, `:floor`) is refused. Any other model is
+    untouched. Returns `"forced"`, `"removed"` or `None`."""
+    model = data.get("model")
+    if not isinstance(model, str) or "/" not in model:
+        return None
+    name = model.strip().lower()
+    head = name.partition("/")[0]
+    if head not in (ROUTE_PLAIN, ROUTE_ZERO_RETENTION):
+        return None
+    if name.rpartition(":")[2] in ROUTING_SUFFIXES and ":" in name:
+        raise ValueError(
+            f"request stopped: the model name `{model.strip()}` carries a routing suffix the platform "
+            "does not serve (web search, speed or price routing); ask for the model by its plain name"
+        )
+    for field in ROUTING_FIELDS:
+        data.pop(field, None)
+    tools = data.get("tools")
+    if isinstance(tools, list) and any(_server_tool(tool) for tool in tools):
+        kept = [tool for tool in tools if not _server_tool(tool)]
+        if kept:
+            data["tools"] = kept
+        else:
+            data.pop("tools")
+            data.pop("tool_choice", None)
+    extra = data.get("extra_body")
+    allowed = {k: v for k, v in extra.items() if k in EXTRA_BODY_ALLOWED} if isinstance(extra, dict) else {}
+    if head == ROUTE_ZERO_RETENTION:
+        allowed["provider"] = dict(ZERO_RETENTION_ROUTING)
+        data["extra_body"] = allowed
+        return "forced"
+    if allowed:
+        data["extra_body"] = allowed
+    else:
+        data.pop("extra_body", None)
+    return "removed"
+
+
+def _server_tool(tool: Any) -> bool:
+    """A tool the aggregator runs itself (`{"type": "openrouter:web_search"}`): the prompt leaves for a third
+    party and the cost is outside the model's price."""
+    kind = tool.get("type") if isinstance(tool, dict) else None
+    return isinstance(kind, str) and kind.strip().lower().startswith("openrouter:")
+
+
 def is_on(key_metadata: Any) -> bool:
     """Whether the key's metadata — the platform's, set at mint time — asks for the guard."""
     return isinstance(key_metadata, dict) and key_metadata.get(GUARD_METADATA_KEY) == GUARD_REDACT
@@ -736,6 +838,9 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
     async def async_pre_call_hook(
         self, user_api_key_dict: Any, cache: Any, data: dict[str, Any], call_type: Any
     ) -> Any:
+        # Routing is the platform's, whatever the key's metadata says: before every other decision.
+        if (routed := pin_provider_routing(data)) is not None:
+            _logger.info("llm guard %s the provider routing of a request", routed)
         metadata = getattr(user_api_key_dict, "metadata", None)
         if web_tools_denied(metadata) and (asked := server_web_tool(data)) is not None:
             raise ValueError(
@@ -801,16 +906,22 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
 
 
 __all__ = [
+    "EXTRA_BODY_ALLOWED",
     "GUARD_METADATA_KEY",
     "GUARD_REDACT",
     "HOLD_MAX",
     "KNOWN_SHAPES",
     "PII_METADATA_KEY",
     "REDACTED",
+    "ROUTE_PLAIN",
+    "ROUTE_ZERO_RETENTION",
+    "ROUTING_FIELDS",
+    "ROUTING_SUFFIXES",
     "SERVER_WEB_TOOL_KEYS",
     "SERVER_WEB_TOOL_TYPES",
     "WEB_TOOLS_DENY",
     "WEB_TOOLS_METADATA_KEY",
+    "ZERO_RETENTION_ROUTING",
     "ChoregosGuardrail",
     "StreamGuard",
     "detect_pii",
@@ -820,6 +931,7 @@ __all__ = [
     "mask",
     "mask_pii",
     "pii_setting",
+    "pin_provider_routing",
     "server_web_tool",
     "web_tools_denied",
     "web_tools_metadata",

@@ -2658,6 +2658,17 @@ a spend back leaves the line `unmeasured`).
   name one. The page also says which data classes the organisation's policy admits the model for, with a link to
   its Library page. The list adds the columns *Reads / writes* and *May be used for*, a *Free* badge, the tags under
   the name, and filters for the provider that serves it, free or paid, data class and tag, kept in the address.
+- **Why a model of an aggregator appears twice** (S106-21): when the provider is an aggregator that also serves
+  the model through endpoints that keep nothing, the provider's sync lists it as `openrouter/<id>` and as
+  `openrouter-zdr/<id>`, with the same description and price (the dearest of the zero-retention endpoints, never less).
+  The plain entry states nothing about what is kept: it is admitted for `public` data only. The `openrouter-zdr/`
+  entry states **zero retention and no training, declared by the aggregator**, because every call on it carries the
+  demand to reach only endpoints that keep nothing, which the platform's guard writes whatever the caller sends: under
+  the default rules it is admitted for `internal` data and never for `secret` (the aggregator's word is not a
+  contract). **Enable the `openrouter-zdr/` entry for agents that handle internal data.** Both arrive disabled. A
+  `-zdr` entry is unusable, with a sentence that names the missing route, while the deployment's gateway does not serve
+  that route ([deployment](deployment.md), "Serving a provider through the gateway"); the aggregator may also refuse a
+  call when no endpoint of that model qualifies at that moment.
 - **Syncing a provider**: next to *Sync*, choose the platform's gateway (as before) or one of the providers the
   organisation can see. A provider's models are always added **disabled**, whatever the mode: enable the ones you
   want after reading their facts. The result line says how many were added, how many are no longer listed and how

@@ -50,6 +50,9 @@
 {{- if not (regexMatch "^[a-z0-9-]+$" (toString $r.prefix)) }}
 {{- fail (printf "%s has a prefix that is not lower-case letters, digits and dashes" $label) }}
 {{- end }}
+{{- if and (eq (toString $r.prefix) "openrouter-zdr") (not $.Values.guardrail.enabled) }}
+{{- fail (printf "%s needs the guard: its demand for endpoints that keep nothing is written into each request by the guard (guardrail.enabled), and the prefix alone guarantees nothing" $label) }}
+{{- end }}
 {{- if hasKey $seen $r.prefix }}
 {{- fail (printf "%s is declared twice: each prefix names one route" $label) }}
 {{- end }}
