@@ -26,6 +26,38 @@
 {{- $fromUpstream = true }}
 {{- end }}
 {{- end }}
+{{- /* ADR 0350: a provider route. Checked here so that a bad one stops the render, naming itself. */}}
+{{- $routes := .Values.providerRoutes | default list }}
+{{- $families := list }}
+{{- range $models }}
+{{- $families = append $families (index (splitList "/" .alias) 0) }}
+{{- end }}
+{{- $seen := dict }}
+{{- range $i, $r := $routes }}
+{{- $label := printf "litellm.providerRoutes[%d]" $i }}
+{{- if $r.prefix }}
+{{- $label = printf "litellm.providerRoutes: route %q" $r.prefix }}
+{{- end }}
+{{- if not $r.prefix }}
+{{- fail (printf "%s has no prefix: name the first segment of the models it serves (for example openrouter)" $label) }}
+{{- end }}
+{{- if not $r.model }}
+{{- fail (printf "%s has no model: name the gateway's provider pattern the prefix maps to (for example openrouter/*)" $label) }}
+{{- end }}
+{{- if not $r.apiKeyEnv }}
+{{- fail (printf "%s has no apiKeyEnv: name the environment variable that holds the provider's key (supplied through extraSecretEnv); the key itself is never written in a manifest" $label) }}
+{{- end }}
+{{- if not (regexMatch "^[a-z0-9-]+$" (toString $r.prefix)) }}
+{{- fail (printf "%s has a prefix that is not lower-case letters, digits and dashes" $label) }}
+{{- end }}
+{{- if hasKey $seen $r.prefix }}
+{{- fail (printf "%s is declared twice: each prefix names one route" $label) }}
+{{- end }}
+{{- $_ := set $seen $r.prefix true }}
+{{- if has $r.prefix $families }}
+{{- fail (printf "%s would shadow the aliases the chart renders under %s/: choose another prefix" $label $r.prefix) }}
+{{- end }}
+{{- end }}
 {{- $configDir := ternary "/run/litellm" "/etc/litellm" $fromUpstream }}
 apiVersion: v1
 kind: ConfigMap
@@ -98,6 +130,17 @@ data:
         {{- end }}
         {{- end }}
     {{- end }}
+    {{- /* ADR 0350: one wildcard route per provider; the key is read from the variable, never written here.
+           No upstream endpoint or key is inherited: a route goes to its provider. */}}
+    {{- range $routes }}
+      - model_name: {{ printf "%s/*" .prefix | quote }}
+        litellm_params:
+          model: {{ .model | quote }}
+          api_key: {{ printf "os.environ/%s" .apiKeyEnv | quote }}
+          {{- with .apiBase }}
+          api_base: {{ . | quote }}
+          {{- end }}
+    {{- end }}
     litellm_settings:
       # Drops from a call the parameters the target provider does not know, instead of
       # failing — model generations do not agree on `temperature`.
@@ -153,7 +196,7 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: gateway
       annotations:
-        checksum/config: {{ print (toJson $models) (toJson .Values.upstream) (toJson .Values.guardrail) (toJson .Values.spans) (toJson .Values.budgetReservation) $guard $spans $otlp (ternary $fill "" $fromUpstream) | sha256sum }}
+        checksum/config: {{ print (toJson $models) (toJson .Values.upstream) (toJson .Values.guardrail) (toJson .Values.spans) (toJson .Values.budgetReservation) (ternary (toJson $routes) "" (not (empty $routes))) $guard $spans $otlp (ternary $fill "" $fromUpstream) | sha256sum }}
     spec:
       enableServiceLinks: false
       {{- include "tranibor.imagePullSecrets" $ | nindent 6 }}

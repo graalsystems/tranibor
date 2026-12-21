@@ -451,6 +451,37 @@ anthropic/claude-opus-5-5, 4e-06 / 2e-05 USD per token`.
   that is not a LiteLLM, keeps its prices in the values.
 
 
+### Serving a provider through the gateway ([ADR 0350](adr/0350-a-declared-provider-can-be-served-through-the-deployment-s-gateway.md), S106-03)
+
+The embedded gateway can route every model of a provider, not only the aliases listed in
+`tranibor-litellm.models`. Declare one route per provider:
+
+```yaml
+tranibor-litellm:
+  extraSecretEnv:
+    - { name: OPENROUTER_API_KEY, secretName: gateway-secrets, key: openrouter-key }
+  providerRoutes:
+    - prefix: openrouter            # lower-case letters, digits and dashes: models are named `openrouter/<model>`
+      model: "openrouter/*"         # the gateway's provider pattern the prefix maps to
+      apiKeyEnv: OPENROUTER_API_KEY # the NAME of the variable that holds the provider's key
+      # apiBase: https://…          # optional: the provider's own endpoint
+```
+
+- **The key never appears in a manifest.** The route renders `api_key: os.environ/OPENROUTER_API_KEY` and
+  nothing else. The variable is supplied by the chart's existing `extraSecretEnv` (a `{name, secretName, key}`
+  entry per variable, read from a Secret you manage); a route does not inherit `upstream.apiBase` or the
+  upstream's key.
+- **The render refuses** a route without `prefix`, `model` or `apiKeyEnv`, a prefix that is not
+  `[a-z0-9-]+`, two routes with the same prefix, and a prefix that is the first segment of an alias the chart
+  renders (`platform`), which would shadow the deployment's own aliases. The message names the route.
+- **A change of routes restarts the gateway** (it is part of the config checksum). With no route, nothing
+  changes in the rendered config.
+- **Reachable is not usable.** A route makes every model of that provider reachable by the gateway. A model
+  is usable only once it is an enabled entry of an organisation's catalogue: a run key lists its models
+  (ADR 0350). Entries arrive disabled; an administrator enables the ones the organisation accepts. The
+  provider must also be declared in the console, so that the catalogue can discover its models; a wildcard
+  route is never a catalogue entry itself.
+
 ### Prompt caching: which gateway aliases are Anthropic ([ADR 0189](adr/0189-the-platforms-own-model-calls-cache-a-stable-prefix.md), S63-128)
 
 The platform marks a model call's system prompt and tool list with Anthropic cache breakpoints

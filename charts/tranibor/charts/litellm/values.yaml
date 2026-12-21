@@ -31,6 +31,16 @@ models:
   - alias: platform/embed
     model: openai/text-embedding-3-small
     mode: embedding
+# ADR 0350: a wildcard route to a provider, so that every model of that provider is reachable through this
+# gateway. One route = `prefix` (lower-case letters, digits and dashes: `openrouter`, `openrouter-zdr`; the
+# first segment of the names it serves, `<prefix>/<model>`), `model` (the gateway's provider pattern the prefix
+# maps to, `openrouter/*`), `apiKeyEnv` (the NAME of the environment variable that holds the provider's key,
+# `OPENROUTER_API_KEY`; the key itself is never in a manifest) and, optionally, `apiBase`. Supply the variable
+# through `extraSecretEnv` below. A route does not inherit `upstream.apiBase` or `upstream.apiKeySecret`. The
+# render refuses a route without one of the three, a malformed or repeated prefix, and a prefix that is the
+# first segment of an alias the chart renders (`platform`). A route makes the models reachable; one is usable
+# only once an administrator enables it in an organisation's catalogue.
+providerRoutes: []
 database:
   # Dedicated database on the same server (created at initdb by the postgresql subchart).
   name: litellm
@@ -41,7 +51,7 @@ database:
   passwordSecret: {}
   # `prefer`, `require` (a server that refuses clear connections), `verify-full`...
   sslmode: prefer
-# Secrets the models' `apiKeyEnv` name: `[{name: PLATFORM_LLM_KEY, secretName: ..., key: ...}]`.
+# Secrets the models' and the provider routes' `apiKeyEnv` name: `[{name: PLATFORM_LLM_KEY, secretName: ..., key: ...}]`.
 extraSecretEnv: []
 # Read the image's price sheet instead of fetching the upstream one at each start.
 localModelCostMap: false
