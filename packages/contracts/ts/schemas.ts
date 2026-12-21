@@ -2172,6 +2172,8 @@ export type RecipeParametersTableParameter = {
     };
     required?: Array<string>;
     additionalProperties?: false;
+    /** The order of the declared properties, each named once (S63-156): the platform writes it when it accepts a form, since the database keeps an object's keys in its own order. */
+    "x-order"?: Array<string>;
   };
 };
 
@@ -2186,6 +2188,8 @@ export type RecipeParameters = {
   required?: Array<string>;
   /** The values are always closed: `false`, or left out. */
   additionalProperties?: false;
+  /** The order of the declared properties, each named once (S63-156): the platform writes it when it accepts a form, since the database keeps an object's keys in its own order. */
+  "x-order"?: Array<string>;
 };
 
 /** The agent's first message on the control channel, answering the relay's challenge (ADR 0244 §3): its id, and a compact JWS by the installation's Ed25519 key binding the relay's control URL, the id, the protocol, the nonce of this connection's challenge and an `iat` within 60 seconds of the relay's clock (`x-hello-signature` of `relay.yaml`). One control session per id: a hello that verifies replaces the live one, a hello that does not is refused and the live one kept. */
