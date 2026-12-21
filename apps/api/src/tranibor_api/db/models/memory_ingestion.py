@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""How a project's memory ingestion last went (#2776): `memory_ingestions`."""
+"""How a project's memory ingestion last went (#2776), and how its runs last read it (#3544):
+`memory_ingestions`."""
 
 from __future__ import annotations
 
@@ -31,6 +32,11 @@ class MemoryIngestionRecord(Base, PkMixin):
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     #: The facts the last successful cycle pushed.
     last_facts: Mapped[int | None] = mapped_column(nullable=True)
+    #: How the project's runs last read the memory (#3544): a stage that cannot read it goes on with an empty
+    #: context pack, so without these a month of failed reads looked like a memory with nothing to recall.
+    read_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    read_failure_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    read_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     @property
     def failing(self) -> bool:
@@ -38,6 +44,27 @@ class MemoryIngestionRecord(Base, PkMixin):
         if self.last_failure_at is None:
             return False
         return self.last_success_at is None or self.last_failure_at > self.last_success_at
+
+    @property
+    def read_failing(self) -> bool:
+        """The last read failed: a failed read, and no read answered since."""
+        if self.read_failure_at is None:
+            return False
+        return self.read_success_at is None or self.read_failure_at > self.read_success_at
+
+    @classmethod
+    async def record_read(cls, session: AsyncSession, project_id: str, *, error: str | None) -> None:
+        """Keep how a run of the project last read its memory: answered, or failed with why (cut to
+        `ERROR_KEPT`). Idempotent: the row is the project's, overwritten."""
+        row = (await session.execute(select(cls).where(cls.project_id == project_id))).scalar_one_or_none()
+        if row is None:
+            row = cls(project_id=project_id)
+            session.add(row)
+        if error is None:
+            row.read_success_at = utcnow()
+        else:
+            row.read_failure_at, row.read_error = utcnow(), error[:ERROR_KEPT]
+        await session.flush()
 
     @classmethod
     async def record(

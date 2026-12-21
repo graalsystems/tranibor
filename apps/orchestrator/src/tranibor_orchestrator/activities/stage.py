@@ -14,7 +14,7 @@ from typing import Any
 
 import structlog
 from temporalio import activity
-from tranibor_api.db.models import Run
+from tranibor_api.db.models import MemoryIngestionRecord, Run
 from tranibor_api.services import (
     persist_event,
     proposed_actions,
@@ -109,7 +109,7 @@ from .stage_backend import (
     _require_backend_enabled,
     _reviewer_backend,
 )
-from .stage_context import _context_pack
+from .stage_context import MemoryReads, _context_pack
 from .stage_findings import offered_finding_types
 from .stage_gates import gate_rules
 from .stage_placement import place_stage
@@ -678,10 +678,26 @@ async def _memories_and_pack(
         resolved = ResolvedMemories([], [])
         return resolved, await _context_pack(bundle, item, plan, resolved, None)
     resolved = await _memory_bindings(session, bundle, agent)
-    pack = await _context_pack(bundle, item, plan, resolved, await org_memory(session, bundle))
+    reads = MemoryReads()
+    pack = await _context_pack(bundle, item, plan, resolved, await org_memory(session, bundle), reads)
+    await _record_memory_read(bundle.project.id, reads)
     pack = await with_open_items(session, item, pack, plan.role)  # a triage names a duplicate (#3251)
     pack.proposed_actions = await proposed_actions(session, item.id, _run_id(plan))
     return resolved, pack
+
+
+async def _record_memory_read(project_id: str, reads: MemoryReads) -> None:
+    """Keep how this run read the project's memory, for its health (#3544). In a session of its own, short:
+    the stage's own transaction would hold the project's row for as long as it lasts, and every other stage
+    starting meanwhile would wait on it. Never fails the stage."""
+    if not reads.attempted:
+        return
+    try:
+        async with db() as session:
+            error = "; ".join(reads.failures) if reads.failures else None
+            await MemoryIngestionRecord.record_read(session, project_id, error=error)
+    except Exception as failure:
+        logger.warning("memory.read_not_recorded", project=project_id, error=str(failure))
 
 
 async def _record_chain(

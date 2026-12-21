@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import httpx
 import pytest
-from tranibor_adapters.memory.ecphoria import INGEST_BATCH_SIZE, EcphoriaMemory, _memory
+from tranibor_adapters.memory.ecphoria import (
+    INGEST_BATCH_SIZE,
+    EcphoriaMemory,
+    MemoryReadError,
+    _memory,
+)
 from tranibor_core.domain import Fact, Provenance
 
 from ._transport import Wire
@@ -51,6 +56,25 @@ async def test_an_outage_returns_an_empty_pack_and_three_open_the_breaker() -> N
     assert len(fil.requests) == 3, "breaker open: no more waiting"
     assert (await memory_for(Wire()).context_pack("billing", "q", [], 0)).memories == [], (
         "zero budget: no call"
+    )
+
+
+async def test_a_checked_read_says_why_it_failed() -> None:
+    """#3544: the stage still goes on with an empty pack, but the project's health is told why. A timeout's
+    own message is empty, so the read names what it waited for."""
+    slow = memory_for(Wire({("POST", "/api/v1/context-pack"): httpx.ReadTimeout("")}), read_timeout_ms=300)
+    with pytest.raises(MemoryReadError, match=r"no answer within 0.3 s \(ReadTimeout\)"):
+        await slow.checked_context_pack("billing", "q", [], 500)
+    refused = memory_for(Wire({("POST", "/api/v1/context-pack"): (401, "bad key")}))
+    with pytest.raises(MemoryReadError, match="401"):
+        await refused.checked_context_pack("billing", "q", [], 500)
+    for _ in range(2):
+        with pytest.raises(MemoryReadError):
+            await slow.checked_context_pack("billing", "q", [], 500)
+    with pytest.raises(MemoryReadError, match="three reads in a row"):
+        await slow.checked_context_pack("billing", "q", [], 500)
+    assert (await memory_for(Wire()).checked_context_pack("billing", "q", [], 0)).memories == [], (
+        "zero budget: no read, no failure"
     )
 
 

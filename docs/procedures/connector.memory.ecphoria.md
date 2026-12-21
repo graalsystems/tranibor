@@ -31,7 +31,9 @@ Usually the chart's `global.memory.*` values. To declare it on a project: Connec
 
 ## Test it
 
-Press **Test**: it calls Ecphoria's `/health` for the tenant and shows its status.
+Press **Test**: it calls Ecphoria's `/health` for the tenant and shows its status. Afterwards, the project's
+**Memory** page says whether its runs read the memory: a failed read turns its health to failing with why
+(a timeout names how long it waited), and the inbox lists it beside a memory loop whose last cycle failed.
 
 ## When it fails
 

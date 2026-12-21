@@ -559,9 +559,10 @@ export const shell = {
   "shell.memories.lastFed": "Last given",
   "shell.memories.failing":
     "The memory of {projects} does not answer: runs receive no memory and what they learn is not recorded. Hover the status for the error.",
-  "shell.memories.learningStopped": "Memory not learning",
+  "shell.memories.learningStopped": "Memory failing",
   "shell.memories.learningStoppedHint":
-    "The last time these projects' runs were written to memory, it failed: what agents learn is lost until it works again.",
+    "The last time these projects' runs were written to memory or read it, it failed: what agents learn is lost, or runs start without it, until it works again.",
+  "shell.memories.readsFailing": "runs get no memory: their last read failed",
   "shell.memories.learningStoppedSince": "failed {when}; last success {last}",
   "shell.memories.never": "never",
   "shell.memory.decisionRefused": "decision refused",

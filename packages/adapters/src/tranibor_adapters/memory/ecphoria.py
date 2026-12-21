@@ -49,6 +49,10 @@ DEFAULT_READ_TIMEOUT_MS = 2000
 INGEST_BATCH_SIZE = 25
 
 
+class MemoryReadError(Exception):
+    """A read of the memory that did not answer: its message says why, for the project's memory health."""
+
+
 class EcphoriaMemory:
     """The Ecphoria REST client, one tenant per project."""
 
@@ -153,8 +157,20 @@ class EcphoriaMemory:
         self, project: str, query: str, paths: list[str], budget_tokens: int, kinds: list[str] | None = None
     ) -> ContextPack:
         """Composite endpoint E-05. Any failure returns an **empty** pack, never an error."""
-        if budget_tokens <= 0 or self._circuit_open():
+        try:
+            return await self.checked_context_pack(project, query, paths, budget_tokens, kinds)
+        except MemoryReadError:
             return ContextPack.empty(query)
+
+    async def checked_context_pack(
+        self, project: str, query: str, paths: list[str], budget_tokens: int, kinds: list[str] | None = None
+    ) -> ContextPack:
+        """`context_pack`, which says why a read failed instead of answering an empty pack (#3544): the stage
+        still goes on without memory, but the project's memory health records the failure."""
+        if budget_tokens <= 0:
+            return ContextPack.empty(query)
+        if self._circuit_open():
+            raise MemoryReadError("the memory failed three reads in a row: not asked for 30 s")
         try:
             payload = await asyncio.wait_for(
                 self._request(
@@ -172,9 +188,16 @@ class EcphoriaMemory:
                 ),
                 timeout=self.read_timeout * 2,
             )
-        except (TimeoutError, UpstreamError, httpx.HTTPError):
+        except (TimeoutError, httpx.TimeoutException) as failure:
+            # A timeout's own message is empty ("ReadTimeout: "): say what was waited for instead.
             self._trip()
-            return ContextPack.empty(query)
+            raise MemoryReadError(
+                f"no answer within {self.read_timeout:g} s ({type(failure).__name__}); "
+                "the connection's read_timeout_ms bounds it"
+            ) from failure
+        except (UpstreamError, httpx.HTTPError) as failure:
+            self._trip()
+            raise MemoryReadError(f"{type(failure).__name__}: {failure}"[:300]) from failure
         self._failures = 0
         return ContextPack(
             query=query,

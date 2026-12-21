@@ -95,8 +95,9 @@ class ProjectMemorySummary(Dto):
     enabled: bool = False
     #: The caller may change this memory (its proposals, its policy): only they get the provider's raw error.
     can_manage: bool = False
-    #: `ok`: its loop's last cycle did not fail; `failing`: it did (no search is made to tell); `off`: memory
-    #: is off for this project. `health_detail` is the raw error, for who can manage the memory, else empty.
+    #: `ok`: its loop's last cycle did not fail, nor its runs' last read; `failing`: one did (no search is
+    #: made to tell; #3544 for the reads); `off`: memory is off for this project. `health_detail` is the raw
+    #: error, for who can manage the memory, else empty.
     health: Literal["ok", "failing", "off"] = "off"
     health_detail: str = ""
     #: Proposals waiting for review in the project's shared memory, counted up to 100; `None` when the

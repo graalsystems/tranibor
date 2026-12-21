@@ -234,3 +234,56 @@ async def test_the_raw_provider_error_and_the_inbox_entry_go_only_to_who_can_man
     assert rows[0].can_manage is True
     assert "acct-42" in rows[0].ingestion_error and "acct-42" in rows[0].health_detail
     assert [f.project for f in failing] == ["billing-api"]
+
+
+async def _read(project_id: str, *, error: str | None = None) -> None:
+    from tranibor_api.db.models import MemoryIngestionRecord
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        await MemoryIngestionRecord.record_read(session, project_id, error=error)
+
+
+async def test_a_memory_the_runs_cannot_read_is_failing_until_a_read_answers(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """#3544: on an operator's production instance every read timed out for a month and the health said
+    "ok", derived from the ingestion loop alone. A failed read is a failing memory, in the project's health,
+    on `/memories` and in the inbox, with why; the loop's own fields stay the loop's."""
+
+    async def failures() -> list[dict[str, Any]]:
+        response = await client.get("/api/v1/orgs/northwind/memory/failures")
+        assert response.status_code == 200, response.text
+        return list(response.json()["projects"])
+
+    await _ingestion(project["id"], facts=3)
+    await _read(project["id"])
+    [summary] = await _overview(client)
+    assert summary["health"] == "ok"
+
+    await _read(project["id"], error="no answer within 0.3 s (ReadTimeout)")
+    [summary] = await _overview(client)
+    assert (summary["health"], summary["ingestion_failing"]) == ("failing", False)
+    assert summary["health_detail"] == "reads: no answer within 0.3 s (ReadTimeout)"
+    health = (await client.get("/api/v1/projects/billing-api/memory/health")).json()
+    assert (health["health"], health["health_detail"]) == ("failing", summary["health_detail"])
+    [row] = await failures()
+    assert (row["project"], row["ingestion_failing"], row["ingestion_error"]) == ("billing-api", False, "")
+    assert "ReadTimeout" in row["health_detail"]
+
+    await _read(project["id"])
+    assert await failures() == []
+    [summary] = await _overview(client)
+    assert (summary["health"], summary["health_detail"]) == ("ok", "")
+
+
+async def test_a_failed_read_and_a_failed_cycle_are_both_named(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    await _ingestion(project["id"], error="504 : embedding provider: no credits")
+    await _read(project["id"], error="RuntimeError: refused")
+    [summary] = await _overview(client)
+    assert (
+        summary["health_detail"]
+        == "reads: RuntimeError: refused; RuntimeError: 504 : embedding provider: no credits"
+    )

@@ -122,14 +122,16 @@ async def summaries(
         manage = principal.can(Permission.MEMORY_WRITE, organisation.slug, project.slug)
         failing = ingestion_failing(ingestion)
         error = (ingestion.last_error or "") if ingestion else ""
+        reads_failing = read_failing(ingestion)
         summary = ProjectMemorySummary(
             project=project.slug,
             name=project.name,
             enabled=enabled,
             can_manage=manage,
             # What the loop last did, not a search: a memory whose cycle failed does not learn.
-            health=("failing" if failing else "ok") if enabled else "off",
-            health_detail=error[:200] if manage and failing and enabled else "",
+            # A memory the runs cannot read fails as surely as one that does not learn (#3544).
+            health=("failing" if failing or reads_failing else "ok") if enabled else "off",
+            health_detail=_detail(ingestion, failing, reads_failing)[:200] if manage and enabled else "",
             runs=runs,
             runs_fed=fed,
             last_fed_at=last_fed,
@@ -173,11 +175,27 @@ def ingestion_failing(row: Any) -> bool:
     return bool(row is not None and row.failing)
 
 
+def read_failing(row: Any) -> bool:
+    """The last read of a run failed, and none answered since (#3544)."""
+    return bool(row is not None and row.read_failing)
+
+
+def _detail(row: Any, ingestion: bool, reads: bool) -> str:
+    """What failed, in the backend's words: the reads first (the runs go without memory), then the loop."""
+    parts = []
+    if reads:
+        parts.append(f"reads: {row.read_error or 'failed'}")
+    if ingestion:
+        parts.append(row.last_error or "")
+    return "; ".join(p for p in parts if p)
+
+
 async def failing_ingestions(
     session: AsyncSession, principal: Principal, organisation: Organization
 ) -> list[ProjectMemorySummary]:
-    """The projects whose memory loop's last cycle failed that the caller may manage (a reader cannot act
-    on it, so the inbox does not tell them): one query, no backend asked, so it can count on every page."""
+    """The projects whose memory loop's last cycle failed, or whose runs' last read of it failed (#3544),
+    that the caller may manage (a reader cannot act on it, so the inbox does not tell them): one query, no
+    backend asked, so it can count on every page."""
     from ..db.models import MemoryIngestionRecord
 
     rows = (
@@ -188,7 +206,8 @@ async def failing_ingestions(
                 Project.org_id == organisation.id,
                 Project.status != "archived",
                 listed(),
-                MemoryIngestionRecord.last_failure_at.is_not(None),
+                MemoryIngestionRecord.last_failure_at.is_not(None)
+                | MemoryIngestionRecord.read_failure_at.is_not(None),
             )
             .order_by(Project.slug)
         )
@@ -197,7 +216,7 @@ async def failing_ingestions(
     live = [
         (project, row)
         for project, row in rows
-        if ingestion_failing(row)
+        if (ingestion_failing(row) or read_failing(row))
         and principal.can(Permission.MEMORY_WRITE, organisation.slug, project.slug)
         and (await effective_policy(session, project.id)).memory.enabled
     ]
@@ -208,10 +227,11 @@ async def failing_ingestions(
             enabled=True,
             can_manage=True,
             health="failing",
-            ingestion_failing=True,
+            health_detail=_detail(row, ingestion_failing(row), read_failing(row))[:200],
+            ingestion_failing=ingestion_failing(row),
             last_ingested_at=row.last_success_at,
-            ingestion_failed_at=row.last_failure_at,
-            ingestion_error=row.last_error or "",
+            ingestion_failed_at=row.last_failure_at if ingestion_failing(row) else None,
+            ingestion_error=(row.last_error or "") if ingestion_failing(row) else "",
         )
         for project, row in live
     ]

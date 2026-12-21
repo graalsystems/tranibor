@@ -58,6 +58,29 @@ describe("the inbox says when a project's memory stopped learning (#2776)", () =
     expect(list.textContent).toContain("last success never");
   });
 
+  // #3544: every read timed out for a month while the health said "ok".
+  it("says when the runs cannot read the memory, with why", async () => {
+    vi.mocked(api.memoryIngestionFailures).mockResolvedValue(
+      failures([
+        {
+          project: "learning",
+          name: "Learning",
+          enabled: true,
+          can_manage: true,
+          health: "failing",
+          health_detail: "reads: no answer within 0.3 s (ReadTimeout)",
+          ingestion_failing: false,
+          ingestion_error: "",
+        },
+      ]),
+    );
+    view();
+    const list = await screen.findByTestId("memory-failures");
+    expect(list.textContent).toContain("runs get no memory: their last read failed");
+    expect(list.textContent).toContain("ReadTimeout");
+    expect(list.textContent).not.toContain("last success");
+  });
+
   it("does not tell who cannot change the memory: a reader cannot act on it", async () => {
     vi.mocked(api.memoryIngestionFailures).mockResolvedValue(
       failures([

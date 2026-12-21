@@ -48,6 +48,8 @@ ALLOWED_SOURCES = {
     # helpers: both English names, not renamed.
     "test_retry_reserve_after_guard_stop",
     "test_subscription_never_retries",
+    # #3544: a stage's recorded memory read reuses the memory-at-run tests' project, agent and plan.
+    "test_agent_memories_at_run",
 }
 
 #: Names that used to be imported from French-named modules and now live in `kits/`.

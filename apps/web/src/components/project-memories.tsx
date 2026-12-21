@@ -163,7 +163,8 @@ export function ProjectMemoryHealthNote({ project }: { project: string }) {
 }
 
 /**
- * In the inbox: the projects whose memory stopped learning, their last ingestion having failed (#2776).
+ * In the inbox: the projects whose memory stopped learning, their last ingestion having failed (#2776), or
+ * whose runs could not read it, their last read having failed (#3544).
  * Nothing to decide, but someone must know: on dev the embedding provider ran out of credit and a week of
  * lessons was lost without a word. Silent when no memory fails.
  */
@@ -192,18 +193,20 @@ export function MemoryFailuresCard({
               {row.name ?? row.project}
             </Link>
             <span className="text-xs text-ink-muted">
-              {t("shell.memories.learningStoppedSince", {
-                when: row.ingestion_failed_at
-                  ? relative(row.ingestion_failed_at)
-                  : "—",
-                last: row.last_ingested_at
-                  ? relative(row.last_ingested_at)
-                  : t("shell.memories.never"),
-              })}
+              {row.ingestion_failing
+                ? t("shell.memories.learningStoppedSince", {
+                    when: row.ingestion_failed_at
+                      ? relative(row.ingestion_failed_at)
+                      : "—",
+                    last: row.last_ingested_at
+                      ? relative(row.last_ingested_at)
+                      : t("shell.memories.never"),
+                  })
+                : t("shell.memories.readsFailing")}
             </span>
-            {row.ingestion_error ? (
+            {row.health_detail || row.ingestion_error ? (
               <span className="w-full text-xs text-danger-text" data-verbatim>
-                {row.ingestion_error}
+                {row.health_detail || row.ingestion_error}
               </span>
             ) : null}
           </li>
