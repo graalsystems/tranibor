@@ -11,7 +11,9 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select, update
+from sqlalchemy import select
+
+from .kits.spaces import become_space
 
 ME = "admin@northwind.dev"
 RUN = "NOTES-1-implement-1"
@@ -179,17 +181,10 @@ async def test_a_rule_without_separation_of_duties_adds_nothing(
 async def test_a_personal_space_owner_still_decides_what_their_runner_proposed(
     client: AsyncClient, project: dict[str, Any]
 ) -> None:
-    from tranibor_api.db.models import Project
-    from tranibor_api.db.session import session_scope
 
     action = await _proposal(project, executed_at="outpost:{outpost}")
     ids = await _ids()
-    async with session_scope(orgs="*") as session:
-        await session.execute(
-            update(Project)
-            .where(Project.id == project["id"])
-            .values(kind="personal", owner_user_id=ids["me"])
-        )
+    await become_space(project["id"], ids["me"])
     assert (await _approve(client, project, action)).status_code == 200
 
 

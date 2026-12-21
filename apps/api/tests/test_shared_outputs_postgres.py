@@ -43,7 +43,7 @@ async def _scene() -> dict[str, str]:
     )
     from tranibor_api.db.session import session_scope
     from tranibor_api.services import person_artifacts
-    from tranibor_api.services.spaces import personal_space
+    from tranibor_api.services.spaces import space_of
     from tranibor_core import utcnow
 
     async with session_scope(orgs="*") as session:
@@ -56,7 +56,7 @@ async def _scene() -> dict[str, str]:
         await session.flush()
         session.add_all(Membership(user_id=p.id, org_id=org.id, role="viewer") for p in people.values())
         await session.flush()
-        space = await personal_space(session, org, people["owner"])
+        space = await space_of(session, org, people["owner"])
         item = WorkItem(project_id=space.id, tracker_key="ME-1", title="Mine", state="brief")
         session.add(item)
         await session.flush()

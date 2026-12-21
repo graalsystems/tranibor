@@ -96,7 +96,7 @@ from .conversation_turns import (
     watch_cancel,
 )
 from .model_stream import OnDelta
-from .spaces import personal_space
+from .spaces import space_of
 
 if TYPE_CHECKING:
     from ..rbac import Principal
@@ -134,7 +134,7 @@ async def open_conversation(  # noqa: PLR0913 - the terms of a conversation, one
     user = await session.get(User, principal.user_id)
     if user is None:
         raise not_found("User", principal.user_id)
-    space = await personal_space(session, organisation, user)
+    space = await space_of(session, organisation, user)
     if installation_id is not None:
         # The installation's policy (manifest, then its overrides) bounds the conversation; what the
         # caller names itself wins.

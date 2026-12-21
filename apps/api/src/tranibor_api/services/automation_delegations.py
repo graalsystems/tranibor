@@ -80,7 +80,7 @@ from .assistant_delegations import (
 from .broker import BrokerTool
 from .connected_accounts import CONNECTED, connect_url
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
-from .spaces import find_personal_space
+from .spaces import space_of
 
 logger = get_logger("tranibor.automation_delegations")
 
@@ -123,13 +123,10 @@ async def _reach(session: AsyncSession, head: Any) -> tuple[Any, dict[str, Broke
     """The owner's personal space and what they reach in Ask from it (`recipe_tools.owner_reach`)."""
     organisation = await session.get(Organization, head.org_id)
     user = await session.get(User, head.owner_user_id)
-    space = (
-        await find_personal_space(session, organisation, user)
-        if organisation is not None and user is not None
-        else None
-    )
-    found = await recipe_tools.owner_reach(session, space, user.id) if space is not None and user else {}
-    return space, found
+    if organisation is None or user is None:
+        return None, {}  # the artifact's organisation or owner is gone: nothing reached
+    space = await space_of(session, organisation, user)
+    return space, await recipe_tools.owner_reach(session, space, user.id)
 
 
 async def reads_of(

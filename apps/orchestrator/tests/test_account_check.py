@@ -25,10 +25,10 @@ CHECK = "c1"
 
 async def _asked(setup: Fixture) -> tuple[str, dict[str, str]]:
     """Ada lent her account and asked for a check: her id, and the workflow's payload."""
-    from tranibor_api.db.models import Organization, User
+    from tranibor_api.db.models import Membership, Organization, User
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.lent_subscriptions import account_row
-    from tranibor_api.services.spaces import personal_space
+    from tranibor_api.services.spaces import space_of
     from tranibor_core import utcnow
 
     ada = (await _scene(setup))["ada"]
@@ -37,7 +37,10 @@ async def _asked(setup: Fixture) -> tuple[str, dict[str, str]]:
         org = await session.get(Organization, await org_id(setup))
         user = await session.get(User, ada)
         assert org is not None and user is not None
-        space = await personal_space(session, org, user)
+        # The owner of a space is a member of its organisation (ADR 0348 §3); the scene writes only the user.
+        session.add(Membership(org_id=org.id, user_id=ada, role="contributor"))
+        await session.flush()
+        space = await space_of(session, org, user)
         row = await account_row(session, org.id, ada, "anthropic")
         row.check_id, row.check_state, row.checked_at = CHECK, "running", utcnow()
         return ada, {"check_id": CHECK, "org_id": org.id, "project_id": space.id}

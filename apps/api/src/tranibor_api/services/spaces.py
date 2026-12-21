@@ -25,11 +25,14 @@ import hashlib
 from dataclasses import dataclass
 from typing import Final
 
+from fastapi import status
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..db.models import Organization, Project, User
+from ..db.models import Membership, Organization, Project, User
+from ..db.session import in_platform_scope
+from ..errors import ApiError
 
 #: The kind of a space's row, and of a team's project (`db.models.projects.PROJECT_KINDS`). Read here only.
 PERSONAL: Final = "personal"
@@ -143,10 +146,43 @@ def spaces_only() -> ColumnElement[bool]:
     return Project.kind == PERSONAL
 
 
-async def find_personal_space(
-    session: AsyncSession, organisation: Organization, user: User
-) -> Project | None:
-    """The person's space in the organisation, if it exists."""
+def space_name(display_name: str | None, email: str) -> str:
+    """The name of a person's space: the console says *My space*; this one names whose it is (the migration
+    that creates the missing spaces writes the same)."""
+    return f"Personal space of {display_name or email}"
+
+
+class NotAMemberError(ApiError):
+    """A space is a member's: a person with no membership in the organisation, or a machine account, has
+    none. 404, as the organisation itself answers to a non-member (`deps.project_context`)."""
+
+    def __init__(self, organisation: Organization, user: User) -> None:
+        super().__init__(
+            status.HTTP_404_NOT_FOUND,
+            "Space not found",
+            f"`{user.email}` has no space in `{organisation.slug}`: a space is a member's",
+            extra={"code": NOT_A_MEMBER},
+        )
+
+
+#: The code of `NotAMemberError`'s problem document.
+NOT_A_MEMBER: Final = "not_a_member"
+
+
+async def _is_member(session: AsyncSession, organisation: Organization, user: User) -> bool:
+    """A person with a role in the organisation, on it or on one of its projects (`deps._principal_from_user`
+    reads the same rows)."""
+    if user.is_service:
+        return False
+    found = await session.execute(
+        select(Membership.id)
+        .where(Membership.org_id == organisation.id, Membership.user_id == user.id)
+        .limit(1)
+    )
+    return found.first() is not None
+
+
+async def _find(session: AsyncSession, organisation: Organization, user: User) -> Project | None:
     return (
         await session.execute(
             select(Project).where(
@@ -156,16 +192,16 @@ async def find_personal_space(
     ).scalar_one_or_none()
 
 
-async def personal_space(session: AsyncSession, organisation: Organization, user: User) -> Project:
-    """The person's space in the organisation, created on first use. Idempotent, and safe when two requests
-    of the same person race: the unique index keeps one, and the loser reads it back."""
-    existing = await find_personal_space(session, organisation, user)
+async def _read_or_create(session: AsyncSession, organisation: Organization, user: User) -> Project:
+    """The person's space, created when missing. Idempotent, and safe when two transactions race: the unique
+    index `uq_projects_personal_owner` keeps one, and the loser reads it back."""
+    existing = await _find(session, organisation, user)
     if existing is not None:
         return existing
     space = Project(
         org_id=organisation.id,
         slug=personal_slug(user.id),
-        name=f"Personal space of {user.display_name or user.email}",
+        name=space_name(user.display_name, user.email),
         # A project with no repository and no connector: what a person's tasks need comes later (ADR 0137).
         config={"org": organisation.slug, "slug": personal_slug(user.id)},
         status="active",
@@ -177,8 +213,34 @@ async def personal_space(session: AsyncSession, organisation: Organization, user
             session.add(space)
             await session.flush()
     except IntegrityError:
-        raced = await find_personal_space(session, organisation, user)
+        raced = await _find(session, organisation, user)
         if raced is None:
             raise
         return raced
     return space
+
+
+async def ensure_for_membership(
+    session: AsyncSession, organisation: Organization, user: User
+) -> Project | None:
+    """Creates the space a person gets with their membership, in the caller's transaction (ADR 0348 §3):
+    every path that makes a person a member of an organisation calls it after writing the membership.
+    Idempotent; a machine account gets none (`None`). Runs in the platform scope: an administrator who adds
+    a member writes a space that row-level security lets only its owner read."""
+    if user.is_service:
+        return None
+    async with in_platform_scope(session):
+        return await _read_or_create(session, organisation, user)
+
+
+async def space_of(session: AsyncSession, organisation: Organization, user: User) -> Project:
+    """The space of a member of the organisation; `NotAMemberError` (404) for anyone else.
+
+    Every member has one since S105-03 (created with the membership, and by the migration for those before),
+    so this is a read. A member whose space is still missing (a membership written by an extension that does
+    not call `ensure_for_membership` yet, or by a replica of the previous release during an upgrade) gets it
+    created here rather than a failure: a member is never refused their own space."""
+    async with in_platform_scope(session):
+        if not await _is_member(session, organisation, user):
+            raise NotAMemberError(organisation, user)
+        return await _read_or_create(session, organisation, user)

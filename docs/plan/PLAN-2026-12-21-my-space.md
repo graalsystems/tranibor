@@ -71,11 +71,19 @@ Each route enters `CONTRACT_ONLY` in `apps/api/tests/test_contract_conformance.p
 
 ## S105-03 — created with the membership
 
-- `spaces.ensure_for_membership(session, organisation, user)` called by every membership insert: an administrator's
-  addition (`routers/admin.py`), the identity provider's sign-in that maps the organisation (`routers/auth.py`), the
-  bootstrap (`bootstrap.py`), the SCIM hook (`edition.py`), the merge (`services/user_admin.py`).
-- A migration creates the space of every member who has none (idempotent, by the unique partial index).
-- `find_personal_space` goes; `space_of` raises `NotAMember` for a non-member. The five silent fallbacks
+- `spaces.ensure_for_membership(session, organisation, user)` called by every membership insert of a person: an
+  administrator's addition, to the organisation or to one of its projects (`routers/admin.py`), the identity
+  provider's sign-in that maps the organisation (`routers/auth.py`), the bootstrap (`bootstrap.py`), the creation
+  of an organisation (its creator, `routers/projects.py`), the merge (`services/user_admin.py`, after the moves:
+  ADR 0325's rule keeps a space from being merged). The core holds no SCIM membership path (`edition.py` declares
+  a group mapper the sign-in uses): an extension that writes memberships calls `ensure_for_membership`. A machine
+  account gets no space.
+- A migration (`20261221_1300_s105_03_spaces_for_members.py`) creates the space of every person with a membership
+  (on the organisation or on one of its projects) who has none, with `personal_slug` and `space_name`;
+  idempotent, `ON CONFLICT DO NOTHING` on the unique partial index.
+- `find_personal_space` and `personal_space` go; `space_of` raises `NotAMemberError` (404, code `not_a_member`,
+  as the project frame answers a non-member) for a non-member or a machine account, and creates a member's space
+  that is still missing (a membership an extension wrote) rather than refuse a member. The five silent fallbacks
   (`assistant_made_of`, `assistant_sources`, `automation_delegations`, `automations` ×2) and the 404 of
   `lent_checks.network` become plain reads.
 - **Proves**: a member created by each path has a space in the same transaction; the migration is replayable.

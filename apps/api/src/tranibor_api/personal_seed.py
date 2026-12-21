@@ -423,9 +423,9 @@ async def _give_the_space_its_starter(
     """The owner's space with the starter's template, its workflow as the default and the runner's values
     written down: in the template's policy for a space without one, in the space's own policy otherwise."""
     from .services.definitions import active_policy, ensure_defaults
-    from .services.spaces import personal_space
+    from .services.spaces import space_of
 
-    space = await personal_space(session, organisation, owner)
+    space = await space_of(session, organisation, owner)
     space.template_ref = STARTER_TEMPLATE
     current = await active_policy(session, space.id)
     masking = _masking_required(organisation)

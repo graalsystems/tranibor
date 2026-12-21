@@ -18,6 +18,7 @@ from tranibor_api.errors import ApiError
 
 from .agent_scopes_kit import ADMIN, ORG, add_member, as_user
 from .conftest import SUITE_ON_POSTGRES, without_postgres
+from .kits.spaces import become_space
 
 ADA, GRACE, LINUS, VIEW = (
     "ada@northwind.dev",
@@ -607,11 +608,7 @@ async def test_cannot_hold_names_each_condition(
     assert await _why_not(ADA, project, item) is None
 
     # A personal space: its owner and nobody else.
-    ada = await _user_id(ADA)
-    async with session_scope(orgs="*") as session:
-        row = await session.get(Project, project["id"])
-        assert row is not None
-        row.kind, row.owner_user_id = "personal", ada
+    await become_space(project["id"], await _user_id(ADA))
     assert await _why_not(GRACE, project, item) == "not_the_owner"
     assert await _why_not(ADA, project, item) is None
     await as_user(client, GRACE)

@@ -26,20 +26,19 @@ from ..schemas.assistant_catalogue import AssistantNeed, AssistantNeedConnector,
 from .assistant_catalogue import needs_of
 from .assistants import bindings_of
 from .catalogue_rights import SELECTED_PROJECTS, enabled_ids
-from .spaces import find_personal_space
+from .spaces import space_of
 
 #: The organisation's policy that closes an operation to every call.
 FORBIDDEN = "forbidden"
 
 
 async def _reachable_ids(session: AsyncSession, principal: Principal, organisation: Organization) -> set[str]:
-    """The `selected_projects` connectors turned on for the person's own space; empty while it does not
-    exist yet (it is created by the first conversation)."""
+    """The `selected_projects` connectors turned on for the person's own space (every member has one since
+    S105-03); none for a machine account, which has no space."""
     user = await session.get(User, principal.user_id) if principal.user_id else None
-    if user is None:
+    if user is None or user.is_service:
         return set()
-    space = await find_personal_space(session, organisation, user)
-    return await enabled_ids(session, space) if space is not None else set()
+    return await enabled_ids(session, await space_of(session, organisation, user))
 
 
 async def needs_for(

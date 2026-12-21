@@ -52,6 +52,7 @@ from ..db.models import (
     Membership,
     MemoryStore,
     NoticeChannel,
+    Organization,
     OrgGroupMember,
     Outpost,
     Passkey,
@@ -75,7 +76,7 @@ from .connected_accounts import forget_account
 from .lent_subscriptions import withdraw_on_leaving
 from .person_artifacts import hand_over_artifacts
 from .row_transfer import Tally, transfer
-from .spaces import spaces_only
+from .spaces import ensure_for_membership, spaces_only
 
 #: A retired account's address: a reserved domain that no provider asserts and no invitation can name.
 RETIRED_DOMAIN: Final = "merged.invalid"
@@ -306,6 +307,16 @@ async def _merge(session: AsyncSession, principal: Principal, source: User, targ
     for step in steps:
         await step()
     await hand_over_artifacts(session, tally, s, t)
+    # The memberships the target received come with a space where it held none and the source's did not move
+    # to it (ADR 0348 §3, ADR 0325: a space is never merged into another).
+    for organisation in (
+        await session.execute(
+            select(Organization).where(
+                Organization.id.in_(select(Membership.org_id).where(Membership.user_id == t))
+            )
+        )
+    ).scalars():
+        await ensure_for_membership(session, organisation, target)
     await _retire(session, source, target)
     return tally
 
