@@ -4868,7 +4868,7 @@ proposes the request with the card the member confirms.
 
 ### Automations
 
-On *Administration › Ask*, **Automations** says whether the recipes of the organisation's members may call their
+On *Administration › Automations* (`/admin/automations`), **Automations** says whether the recipes of the organisation's members may call their
 connectors (ADR 0334 §8): **No** (the default) or **Yes**, changed by an organisation administrator only. With
 **No**, the house assistant makes documents from the discussion's files as before, but proposes no recipe that
 calls a connector (it says that automations are off here); an automation made before is neither run nor
@@ -4905,8 +4905,8 @@ beside the replayed run's (before, after, difference), and the discussion is tol
 
 ### Reads granted to automations
 
-A connector that answers under its own identity only (one organisation token) is never offered to Ask. Below the
-servers on *Administration › Ask*, **Reads granted to automations** lets an administrator grant chosen **read**
+A connector that answers under its own identity only (one organisation token) is never offered to Ask. On
+*Administration › Automations*, **Reads granted to automations** lets an administrator grant chosen **read**
 operations of such a connector to named members or groups, for their automations (recipes with tools, ADR 0334
 §10): choose the connector, tick its read operations (a write is never offered, and the API refuses one), give
 each an optional argument constraint (a JSON Schema the call's arguments must also satisfy, for instance one card's
@@ -4964,7 +4964,7 @@ with its title, the file it writes, its current version, request and script. A c
 that file is the tool's next version; the assistant calls the tool's reads in it again before it proposes the change,
 as for any recipe. The move is in the audit log (`artifact.moved_to_discussion`).
 
-On *Administration › Ask*, a pending offer's card shows, before its script, **What changed** since the last approved
+On *Administration › Automations*, a pending offer's card shows, before its script, **What changed** since the last approved
 revision of the same tool (ADR 0341 §5): each revision since, with the assistant's sentence of what it changes, or
 else what was asked for; the changes to the approved script, line by line (cut past 64,000 characters, when the card
 says so); and the figures of the revision's last replay on the same data, before and after, when there is one. A
