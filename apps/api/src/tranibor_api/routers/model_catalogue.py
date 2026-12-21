@@ -283,6 +283,8 @@ async def sync_catalogue(
     result = await service.sync(session, organisation, models, principal.email, provider_name=provider)
     if result["conflicts"]:
         log.warning("model_sync_conflicts", provider=provider, models=result["conflicts"])
+    if result["route_names"]:
+        log.info("model_sync_route_names_ignored", count=result["route_names"])
     await record(
         session, principal, "models.catalogue.sync", org_id=organisation.id, target_type="organisation",
         target_id=organisation.id, **({"provider": provider} if provider else {}), **result,

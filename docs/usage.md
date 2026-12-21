@@ -2613,7 +2613,7 @@ a spend back leaves the line `unmeasured`).
   named `<prefix>/<id>` and run exactly like a gateway alias. Nothing changes in the path: the run's key is the
   gateway's own, minted with `models=[<entry name>]`, and the masking of secrets and personal data, the spans, the
   per-key model allowlist, the budget and the data-class check apply as to any model; no key is ever minted at the
-  provider. The gateway lists only the route, so the entry is what says the model exists. Such a model is
+  provider. The platform takes a provider as served when the gateway's listing holds `<prefix>/*` or at least one model named `<prefix>/…`, and it ignores that listing of the provider's models on purpose (a gateway shows the names and prices of its own price map, not the provider's catalogue, and *Sync from the gateway* skips them): the entry, synced from the provider, is what says the model exists. Such a model is
   unusable, in the pickers and for a run, while its entry is disabled, while its provider is disabled, has no key
   or failed its last test (the refusal names the provider and says what to do), and for a project or an
   organisation that brings a gateway of its own, which holds no such route. An engine that speaks only its own

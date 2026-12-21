@@ -329,3 +329,27 @@ async def test_the_command_fails_after_trying_everything_when_an_item_failed(
     assert code == 1
     assert lines[-1]["failed"] == 2 and lines[-1]["refreshed"] >= 3
     assert setup.listings[OWN].calls == 2, "the other provider was still tried"
+
+
+async def test_the_refresh_ignores_the_names_a_gateway_expands_from_a_provider_route(setup: World) -> None:
+    """The scheduled refresh goes through the same sync: a gateway that lists `openrouter/<id>` names (its
+    expansion of the wildcard) creates, updates and marks missing nothing under the prefix."""
+    setup.gateway.models.extend(
+        [_model("openrouter/z/priced"), GatewayModel(model_name="openrouter/*", litellm_model="x")]
+    )
+    for _ in range(2):
+        items = await _refresh()
+        assert _item(items, "northwind", None)["added"] == 0
+        assert _item(items, "northwind", None)["missing"] == 0
+    rows = await _rows("northwind")
+    assert "openrouter/z/priced" not in rows and "openrouter/*" not in rows
+    assert rows["openrouter/a/one"].missing_since is None and rows["openrouter/a/one"].provider_name == PLAT
+
+
+async def test_a_gateway_listing_only_the_expanded_names_is_read_as_serving_the_provider(
+    setup: World,
+) -> None:
+    setup.deployment.models = [_model("openrouter/x/y")]
+    await _set_provider(PLAT, served_through="direct")
+    await _refresh()
+    assert (await _provider(PLAT)).served_through == "gateway"

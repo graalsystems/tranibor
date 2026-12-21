@@ -11233,3 +11233,13 @@ stories:
     depends_on: [S106-14, S106-16, S106-17, S106-20]
     acceptance:
       - "With the policy off no usable model carries a verdict and no picker or Library page shows a restriction; in report a picker warns without blocking; in enforce it blocks as before"
+  - id: S106-27
+    title: "fix(api): the gateway does not list a provider's route as a wildcard"
+    stream: S106
+    sprint: 7
+    priority: 1
+    size: S
+    depends_on: [S106-01, S106-05, S106-06]
+    acceptance:
+      - "A gateway that lists models named under a provider's route prefix, or the literal wildcard, is read as serving that provider; one that lists nothing under the prefix is not"
+      - "The deployment-gateway sync, by hand and scheduled, creates, updates and marks missing no name under a provider's route prefix, in open and curated mode; a provider's sync still creates its entries disabled"

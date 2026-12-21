@@ -75,7 +75,7 @@ written by its administrator through the API; none belongs in this repository.
 | 4 | S106-16 to S106-20 | The console, mock data first (`src/mocks/data.ts`). |
 | 5 | S106-21 | A route that reaches only endpoints that keep nothing. |
 | 6 | S106-22, S106-24 | Plugins' descriptors and remote servers' hints. |
-| 7 | S106-26 | A correction: a policy that is `off` changes nothing a member sees. |
+| 7 | S106-26, S106-27 | Corrections: a policy that is `off` changes nothing a member sees; the gateway's listing does not show a provider's route as a wildcard. |
 
 ## Stories
 
@@ -416,6 +416,27 @@ usages. The administrator's pages are unchanged.
 **Proof.** API tests per mode (null and no reach computed in `off`, filled in `report` and `enforce`, on both lists);
 component tests of the three pickers in each mode and with the policy unreadable; Library list and page tests; the
 English and French catalogues agree.
+
+### S106-27 · fix(api): the gateway does not list a provider's route as a wildcard
+
+**Goal.** Recognise that the gateway serves a provider by what a real gateway lists, and keep the gateway's own
+listing of a provider's models out of the catalogue. Size S. Depends on S106-01, S106-05 and S106-06.
+
+**Why.** The spike (S106-01, ADR 0350, "Checked on 2026-12-21") found that a route `openrouter/*` works but is never
+listed as a wildcard: `/model/info` and `/v1/models` expand it into the `openrouter/<id>` names of the gateway's
+bundled price map, with that map's prices. S106-06 looked for the literal `openrouter/*`, so a provider would never
+have been recognised as served; S106-05's gateway sync skipped only names holding `*`, so the expanded names would
+have become the gateway's own entries, enabled at once in `open` mode, with the wrong prices and no facts.
+
+**What to do.** One table of route prefixes per provider kind (`tranibor_core.provider_routes`, read by the
+adapter's naming too). A provider is served when the gateway lists `<prefix>/*` or any `<prefix>/…`. The
+deployment-gateway sync, by hand and scheduled, skips every name under any provider's prefix: neither created,
+updated nor marked missing. A row an earlier sync left under a prefix with no provider is not deleted; a provider's
+sync reports it as a conflict. No contract change: the count is in the audit row and the log.
+
+**Proof.** The table of what a gateway may list; the provider test and the refresh on a gateway that lists only
+expanded names; the gateway sync in `open` and `curated` mode and the refresh with such a listing; the provider's own
+sync afterwards; the adapter's naming against the table.
 
 ### Later (not in the first waves)
 

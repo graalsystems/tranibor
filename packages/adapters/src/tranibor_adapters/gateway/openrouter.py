@@ -25,11 +25,14 @@ from typing import Any
 
 import httpx
 from tranibor_core.domain import GatewayModel, ModelDataHandling, Spend, VirtualKey
+from tranibor_core.provider_routes import route_prefixes
 
 from ..errors import UpstreamError
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_HOST = "openrouter.ai"
+#: The prefix the deployment's gateway routes this provider under (ADR 0350): read from the one table.
+ROUTE_PREFIX = route_prefixes("openrouter")[0]
 #: What this adapter does. No `teams`: OpenRouter has none; no `realtime`, `llm_guard`, `systemone`.
 OPENROUTER_CAPABILITIES: frozenset[str] = frozenset(
     {"list_models", "virtual_keys", "hard_budget", "spend_readback", "pricing"}
@@ -141,7 +144,7 @@ class OpenRouterGateway:
             arch = item.get("architecture") or {}
             top = item.get("top_provider") or {}
             vendor = ident.split("/", 1)[0]
-            name = f"openrouter/{ident}"
+            name = f"{ROUTE_PREFIX}/{ident}"
             models.append(
                 GatewayModel(
                     model_name=name,

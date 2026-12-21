@@ -16,6 +16,7 @@ from tranibor_core.cache_pricing import ResolvedMultipliers, input_cost_usd
 from tranibor_core.cache_pricing import resolve as resolve_multipliers
 from tranibor_core.data_classes import ASSURANCES, HOSTINGS, ModelFacts, allowed_classes
 from tranibor_core.models import DECISION_MODE, PLATFORM_PROFILES, TIERS, USAGES, is_decision_model
+from tranibor_core.provider_routes import is_under_route_prefix
 
 from ..db.models import Agent, AgentVersion, ModelCatalogueRow, Organization, Project
 from ..errors import unprocessable
@@ -235,6 +236,11 @@ async def sync(
     `enable_new=False` is the scheduled refresh: it creates every new model disabled, the deployment's
     gateway's too, because enabling a model stays a person's gesture (ADR 0350 §7). A name that holds a `*`
     is a route the gateway declares, not a model: it is never an entry, whatever the source.
+
+    The deployment's gateway sync also skips every name under a provider's route prefix (`openrouter/…`): a
+    gateway expands a wildcard route into the names of its own bundled price map, which are neither the
+    provider's catalogue nor its prices (S106-01). Those names belong to the provider's own sync; they are
+    neither created, updated nor marked missing here, and are counted in `route_names` of the result.
     """
     mode = org_settings(organisation)["mode"]
     now = utcnow()
@@ -250,8 +256,12 @@ async def sync(
     conflicts: list[str] = []
     added = 0
     prices_changed = 0
+    route_names = 0
     for model in models:
         if "*" in model.model_name:
+            continue
+        if provider_name is None and is_under_route_prefix(model.model_name):
+            route_names += 1
             continue
         row = existing.get(model.model_name)
         if provider_name is not None and row is not None and row.provider_name != provider_name:
@@ -291,6 +301,8 @@ async def sync(
             continue
         if row.provider_name != provider_name:
             continue
+        if provider_name is None and is_under_route_prefix(name):
+            continue  # a row of the old gateway sync under a provider route: left as it is
         row.missing_since = now
         missing += 1
     await session.flush()
@@ -300,6 +312,7 @@ async def sync(
         "seen": len(seen),
         "conflicts": conflicts,
         "prices_changed": prices_changed,
+        "route_names": route_names,
     }
 
 

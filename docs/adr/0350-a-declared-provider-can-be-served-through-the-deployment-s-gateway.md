@@ -271,12 +271,19 @@ Everything only the real provider can answer:
 - **S106-03 (chart)**: render the route exactly as in the configuration above; `api_base` only when the operator
   sets one. Both prefixes can share one key variable. The guard's `default_on: true` entry must stay on the path of
   every route.
-- **S106-05 and S106-06 (sync, provider test)**: the gateway does not list the wildcard route and does not know the
-  provider's real catalogue. The catalogue of a gateway-served provider must be read from the provider (the sealed
-  key of ADR 0350 §2), and the provider test must not look for a literal `openrouter/*` in `/model/info`. A route's
-  presence can be shown by a model entry whose name starts with the prefix, but only as long as LiteLLM's price map
-  has ids under it; a reliable probe is a minimal completion with a key restricted to a known model. `mint_key`
-  with `models=["<prefix>/<id>"]` is enough to restrict a run to one model, as in (b), so nothing changes there.
+- **S106-05 and S106-06 (sync, provider test)**: the gateway does not list the wildcard route as a wildcard and does
+  not know the provider's real catalogue. The catalogue of a gateway-served provider is read from the provider (the
+  sealed key of ADR 0350 §2). The provider test and the scheduled refresh recognise that the gateway serves a provider
+  when its listing holds the literal `<prefix>/*` **or** at least one model named `<prefix>/…` (what a real gateway
+  shows: the names of its own price map); a gateway whose listing shows nothing under the prefix is read as not
+  serving it, and a route whose prefix has no id in the price map is therefore not recognised, which is the
+  conservative answer. The gateway's own listing of a provider's models is **ignored on purpose** (S106-27): the
+  deployment-gateway sync neither creates, updates nor marks missing a name under a provider's route prefix, because
+  those names carry the price map's prices and would be enabled at once in `open` mode. The prefixes of each
+  provider kind are one table (`tranibor_core.provider_routes`), which the adapter's naming also reads. A row named
+  under a prefix with no provider, left by a gateway sync that predates S106-27, is not deleted and not marked
+  missing; a provider's sync reports its name as a conflict and leaves it alone. `mint_key` with
+  `models=["<prefix>/<id>"]` is enough to restrict a run to one model, as in (b), so nothing changes there.
 - **S106-09 (price rule)**: a paid model that is absent from LiteLLM's price map and whose response carries no
   `usage.cost` is priced **0** by the gateway, silently, and a run's budget is then never consumed. Budget
   enforcement on such a model depends on the provider returning `usage.cost` (not checked), or on a price set in the

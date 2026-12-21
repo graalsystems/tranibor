@@ -18,6 +18,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 from tranibor_core.production import is_production
+from tranibor_core.provider_routes import route_prefixes
 from tranibor_core.redaction import remember_secret
 
 from ..config import get_settings
@@ -210,17 +211,29 @@ def build_gateway(row: ModelProviderRow, key: str) -> Any:
 
 
 def served_through_of(row: ModelProviderRow, gateway_models: Iterable[str]) -> str:
-    """`gateway` when the deployment's gateway declares this provider's wildcard route (`openrouter/*`,
-    ADR 0350 §1), else `direct`. Only a platform-level provider of kind `openrouter` can be served that
-    way: an organisation's own provider is always `direct`. Pure: the gateway's names are an argument."""
-    if row.org_id is not None or row.kind != "openrouter":
+    """`gateway` when the deployment's gateway serves this provider's route (ADR 0350 §1), else `direct`.
+
+    A route is recognised by the literal wildcard `<prefix>/*` **or** by at least one listed model named
+    `<prefix>/…`, for a prefix of the provider's kind. The second form is the one a real gateway shows: the
+    spike (S106-01) found that it never lists a wildcard route as a wildcard, only the `<prefix>/<id>` names
+    of its own bundled price map. A gateway that lists nothing under the prefix is read as not serving it.
+    Only a platform-level provider can be served that way: an organisation's own is always `direct`.
+    Pure: the gateway's names are an argument."""
+    if row.org_id is not None:
         return "direct"
-    return "gateway" if f"{row.kind}/*" in set(gateway_models) else "direct"
+    prefixes = route_prefixes(row.kind)
+    if not prefixes:
+        return "direct"
+    for name in gateway_models:
+        head, sep, rest = name.partition("/")
+        if sep and head in prefixes and rest:
+            return "gateway"
+    return "direct"
 
 
 async def _read_served_through(row: ModelProviderRow) -> str:
     """Ask the deployment's gateway which routes it declares; an unreachable gateway serves nothing."""
-    if row.org_id is not None or row.kind != "openrouter":
+    if row.org_id is not None or not route_prefixes(row.kind):
         return "direct"
     gateway = deployment_gateway()
     try:

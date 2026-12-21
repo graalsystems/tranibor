@@ -20,6 +20,7 @@ from typing import Any
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import GatewayModel
+from tranibor_core.provider_routes import route_prefixes
 
 from ..audit import record
 from ..db.models import ModelCatalogueRow, ModelProviderRow, Organization
@@ -75,7 +76,7 @@ async def _list_provider(row: ModelProviderRow, served: dict[str, str]) -> _List
 async def _reread_served_through(row: ModelProviderRow, served: dict[str, str]) -> None:
     """Re-evaluate, once per run, whether the deployment's gateway serves a platform provider. An unreachable
     gateway leaves what was stored: a blip does not flip it."""
-    if row.kind != "openrouter":
+    if not route_prefixes(row.kind):
         return
     gateway = deployment_gateway()
     try:

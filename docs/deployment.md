@@ -481,6 +481,13 @@ tranibor-litellm:
   (ADR 0350). Entries arrive disabled; an administrator enables the ones the organisation accepts. The
   provider must also be declared in the console, so that the catalogue can discover its models; a wildcard
   route is never a catalogue entry itself.
+- **How the platform recognises a served provider.** The provider's test (and the daily refresh) reads the gateway's
+  model listing and takes the provider as served when it holds `<prefix>/*` or at least one model named
+  `<prefix>/…`; a real gateway never lists the wildcard, it expands it into the names of its own price map. The
+  gateway's own listing of a provider's models is ignored on purpose: the sync of the gateway skips every name under
+  a provider's prefix, whose models come only from the provider's own sync (disabled on arrival). A row under the
+  prefix that an earlier gateway sync created with no provider is left as it is, and the provider's sync reports it
+  as a conflict.
 
 ### Prompt caching: which gateway aliases are Anthropic ([ADR 0189](adr/0189-the-platforms-own-model-calls-cache-a-stable-prefix.md), S63-128)
 

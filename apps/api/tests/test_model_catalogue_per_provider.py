@@ -248,19 +248,55 @@ async def test_a_plain_member_cannot_sync_a_provider(client: AsyncClient, admin:
     assert (await client.post(f"{BASE}/sync", json={"provider": "or-a"})).status_code == 403
 
 
-def test_served_through_is_decided_by_the_gateways_wildcard_route() -> None:
+def test_served_through_is_decided_by_what_the_gateway_lists_under_the_prefix() -> None:
     from tranibor_api.db.models import ModelProviderRow
     from tranibor_api.services.model_providers import served_through_of
 
     platform = ModelProviderRow(name="or", kind="openrouter", org_id=None)
     organisation = ModelProviderRow(name="or", kind="openrouter", org_id="an-org")
     litellm = ModelProviderRow(name="ll", kind="litellm", org_id=None)
-    routed = ["platform/standard", "openrouter/*"]
-    assert served_through_of(platform, routed) == "gateway"
-    assert served_through_of(platform, ["platform/standard", "openrouter/acme/fast"]) == "direct"
+    wildcard = ["platform/standard", "openrouter/*"]
+    expanded = ["platform/standard", "openrouter/acme/fast", "openrouter/other/slow"]  # a real gateway
+    assert served_through_of(platform, wildcard) == "gateway"
+    assert served_through_of(platform, expanded) == "gateway"
+    assert served_through_of(platform, ["openrouter/acme/fast"]) == "gateway"
+    assert served_through_of(platform, ["platform/standard", "openrouter-zdr/acme/fast"]) == "direct"
+    assert served_through_of(platform, ["platform/standard", "openrouterx/a", "openrouter"]) == "direct"
+    assert served_through_of(platform, ["openrouter/"]) == "direct"
+    assert served_through_of(platform, ["platform/standard"]) == "direct"
     assert served_through_of(platform, []) == "direct"
-    assert served_through_of(organisation, routed) == "direct"
-    assert served_through_of(litellm, [*routed, "litellm/*"]) == "direct"
+    assert served_through_of(organisation, expanded) == "direct"
+    assert served_through_of(litellm, [*expanded, "litellm/*", "litellm/a"]) == "direct"
+
+
+def test_the_adapters_naming_and_the_route_prefixes_agree() -> None:
+    from tranibor_adapters.gateway.openrouter import ROUTE_PREFIX
+    from tranibor_core.provider_routes import all_route_prefixes, is_under_route_prefix, route_prefixes
+
+    assert route_prefixes("openrouter") == (ROUTE_PREFIX,) and ROUTE_PREFIX == "openrouter"
+    assert route_prefixes("litellm") == route_prefixes("direct") == route_prefixes("nothing") == ()
+    assert all_route_prefixes() == {"openrouter"}
+    assert is_under_route_prefix("openrouter/a/b") and is_under_route_prefix("openrouter/*")
+    assert not is_under_route_prefix("platform/standard") and not is_under_route_prefix("openrouter")
+    assert not is_under_route_prefix("openrouterx/a")
+
+
+async def test_the_adapter_names_every_model_under_a_route_prefix() -> None:
+    import httpx
+    from tranibor_adapters.gateway.openrouter import OpenRouterGateway
+    from tranibor_core.provider_routes import is_under_route_prefix
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        item = {"id": "acme/fast", "pricing": {"prompt": "0.000001", "completion": "0.000002"}}
+        return httpx.Response(200, json={"data": [item]})
+
+    adapter = OpenRouterGateway(
+        "a-key",  # gitleaks:allow
+        client=httpx.AsyncClient(transport=httpx.MockTransport(answer)),
+    )
+    names = [m.model_name for m in await adapter.list_models()]
+    await adapter.aclose()
+    assert names == ["openrouter/acme/fast"] and all(is_under_route_prefix(n) for n in names)
 
 
 class Probe:
@@ -341,3 +377,88 @@ async def test_an_organisation_provider_is_always_direct_and_a_provider_without_
     await client.post(f"{ORG}/mine/test")
     shown = (await client.get(f"{ORG}/mine")).json()
     assert shown["served_through"] == "direct" and shown["account"] is None
+
+
+async def test_a_test_reads_a_gateway_that_lists_only_the_expanded_names_as_serving_the_provider(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_api.services import model_providers
+
+    expanded = Listing([_model("platform/standard"), _model("openrouter/acme/fast")])
+    monkeypatch.setattr(model_providers, "build_gateway", lambda row, key: Probe({}))
+    monkeypatch.setattr(model_providers, "deployment_gateway", lambda: expanded)
+    await _declare(client, PLATFORM, {"name": "platform-or", "kind": "openrouter"})
+    await client.put(f"{PLATFORM}/platform-or/key", json={"value": KEY_1})
+    assert (await client.post(f"{PLATFORM}/platform-or/test")).json()["ok"] is True
+    assert (await client.get(f"{PLATFORM}/platform-or")).json()["served_through"] == "gateway"
+
+
+@pytest.mark.parametrize("mode", ["open", "curated"])
+async def test_the_gateway_sync_ignores_every_name_under_a_provider_route(
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
+    providers: dict[str, Listing],
+    mode: str,
+) -> None:
+    """A real gateway expands `openrouter/*` into the names of its own price map: neither the provider's
+    catalogue nor its prices. They are not entries, whatever the mode, and nothing is marked missing."""
+    if mode == "curated":
+        assert (await client.put(f"{BASE}/settings", json={"mode": "curated"})).status_code == 200
+    gateway.models[:] = [
+        _model("platform/standard"),
+        _model("openrouter/a/b"),
+        _model("openrouter/*"),
+    ]
+    first = (await client.post(f"{BASE}/sync")).json()
+    assert (first["added"], first["seen"], first["missing"]) == (1, 1, 0)
+    assert set(await _entries(client)) == {"platform/standard"}
+    assert (await client.post(f"{BASE}/sync")).json() == {
+        "added": 0,
+        "missing": 0,
+        "seen": 1,
+        "conflicts": [],
+    }
+    assert set(await _entries(client)) == {"platform/standard"}
+    # the provider's own sync then creates its models, disabled
+    await _ready(client, "or-a")
+    providers["or-a"] = Listing([_model("openrouter/a/b")])
+    assert (await client.post(f"{BASE}/sync", json={"provider": "or-a"})).json()["added"] == 1
+    entries = await _entries(client)
+    assert entries["openrouter/a/b"]["enabled"] is False
+    assert entries["openrouter/a/b"]["provider_name"] == "or-a"
+    # and the gateway sync neither takes it back nor marks it missing
+    assert (await client.post(f"{BASE}/sync")).json()["missing"] == 0
+    assert (await _entries(client))["openrouter/a/b"]["missing_since"] is None
+
+
+async def test_a_row_the_gateway_sync_made_under_a_route_prefix_is_left_alone_and_reported(
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
+    providers: dict[str, Listing],
+) -> None:
+    """An organisation that synced before this fix may own `openrouter/<id>` with no provider. Nothing is
+    deleted or marked missing, and a provider's sync reports the name as a conflict, as for any name another
+    source holds."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import ModelCatalogueRow, Organization
+    from tranibor_api.db.session import session_scope
+
+    await client.post(f"{BASE}/sync")
+    async with session_scope(orgs="*") as db:
+        org = (await db.execute(select(Organization).where(Organization.slug == "northwind"))).scalar_one()
+        db.add(
+            ModelCatalogueRow(
+                org_id=org.id, model_name="openrouter/a/b", display_name="openrouter/a/b", source="gateway",
+                enabled=True, allowed_roles=[], usages=["agent"], gateway_facts={}, notes="", updated_by="x",
+            )
+        )  # fmt: skip
+    assert (await client.post(f"{BASE}/sync")).json()["missing"] == 0
+    assert (await _entries(client))["openrouter/a/b"]["missing_since"] is None
+    await _ready(client, "or-a")
+    providers["or-a"] = Listing([_model("openrouter/a/b")])
+    answer = (await client.post(f"{BASE}/sync", json={"provider": "or-a"})).json()
+    assert answer["conflicts"] == ["openrouter/a/b"] and answer["added"] == 0
+    kept = (await _entries(client))["openrouter/a/b"]
+    assert kept["provider_name"] is None and kept["enabled"] is True
