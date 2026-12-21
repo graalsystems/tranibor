@@ -54,6 +54,7 @@ and `2025-03-26`.
 | `validate_workflow` | checks a workflow's YAML against a project as saving it would, and lists its errors and warnings with their paths; saves nothing | `mcp:read` |
 | `list_my_artifacts` | the artifacts **you** hold (the documents, slides and sheets an assistant wrote for you) and those shared with you: id, title, layout, type, version, whether it is restricted and, for a shared one, who holds it; `scope` keeps `mine` or `shared`, `next_cursor` continues a list. Not announced to a token bound to a project | `mcp:read` |
 | `read_my_artifact` | by its `id`, an artifact of yours, or the published version of one shared with you, as its Markdown source; at most 12000 characters with a marker where it is cut. Not announced to a token bound to a project | `mcp:read` |
+| `list_my_automations` | everything that runs in **your** name in an organisation, as one list: your scheduled recipes, your subscriptions to an assistant's tasks and your event rules, each with its trigger as a sentence, its last and next run, its month's spend and its state (`active`, `paused`, `failing`, `stopped`); `kind` and `state` keep some, `next_cursor` continues the list. Not announced to a token bound to a project | `mcp:read` |
 | `read_artifact` | one artefact's content: text as it is, a PDF, Word, Excel or PowerPoint file converted to text; at most 12000 characters with a marker where it is cut; `name@3` for an older revision; pictures and videos hold no text | `mcp:read` |
 | `whats_changed` | what happened since a moment (a date, a time or `24h`, `7d`; seven days by default), newest first: of one work item (its timeline), of one project, or of every project you read; bounded by `limit` | `mcp:read` |
 | `summarize_run` | one agent run: stage, backend, model, status, cost, summary | `mcp:read` |
@@ -70,6 +71,8 @@ and `2025-03-26`.
 | `control_work_item` | starts (`mark_agent_ready`), pauses, resumes, stops, replays a stage of a work item, or moves it to another workflow (`reroute`) or version (`migrate`); a refusal is the API's own sentence; when the work item waits for a person, it says where and what to press | `mcp:write` and the right to control work items |
 | `update_work_item` | changes a work item's fields, checked by its workflow; `null` removes one | `mcp:write` and the right to control work items |
 | `draft_decision` | deposits a draft of the decision of a request waiting for you; it decides nothing, you take or discard it in the console | `mcp:write` and the right to decide work items |
+| `pause_my_automation` | pauses one row of `list_my_automations` by its `id`: nothing of it fires until it is resumed; a `stopped` row is refused. Not announced to a token bound to a project | `mcp:write` |
+| `resume_my_automation` | resumes it: it fires again at its next trigger, a fire missed while paused is not caught up. Not announced to a token bound to a project | `mcp:write` |
 | `admin_*` | administration for an organisation's administrator (plugins, instances, connectors' non-secret configuration, policy ceiling, member roles; reads of members and audit): see *Administering from a client* | `mcp:admin` and `org_admin` of the organisation |
 
 A tool you may not use is not announced, and calling it answers like an unknown tool.
@@ -90,6 +93,12 @@ share that was removed answer with the same words, and the tools only read: keep
 publishing stay in the console. They are served on `/mcp` to a token that is not bound to a project. A
 client registered as an **external agent** has them only when the agent's version names them in full,
 `list_my_artifacts` and `read_my_artifact`: a pattern such as `*` or `list_*` does not give them.
+
+**What runs in your name.** `list_my_automations` is the list of *My space*: your recipes made again on a
+schedule, your subscriptions to an assistant's tasks that fire without you (a schedule, a poll, an event) and
+your event rules. `pause_my_automation` and `resume_my_automation` turn one off and on again, the way its own
+page does; deleting one stays in the console. A client registered as an **external agent** has them only when
+the agent's version names them in full.
 
 What a colleague wrote reaches your client as data: the text is between two tags that carry a marker
 drawn for that answer, so a document cannot end its own quotation and speak for the platform.

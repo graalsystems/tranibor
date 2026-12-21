@@ -128,6 +128,8 @@ DOORS = frozenset(
         "awaits_publishing",
         # S102-11: the caller's own copies of offered tools, by the offers they follow
         "taken_by",
+        # S105-07: the titles of the caller's own scheduled recipes, in the list of what runs in their name
+        "owned_titles",
     }
 )
 #: What the owner decides: each asks `artifact_access.owns` of the head a door returned.
@@ -296,6 +298,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
             {"ArtifactRefusedError", "LAYOUTS", "heads_of_conversation", "latest_of", "write_revision"}
         ),
         "services/conversation_steps.py": frozenset({"LAYOUTS", "heads_of_conversation"}),
+        # S105-07: what runs in a person's name shows each scheduled recipe by its title
+        "services/space_automations.py": frozenset({"owned_titles"}),
         # S102-16: the run's trace an assistant reads, of an artifact of its discussion
         "services/conversation_run_traces.py": frozenset({"heads_of_conversation"}),
         # S102-18: the tool a make proposed in a discussion revises

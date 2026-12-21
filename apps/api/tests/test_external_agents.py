@@ -236,6 +236,8 @@ async def test_a_client_gets_the_tools_of_the_production_revision_not_the_latest
 
 #: The door's tools on the person's own artifacts (S95-09): given to an agent by name only.
 PERSONS = {"list_my_artifacts", "read_my_artifact"}
+#: What runs in the person's name (S105-07): named in full too, so none of these patterns serves it.
+SPACE = {"list_my_automations"}
 
 
 @pytest.mark.parametrize(
@@ -283,7 +285,7 @@ async def test_an_agent_reads_its_person_s_artifacts_only_when_its_version_names
     served = {tool["name"] for tool in (await call("tools/list"))["result"]["tools"]}
     assert served & PERSONS == given
     if patterns is None:
-        assert served == before - PERSONS, "the rest of the person's tools is unchanged"
+        assert served == before - PERSONS - SPACE, "the rest of the person's tools is unchanged"
     for name, arguments in (("list_my_artifacts", {}), ("read_my_artifact", {"id": head})):
         answer = await call("tools/call", name=name, arguments=arguments)
         if name in given:

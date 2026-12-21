@@ -1138,6 +1138,21 @@ async def owned_head(session: AsyncSession, principal: Principal, head_id: str) 
     return head
 
 
+async def owned_titles(session: AsyncSession, principal: Principal, ids: Sequence[str]) -> dict[str, str]:
+    """The title (else the name) of each head among `ids` that `principal` owns, in an organisation they
+    still belong to: what the list of what runs in their name shows of a recipe (ADR 0348 §8, S105-07). A
+    head they do not own, or no longer read, is left out."""
+    if not ids:
+        return {}
+    query = _own_heads(principal).where(ArtifactHead.id.in_(sorted(set(ids))))
+    heads = (await session.execute(query)).scalars().all()
+    return {
+        head.id: head.title or head.name
+        for head in heads
+        if artifact_access.readable(principal, head) is Access.OWNER
+    }
+
+
 def _own_heads(principal: Principal, *, kept: bool | None = None) -> Select[ArtifactHead]:
     """The heads `principal` owns in the organisations they still belong to; `kept` keeps those the person
     kept (`True`) or did not (`False`). What their listing and their search select from."""

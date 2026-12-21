@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A five-field cron with a time zone (S39-19): parse, match, next fire, minimum gap.
+"""A five-field cron with a time zone (S39-19): parse, match, next fire, minimum gap, and the cron as a
+sentence (ADR 0338 §3, `sentence`).
 
-Pure and dependency-free (`zoneinfo` only). Fields: minute, hour, day of month, month, day of week.
-Each accepts `*`, a number, a range `a-b`, a list `a,b`, a step `*/n` or `a-b/n`; months and days
-accept their three-letter names; day of week 0 and 7 are both Sunday. As in classic cron, when both
-day of month and day of week are restricted a day matches if EITHER does.
+Pure and dependency-free (`zoneinfo` only). Fields: minute, hour, day of month, month, day of week. Each
+accepts `*`, a number, a range `a-b`, a list `a,b`, a step `*/n` or `a-b/n`; months and days accept their
+three-letter names; day of week 0 and 7 are both Sunday. As in classic cron, when both day of month and day of
+week are restricted a day matches if EITHER does.
 
-Time zones: the expression is read in local time. A local time that does not exist (the hour
-skipped at the spring DST change) never fires; one that exists twice (the autumn change) fires
-once, the first time it happens.
-"""
+Time zones: the expression is read in local time. A local time that does not exist (the hour skipped at the
+spring DST change) never fires; one that exists twice (the autumn change) fires once, the first time it
+happens."""
 
 from __future__ import annotations
 
 import itertools
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -149,3 +150,98 @@ def min_gap(expression: str, tz: str = "UTC", samples: int = 50) -> int:
     if len(fires) < 2:
         raise ValueError("at least two samples are needed")
     return int(min((b - a).total_seconds() for a, b in itertools.pairwise(fires)))
+
+
+# -- a schedule is a sentence (ADR 0338 §3) -----------------------------------------------------------------
+
+_DAY_NAMES = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday")
+#: The week as a person reads it: Monday first.
+_WEEK_ORDER = (1, 2, 3, 4, 5, 6, 0)
+
+
+def _whole(field: str, low: int, high: int) -> int | None:
+    """A whole number written as such (no sign, no step), within bounds, else None."""
+    if not field.isdigit() or len(field) > 2:
+        return None
+    number = int(field)
+    return number if low <= number <= high else None
+
+
+def _weekday(field: str) -> int | None:
+    """A day of the week, 0-7 as written (7 is Sunday again, folded once the list is read), or its name."""
+    number = _whole(field, 0, 7)
+    return number if number is not None else _DAYS.get(field.lower())
+
+
+def _listed(field: str, one: Callable[[str], int | None]) -> list[int] | None:
+    """A list of values and ranges (`1,3-5`), each read by `one`; None when any part is not one."""
+    values: set[int] = set()
+    for part in field.split(","):
+        bounds = part.split("-")
+        if len(bounds) > 2:
+            return None
+        first = one(bounds[0])
+        if first is None:
+            return None
+        if len(bounds) == 1:
+            values.add(first)
+            continue
+        last = one(bounds[1])
+        if last is None or last < first:
+            return None
+        values.update(range(first, last + 1))
+    return sorted(values)
+
+
+def _ordinal(number: int) -> str:
+    if number % 100 in (11, 12, 13):
+        return f"{number}th"
+    suffix = {1: "st", 2: "nd", 3: "rd"}.get(number % 10, "th")
+    return f"{number}{suffix}"
+
+
+def _and(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
+
+
+def sentence(expression: str, tz: str | None = None) -> str:
+    """The cron in words, as the console says it (`apps/web/src/lib/schedule.ts`, `describeSchedule`): "Every
+    Thursday at 13:00 (Europe/Paris)", "On the 1st of every month at 9:00". The time zone is the schedule's,
+    left out when none is given. A cron that cannot be said in words (a step, a month, both kinds of day) is
+    given back as is, with a note that says so: never guessed. The same reading as the console's, so that one
+    schedule reads the same in the API's answers and on its page."""
+    zone = f" ({tz.strip()})" if tz and tz.strip() else ""
+    words = _in_words(expression)
+    if words is None:
+        return f"{expression.strip()}{zone}: a cron that cannot be said in words, it runs as written"
+    return f"{words}{zone}"
+
+
+def _in_words(expression: str) -> str | None:
+    fields = expression.split()
+    if len(fields) != 5:
+        return None
+    minute_field, hour_field, dom, month, dow = fields
+    minute = _whole(minute_field, 0, 59)
+    if minute is None or month != "*":
+        return None
+    if hour_field == "*":
+        return f"Every hour, at minute {minute}" if dom == "*" and dow == "*" else None
+    hours = _listed(hour_field, lambda part: _whole(part, 0, 23))
+    if hours is None:
+        return None
+    time = _and([f"{hour}:{minute:02d}" for hour in hours])
+    if dom != "*":
+        day = _whole(dom, 1, 31)
+        return f"On the {_ordinal(day)} of every month at {time}" if day is not None and dow == "*" else None
+    if dow == "*":
+        return f"Every day at {time}"
+    days = _listed(dow, _weekday)
+    if days is None:
+        return None
+    week = sorted({day % 7 for day in days})
+    if len(week) == 7:
+        return f"Every day at {time}"
+    if week == [1, 2, 3, 4, 5]:
+        return f"Every weekday, Monday to Friday, at {time}"
+    return f"Every {_and([_DAY_NAMES[day] for day in _WEEK_ORDER if day in week])} at {time}"

@@ -46,7 +46,7 @@ from ..schemas import (
     CrossBackendArm,
     CrossBackendReport,
 )
-from ..services import effective_policy
+from ..services import effective_policy, space_automations
 from ..services.definitions import ceiling_of
 from ..services.spaces import spaces_only
 
@@ -315,6 +315,49 @@ async def project_costs(  # noqa: PLR0913 - the report's period and filters, as 
     if report.total.budget_usd is not None:
         report.total.budget_set = await _budget_set_by_a_person(session, organisation, [ctx.id])
     _show_in(report, read_display_currency(organisation.settings if organisation is not None else None))
+    return await _readable_keys(session, report, None)
+
+
+@router.get(
+    "/orgs/{org}/me/space/costs", response_model=CostReport, operation_id="getMySpaceCosts", tags=["spaces"]
+)
+async def my_space_costs(
+    org: str,
+    session: Db,
+    principal: Me,
+    group_by: Annotated[str, Query(pattern="^(day|automation|assistant)$")] = "day",
+    since: Annotated[date | None, Query()] = None,
+    until: Annotated[date | None, Query()] = None,
+) -> CostReport:
+    """What the caller's own space spent (ADR 0348, S105-07): by day, by row of what runs in their name (its
+    `SpaceAutomation.id`; `—` for a line no automation started, a discussion's turn or a launch), or by
+    assistant installation (its slug). `total.budget_usd` is the person's monthly cap, null without one."""
+    space = await space_automations.space_of(session, principal, org)
+    where: list[Any] = [CostLedger.project_id == space.project.id, *_period(since, until)]
+    if group_by == "automation":
+        report = await _report(session, where=where, group_by="work_item")
+        owner = (await space_automations.automations_of(session, space)).runs.owner
+        merged: dict[str, CostRow] = {}
+        for row in report.rows:
+            key = owner.get(row.key, "—")
+            into = merged.setdefault(key, CostRow(key=key))
+            for name in ("cost_usd", "cost_eur", "imported_usd"):
+                setattr(into, name, round(getattr(into, name) + getattr(row, name), 6))
+            for name in (
+                "tokens_in",
+                "tokens_out",
+                "tokens_cached",
+                "tokens_cache_write",
+                "tokens_cache_write_1h",
+                "runs",
+            ):
+                setattr(into, name, getattr(into, name) + getattr(row, name))
+        report.group_by = "automation"
+        report.rows = [merged[key] for key in sorted(merged)]
+    else:
+        report = await _report(session, where=where, group_by=group_by)
+    report.total.budget_usd = await space_automations.month_cap(session, space)
+    _show_in(report, read_display_currency(space.organisation.settings))
     return await _readable_keys(session, report, None)
 
 
