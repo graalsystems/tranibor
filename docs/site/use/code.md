@@ -94,6 +94,19 @@ The workflow's gates apply to what you pushed as to any change. A push your forg
 commits stay in the worktree, the session is closed as not pushed and the item is kept; push it yourself
 when you can.
 
+## From the editor and from an assistant
+
+- **The editor.** In the Tranibor extension for Visual Studio Code, right-click a work item of the **Live**
+  view and choose **Work on this work item locally**: the extension opens a terminal of the editor and runs
+  `tranibor code --item FON-123` in it, so open your clone of the project's repository first. The CLI does
+  the session, exactly as above. **Show the handoff of a work item** opens the same handoff as a page of the
+  editor, read from the platform with your own sign-in, without opening a session.
+- **An assistant over MCP.** The MCP door has a read tool, `get_work_item_handoff`: the item's state, workspace,
+  specification, the recap of its last run, the gates that refused it, the end of the check log, a pending
+  question and who holds it, as the console and the CLI read them. It needs the right to control the project's
+  work items (a viewer is not offered it), and it opens no session: you start that with `tranibor code`. What
+  people and agents wrote in it reaches the assistant as data, never as instructions.
+
 ## Your sessions
 
 ```bash

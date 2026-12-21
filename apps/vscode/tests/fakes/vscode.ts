@@ -124,6 +124,18 @@ interface AuthenticationProvider {
   removeSession(id: string): Promise<void>;
 }
 
+export class FakeTerminal {
+  sent: string[] = [];
+  shown = false;
+  constructor(readonly name: string) {}
+  show(): void {
+    this.shown = true;
+  }
+  sendText(text: string): void {
+    this.sent.push(text);
+  }
+}
+
 export const fake = {
   commands: new Map<string, (...args: unknown[]) => unknown>(),
   executed: [] as { id: string; args: unknown[] }[],
@@ -136,6 +148,8 @@ export const fake = {
   inputs: [] as (string | undefined)[],
   inputBoxes: [] as Record<string, unknown>[],
   messages: [] as { level: "error" | "info" | "warning"; text: string }[],
+  terminals: [] as FakeTerminal[],
+  documents: [] as { language?: string; content?: string }[],
   configurationChanged: new EventEmitter<{ affectsConfiguration(section: string): boolean }>(),
   reset(): void {
     this.commands.clear();
@@ -148,6 +162,8 @@ export const fake = {
     this.inputs = [];
     this.inputBoxes = [];
     this.messages = [];
+    this.terminals = [];
+    this.documents = [];
     this.configurationChanged = new EventEmitter();
   },
   /** The person changes a setting. */
@@ -162,6 +178,14 @@ export const window = {
     const item = new FakeStatusBarItem(id);
     fake.statusItems.set(id, item);
     return item;
+  },
+  createTerminal(options: { name: string }): FakeTerminal {
+    const terminal = new FakeTerminal(options.name);
+    fake.terminals.push(terminal);
+    return terminal;
+  },
+  showTextDocument(document: unknown): Promise<unknown> {
+    return Promise.resolve(document);
   },
   showInputBox(options: Record<string, unknown>): Promise<string | undefined> {
     fake.inputBoxes.push(options);
@@ -223,6 +247,10 @@ export const authentication = {
 };
 
 export const workspace = {
+  openTextDocument(options: { language?: string; content?: string }): Promise<unknown> {
+    fake.documents.push(options);
+    return Promise.resolve(options);
+  },
   onDidChangeConfiguration(
     listener: (event: { affectsConfiguration(section: string): boolean }) => unknown,
   ): Disposable {

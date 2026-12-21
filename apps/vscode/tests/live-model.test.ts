@@ -106,6 +106,8 @@ describe("the model", () => {
     const items = shop?.children as GroupNode[];
     expect(items.map((i) => i.label)).toEqual(["SHOP-43", "SHOP-42"]);
     expect(items[1]?.detail).toBe("feature");
+    expect(items[1]?.workItem).toEqual({ id: "wi-1", key: "SHOP-42" });
+    expect(shop?.workItem).toBeUndefined();
     expect(items[1]?.children.map((c) => (c.kind === "entry" ? c.entry.id : ""))).toEqual(["r2", "r1"]);
   });
 

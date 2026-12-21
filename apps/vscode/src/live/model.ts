@@ -25,6 +25,8 @@ export interface GroupNode {
   /** The workflow of a work item, when its entries say it. */
   detail: string | undefined;
   state: State | undefined;
+  /** A work item's own id and tracker key, for the commands that act on it (ADR 0344). */
+  workItem?: { id: string; key: string | undefined };
   children: LiveNode[];
 }
 
@@ -145,6 +147,7 @@ function workItemNode(project: string, id: string, runs: ActivityEntry[]): Group
     label: named?.work_item_key ?? id,
     detail: workflow,
     state: aggregate(runs),
+    workItem: { id, key: named?.work_item_key ?? undefined },
     children: runs.map((entry) => ({ kind: "entry", key: key(entry), entry })),
   };
 }

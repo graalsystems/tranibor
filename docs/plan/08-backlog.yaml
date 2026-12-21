@@ -10725,7 +10725,7 @@ stories:
       - "A record decides the hosted place of ADR 0344 point 11: the terminal, the capacity, the forge identity, the start from a kept workspace, what is kept"
     notes: "Later. Before any code."
   - id: S104-12
-    title: "feat(vscode, api): the editor and the MCP door read a work item's handoff"
+    title: "feat(vscode, mcp): the editor and the MCP door read a work item's handoff"
     stream: S104
     sprint: 4
     priority: 4

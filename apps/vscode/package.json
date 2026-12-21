@@ -116,8 +116,32 @@
         "command": "tranibor.showLog",
         "title": "Show log",
         "category": "Tranibor"
+      },
+      {
+        "command": "tranibor.workLocally",
+        "title": "Work on this work item locally",
+        "category": "Tranibor"
+      },
+      {
+        "command": "tranibor.showHandoff",
+        "title": "Show the handoff of a work item",
+        "category": "Tranibor"
       }
-    ]
+    ],
+    "menus": {
+      "view/item/context": [
+        {
+          "command": "tranibor.workLocally",
+          "when": "view == tranibor.live && viewItem == work-item",
+          "group": "navigation@1"
+        },
+        {
+          "command": "tranibor.showHandoff",
+          "when": "view == tranibor.live && viewItem == work-item",
+          "group": "navigation@2"
+        }
+      ]
+    }
   },
   "scripts": {
     "build": "node scripts/build.mjs",

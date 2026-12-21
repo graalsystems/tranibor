@@ -154,6 +154,8 @@ class Tool:
     named_only: bool = False
     #: `needs` is held on an organisation, not on one of its projects (`project:create`, ADR 0311 point 2).
     org_level: bool = False
+    #: A READ announced only where `needs` is held on a project (the handoff is a developer's, S104-12).
+    gated: bool = False
 
     def announcement(self) -> dict[str, Any]:
         return {
@@ -2332,6 +2334,10 @@ async def announced_tools(ctx: Context) -> list[Tool]:
     from .artifact_tools import persons_artifact_tools
 
     for tool in [*core_tools(ctx), *persons_artifact_tools(ctx)]:
+        if tool.gated and not any(
+            principal.can(tool.needs, org, p.slug) for p, org in await _visible_projects(ctx)
+        ):
+            continue
         if tool.write:
             if not ctx.caller.writes:
                 continue

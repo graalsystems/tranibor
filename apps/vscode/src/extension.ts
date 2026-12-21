@@ -3,9 +3,11 @@
  * The Tranibor extension: a developer surface of the platform (ADR 0155). It shows what the platform serves
  * and runs nothing on the person's machine.
  */
+import type { WorkItemHandoff } from "@tranibor/contracts/api";
 import * as vscode from "vscode";
 import { TraniborClient } from "./api/client";
 import { AUTH_LABEL, AUTH_TYPE, TraniborAuthProvider } from "./auth";
+import { handoffMarkdown, isWorkItemReference, localCommand } from "./code/handoff";
 import { LiveFeed } from "./live/feed";
 import { LiveTree, statusText } from "./live/view";
 import { redact } from "./log";
@@ -16,6 +18,8 @@ export const COMMANDS = {
   showLog: "tranibor.showLog",
   signIn: "tranibor.signIn",
   signOut: "tranibor.signOut",
+  workLocally: "tranibor.workLocally",
+  showHandoff: "tranibor.showHandoff",
 } as const;
 
 /** How often elapsed times are redrawn while something runs. */
@@ -45,6 +49,18 @@ export function sleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** The work item a command acts on: the one of the tree node it was invoked from, else the one the person types. */
+async function workItemReference(node: unknown, prompt: string): Promise<string | undefined> {
+  const given = (node as { workItem?: { id: string; key: string | undefined } } | undefined)?.workItem;
+  if (given) return given.key ?? given.id;
+  const typed = await vscode.window.showInputBox({
+    prompt: `${prompt}: its key (FON-123) or id`,
+    validateInput: (value) =>
+      isWorkItemReference(value.trim()) ? undefined : "A key such as FON-123, or an id",
+  });
+  return typed?.trim() || undefined;
+}
+
 export interface Extension {
   auth: TraniborAuthProvider;
   feed: LiveFeed;
@@ -68,17 +84,18 @@ export function activate(context: vscode.ExtensionContext): Extension {
     userAgent,
     log: write,
   });
+  const client = async (): Promise<TraniborClient | undefined> => {
+    const session = await auth.current();
+    if (!session) return undefined;
+    return new TraniborClient({
+      instanceUrl: session.origin,
+      credential: () => auth.current().then((s) => s?.credential),
+      userAgent,
+      log: write,
+    });
+  };
   const feed = new LiveFeed({
-    client: async () => {
-      const session = await auth.current();
-      if (!session) return undefined;
-      return new TraniborClient({
-        instanceUrl: session.origin,
-        credential: () => auth.current().then((s) => s?.credential),
-        userAgent,
-        log: write,
-      });
-    },
+    client,
     organisation: () => setting("organisation"),
     sleep,
     log: write,
@@ -146,6 +163,38 @@ export function activate(context: vscode.ExtensionContext): Extension {
         return;
       }
       await vscode.authentication.getSession(AUTH_TYPE, [], { createIfNone: true });
+    }),
+    vscode.commands.registerCommand(COMMANDS.workLocally, async (node?: unknown) => {
+      const reference = await workItemReference(node, "Work on this work item locally");
+      if (!reference) return;
+      // The CLI does the session (ADR 0344); the editor only gives it a terminal, in the workspace's clone.
+      const terminal = vscode.window.createTerminal({ name: `Tranibor: ${reference}` });
+      terminal.show();
+      terminal.sendText(localCommand(reference));
+    }),
+    vscode.commands.registerCommand(COMMANDS.showHandoff, async (node?: unknown) => {
+      const reference = await workItemReference(node, "Show a work item's handoff");
+      if (!reference) return;
+      const api = await client();
+      if (!api) {
+        await vscode.commands.executeCommand(COMMANDS.signIn);
+        return;
+      }
+      try {
+        const handoff = await api.get<WorkItemHandoff>(
+          `/work-items/${encodeURIComponent(reference)}/handoff`,
+        );
+        const document = await vscode.workspace.openTextDocument({
+          language: "markdown",
+          content: handoffMarkdown(handoff),
+        });
+        await vscode.window.showTextDocument(document, { preview: true });
+      } catch (error) {
+        // The platform's own words: a 403 says the person may not take the item over, a 404 that it is not theirs.
+        await vscode.window.showErrorMessage(
+          `Tranibor: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
     }),
     vscode.commands.registerCommand(COMMANDS.signOut, async () => {
       const stored = await auth.current();

@@ -16,6 +16,16 @@ run in the platform's sandbox, under its budgets, audit and approvals.
 - **The status line**: `N running · — waiting for you · $X today`. "Waiting for you" reads `—` until your instance
   can list it.
 
+- **Work on a work item here** (right-click a work item of the Live view, or run the command and type its
+  key): **Tranibor: Work on this work item locally** opens a terminal of the editor and runs
+  `tranibor code --item FON-123` in it. The terminal opens in your workspace, so open the clone of the project's
+  repository first, and have the [`tranibor` CLI](https://graal.systems/en/docs/agentic-platform/) installed and
+  signed in as yourself. The CLI does the session (it pauses the item, checks out its branch, starts your coding
+  tool and hands the item back); the editor reimplements none of it.
+- **The handoff**: **Tranibor: Show the handoff of a work item** opens, as a Markdown page, what a person needs to
+  take an item over: its state, the specification, what the last run did, the gates that refused it and the end of
+  the check log. It needs the right to control the project's work items, and it opens nothing on the platform.
+
 Sign in with **Tranibor: Sign in** and your own API token (the console: My account → API tokens). It reads what
 you may read; it decides nothing.
 
