@@ -165,6 +165,16 @@ REQUESTS_VERSION = str(REQUESTS_ENTRY["version"])
 # ───────────────────────── fixtures: the offline directory, the database ─────────────────────────
 
 
+@pytest.fixture(autouse=True)
+def personal_posture(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The installation these tests start is a personal one (the posture `_the_owner` records), where the
+    organisation's space policy is not derived into the owner's space (ADR 0242, ADR 0348 §6): the space
+    policy reads that posture so, without every other setting switching to the personal installation's."""
+    from tranibor_api.services import space_policy
+
+    monkeypatch.setattr(space_policy, "personal_posture", lambda environment: True)
+
+
 @pytest.fixture
 def offline(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[[Path | None], None]]:
     """Points `TRANIBOR_PLUGINS_OFFLINE` at a directory, or at none."""

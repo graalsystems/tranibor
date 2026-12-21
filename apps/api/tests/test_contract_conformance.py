@@ -20,8 +20,6 @@ CONTRACT_ONLY: dict[str, str] = {
     "deleteMySpaceAutomation": "S105-07",
     "listMySpaceRuns": "S105-07",
     "getMySpaceCosts": "S105-07",
-    "getSpacePolicy": "S105-05",
-    "putSpacePolicy": "S105-05",
     "listOrgSpaces": "S105-06",
 }
 CONTRACT_ONLY_PATHS: set[str] = {
@@ -32,7 +30,6 @@ CONTRACT_ONLY_PATHS: set[str] = {
     "/orgs/{org}/me/space/automations/{automation_id}/resume",  # S105-07
     "/orgs/{org}/me/space/runs",  # S105-07
     "/orgs/{org}/me/space/costs",  # S105-07
-    "/orgs/{org}/space-policy",  # S105-05
     "/orgs/{org}/spaces",  # S105-06
 }
 VERBS = {"get", "post", "put", "patch", "delete"}
@@ -40,9 +37,7 @@ VERBS = {"get", "post", "put", "patch", "delete"}
 #: operation the API already serves, before the API honours it. Until the story named serves it, the API
 #: refuses it (422) rather than ignore it. The story that serves it removes the entry and the refusal.
 CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {
-    # S105-01 (ADR 0348): `updateOrgConnector` refuses the property (its body forbids what it does not know),
-    # `runMyTask` and `makeArtifactAgain` refuse the query parameter in their router.
-    ("updateOrgConnector", "available_in_spaces"): "S105-05 (ADR 0348 §6)",
+    # S105-01 (ADR 0348): `runMyTask` and `makeArtifactAgain` refuse the query parameter in their router.
     ("runMyTask", "again"): "S105-08 (ADR 0348 §9)",
     ("makeArtifactAgain", "again"): "S105-08 (ADR 0348 §9)",
 }

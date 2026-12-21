@@ -246,12 +246,8 @@ async def test_a_governed_write_a_discussion_cannot_propose_is_named_by_the_read
 ) -> None:
     """The binding lifts `selected_projects` for a need's reads, not for a write governed in the console
     under the connector's identity: that write is an action of the person's space, proposed only where the
-    space reaches the connector (`conversation_actions.governed_proposable`). The readiness names who is left
-    out, and the warning goes once the connector is turned on for their space."""
-    from tranibor_api.db.models import OrgConnector, Project, User
-    from tranibor_api.db.models.connectors import OrgConnectorProject
-    from tranibor_api.db.session import session_scope
-
+    space reaches the connector (`conversation_actions.governed_proposable`). The readiness says the members'
+    spaces are left out, and the warning goes once the connector is available in spaces (ADR 0348 §6)."""
     from .kits.assistant_install import _connector
 
     _orders_governed_by_service(plugins)
@@ -272,28 +268,13 @@ async def test_a_governed_write_a_discussion_cannot_propose_is_named_by_the_read
         "orders",
         "org_admin",
     )
-    # Every member has a space since S105-03: the reader's is named from the start.
-    assert f"not turned on for the personal space of {READER}" in warning["message"], warning["message"]
+    assert "not available in the members' spaces" in warning["message"], warning["message"]
     assert "do not propose them" in warning["message"]
     assert warning["rebind"] is False, "binding a governed write again does not let a discussion propose it"
     _plain(warning["message"])
 
-    reader = await _as(app, READER)
-    assert (await reader.post(OPEN_INVESTMENT, json={})).status_code == 201
-    (warning,) = (await _readiness(client, "investment-assistant"))["warnings"]
-    assert f"not turned on for the personal space of {READER}" in warning["message"], warning["message"]
-
-    async with session_scope(orgs="*") as session:
-        user = (await session.execute(select(User).where(User.email == READER))).scalar_one()
-        space = (
-            await session.execute(
-                select(Project).where(Project.kind == "personal", Project.owner_user_id == user.id)
-            )
-        ).scalar_one()
-        broker = (
-            await session.execute(select(OrgConnector).where(OrgConnector.name == "broker"))
-        ).scalar_one()
-        session.add(OrgConnectorProject(org_id=broker.org_id, connector_id=broker.id, project_id=space.id))
+    made = await client.patch(f"{ORG}/connectors/broker", json={"available_in_spaces": True})
+    assert made.status_code == 200, made.text
     assert (await _readiness(client, "investment-assistant"))["warnings"] == []
 
 
@@ -528,7 +509,7 @@ async def test_a_restriction_set_after_an_owner_s_binding_is_not_lifted_by_it(
     assert "gives the connector to the assistant by binding the need to it again" in warning["message"]
     _plain(warning["message"])
     assert warning["rebind"] is True, "the console offers the administrator to bind the need again"
-    assert f"not turned on for the personal space of {READER}" in warning["message"], warning["message"]
+    assert "not available in the members' spaces" in warning["message"], warning["message"]
 
     # The administrator confirms the binding while the connector is restricted: it now lifts it.
     assert (await _bind(client, "market_data", "markets")).status_code == 200

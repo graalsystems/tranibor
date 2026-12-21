@@ -125,7 +125,14 @@ of the answer until S105-05 and S105-11 fill them.
   derived from it on change and on creation; a personal installation keeps its owner's edit (ADR 0242).
 - The monthly cap per person is a new rung of the reservation (ADR 0047), counted from ledger lines of the space
   (installations, automations, tasks, discussions together).
-- `org_connectors.available_in_spaces` replaces the space's row in `org_connector_projects` (data migration).
+- `org_connectors.available_in_spaces` replaces the space's row in `org_connector_projects` (data migration). A
+  `selected_projects` connector reaches every member's space when it is set, and none otherwise; an `all_projects`
+  connector reaches them as before, and the connector's answer says so (`available_in_spaces` is true). Setting it
+  is the organisation administrator's, audited (`org.connector.spaces`); turning a connector on for one space is
+  refused (409).
+- Both `GET` and `PUT` of the policy are the organisation administrator's, as the contract says. A member outside
+  `audience_groups` is refused a turn (409 `space_spend_refused`) and a stage (budget refusal); `run_cap_usd`
+  bounds one run of a work item in the space; `lent_subscription_allowed` false lends no subscription in a space.
 - **Proves**: a turn and a task run refused once the person's month is spent; a connector off for spaces is not
   reached from a discussion.
 

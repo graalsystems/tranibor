@@ -95,6 +95,10 @@ class OrgConnector(Base, PkMixin, TimestampMixin):
     #: The class its plugin's server declares, refreshed by every install and upgrade; never written by a
     #: person. `NULL`: the server declares none.
     data_class_declared: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: Whether its members' spaces reach it (ADR 0348 §6): their discussions, tasks and automations. It
+    #: replaces turning a `selected_projects` connector on for a space's hidden project; an `all_projects`
+    #: connector reaches every space whatever it says (`catalogue_rights.connector_enabled_for`).
+    available_in_spaces: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class OrgConnectorProject(Base, PkMixin, TimestampMixin):

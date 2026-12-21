@@ -114,6 +114,7 @@ from ..services.platform_network import (
     enforce_connector_call,
     refusal_error,
 )
+from ..services.spaces import is_space
 
 router = APIRouter(tags=["connectors"])
 
@@ -163,6 +164,8 @@ async def _dto(
     dto.auth_mode = connector_view.auth_mode_of(instance)
     dto.secrets = await secret_states(session, instance.org_id, instance.secret_refs or {})
     dto.server = plugin_servers.console_view(instance)
+    # Whether its members' spaces reach it (ADR 0348 §6): every space when it is on for all projects.
+    dto.available_in_spaces = instance.availability != SELECTED_PROJECTS or bool(instance.available_in_spaces)
     organisation = await session.get(Organization, instance.org_id)
     if organisation is not None and instance.availability == SELECTED_PROJECTS:
         visible = await visible_projects(session, principal, organisation.id, organisation.slug)
@@ -422,6 +425,7 @@ async def update_org_connector(
         body.availability is not None
         or body.manager_groups is not None
         or body.user_groups is not None
+        or body.available_in_spaces is not None
         or body.allow_egress
         or "data_class" in body.model_fields_set
     ):
@@ -429,6 +433,7 @@ async def update_org_connector(
             f"who manages and who uses the connector `{name}`, where it is available, the hosts it opens "
             f"and the class of data it serves are decided by the administrator of {org}"
         )
+    await _set_spaces(session, principal, organisation, instance, body.available_in_spaces)
     if "description" in body.model_fields_set:
         await _describe(session, principal, organisation, instance, body.description)
     if body.model_fields_set & {"title", "website_url"}:
@@ -445,6 +450,7 @@ async def update_org_connector(
         "manager_groups",
         "user_groups",
         "data_class",
+        "available_in_spaces",
     }:
         # Only its words or who manages and uses it change: its configuration, its secrets and its state
         # are not touched, and a plugin's server is not rolled.
@@ -554,6 +560,30 @@ async def update_org_connector(
     await plugin_servers.reconcile(session, instance)
     check_after_commit(session, instance)
     return await _dto(session, instance, principal)
+
+
+async def _set_spaces(
+    session: AsyncSession,
+    principal: Me,
+    organisation: Organization,
+    instance: OrgConnector,
+    available: bool | None,
+) -> None:
+    """Make the connector available in the members' spaces, or not (ADR 0348 §6): what a member's discussions,
+    tasks and automations reach of a `selected_projects` connector. Audited when it changes."""
+    if available is None or available == bool(instance.available_in_spaces):
+        return
+    instance.available_in_spaces = available
+    await record(
+        session,
+        principal,
+        "org.connector.spaces",
+        org_id=organisation.id,
+        target_type="org_connector",
+        target_id=instance.id,
+        name=instance.name,
+        available_in_spaces=available,
+    )
 
 
 def _lists_of(instance: OrgConnector) -> dict[str, list[str]]:
@@ -1008,12 +1038,16 @@ def _open_operations(ctx: ProjectCtx) -> Any:
     to `selected_projects` is on only where a row says so), with the connector's name: the rows a
     project may see, before its groups are read."""
     on_here = select(OrgConnectorProject.connector_id).where(OrgConnectorProject.project_id == ctx.id)
+    # A member's space: a restricted connector is on there when it is available in spaces (ADR 0348 §6).
+    selected_on = (
+        OrgConnector.available_in_spaces.is_(True) if is_space(ctx.project) else OrgConnector.id.in_(on_here)
+    )
     return (
         select(ConnectorOperation, OrgConnector.name)
         .join(OrgConnector, OrgConnector.id == ConnectorOperation.connector_id)
         .where(
             ConnectorOperation.org_id == ctx.project.org_id,
-            or_(OrgConnector.availability != SELECTED_PROJECTS, OrgConnector.id.in_(on_here)),
+            or_(OrgConnector.availability != SELECTED_PROJECTS, selected_on),
         )
     )
 
@@ -1292,6 +1326,12 @@ async def _selected(ctx: ProjectCtx, session: Db, connector: str) -> OrgConnecto
         raise not_found("Connector", connector)
     if row.availability != SELECTED_PROJECTS:
         raise conflict(_on_for_all(connector, ctx.org_slug))
+    if is_space(ctx.project):
+        # ADR 0348 §6: a row for a member's space is read by nothing; the organisation's flag decides.
+        raise conflict(
+            f"a member's space reaches `{connector}` when the administrator of {ctx.org_slug} makes it "
+            "available in spaces (`available_in_spaces`), not by turning it on for one space"
+        )
     return row
 
 
