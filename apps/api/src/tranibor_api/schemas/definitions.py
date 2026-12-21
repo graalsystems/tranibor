@@ -453,6 +453,15 @@ class ModelCatalogueSettings(Dto):
     tiers: ModelTiers = Field(default_factory=ModelTiers)
 
 
+class DataPolicy(Dto):
+    """The organisation's data policy (ADR 0351). The values are checked by the service, which names each
+    fault in a sentence, so the fields are loose here."""
+
+    mode: str
+    default_class: str
+    rules: dict[str, Any]
+
+
 class ModelCurationRefusal(Dto):
     kind: Literal["agent", "project_profile"]
     ref: str
