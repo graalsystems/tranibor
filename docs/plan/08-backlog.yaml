@@ -11005,3 +11005,222 @@ stories:
     depends_on: [S105-10]
     acceptance:
       - "A page says what is in a space, what runs in one's name and how to stop it, what it costs, what an administrator sees and what happens on leaving"
+  - id: S106-00
+    title: "docs: models served through the gateway, and data classes"
+    stream: S106
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADRs 0350 and 0351 state the decisions, their amendments of ADRs 0258 and 0060, and the alternatives rejected; ADR 0350 holds an empty section for the live check"
+      - "The plan of 2026-12-21 gives the order and one section per story; stream S106 and its stories are in the backlog and have a status row"
+  - id: S106-01
+    title: "spike: an aggregator behind the embedded gateway (no code is merged)"
+    stream: S106
+    sprint: 0
+    priority: 1
+    size: M
+    depends_on: [S106-00]
+    acceptance:
+      - "Each of the six questions (a) to (f) of ADR 0350 is answered yes or no with the request and the response, and the answers are written in ADR 0350"
+      - "If the key-level model restriction or the cost and token counting is no, the stream stops and the plan is discussed again"
+  - id: S106-02
+    title: "contract(api): model facts, providers served through the gateway, data classes"
+    stream: S106
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S106-00]
+    acceptance:
+      - "openapi.yaml and the plugin server schema hold the types and routes of the plan; the generated types are committed and `make contracts-check` passes"
+      - "Each route no implementation serves yet is listed in CONTRACT_ONLY and in NO_CLIENT_YET with the story that serves or calls it"
+  - id: S106-03
+    title: "feat(chart): provider routes on the embedded gateway"
+    stream: S106
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S106-01]
+    acceptance:
+      - "A provider route renders a wildcard model entry after the model list; a route without a key variable fails the render; no route is rendered by default"
+  - id: S106-04
+    title: "feat(adapters): the OpenRouter adapter reads what a model is"
+    stream: S106
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S106-02]
+    acceptance:
+      - "The OpenRouter adapter fills the facts of a model from recorded responses and states nothing it does not know; the gateway conformance suite passes"
+  - id: S106-05
+    title: "feat(api): the catalogue is synced per provider"
+    stream: S106
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S106-02, S106-04]
+    acceptance:
+      - "Syncing one provider never marks another provider's models missing; an entry of a declared provider is born disabled in every mode"
+  - id: S106-06
+    title: "feat(core,api): a model of a gateway-served provider runs like any gateway model"
+    stream: S106
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S106-05]
+    acceptance:
+      - "A model of a gateway-served provider is minted and called at the deployment's gateway by runs, Ask, conversations and code sessions; a disabled provider makes its models unusable"
+  - id: S106-07
+    title: "feat(api): an administrator attests what a model does with data, and tags it"
+    stream: S106
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S106-02]
+    acceptance:
+      - "An administrator's attestation overrides the provider's facts and says who set them; the change is audited"
+  - id: S106-08
+    title: "feat(chart,api): the catalogue refreshes itself daily and enables nothing"
+    stream: S106
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S106-05]
+    acceptance:
+      - "The daily refresh adds, retires and reprices entries and enables nothing; it is off by default in the chart"
+  - id: S106-09
+    title: "fix(api): a model without a price is not a free model"
+    stream: S106
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S106-02]
+    acceptance:
+      - "A model with no price is refused for a run with a sentence that says to set one; a price of zero read from a provider is free"
+  - id: S106-10
+    title: "feat(core): data classes and the rule that binds a model to them"
+    stream: S106
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S106-02]
+    acceptance:
+      - "The rule grammar, its validation and the decision are pure functions; an unknown fact never satisfies a condition; a table of cases proves it"
+  - id: S106-11
+    title: "feat(api): connectors, knowledge bases and projects carry a data class"
+    stream: S106
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S106-02]
+    acceptance:
+      - "Connectors, operations, knowledge bases and projects carry a data class with the precedence administrator, declared, default; a restricted base is at least secret; every change is audited"
+  - id: S106-12
+    title: "feat(api): an organisation's data policy"
+    stream: S106
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S106-10]
+    acceptance:
+      - "An organisation's data policy has the core's defaults and mode off; an invalid rule is refused naming its key"
+  - id: S106-13
+    title: "feat(api,orchestrator): a run's model answers to the data it can reach"
+    stream: S106
+    sprint: 3
+    priority: 1
+    size: L
+    depends_on: [S106-06, S106-10, S106-11, S106-12]
+    acceptance:
+      - "In enforce mode no key is minted for a model that fails the class of the run, at every call site; report records the event and refuses nothing; off changes nothing"
+  - id: S106-14
+    title: "feat(api): the usable models say what data they may see"
+    stream: S106
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S106-13]
+    acceptance:
+      - "The usable models list says which classes each may serve, and with a project and an agent whether it is allowed and why not"
+  - id: S106-15
+    title: "feat(api): the report of what the policy would refuse"
+    stream: S106
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S106-13]
+    acceptance:
+      - "The report lists every project and agent and every non-agent use with class, source, model and verdict, and refuses nothing"
+  - id: S106-16
+    title: "feat(web): Library › Models, the list"
+    stream: S106
+    sprint: 4
+    priority: 2
+    size: M
+    depends_on: [S106-02]
+    acceptance:
+      - "Members list the usable models with price per million tokens, vendor, served-by, modalities, context and usable-for, filtered from the URL"
+  - id: S106-17
+    title: "feat(web): Library › Models, one model"
+    stream: S106
+    sprint: 4
+    priority: 2
+    size: M
+    depends_on: [S106-16]
+    acceptance:
+      - "A model's page says in sentences what it costs, what it can do, what it does with data (unknown said in words) and where it may be used"
+  - id: S106-18
+    title: "feat(web): the administrator's models page shows and edits the facts"
+    stream: S106
+    sprint: 4
+    priority: 2
+    size: M
+    depends_on: [S106-02, S106-07]
+    acceptance:
+      - "An administrator filters the catalogue, syncs one provider and attests a model's facts and tags from the console"
+  - id: S106-19
+    title: "feat(web): data classes, where an administrator sets them"
+    stream: S106
+    sprint: 4
+    priority: 2
+    size: L
+    depends_on: [S106-02]
+    acceptance:
+      - "An administrator sets the mode and the rules in sentences, reads the report, and sets the class of a connector, a knowledge base and a project"
+  - id: S106-20
+    title: "feat(web): a picker greys the models the data forbids, and vendors show their marks"
+    stream: S106
+    sprint: 4
+    priority: 2
+    size: S
+    depends_on: [S106-14]
+    acceptance:
+      - "A model the data forbids is greyed with its reason in the three pickers; the vendors' marks are complete and the notice is current"
+  - id: S106-21
+    title: "feat(core,chart): a route that only reaches endpoints that keep nothing"
+    stream: S106
+    sprint: 5
+    priority: 2
+    size: M
+    depends_on: [S106-01, S106-04, S106-05]
+    acceptance:
+      - "A request for a model of the zero-retention route reaches only endpoints that keep nothing, whatever the client sent, and fails closed if the guard is off"
+  - id: S106-22
+    title: "the plugins repository: `data_class` on every server descriptor"
+    stream: S106
+    sprint: 6
+    priority: 2
+    size: S
+    depends_on: [S106-13]
+    acceptance:
+      - "Every server descriptor of the plugins repository declares its data class, and the versions and core ranges are bumped"
+  - id: S106-24
+    title: "feat(api): a remote MCP server may say its data class"
+    stream: S106
+    sprint: 6
+    priority: 2
+    size: S
+    depends_on: [S106-11]
+    acceptance:
+      - "A hint from a remote MCP server is stored as declared and never decides by itself"

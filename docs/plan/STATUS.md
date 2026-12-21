@@ -132,5 +132,6 @@ that follows from it. Rule since that day: nothing is ✅ without a test that fa
 | [S103](status/S103.md) | A task's output keeps one address, and its owner publishes each new version (ADR 0335) |
 | [S104](status/S104.md) | Code sessions: a person's coding CLI on a project, under a key of its own, and a work item handed back (ADR 0344) |
 | [S105](status/S105.md) | My space: a member's space as a place of its own, shown to its owner and governed by the organisation (ADR 0348) |
+| [S106](status/S106.md) | Models and data classes: providers served through the gateway, and what a model may see (ADRs 0350, 0351) |
 | [owner review](status/owner-review.md) | The owner review of 2026-11-03 |
 | [—](status/outside-backlog.md) | Rows that are not backlog stories, named by their pull request |

@@ -1,5 +1,9 @@
 # 0060 — A gateway-agnostic model catalogue
 
+> **Amended by [ADR 0350](0350-a-declared-provider-can-be-served-through-the-deployment-s-gateway.md)** (2026-12-21): a
+> catalogue entry carries the facts of a model (vendor, description, modalities, maximum output, free, expiry, tags and
+> `data_handling`), which the provider declares and an administrator attests.
+
 - **Status**: accepted, 2026-10-15
 - **Concerns**: the gateway protocol (`GatewayAdapter`), the model resolver, the API (agents,
   project models, knowledge), the orchestrator's stage preparation and cost ledger, `/admin`;

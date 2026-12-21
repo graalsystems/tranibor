@@ -1,5 +1,9 @@
 # 0258 — Model providers are declared in the console, several of them
 
+> **Amended by [ADR 0350](0350-a-declared-provider-can-be-served-through-the-deployment-s-gateway.md)** (2026-12-21): a
+> kind is not a plugin but a closed list in the code (§3); a model of a provider served through the deployment's gateway
+> resolves to that gateway (§5); the direct per-run-key path (§6) stays written and is not wired.
+
 - **Status**: proposed, 2026-12-02, by the product owner's decision D6 of that day (plan
   [PLAN-2026-12-02-agents-at-work](../plan/PLAN-2026-12-02-agents-at-work.md), stream S91, story S91-04)
 - **Concerns**: `routers/org_connectors.py` (`_check_org_gateway`), `services/gateway.py` (`org_gateway`),
