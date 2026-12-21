@@ -21,7 +21,7 @@ from tranibor_runner.result import load_result, repair_prompt
 from .conftest import valid_result
 from .test_runner_flow import execute
 
-DENIED = ["**/secrets*.yaml", ".diametral/**"]
+DENIED = ["**/secrets*.yaml", ".platform/**"]
 
 
 def _write(tmp_path: Path, document: dict[str, Any]) -> Path:
@@ -46,8 +46,8 @@ def test_a_planned_path_the_policy_forbids_goes_back_to_the_agent(tmp_path: Path
 
 
 def test_a_pattern_under_a_forbidden_tree_is_named_too(tmp_path: Path) -> None:
-    loaded = load_result(_write(tmp_path, _spec(".diametral/apps/learning.yaml")), denied=DENIED)
-    assert loaded.error is not None and "`.diametral/**`" in loaded.error
+    loaded = load_result(_write(tmp_path, _spec(".platform/apps/billing.yaml")), denied=DENIED)
+    assert loaded.error is not None and "`.platform/**`" in loaded.error
 
 
 def test_a_scope_clear_of_the_policy_is_accepted(tmp_path: Path) -> None:
