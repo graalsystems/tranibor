@@ -346,6 +346,9 @@ class ProjectConfig(Strict):
     agent: AgentConfig = Field(default_factory=AgentConfig)
     models: ModelsConfig = Field(default_factory=ModelsConfig)
     cluster: str | None = None
+    #: The lowest class of data this project's agents are taken to reach (a floor; a source of a higher class
+    #: raises it). Absent: none.
+    data_class: Literal["public", "internal", "secret"] | None = None
     notify: NotifyConfig = Field(default_factory=NotifyConfig)
     #: What the runner measures itself. At the root, not under `repo`: a project without a
     #: repository must be able to prove something.

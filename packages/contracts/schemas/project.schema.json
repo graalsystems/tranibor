@@ -85,6 +85,14 @@
       "type": "string",
       "description": "Cluster reference (executor)."
     },
+    "data_class": {
+      "enum": [
+        "public",
+        "internal",
+        "secret"
+      ],
+      "description": "The lowest class of data this project's agents are taken to reach, whatever their tools declare: `public`, `internal` or `secret`. A floor: a source of a higher class raises it. Absent: none."
+    },
     "notify": {
       "type": "object",
       "additionalProperties": false,

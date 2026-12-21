@@ -2049,11 +2049,53 @@ paths:
       operationId: syncModelCatalogue
       description: >-
         Read the gateway's models into the catalogue. A new model arrives enabled in `open` mode and
-        disabled in `curated` mode; a model the gateway no longer lists is marked, never deleted.
+        disabled in `curated` mode; a model the gateway no longer lists is marked, never deleted. With `provider`,
+        only that declared provider's models are read; a model a declared provider lists always arrives disabled, and
+        only the entries of the same provider are marked missing. Without a body, the deployment's gateway is read
+        as before.
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/ModelSyncRequest" } } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ModelSyncResult" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/data-policy:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [models]
+      operationId: getDataPolicy
+      description: >-
+        The organisation's data policy: its mode (`off`, `report` or `enforce`), the class a source that declares none
+        reaches, and for each class the models it admits. Every member may read it.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/DataPolicy" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      tags: [models]
+      operationId: putDataPolicy
+      description: Set the data policy whole; `model:catalogue:manage` (org_admin).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/DataPolicy" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/DataPolicy" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/data-policy/report:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [models]
+      operationId: getDataPolicyReport
+      description: >-
+        What the data policy would do, or did, today: one row per project, agent or usage, with the class it reaches,
+        the source that raises it, the model it is given and the verdict. Readable in every mode, so that a policy
+        can be watched before it refuses anything; `model:catalogue:manage` (org_admin).
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/DataPolicyReport" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /orgs/{org}/models/curate-preview:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -2075,6 +2117,8 @@ paths:
       parameters:
         - { name: role, in: query, required: false, schema: { type: string } }
         - { name: usage, in: query, required: false, schema: { type: string, enum: [agent, embed, distill, eval, route, decide], default: agent } }
+        - { name: project, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "A project of the organisation: `allowed` and `refusal` of each model are answered for the data class that project reaches. Absent: the organisation's default class." }
+        - { name: agent, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "An agent of the project (with `project`): `allowed` and `refusal` are answered for the data class that agent reaches. Absent: the project's." }
         - { name: q, in: query, schema: { type: string, maxLength: 200 } }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
@@ -11706,6 +11750,7 @@ components:
         definition_digest: { type: [string, "null"], description: "the sha256 of the tool's whole definition in force: its input schema, description, title and four MCP hints (ADR 0254 §1). Null until the first discovery after an upgrade, which learns it without closing anything" }
         definition: { type: [object, "null"], additionalProperties: true, description: "the definition in force: `inputSchema`, `description`, `title`, `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`)" }
         pending_definition: { oneOf: [{ $ref: "#/components/schemas/HeldDefinition" }, { type: "null" }], description: "what the server changed the tool to, held while the operation is closed: the description the model reads stays the one in force until a person accepts it (ADR 0254 §3)" }
+        data_class: { oneOf: [{ $ref: "#/components/schemas/DataClass" }, { type: "null" }], description: "the class of data this operation serves, when it differs from its connector's; null: its connector's applies" }
     HeldDefinition:
       type: object
       required: [definition_digest, definition, access]
@@ -11767,6 +11812,8 @@ components:
         auth_mode: { $ref: "#/components/schemas/ConnectorAuthMode" }
         manager_groups: { type: array, items: { type: string }, description: "the groups whose members may configure this connector (its settings, secrets, description and discovery) besides the organisation's administrator (ADR 0279); empty: the administrator only" }
         user_groups: { type: array, items: { type: string }, description: "the groups whose members may use its tools (ADR 0279); empty: every member. A run or a discussion acting for none of them, or for nobody, is not offered it" }
+        data_class: { oneOf: [{ $ref: "#/components/schemas/DataClass" }, { type: "null" }], description: "the class of data it serves, as its owner set it, else what its plugin declares; null: not classified, so the organisation's default class applies" }
+        data_class_declared: { oneOf: [{ $ref: "#/components/schemas/DataClass" }, { type: "null" }], readOnly: true, description: "the class its plugin's server declares; null when it declares none. Read only: the owner's `data_class` wins" }
     ConnectorAuthMode:
       type: string
       enum: [none, token, basic, oauth_client_credentials, oauth_per_person, identity_exchange, gateway, outpost, platform]
@@ -12497,6 +12544,7 @@ components:
         allow_egress: { type: boolean, default: false, description: "open the hosts this needs in the organisation's egress allowlist, in the same call (S39-22); needs `tools:grant`. Without it a missing host is a 409 `egress_required`" }
         manager_groups: { type: [array, "null"], items: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the groups whose members may configure this connector (ADR 0279); the organisation's administrator only; `[]` clears them" }
         user_groups: { type: [array, "null"], items: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" }, description: "the groups whose members may use its tools (ADR 0279); the organisation's administrator only; `[]` is every member. A group is the organisation's own (ADR 0160) or the identity provider's" }
+        data_class: { oneOf: [{ $ref: "#/components/schemas/DataClass" }, { type: "null" }], description: "the class of data it serves; the organisation's administrator only; null clears it, and the plugin's declaration or the organisation's default class applies. Absent leaves it" }
     OperationPatch:
       type: object
       properties:
@@ -12512,6 +12560,7 @@ components:
         approval_when: { type: [object, "null"], additionalProperties: true, description: "the organisation's approval condition (see `ConnectorOperation`); same refusals as `arguments`, and refused (422) on an operation whose policy already asks a person or forbids; absent leaves it, null clears it" }
         platform_arguments: { type: [array, "null"], uniqueItems: true, items: { $ref: "#/components/schemas/PlatformArgument" }, description: "the arguments the platform fills on a governed call of this operation (see `ConnectorOperation`); absent leaves them, null or an empty list clears them. Refused (422) for a read, for an operation whose type or plugin server declares its own, when it names an argument the operation's input schema does not have, and when clearing `action_key` would leave an open write of a connector at an outpost with neither statement (ADR 0149 §6)" }
         in_doubt_accepted: { type: [boolean, "null"], description: "true: an in-doubt outcome is accepted for this operation, explicitly (see `ConnectorOperation`); absent leaves it, null or false withdraws it. Refused (422) for anything but a write of a connector at an outpost, and when withdrawing it would leave an open write of such a connector with neither statement (ADR 0149 §6)" }
+        data_class: { oneOf: [{ $ref: "#/components/schemas/DataClass" }, { type: "null" }], description: "the class of data this operation serves; null clears it, and its connector's applies. Absent leaves it" }
     ProjectOperation:
       type: object
       required: [connector, operation, access, org_policy, effective_policy]
@@ -15348,6 +15397,7 @@ components:
         index_connector: { type: [string, "null"], description: "an `external` base: the name of the organisation's `knowledge-index` connector" }
         index_config: { $ref: "#/components/schemas/KnowledgeIndexConfig" }
         language: { type: [string, "null"], enum: [simple, french, english, german, spanish, italian, dutch, portuguese, null], description: "a built-in base's search language (S93-04); a change re-tokenises its indexed chunks in place" }
+        data_class: { oneOf: [{ $ref: "#/components/schemas/DataClass" }, { type: "null" }], description: "the class of data it holds; `agent:manage` only; null clears it, and the organisation's default class applies. A restricted base is at least `secret`, whatever this says" }
     AskKnowledgeBase:
       type: object
       required: [slug, name, scope, serving_mode, restricted, hidden_from_ask, groups, projects, grants, searched_by_ask]
@@ -15822,6 +15872,7 @@ components:
         owner_project: { type: [string, "null"], description: "the project this base was created from (S39-14): its owners curate it, never widen it; null for an organisation's base" }
         restricted: { type: boolean, description: "people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097)" }
         hidden_from_ask: { type: boolean, description: "an administrator opted it out of Ask: no conversation of a house assistant is served it (S63-71)" }
+        data_class: { oneOf: [{ $ref: "#/components/schemas/DataClass" }, { type: "null" }], description: "the class of data it holds, as its owner set it; null: not classified. A restricted base reaches `secret` whatever this says" }
         can: { $ref: "#/components/schemas/KnowledgePermissions" }
         cannot_reason: { type: [string, "null"], description: "the server's sentence when the caller may not edit: shown as is, never guessed from roles" }
         my_role: { type: [string, "null"], enum: [viewer, editor, owner, null], description: "the caller's role on the base through grants or ownership; null for a plain reader through the reach" }
@@ -17006,6 +17057,95 @@ components:
       type: string
       enum: [untested, ok, error, no_key, disabled]
       description: "`no_key` and `disabled` make the provider's models unusable; so does `error` after a failed test. A run that resolves to an unusable provider is refused before anything is minted, naming it (ADR 0258 §5)."
+    DataClass:
+      type: string
+      enum: [public, internal, secret]
+      description: "How much a piece of data matters, on a fixed scale: `public` < `internal` < `secret`. A source of data (a connector, a knowledge base, a project) says which class it holds; the data policy says which models may see each class."
+    ModelDataHandling:
+      type: object
+      description: "What happens to the data a model receives. Every field is null when unknown, and an unknown fact satisfies no condition of a data policy."
+      properties:
+        retention_days: { type: [integer, "null"], minimum: 0, description: "the days the provider keeps what it receives; 0: nothing is kept after the call" }
+        training_use: { type: [boolean, "null"], description: "the provider may train on what it receives" }
+        hosting: { type: [string, "null"], enum: [on_premise, vendor, aggregator, null], description: "who runs the model: the organisation (`on_premise`), the vendor that made it (`vendor`), or an intermediary that routes to a host (`aggregator`)" }
+        region: { type: [string, "null"], description: "where the data is processed, as the provider names it" }
+        assurance: { type: [string, "null"], enum: [contract, declared, null], description: "who stands behind the other fields: `contract`, an agreement the operator signed; `declared`, what the provider says of itself" }
+        terms_ref: { type: [string, "null"], maxLength: 500, description: "where those terms are written down: an address or a reference to the agreement" }
+    ModelFilter:
+      type: object
+      additionalProperties: false
+      description: "A condition on a model's facts. Every key is optional and every key given must hold; an empty object accepts every model. A fact that is unknown satisfies no condition on it."
+      properties:
+        tag: { type: string, maxLength: 80, description: "a tag the administrator put on the catalogue entry" }
+        vendor: { type: string, maxLength: 80 }
+        provider: { type: string, maxLength: 80, description: "the declared provider that serves the model" }
+        model: { type: string, maxLength: 200, description: "a glob on the model's name" }
+        max_retention_days: { type: integer, minimum: 0, description: "the model's `retention_days` is known and at most this" }
+        training_use: { type: boolean, enum: [false], description: "only `false` is meaningful: the provider is known not to train on what it receives" }
+        assurance: { type: array, items: { type: string, enum: [contract, declared] }, minItems: 1 }
+        hosting: { type: array, items: { type: string, enum: [on_premise, vendor, aggregator] }, minItems: 1 }
+        region: { type: array, items: { type: string, maxLength: 80 }, minItems: 1 }
+    DataPolicyMode:
+      type: string
+      enum: ["off", report, enforce]
+      description: "`off`: nothing changes; `report`: the policy is computed and shown, nothing is refused; `enforce`: a model that does not satisfy the class's rules is refused."
+    DataPolicyRules:
+      type: object
+      additionalProperties: false
+      required: [public, internal, secret]
+      description: "For each class, the models it admits: a list of alternatives, of which one must hold. Each alternative is a `ModelFilter`; an empty list admits nothing."
+      properties:
+        public: { type: array, items: { $ref: "#/components/schemas/ModelFilter" }, maxItems: 50 }
+        internal: { type: array, items: { $ref: "#/components/schemas/ModelFilter" }, maxItems: 50 }
+        secret: { type: array, items: { $ref: "#/components/schemas/ModelFilter" }, maxItems: 50 }
+    DataPolicy:
+      type: object
+      additionalProperties: false
+      required: [mode, default_class, rules]
+      description: "The organisation's data policy: which models may see which class of data."
+      properties:
+        mode: { $ref: "#/components/schemas/DataPolicyMode" }
+        default_class: { allOf: [{ $ref: "#/components/schemas/DataClass" }], description: "the class of a source that declares none, and of a discussion" }
+        rules: { $ref: "#/components/schemas/DataPolicyRules" }
+    DataPolicyVerdict:
+      type: string
+      enum: [allowed, would_refuse, refused]
+      description: "`allowed`: the model satisfies the class's rules; `would_refuse`: it does not, and the policy is in `report` mode; `refused`: it does not, and the policy enforces."
+    DataPolicyReportRow:
+      type: object
+      required: [subject, subject_kind, data_class, model, verdict, message]
+      properties:
+        subject: { type: string, description: "the project, agent or usage the row is about" }
+        subject_kind: { type: string, enum: [project, agent, usage] }
+        project: { type: [string, "null"], description: "the project's slug, when the row is about a project or one of its agents" }
+        data_class: { $ref: "#/components/schemas/DataClass" }
+        raised_by: { type: [string, "null"], description: "the source that raises the class to this level (a connector, an operation, a knowledge base, the project's floor); null when the default class applies" }
+        model: { type: string }
+        verdict: { $ref: "#/components/schemas/DataPolicyVerdict" }
+        message: { type: string, description: "a sentence: the source that raises the class and the guarantee the model lacks, or that it is admitted" }
+    DataPolicyReport:
+      type: object
+      required: [mode, rows]
+      properties:
+        mode: { $ref: "#/components/schemas/DataPolicyMode" }
+        rows: { type: array, items: { $ref: "#/components/schemas/DataPolicyReportRow" } }
+    ModelSyncRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        provider: { type: string, pattern: "^[a-z][a-z0-9-]{1,39}$", description: "read only this declared provider's models; absent: the deployment's gateway" }
+    ModelProviderServedThrough:
+      type: string
+      enum: [gateway, direct]
+      description: "How a provider's models are called: `gateway`, through the deployment's gateway, which keeps the guards, the key's limits and the token count; `direct`, by the platform itself, with no gateway in between."
+    ModelProviderAccount:
+      type: object
+      description: "What the provider says of the account behind the key; every field is null when it does not say."
+      properties:
+        free_tier: { type: [boolean, "null"], description: "the account has bought no credit, so only free models and a daily request cap apply" }
+        free_requests_per_day: { type: [integer, "null"], minimum: 0, description: "the free requests the whole account may make in a day" }
+        training_allowed_free: { type: [boolean, "null"], description: "the account lets providers train on what free models receive" }
+        training_allowed_paid: { type: [boolean, "null"], description: "the account lets providers train on what paid models receive" }
     ModelProviderKey:
       type: object
       required: [set]
@@ -17032,6 +17172,8 @@ components:
         last_error: { type: [string, "null"], description: "the last test's refusal, never carrying a key" }
         last_tested_at: { type: [string, "null"], format: date-time }
         egress_host: { type: [string, "null"], description: "the host recorded in the egress allowlist when the provider was declared (ADR 0066)" }
+        served_through: { $ref: "#/components/schemas/ModelProviderServedThrough" }
+        account: { oneOf: [{ $ref: "#/components/schemas/ModelProviderAccount" }, { type: "null" }], description: "what the provider says of the account behind the key; null until it has been read" }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     ModelProviderCreate:
@@ -17136,6 +17278,14 @@ components:
         supports_vision: { type: boolean, default: false }
         supports_reasoning: { type: [boolean, "null"], description: "whether the model reasons before it answers, as the gateway states it; null when it does not say" }
         mode: { type: string, default: chat }
+        vendor: { type: [string, "null"], description: "who made the model, as its provider names it" }
+        description: { type: [string, "null"], description: "what the provider says the model is, in a few sentences" }
+        input_modalities: { type: array, items: { type: string }, description: "what the model reads: text, image, audio, file, video" }
+        output_modalities: { type: array, items: { type: string }, description: "what the model writes" }
+        max_output_tokens: { type: [integer, "null"], minimum: 1 }
+        free: { type: boolean, default: false, description: "the provider charges nothing for it, both ways; an unknown price is never free" }
+        expires_at: { type: [string, "null"], format: date-time, description: "when the provider says it stops serving the model" }
+        data_handling: { oneOf: [{ $ref: "#/components/schemas/ModelDataHandling" }, { type: "null" }], description: "what the provider says of the data the model receives" }
     ModelCatalogueEntry:
       type: object
       required: [id, model_name, display_name, source, enabled, allowed_roles, usages]
@@ -17156,6 +17306,11 @@ components:
         last_seen_at: { type: [string, "null"], format: date-time }
         missing_since: { type: [string, "null"], format: date-time }
         notes: { type: string }
+        tags: { type: array, items: { type: string, maxLength: 80 }, maxItems: 50, description: "the administrator's tags, which a data policy may name" }
+        data_handling_override: { oneOf: [{ $ref: "#/components/schemas/ModelDataHandling" }, { type: "null" }], description: "what the administrator attests, field by field; a field left null keeps what the provider says" }
+        data_handling: { oneOf: [{ $ref: "#/components/schemas/ModelDataHandling" }, { type: "null" }], description: "the effective facts: the override over what the provider says" }
+        data_handling_set_by: { type: [string, "null"], enum: [provider, administrator, null], description: "who stands behind `data_handling`; null when nothing is known" }
+        allowed_classes: { type: array, items: { $ref: "#/components/schemas/DataClass" }, description: "the classes of data the organisation's policy admits this model for" }
         updated_by: { type: [string, "null"] }
         updated_at: { type: [string, "null"], format: date-time }
     ModelCatalogueEntryCreate:
@@ -17172,6 +17327,8 @@ components:
         cache_multipliers: { oneOf: [{ $ref: "#/components/schemas/CacheMultipliers" }, { type: "null" }] }
         max_usd_per_minute: { type: [number, "null"], exclusiveMinimum: 0 }
         notes: { type: string, default: "" }
+        tags: { type: array, items: { type: string, maxLength: 80 }, maxItems: 50, default: [] }
+        data_handling_override: { oneOf: [{ $ref: "#/components/schemas/ModelDataHandling" }, { type: "null" }] }
     ModelCataloguePatch:
       type: object
       properties:
@@ -17188,6 +17345,9 @@ components:
         provider_name: { type: [string, "null"], description: "the declared provider that serves the model (ADR 0258 §5), visible to the organisation; null is no change, `clear_provider_name` removes it" }
         clear_provider_name: { type: boolean, default: false }
         notes: { type: [string, "null"] }
+        tags: { type: [array, "null"], items: { type: string, maxLength: 80 }, maxItems: 50, description: "null is no change; a list replaces the tags" }
+        data_handling_override: { oneOf: [{ $ref: "#/components/schemas/ModelDataHandling" }, { type: "null" }], description: "null is no change, `clear_data_handling_override` removes it" }
+        clear_data_handling_override: { type: boolean, default: false }
     ModelTiers:
       type: object
       properties:
@@ -17259,6 +17419,21 @@ components:
         output_cost_per_1k: { type: [number, "null"] }
         priced_by: { type: string, enum: [gateway, override, none], default: none }
         tiers: { type: array, items: { type: string } }
+        vendor: { type: [string, "null"] }
+        description: { type: [string, "null"] }
+        input_modalities: { type: array, items: { type: string } }
+        output_modalities: { type: array, items: { type: string } }
+        max_input_tokens: { type: [integer, "null"] }
+        max_output_tokens: { type: [integer, "null"] }
+        supports_tool_calling: { type: boolean }
+        supports_vision: { type: boolean }
+        supports_reasoning: { type: [boolean, "null"] }
+        free: { type: boolean }
+        data_handling: { oneOf: [{ $ref: "#/components/schemas/ModelDataHandling" }, { type: "null" }] }
+        tags: { type: array, items: { type: string } }
+        allowed_classes: { type: array, items: { $ref: "#/components/schemas/DataClass" } }
+        allowed: { type: [boolean, "null"], description: "whether the data policy admits the model for the context asked (`project`, `agent`); null when no context was asked or the policy is `off`" }
+        refusal: { type: [string, "null"], description: "a sentence saying which source raises the class and what the model lacks; null when it is allowed or not asked" }
     ProjectModels:
       type: object
       required: [profiles]
@@ -17581,6 +17756,9 @@ components:
         vision: { type: boolean, description: "reads images, as the gateway says" }
         reasoning: { type: [boolean, "null"], description: "takes a reasoning effort (ADR 0255); null when the gateway does not say" }
         default: { type: boolean, description: "the one the discussion's assistant version calls when nothing is chosen" }
+        allowed_classes: { type: array, items: { $ref: "#/components/schemas/DataClass" }, description: "the classes of data the organisation's policy admits the model for" }
+        allowed: { type: [boolean, "null"], description: "whether the policy admits it for this discussion; null when the policy is `off` or no discussion was named" }
+        refusal: { type: [string, "null"], description: "a sentence saying why not, when `allowed` is false" }
     ConversationModelList:
       type: object
       required: [items]

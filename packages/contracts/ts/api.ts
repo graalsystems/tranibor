@@ -972,6 +972,8 @@ export type ConnectorOperation = {
   } | null;
   /** what the server changed the tool to, held while the operation is closed: the description the model reads stays the one in force until a person accepts it (ADR 0254 §3) */
   pending_definition?: HeldDefinition | null;
+  /** the class of data this operation serves, when it differs from its connector's; null: its connector's applies */
+  data_class?: DataClass | null;
 };
 
 export type HeldDefinition = {
@@ -1054,6 +1056,10 @@ export type OrgConnector = {
   manager_groups?: Array<string>;
   /** the groups whose members may use its tools (ADR 0279); empty: every member. A run or a discussion acting for none of them, or for nobody, is not offered it */
   user_groups?: Array<string>;
+  /** the class of data it serves, as its owner set it, else what its plugin declares; null: not classified, so the organisation's default class applies */
+  data_class?: DataClass | null;
+  /** the class its plugin's server declares; null when it declares none. Read only: the owner's `data_class` wins */
+  data_class_declared?: DataClass | null;
 };
 
 /** How the platform signs in to a connector, read from its declaration (OR-1204-22): `none`; a `token` it holds (a Bearer or a named header); `basic`; `oauth_client_credentials`, a short-lived token it fetches as a service; `oauth_per_person`, each person's own sign-in (ADR 0261); `identity_exchange`, each person's identity exchanged at the identity provider (ADR 0135); `gateway`, the organisation's MCP gateway holds the credential (ADR 0105); `outpost`, the outpost does (ADR 0149); `platform`, a plugin's server the platform runs and signs in to itself (ADR 0096). */
@@ -1880,6 +1886,8 @@ export type OrgConnectorUpdate = {
   manager_groups?: Array<string> | null;
   /** the groups whose members may use its tools (ADR 0279); the organisation's administrator only; `[]` is every member. A group is the organisation's own (ADR 0160) or the identity provider's */
   user_groups?: Array<string> | null;
+  /** the class of data it serves; the organisation's administrator only; null clears it, and the plugin's declaration or the organisation's default class applies. Absent leaves it */
+  data_class?: DataClass | null;
 };
 
 export type OperationPatch = {
@@ -1908,6 +1916,8 @@ export type OperationPatch = {
   platform_arguments?: Array<PlatformArgument> | null;
   /** true: an in-doubt outcome is accepted for this operation, explicitly (see `ConnectorOperation`); absent leaves it, null or false withdraws it. Refused (422) for anything but a write of a connector at an outpost, and when withdrawing it would leave an open write of such a connector with neither statement (ADR 0149 §6) */
   in_doubt_accepted?: boolean | null;
+  /** the class of data this operation serves; null clears it, and its connector's applies. Absent leaves it */
+  data_class?: DataClass | null;
 };
 
 export type ProjectOperation = {
@@ -4860,6 +4870,8 @@ export type KnowledgeBasePatch = {
   index_config?: KnowledgeIndexConfig;
   /** a built-in base's search language (S93-04); a change re-tokenises its indexed chunks in place */
   language?: "simple" | "french" | "english" | "german" | "spanish" | "italian" | "dutch" | "portuguese" | null;
+  /** the class of data it holds; `agent:manage` only; null clears it, and the organisation's default class applies. A restricted base is at least `secret`, whatever this says */
+  data_class?: DataClass | null;
 };
 
 export type AskKnowledgeBase = {
@@ -5341,6 +5353,8 @@ export type KnowledgeBase = {
   restricted?: boolean;
   /** an administrator opted it out of Ask: no conversation of a house assistant is served it (S63-71) */
   hidden_from_ask?: boolean;
+  /** the class of data it holds, as its owner set it; null: not classified. A restricted base reaches `secret` whatever this says */
+  data_class?: DataClass | null;
   can?: KnowledgePermissions;
   /** the server's sentence when the caller may not edit: shown as is, never guessed from roles */
   cannot_reason?: string | null;
@@ -6467,6 +6481,104 @@ export type ModelProviderLevel = "platform" | "organisation";
 /** `no_key` and `disabled` make the provider's models unusable; so does `error` after a failed test. A run that resolves to an unusable provider is refused before anything is minted, naming it (ADR 0258 §5). */
 export type ModelProviderStatus = "untested" | "ok" | "error" | "no_key" | "disabled";
 
+/** How much a piece of data matters, on a fixed scale: `public` < `internal` < `secret`. A source of data (a connector, a knowledge base, a project) says which class it holds; the data policy says which models may see each class. */
+export type DataClass = "public" | "internal" | "secret";
+
+/** What happens to the data a model receives. Every field is null when unknown, and an unknown fact satisfies no condition of a data policy. */
+export type ModelDataHandling = {
+  /** the days the provider keeps what it receives; 0: nothing is kept after the call */
+  retention_days?: number | null;
+  /** the provider may train on what it receives */
+  training_use?: boolean | null;
+  /** who runs the model: the organisation (`on_premise`), the vendor that made it (`vendor`), or an intermediary that routes to a host (`aggregator`) */
+  hosting?: "on_premise" | "vendor" | "aggregator" | null;
+  /** where the data is processed, as the provider names it */
+  region?: string | null;
+  /** who stands behind the other fields: `contract`, an agreement the operator signed; `declared`, what the provider says of itself */
+  assurance?: "contract" | "declared" | null;
+  /** where those terms are written down: an address or a reference to the agreement */
+  terms_ref?: string | null;
+};
+
+/** A condition on a model's facts. Every key is optional and every key given must hold; an empty object accepts every model. A fact that is unknown satisfies no condition on it. */
+export type ModelFilter = {
+  /** a tag the administrator put on the catalogue entry */
+  tag?: string;
+  vendor?: string;
+  /** the declared provider that serves the model */
+  provider?: string;
+  /** a glob on the model's name */
+  model?: string;
+  /** the model's `retention_days` is known and at most this */
+  max_retention_days?: number;
+  /** only `false` is meaningful: the provider is known not to train on what it receives */
+  training_use?: false;
+  assurance?: Array<"contract" | "declared">;
+  hosting?: Array<"on_premise" | "vendor" | "aggregator">;
+  region?: Array<string>;
+};
+
+/** `off`: nothing changes; `report`: the policy is computed and shown, nothing is refused; `enforce`: a model that does not satisfy the class's rules is refused. */
+export type DataPolicyMode = "off" | "report" | "enforce";
+
+/** For each class, the models it admits: a list of alternatives, of which one must hold. Each alternative is a `ModelFilter`; an empty list admits nothing. */
+export type DataPolicyRules = {
+  public: Array<ModelFilter>;
+  internal: Array<ModelFilter>;
+  secret: Array<ModelFilter>;
+};
+
+/** The organisation's data policy: which models may see which class of data. */
+export type DataPolicy = {
+  mode: DataPolicyMode;
+  /** the class of a source that declares none, and of a discussion */
+  default_class: DataClass;
+  rules: DataPolicyRules;
+};
+
+/** `allowed`: the model satisfies the class's rules; `would_refuse`: it does not, and the policy is in `report` mode; `refused`: it does not, and the policy enforces. */
+export type DataPolicyVerdict = "allowed" | "would_refuse" | "refused";
+
+export type DataPolicyReportRow = {
+  /** the project, agent or usage the row is about */
+  subject: string;
+  subject_kind: "project" | "agent" | "usage";
+  /** the project's slug, when the row is about a project or one of its agents */
+  project?: string | null;
+  data_class: DataClass;
+  /** the source that raises the class to this level (a connector, an operation, a knowledge base, the project's floor); null when the default class applies */
+  raised_by?: string | null;
+  model: string;
+  verdict: DataPolicyVerdict;
+  /** a sentence: the source that raises the class and the guarantee the model lacks, or that it is admitted */
+  message: string;
+};
+
+export type DataPolicyReport = {
+  mode: DataPolicyMode;
+  rows: Array<DataPolicyReportRow>;
+};
+
+export type ModelSyncRequest = {
+  /** read only this declared provider's models; absent: the deployment's gateway */
+  provider?: string;
+};
+
+/** How a provider's models are called: `gateway`, through the deployment's gateway, which keeps the guards, the key's limits and the token count; `direct`, by the platform itself, with no gateway in between. */
+export type ModelProviderServedThrough = "gateway" | "direct";
+
+/** What the provider says of the account behind the key; every field is null when it does not say. */
+export type ModelProviderAccount = {
+  /** the account has bought no credit, so only free models and a daily request cap apply */
+  free_tier?: boolean | null;
+  /** the free requests the whole account may make in a day */
+  free_requests_per_day?: number | null;
+  /** the account lets providers train on what free models receive */
+  training_allowed_free?: boolean | null;
+  /** the account lets providers train on what paid models receive */
+  training_allowed_paid?: boolean | null;
+};
+
 /** The state of a provider's sealed key (ADR 0258 §4): that one is set and when, never the key, never a hash or a fingerprint of it. */
 export type ModelProviderKey = {
   set: boolean;
@@ -6496,6 +6608,9 @@ export type ModelProvider = {
   last_tested_at?: string | null;
   /** the host recorded in the egress allowlist when the provider was declared (ADR 0066) */
   egress_host?: string | null;
+  served_through?: ModelProviderServedThrough;
+  /** what the provider says of the account behind the key; null until it has been read */
+  account?: ModelProviderAccount | null;
   created_at?: string;
   updated_at?: string;
 };
@@ -6607,6 +6722,21 @@ export type ModelGatewayFacts = {
   /** whether the model reasons before it answers, as the gateway states it; null when it does not say */
   supports_reasoning?: boolean | null;
   mode?: string;
+  /** who made the model, as its provider names it */
+  vendor?: string | null;
+  /** what the provider says the model is, in a few sentences */
+  description?: string | null;
+  /** what the model reads: text, image, audio, file, video */
+  input_modalities?: Array<string>;
+  /** what the model writes */
+  output_modalities?: Array<string>;
+  max_output_tokens?: number | null;
+  /** the provider charges nothing for it, both ways; an unknown price is never free */
+  free?: boolean;
+  /** when the provider says it stops serving the model */
+  expires_at?: string | null;
+  /** what the provider says of the data the model receives */
+  data_handling?: ModelDataHandling | null;
 };
 
 export type ModelCatalogueEntry = {
@@ -6627,6 +6757,16 @@ export type ModelCatalogueEntry = {
   last_seen_at?: string | null;
   missing_since?: string | null;
   notes?: string;
+  /** the administrator's tags, which a data policy may name */
+  tags?: Array<string>;
+  /** what the administrator attests, field by field; a field left null keeps what the provider says */
+  data_handling_override?: ModelDataHandling | null;
+  /** the effective facts: the override over what the provider says */
+  data_handling?: ModelDataHandling | null;
+  /** who stands behind `data_handling`; null when nothing is known */
+  data_handling_set_by?: "provider" | "administrator" | null;
+  /** the classes of data the organisation's policy admits this model for */
+  allowed_classes?: Array<DataClass>;
   updated_by?: string | null;
   updated_at?: string | null;
 };
@@ -6643,6 +6783,8 @@ export type ModelCatalogueEntryCreate = {
   cache_multipliers?: CacheMultipliers | null;
   max_usd_per_minute?: number | null;
   notes?: string;
+  tags?: Array<string>;
+  data_handling_override?: ModelDataHandling | null;
 };
 
 export type ModelCataloguePatch = {
@@ -6660,6 +6802,11 @@ export type ModelCataloguePatch = {
   provider_name?: string | null;
   clear_provider_name?: boolean;
   notes?: string | null;
+  /** null is no change; a list replaces the tags */
+  tags?: Array<string> | null;
+  /** null is no change, `clear_data_handling_override` removes it */
+  data_handling_override?: ModelDataHandling | null;
+  clear_data_handling_override?: boolean;
 };
 
 export type ModelTiers = {
@@ -6714,6 +6861,23 @@ export type UsableModel = {
   output_cost_per_1k?: number | null;
   priced_by?: "gateway" | "override" | "none";
   tiers?: Array<string>;
+  vendor?: string | null;
+  description?: string | null;
+  input_modalities?: Array<string>;
+  output_modalities?: Array<string>;
+  max_input_tokens?: number | null;
+  max_output_tokens?: number | null;
+  supports_tool_calling?: boolean;
+  supports_vision?: boolean;
+  supports_reasoning?: boolean | null;
+  free?: boolean;
+  data_handling?: ModelDataHandling | null;
+  tags?: Array<string>;
+  allowed_classes?: Array<DataClass>;
+  /** whether the data policy admits the model for the context asked (`project`, `agent`); null when no context was asked or the policy is `off` */
+  allowed?: boolean | null;
+  /** a sentence saying which source raises the class and what the model lacks; null when it is allowed or not asked */
+  refusal?: string | null;
 };
 
 export type ProjectModels = {
@@ -7025,6 +7189,12 @@ export type ConversationModel = {
   reasoning?: boolean | null;
   /** the one the discussion's assistant version calls when nothing is chosen */
   default?: boolean;
+  /** the classes of data the organisation's policy admits the model for */
+  allowed_classes?: Array<DataClass>;
+  /** whether the policy admits it for this discussion; null when the policy is `off` or no discussion was named */
+  allowed?: boolean | null;
+  /** a sentence saying why not, when `allowed` is false */
+  refusal?: string | null;
 };
 
 export type ConversationModelList = {
@@ -11210,6 +11380,8 @@ export interface Operations {
   getAssistantReadiness: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/readiness"; body: never; response: AssistantReadiness };
   getAuditEntry: { method: "GET"; path: "/audit/{id}"; body: never; response: AuditEntryDetail };
   getAuthMethods: { method: "GET"; path: "/auth/methods"; body: never; response: AuthMethods };
+  getDataPolicy: { method: "GET"; path: "/orgs/{org}/data-policy"; body: never; response: DataPolicy };
+  getDataPolicyReport: { method: "GET"; path: "/orgs/{org}/data-policy/report"; body: never; response: DataPolicyReport };
   getDeviceRequest: { method: "GET"; path: "/auth/device/requests/{user_code}"; body: never; response: DeviceRequest };
   getGitHubAppStatus: { method: "GET"; path: "/orgs/{org}/github"; body: never; response: GitHubAppStatus };
   getHostedSource: { method: "GET"; path: "/orgs/{org}/hosted-sources/{sha256}"; body: never; response: HostedSource };
@@ -11598,6 +11770,7 @@ export interface Operations {
   putArtifactRecord: { method: "PUT"; path: "/artifacts/{id}/records/{collection}/{record}"; body: ArtifactDataRecordWrite; response: ArtifactDataRecord };
   putBackend: { method: "PUT"; path: "/platform/backends"; body: AgentBackendUpdate; response: AgentBackendInfo };
   putConnector: { method: "PUT"; path: "/projects/{id}/connectors/{kind}"; body: ConnectorUpsert; response: Connector };
+  putDataPolicy: { method: "PUT"; path: "/orgs/{org}/data-policy"; body: DataPolicy; response: DataPolicy };
   putKnowledgeEvalSet: { method: "PUT"; path: "/orgs/{org}/knowledge/{slug}/eval"; body: KnowledgeEvalSet; response: KnowledgeBase };
   putKnowledgeGrants: { method: "PUT"; path: "/orgs/{org}/knowledge/{slug}/grants"; body: KnowledgeGrantsPut; response: KnowledgeGrants };
   putMcpGateway: { method: "PUT"; path: "/orgs/{org}/mcp-gateway"; body: McpGatewayPut; response: McpGatewayState };
@@ -11736,7 +11909,7 @@ export interface Operations {
   suspendProject: { method: "POST"; path: "/projects/{id}/suspend"; body: never; response: Project };
   syncKnowledgeBase: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/sync"; body: never; response: KnowledgeBase };
   syncKnowledgeSource: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/sources/{source_id}/sync"; body: never; response: KnowledgeSource };
-  syncModelCatalogue: { method: "POST"; path: "/orgs/{org}/models/sync"; body: never; response: ModelSyncResult };
+  syncModelCatalogue: { method: "POST"; path: "/orgs/{org}/models/sync"; body: ModelSyncRequest; response: ModelSyncResult };
   takeToolOffer: { method: "POST"; path: "/me/tool-offers/{offer_id}/take"; body: never; response: ToolTaken };
   taskEventWebhook: { method: "POST"; path: "/webhooks/assistants/{org}/{slug}/tasks/{task}/events"; body: {
   [key: string]: unknown;

@@ -1416,6 +1416,8 @@ export type PluginServerOperation = {
   timeout_s?: number;
   /** arguments the PLATFORM fills, never the agent: `action_key` (an idempotency key stable for one governed action and call), `work_item_key` (the work item the action belongs to) */
   platform_arguments?: Array<"action_key" | "work_item_key">;
+  /** the class of data this operation serves, when it differs from the server's: `public`, `internal` or `secret`. What the organisation's own classification of the connector overrides */
+  data_class?: "public" | "internal" | "secret";
 };
 
 /** An MCP server a plugin brings, run and governed by the platform (ADR 0093, ADR 0096, plan S43 Decision 2). */
@@ -1448,6 +1450,8 @@ export type PluginServer = {
   }>;
   /** the server is sent the e-mail address of the person a call is made for, in the header `X-Tranibor-Member-Email`, on the calls that carry that person's `member_secret_fields` (ADR 0339): what lets it check that the secret a member typed is theirs at the source. Absent or false: no address is sent */
   member_email?: boolean;
+  /** the class of data the server serves: `public`, `internal` or `secret`. A declaration the organisation's own classification overrides; absent: not classified */
+  data_class?: "public" | "internal" | "secret";
   /** where the server may connect: hosts read from configuration fields, or fixed hosts */
   egress?: {
     from_fields?: Array<string>;
@@ -1951,6 +1955,8 @@ export type Project = {
   };
   /** Cluster reference (executor). */
   cluster?: string;
+  /** The lowest class of data this project's agents are taken to reach, whatever their tools declare: `public`, `internal` or `secret`. A floor: a source of a higher class raises it. Absent: none. */
+  data_class?: "public" | "internal" | "secret";
   notify?: {
     /** Places several people read, each through a connector of the organisation available to the project, or a webhook of the project's own (ADR 0294). Empty: the project's own `notify` connector, with `slack_channel` or `emails`, takes every event. */
     destinations?: Array<{

@@ -109,6 +109,14 @@
             ]
           },
           "description": "arguments the PLATFORM fills, never the agent: `action_key` (an idempotency key stable for one governed action and call), `work_item_key` (the work item the action belongs to)"
+        },
+        "data_class": {
+          "enum": [
+            "public",
+            "internal",
+            "secret"
+          ],
+          "description": "the class of data this operation serves, when it differs from the server's: `public`, `internal` or `secret`. What the organisation's own classification of the connector overrides"
         }
       },
       "if": {
@@ -226,6 +234,14 @@
       "type": "boolean",
       "default": false,
       "description": "the server is sent the e-mail address of the person a call is made for, in the header `X-Tranibor-Member-Email`, on the calls that carry that person's `member_secret_fields` (ADR 0339): what lets it check that the secret a member typed is theirs at the source. Absent or false: no address is sent"
+    },
+    "data_class": {
+      "enum": [
+        "public",
+        "internal",
+        "secret"
+      ],
+      "description": "the class of data the server serves: `public`, `internal` or `secret`. A declaration the organisation's own classification overrides; absent: not classified"
     },
     "egress": {
       "type": "object",
