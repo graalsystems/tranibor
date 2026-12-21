@@ -103,7 +103,7 @@ async def test_sync_enables_new_models_in_open_mode_and_disables_them_in_curated
     gateway: Scripted,  # noqa: F811
 ) -> None:
     synced = await client.post(f"{BASE}/sync")
-    assert synced.json() == {"added": 2, "missing": 0, "seen": 2}
+    assert synced.json() == {"added": 2, "missing": 0, "seen": 2, "conflicts": []}
     assert {e["enabled"] for e in (await _entries(client)).values()} == {True}
 
     assert (await client.put(f"{BASE}/settings", json={"mode": "curated"})).status_code == 200

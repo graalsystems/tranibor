@@ -26,13 +26,17 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import ProjectConfig
 from tranibor_core import GatewayModel
+from tranibor_core.data_classes import ModelFacts, allowed_classes
+from tranibor_core.data_classes import refusal as refusal_of
 from tranibor_core.models import is_decision_model
 from tranibor_core.permissions import model_refusal
 
 from ..db.models import AgentSessionRecord, ModelCatalogueRow, Organization, Project
 from ..errors import ApiError, unprocessable
 from ..schemas.agent_sessions import ConversationModel, ConversationModelList
-from .model_catalogue import load_policy, org_settings
+from . import data_policy
+from .data_reach import Reach, conversation_reach
+from .model_catalogue import load_policy, model_facts, org_settings
 
 #: The problem code of a model the discussion may not be given.
 MODEL_NOT_CHOOSABLE = "model_not_choosable"
@@ -74,6 +78,8 @@ class _Candidate:
     tiers: list[str]
     #: An administrator wrote a display name of its own (not the name again).
     named: bool = False
+    #: The organisation's catalogue row, when it has one: the facts a data policy reads.
+    row: ModelCatalogueRow | None = None
 
     @property
     def upstream(self) -> str:
@@ -220,6 +226,7 @@ async def _candidates(session: AsyncSession, organisation: Organization) -> list
                 notes=(row.notes or "").strip() if row is not None else "",
                 tiers=[t for t in TIERS if _tier_model(t, tiers) == name],
                 named=bool(display) and display != name,
+                row=row,
             )
         )
     return out
@@ -248,17 +255,32 @@ async def choosable(
     (its levels' rules too) and which one its assistant version calls when nothing is chosen."""
     candidates = await _candidates(session, organisation)
     default: str | None = None
+    reach: Reach | None = None
     if record is not None:
         project, spec, levels = await _levels(session, record)
         candidates = [c for c in candidates if model_refusal(levels, c.name) is None]
         if project is not None and spec is not None:
             default = await _version_model(session, record, project, spec)
+            reach = await conversation_reach(
+                session,
+                organisation,
+                project,
+                record.agent_slug,
+                version=record.agent_version,
+                spec=spec,
+                installation_id=record.installation_id,
+            )
     candidates = [c for c in candidates if c.name == default or not _side_job_only(c)]
+    rules = data_policy.load_policy(organisation)["rules"]
     items = []
     for c in _one_per_upstream(candidates, default):
         profile = profile_of(c.name, c.tiers, c.upstream)
         line = c.notes.splitlines()[0][:200] if c.notes else None
         description = line or (DESCRIPTIONS[profile] if profile else None)
+        # What the rules say, whatever the policy's mode: a picker shows "would be refused" truthfully, and
+        # this listing is a read, never a decision (no security event).
+        facts = model_facts(c.row) if c.row is not None else ModelFacts(model_name=c.name)
+        refusal = refusal_of(facts, reach.data_class, reach.raised_by, rules) if reach is not None else None
         items.append(
             ConversationModel(
                 name=c.name,
@@ -269,6 +291,9 @@ async def choosable(
                 vision=bool(c.facts.get("supports_vision")),
                 reasoning=c.facts.get("supports_reasoning"),
                 default=c.name == default,
+                allowed_classes=list(allowed_classes(facts, rules)),
+                allowed=None if reach is None else refusal is None,
+                refusal=refusal,
             )
         )
     return ConversationModelList(items=items, default=default)

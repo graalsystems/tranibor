@@ -301,6 +301,8 @@ class OperationDto(Dto):
     #: the class of data this operation serves when it differs from its connector's, as the administrator
     #: set it (ADR 0351); null: its connector's applies
     data_class: DataClassName | None = None
+    #: the class the server declares for this operation; read only, `data_class` wins
+    data_class_declared: DataClassName | None = None
     #: the digest of the tool's whole definition in force (ADR 0254 §1); none until its next discovery
     definition_digest: str | None = None
     #: the definition in force: `inputSchema`, `description`, `title`, `annotations` (ADR 0254 §1)

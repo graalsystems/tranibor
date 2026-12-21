@@ -432,6 +432,12 @@ class ConversationModel(Dto):
     reasoning: bool | None = None
     #: The one the discussion's assistant version calls when nothing is chosen.
     default: bool = False
+    #: The data classes the organisation's rules admit the model for, whatever the policy's mode.
+    allowed_classes: list[Literal["public", "internal", "secret"]] = Field(default_factory=list)
+    #: With a discussion: whether the rules admit the model for what its assistant can reach; null without.
+    allowed: bool | None = None
+    #: Why not, when `allowed` is false.
+    refusal: str | None = None
 
 
 class ConversationModelList(Dto):

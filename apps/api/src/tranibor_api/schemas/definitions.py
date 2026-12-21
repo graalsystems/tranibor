@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import ConfigDict, Field
 
-from .base import Dto, PageMeta
+from .base import Dto, PageMeta, absent
 
 
 class WorkflowDefDto(Dto):
@@ -516,6 +516,8 @@ class ModelSyncResult(Dto):
     added: int
     missing: int
     seen: int
+    #: The names a provider's sync did not take over because another source holds them.
+    conflicts: list[str] = Field(default_factory=list)
 
 
 class UsableModel(Dto):
@@ -527,6 +529,27 @@ class UsableModel(Dto):
     output_cost_per_1k: float | None = None
     priced_by: Literal["gateway", "override", "none"] = "none"
     tiers: list[str] = Field(default_factory=list)
+    vendor: str | None = None
+    description: str | None = None
+    input_modalities: list[str] = Field(default_factory=list)
+    output_modalities: list[str] = Field(default_factory=list)
+    max_input_tokens: int | None = None
+    max_output_tokens: int | None = None
+    supports_tool_calling: bool = True
+    supports_vision: bool = False
+    supports_reasoning: bool | None = None
+    free: bool = False
+    #: The effective facts (the provider's declaration under the administrator's override), or null.
+    data_handling: ModelDataHandling | None = None
+    tags: list[str] = Field(default_factory=list)
+    #: The data classes the organisation's rules admit the model for, whatever the policy's mode.
+    allowed_classes: list[Literal["public", "internal", "secret"]] = Field(default_factory=list)
+    cached_input_cost_per_1k: float | None = None
+    #: What the model is enabled for; answered with `usage=any`.
+    usages: list[str] | None = Field(default=None, exclude_if=absent)
+    #: With a `project`: whether the policy's rules admit the model for what it reaches, and why not.
+    allowed: bool | None = None
+    refusal: str | None = None
 
 
 class GatewayModelPage(Dto):

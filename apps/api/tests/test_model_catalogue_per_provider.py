@@ -95,7 +95,7 @@ async def test_syncing_a_provider_adds_its_models_disabled_even_in_open_mode_and
     )
     synced = await client.post(f"{BASE}/sync", json={"provider": "or-a"})
     assert synced.status_code == 200, synced.text
-    assert synced.json() == {"added": 1, "missing": 0, "seen": 1}
+    assert synced.json() == {"added": 1, "missing": 0, "seen": 1, "conflicts": []}
     assert providers["or-a"].closed is True
     entries = await _entries(client)
     fast = entries["openrouter/acme/fast"]
@@ -127,7 +127,7 @@ async def test_one_provider_sync_marks_only_its_own_rows_missing(
     await client.post(f"{BASE}/sync", json={"provider": "or-b"})
     providers["or-a"].models.pop()  # A stops listing `a/two`
     again = await client.post(f"{BASE}/sync", json={"provider": "or-a"})
-    assert again.json() == {"added": 0, "missing": 1, "seen": 1}
+    assert again.json() == {"added": 0, "missing": 1, "seen": 1, "conflicts": []}
     entries = await _entries(client)
     assert entries["openrouter/a/two"]["missing_since"] is not None
     assert entries["openrouter/a/one"]["missing_since"] is None
@@ -146,7 +146,7 @@ async def test_syncing_the_gateway_leaves_a_providers_rows_alone(
     providers["or-a"] = Listing([_model("openrouter/a/one")])
     await client.post(f"{BASE}/sync", json={"provider": "or-a"})
     first = await client.post(f"{BASE}/sync")
-    assert first.json() == {"added": 2, "missing": 0, "seen": 2}
+    assert first.json() == {"added": 2, "missing": 0, "seen": 2, "conflicts": []}
     gateway.models.pop()
     assert (await client.post(f"{BASE}/sync")).json()["missing"] == 1
     entries = await _entries(client)
@@ -186,7 +186,12 @@ async def test_a_name_held_by_another_provider_or_the_gateway_is_not_taken_over(
         [_model("openrouter/shared", vendor="from-b"), _model("platform/standard", vendor="from-b")]
     )
     result = await client.post(f"{BASE}/sync", json={"provider": "or-b"})
-    assert result.json() == {"added": 0, "missing": 0, "seen": 0}
+    assert result.json() == {
+        "added": 0,
+        "missing": 0,
+        "seen": 0,
+        "conflicts": ["openrouter/shared", "platform/standard"],
+    }
     entries = await _entries(client)
     assert entries["openrouter/shared"]["provider_name"] == "or-a"
     assert entries["openrouter/shared"]["gateway"]["vendor"] == "from-a"

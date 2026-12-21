@@ -974,6 +974,8 @@ export type ConnectorOperation = {
   pending_definition?: HeldDefinition | null;
   /** the class of data this operation serves, when it differs from its connector's; null: its connector's applies */
   data_class?: DataClass | null;
+  /** the class the server declares for this operation; read only, the administrator's `data_class` wins */
+  data_class_declared?: DataClass | null;
 };
 
 export type HeldDefinition = {
@@ -6849,6 +6851,8 @@ export type ModelSyncResult = {
   added: number;
   missing: number;
   seen: number;
+  /** the names a provider's sync did not take over because another source holds them */
+  conflicts?: Array<string>;
 };
 
 export type UsableModel = {
@@ -6874,7 +6878,11 @@ export type UsableModel = {
   data_handling?: ModelDataHandling | null;
   tags?: Array<string>;
   allowed_classes?: Array<DataClass>;
-  /** whether the data policy admits the model for the context asked (`project`, `agent`); null when no context was asked or the policy is `off` */
+  /** the cached-input price per 1 000 tokens when the catalogue knows one */
+  cached_input_cost_per_1k?: number | null;
+  /** what the model is enabled for; present with `usage=any` */
+  usages?: Array<string>;
+  /** whether the data policy's rules admit the model for the context asked (`project`, `agent`), whatever the policy's mode: in `off` and `report` it says what `enforce` would do. Null when no context was asked */
   allowed?: boolean | null;
   /** a sentence saying which source raises the class and what the model lacks; null when it is allowed or not asked */
   refusal?: string | null;
@@ -7191,7 +7199,7 @@ export type ConversationModel = {
   default?: boolean;
   /** the classes of data the organisation's policy admits the model for */
   allowed_classes?: Array<DataClass>;
-  /** whether the policy admits it for this discussion; null when the policy is `off` or no discussion was named */
+  /** whether the policy's rules admit it for this discussion, whatever the policy's mode (in `off` and `report` it says what `enforce` would do); null when no discussion was named */
   allowed?: boolean | null;
   /** a sentence saying why not, when `allowed` is false */
   refusal?: string | null;

@@ -14,7 +14,9 @@ from fastapi import APIRouter, Path, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
-from tranibor_core.models import PLATFORM_PROFILES, TIERS, is_decision_model
+from tranibor_core.data_classes import ModelFacts, allowed_classes
+from tranibor_core.data_classes import refusal as refusal_of
+from tranibor_core.models import DECISION_MODE, PLATFORM_PROFILES, TIERS, is_decision_model
 
 from ..audit import record
 from ..db.models import ModelCatalogueRow, Organization
@@ -46,6 +48,10 @@ from ..schemas.definitions import (
 from ..secret_store import SecretStoreUnavailable
 from ..services import data_policy
 from ..services import model_catalogue as service
+from ..services.agent_access import agent_in_org, project_in_org
+from ..services.agent_governance import Action, decide, subject_of, usable_in_project
+from ..services.agents import AgentUnavailable, resolve_agent
+from ..services.data_reach import Reach, project_reach, reach_of
 from ..services.gateway import org_brings_its_gateway, org_gateway, org_gateway_and_type
 from ..services.organisations import organisation_by_slug
 
@@ -281,7 +287,9 @@ async def sync_catalogue(
         session, principal, "models.catalogue.sync", org_id=organisation.id, target_type="organisation",
         target_id=organisation.id, **({"provider": provider} if provider else {}), **result,
     )  # fmt: skip
-    return ModelSyncResult(added=result["added"], missing=result["missing"], seen=result["seen"])
+    return ModelSyncResult(
+        added=result["added"], missing=result["missing"], seen=result["seen"], conflicts=result["conflicts"]
+    )
 
 
 @router.post(
@@ -475,25 +483,68 @@ def _runs_an_agent(name: str, row: ModelCatalogueRow | None, facts: ModelGateway
     return not is_decision_model(name, usages=(row.usages or ()) if row is not None else (), mode=mode)
 
 
+async def _context_reach(
+    session: AsyncSession,
+    principal: Me,
+    organisation: Organization,
+    project_slug: str | None,
+    agent_slug: str | None,
+) -> Reach | None:
+    """The data class the caller's context reaches (`project`, and `agent` within it), computed once; None
+    when no context was asked. A project the caller cannot read, or an agent they cannot see, is a 404."""
+    if project_slug is None:
+        if agent_slug is not None:
+            raise unprocessable(
+                "`agent` is read within a `project`: name the project too",
+                [{"loc": ["query", "agent"], "msg": "needs `project`"}],
+            )
+        return None
+    project = await project_in_org(session, organisation, project_slug)
+    if not principal.can(Permission.PROJECT_READ, organisation.slug, project.slug):
+        raise not_found("Project", f"{organisation.slug}/{project_slug}")
+    if agent_slug is None:
+        return project_reach(organisation, project)
+    agent = await agent_in_org(session, organisation, agent_slug)
+    subject = await subject_of(session, agent)
+    if (
+        not decide(principal, organisation.slug, subject, Action.SEE).allowed
+        or usable_in_project(agent.scope, agent.project_id, agent.slug, project.id) is not None
+    ):
+        raise not_found("Agent", f"{organisation.slug}/{agent_slug}")
+    try:
+        resolved = await resolve_agent(session, organisation.id, project.id, agent.slug)
+    except AgentUnavailable as refusal:
+        raise unprocessable(str(refusal), [{"loc": ["query", "agent"], "msg": str(refusal)}]) from refusal
+    return await reach_of(session, organisation, project, agent, version=resolved.version, spec=resolved.spec)
+
+
 @router.get("/orgs/{org}/models/usable", response_model=UsableModelPage, operation_id="listUsableModels")
-async def usable_models(
+async def usable_models(  # noqa: PLR0913 - the route's own inputs
     org: str,
     session: Db,
     principal: Me,
     page: Pagination,
     q: Annotated[str | None, Query(max_length=200)] = None,
     role: Annotated[str | None, Query()] = None,
-    usage: Annotated[str, Query(pattern="^(agent|embed|distill|eval)$")] = "agent",
+    usage: Annotated[str, Query(pattern="^(agent|embed|distill|eval|any)$")] = "agent",
+    project: Annotated[str | None, Query(max_length=100)] = None,
+    agent: Annotated[str | None, Query(max_length=100)] = None,
 ) -> UsableModelPage:
     """The models an agent may be given: what the catalogue enables for this role and usage, plus,
     in `open` mode, what the gateway lists that the catalogue does not mention. For the usage `agent`,
-    less the decision and embedding models, which hold no conversation.
+    less the decision and embedding models, which hold no conversation. The usage `any` lists every
+    enabled, priced model the role may use, whatever its usages, each carrying them.
+
+    Each item says what the model is (its facts, the data classes the organisation's rules admit it for)
+    and, with a `project` (and an `agent`), whether those rules admit it for the data that context
+    reaches, whatever the policy's mode: a read, never a decision, so no security event is recorded.
 
     By name, one page at a time (ADR 0206). The list merges catalogue rows with the gateway's live list
     and is cut by the organisation's policy: none of that is one SQL table, so it is built whole, then
     filtered on `q` (name, display name or provider) and cut by position."""
     _read(principal, org)
     organisation = await organisation_by_slug(session, org)
+    reach = await _context_reach(session, principal, organisation, project, agent)
     settings = service.org_settings(organisation)
     policy = await service.load_policy(session, organisation.id)
     rows = {r.model_name: r for r in await _rows(session, organisation)}
@@ -508,6 +559,7 @@ async def usable_models(
                     provider_model=m.provider_model,
                     input_cost_per_1k=m.input_cost_per_1k,
                     output_cost_per_1k=m.output_cost_per_1k,
+                    cached_input_cost_per_1k=m.cached_input_cost_per_1k,
                     max_input_tokens=m.max_input_tokens,
                     supports_tool_calling=m.supports_tool_calling,
                     supports_vision=m.supports_vision,
@@ -521,14 +573,23 @@ async def usable_models(
     rules = data_policy.load_policy(organisation)
     out: list[UsableModel] = []
     for name in sorted(set(rows) | set(live)):
-        if policy.check(name, None, role=role, usage=usage) is not None:
-            continue
         row = rows.get(name)
         facts = (
             ModelGatewayFacts.model_validate(row.gateway_facts)
             if row and row.gateway_facts
             else live.get(name)
         )
+        usages = (
+            list(row.usages or ())
+            if row is not None
+            else ["decide" if facts is not None and facts.mode == DECISION_MODE else "agent"]
+        )
+        # `any`: the usage check is for the entry's own usages, whichever they are.
+        if usage == "any":
+            if not usages or policy.check(name, None, role=role, usage=usages[0]) is not None:
+                continue
+        elif policy.check(name, None, role=role, usage=usage) is not None:
+            continue
         if usage == "agent" and not _runs_an_agent(name, row, facts):
             continue
         entry = _dto(row, rules) if row else None
@@ -545,6 +606,13 @@ async def usable_models(
         # An unknown price is not a free price: the entry stays in the administrator's list (S106-09).
         if not price.usable:
             continue
+        # A model with no row has no facts the rules can read: every one is unknown (ADR 0324).
+        model_facts = service.model_facts(row) if row is not None else ModelFacts(model_name=name)
+        allowed: bool | None = None
+        refusal: str | None = None
+        if reach is not None:
+            refusal = refusal_of(model_facts, reach.data_class, reach.raised_by, rules["rules"])
+            allowed = refusal is None
         out.append(
             UsableModel(
                 model_name=name,
@@ -563,6 +631,25 @@ async def usable_models(
                     )
                     == name
                 ],
+                vendor=facts.vendor if facts else None,
+                description=facts.description if facts else None,
+                input_modalities=facts.input_modalities if facts else [],
+                output_modalities=facts.output_modalities if facts else [],
+                max_input_tokens=facts.max_input_tokens if facts else None,
+                max_output_tokens=facts.max_output_tokens if facts else None,
+                supports_tool_calling=facts.supports_tool_calling if facts else True,
+                supports_vision=facts.supports_vision if facts else False,
+                supports_reasoning=facts.supports_reasoning if facts else None,
+                free=price.free,
+                data_handling=entry.data_handling if entry else None,
+                tags=entry.tags if entry else [],
+                allowed_classes=(
+                    entry.allowed_classes if entry else list(allowed_classes(model_facts, rules["rules"]))
+                ),
+                cached_input_cost_per_1k=facts.cached_input_cost_per_1k if facts else None,
+                usages=usages if usage == "any" else None,
+                allowed=allowed,
+                refusal=refusal,
             )
         )
     kept = [m for m in out if matches(q, m.model_name, m.display_name, m.provider)]

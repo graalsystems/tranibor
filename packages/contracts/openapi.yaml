@@ -2116,8 +2116,8 @@ paths:
         policy, then filtered on `q` (name, display name or provider) and cut by position.
       parameters:
         - { name: role, in: query, required: false, schema: { type: string } }
-        - { name: usage, in: query, required: false, schema: { type: string, enum: [agent, embed, distill, eval, route, decide], default: agent } }
-        - { name: project, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "A project of the organisation: `allowed` and `refusal` of each model are answered for the data class that project reaches. Absent: the organisation's default class." }
+        - { name: usage, in: query, required: false, schema: { type: string, enum: [agent, embed, distill, eval, route, decide, any], default: agent }, description: "What the model is wanted for. `any`: every enabled, priced model the caller's role may use, whatever its usages, each with its `usages` (what a member's Library page lists)." }
+        - { name: project, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "A project of the organisation the caller can read (404 otherwise): `allowed` and `refusal` of each model are answered for the data class that project reaches. Absent: the organisation's default class." }
         - { name: agent, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "An agent of the project (with `project`): `allowed` and `refusal` are answered for the data class that agent reaches. Absent: the project's." }
         - { name: q, in: query, schema: { type: string, maxLength: 200 } }
         - { $ref: "#/components/parameters/Cursor" }
@@ -11751,6 +11751,7 @@ components:
         definition: { type: [object, "null"], additionalProperties: true, description: "the definition in force: `inputSchema`, `description`, `title`, `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`)" }
         pending_definition: { oneOf: [{ $ref: "#/components/schemas/HeldDefinition" }, { type: "null" }], description: "what the server changed the tool to, held while the operation is closed: the description the model reads stays the one in force until a person accepts it (ADR 0254 §3)" }
         data_class: { oneOf: [{ $ref: "#/components/schemas/DataClass" }, { type: "null" }], description: "the class of data this operation serves, when it differs from its connector's; null: its connector's applies" }
+        data_class_declared: { oneOf: [{ $ref: "#/components/schemas/DataClass" }, { type: "null" }], readOnly: true, description: "the class the server declares for this operation; read only, the administrator's `data_class` wins" }
     HeldDefinition:
       type: object
       required: [definition_digest, definition, access]
@@ -17407,6 +17408,7 @@ components:
         added: { type: integer }
         missing: { type: integer }
         seen: { type: integer }
+        conflicts: { type: array, items: { type: string }, default: [], description: "the names a provider's sync did not take over because another source holds them" }
     UsableModel:
       type: object
       required: [model_name, display_name]
@@ -17432,7 +17434,9 @@ components:
         data_handling: { oneOf: [{ $ref: "#/components/schemas/ModelDataHandling" }, { type: "null" }] }
         tags: { type: array, items: { type: string } }
         allowed_classes: { type: array, items: { $ref: "#/components/schemas/DataClass" } }
-        allowed: { type: [boolean, "null"], description: "whether the data policy admits the model for the context asked (`project`, `agent`); null when no context was asked or the policy is `off`" }
+        cached_input_cost_per_1k: { type: [number, "null"], description: "the cached-input price per 1 000 tokens when the catalogue knows one" }
+        usages: { type: array, items: { type: string }, description: "what the model is enabled for; present with `usage=any`" }
+        allowed: { type: [boolean, "null"], description: "whether the data policy's rules admit the model for the context asked (`project`, `agent`), whatever the policy's mode: in `off` and `report` it says what `enforce` would do. Null when no context was asked" }
         refusal: { type: [string, "null"], description: "a sentence saying which source raises the class and what the model lacks; null when it is allowed or not asked" }
     ProjectModels:
       type: object
@@ -17757,7 +17761,7 @@ components:
         reasoning: { type: [boolean, "null"], description: "takes a reasoning effort (ADR 0255); null when the gateway does not say" }
         default: { type: boolean, description: "the one the discussion's assistant version calls when nothing is chosen" }
         allowed_classes: { type: array, items: { $ref: "#/components/schemas/DataClass" }, description: "the classes of data the organisation's policy admits the model for" }
-        allowed: { type: [boolean, "null"], description: "whether the policy admits it for this discussion; null when the policy is `off` or no discussion was named" }
+        allowed: { type: [boolean, "null"], description: "whether the policy's rules admit it for this discussion, whatever the policy's mode (in `off` and `report` it says what `enforce` would do); null when no discussion was named" }
         refusal: { type: [string, "null"], description: "a sentence saying why not, when `allowed` is false" }
     ConversationModelList:
       type: object
