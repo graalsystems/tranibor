@@ -608,7 +608,7 @@ async def search(
     hits = []
     for key, score in best:
         row, document = chunks[key]
-        status, stale = lifecycles.get(document.id, ("stable", False))
+        status, out_of_date = lifecycles.get(document.id, ("stable", False))
         hits.append(
             Hit(
                 knowledge_base=by_id[row.knowledge_base_id].slug,
@@ -619,7 +619,7 @@ async def search(
                 excerpt=excerpt_of(row.body, query),
                 score=round(score, 6),
                 status=status,
-                stale=stale,
+                stale=out_of_date,
             )
         )
     return SearchResult(mode=mode, hits=hits, lexical_only=lexical_only)
