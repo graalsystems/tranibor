@@ -23,13 +23,13 @@ COMMANDS = {
     "packages/outpost": {"tranibor-outpost": "choregos-outpost"},
     "packages/tools-mcp": {"tranibor-tools": "choregos-tools"},
     "packages/cli": {"tranibor": "choregos"},
+    # Round R9c's: the plugin's command kept its former name until the template shipped offline ran
+    # `tranibor-quant` (investment-research 0.1.8); gone in 0.34.0.
+    "plugins/investment-research": {"tranibor-quant": "choregos-quant"},
 }
 #: The nightly's `core-without-plugins` builds its environment without the first-party plugins
 #: (`uv sync --no-install-package ...`, ADR 0181 round D): their commands are absent there, by design.
 CORE_ALONE = os.environ.get("TRANIBOR_TEST_CORE_ALONE") == "1"
-#: Round R9c's, not R5's: a job step of a template stored before 0.30.0 runs the former name of the
-#: plugin's command, which keeps its alias until that round's own window closes.
-KEPT = {"plugins/investment-research": {"tranibor-quant": "choregos-quant"}}
 
 
 def _scripts(directory: str) -> dict[str, str]:
@@ -44,13 +44,6 @@ def test_each_command_has_its_tranibor_name_and_no_former_one(directory: str) ->
         assert current in scripts, f"{directory} declares no `{current}`"
         assert former not in scripts, f"`{former}` is still declared: its window closed in 0.34.0"
     assert not any(name.startswith("choregos") for name in scripts), scripts
-
-
-def test_a_later_round_s_alias_is_still_declared() -> None:
-    for directory, commands in KEPT.items():
-        scripts = _scripts(directory)
-        for current, former in commands.items():
-            assert scripts.get(former) == scripts[current], f"`{former}` is not an alias of `{current}`"
 
 
 def test_the_installed_environment_has_the_new_names_only() -> None:

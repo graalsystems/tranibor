@@ -2,10 +2,10 @@
 # A count only goes down. Regenerate with `uv run python tools/former_name.py --write`, then review
 # the diff: a ceiling that rises, or a file that enters, is justified in the pull request.
 2	.env.example
-8	.github/workflows/ci.yml
+7	.github/workflows/ci.yml
 2	.github/workflows/hosted-agent-examples.yml
 5	.github/workflows/nightly.yml
-6	.github/workflows/release.yml
+5	.github/workflows/release.yml
 4	.github/workflows/single-node-proof.yml
 3	.gitignore
 6	.gitleaks.toml
@@ -279,13 +279,13 @@
 3	apps/orchestrator/tests/test_gvisor_policy.py
 3	apps/orchestrator/tests/test_hosted_agent_step.py
 2	apps/orchestrator/tests/test_interpreter.py
-3	apps/orchestrator/tests/test_job_step.py
+1	apps/orchestrator/tests/test_job_step.py
 1	apps/orchestrator/tests/test_llm_guard_on_the_run_key.py
 3	apps/orchestrator/tests/test_project_manifests_names.py
 2	apps/orchestrator/tests/test_project_rbac.py
 1	apps/orchestrator/tests/test_queue_routing.py
 1	apps/orchestrator/tests/test_restarted_interpreter_new_attempt.py
-2	apps/orchestrator/tests/test_run_network.py
+1	apps/orchestrator/tests/test_run_network.py
 1	apps/orchestrator/tests/test_schedules.py
 2	apps/orchestrator/tests/test_several_repositories.py
 3	apps/orchestrator/tests/test_stage_span.py
@@ -713,8 +713,7 @@
 4	packages/tools-mcp/tests/test_bridge.py
 2	packages/tools-mcp/tests/test_tools.py
 1	plugins/ask/agents/ask.yaml
-3	plugins/investment-research/Dockerfile
-2	plugins/investment-research/pyproject.toml
+1	plugins/investment-research/Dockerfile
 1	plugins/investment-research/src/tranibor_investment_research/marketdata/base.py
 2	plugins/investment-research/src/tranibor_investment_research/quant/campaign.py
 1	plugins/investment-research/src/tranibor_investment_research/quant/job.py
@@ -723,7 +722,7 @@
 2	plugins/investment-research/tests/orchestrator/test_marketdata_eval_case.py
 3	plugins/investment-research/tests/quant/test_job_mode.py
 6	plugins/investment-research/tests/test_job_image.py
-2	plugins/investment-research/tests/test_template_runs_here.py
+1	plugins/investment-research/tests/test_template_runs_here.py
 1	plugins/procurement/src/tranibor_procurement/job.py
 5	plugins/procurement/tests/test_run_directory.py
 1	plugins/software-delivery/src/tranibor_software_delivery/connectors/__init__.py
@@ -912,7 +911,6 @@
 3	tests/docs/test_upgrade_notes.py
 2	tests/docs/test_upgrade_notes_service_accounts.py
 2	tests/e2e/test_m1_vertical_slice.py
-5	tests/e2e/test_m7_investment.py
 1	tests/e2e/test_m8_procurement.py
 4	tests/e2e/test_mcp_gateway.py
 5	tests/e2e/test_outpost_tools.py

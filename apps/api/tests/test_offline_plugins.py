@@ -49,7 +49,7 @@ def test_the_api_reads_the_offline_directory_against_its_lock() -> None:
         "ask": ["0.3.15"],
         "authoring": ["1.1.2"],
         # The investment research template's plugin (S83-07), from the graalsystems index.
-        "investment-research": ["0.1.2"],
+        "investment-research": ["0.1.8"],
         "mcp-clients": ["1.0.1"],
         "netops": ["1.2.2"],
         "procurement": ["0.3.0"],

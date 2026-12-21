@@ -4385,11 +4385,14 @@ Claude Code asks again for the MCP URL and the token (they were stored under the
 permission rule that names the former server's tools (`mcp__plugin_choregos_choregos__…`) names
 `mcp__plugin_tranibor_tranibor__…` from now on.
 
-**What keeps its former name, and why**: the investment-research plugin's job image still installs
-`choregos-quant` beside `tranibor-quant`, because the template the core ships offline
-(`plugins/offline/investment-research-*.tar.gz`, signed and published from the plugin's content repository)
-still runs `command: [choregos-quant, …]`; it goes once a template that runs `tranibor-quant` is published and
-locked. The local demo's administrator `admin@choregos.local`, the Slack notifier's default channel `#choregos`,
+**The investment-research job command answers only to `tranibor-quant`**: the core ships the plugin's
+0.1.8 offline (`plugins/offline/investment-research-0.1.8.tar.gz`, `apiVersion: tranibor/v1`), whose
+template runs `command: [tranibor-quant, …]`, and the job image no longer installs `choregos-quant`. A
+workflow a project published before 0.30.0 still runs `choregos-quant` and fails with "not found": publish a
+new version of it with the three job commands set to `tranibor-quant` (`PUT /projects/{id}/workflows/campaign`),
+or from the plugin's template.
+
+**What keeps its former name, and why**: the local demo's administrator `admin@choregos.local`, the Slack notifier's default channel `#choregos`,
 the audit chain's `choregos.audit/1` and the A2A task ids' namespace keep theirs for the reasons the 0.30.0 R9c
 notes give (stored state, or an input to a hash).
 

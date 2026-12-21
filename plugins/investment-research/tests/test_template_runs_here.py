@@ -36,7 +36,8 @@ def test_every_job_step_runs_the_distributions_command_in_the_plugins_job_image(
     jobs = _jobs()
     assert len(jobs) == 3, "snapshot, profile, backtest"
     assert {job.image for job in jobs} == {"investment-research"}
-    assert {job.command[0] for job in jobs} == {"choregos-quant"} and "choregos-quant" in scripts
+    assert {job.command[0] for job in jobs} == {"tranibor-quant"} and "tranibor-quant" in scripts
+    assert "choregos-quant" not in scripts, "the former command left in 0.34.0 (ADR 0226 R9c)"
     assert {job.command[1] for job in jobs} == {"snapshot", "profile", "backtest"}
 
 

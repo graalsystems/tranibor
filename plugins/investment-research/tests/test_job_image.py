@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""`choregos-quant` runs in the plugin's own job image, built by the core's release FROM its runner (S83-07,
+"""`tranibor-quant` runs in the plugin's own job image, built by the core's release FROM its runner (S83-07,
 ADR 0181 O4-3, ADR 0056).
 
 The runner image no longer carries the engine; the job image is the same release's runner plus this
@@ -52,8 +52,8 @@ def test_the_distribution_declares_the_command() -> None:
     data = tomllib.loads((PLUGIN / "pyproject.toml").read_text(encoding="utf-8"))
     scripts = data["project"]["scripts"]
     assert scripts["tranibor-quant"] == "tranibor_investment_research.quant.cli:main"
-    # The former name, which the locked template's job steps still run, until 0.32.0 (ADR 0226, R9c).
-    assert scripts["choregos-quant"] == scripts["tranibor-quant"]
+    # The former name left in 0.34.0 (ADR 0226 R9c): the locked template runs `tranibor-quant` since 0.1.8.
+    assert not [name for name in scripts if name.startswith("choregos")], scripts
     assert (QUANT / "schemas" / "strategies.schema.json").is_file(), (
         "the strategies' schema ships in the package"
     )
@@ -64,7 +64,10 @@ def test_the_job_image_is_the_runner_plus_the_command() -> None:
     assert "ARG RUNNER_IMAGE\n" in text, "no default runner: the release passes its own, by digest"
     assert "FROM ${RUNNER_IMAGE}\n" in text
     assert "--no-deps" in text and "/app/.venv/bin/python" in text
-    assert "for command in tranibor-quant choregos-quant; do" in text, "both names linked and started"
+    assert "for command in tranibor-quant; do" in text, "the command linked and started"
+    assert "choregos-quant" not in text.replace("former `choregos-quant`", ""), (
+        "the former name is not installed"
+    )
     assert '"/usr/local/bin/${command}"' in text and '"${command}" --help' in text
     assert text.rstrip().endswith("USER 1000"), "a job runs as the runner does, uid 1000"
 
@@ -105,4 +108,5 @@ def test_ci_builds_it_from_the_runner_it_just_built() -> None:
     ]
     assert step["if"] == "matrix.image == 'runner'"
     assert "plugins/investment-research/Dockerfile" in step["run"]
-    assert "for command in tranibor-quant choregos-quant" in step["run"], "both names start in the image"
+    assert "for command in tranibor-quant;" in step["run"], "the command starts in the image"
+    assert "choregos-quant" not in step["run"], "the former name is gone (0.34.0)"
