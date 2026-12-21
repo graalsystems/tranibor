@@ -158,8 +158,8 @@ async def check_proposal(
     if ids is not None:
         await discussion_files.kept_documents(session, record.id, ids)
     if "tools" in inputs:
-        from .personal_spaces import personal_space
         from .recipe_tools import check_at_start
+        from .spaces import personal_space
 
         organisation = await session.get(Organization, record.org_id)
         user = await session.get(User, record.user_id) if record.user_id else None

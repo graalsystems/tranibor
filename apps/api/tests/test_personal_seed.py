@@ -253,7 +253,7 @@ async def _an_earlier_space(*, default_backend: str | None = None) -> tuple[str,
     from tranibor_api.db.models import Organization, User
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.definitions import ensure_defaults
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
 
     async with session_scope(orgs="*") as session:
         org = (
@@ -306,7 +306,7 @@ async def _state() -> dict[str, Any]:
     from tranibor_api.db.models import AuditLog, Organization, OrgPlugin, User, WorkflowDef
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.definitions import active_policy, policy_model
-    from tranibor_api.services.personal_spaces import find_personal_space
+    from tranibor_api.services.spaces import find_personal_space
 
     async with session_scope(orgs="*") as session:
         org = (

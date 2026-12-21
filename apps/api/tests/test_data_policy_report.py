@@ -224,7 +224,7 @@ async def test_a_members_space_and_their_own_base_are_never_in_the_report(
     the administrator's report neither lists the space, its floor or its agents, nor names the base."""
     from tranibor_api.db.models import KnowledgeBase, Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import PERSONAL_PREFIX, personal_space
+    from tranibor_api.services.spaces import PERSONAL_PREFIX, personal_space
 
     added = await client.post(f"{ORG}/members", json={"email": "po@northwind.dev", "role": "project_owner"})
     assert added.status_code in {200, 201}, added.text

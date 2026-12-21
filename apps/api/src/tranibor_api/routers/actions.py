@@ -14,7 +14,7 @@ from sqlalchemy import select
 from tranibor_contracts import ActionOrigin
 
 from ..db.models import Action
-from ..deps import Db, Me, Pagination, ProjectCtx
+from ..deps import Db, Me, Pagination, SpaceCapableProjectCtx
 from ..errors import not_found
 from ..keyset import keyset_page
 from ..rbac import Permission
@@ -33,7 +33,7 @@ Ident = Annotated[str, Path(min_length=1, max_length=64)]
     status_code=status.HTTP_201_CREATED,
     operation_id="proposeAction",
 )
-async def propose_action(ctx: ProjectCtx, body: ActionCreate, session: Db) -> ActionDto:
+async def propose_action(ctx: SpaceCapableProjectCtx, body: ActionCreate, session: Db) -> ActionDto:
     """An action awaiting a decision. Its effects must be declared (`declare_effect`)."""
     ctx.require(Permission.ITEM_CONTROL)
     action = await service.propose(
@@ -49,7 +49,7 @@ async def propose_action(ctx: ProjectCtx, body: ActionCreate, session: Db) -> Ac
 
 @router.get("/projects/{id}/actions", response_model=ActionPage, operation_id="listActions")
 async def list_actions(
-    ctx: ProjectCtx,
+    ctx: SpaceCapableProjectCtx,
     session: Db,
     page: Pagination,
     status_: Annotated[str | None, Query(alias="status", max_length=24)] = None,
@@ -96,7 +96,7 @@ async def list_org_actions(
 
 
 @router.get("/projects/{id}/actions/{action_id}", response_model=ActionDto, operation_id="getAction")
-async def get_action(ctx: ProjectCtx, action_id: Ident, session: Db) -> ActionDto:
+async def get_action(ctx: SpaceCapableProjectCtx, action_id: Ident, session: Db) -> ActionDto:
     action = (
         await session.execute(select(Action).where(Action.id == action_id, Action.project_id == ctx.id))
     ).scalar_one_or_none()
@@ -109,7 +109,7 @@ async def get_action(ctx: ProjectCtx, action_id: Ident, session: Db) -> ActionDt
     "/projects/{id}/actions/{action_id}/decision", response_model=ActionDto, operation_id="decideAction"
 )
 async def decide_action(
-    ctx: ProjectCtx, action_id: Ident, body: ActionDecisionBody, session: Db
+    ctx: SpaceCapableProjectCtx, action_id: Ident, body: ActionDecisionBody, session: Db
 ) -> ActionDto:
     """Approve (a recent session is required) or reject (with a reason). A sufficient approval
     starts `action-<id>` in Temporal; nothing runs inside this request."""
@@ -130,7 +130,7 @@ async def decide_action(
     "/projects/{id}/actions/{action_id}/settlement", response_model=ActionDto, operation_id="settleAction"
 )
 async def settle_action(
-    ctx: ProjectCtx, action_id: Ident, body: ActionSettlementBody, session: Db
+    ctx: SpaceCapableProjectCtx, action_id: Ident, body: ActionSettlementBody, session: Db
 ) -> ActionDto:
     """A person records what they found of an action in doubt (ADR 0149 §5, S65-26): the write was
     `made` (the action resumes after it) or `not_made` (it fails and compensates what came before).

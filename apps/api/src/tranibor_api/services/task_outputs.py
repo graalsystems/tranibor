@@ -49,7 +49,7 @@ from ..db.models import (
 )
 from ..errors import ApiError
 from . import assistant_delegations, assistants, make_jobs, person_artifacts, personal_notices
-from .personal_spaces import PERSONAL
+from .spaces import spaces_only
 
 log = structlog.get_logger("tranibor.task_outputs")
 
@@ -125,7 +125,7 @@ async def write_pending(session: AsyncSession, store: ObjectStore | None = None)
             select(ArtifactRecord, WorkItem)
             .join(WorkItem, WorkItem.id == ArtifactRecord.work_item_id)
             .join(Project, Project.id == WorkItem.project_id)
-            .where(Project.kind == PERSONAL, WorkItem.closed_at.is_not(None))
+            .where(spaces_only(), WorkItem.closed_at.is_not(None))
             .order_by(ArtifactRecord.created_at.desc())
             .limit(BATCH)
         )

@@ -42,6 +42,7 @@ from ..schemas import WorkItemCreate
 from ..schemas.event_proposals import EventProposalDto
 from .definitions import active_workflow_named
 from .responsibility import confirming
+from .spaces import capabilities
 from .tickets import create_work_item
 
 #: How long a proposal waits, and how many a person may have waiting at once.
@@ -128,12 +129,10 @@ async def file_proposal(
     target = rule.target or {}
     project = (
         await session.execute(
-            select(Project).where(
-                Project.org_id == org.id, Project.slug == target.get("project"), Project.kind != "personal"
-            )
+            select(Project).where(Project.org_id == org.id, Project.slug == target.get("project"))
         )
     ).scalar_one_or_none()
-    if project is None:
+    if project is None or not capabilities(project).launches:
         return "project_unknown"
     workflow = str(target.get("workflow"))
     if await active_workflow_named(session, project.id, workflow) is None:

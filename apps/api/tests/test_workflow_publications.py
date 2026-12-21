@@ -1039,7 +1039,7 @@ async def test_a_personal_space_has_no_project_audience(enter: Enter, ticket: Ti
     from tranibor_api.db.models import Organization, User
     from tranibor_api.db.session import session_scope
     from tranibor_api.deps import principal_for_user
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
     from tranibor_api.services.workflow_publications import refusals
     from tranibor_core import parse_workflow
 

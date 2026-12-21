@@ -28,7 +28,7 @@ async def _asked(setup: Fixture) -> tuple[str, dict[str, str]]:
     from tranibor_api.db.models import Organization, User
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.lent_subscriptions import account_row
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
     from tranibor_core import utcnow
 
     ada = (await _scene(setup))["ada"]

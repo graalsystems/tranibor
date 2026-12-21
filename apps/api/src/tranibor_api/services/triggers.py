@@ -44,6 +44,7 @@ from . import received_events
 from .definitions import project_config, work_item_workflow, workflow_model
 from .initiator import initiator
 from .responsibility import offered_to_member, trigger_holder
+from .spaces import capabilities
 
 #: A token reads as one in a log or a secret scanner.
 TOKEN_PREFIX = "chtrg_"  # noqa: S105 - a prefix, not a secret
@@ -449,11 +450,11 @@ async def from_chat(
     payload = chat_payload(event)
     refusal: str | None = None
     projects = (
-        await session.execute(
-            select(Project).where(Project.org_id == org_id, Project.kind != "personal").order_by(Project.slug)
-        )
+        await session.execute(select(Project).where(Project.org_id == org_id).order_by(Project.slug))
     ).scalars()
     for project in projects:
+        if not capabilities(project).project_triggers:
+            continue
         for trigger in project_config(project).triggers:
             if trigger.connector != event.connector or not matches(trigger, payload):
                 continue

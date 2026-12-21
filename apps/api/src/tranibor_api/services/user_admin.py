@@ -75,6 +75,7 @@ from .connected_accounts import forget_account
 from .lent_subscriptions import withdraw_on_leaving
 from .person_artifacts import hand_over_artifacts
 from .row_transfer import Tally, transfer
+from .spaces import spaces_only
 
 #: A retired account's address: a reserved domain that no provider asserts and no invitation can name.
 RETIRED_DOMAIN: Final = "merged.invalid"
@@ -281,7 +282,7 @@ async def _merge(session: AsyncSession, principal: Principal, source: User, targ
         move(ChatEventRecord),
         # A personal space, a personal runner and a personal memory are worth more than a duplicate: when
         # the target holds one already, the source's stays with the retired account.
-        move(Project, "owner_user_id", key=("org_id",), keep=True, where=Project.kind == "personal"),
+        move(Project, "owner_user_id", key=("org_id",), keep=True, where=spaces_only()),
         move(Outpost, "owner_user_id", key=("org_id",), keep=True),
         move(
             MemoryStore,

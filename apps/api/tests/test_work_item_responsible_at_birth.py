@@ -429,15 +429,16 @@ async def _personal(client: AsyncClient, project: dict[str, Any], owner: str) ->
     from tranibor_api.db.models import Project
     from tranibor_api.db.session import session_scope
 
+    # The tracker first: the project frame's connectors are not a space's (ADR 0348 §5).
+    await client.put(
+        f"/api/v1/projects/{project['id']}/connectors/tracker", json={"type": "internal", "config": {}}
+    )
     async with session_scope(orgs="*") as session:
         await session.execute(
             update(Project)
             .where(Project.id == project["id"])
             .values(kind="personal", owner_user_id=await _user_id(owner))
         )
-    await client.put(
-        f"/api/v1/projects/{project['id']}/connectors/tracker", json={"type": "internal", "config": {}}
-    )
 
 
 async def test_a_scheduled_item_in_a_personal_space_offers_nothing(
@@ -471,8 +472,9 @@ async def test_a_scheduled_item_in_a_personal_space_offers_nothing(
 async def test_a_trigger_in_a_personal_space_offers_nothing(client: AsyncClient, admin: str) -> None:
     """The pointer names the owner, who may hold the item; only the personal-space rule stops the offer."""
     project = await _trigger_in(client, ADMIN)
-    await _personal(client, project, ADMIN)
+    # Minted first: a trigger's token is a route of the project frame, which a space is not (ADR 0348 §5).
     minted = await _trigger_token(client, project, "incident")
+    await _personal(client, project, ADMIN)
     answer = await _call(client, "incident", minted["token"], SNOW)
     assert answer.status_code == 202, answer.text
     ack = answer.json()

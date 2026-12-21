@@ -31,7 +31,7 @@ from ..db.models import HumanRequest, Organization, Project, WorkItem
 from ..knowledge.marked import readable_ids
 from ..rbac import Permission, Principal
 from .human_assignee import assignee_of_the_request, assignees_of_requests, sla_passed, step_verdict
-from .personal_spaces import listed
+from .spaces import listed
 
 #: What a draft may propose, by the request's kind (the decision route's own rules, `post_decision`).
 KINDS: dict[str, tuple[str, ...]] = {

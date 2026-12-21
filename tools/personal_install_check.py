@@ -35,7 +35,7 @@ Not here: a real vendor CLI, a real subscription, a model. The check proves the 
 ticket to a finished item, on images built from this tree (or on the published release).
 
 Standard library only, apart from the two names it reads from this repository (`tranibor_core.publishing`
-for the images' names, `tranibor_api.services.personal_spaces` for the space's slug). Exit code 0 when
+for the images' names, `tranibor_api.services.spaces` for the space's slug). Exit code 0 when
 everything held, 1 otherwise, with the step that failed.
 """
 
@@ -295,7 +295,7 @@ def sign_in(console: Console, ticket: str) -> dict[str, Any]:
 
 def personal_space(me: Mapping[str, Any]) -> str:
     """`org:slug` of the owner's personal space: the reserved slug of their id, in their one organisation."""
-    from tranibor_api.services.personal_spaces import personal_slug
+    from tranibor_api.services.spaces import personal_slug
 
     orgs = {m["org"] for m in me.get("memberships") or [] if isinstance(m, dict) and m.get("org")}
     if len(orgs) != 1:

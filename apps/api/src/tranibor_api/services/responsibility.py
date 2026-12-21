@@ -45,6 +45,7 @@ from ..knowledge.marked import readable
 from ..rbac import Permission, Principal
 from .events import persist_event
 from .run_cancel import HANDED_OVER, RELEASED, cancel_previous_holders_runs
+from .spaces import capabilities, owner_of
 
 log = structlog.get_logger(__name__)
 
@@ -118,7 +119,7 @@ async def why_not_hold(
             return "not_a_member"
         if not principal.can(Permission.ITEM_CONTROL, organisation.slug, project.slug):
             return "no_item_control"
-        if project.kind == "personal" and project.owner_user_id != user.id:
+        if not capabilities(project).members and owner_of(project) != user.id:
             return "not_the_owner"
         if item is not None and not await readable(session, principal, item, project.org_id):
             return "cannot_read"
@@ -328,7 +329,7 @@ async def offer(
         raise forbidden("a work item is handed over by its holder, or assigned by a project owner")
     if not reason.strip():
         raise unprocessable("a hand-over or an assignment needs a reason")
-    if project.kind == "personal":
+    if not capabilities(project).hand_over:
         raise cannot_hold("personal_space", "nothing is handed over or assigned in a personal space")
     target = await person(session, to)
     if target is None:
@@ -529,8 +530,8 @@ def confirming(principal: Principal, source: str, project: Project) -> Birth | N
     the door: only the owner's own person session holds (`accepted`), a token confirming leaves it unheld."""
     if principal.kind != "user" or not principal.user_id:
         return None
-    if project.kind == "personal" and not (
-        holds_a_person_session(principal) and principal.user_id == project.owner_user_id
+    if not capabilities(project).members and not (
+        holds_a_person_session(principal) and principal.user_id == owner_of(project)
     ):
         return None
     return Birth(principal.user_id, "accepted" if holds_a_person_session(principal) else "offered", source)
@@ -560,10 +561,10 @@ async def birth_holder(
                 raise cannot_hold("not_a_member", f"`{asked}` names nobody who may hold this work item")
             target = found.id
     person_session = holds_a_person_session(principal)
-    if project.kind == "personal":
-        if target is not None and target != project.owner_user_id:
+    if not capabilities(project).members:
+        if target is not None and target != owner_of(project):
             raise cannot_hold("not_the_owner", f"{_CONDITIONS['not_the_owner']}")
-        if person_session and principal.user_id == project.owner_user_id:
+        if person_session and principal.user_id == owner_of(project):
             return Birth(principal.user_id, "accepted", "door")
         return None
     if target is None:
@@ -581,7 +582,7 @@ async def trigger_holder(session: AsyncSession, project: Project, address: str |
     if not address:
         return None
     found = await person(session, address)
-    if found is None or project.kind == "personal":
+    if found is None or not capabilities(project).members:
         return None
     if await why_not_hold(session, project, None, found.id) is not None:
         return None

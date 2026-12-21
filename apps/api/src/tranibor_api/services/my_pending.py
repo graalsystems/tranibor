@@ -36,7 +36,7 @@ from . import event_proposals
 from .action_preview import summary_phrase_of
 from .conversation_actions import confirm_url
 from .decision_drafts import own_requests
-from .personal_spaces import listed
+from .spaces import listed
 
 #: How many of each kind are read before the merge. The organisation and the project are applied IN the
 #: queries, before this cut, so another organisation's backlog never takes this one's place; a kind that

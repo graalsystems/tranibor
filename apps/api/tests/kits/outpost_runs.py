@@ -152,7 +152,7 @@ async def a_run_of(email: str = ADA, org: str = kit.ORG) -> PersonalRun:
     import tranibor_contracts
     from tranibor_api.db.models import Organization, Run, User, WorkItem
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
 
     number = next(_NUMBERS)
     example = tranibor_contracts.schemas_dir() / "examples" / "stage-input.example.json"
@@ -271,7 +271,7 @@ async def a_conversation_of(email: str = ADA, org: str = kit.ORG) -> tuple[str, 
 
     from tranibor_api.db.models import AgentSessionRecord, Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
     from tranibor_core import utcnow
 
     async with session_scope(orgs="*") as session:

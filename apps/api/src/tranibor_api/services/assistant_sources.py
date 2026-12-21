@@ -26,7 +26,7 @@ from ..schemas.assistant_catalogue import AssistantNeed, AssistantNeedConnector,
 from .assistant_catalogue import needs_of
 from .assistants import bindings_of
 from .catalogue_rights import SELECTED_PROJECTS, enabled_ids
-from .personal_spaces import find_personal_space
+from .spaces import find_personal_space
 
 #: The organisation's policy that closes an operation to every call.
 FORBIDDEN = "forbidden"

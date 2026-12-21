@@ -391,7 +391,7 @@ async def _conversation(
 
     from tranibor_api.db.models import AgentSessionEvent, AgentSessionRecord, Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
     from tranibor_core import utcnow
 
     now = utcnow()

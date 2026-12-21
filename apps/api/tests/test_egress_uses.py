@@ -97,7 +97,7 @@ async def test_a_person_s_own_base_keeps_a_host_in_use_and_is_not_named(
     client: AsyncClient, admin: str
 ) -> None:
     from tranibor_api.db.models import KnowledgeBase, KnowledgeSource
-    from tranibor_api.services.personal_spaces import PERSONAL_PREFIX
+    from tranibor_api.services.spaces import PERSONAL_PREFIX
 
     org_id = await _organisation_id()
     base = KnowledgeBase(
@@ -135,7 +135,7 @@ async def test_what_cannot_be_told_is_never_said_unused(client: AsyncClient, adm
 async def test_the_only_known_use_is_told_apart_from_a_shared_one(client: AsyncClient, admin: str) -> None:
     """What the console offers to close with the connector: never a host something else calls."""
     from tranibor_api.db.models import KnowledgeBase, KnowledgeSource, OrgConnector
-    from tranibor_api.services.personal_spaces import PERSONAL_PREFIX
+    from tranibor_api.services.spaces import PERSONAL_PREFIX
 
     org_id = await _organisation_id()
     base = KnowledgeBase(

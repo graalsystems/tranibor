@@ -192,7 +192,7 @@ async def _called(session: AsyncSession, record: AgentSessionRecord, names: list
 
 
 async def _space(session: AsyncSession, record: AgentSessionRecord) -> tuple[Project, User] | None:
-    from .personal_spaces import personal_space
+    from .spaces import personal_space
 
     organisation = await session.get(Organization, record.org_id)
     user = await session.get(User, record.user_id) if record.user_id else None

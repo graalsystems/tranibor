@@ -393,7 +393,7 @@ async def _task_artifact(
     `file_bytes`, a FILE artifact whose bytes are in the object store (`store` fixture)."""
     from tranibor_api.db.models import ArtifactRecord, Organization, User, WorkItem
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
 
     async with session_scope(orgs="*") as session:
         user = (await session.execute(select(User).where(User.email == email))).scalar_one()

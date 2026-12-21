@@ -98,7 +98,7 @@ async def _start(org_id: str, project_id: str, check_id: str) -> None:
 
 async def _space(session: AsyncSession, organisation: Organization, user_id: str) -> str:
     """The person's own space: the project whose executor and network rules a check takes."""
-    from .personal_spaces import personal_space
+    from .spaces import personal_space
 
     user = await session.get(User, user_id)
     if user is None:
@@ -142,7 +142,7 @@ async def running_or_gone(session: AsyncSession, run_id: str) -> LentAccount:
 async def network(session: AsyncSession, run_id: str) -> RunNetwork:
     """The vendor's hosts, less what the instance, the organisation or the person's space denies."""
     from .network import project_effective_network
-    from .personal_spaces import find_personal_space
+    from .spaces import find_personal_space
 
     row = await running_or_gone(session, run_id)
     organisation = await session.get(Organization, row.org_id)
