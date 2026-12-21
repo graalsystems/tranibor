@@ -135,7 +135,7 @@ class KnowledgeDocument(Base, PkMixin, TimestampMixin):
     #: what a `ready` conversion left out, one sentence each (S42-09e): a spreadsheet cut at its row cap
     warnings: Mapped[list[str]] = mapped_column(Json, default=list, server_default="[]")
     converted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    #: its MinHash signature (128 integers) for near duplicates (S88-06, ADR 0246 §2); none before its
+    #: its MinHash signature (128 integers) for near duplicates (S88-06, ADR 0346 §2); none before its
     #: next conversion, or when it has no words
     minhash: Mapped[list[int] | None] = mapped_column(Json, nullable=True, deferred=True)
     created_by: Mapped[str | None] = mapped_column(String(200), nullable=True)

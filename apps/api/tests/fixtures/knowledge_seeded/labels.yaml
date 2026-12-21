@@ -1,4 +1,4 @@
-# The truth of the seeded corpus (S88-04, ADR 0246 §11): what was planted in the documents beside this
+# The truth of the seeded corpus (S88-04, ADR 0346 §11): what was planted in the documents beside this
 # file, so that the conflict detector (S88-09, S88-12) and the near duplicates (S88-06) are measured on
 # a corpus whose answers are known. Written by the people who build the detector: it measures what they
 # imagined, not what real bases hold (S88-05 is the check against that bias).
@@ -220,7 +220,7 @@ traps:
     b: {file: fr-personal-data.md, sentence: "La période de rétention des candidatures non retenues est de 2 ans."}  # lang: fr-ok
 
 # A document and a lightly edited copy (reworded sentences, a changed review date): Jaccard over word
-# 5-shingles of at least 0.8 (ADR 0246 §2). No planted pair or trap sits in them.
+# 5-shingles of at least 0.8 (ADR 0346 §2). No planted pair or trap sits in them.
 near_duplicates:
   - {id: dup-laptop-handover, a: laptop-handover.md, b: laptop-handover-2026.md}
   - {id: dup-meeting-room-booking, a: meeting-room-booking.md, b: meeting-room-booking-revised.md}

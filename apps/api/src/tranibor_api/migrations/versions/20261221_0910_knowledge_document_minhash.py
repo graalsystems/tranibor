@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-"""A knowledge document's MinHash signature, for near duplicates (S88-06, ADR 0246 §2):
+"""A knowledge document's MinHash signature, for near duplicates (S88-06, ADR 0346 §2):
 `knowledge_documents.minhash`
 
 Existing documents have none until they are converted again or their base is reindexed; the base's health
 report counts them apart.
 
 Revision ID: 5c1f9b7e2d48
-Revises: 81e0c428d945
-Create Date: 2026-12-01 16:00:00+00:00
+Revises: 3a8e0c5d7b21
+Create Date: 2026-12-21 09:10:00+00:00
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "5c1f9b7e2d48"
-down_revision: str | None = "81e0c428d945"
+down_revision: str | None = "3a8e0c5d7b21"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

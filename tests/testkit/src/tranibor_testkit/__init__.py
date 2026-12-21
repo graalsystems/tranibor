@@ -20,7 +20,7 @@ kit is that scene, in a package both import:
   every template to but the software delivery ones, and the `software-delivery` plugin's suite holds those
   to (S83-05n).
 - `tranibor_testkit.knowledge_seeded`: the seeded knowledge corpus, its labels and `SeededJudge`, a fake
-  judge that answers from them (S88-04, ADR 0246 §11).
+  judge that answers from them (S88-04, ADR 0346 §11).
 
 A suite's `conftest.py` makes the fixtures its own with `from tranibor_testkit.api import *`. The kit is a
 development dependency of the workspace, never one of the published images.

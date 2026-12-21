@@ -1,4 +1,4 @@
-"""The seeded knowledge corpus (S88-04, ADR 0246 §11): its labels cannot drift from its text, it holds what
+"""The seeded knowledge corpus (S88-04, ADR 0346 §11): its labels cannot drift from its text, it holds what
 it says it holds, its near duplicates are near and nothing else is, and the fake judge answers from it."""
 
 from __future__ import annotations

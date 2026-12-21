@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Near duplicates by a mechanism: MinHash signatures and locality-sensitive bands (S88-06, ADR 0246 §2).
+"""Near duplicates by a mechanism: MinHash signatures and locality-sensitive bands (S88-06, ADR 0346 §2).
 
 Two versions of one policy in one base are the most likely source of its contradictions, and the sha256
 of their bytes cannot see them: a changed date is another digest. Each converted document gets a MinHash

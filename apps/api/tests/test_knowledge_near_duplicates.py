@@ -1,4 +1,4 @@
-"""S88-06 (ADR 0246 §2): near duplicates are found by a mechanism, MinHash signatures banded, on the seeded
+"""S88-06 (ADR 0346 §2): near duplicates are found by a mechanism, MinHash signatures banded, on the seeded
 corpus whose three pairs of near duplicates are known; no other pair of its documents is reported."""
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The seeded knowledge corpus (S88-04, ADR 0246 §11): its documents, its labels and a judge that answers
+"""The seeded knowledge corpus (S88-04, ADR 0346 §11): its documents, its labels and a judge that answers
 from them.
 
 The corpus lives in `apps/api/tests/fixtures/knowledge_seeded/`: about thirty short policy documents in
@@ -31,7 +31,7 @@ CORPUS = Path(__file__).resolve().parents[4] / "apps" / "api" / "tests" / "fixtu
 PlantedKind = Literal["figure", "deadline", "normative", "definition", "version"]
 PLANTED_KINDS: tuple[PlantedKind, ...] = ("figure", "deadline", "normative", "definition", "version")
 TrapKind = Literal["environment", "exception", "homonym"]
-#: The verdicts of ADR 0246 §5.
+#: The verdicts of ADR 0346 §5.
 VerdictKind = Literal["contradiction", "outdated", "scope", "refinement", "duplicate", "compatible"]
 
 _ESCAPE = re.compile(r" ?<!-- lang: fr-ok -->")
@@ -135,7 +135,7 @@ def load(root: Path = CORPUS) -> SeededCorpus:
 
 
 def shingles(text: str, size: int = 5) -> frozenset[tuple[str, ...]]:
-    """The word `size`-shingles of `text`, lower-cased (ADR 0246 §2)."""
+    """The word `size`-shingles of `text`, lower-cased (ADR 0346 §2)."""
     words = _WORD.findall(text.lower())
     return frozenset(tuple(words[i : i + size]) for i in range(len(words) - size + 1))
 
@@ -151,13 +151,13 @@ def _normalised(text: str) -> str:
 
 
 def occurs(sentence: str, passage: str) -> bool:
-    """Whether `sentence` is in `passage`, whitespace and case aside (the quote check of ADR 0246 §6)."""
+    """Whether `sentence` is in `passage`, whitespace and case aside (the quote check of ADR 0346 §6)."""
     return _normalised(sentence) in _normalised(passage)
 
 
 @dataclass(frozen=True)
 class Verdict:
-    """One judgement of a pair of passages, in the shape of ADR 0246 §5: the two quotes are given for
+    """One judgement of a pair of passages, in the shape of ADR 0346 §5: the two quotes are given for
     `contradiction` and `outdated` only, in the order of the passages judged."""
 
     verdict: VerdictKind
