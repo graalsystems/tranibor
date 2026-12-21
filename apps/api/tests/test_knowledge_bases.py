@@ -68,6 +68,50 @@ async def test_a_spreadsheet_cut_at_its_row_cap_says_so_in_the_document(
     assert small["warnings"] == []
 
 
+def _titled_workbook(title: str) -> bytes:
+    import io
+
+    from openpyxl import Workbook
+
+    book = Workbook()
+    book.properties.title = title
+    sheet = book.active
+    assert sheet is not None
+    sheet.append(["country", "standard rate"])
+    sheet.append(["Belgium", "21%"])
+    out = io.BytesIO()
+    book.save(out)
+    return out.getvalue()
+
+
+async def test_a_workbook_is_titled_by_its_file_and_its_chunks_name_the_file(
+    client: AsyncClient, admin: str
+) -> None:
+    """S88-17: a workbook's first heading is its first sheet's name (`Sheet`, `Sheet1`), which titled
+    every such workbook alike; it goes by its core properties' title, else by its file's name, and each
+    of its chunks names the file it comes from."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import KnowledgeChunk
+    from tranibor_api.db.session import session_scope
+
+    await _base(client, serving_mode="index")
+    vat = await _converted(
+        client, "tva-2025.xlsx", fx.xlsx({"Sheet": [["country", "rate"], ["France", 0.2]]})
+    )
+    other = await _converted(client, "rates.xlsx", fx.xlsx({"Sheet": [["country", "rate"], ["Spain", 0.21]]}))
+    declared = await _converted(client, "export.xlsx", _titled_workbook("  VAT rates\n2026 "))
+    assert [d["title"] for d in (vat, other, declared)] == ["tva-2025", "rates", "VAT rates 2026"]
+    async with session_scope() as session:
+        texts = list(
+            (
+                await session.execute(
+                    select(KnowledgeChunk.text).where(KnowledgeChunk.document_id == vat["id"])
+                )
+            ).scalars()
+        )
+    assert texts and all(text.startswith("tva-2025.xlsx: tva-2025 > Sheet\n\n") for text in texts), texts
+
+
 @pytest.mark.parametrize(
     ("name", "data", "expected", "title"),
     [

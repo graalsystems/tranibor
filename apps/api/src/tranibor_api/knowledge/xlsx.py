@@ -6,6 +6,10 @@ MarkItDown goes through pandas: empty cells become `NaN`, empty headers `Unnamed
 directly (openpyxl, read-only, cached values): one `## <sheet>` per sheet, empty cells empty, numbers
 shown the way the sheet shows them (percentages, thousands, decimals, dates), and at most
 `rows_per_sheet` rows per sheet, the rest counted. A formula gives the value Excel last saved.
+
+A sheet's name is not the workbook's title (every workbook made in Excel starts with `Sheet1`): the
+title a workbook declares is its core properties' one, when set, and the parent falls back on the file's
+name (`conversion.title_of`, S88-17).
 """
 
 from __future__ import annotations
@@ -104,14 +108,16 @@ def xlsx_to_markdown(data: bytes, rows_per_sheet: int = DEFAULT_ROWS_PER_SHEET) 
 
 def xlsx_to_markdown_with_warnings(
     data: bytes, rows_per_sheet: int = DEFAULT_ROWS_PER_SHEET
-) -> tuple[str, list[str]]:
-    """The markdown of a workbook and one sentence per sheet cut at the row cap (S42-09e), for the
-    people who look at the document: the markdown already says it to the agents."""
+) -> tuple[str, list[str], str | None]:
+    """The markdown of a workbook, one sentence per sheet cut at the row cap (S42-09e), for the
+    people who look at the document (the markdown already says it to the agents), and the title its
+    core properties declare, if any (S88-17)."""
     from openpyxl import load_workbook
 
     book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     parts: list[str] = []
     warnings: list[str] = []
+    title = " ".join(str(getattr(book.properties, "title", None) or "").split()) or None
     try:
         for sheet in book.worksheets:
             hidden = getattr(sheet, "sheet_state", "visible") != "visible"
@@ -135,4 +141,4 @@ def xlsx_to_markdown_with_warnings(
                 )
     finally:
         book.close()
-    return "\n\n".join(parts) + "\n", warnings
+    return "\n\n".join(parts) + "\n", warnings, title

@@ -116,6 +116,63 @@ def test_a_chunk_carries_its_document_title_and_heading_path() -> None:
     assert not any("Slide number" in c.text for c in chunks)
 
 
+def test_a_chunk_names_its_file_unless_its_title_already_does() -> None:
+    """S88-17: the prefix names the document's file, so a passage says where it comes from."""
+    from tranibor_api.knowledge.chunking import chunk
+
+    markdown = "# Encryption standard\n\n## In transit\n\nTLS 1.3.\n"
+    (in_transit,) = chunk(markdown, "Encryption standard", filename="encryption.docx")
+    assert in_transit.text == "encryption.docx: Encryption standard > In transit\n\nTLS 1.3."
+    (named,) = chunk("# deploy/values.yaml\n\nreplicas: 3\n", "deploy/values.yaml", filename="values.yaml")
+    assert named.text == "deploy/values.yaml\n\nreplicas: 3"
+
+
+def test_every_chunk_of_a_long_sheet_starts_with_its_header_row() -> None:
+    """S88-17: a table longer than a chunk is cut by rows, and each piece repeats the header and its
+    separator: rows of figures without their column names say nothing. 2 000 rows: the header and 1 999."""
+    from tranibor_api.knowledge.chunking import chunk
+    from tranibor_api.knowledge.conversion import title_of
+    from tranibor_api.knowledge.convert import convert
+
+    rows: list[list[object]] = [["country", "rate", "code"]] + [
+        [f"Country{i}", 0.2, 1000 + i] for i in range(1999)
+    ]
+    markdown, declared, _ = convert(fx.xlsx({"Sheet": rows}), ".xlsx", 2000)
+    title = title_of(markdown, declared, "tva-2025.xlsx")
+    assert title == "tva-2025"
+    chunks = chunk(markdown, title, filename="tva-2025.xlsx")
+    prefix = "tva-2025.xlsx: tva-2025 > Sheet\n\n| country | rate | code |\n| --- | --- | --- |\n| Country"
+    assert len(chunks) > 10
+    for piece in chunks:
+        assert piece.text.startswith(prefix), piece.text[:200]
+        assert len(piece.body) <= 1200
+    shown = [line for c in chunks for line in c.body.splitlines()[2:]]
+    assert shown == [f"| Country{i} | 0.2 | {1000 + i} |" for i in range(1999)], "every row once, in order"
+
+
+def test_a_table_cut_inside_a_paragraph_keeps_its_header_and_what_surrounds_it() -> None:
+    """The table's header is found where the table starts; the lines before and after it stay text."""
+    from tranibor_api.knowledge.chunking import chunk
+
+    table = "\n".join(["| a | b |", "|:---|---:|", *(f"| {i} | {'x' * 40} |" for i in range(40))])
+    markdown = f"# Doc\n\nRates in force:\n{table}\nSource: the ministry.\n"
+    chunks = chunk(markdown, "Doc", limit=400)
+    bodies = [c.body for c in chunks]
+    assert bodies[0].startswith("Rates in force:\n\n| a | b |\n|:---|---:|\n| 0 |")
+    assert all(b.startswith("| a | b |\n|:---|---:|\n| ") for b in bodies[1:]), bodies
+    assert bodies[-1].endswith("\nSource: the ministry.")
+
+
+def test_a_distillation_piece_of_a_long_table_keeps_its_header() -> None:
+    """The distillation cuts a long section with the chunker's packing: its pieces repeat the header too."""
+    from tranibor_api.knowledge.distill import Source, cut_document
+
+    table = "\n".join(["| country | rate |", "| --- | --- |", *(f"| Country{i} | 0.2 |" for i in range(400))])
+    pieces = cut_document(Source("tva-2025.xlsx", "tva-2025", "sha256:x", f"## Sheet\n\n{table}\n"), 2000)
+    assert len(pieces) > 2
+    assert all("| country | rate |\n| --- | --- |\n| Country" in p.markdown for p in pieces)
+
+
 def test_a_fenced_file_keeps_its_comments_as_code_and_every_chunk_reads_as_code() -> None:
     """S51-05: a YAML `# comment` is not a heading, and a long file is cut into fenced pieces."""
     from tranibor_api.knowledge.chunking import chunk

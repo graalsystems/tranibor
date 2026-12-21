@@ -41,6 +41,9 @@ logger = get_logger("choregos.knowledge")
 
 PENDING, CONVERTING, READY, FAILED = "pending", "converting", "ready", "failed"
 _HEADING = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$", re.MULTILINE)
+#: Formats whose first heading names a part, not the document: a workbook's are its sheets' names, and
+#: every workbook made in Excel starts with `Sheet1` (S88-17).
+_HEADINGS_ARE_PARTS = frozenset({".xlsx"})
 #: The environment a converter sees: enough to run Python, nothing of the API's secrets.
 _ENV_KEPT = ("PATH", "LANG", "LC_ALL", "HOME", "TMPDIR", "PYTHONPATH", "VIRTUAL_ENV", "PYTHONHOME")
 
@@ -61,13 +64,15 @@ class ConversionError(RuntimeError):
 
 def title_of(markdown: str, declared: str | None, filename: str) -> str:
     """The title a document goes by: the one its format declares, then its OKF header's (ADR 0174),
-    its first heading, its name. A `#` comment of the header is not a heading."""
+    its first heading, its name. A `#` comment of the header is not a heading. A workbook's first
+    heading is its first sheet's name: a workbook goes by its name (S88-17)."""
     declared = declared if declared and declared.strip() else okf.declared_title(markdown)
     if declared and declared.strip():
         return declared.strip()[:300]
-    first = _HEADING.search(okf.split(markdown)[1])
-    if first:
-        return first.group(1).strip()[:300]
+    if PurePosixPath(filename.lower()).suffix not in _HEADINGS_ARE_PARTS:
+        first = _HEADING.search(okf.split(markdown)[1])
+        if first:
+            return first.group(1).strip()[:300]
     return PurePosixPath(filename).stem[:300] or filename[:300]
 
 
