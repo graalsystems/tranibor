@@ -126,6 +126,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.activity.model": "Modèle", // lang: fr-ok
   "shell.activity.elapsed": "Durée écoulée", // lang: fr-ok
   "shell.activity.tokensSoFar": "Jetons à ce stade", // lang: fr-ok
+  "shell.activity.declared": "(déclaré)", // lang: fr-ok
+  "shell.activity.declaredHint": "Déclaré par la personne d'après le rapport de son CLI de code ; non mesuré par la plateforme, jamais compté en dépense", // lang: fr-ok
   "shell.activity.costSoFar": "Coût à ce stade", // lang: fr-ok
   "shell.activity.stopBefore": "Arrêter", // lang: fr-ok
   "shell.activity.stopAfter":

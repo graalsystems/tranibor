@@ -54,6 +54,22 @@ FAKE_TOOL = textwrap.dedent(
         git = ["git", "-c", "user.name=T", "-c", "user.email=t@example.test"]
         subprocess.run(git + ["add", "made-by-the-session.txt"], check=True)
         subprocess.run(git + ["commit", "-q", "-m", "work of the session"], check=True)
+    if os.environ.get("FAKE_USAGE"):
+        import datetime, re
+        slug = re.sub(r"[^A-Za-z0-9]", "-", os.getcwd())
+        folder = os.path.join(os.environ["HOME"], ".claude", "projects", slug)
+        os.makedirs(folder)
+        def line(at, mid, out):
+            usage = {{"input_tokens": 10, "output_tokens": out, "cache_read_input_tokens": 100,
+                      "cache_creation_input_tokens": 5}}
+            return json.dumps({{"type": "assistant", "timestamp": at, "requestId": "r-" + mid,
+                               "message": {{"id": mid, "usage": usage, "content": "never sent"}}}})
+        now = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        with open(os.path.join(folder, "one.jsonl"), "w") as out:
+            out.write(line("2020-01-01T00:00:00Z", "before", 999) + "\\n")
+            out.write(line(now, "m1", 1) + "\\n")
+            out.write(line(now, "m1", 7) + "\\n")
+            out.write(line(now, "m2", 3) + "\\n")
     if os.environ.get("FAKE_INTERRUPT"):
         os.kill(os.getppid(), signal.SIGINT)
         time.sleep(0.3)
@@ -105,6 +121,8 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
         "GIT_TERMINAL_PROMPT": "0",
     }.items():
         monkeypatch.setenv(name, value)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     runtime = tmp_path / "run"
     runtime.mkdir()
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
@@ -117,7 +135,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     record = tmp_path / "record.json"
     monkeypatch.setenv("FAKE_RECORD", str(record))
-    for name in ("FAKE_COMMIT", "FAKE_SLEEP", "FAKE_INTERRUPT", "ANTHROPIC_API_KEY"):
+    for name in ("FAKE_COMMIT", "FAKE_SLEEP", "FAKE_INTERRUPT", "FAKE_USAGE", "ANTHROPIC_API_KEY"):
         monkeypatch.delenv(name, raising=False)
 
     bare = tmp_path / "remote.git"
@@ -222,7 +240,12 @@ def _handoff(world: World, **over: Any) -> dict[str, Any]:
 
 
 def _closed(**over: Any) -> Response:
-    ended = _session(status="closed", spent_usd=0.42, closed_at="2026-12-21T09:30:00Z")
+    ended = _session(
+        status="closed",
+        spent_usd=0.42,
+        closed_at="2026-12-21T09:30:00Z",
+        tokens_declared=over.get("declared", False),
+    )
     return Response(200, json={"session": ended, "handed_back": over.get("then"), "work_item_action": None})
 
 
@@ -632,3 +655,69 @@ def test_an_item_without_a_repository_is_refused_before_anything_opens(world: Wo
 
     assert shown.exit_code == 1 and "has no repository" in shown.output
     assert opened.call_count == 0 and not world.record.exists()
+
+
+@respx.mock
+def test_a_subscription_session_declares_the_tokens_claude_code_reported(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_USAGE", "1")
+    _mock_projects(world)
+    respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened(subscription=True))
+    closed = respx.post(f"{V1}/me/code-sessions/cs-1/close").mock(return_value=_closed(declared=True))
+
+    shown = _run("--dir", str(world.clone), "--credential", "personal")
+
+    assert shown.exit_code == 0, shown.output
+    # m1 counts once (by its last line), m2 once, the answer of 2020 is outside the session.
+    assert _body(closed)["declared_tokens"] == {
+        "input": 20,
+        "output": 10,
+        "cache_read": 200,
+        "cache_write": 10,
+    }
+    assert "declared as yours, not measured" in shown.output
+    assert "never sent" not in closed.calls[0].request.content.decode(), (
+        "no message content leaves the machine"
+    )
+
+
+@respx.mock
+def test_no_declare_skips_the_declaration(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FAKE_USAGE", "1")
+    _mock_projects(world)
+    respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened(subscription=True))
+    closed = respx.post(f"{V1}/me/code-sessions/cs-1/close").mock(return_value=_closed())
+
+    shown = _run("--dir", str(world.clone), "--credential", "personal", "--no-declare")
+
+    assert shown.exit_code == 0, shown.output
+    assert "declared_tokens" not in _body(closed) and "declared as yours" not in shown.output
+
+
+@respx.mock
+def test_a_gateway_session_declares_nothing(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FAKE_USAGE", "1")
+    _mock_projects(world)
+    respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened())
+    closed = respx.post(f"{V1}/me/code-sessions/cs-1/close").mock(return_value=_closed())
+
+    assert _run("--dir", str(world.clone)).exit_code == 0
+    assert "declared_tokens" not in _body(closed)
+
+
+@respx.mock
+def test_opencode_on_a_subscription_says_its_usage_is_not_read(world: World) -> None:
+    _mock_projects(world)
+    respx.post(f"{V1}/me/code-sessions").mock(
+        return_value=_opened(subscription=True).__class__(
+            201,
+            json=_opened(subscription=True).json()
+            | {"session": _session(credential="subscription", tool="opencode")},
+        )
+    )
+    closed = respx.post(f"{V1}/me/code-sessions/cs-1/close").mock(return_value=_closed())
+
+    shown = _run("--dir", str(world.clone), "--tool", "opencode", "--credential", "personal")
+
+    assert "usage is not read" in shown.output and "declared_tokens" not in _body(closed)

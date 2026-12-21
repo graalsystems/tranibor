@@ -30,6 +30,7 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -47,6 +48,7 @@ from tranibor_core.code_launch import (
 
 from . import __version__
 from .client import ApiError, Client, NoOrganisationError
+from .code_usage import claude_code_usage
 from .decide import SIGN_IN, clean
 
 TOOLS = ("claude-code", "opencode")
@@ -100,6 +102,8 @@ class Plan:
     origin: str
     no_worktree: bool
     then: str | None
+    #: On a subscription session of claude-code, declare the tokens the tool reported at close (S104-09).
+    declare: bool = True
 
 
 @dataclass
@@ -593,6 +597,13 @@ def code(  # noqa: PLR0913 - the command's options
             "--then", help="with --item, what becomes of it at the end: rerun, resume or keep (no question)"
         ),
     ] = None,
+    no_declare: Annotated[
+        bool,
+        typer.Option(
+            "--no-declare",
+            help="on your own subscription, do not declare the tokens claude-code reported at the end",
+        ),
+    ] = False,
     org: Annotated[
         str | None, typer.Option("--org", help="the organisation; the profile's otherwise")
     ] = None,
@@ -644,6 +655,7 @@ def code(  # noqa: PLR0913 - the command's options
         origin=origin,
         no_worktree=no_worktree,
         then=then,
+        declare=not no_declare,
     )
     raise typer.Exit(_session(api, plan))
 
@@ -699,6 +711,7 @@ def _session(api: Client, plan: Plan) -> int:
     sid = str(session["id"])
     handoff = opened.get("handoff")
     started = time.monotonic()
+    began = datetime.now(UTC)
     outcome = Outcome()
     workdir, branch, start = plan.clone, None, None
     work: tuple[str | None, int, int] = (None, 0, 0)
@@ -749,7 +762,20 @@ def _session(api: Client, plan: Plan) -> int:
         final_then = "keep"
     return _close(
         api,
-        Finish(plan, sid, outcome, work, pushed, final_then, started, workdir, branch, failed),
+        Finish(
+            plan,
+            sid,
+            outcome,
+            work,
+            pushed,
+            final_then,
+            started,
+            workdir,
+            branch,
+            failed,
+            credential=str(session["credential"]),
+            began=began,
+        ),
     )
 
 
@@ -810,6 +836,25 @@ class Finish:
     workdir: Path
     branch: str | None
     failed: bool
+    credential: str = "gateway"
+    began: datetime | None = None
+
+
+def _declaration(ending: Finish) -> dict[str, int] | None:
+    """What this session declares at close: the tokens Claude Code reported, only on the person's own
+    subscription (a gateway session's are measured), only for claude-code (opencode's usage is not read), and
+    not under `--no-declare`. Says on one line what it did, or why it did not."""
+    from . import main
+
+    if ending.credential != "subscription" or not ending.plan.declare or ending.began is None:
+        return None
+    if ending.plan.tool != "claude-code":
+        main.console.print(f"  tokens not declared: {ending.plan.tool}'s usage is not read")
+        return None
+    found = claude_code_usage(ending.workdir, ending.began, datetime.now(UTC))
+    if found is None:
+        main.console.print("  no token to declare: claude-code left no usage report for this session")
+    return found
 
 
 def _close(api: Client, ending: Finish) -> int:
@@ -826,6 +871,9 @@ def _close(api: Client, ending: Finish) -> int:
         "pushed": pushed,
         "then": (then or "keep") if plan.item else None,
     }
+    declared = _declaration(ending)
+    if declared is not None:
+        body["declared_tokens"] = declared
     elapsed = _duration(time.monotonic() - started)
     if outcome.abandoned and plan.item:
         body["then"] = "keep"
@@ -847,6 +895,11 @@ def _close(api: Client, ending: Finish) -> int:
         return 1
     ended = closed["session"]
     handed = closed.get("handed_back")
+    if declared is not None and ended.get("tokens_declared"):
+        main.console.print(
+            f"  declared as yours, not measured: {declared['input']:,} in, {declared['output']:,} out, "
+            f"{declared['cache_read']:,} cache read, {declared['cache_write']:,} cache written"
+        )
     main.console.print(
         f"[green]✓[/green] session closed after {elapsed}: {revisions} commit(s), {files} file(s)"
         f"{', pushed' if pushed else ''}; spend {_spend(ended.get('spent_usd'))}"

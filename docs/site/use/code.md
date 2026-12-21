@@ -104,6 +104,15 @@ tranibor code list --json
 
 Status, project, work item, tool, credential, duration and spend for your own sessions, newest first.
 
+### Tokens on your own subscription
+
+A session on your own lent account mints no key, so the platform measures nothing. At the end, `tranibor code`
+adds up the token counts Claude Code wrote in its own transcripts for that session (only the counts, never what
+was said) and sends them as your **declaration**: Activity shows them marked "(declared)", with no cost, and the
+Costs report does not count them as spend. Skip it with `--no-declare`. The platform cannot check the figure, and
+only `claude-code` is read: `opencode` declares nothing. A session on the organisation's key refuses a declaration,
+because the gateway measures it.
+
 ## What a local session does not guarantee
 
 A local session is **observed and capped**, not **governed**. The tool runs on your machine and you are

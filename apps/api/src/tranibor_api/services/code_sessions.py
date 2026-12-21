@@ -114,6 +114,7 @@ WORK_ITEM_CLOSED: Final = "work_item_closed"
 WORK_ITEM_RUN_IN_FLIGHT: Final = "work_item_run_in_flight"
 WORK_ITEM_HELD: Final = "work_item_held"
 THEN_REQUIRED: Final = "then_required"
+DECLARED_TOKENS_NOT_ALLOWED: Final = "declared_tokens_not_allowed"
 THEN_WITHOUT_WORK_ITEM: Final = "then_without_work_item"
 NOT_OPEN: Final = "code_session_not_open"
 
@@ -220,6 +221,7 @@ async def dtos(session: AsyncSession, rows: Sequence[CodeSession]) -> list[CodeS
             budget_usd=row.budget_usd,
             spent_usd=row.spent_usd,
             tokens=CodeSessionTokens(**row.tokens) if row.tokens else None,
+            tokens_declared=bool(row.tokens) and row.credential == "subscription",
             opened_at=row.opened_at,
             expires_at=row.expires_at,
             last_seen_at=row.last_seen_at,
@@ -1027,6 +1029,14 @@ async def close(
             THEN_REQUIRED,
             "`then` is required: `rerun`, `resume` or `keep` the work item this session holds",
         )
+    if body.declared_tokens is not None and row.credential != "subscription":
+        raise problem(
+            422,
+            "Tokens are measured here",
+            DECLARED_TOKENS_NOT_ALLOWED,
+            "`declared_tokens` is refused: this session runs on the organisation's key, whose tokens "
+            "the gateway measures",
+        )
     project, org_slug = await _project_of(session, row)
     item = await session.get(WorkItem, row.work_item_id) if row.work_item_id else None
     action = await _hand_back(session, principal, project, item, org_slug, body.then)
@@ -1038,6 +1048,10 @@ async def close(
         body.pushed,
     )
     row.then_choice = body.then
+    if body.declared_tokens is not None:
+        # The person's word, kept apart from spend: no ledger line, no `spent_usd` (a subscription costs the
+        # organisation nothing; ADR 0344, alternatives).
+        row.tokens = body.declared_tokens.model_dump()
     await record(
         session,
         principal,
@@ -1052,6 +1066,7 @@ async def close(
         pushed=body.pushed,
         then=body.then,
         work_item_action=action,
+        tokens_declared=body.declared_tokens is not None,
     )
     await _note(
         session,

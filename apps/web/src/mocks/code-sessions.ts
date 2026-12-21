@@ -20,6 +20,7 @@ function seed(): CodeSessionDto[] {
     provider: null,
     reason: null,
     tokens: null,
+    tokens_declared: false,
     closed_at: null,
     workspace_url: null,
     final_head: null,
@@ -68,6 +69,8 @@ function seed(): CodeSessionDto[] {
       status: "open",
       budget_usd: null,
       spent_usd: null,
+      tokens: { input: 90_000, output: 6_000, cache_read: 400_000, cache_write: 30_000 },
+      tokens_declared: true,
       opened_at: iso(12),
       expires_at: ahead(8 * 60 - 12),
       last_seen_at: iso(1),
@@ -135,6 +138,7 @@ export function codeSessionEntries(): { in_flight: ActivityEntry[]; finished: Ac
     tool: s.tool,
     credential: s.credential,
     person: s.user_display,
+    declared_tokens: s.tokens_declared ? s.tokens : null,
   });
   return {
     in_flight: sessions.filter((s) => s.status === "open").map(entry),

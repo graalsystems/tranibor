@@ -11053,7 +11053,7 @@ components:
         cache_write: { type: integer, minimum: 0 }
     CodeSessionDto:
       type: object
-      required: [id, org, project, project_id, work_item_id, work_item_key, user_id, user_display, tool, place, credential, provider, model, status, reason, budget_usd, spent_usd, tokens, opened_at, expires_at, last_seen_at, closed_at, workspace_url, final_head, revisions, files_changed, pushed, then, no_change, revoked_by, revoke_reason]
+      required: [id, org, project, project_id, work_item_id, work_item_key, user_id, user_display, tool, place, credential, provider, model, status, reason, budget_usd, spent_usd, tokens, tokens_declared, opened_at, expires_at, last_seen_at, closed_at, workspace_url, final_head, revisions, files_changed, pushed, then, no_change, revoked_by, revoke_reason]
       properties:
         id: { type: string }
         org: { type: string, description: "the organisation's slug" }
@@ -11073,6 +11073,7 @@ components:
         budget_usd: { type: [number, "null"], description: "the cap of the session's key; null for a subscription" }
         spent_usd: { type: [number, "null"], description: "what the session spent; null when unknown, never 0 for unknown" }
         tokens: { oneOf: [{ $ref: "#/components/schemas/CodeSessionTokens" }, { type: "null" }], description: "null when unknown" }
+        tokens_declared: { type: boolean, description: "true when `tokens` is what the person declared at close for a `subscription` session (the vendor CLI's own report, never measured by the platform); false for a gateway session, whose tokens are measured (ADR 0344)" }
         opened_at: { type: string, format: date-time }
         expires_at: { type: string, format: date-time }
         last_seen_at: { type: string, format: date-time }
@@ -11123,6 +11124,7 @@ components:
         files_changed: { type: integer, minimum: 0 }
         pushed: { type: boolean, description: "whether the work branch was pushed" }
         then: { oneOf: [{ $ref: "#/components/schemas/CodeSessionThen" }, { type: "null" }], description: "required when the session holds a work item (422 `then_required`), refused otherwise (422 `then_without_work_item`)" }
+        declared_tokens: { oneOf: [{ $ref: "#/components/schemas/CodeSessionTokens" }, { type: "null" }], default: null, description: "the tokens the vendor CLI reported for a `subscription` session, declared by the person; refused for a gateway session, whose tokens are measured (422 `declared_tokens_not_allowed`). Never booked as spend" }
     CodeSessionClosed:
       type: object
       required: [session, handed_back, work_item_action]
@@ -20079,6 +20081,7 @@ components:
         tool: { oneOf: [{ $ref: "#/components/schemas/CodeSessionTool" }, { type: "null" }], description: "the coding CLI, for a `code_session`; absent or null for the other kinds (ADR 0344)" }
         credential: { oneOf: [{ $ref: "#/components/schemas/CodeSessionCredential" }, { type: "null" }], description: "what pays for a `code_session`'s model; absent or null for the other kinds" }
         person: { type: [string, "null"], description: "the display name of the person a `code_session` belongs to; absent or null for the other kinds" }
+        declared_tokens: { oneOf: [{ $ref: "#/components/schemas/CodeSessionTokens" }, { type: "null" }], description: "the tokens a person declared for a `subscription` `code_session`; the entry's `spend` stays null (no cost): absent or null otherwise" }
     ActivityFailure:
       type: object
       required: [reason, summary]

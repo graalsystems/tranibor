@@ -640,6 +640,8 @@ Options:
                       a worktree
   --then <str>        with --item, what becomes of it at the end: rerun,
                       resume or keep (no question)
+  --no-declare        on your own subscription, do not declare the tokens
+                      claude-code reported at the end
   --org <str>         the organisation; the profile's otherwise
   --help              Show this message and exit.
 

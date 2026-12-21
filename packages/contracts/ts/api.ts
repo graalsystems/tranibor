@@ -267,6 +267,8 @@ export type CodeSessionDto = {
   spent_usd: number | null;
   /** null when unknown */
   tokens: CodeSessionTokens | null;
+  /** true when `tokens` is what the person declared at close for a `subscription` session (the vendor CLI's own report, never measured by the platform); false for a gateway session, whose tokens are measured (ADR 0344) */
+  tokens_declared: boolean;
   opened_at: string;
   expires_at: string;
   last_seen_at: string;
@@ -330,6 +332,8 @@ export type CodeSessionClose = {
   pushed: boolean;
   /** required when the session holds a work item (422 `then_required`), refused otherwise (422 `then_without_work_item`) */
   then?: CodeSessionThen | null;
+  /** the tokens the vendor CLI reported for a `subscription` session, declared by the person; refused for a gateway session, whose tokens are measured (422 `declared_tokens_not_allowed`). Never booked as spend */
+  declared_tokens?: CodeSessionTokens | null;
 };
 
 export type CodeSessionClosed = {
@@ -9382,6 +9386,8 @@ export type ActivityEntry = {
   credential?: CodeSessionCredential | null;
   /** the display name of the person a `code_session` belongs to; absent or null for the other kinds */
   person?: string | null;
+  /** the tokens a person declared for a `subscription` `code_session`; the entry's `spend` stays null (no cost): absent or null otherwise */
+  declared_tokens?: CodeSessionTokens | null;
 };
 
 export type ActivityFailure = {

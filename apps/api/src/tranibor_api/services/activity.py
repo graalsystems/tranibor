@@ -51,6 +51,7 @@ from ..knowledge.marked import readable
 from ..logging import get_logger
 from ..rbac import Permission
 from ..schemas.activity import ActivityEntry, ActivityFailure, ActivityList, SpendSoFar
+from ..schemas.code_sessions import CodeSessionTokens
 from .activity_turns import turn_entries
 from .initiator import initiator
 
@@ -413,6 +414,9 @@ async def _code_session_entries(
                 tool=row.tool,
                 credential=row.credential,
                 person=(person.display_name or person.email) if person else None,
+                declared_tokens=CodeSessionTokens(**row.tokens)
+                if row.tokens and row.credential == "subscription"
+                else None,
             )
         )
     return entries

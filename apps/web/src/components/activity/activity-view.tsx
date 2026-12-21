@@ -353,6 +353,11 @@ function EntryRow({
           title={t("shell.activity.tokensSoFar")}
         >
           {spend.tokens}
+          {spend.declared && (
+            <span className="ml-1 italic" data-testid="tokens-declared" title={t("shell.activity.declaredHint")}>
+              {t("shell.activity.declared")}
+            </span>
+          )}
         </span>
         <span
           className="font-mono text-xs tabular-nums"

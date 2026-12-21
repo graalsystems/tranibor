@@ -70,6 +70,10 @@ describe("code sessions in Activity", () => {
     const subscription = row("cs-91b7c4d5");
     expect(within(subscription).getByTestId("code-session-of")).toHaveTextContent("Own subscription");
     expect(within(subscription).getByTestId("spend-cost")).toHaveTextContent("—");
+    // Its person declared the tokens: shown, and marked as declared, never as a cost.
+    expect(within(subscription).getByTestId("spend-tokens")).toHaveTextContent("90 k in");
+    expect(within(subscription).getByTestId("tokens-declared")).toHaveTextContent("(declared)");
+    expect(within(row("cs-3e8a1f20")).queryByTestId("tokens-declared")).toBeNull();
     expect(within(subscription).getByTestId("elapsed")).toBeInTheDocument();
     // A revoked session ended: it reads as an ended entry with a blocked badge, not revocable again.
     expect(within(row("cs-d204f6aa")).queryByRole("button", { name: "Revoke" })).toBeNull();

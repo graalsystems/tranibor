@@ -68,6 +68,8 @@ class CodeSessionDto(Dto):
     budget_usd: float | None
     spent_usd: float | None
     tokens: CodeSessionTokens | None
+    #: True when `tokens` is the person's declaration on a subscription session, never a measure.
+    tokens_declared: bool
     opened_at: datetime
     expires_at: datetime
     last_seen_at: datetime
@@ -115,6 +117,8 @@ class CodeSessionClose(Dto):
     files_changed: int = Field(ge=0)
     pushed: bool
     then: CodeSessionThen | None = None
+    #: A subscription session only: what the vendor CLI reported, declared by the person (422 otherwise).
+    declared_tokens: CodeSessionTokens | None = None
 
 
 class CodeSessionClosed(Dto):

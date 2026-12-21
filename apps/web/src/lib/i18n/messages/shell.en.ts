@@ -121,6 +121,8 @@ export const shell = {
   "shell.activity.model": "Model",
   "shell.activity.elapsed": "Elapsed",
   "shell.activity.tokensSoFar": "Tokens so far",
+  "shell.activity.declared": "(declared)",
+  "shell.activity.declaredHint": "Declared by the person from their coding CLI's own report; not measured by the platform, never booked as spend",
   "shell.activity.costSoFar": "Cost so far",
   "shell.activity.stopBefore": "Stop",
   "shell.activity.stopAfter":

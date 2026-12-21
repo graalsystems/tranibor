@@ -9,6 +9,7 @@ from typing import Literal
 from pydantic import Field
 
 from .base import Dto
+from .code_sessions import CodeSessionTokens
 
 ActivityKind = Literal["run", "session", "turn", "code_session"]
 CodeSessionTool = Literal["claude-code", "opencode"]
@@ -68,6 +69,8 @@ class ActivityEntry(Dto):
     tool: CodeSessionTool | None = None
     credential: CodeSessionCredential | None = None
     person: str | None = None
+    #: A subscription `code_session` whose person declared its tokens; `spend` stays `None` (no cost).
+    declared_tokens: CodeSessionTokens | None = None
 
 
 class ActivityList(Dto):

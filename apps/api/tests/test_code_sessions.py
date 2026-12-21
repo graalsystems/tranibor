@@ -743,3 +743,64 @@ async def test_a_session_of_another_organisation_never_shows_on_the_item(
             assert "held_by" not in answer.text and "code_session_id" not in answer.text
     finally:
         reset_settings_cache()
+
+
+# ───────── a subscription session declares its tokens (S104-09) ─────────
+
+DECLARED = {"input": 1200, "output": 300, "cache_read": 8000, "cache_write": 500}
+
+
+async def open_subscription(client: AsyncClient, project: dict[str, Any]) -> dict[str, Any]:
+    assert (
+        await client.patch("/api/v1/orgs/northwind", json={"project_subscriptions": "every_project"})
+    ).status_code == 200
+    assert (await choose(client, serves="all")).status_code == 200
+    opened = await open_session(client, project)
+    assert opened.json()["session"]["credential"] == "subscription"
+    return dict(opened.json()["session"])
+
+
+async def test_a_subscription_session_declares_its_tokens_and_none_is_booked_as_spend(
+    client: AsyncClient, project: dict[str, Any], served: FakeGateway, lent: None
+) -> None:
+    from tranibor_api.db.models import CostLedger
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+
+    shown = await open_subscription(client, project)
+    assert shown["tokens"] is None and shown["tokens_declared"] is False
+    plain = {"revisions": 1, "files_changed": 2, "pushed": False}
+    closed = await client.post(f"{ME}/{shown['id']}/close", json={**plain, "declared_tokens": DECLARED})
+    assert closed.status_code == 200, closed.text
+    session = closed.json()["session"]
+    assert session["tokens"] == DECLARED and session["tokens_declared"] is True
+    assert session["spent_usd"] is None, "a subscription costs the organisation nothing"
+    async with session_scope(orgs=ALL_ORGS) as db:
+        assert (
+            await db.execute(select(CostLedger).where(CostLedger.code_session_id == shown["id"]))
+        ).all() == []
+    # Activity carries the declaration apart from the spend, which stays unknown.
+    listed = (await client.get("/api/v1/orgs/northwind/activity?kind=code_session")).json()
+    entry = next(e for e in listed["finished"] if e["id"] == shown["id"])
+    assert entry["declared_tokens"] == DECLARED and entry["spend"] is None
+
+
+async def test_a_subscription_session_may_close_without_declaring(
+    client: AsyncClient, project: dict[str, Any], served: FakeGateway, lent: None
+) -> None:
+    shown = await open_subscription(client, project)
+    closed = await client.post(
+        f"{ME}/{shown['id']}/close", json={"revisions": 0, "files_changed": 0, "pushed": False}
+    )
+    assert closed.json()["session"]["tokens"] is None and closed.json()["session"]["tokens_declared"] is False
+
+
+async def test_a_gateway_session_refuses_a_declaration_and_stays_open(
+    client: AsyncClient, project: dict[str, Any], served: FakeGateway
+) -> None:
+    await turn_on(client)
+    shown = (await open_session(client, project)).json()["session"]
+    assert shown["credential"] == "gateway"
+    body = {"revisions": 0, "files_changed": 0, "pushed": False, "declared_tokens": DECLARED}
+    refused = await client.post(f"{ME}/{shown['id']}/close", json=body)
+    assert refused.status_code == 422 and refused.json()["code"] == "declared_tokens_not_allowed"
+    assert (await client.get(f"{ME}/{shown['id']}")).json()["status"] == "open"

@@ -47,15 +47,23 @@ export function formatElapsed(ms: number): string {
  * What an entry spent so far: tokens in and out, and the cost. `null` when the gateway cannot say
  * (ADR 0141 §2): the screen then writes "—", never a zero it does not know.
  */
-export function spendSoFar(entry: Pick<ActivityEntry, "spend">): { tokens: string; cost: string } {
-  if (!entry.spend) return { tokens: "—", cost: "—" };
+export function spendSoFar(entry: Pick<ActivityEntry, "spend" | "declared_tokens">): { tokens: string; cost: string; declared: boolean } {
+  if (!entry.spend) {
+    // A subscription session costs nothing, but its person may have declared the tokens: shown, and marked as declared.
+    const d = entry.declared_tokens;
+    if (!d) return { tokens: "—", cost: "—", declared: false };
+    const cache = d.cache_read || d.cache_write
+      ? tl("lib.activity.cache", { read: tokens(d.cache_read), written: tokens(d.cache_write) })
+      : "";
+    return { tokens: tl("lib.activity.tokens", { input: tokens(d.input), output: tokens(d.output), cache }), cost: "—", declared: true };
+  }
   const { tokens_in, tokens_out, tokens_cached, tokens_cache_write } = entry.spend;
   // The cache's two sides, read and written, only when the provider reported one: most entries have none.
   const cache =
     tokens_cached || tokens_cache_write
       ? tl("lib.activity.cache", { read: tokens(tokens_cached), written: tokens(tokens_cache_write ?? 0) })
       : "";
-  return { tokens: tl("lib.activity.tokens", { input: tokens(tokens_in), output: tokens(tokens_out), cache }), cost: usd(entry.spend.cost_usd) };
+  return { tokens: tl("lib.activity.tokens", { input: tokens(tokens_in), output: tokens(tokens_out), cache }), cost: usd(entry.spend.cost_usd), declared: false };
 }
 
 /** The tone family of an entry's status, for its badge (a word always goes with it). */
