@@ -693,6 +693,8 @@ export function ticketDetaille(id: string): WorkItemDto {
   if (base.id !== "w1") return base;
   return {
     ...base,
+    // The open code session of the Activity's demo (src/mocks/code-sessions.ts) holds this item (S104-13).
+    held_by: { code_session_id: "cs-3e8a1f20", user_display: "Léa Martin", since: iso(34) },
     state: "reviewed",
     state_display: "Reviewed by an agent",
     workflow_name: "dev-complex",

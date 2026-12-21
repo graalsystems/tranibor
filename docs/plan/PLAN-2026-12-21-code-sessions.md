@@ -117,7 +117,7 @@ the lent accounts' obstacles, `project_subscriptions_off`, `no_lent_subscription
 | 1 | S104-01 (the contract) | S104-00 |
 | 2 | S104-02 (sessions in the API), S104-03 (the handoff), S104-04 (the launch module), S104-05 (the model door), S104-08 (the console) | S104-01 |
 | 3 | S104-06 (spend, expiry, activity, costs), after S104-02; S104-07 (the CLI), after S104-02, -03, -04 | their parents |
-| later | S104-09 to S104-12 | — |
+| later | S104-09 to S104-13 | — |
 
 Each story is one pull request, stacked on its base, squashed when merged; a child is rebased by cherry-picking its own
 commits after its parent's squash. Only S104-02 adds a migration (it carries the ledger's column too), so the
@@ -345,7 +345,7 @@ Against the contract of S104-01 and the mocks (`apps/web/src/mocks/`), so it run
   does not (ADR 0344 point 10), the open sessions (`listOrgCodeSessions`) with **Revoke** asking for a reason.
 - **Activity**: the kind `code_session` in the filter and its rendering (person, project, item, tool, credential,
   elapsed, spend or "—"); a session's pane links to its work item.
-- **A work item's page**: "Held by <person>'s code session since …" is **not built** here. `WorkItemDto` carries no
+- **A work item's page**: "Held by <person>'s code session since …" is **not built** here (S104-13 builds it). `WorkItemDto` carries no
   `held_by`; only `getWorkItemHandoff` does, and reading it would add one call to every item page. It waits for the API to
   put `held_by` on the item (or for a page that already loads the handoff, such as the one `tranibor code --item` reads).
 - **Costs**: the groupings `person` and `code_session` in its selector.
@@ -363,6 +363,11 @@ Against the contract of S104-01 and the mocks (`apps/web/src/mocks/`), so it run
 - **S104-11 · docs(adr): the hosted place** (ADR 0344 point 11), before any code.
 - **S104-12 · feat(vscode, mcp): the editor and the MCP door read a work item's handoff** (`getWorkItemHandoff` as a
   tool; the editor opens a session).
+- **S104-13 · contract(api), feat(api,web): a work item says which code session holds it.** `WorkItem` gains an
+  optional, nullable `held_by` (`HandoffHeldBy`), left out of the answer while no open, unexpired session holds the
+  item; it is read for a whole page in two queries (`services/code_session_holds.py`, shared with the handoff), so it
+  is on the list items too. The item page shows "Held by … in a code session since …" and why it is paused;
+  `tranibor items show` prints the holder. This builds the line S104-08 left out.
 
 ## Checks every story runs before its pull request
 

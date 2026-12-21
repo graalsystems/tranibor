@@ -323,6 +323,10 @@ export const project = {
   "project.layout.projects": "Projects",
   "project.item.loading": "Loading…",
   "project.item.board": "Board",
+  "project.item.heldBy": "Held by {person} in a code session since {when}.",
+  "project.item.heldByUnknown": "a person",
+  "project.item.heldByWhy":
+    "This work item is paused while they work on it locally, in their own coding tool. It resumes when they hand it back or the session ends.",
   "project.item.pendingMigration":
     "Moves to the workflow {workflow} when it resumes: {by} asked for it {when}, while it was paused.",
   "project.item.refused": "refused",

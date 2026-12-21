@@ -58,9 +58,11 @@ from ..schemas import (
     WorkItemDto,
 )
 from ..schemas.tickets import ChangeSetMemberDto, LinkDto, PendingMigrationDto, WorkItemBlocker, WorkItemPause
+from ..schemas.work_item_handoff import HandoffHeldBy
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
 from ..temporal import get_temporal, interpreter_id
 from .change_requests import change_set_state, change_sets
+from .code_session_holds import held_by_items
 from .costs import estimate_costs
 from .definitions import work_item_workflow, work_item_workflows, workflow_model
 from .events import persist_event
@@ -315,6 +317,7 @@ async def work_item_dtos(
     proposed = await change_sets(session, ids)
     waits = await blockers_of(session, items)
     pauses = await _pauses(session, items)
+    holds = await held_by_items(session, ids)
     dtos = []
     for item in items:
         row = definitions[item.id]
@@ -334,6 +337,7 @@ async def work_item_dtos(
                 change_set=proposed.get(item.id, []),
                 blocked_by=waits.get(item.id, []),
                 pause=pauses.get(item.id),
+                held_by=holds.get(item.id),
             )
         )
     return dtos
@@ -439,6 +443,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
     change_set: Sequence[ChangeRequest] = (),
     blocked_by: Sequence[WorkItemBlocker] = (),
     pause: WorkItemPause | None = None,
+    held_by: HandoffHeldBy | None = None,
 ) -> WorkItemDto:
     state = workflow.states.get(item.state)
     display, outcome = state_read(item, state)
@@ -499,6 +504,7 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         ]
         or None,
         change_set_state=change_set_state([row.state for row in change_set]),
+        held_by=held_by,
         totals=totals,
         budget_usd=item.budget_usd,
         estimate=estimate,

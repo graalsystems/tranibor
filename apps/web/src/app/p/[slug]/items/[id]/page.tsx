@@ -52,6 +52,7 @@ import { viaInWords } from "@/lib/who-writes";
 import { ChangeWorkflow } from "@/components/ticket/change-workflow";
 import { NextStepBanner } from "@/components/ticket/next-step-banner";
 import { PendingMigrationNote } from "@/components/ticket/pending-migration";
+import { HeldByNote } from "@/components/ticket/held-by";
 import { ChangeSet, ScopeFacts } from "@/components/ticket/change-set";
 import { LongText, RequestCard } from "@/components/ticket/request-card";
 import { RequestAssignee } from "@/components/ticket/request-assignee";
@@ -286,6 +287,7 @@ export default function WorkItemPage({
         }
       />
 
+      <HeldByNote heldBy={data.held_by} />
       <PendingMigrationNote pending={data.pending_migration} />
       {erreurDeControle && <ErrorNote>{erreurDeControle}</ErrorNote>}
       {(data.failure ||

@@ -18793,6 +18793,12 @@ components:
             at least one is merged and another is not (a merge in progress, or one that stopped at a
             failure: merged members are never reverted); `closed` when every member is closed unmerged.
             Null while `change_set` is empty.
+        held_by:
+          oneOf: [{ $ref: "#/components/schemas/HandoffHeldBy" }, { type: "null" }]
+          description: >-
+            The code session that holds the work item now (ADR 0344 point 7): a person works on it in their
+            own coding CLI and the item is paused meanwhile. Left out of the answer while no open session
+            holds it (an expired one holds nothing), on the single read and in a list alike.
         totals: { $ref: "#/components/schemas/Totals" }
         budget_usd: { type: [number, "null"], description: "The budget given at launch or by the workflow (ADR 0047); the policy's applies otherwise." }
         estimate: { oneOf: [{ $ref: "#/components/schemas/CostEstimate" }, { type: "null" }] }

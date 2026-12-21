@@ -330,6 +330,10 @@ export const project: Record<keyof typeof english, string> = {
   "project.layout.projects": "Projets", // lang: fr-ok
   "project.item.loading": "Chargement…", // lang: fr-ok
   "project.item.board": "Tableau", // lang: fr-ok
+  "project.item.heldBy": "Tenu par {person} dans une session de code depuis {when}.", // lang: fr-ok
+  "project.item.heldByUnknown": "une personne", // lang: fr-ok
+  "project.item.heldByWhy":
+    "Ce ticket est en pause pendant qu'elle y travaille en local, dans son propre outil de code. Il reprend quand elle le rend ou que la session se termine.", // lang: fr-ok
   "project.item.pendingMigration":
     "Passe au workflow {workflow} à la reprise : {by} l'a demandé {when}, pendant la pause.", // lang: fr-ok
   "project.item.refused": "refusé", // lang: fr-ok

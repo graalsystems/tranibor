@@ -778,6 +778,11 @@ def items_show(item_id: str) -> None:
     item = api.get(f"/work-items/{item_id}")
     console.print(f"[bold]{item['tracker_key']}[/bold] — {item['title']}")
     console.print(f"state: {item.get('state_display') or item['state']} · size {item.get('size') or '—'}")
+    held = item.get("held_by")
+    if held:  # a person's code session holds it (ADR 0344 point 7): the item is paused meanwhile
+        console.print(
+            f"held by: {held.get('user_display') or 'a person'} in a code session since {held['since'][:19]}"
+        )
     totals = item.get("totals", {})
     console.print(f"cost: {_pricing(api).text(money.amount(totals))} ({totals.get('runs', 0)} runs)")
     timeline = api.get_pages(f"/work-items/{item_id}/timeline")

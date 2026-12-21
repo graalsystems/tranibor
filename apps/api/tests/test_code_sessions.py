@@ -652,3 +652,94 @@ async def test_the_work_items_timeline_says_who_held_it_and_handed_it_back(
     titles = [e["title"] for e in entries]
     assert any(t.startswith("held by a code session") for t in titles), titles
     assert any(t.startswith("handed back from a code session: keep") for t in titles), titles
+
+
+# ───────────────────────────── the work item says who holds it (S104-13) ─────────────────────────────
+
+
+async def _read_held_by(client: AsyncClient, project: dict[str, Any], item_id: str) -> tuple[Any, Any]:
+    """`held_by` of the item read alone and listed in its project (None when the answer leaves it out)."""
+    alone = await client.get(f"/api/v1/work-items/{item_id}")
+    listed = await client.get(f"/api/v1/projects/{project['id']}/work-items")
+    assert alone.status_code == 200 and listed.status_code == 200, (alone.text, listed.text)
+    row = next(i for i in listed.json()["items"] if i["id"] == item_id)
+    return alone.json().get("held_by"), row.get("held_by")
+
+
+async def test_the_work_item_says_which_code_session_holds_it_until_the_session_ends(
+    client: AsyncClient, project: dict[str, Any], served: FakeGateway
+) -> None:
+    await turn_on(client)
+    item = await item_of(client, project)
+    other = await item_of(client, project)
+    assert await _read_held_by(client, project, item["id"]) == (None, None)
+    shown = (await open_session(client, project, work_item=item["tracker_key"])).json()["session"]
+    alone, listed = await _read_held_by(client, project, item["id"])
+    assert alone == listed and alone["code_session_id"] == shown["id"] and alone["user_display"]
+    assert alone["since"].startswith(shown["opened_at"][:19])
+    assert await _read_held_by(client, project, other["id"]) == (None, None), "only the held item says so"
+    closed = await client.post(
+        f"{ME}/{shown['id']}/close",
+        json={"revisions": 0, "files_changed": 0, "pushed": False, "then": "keep"},
+    )
+    assert closed.status_code == 200, closed.text
+    assert await _read_held_by(client, project, item["id"]) == (None, None)
+
+
+async def test_a_revoked_or_expired_session_no_longer_holds_the_item(
+    client: AsyncClient, project: dict[str, Any], served: FakeGateway
+) -> None:
+    from tranibor_api.db.models import CodeSession
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+    from tranibor_core import utcnow
+
+    await turn_on(client)
+    item = await item_of(client, project)
+    shown = (await open_session(client, project, work_item=item["tracker_key"])).json()["session"]
+    await as_user(client, ADMIN)
+    revoked = await client.post(
+        f"/api/v1/orgs/northwind/code-sessions/{shown['id']}/revoke", json={"reason": "left open"}
+    )
+    assert revoked.status_code == 200, revoked.text
+    assert await _read_held_by(client, project, item["id"]) == (None, None)
+    again = (await open_session(client, project, work_item=item["tracker_key"])).json()["session"]
+    assert (await _read_held_by(client, project, item["id"]))[0]["code_session_id"] == again["id"]
+    async with session_scope(orgs=ALL_ORGS) as session:
+        row = await session.get(CodeSession, again["id"])
+        assert row is not None
+        row.expires_at = utcnow() - timedelta(seconds=1)  # still `open` in the table, past its expiry
+    assert await _read_held_by(client, project, item["id"]) == (None, None), "a silent session holds nothing"
+
+
+async def test_a_session_of_another_organisation_never_shows_on_the_item(
+    client: AsyncClient, project: dict[str, Any], served: FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from httpx import ASGITransport
+    from tranibor_api.config import reset_settings_cache
+    from tranibor_api.db.models import Membership, Organization, User
+    from tranibor_api.db.session import session_scope
+
+    from .conftest import login
+
+    await turn_on(client)
+    item = await item_of(client, project)
+    await open_session(client, project, work_item=item["tracker_key"])
+    async with session_scope(orgs="*") as session:
+        other = Organization(slug="acme", name="Acme")
+        user = User(email="boss@acme.test", display_name="boss")
+        session.add_all([other, user])
+        await session.flush()
+        session.add(Membership(user_id=user.id, org_id=other.id, role="org_admin"))
+    monkeypatch.setenv("TRANIBOR_OIDC_DEFAULT_ORG", "acme")
+    reset_settings_cache()
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=client._transport.app),  # type: ignore[attr-defined]
+            base_url="http://test",
+        ) as foreign:
+            await login(foreign, "boss@acme.test")
+            answer = await foreign.get(f"/api/v1/work-items/{item['id']}")
+            assert answer.status_code in (403, 404), answer.text  # 404 under RLS, 403 without it
+            assert "held_by" not in answer.text and "code_session_id" not in answer.text
+    finally:
+        reset_settings_cache()

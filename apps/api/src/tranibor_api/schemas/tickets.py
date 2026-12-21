@@ -10,6 +10,7 @@ from pydantic import ConfigDict, Field, model_validator
 from tranibor_contracts import Artifact, Effort, StageResult
 
 from .base import Dto, PageMeta, absent
+from .work_item_handoff import HandoffHeldBy
 
 #: The most work items one may wait for (ADR 0308 §1): a plan's order, not a graph of the project.
 MAX_BLOCKERS = 50
@@ -302,6 +303,8 @@ class WorkItemDto(Dto):
     change_set_state: Literal["open", "merged", "partially_merged", "closed"] | None = Field(
         default=None, exclude_if=absent
     )
+    #: The code session that holds it now (ADR 0344 point 7): left out of the answer while none does.
+    held_by: HandoffHeldBy | None = Field(default=None, exclude_if=absent)
     totals: Totals = Field(default_factory=Totals)
     #: The budget given at launch (or by the workflow), if any; the policy's applies otherwise.
     budget_usd: float | None = None

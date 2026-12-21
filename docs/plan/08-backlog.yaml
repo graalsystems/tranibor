@@ -10734,6 +10734,17 @@ stories:
     acceptance:
       - "The MCP door offers the handoff as a tool, and the editor extension opens a code session on a work item"
     notes: "Later."
+  - id: S104-13
+    title: "contract(api), feat(api,web): a work item says which code session holds it"
+    stream: S104
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S104-02, S104-03, S104-08]
+    acceptance:
+      - "WorkItem carries an optional, nullable held_by (HandoffHeldBy), filled from the open code session whose expiry is in the future, on the single read and in a list, with one function shared with the handoff"
+      - "The work item page says who holds it, since when and why it is paused, in English and French; tranibor items show prints the holder"
+    notes: "The owner approved the contract change (ADR 0344 point 7); S104-08 left the page line unbuilt until the item carried held_by."
   - id: S105-00
     title: "docs(adr, plan): a member's space is a place of its own, shown to its owner, governed by the organisation, never a project"
     stream: S105

@@ -8266,6 +8266,8 @@ export type WorkItem = {
   change_set?: Array<ChangeSetMember>;
   /** The change set as a whole (ADR 0275 §7), derived from its members' states: `open` while none is merged and one is still open; `merged` when every member is merged; `partially_merged` when at least one is merged and another is not (a merge in progress, or one that stopped at a failure: merged members are never reverted); `closed` when every member is closed unmerged. Null while `change_set` is empty. */
   change_set_state?: "open" | "merged" | "partially_merged" | "closed" | null;
+  /** The code session that holds the work item now (ADR 0344 point 7): a person works on it in their own coding CLI and the item is paused meanwhile. Left out of the answer while no open session holds it (an expired one holds nothing), on the single read and in a list alike. */
+  held_by?: HandoffHeldBy | null;
   totals: Totals;
   /** The budget given at launch or by the workflow (ADR 0047); the policy's applies otherwise. */
   budget_usd?: number | null;
