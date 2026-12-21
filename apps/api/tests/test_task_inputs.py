@@ -169,6 +169,28 @@ async def test_a_task_that_declares_no_confirmation_is_started_as_before(
 # 2 ───────────────────────────── confirm: proposal ─────────────────────────────
 
 
+async def test_a_refused_proposal_tells_the_assistant_which_input_and_why(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    inputs_plugin: Path,
+    markets: Any,  # noqa: F811
+) -> None:
+    """Found in production (2026-12-21): told only "fields refused by workflow", Ask proposed again without
+    the inputs it was asked for. The refusal names each refused input and the reason, so it corrects them."""
+    _, conversation = await _setup(client, app)
+
+    wrong = await _call(conversation, {"task": "ask_confirmed", "inputs": {**INPUTS, "files": "a.pdf"}})
+    assert wrong.startswith("task not proposed: fields refused by workflow"), wrong
+    assert "inputs.files: 'a.pdf' is not of type 'array'" in wrong, wrong
+    extra = await _call(conversation, {"task": "ask_confirmed", "inputs": {**INPUTS, "nope": 1}})
+    assert "inputs: Additional properties are not allowed ('nope' was unexpected)" in extra, extra
+    assert await _actions(conversation) == [], "a refused proposal stores no card"
+
+    told = await _call(conversation, {"task": "ask_confirmed", "inputs": INPUTS})
+    assert "NOTHING was started" in told, "corrected as told, the proposal is made"
+
+
 async def test_a_task_that_needs_confirmation_starts_nothing_until_the_person_confirms(
     client: AsyncClient,
     org: str,

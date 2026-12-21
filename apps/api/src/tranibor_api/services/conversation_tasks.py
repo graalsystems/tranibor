@@ -259,6 +259,28 @@ async def _revised(session: AsyncSession, record: AgentSessionRecord) -> dict[st
     return {"artifact": made[0].id, "name": made[0].name} if len(made) == 1 else None
 
 
+#: How many of a refusal's errors the model is told, and how long each may be: enough to correct its call.
+REFUSAL_ERRORS, REFUSAL_ERROR_CHARS = 8, 300
+
+
+def refusal_of(refused: ApiError) -> str:
+    """What the model reads of a refused proposal: the refusal and, for each input refused, where and why
+    (the `loc` and `msg` `validate_fields` gives). Told only "fields refused", the assistant cannot tell
+    which input to correct, and proposes again without the ones it was asked for (found in production on
+    2026-12-21: a recipe's form sent as a list lost its tools and its form, and its run could not start)."""
+    told = f"task not proposed: {refused.detail}"
+    errors = [e for e in refused.errors if isinstance(e, dict)]
+    if not errors:
+        return told
+    said = []
+    for error in errors[:REFUSAL_ERRORS]:
+        path = [str(p) for p in error.get("loc") or []]
+        where = ".".join(["inputs", *path[1:]] if path[:1] == ["fields"] else path) or "inputs"
+        said.append(f"{where}: {str(error.get('msg') or '')[:REFUSAL_ERROR_CHARS]}")
+    more = len(errors) - REFUSAL_ERRORS
+    return f"{told}. " + "; ".join(said) + (f"; and {more} more" if more > 0 else "")
+
+
 async def _propose(
     session: AsyncSession,
     record: AgentSessionRecord,
@@ -281,7 +303,7 @@ async def _propose(
             # A make names only this discussion's ready documents (S97-08): refused before any card is shown.
             inputs = await make_jobs.check_proposal(session, record, inputs)
     except ApiError as refused:
-        return f"task not proposed: {refused.detail}"
+        return refusal_of(refused)
     revised = await _revised(session, record) if task == make_jobs.TASK else None
     action = ConversationAction(
         org_id=record.org_id,
