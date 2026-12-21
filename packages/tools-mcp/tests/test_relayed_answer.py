@@ -239,6 +239,26 @@ async def test_an_answer_of_60_kb_reaches_the_model_whole_as_compact_json_with_i
     assert len(_compact(_wrapped(raw))) > MAX_TEXT, "the data twice, it would be cut"
 
 
+async def test_an_answer_of_60_kb_keeps_its_structure_in_the_shape_a_hosted_client_reads(
+    relay: tuple[McpServer, RelayingClient],
+) -> None:
+    """A connector's result carries its data as `structuredContent` and as the text that serializes it.
+    The structure was measured with both, so an answer of 30 to 64 KB, whole in the text, lost it: a
+    hosted agent's MCP client then read the text, the result alone (`{structuredContent, isError}`, no
+    `status_code`), and found no `findings` where the answer had them. The structure is counted once,
+    as the body and the API's bound count it, and keeps the shape `{status_code, result, ...}`."""
+    raw = _rules(408)  # about 60 KB
+    answer = {"status_code": 200, "result": {**_wrapped(raw), "isError": False}, "remaining": None}
+    result = await _call(relay, answer)
+
+    assert "[cut by the tool server" not in _text(result)
+    structured = result["structuredContent"]
+    assert structured["status_code"] == 200
+    assert structured["result"]["structuredContent"] == raw, "the whole structure, in the answer's own shape"
+    assert structured["result"]["content"] == [], "the text that only serializes it is not sent twice"
+    assert len(json.dumps(structured)) <= RESULT_MAX_BYTES + MAX_NOTICES
+
+
 async def test_an_answer_over_the_bound_is_cut_past_the_platform_s_bound_and_keeps_its_notices(
     relay: tuple[McpServer, RelayingClient],
 ) -> None:
