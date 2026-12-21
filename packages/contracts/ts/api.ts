@@ -374,10 +374,8 @@ export type HandoffRecap = {
 export type HandoffRefusedGate = {
   name: string;
   detail: string;
-  /** what the gate attached to its refusal */
-  annotations: {
-    [key: string]: unknown;
-  };
+  /** the points the gate attached to its refusal */
+  annotations: Array<string>;
 };
 
 export type HandoffCiLog = {

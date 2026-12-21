@@ -11144,7 +11144,7 @@ components:
       properties:
         name: { type: string }
         detail: { type: string }
-        annotations: { type: object, additionalProperties: true, description: "what the gate attached to its refusal" }
+        annotations: { type: array, items: { type: string }, description: "the points the gate attached to its refusal" }
     HandoffCiLog:
       type: object
       required: [lines, truncated, ref]
