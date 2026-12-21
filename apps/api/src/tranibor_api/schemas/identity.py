@@ -174,6 +174,8 @@ class BrowserSessionPage(Dto):
 
 #: The languages the console's catalogue holds (ADR 0241).
 ConsoleLanguage = Literal["en", "fr"]
+#: The organisation setting `code_sessions` (ADR 0344); S104-02 may move it to the core.
+CodeSessions = Literal["on", "off"]
 
 
 class OrgDto(Dto):
@@ -224,6 +226,13 @@ class OrgDto(Dto):
     #: (S102-10, ADR 0334 §8): `off` (the default: a make, a run again or a schedule naming tools is refused,
     #: 403 `automations_off`) or `on`. Its administrator changes it.
     automations: Automations = "off"
+    #: Whether a person may open a code session on its projects (ADR 0344, S104-01): `off` (the default) or
+    #: `on`. Its administrator changes it; the router writes it from S104-02.
+    code_sessions: CodeSessions = "off"
+    #: The cap of the model key a code session mints, in USD (ADR 0344).
+    code_session_budget_usd: float = Field(default=20, gt=0, le=500)
+    #: How long a code session lasts at most, in hours (ADR 0344).
+    code_session_max_hours: int = Field(default=8, ge=1, le=12)
 
 
 class OrgPage(Dto):
@@ -275,6 +284,13 @@ class OrgUpdate(Dto):
     #: Absent: unchanged. `on` or `off`: whether a recipe may name tools (ADR 0334 §8). `null`: back to the
     #: default (`off`), like `tool_scripts`.
     automations: Automations | None = None
+    #: Absent: unchanged. `on` or `off`: whether a person may open a code session (ADR 0344). `null`: back to
+    #: the default (`off`). Served from S104-02.
+    code_sessions: CodeSessions | None = None
+    #: Absent: unchanged. `null`: back to the default (20). Served from S104-02.
+    code_session_budget_usd: float | None = Field(default=None, gt=0, le=500)
+    #: Absent: unchanged. `null`: back to the default (8). Served from S104-02.
+    code_session_max_hours: int | None = Field(default=None, ge=1, le=12)
 
 
 class OAuthClientDto(Dto):

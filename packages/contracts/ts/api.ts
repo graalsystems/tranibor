@@ -183,7 +183,7 @@ export type Problem = {
     column?: number | null;
   }>;
   retry_after?: number;
-  /** A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance` and `approveMyRunnerInstance`, `approval_requires_session`; on the 403 of `createMyRunnerEnrolment`, `enrolment_requires_session`; on the 422 of an image refused by `uploadMyConversationFiles` (S63-93b), `image_unrecognised`, `image_unreadable`, `image_too_large` or `image_webp_too_large`; on the 422 of a message that attaches an image for a model that does not read images (S63-93), `model_without_vision`; on the 422 of `installPlugin` and `upgradePlugin` (S102-20), `required_plugins_missing`, `required_plugin_unavailable` or `required_plugin_needs_approval`, with `required_plugins` */
+  /** A machine code on some 409s: `stale_base` (from an agent publication, or from `updateProject`), `no_change`, `eval_failed` (S40-12), `action_not_in_doubt` and `action_already_settled` (`settleAction`); on the 403 of `approveOutpostInstance` and `approveMyRunnerInstance`, `approval_requires_session`; on the 403 of `createMyRunnerEnrolment`, `enrolment_requires_session`; on the 422 of an image refused by `uploadMyConversationFiles` (S63-93b), `image_unrecognised`, `image_unreadable`, `image_too_large` or `image_webp_too_large`; on the 422 of a message that attaches an image for a model that does not read images (S63-93), `model_without_vision`; on the 422 of `installPlugin` and `upgradePlugin` (S102-20), `required_plugins_missing`, `required_plugin_unavailable` or `required_plugin_needs_approval`, with `required_plugins`; on the code sessions' routes (ADR 0344), `code_sessions_off` and `code_session_requires_session` (403), `model_door_not_configured`, `budget_spent`, `work_item_closed`, `work_item_run_in_flight`, `work_item_held` and `code_session_not_open` (409), `place_not_offered`, `subscription_not_for_tool`, `model_not_allowed`, `then_required`, `then_without_work_item`, `project_subscriptions_off`, `no_lent_subscription`, `lent_not_for_this_project`, `lent_at_rest` and `masking_required` (422) */
   code?: string;
   /** On the `required_plugin*` 422s of `installPlugin` and `upgradePlugin`: every required plugin the organisation lacks, dependencies first */
   required_plugins?: Array<PluginRequirement>;
@@ -193,6 +193,241 @@ export type Problem = {
   latest_revision?: string;
   /** On `stale_base`: who published the latest version */
   latest_author?: string | null;
+};
+
+/** the coding CLI the session opens (ADR 0344) */
+export type CodeSessionTool = "claude-code" | "opencode";
+
+/** where the tool runs: `local`, on the person's machine; `platform` is not offered yet (422 `place_not_offered`) */
+export type CodeSessionPlace = "local" | "platform";
+
+/** what pays for the model: `gateway`, a key of the organisation's gateway minted for the session; `subscription`, the person's own lent AI account (no key is minted) */
+export type CodeSessionCredential = "gateway" | "subscription";
+
+export type CodeSessionStatus = "open" | "closed" | "expired" | "revoked" | "failed";
+
+/** why a session ended */
+export type CodeSessionReason = "closed" | "expired" | "no_heartbeat" | "revoked" | "budget_exceeded" | "failed";
+
+/** what becomes of the work item the session held: `rerun` its last stage that did not succeed, `resume` it, or `keep` it as it is */
+export type CodeSessionThen = "rerun" | "resume" | "keep";
+
+/** What the CLI declares about itself, for the record. */
+export type CodeSessionClient = {
+  cli_version?: string | null;
+  tool_version?: string | null;
+};
+
+export type CodeSessionOpen = {
+  /** the project's slug */
+  project: string;
+  /** the work item to take over: its id or its key, such as `FON-123`; null for a session on the project alone */
+  work_item?: string | null;
+  tool?: CodeSessionTool;
+  place?: CodeSessionPlace;
+  /** `organisation`: the organisation's gateway key; `personal`: the caller's own lent account (422 when the rules do not allow it); null: the rule decides (ADR 0344) */
+  credential?: "organisation" | "personal" | null;
+  /** an alias the organisation allows (422 `model_not_allowed`); null: the organisation's default for the tool */
+  model?: string | null;
+  /** the remote URL of the clone the CLI runs in, declared, for the record */
+  repository?: string | null;
+  client?: CodeSessionClient | null;
+};
+
+export type CodeSessionTokens = {
+  input: number;
+  output: number;
+  cache_read: number;
+  cache_write: number;
+};
+
+export type CodeSessionDto = {
+  id: string;
+  /** the organisation's slug */
+  org: string;
+  /** the project's slug */
+  project: string;
+  project_id: string;
+  work_item_id: string | null;
+  work_item_key: string | null;
+  user_id: string;
+  user_display: string | null;
+  tool: CodeSessionTool;
+  place: CodeSessionPlace;
+  credential: CodeSessionCredential;
+  /** `anthropic` for a subscription; null for the gateway */
+  provider: string | null;
+  model: string | null;
+  status: CodeSessionStatus;
+  /** why it ended; null while it is open */
+  reason: CodeSessionReason | null;
+  /** the cap of the session's key; null for a subscription */
+  budget_usd: number | null;
+  /** what the session spent; null when unknown, never 0 for unknown */
+  spent_usd: number | null;
+  /** null when unknown */
+  tokens: CodeSessionTokens | null;
+  opened_at: string;
+  expires_at: string;
+  last_seen_at: string;
+  closed_at: string | null;
+  /** the remote URL the CLI declared */
+  repository: string | null;
+  /** the commit the clone stood at when the session was closed */
+  final_head: string | null;
+  commits: number | null;
+  files_changed: number | null;
+  pushed: boolean | null;
+  /** what the person chose for the work item at close; null until then */
+  then: CodeSessionThen | null;
+  /** true when the session was closed with no commit and no changed file */
+  no_change: boolean;
+  /** the display name of who revoked it */
+  revoked_by: string | null;
+  revoke_reason: string | null;
+};
+
+/** What the CLI needs to run the tool; it is in the answer that opens the session and nowhere else. */
+export type CodeSessionAccess = {
+  /** the model door the tool sends its requests to; null on a subscription */
+  model_door_url: string | null;
+  /** the session's gateway key, shown once; null on a subscription */
+  model_key: string | null;
+  /** the model alias the key serves */
+  model: string | null;
+  /** the project's MCP address */
+  mcp_url: string;
+  /** a token for it, bound to the project and expiring with the session; shown once */
+  mcp_token: string;
+  expires_at: string;
+  /** how often the CLI sends a heartbeat (300) */
+  heartbeat_seconds: number;
+};
+
+export type CodeSessionOpened = {
+  session: CodeSessionDto;
+  access: CodeSessionAccess;
+  /** the work item's handoff; null for a session without a work item */
+  handoff: WorkItemHandoff | null;
+};
+
+export type CodeSessionBeat = {
+  status: CodeSessionStatus;
+  expires_at: string;
+  reason: CodeSessionReason | null;
+  revoke_reason: string | null;
+  /** null when unknown */
+  spent_usd: number | null;
+};
+
+export type CodeSessionClose = {
+  /** the commit the clone stands at; null when there is none */
+  final_head?: string | null;
+  /** commits made during the session */
+  commits: number;
+  files_changed: number;
+  /** whether the work branch was pushed */
+  pushed: boolean;
+  /** required when the session holds a work item (422 `then_required`), refused otherwise (422 `then_without_work_item`) */
+  then?: CodeSessionThen | null;
+};
+
+export type CodeSessionClosed = {
+  session: CodeSessionDto;
+  /** what was chosen for the work item; null without one */
+  handed_back: CodeSessionThen | null;
+  /** the control applied to the work item; null for `keep` or without a work item */
+  work_item_action: "rerun_stage" | "resume" | null;
+};
+
+export type CodeSessionRevoke = {
+  reason: string;
+};
+
+/** One page of code sessions (ADR 0206). */
+export type CodeSessionPage = {
+  items: Array<CodeSessionDto>;
+  meta: PageMeta;
+};
+
+export type HandoffRepository = {
+  url: string;
+  /** the repository's name in the project */
+  name: string;
+  base_branch: string;
+  /** the branch the agents worked on; null when none was pushed */
+  work_branch: string | null;
+  /** the work branch's last commit */
+  head: string | null;
+};
+
+export type HandoffRecap = {
+  run_id: string;
+  stage: string;
+  /** what the last run wrote about what it did; empty when `withheld` */
+  text: string;
+  truncated: boolean;
+  /** true when the project's policy keeps the recap from the person */
+  withheld: boolean;
+};
+
+export type HandoffRefusedGate = {
+  name: string;
+  detail: string;
+  /** what the gate attached to its refusal */
+  annotations: {
+    [key: string]: unknown;
+  };
+};
+
+export type HandoffCiLog = {
+  lines: Array<string>;
+  truncated: boolean;
+  /** the commit or build the log belongs to */
+  ref: string | null;
+};
+
+export type HandoffPendingQuestion = {
+  request_id: string;
+  kind: string;
+  text: string;
+};
+
+export type HandoffHeldBy = {
+  code_session_id: string;
+  user_display: string | null;
+  since: string;
+};
+
+export type HandoffLastRun = {
+  id: string;
+  stage: string | null;
+  status: string;
+  ended_at: string | null;
+};
+
+/** What a person needs to take a work item over in a code session (ADR 0344). Nothing secret. */
+export type WorkItemHandoff = {
+  work_item_id: string;
+  /** the tracker key, such as `FON-123` */
+  key: string | null;
+  title: string;
+  state: string;
+  state_display: string;
+  paused: boolean;
+  fields: {
+    [key: string]: unknown;
+  };
+  repository: HandoffRepository | null;
+  /** markdown */
+  specification: string | null;
+  recap: HandoffRecap | null;
+  refused_gates: Array<HandoffRefusedGate>;
+  ci_log: HandoffCiLog | null;
+  pending_question: HandoffPendingQuestion | null;
+  /** the code session that holds the item now; null when none */
+  held_by: HandoffHeldBy | null;
+  last_run: HandoffLastRun | null;
 };
 
 export type PageMeta = {
@@ -6518,6 +6753,12 @@ export type Org = {
   artifacts_records?: "on" | "off";
   /** whether the recipes of its members may name tools, the operations of their connectors their script calls through the tool bridge (S102-10, ADR 0334 §8), the organisation setting `automations`: `off` (the default: a make, a run again or a schedule whose recipe names `tools` is refused with 403 `automations_off` before anything starts, the house assistant is told not to propose one, and an administrator's automation grants take effect only once it is on) or `on`. A make without tools is the same either way. A stored value that is not `on` is `off`. */
   automations?: "on" | "off";
+  /** whether a person may open a code session on the organisation's projects (ADR 0344), the organisation setting `code_sessions`: `off` (the default: opening one is refused with 403 `code_sessions_off`) or `on`. A stored value that is not `on` is `off`. */
+  code_sessions?: "on" | "off";
+  /** the cap, in USD, of the model key a code session mints (ADR 0344); the project's and the organisation's own caps still apply */
+  code_session_budget_usd?: number;
+  /** how long a code session lasts at most, in hours, whatever its heartbeats (ADR 0344) */
+  code_session_max_hours?: number;
   /** the language the console speaks to a person of the organisation who chose none (ADR 0241); null follows each person's browser. A person's own choice always wins. */
   language?: "en" | "fr" | null;
   /** how often the organisation's MCP connectors are discovered again without a person, in seconds, when it chose longer than the deployment (ADR 0254 §4); null follows the deployment's `TRANIBOR_CONNECTOR_DISCOVERY_INTERVAL_S`. */
@@ -6553,6 +6794,12 @@ export type OrgUpdate = {
   artifacts_records?: "on" | "off" | null;
   /** whether a recipe may name tools (S102-10, ADR 0334 §8); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`. */
   automations?: "on" | "off" | null;
+  /** whether a person may open a code session (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; `on` or `off`: the choice; null: back to the default, `off`. Audited in `org.update`. */
+  code_sessions?: "on" | "off" | null;
+  /** the cap of a code session's model key, in USD (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 20. Audited in `org.update`. */
+  code_session_budget_usd?: number | null;
+  /** how long a code session lasts at most, in hours (ADR 0344); org_admin only (403 otherwise). Absent: unchanged; null: back to the default, 8. Audited in `org.update`. */
+  code_session_max_hours?: number | null;
   /** the console's language for a person who chose none (ADR 0241). Absent: unchanged; `en` or `fr`: the organisation's choice; null: back to each person's browser. Audited in `org.update`. */
   language?: "en" | "fr" | null;
   /** how often its MCP connectors are discovered again without a person, in seconds (ADR 0254 §4); org_admin only (403 otherwise). Shorter than the deployment's interval changes nothing: the deployment's holds. Absent: unchanged; null: back to the deployment's. Audited in `org.update`. */
@@ -8913,7 +9160,7 @@ export type AgentStopResult = {
   turns_cancelled: number;
   /** what could not be stopped now (an executor that did not answer); the reconciliation retries it */
   not_stopped?: Array<{
-    kind: "run" | "session" | "turn";
+    kind: "run" | "session" | "turn" | "code_session";
     id: string;
     detail: string;
   }>;
@@ -9035,10 +9282,10 @@ export type RunAgentList = {
 };
 
 export type ActivityEntry = {
-  kind: "run" | "session" | "turn";
-  /** a run's id; an agent session's id; for a turn, its conversation's id (one entry per conversation) */
+  kind: "run" | "session" | "turn" | "code_session";
+  /** a run's id; an agent session's id; for a turn, its conversation's id (one entry per conversation); a code session's id (ADR 0344) */
   id: string;
-  /** a run's status; `open` or `closed` for a session; `running`, `completed`, `cancelled` or `failed` for a turn */
+  /** a run's status; `open` or `closed` for a session; `running`, `completed`, `cancelled` or `failed` for a turn; a code session's status (`open`, `closed`, `expired`, `revoked` or `failed`) */
   status: string;
   project_slug?: string | null;
   work_item_id?: string | null;
@@ -9060,12 +9307,18 @@ export type ActivityEntry = {
   steps?: number;
   /** null when the gateway cannot say (ADR 0141 §2), never zero for unknown */
   spend?: SpendSoFar | null;
-  /** Whether the reader may stop it, and then with which route, by `kind` (#1942): a `run` with `POST /runs/{id}/cancel` (`cancelRun`, `item:control` on its project); a `session` with `DELETE /orgs/{org}/agent-sessions/{id}` (`closeAgentSession`, its opener); a `turn` with `POST /me/conversations/{id}/cancel` (`cancelMyConversationTurn`), `id` being the conversation's: true only while the turn is `running` and only for the conversation's own person, never for an auditor of its assistant. */
+  /** Whether the reader may stop it, and then with which route, by `kind` (#1942): a `run` with `POST /runs/{id}/cancel` (`cancelRun`, `item:control` on its project); a `session` with `DELETE /orgs/{org}/agent-sessions/{id}` (`closeAgentSession`, its opener); a `turn` with `POST /me/conversations/{id}/cancel` (`cancelMyConversationTurn`), `id` being the conversation's: true only while the turn is `running` and only for the conversation's own person, never for an auditor of its assistant; a `code_session` with `POST /orgs/{org}/code-sessions/{session_id}/revoke` (`revokeCodeSession`, an organisation administrator or a maintainer of its project), while it is `open`. */
   can_stop: boolean;
   /** why a run ended `failed`; null for any other status (S67-19) */
   failure?: ActivityFailure | null;
   /** why a `queued` run waits, in its executor's words (finding #3299); null for any other status */
   queued_reason?: string | null;
+  /** the coding CLI, for a `code_session`; absent or null for the other kinds (ADR 0344) */
+  tool?: CodeSessionTool | null;
+  /** what pays for a `code_session`'s model; absent or null for the other kinds */
+  credential?: CodeSessionCredential | null;
+  /** the display name of the person a `code_session` belongs to; absent or null for the other kinds */
+  person?: string | null;
 };
 
 export type ActivityFailure = {
@@ -10600,6 +10853,7 @@ export interface Operations {
   azureDevopsWebhook: { method: "POST"; path: "/webhooks/azure-devops"; body: {
   [key: string]: unknown;
 }; response: WebhookAck };
+  beatMyCodeSession: { method: "POST"; path: "/me/code-sessions/{session_id}/heartbeat"; body: never; response: CodeSessionBeat };
   bindAssistantKnowledge: { method: "PUT"; path: "/orgs/{org}/assistants/{slug}/knowledge-bindings/{name}"; body: AssistantKnowledgeBind; response: Assistant };
   bindAssistantLaunch: { method: "PUT"; path: "/orgs/{org}/assistants/{slug}/launches/{launch}"; body: AssistantLaunchBind; response: Assistant };
   bindAssistantNeed: { method: "PUT"; path: "/orgs/{org}/assistants/{slug}/bindings/{need}"; body: AssistantBind; response: Assistant };
@@ -10630,6 +10884,7 @@ export interface Operations {
   clearOrgModelProviderKey: { method: "DELETE"; path: "/orgs/{org}/providers/{name}/key"; body: never; response: ModelProvider };
   clearPlatformModelProviderKey: { method: "DELETE"; path: "/platform/providers/{name}/key"; body: never; response: ModelProvider };
   closeAgentSession: { method: "DELETE"; path: "/orgs/{org}/agent-sessions/{session_id}"; body: never; response: void };
+  closeMyCodeSession: { method: "POST"; path: "/me/code-sessions/{session_id}/close"; body: CodeSessionClose; response: CodeSessionClosed };
   completeMyAccountConnection: { method: "GET"; path: "/me/connected-accounts/callback"; body: never; response: void };
   completeMyLinkedAccount: { method: "GET"; path: "/auth/linked-accounts/callback"; body: never; response: void };
   confirmMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/confirm"; body: ConversationActionConfirmation; response: ConversationAction };
@@ -10821,6 +11076,7 @@ export interface Operations {
   getModelMatrix: { method: "GET"; path: "/projects/{id}/models/matrix"; body: never; response: ModelMatrix };
   getMyAssistantMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}"; body: never; response: MemorySpace };
   getMyAssistantSubjectMemory: { method: "GET"; path: "/me/assistants/{org}/{slug}/memory/{space}/{subject}"; body: never; response: MemorySpace };
+  getMyCodeSession: { method: "GET"; path: "/me/code-sessions/{session_id}"; body: never; response: CodeSessionDto };
   getMyConversation: { method: "GET"; path: "/me/conversations/{conversation_id}"; body: never; response: Conversation };
   getMyConversationImage: { method: "GET"; path: "/me/conversations/{conversation_id}/files/{file_id}/content"; body: never; response: void };
   getMyEventProposal: { method: "GET"; path: "/me/event-proposals/{proposal_id}"; body: never; response: EventProposal };
@@ -10949,6 +11205,7 @@ export interface Operations {
   getWorkItemArtifact: { method: "GET"; path: "/work-items/{id}/artifacts/{ref}"; body: never; response: Artifact };
   getWorkItemArtifactContent: { method: "GET"; path: "/work-items/{id}/artifacts/{ref}/content"; body: never; response: void };
   getWorkItemHandOffs: { method: "GET"; path: "/work-items/{id}/hand-offs"; body: never; response: HandOffPage };
+  getWorkItemHandoff: { method: "GET"; path: "/work-items/{id}/handoff"; body: never; response: WorkItemHandoff };
   getWorkItemJourney: { method: "GET"; path: "/work-items/{id}/journey"; body: never; response: WorkItemJourney };
   getWorkItemTimeline: { method: "GET"; path: "/work-items/{id}/timeline"; body: never; response: TimelinePage };
   getWorkflow: { method: "GET"; path: "/projects/{id}/workflow"; body: never; response: WorkflowDef };
@@ -11034,6 +11291,7 @@ export interface Operations {
   listMemories: { method: "GET"; path: "/orgs/{org}/memories"; body: never; response: MemoryStorePage };
   listMyArtifacts: { method: "GET"; path: "/me/artifacts"; body: never; response: ArtifactHeadPage };
   listMyAssistants: { method: "GET"; path: "/me/assistants"; body: never; response: MyAssistantList };
+  listMyCodeSessions: { method: "GET"; path: "/me/code-sessions"; body: never; response: CodeSessionPage };
   listMyConnectedAccounts: { method: "GET"; path: "/me/connected-accounts"; body: never; response: ConnectedAccountList };
   listMyConnectorSecrets: { method: "GET"; path: "/me/connector-secrets"; body: never; response: MyConnectorSecretList };
   listMyConversationActions: { method: "GET"; path: "/me/conversations/{conversation_id}/actions"; body: never; response: ConversationActionList };
@@ -11061,6 +11319,7 @@ export interface Operations {
   listOrgActivity: { method: "GET"; path: "/orgs/{org}/activity"; body: never; response: ActivityList };
   listOrgAgentCredentials: { method: "GET"; path: "/orgs/{org}/agent-credentials"; body: never; response: AgentCredentialPage };
   listOrgAgentReleases: { method: "GET"; path: "/orgs/{org}/agent-releases"; body: never; response: AgentReleasePage };
+  listOrgCodeSessions: { method: "GET"; path: "/orgs/{org}/code-sessions"; body: never; response: CodeSessionPage };
   listOrgConnectors: { method: "GET"; path: "/orgs/{org}/connectors"; body: never; response: OrgConnectorPage };
   listOrgGroupMembers: { method: "GET"; path: "/orgs/{org}/groups/{slug}/members"; body: never; response: OrgGroupMemberList };
   listOrgGroups: { method: "GET"; path: "/orgs/{org}/groups"; body: never; response: OrgGroupList };
@@ -11122,6 +11381,7 @@ export interface Operations {
   offerWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/offer"; body: WorkItemOffer; response: WorkItem };
   openArtifactPage: { method: "POST"; path: "/artifacts/{id}/versions/{version}/page"; body: never; response: ArtifactPageAddress };
   openMyAssistantConversation: { method: "POST"; path: "/me/assistants/{org}/{slug}/conversations"; body: AssistantConversationOpen; response: Conversation };
+  openMyCodeSession: { method: "POST"; path: "/me/code-sessions"; body: CodeSessionOpen; response: CodeSessionOpened };
   openMyConversation: { method: "POST"; path: "/me/conversations"; body: MyConversationOpen; response: Conversation };
   openWorkItemArtifactPage: { method: "POST"; path: "/work-items/{id}/artifacts/{ref}/page"; body: never; response: ArtifactPageAddress };
   pauseMyRunner: { method: "POST"; path: "/me/runners/{org}/pause"; body: never; response: PersonalRunner };
@@ -11248,6 +11508,7 @@ export interface Operations {
   revealTaskEventKey: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/tasks/{task}/event-key"; body: never; response: TaskEventKey };
   revokeArtifactDelegation: { method: "DELETE"; path: "/artifacts/{id}/delegation"; body: never; response: void };
   revokeAutomationGrant: { method: "DELETE"; path: "/orgs/{org}/automation-grants/{grant_id}"; body: never; response: void };
+  revokeCodeSession: { method: "POST"; path: "/orgs/{org}/code-sessions/{session_id}/revoke"; body: CodeSessionRevoke; response: CodeSessionDto };
   revokeMachineToken: { method: "DELETE"; path: "/projects/{id}/machine-accounts/{slug}/tokens/{token_id}"; body: never; response: void };
   revokeMemberSessions: { method: "POST"; path: "/orgs/{org}/members/{email}/sessions/revocation"; body: SessionRevocation; response: SessionsRevoked };
   revokeMyDelegation: { method: "DELETE"; path: "/me/delegations/{delegation_id}"; body: never; response: void };
