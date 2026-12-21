@@ -780,7 +780,7 @@ def _register_memory_and_gateways() -> None:
     """The memory and the model gateways."""
     from .gateway.litellm import LiteLlmGateway
     from .gateway.openai_compatible import OpenAiCompatibleGateway
-    from .memory.ecphoria import EcphoriaMemory
+    from .memory.ecphoria import DEFAULT_READ_TIMEOUT_MS, EcphoriaMemory
     from .memory.lexical import LexicalMemory
 
     register("memory", "ecphoria", _SHIPPED_SPECS[("memory", "ecphoria")])(
@@ -790,7 +790,11 @@ def _register_memory_and_gateways() -> None:
             cfg.get("base_url", _env("TRANIBOR_MEMORY_URL", "http://ecphoria.choregos-memory:8432")),
             token=cfg.get("token", _env("TRANIBOR_MEMORY_TOKEN", "")),
             tenant=cfg.get("tenant"),
-            read_timeout_ms=int(cfg.get("read_timeout_ms", 300)),
+            read_timeout_ms=int(
+                cfg.get(
+                    "read_timeout_ms", _env("TRANIBOR_MEMORY_READ_TIMEOUT_MS", str(DEFAULT_READ_TIMEOUT_MS))
+                )
+            ),
             # Off until the deployment runs an Ecphoria that confines the by-id tools to a tenant. The
             # chart sets it for its embedded memory (#2388).
             scoped_by_id=_truthy(cfg.get("scoped_by_id", _env("TRANIBOR_MEMORY_SCOPED_BY_ID", ""))),

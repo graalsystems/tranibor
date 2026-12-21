@@ -9,8 +9,10 @@ For the person who operates the platform. Procedure `connector.memory.ecphoria`,
 - A running Ecphoria. The chart can deploy one (`global.memory.embedded: true`) or point at yours
   (`global.memory.url`, `global.memory.tokenSecret`).
 - Memory is optional: without it the platform falls back to the `lexical` memory, with no service.
-- Reads have a short timeout on purpose (300 ms by default): a slow memory never blocks a stage, it gives
-  an empty context pack. Writes are governed: the orchestrator writes, the agent proposes.
+- Reads have a bounded timeout (2 s by default, `TRANIBOR_MEMORY_READ_TIMEOUT_MS` for the deployment's
+  memory): a slow memory never blocks a stage, it gives an empty context pack. Ecphoria embeds the query
+  through the model gateway before it searches, so a read takes about a second; a timeout under that
+  leaves every run without memory. Writes are governed: the orchestrator writes, the agent proposes.
 
 ## At Ecphoria
 
@@ -34,7 +36,8 @@ Press **Test**: it calls Ecphoria's `/health` for the tenant and shows its statu
 ## When it fails
 
 - `ok: false` with an error: the address is unreachable from the API, or the token is refused.
-- Runs start with an empty memory: the read hit the timeout; raise `read_timeout_ms` if Ecphoria is
+- Runs start with an empty memory (the project's memory page counts the runs it fed): the read hit the
+  timeout; raise `read_timeout_ms` (or `TRANIBOR_MEMORY_READ_TIMEOUT_MS`) if Ecphoria is
   healthy but slow.
 - `401` on writes: the token lacks write rights.
 

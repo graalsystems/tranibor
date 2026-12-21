@@ -263,3 +263,31 @@ def test_the_by_id_tools_follow_the_deployment_s_variable_and_not_its_former_nam
     monkeypatch.setenv("TRANIBOR_MEMORY_SCOPED_BY_ID", "1")
     assert build("memory", "ecphoria").scoped_by_id is True
     assert build("memory", "ecphoria", {"scoped_by_id": False}).scoped_by_id is False
+
+
+async def test_a_read_that_takes_the_time_of_an_embedding_reaches_the_run() -> None:
+    """Ecphoria embeds the query through the model gateway before it searches: 0.9 to 1.3 s on an operator's
+    production instance (2026-12-21). The former 300 ms default gave every run an empty pack for a month."""
+    import asyncio
+
+    async def slow(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.9)
+        memory = {"id": "m1", "kind": "run_lesson", "subject": "s", "content": "c", "score": 0.8}
+        return httpx.Response(200, json={"memories": [memory]})
+
+    memory = EcphoriaMemory(URL, token="tok", client=httpx.AsyncClient(transport=httpx.MockTransport(slow)))
+    pack = await memory.context_pack("learning", "a query", [], 2000)
+    assert [m.id for m in pack.memories] == ["m1"]
+
+
+def test_the_deployment_sets_the_read_timeout_and_a_project_s_connection_overrides_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from tranibor_adapters.registry import build
+
+    monkeypatch.delenv("TRANIBOR_FAKES", raising=False)
+    monkeypatch.delenv("TRANIBOR_MEMORY_READ_TIMEOUT_MS", raising=False)
+    assert build("memory", "ecphoria").read_timeout == 2.0
+    monkeypatch.setenv("TRANIBOR_MEMORY_READ_TIMEOUT_MS", "3500")
+    assert build("memory", "ecphoria").read_timeout == 3.5
+    assert build("memory", "ecphoria", {"read_timeout_ms": 800}).read_timeout == 0.8

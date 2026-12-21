@@ -40,6 +40,11 @@ MCP_BY_ID_WRITE_TOOLS = ("update_memory", "delete_memory")
 #: The header that fixes the tenant of every MCP call at the transport, whatever the arguments say.
 TENANT_HEADER = "X-Ecphoria-Tenant"
 
+#: How long a read waits by default. Ecphoria embeds the query before it searches, through the deployment's
+#: model gateway: 0.9 to 1.3 s measured on an operator's production instance (2026-12-21), where the former
+#: 300 ms gave every run of every project an empty context pack for a month without a word.
+DEFAULT_READ_TIMEOUT_MS = 2000
+
 #: The most memories one `POST /api/v1/memories/batch` carries: each is embedded before Ecphoria answers.
 INGEST_BATCH_SIZE = 25
 
@@ -53,7 +58,7 @@ class EcphoriaMemory:
         *,
         token: str = "",
         tenant: str | None = None,
-        read_timeout_ms: int = 300,
+        read_timeout_ms: int = DEFAULT_READ_TIMEOUT_MS,
         write_timeout_s: float = 2.0,
         client: httpx.AsyncClient | None = None,
         scoped_by_id: bool = False,
