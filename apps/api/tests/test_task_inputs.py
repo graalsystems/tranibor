@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from tranibor_contracts import Role
 
 from .kits.assistant_install import FIXTURE, ORG
 from .kits.assistant_tasks import (  # noqa: F401
@@ -686,7 +687,13 @@ async def test_a_confirm_task_is_not_started_by_a_schedule_or_a_poll(monkeypatch
 
     monkeypatch.setattr(assistant_tasks.assistants, "manifest", manifest)
     monkeypatch.setattr(assistant_tasks, "holds", lambda *_a, **_k: True)
+
+    async def a_member(_s: Any, _o: Any, _u: Any) -> Role:
+        return Role.VIEWER
+
     monkeypatch.setattr(assistant_tasks, "groups_of", nobody)
+    # The subscriber's membership is read since #3542; this fake session answers `get` only.
+    monkeypatch.setattr(assistant_tasks, "_organisation_role", a_member)
     judged = await assistant_tasks.gate(Session(), sub, assistant_tasks.utcnow())  # type: ignore[arg-type]
     assert judged is not None and judged.refusal is not None and "confirmation" in judged.refusal
     declared["confirm"] = "auto"
