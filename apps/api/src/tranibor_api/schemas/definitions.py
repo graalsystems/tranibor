@@ -400,6 +400,16 @@ class ModelCatalogueEntry(Dto):
     #: The most a voice session of this model may spend per minute it lasts (S41-15).
     max_usd_per_minute: float | None = None
     gateway: ModelGatewayFacts | None = None
+    #: The administrator's tags, which a data policy may name.
+    tags: list[str] = Field(default_factory=list)
+    #: What the administrator attests, field by field; a field left null keeps what the provider says.
+    data_handling_override: ModelDataHandling | None = None
+    #: The effective facts: the override over what the provider says.
+    data_handling: ModelDataHandling | None = None
+    #: Who stands behind `data_handling`; null when nothing is known.
+    data_handling_set_by: Literal["provider", "administrator"] | None = None
+    #: The classes the organisation's policy admits this model for (informative whatever the policy's mode).
+    allowed_classes: list[Literal["public", "internal", "secret"]] = Field(default_factory=list)
     last_seen_at: datetime | None = None
     missing_since: datetime | None = None
     notes: str = ""
@@ -438,6 +448,12 @@ class ModelCataloguePatch(Dto):
     provider_name: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{1,39}$")
     clear_provider_name: bool = False
     notes: str | None = None
+    #: `null` is "no change"; a list replaces the tags. Checked by the service, which names the label.
+    tags: list[str] | None = None
+    #: `null` is "no change"; an object replaces the override, a key set to null is a fact not attested.
+    #: Checked by the service, which names the key. `clear_data_handling_override: true` removes it.
+    data_handling_override: dict[str, Any] | None = None
+    clear_data_handling_override: bool = False
 
 
 class ModelTiers(Dto):

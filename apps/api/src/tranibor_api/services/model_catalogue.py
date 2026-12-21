@@ -4,6 +4,7 @@ and say what a switch to `curated` would refuse."""
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -13,9 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import CatalogueEntry, GatewayModel, ModelPolicy, Spend, utcnow
 from tranibor_core.cache_pricing import ResolvedMultipliers, input_cost_usd
 from tranibor_core.cache_pricing import resolve as resolve_multipliers
+from tranibor_core.data_classes import ASSURANCES, HOSTINGS, ModelFacts, allowed_classes
 from tranibor_core.models import DECISION_MODE, PLATFORM_PROFILES, TIERS, USAGES, is_decision_model
 
 from ..db.models import Agent, AgentVersion, ModelCatalogueRow, Organization, Project
+from ..errors import unprocessable
 from ..schemas.agents import AgentSpec
 
 MODES = ("open", "curated")
@@ -83,6 +86,111 @@ def facts_of(model: GatewayModel) -> dict[str, Any]:
         "expires_at": model.expires_at.isoformat() if model.expires_at else None,
         "data_handling": model.data_handling.model_dump(mode="json") if model.data_handling else None,
     }
+
+
+TAG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+MAX_TAGS = 16
+HANDLING_KEYS: tuple[str, ...] = (
+    "retention_days",
+    "training_use",
+    "hosting",
+    "region",
+    "assurance",
+    "terms_ref",
+)
+
+
+def clean_tags(tags: Iterable[Any]) -> list[str]:
+    """The administrator's tags, de-duplicated and sorted; 422 naming the first bad label."""
+    labels = list(tags)
+    bad = next((t for t in labels if not isinstance(t, str) or not TAG_PATTERN.match(t)), None)
+    if bad is not None or any(not isinstance(t, str) for t in labels):
+        raise unprocessable(
+            f"the tag `{bad}` is not a label: lowercase letters, digits and hyphens, 1 to 32 characters, "
+            "starting with a letter or a digit",
+            [{"loc": ["body", "tags"], "msg": f"`{bad}` is not a valid tag"}],
+        )
+    unique = sorted(set(labels))
+    if len(unique) > MAX_TAGS:
+        raise unprocessable(
+            f"a model carries at most {MAX_TAGS} tags, {len(unique)} were sent",
+            [{"loc": ["body", "tags"], "msg": f"at most {MAX_TAGS} tags"}],
+        )
+    return unique
+
+
+def _bad_fact(key: str, why: str) -> Exception:
+    return unprocessable(
+        f"data_handling_override.{key}: {why}",
+        [{"loc": ["body", "data_handling_override", key], "msg": why}],
+    )
+
+
+def clean_handling(override: dict[str, Any]) -> dict[str, Any] | None:
+    """What an administrator attests, checked key by key (422 naming the key). A key set to null is a
+    fact the administrator does not attest: it is dropped. `None` when nothing is left."""
+    kept: dict[str, Any] = {}
+    for key, value in override.items():
+        if key not in HANDLING_KEYS:
+            raise _bad_fact(key, f"unknown fact (one of {', '.join(HANDLING_KEYS)})")
+        if value is None:
+            continue
+        if key == "retention_days":
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise _bad_fact(key, "a number of days, 0 or more")
+        elif key == "training_use":
+            if not isinstance(value, bool):
+                raise _bad_fact(key, "true or false")
+        elif key == "hosting":
+            if value not in HOSTINGS:
+                raise _bad_fact(key, f"one of {', '.join(HOSTINGS)}")
+        elif key == "assurance":
+            if value not in ASSURANCES:
+                raise _bad_fact(key, f"one of {', '.join(ASSURANCES)}")
+        else:
+            limit = 32 if key == "region" else 500
+            if not isinstance(value, str) or not value.strip() or len(value) > limit:
+                raise _bad_fact(key, f"a non-empty text of at most {limit} characters")
+        kept[key] = value
+    return kept or None
+
+
+def effective_data_handling(row: ModelCatalogueRow) -> tuple[dict[str, Any] | None, str | None]:
+    """The facts a model's data handling is judged on, and who stands behind them: the provider's
+    declaration (`gateway_facts`) with the administrator's override laid over it key by key. The second
+    value is `administrator` when an override exists, `provider` when only the provider declared
+    something, `None` when nobody did (ADR 0350)."""
+    declared = {
+        k: v for k, v in ((row.gateway_facts or {}).get("data_handling") or {}).items() if v is not None
+    }
+    override = {k: v for k, v in (row.data_handling_override or {}).items() if v is not None}
+    if override:
+        return {**declared, **override}, "administrator"
+    if declared:
+        return declared, "provider"
+    return None, None
+
+
+def model_facts(row: ModelCatalogueRow) -> ModelFacts:
+    """The facts a data policy reads of a catalogue entry (ADR 0351)."""
+    handling = effective_data_handling(row)[0] or {}
+    return ModelFacts(
+        model_name=row.model_name,
+        vendor=str((row.gateway_facts or {}).get("vendor") or "") or None,
+        provider_name=row.provider_name,
+        tags=tuple(row.tags or ()),
+        retention_days=handling.get("retention_days"),
+        training_use=handling.get("training_use"),
+        hosting=handling.get("hosting"),
+        region=handling.get("region"),
+        assurance=handling.get("assurance"),
+        terms_ref=handling.get("terms_ref"),
+    )
+
+
+def allowed_classes_of(row: ModelCatalogueRow, policy: dict[str, Any]) -> list[str]:
+    """The data classes the organisation's rules admit the model for (`policy`: `data_policy.load_policy`)."""
+    return list(allowed_classes(model_facts(row), policy["rules"]))
 
 
 def usages_of(model: GatewayModel) -> tuple[str, ...]:

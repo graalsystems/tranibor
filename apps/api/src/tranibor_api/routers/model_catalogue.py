@@ -8,7 +8,7 @@ whatever the gateway is. Reads are for every member; changes need `model:catalog
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Path, Query, Response, status
 from sqlalchemy import select
@@ -34,6 +34,7 @@ from ..schemas.definitions import (
     ModelCatalogueSettings,
     ModelCuratePreview,
     ModelCurationRefusal,
+    ModelDataHandling,
     ModelGatewayFacts,
     ModelSyncRequest,
     ModelSyncResult,
@@ -43,6 +44,7 @@ from ..schemas.definitions import (
     UsableModelPage,
 )
 from ..secret_store import SecretStoreUnavailable
+from ..services import data_policy
 from ..services import model_catalogue as service
 from ..services.gateway import org_brings_its_gateway, org_gateway, org_gateway_and_type
 from ..services.organisations import organisation_by_slug
@@ -86,7 +88,8 @@ def _set_multipliers(row: ModelCatalogueRow, own: CacheMultipliers | None) -> No
     row.cache_write_1h_multiplier = own.write_1h if own else None
 
 
-def _dto(row: ModelCatalogueRow) -> ModelCatalogueEntry:
+def _dto(row: ModelCatalogueRow, policy: dict[str, Any]) -> ModelCatalogueEntry:
+    effective, set_by = service.effective_data_handling(row)
     facts = row.gateway_facts or {}
     override = (
         PriceOverride(input_per_1k=row.input_per_1k_override, output_per_1k=row.output_per_1k_override)
@@ -107,6 +110,15 @@ def _dto(row: ModelCatalogueRow) -> ModelCatalogueEntry:
         effective_cache_multipliers=_effective_multipliers(row),
         max_usd_per_minute=row.max_usd_per_minute,
         gateway=ModelGatewayFacts.model_validate(facts) if facts else None,
+        tags=list(row.tags or []),
+        data_handling_override=(
+            ModelDataHandling.model_validate(row.data_handling_override)
+            if row.data_handling_override
+            else None
+        ),
+        data_handling=ModelDataHandling.model_validate(effective) if effective else None,
+        data_handling_set_by=set_by,
+        allowed_classes=service.allowed_classes_of(row, policy),
         last_seen_at=row.last_seen_at,
         missing_since=row.missing_since,
         notes=row.notes or "",
@@ -178,11 +190,12 @@ async def get_catalogue(org: str, session: Db, principal: Me) -> ModelCatalogue:
     _read(principal, org)
     organisation = await organisation_by_slug(session, org)
     settings = service.org_settings(organisation)
+    policy = data_policy.load_policy(organisation)
     return ModelCatalogue(
         mode=settings["mode"],
         gateway=await _gateway_info(session, organisation, principal),
         tiers=ModelTiers.model_validate({t: settings["tiers"].get(t) for t in TIERS}),
-        entries=[_dto(r) for r in await _rows(session, organisation)],
+        entries=[_dto(r, policy) for r in await _rows(session, organisation)],
     )
 
 
@@ -312,7 +325,46 @@ async def add_entry(
         session, principal, "models.catalogue.add", org_id=organisation.id, target_type="model",
         target_id=row.id, model=row.model_name,
     )  # fmt: skip
-    return _dto(row)
+    return _dto(row, data_policy.load_policy(organisation))
+
+
+def _attest(row: ModelCatalogueRow, body: ModelCataloguePatch) -> dict[str, Any] | None:
+    """Apply the administrator's tags and attestation of the patch; the facts and tags before and after
+    when something changed, else `None`. Checked before anything is written (422 naming the label or key)."""
+    if body.clear_data_handling_override and body.data_handling_override is not None:
+        raise unprocessable(
+            "send either `data_handling_override` or `clear_data_handling_override`, not both",
+            [
+                {
+                    "loc": ["body", "clear_data_handling_override"],
+                    "msg": "conflicts with data_handling_override",
+                }
+            ],
+        )
+    tags = service.clean_tags(body.tags) if body.tags is not None else None
+    override = (
+        service.clean_handling(body.data_handling_override or {})
+        if body.data_handling_override is not None
+        else None
+    )
+    tags_before = list(row.tags or [])
+    facts_before = dict(row.data_handling_override) if row.data_handling_override else None
+    if tags is not None:
+        row.tags = tags
+    if body.clear_data_handling_override:
+        row.data_handling_override = None
+    elif body.data_handling_override is not None:
+        row.data_handling_override = override
+    tags_after = list(row.tags or [])
+    facts_after = dict(row.data_handling_override) if row.data_handling_override else None
+    if tags_after == tags_before and facts_after == facts_before:
+        return None
+    return {
+        "facts_before": facts_before,
+        "facts_after": facts_after,
+        "tags_before": tags_before,
+        "tags_after": tags_after,
+    }
 
 
 @router.patch(
@@ -333,8 +385,10 @@ async def update_entry(
             "clear_max_usd_per_minute",
             "clear_cache_multipliers",
             "clear_provider_name",
+            "clear_data_handling_override",
         },
     )
+    attested = _attest(row, body)
     if body.display_name is not None:
         row.display_name = body.display_name
     if body.enabled is not None:
@@ -370,7 +424,12 @@ async def update_entry(
         session, principal, "models.catalogue.update", org_id=organisation.id, target_type="model",
         target_id=row.id, model=row.model_name, changes=sorted(changes),
     )  # fmt: skip
-    return _dto(row)
+    if attested is not None:
+        await record(
+            session, principal, "model.catalogue.attested", org_id=organisation.id, target_type="model",
+            target_id=row.id, model=row.model_name, by=principal.email, **attested,
+        )  # fmt: skip
+    return _dto(row, data_policy.load_policy(organisation))
 
 
 @router.delete(
@@ -458,6 +517,7 @@ async def usable_models(
         except Exception:  # the catalogue alone still answers
             live = {}
     tiers = settings["tiers"]
+    rules = data_policy.load_policy(organisation)
     out: list[UsableModel] = []
     for name in sorted(set(rows) | set(live)):
         if policy.check(name, None, role=role, usage=usage) is not None:
@@ -470,7 +530,7 @@ async def usable_models(
         )
         if usage == "agent" and not _runs_an_agent(name, row, facts):
             continue
-        entry = _dto(row) if row else None
+        entry = _dto(row, rules) if row else None
         price = service.price_from(
             row,
             {

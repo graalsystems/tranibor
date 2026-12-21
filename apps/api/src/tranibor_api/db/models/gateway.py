@@ -78,6 +78,10 @@ class ModelCatalogueRow(Base, PkMixin, TimestampMixin):
     #: The most a voice session of the model may spend per minute it lasts (S41-15); null: no rate.
     max_usd_per_minute: Mapped[float | None] = mapped_column(Float, nullable=True)
     gateway_facts: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)
+    #: The administrator's labels, which a data policy may name (ADR 0351); sorted, never touched by a sync.
+    tags: Mapped[list[str]] = mapped_column(Json, default=list, server_default="[]")
+    #: What the administrator attests of the model's data handling, key by key (ADR 0350); null: nothing.
+    data_handling_override: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     missing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[str] = mapped_column(Text, default="")

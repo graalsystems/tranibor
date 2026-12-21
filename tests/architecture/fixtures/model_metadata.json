@@ -12642,6 +12642,20 @@
     "type": "Json()"
    },
    {
+    "default": "<function list>",
+    "name": "tags",
+    "nullable": false,
+    "server_default": "'[]'",
+    "type": "Json()"
+   },
+   {
+    "default": null,
+    "name": "data_handling_override",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
     "default": null,
     "name": "last_seen_at",
     "nullable": true,
