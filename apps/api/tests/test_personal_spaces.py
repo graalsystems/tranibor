@@ -24,14 +24,14 @@ async def _user(email: str) -> Any:
 async def _space_of(org_slug: str, email: str) -> str:
     from tranibor_api.db.models import Organization
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.spaces import personal_space
+    from tranibor_api.services.spaces import space_of
 
     user = await _user(email)
     async with session_scope(orgs="*") as session:
         organisation = (
             await session.execute(select(Organization).where(Organization.slug == org_slug))
         ).scalar_one()
-        return (await personal_space(session, organisation, user)).id
+        return (await space_of(session, organisation, user)).id
 
 
 # -- on any database ---------------------------------------------------------------------------------------

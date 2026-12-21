@@ -98,12 +98,12 @@ async def _start(org_id: str, project_id: str, check_id: str) -> None:
 
 async def _space(session: AsyncSession, organisation: Organization, user_id: str) -> str:
     """The person's own space: the project whose executor and network rules a check takes."""
-    from .spaces import personal_space
+    from .spaces import space_of
 
     user = await session.get(User, user_id)
     if user is None:
         raise not_found("User", user_id)
-    return (await personal_space(session, organisation, user)).id
+    return (await space_of(session, organisation, user)).id
 
 
 async def _account(session: AsyncSession, check_id: str | None) -> LentAccount | None:
@@ -142,14 +142,14 @@ async def running_or_gone(session: AsyncSession, run_id: str) -> LentAccount:
 async def network(session: AsyncSession, run_id: str) -> RunNetwork:
     """The vendor's hosts, less what the instance, the organisation or the person's space denies."""
     from .network import project_effective_network
-    from .spaces import find_personal_space
+    from .spaces import space_of
 
     row = await running_or_gone(session, run_id)
     organisation = await session.get(Organization, row.org_id)
     user = await session.get(User, row.user_id)
-    space = await find_personal_space(session, organisation, user) if organisation and user else None
-    if organisation is None or space is None:
+    if organisation is None or user is None:
         raise not_found("Account check", run_id)
+    space = await space_of(session, organisation, user)
     vendor = placement.provider_hosts(RunCredential.SUBSCRIPTION, SubscriptionProvider(row.provider))
     effective, _ = await project_effective_network(session, space, AgentNetwork(domains=[]), with_repo=False)
     return RunNetwork(

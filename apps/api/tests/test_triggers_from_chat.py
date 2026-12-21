@@ -20,6 +20,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
+from .kits.spaces import become_space
 from .test_chat_door import TEXT, _rows
 from .test_event_proposals import ANN, BOB, door, people  # noqa: F401
 from .test_event_rules import (  # noqa: F401
@@ -302,17 +303,9 @@ async def test_the_webhook_of_a_chat_trigger_answers_404_even_when_a_token_row_e
 async def test_a_personal_space_is_never_searched_for_a_chat_trigger(
     client: AsyncClient, door: AsyncClient, people: dict[str, AsyncClient]
 ) -> None:
-    from sqlalchemy import update
-    from tranibor_api.db.models import Project
-    from tranibor_api.db.session import session_scope
 
     project = await _declare(client, TRIGGER)
-    async with session_scope(orgs="*") as session:
-        await session.execute(
-            update(Project)
-            .where(Project.id == project["id"])
-            .values(kind="personal", owner_user_id=await _user_id(ANN))
-        )
+    await become_space(project["id"], await _user_id(ANN))
 
     await _post(door, _mention("Ev-1", "U0ANN"))
 

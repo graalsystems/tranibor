@@ -38,7 +38,7 @@ from tranibor_core.tool_scripts_switch import ORG_SETTING as TOOL_SCRIPTS_SETTIN
 from tranibor_core.tool_scripts_switch import org_tool_scripts
 
 from ..audit import record
-from ..db.models import Membership, Organization, OrgSlugAlias, Project
+from ..db.models import Membership, Organization, OrgSlugAlias, Project, User
 from ..db.org_aliases import aliases_by_org, aliases_of, holder_of_slug, keep_old_slug, release
 from ..db.session import ALL_ORGS, limit_to_organisations, release_connection
 from ..deps import Db, Me, Pagination, ProjectCtx, SpaceCapableProjectCtx, require_platform_admin
@@ -70,7 +70,7 @@ from ..services.organisations import organisation_by_slug
 from ..services.project_creation import create_project_as
 from ..services.project_erasure import erase_project
 from ..services.projects import config_revision
-from ..services.spaces import listed
+from ..services.spaces import ensure_for_membership, listed
 from ..temporal import get_temporal, provisioning_id
 
 router = APIRouter(tags=["projects"])
@@ -165,6 +165,11 @@ async def create_org(body: OrgCreate, session: Db, principal: Me) -> OrgDto:
     session.add(org)
     await session.flush()
     session.add(Membership(user_id=principal.user_id, org_id=org.id, role=str(Role.ORG_ADMIN)))
+    await session.flush()
+    # Its creator's space comes with the membership, in the same transaction (ADR 0348 §3).
+    creator = await session.get(User, principal.user_id) if principal.user_id else None
+    if creator is not None:
+        await ensure_for_membership(session, org, creator)
     await record(
         session, principal, "org.create", org_id=org.id, target_type="org", target_id=org.id, slug=body.slug
     )

@@ -185,9 +185,13 @@ async def test_a_background_scope_written_with_the_old_slug_resolves_to_the_orga
     from tranibor_api.db.models import Project
     from tranibor_api.db.org_aliases import organisation_by_slug_or_alias
     from tranibor_api.db.session import session_scope
+    from tranibor_api.services.spaces import listed
 
     await _rename(client)
     async with session_scope(orgs=["northwind"]) as session:
-        assert (await session.execute(select(Project.slug))).scalars().all() == ["billing-api"]
+        # The team's project, beside the administrator's space (ADR 0348 §3: every member has one).
+        assert (await session.execute(select(Project.slug).where(listed()))).scalars().all() == [
+            "billing-api"
+        ]
         found = await organisation_by_slug_or_alias(session, "northwind")
         assert found is not None and found.slug == "fondation"

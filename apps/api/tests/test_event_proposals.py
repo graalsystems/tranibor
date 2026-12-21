@@ -23,6 +23,7 @@ from tranibor_testkit.api import SUITE_ON_POSTGRES
 from .agent_scopes_kit import add_member, make_project
 from .conftest import login
 from .kits.assistant_launches import publish_review
+from .kits.spaces import become_space
 from .test_chat_door import TEXT, _configure, _link, _rows
 from .test_event_rules import (  # noqa: F401
     RULES,
@@ -398,8 +399,7 @@ async def test_a_rule_that_proposes_what_cannot_be_started_files_nothing_and_say
 async def test_a_personal_space_cannot_be_the_target_of_a_proposal(
     client: AsyncClient, door: AsyncClient, people: dict[str, AsyncClient]
 ) -> None:
-    from sqlalchemy import update
-    from tranibor_api.db.models import Project, User
+    from tranibor_api.db.models import User
     from tranibor_api.db.session import session_scope
 
     ann = people["ann"]
@@ -408,9 +408,7 @@ async def test_a_personal_space_cannot_be_the_target_of_a_proposal(
     await add_member(client, ANN, "contributor", "ann-space")
     async with session_scope(orgs="*") as session:
         owner = (await session.execute(select(User.id).where(User.email == ANN))).scalar_one()
-        await session.execute(
-            update(Project).where(Project.slug == "ann-space").values(kind="personal", owner_user_id=owner)
-        )
+    await become_space(space["id"], owner)
     await _write(
         ann, name="mine", action="propose", target={**PROPOSE, "project": "ann-space"}, **{"from": "anyone"}
     )

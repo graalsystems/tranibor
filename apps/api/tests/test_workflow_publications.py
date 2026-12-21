@@ -1039,7 +1039,7 @@ async def test_a_personal_space_has_no_project_audience(enter: Enter, ticket: Ti
     from tranibor_api.db.models import Organization, User
     from tranibor_api.db.session import session_scope
     from tranibor_api.deps import principal_for_user
-    from tranibor_api.services.spaces import personal_space
+    from tranibor_api.services.spaces import space_of
     from tranibor_api.services.workflow_publications import refusals
     from tranibor_core import parse_workflow
 
@@ -1048,7 +1048,7 @@ async def test_a_personal_space_has_no_project_audience(enter: Enter, ticket: Ti
     async with session_scope(orgs="*") as session:
         org, user = await session.get(Organization, org_id), await session.get(User, user_id)
         assert org is not None and user is not None
-        space = await personal_space(session, org, user)
+        space = await space_of(session, org, user)
         source = _definition("project", "organisation")
         workflow, _ = parse_workflow(source)
         author = await principal_for_user(session, user, narrow=False)

@@ -35,6 +35,7 @@ from .personal_installation import (
     record_the_first_start,
     refuse_what_the_settings_forbid,
 )
+from .services.spaces import ensure_for_membership
 
 logger = get_logger("choregos.bootstrap")
 
@@ -81,6 +82,9 @@ async def _bootstrap(settings: Settings) -> dict[str, list[str]]:
                     session.add(user)
                     await session.flush()
                 session.add(Membership(user_id=user.id, org_id=org.id, role=str(Role.ORG_ADMIN)))
+                await session.flush()
+                # A member's space comes with the membership, in the same transaction (ADR 0348 §3).
+                await ensure_for_membership(session, org, user)
                 created[ADMINISTRATORS].append(email)
     if created[ORGANISATIONS]:
         logger.info(

@@ -56,14 +56,14 @@ SPACE_CAPABLE = {
 async def _space(org_slug: str, email: str) -> Any:
     from tranibor_api.db.models import Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.spaces import personal_space
+    from tranibor_api.services.spaces import space_of
 
     async with session_scope(orgs="*") as session:
         user = (await session.execute(select(User).where(User.email == email))).scalar_one()
         organisation = (
             await session.execute(select(Organization).where(Organization.slug == org_slug))
         ).scalar_one()
-        return await personal_space(session, organisation, user)
+        return await space_of(session, organisation, user)
 
 
 # -- the table ----------------------------------------------------------------------------------------------
