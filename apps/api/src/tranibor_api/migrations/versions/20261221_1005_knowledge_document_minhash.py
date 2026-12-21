@@ -6,8 +6,8 @@ Existing documents have none until they are converted again or their base is rei
 report counts them apart.
 
 Revision ID: 5c1f9b7e2d48
-Revises: 3a8e0c5d7b21
-Create Date: 2026-12-21 09:10:00+00:00
+Revises: adb964c7b22c
+Create Date: 2026-12-21 10:05:00+00:00
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "5c1f9b7e2d48"
-down_revision: str | None = "3a8e0c5d7b21"
+down_revision: str | None = "adb964c7b22c"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
