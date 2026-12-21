@@ -43,12 +43,12 @@ pass `--api-versions extensions.agents.x-k8s.io/v1beta1/SandboxTemplate` or set
 {{- $image := printf "%s/%s:%s" .Values.global.imageRegistry .Values.runner.image (.Values.runner.tag | default .Values.global.imageTag) }}
 {{- /*
 ADR 0226 (R9b): the template and the pool are `tranibor-runner`, the claims the executor makes name it. The
-former pair, kept at size 0 for the window, is no longer rendered since 0.32.0. `runner.sandbox.formerPool:
+former pair, kept at size 0 for the window, is no longer rendered since 0.34.0. `runner.sandbox.formerPool:
 false`, which removed it early, still renders; `true`, which asks for a pool the chart no longer renders, is
 refused.
 */}}
 {{- if eq (toString $sandbox.formerPool) "true" }}
-{{- fail "runner.sandbox.formerPool=true: the former warm pool was removed in 0.32.0 (ADR 0226), and its suspended sandboxes with it. Claims are made from `tranibor-runner`; remove runner.sandbox.formerPool" }}
+{{- fail "runner.sandbox.formerPool=true: the former warm pool was removed in 0.34.0 (ADR 0226), and its suspended sandboxes with it. Claims are made from `tranibor-runner`; remove runner.sandbox.formerPool" }}
 {{- end }}
 {{- $pool := "tranibor-runner" }}
 apiVersion: extensions.agents.x-k8s.io/v1beta1
@@ -294,7 +294,7 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      # Every run pod has carried it since 0.30.0, a sandbox made by 0.31.x included (ADR 0226, R9b).
+      # Every run pod has carried it since 0.30.0, a sandbox made by 0.33.x included (ADR 0226, R9b).
       tranibor/sandbox: "true"
   policyTypes: ["Ingress"]
   ingress:

@@ -1219,7 +1219,7 @@ def runtime_fact(connectors: dict[str, ConnectorFact], policy: Any) -> RuntimeFa
         return RuntimeFact(asked, refusal)
     try:
         warm_pool = warm_pool_of(config.get("warm_pool"), os.environ.get("TRANIBOR_SANDBOX_WARM_POOL"))
-    except ConfigurationError as exc:  # a pool removed in 0.32.0 (ADR 0226): the sentence `start` raises
+    except ConfigurationError as exc:  # a pool removed in 0.34.0 (ADR 0226): the sentence `start` raises
         return RuntimeFact(asked, str(exc))
     return RuntimeFact(
         asked, runtime_class_refusal(pod_runtime_class(asked, deployment), str(pool), str(warm_pool))

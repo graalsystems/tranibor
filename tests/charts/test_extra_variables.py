@@ -140,11 +140,11 @@ def test_an_entry_needs_exactly_one_of_value_or_value_from(extra: tuple[str, ...
     ],
 )
 def test_a_former_name_is_refused_with_the_name_to_write(name: str, successor: str) -> None:
-    """Since 0.32.0 no process reads `CHOREGOS_X` as `TRANIBOR_X`: the entry would reach every pod and change
+    """Since 0.34.0 no process reads `CHOREGOS_X` as `TRANIBOR_X`: the entry would reach every pod and change
     nothing. Refused at render time, with the name to write."""
     rendu = _render(f"global.extraEnv[0].name={name}", "global.extraEnv[0].value=x")
     assert rendu.returncode != 0, "a former name rendered"
-    assert f"global.extraEnv: {name} is a former name, no longer read since 0.32.0" in rendu.stderr
+    assert f"global.extraEnv: {name} is a former name, no longer read since 0.34.0" in rendu.stderr
     assert f"rename it {successor}" in rendu.stderr
 
 

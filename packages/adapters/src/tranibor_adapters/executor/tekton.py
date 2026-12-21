@@ -53,7 +53,7 @@ TEKTON_API = "/apis/tekton.dev/v1"
 CORE_API = "/api/v1"
 
 #: The runners' service account (ADR 0226, R9b), which the chart and provisioning create in every runners
-#: namespace. The former account is neither created nor named since 0.32.0.
+#: namespace. The former account is neither created nor named since 0.34.0.
 RUNNER_SERVICE_ACCOUNT = "tranibor-runner"
 
 

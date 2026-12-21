@@ -63,7 +63,7 @@ APP_NAME = "choregos-plugin-server"
 #: (the broker, discovery, the connector test, the webhook) and the orchestrator's workers of every queue
 #: (each activity builds the project's adapters, a `tracker/plugin` among them, and the `orchestrator`
 #: queue plays a governed action's `connector.call`). A runner (`*-runner`) is never one (#2192). The
-#: `tranibor-*` values only since 0.32.0 (ADR 0226, R9b).
+#: `tranibor-*` values only since 0.34.0 (ADR 0226, R9b).
 CALLERS = ("tranibor-api", "tranibor-orchestrator")
 #: Addresses a server never reaches by the default NetworkPolicy: the cluster's, the node's, the
 #: cloud's metadata endpoint. Its egress is the internet, on the ports its configuration names.

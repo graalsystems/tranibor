@@ -106,14 +106,14 @@ def test_the_image_s_directory_is_opt_tranibor_cli() -> None:
     from tranibor_api.routers import cli_downloads
 
     assert Settings.model_fields["cli_dir"].default == str(cli_downloads.CLI_DIR) == "/opt/tranibor/cli"
-    assert not hasattr(cli_downloads, "FORMER_CLI_DIR"), "the former directory is not read since 0.32.0"
+    assert not hasattr(cli_downloads, "FORMER_CLI_DIR"), "the former directory is not read since 0.34.0"
 
 
 async def test_the_former_directory_is_no_longer_read(
     client: AsyncClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """ADR 0226 (R9b): at the default setting, a bundle left only under the former `/opt/choregos/cli/` (an
-    image built from an earlier Dockerfile, a volume mounted there) is not served since 0.32.0."""
+    image built from an earlier Dockerfile, a volume mounted there) is not served since 0.34.0."""
     from tranibor_api.config import reset_settings_cache
     from tranibor_api.routers import cli_downloads
 

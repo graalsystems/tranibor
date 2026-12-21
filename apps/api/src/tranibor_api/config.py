@@ -394,7 +394,7 @@ class Settings(BaseSettings):
     #: `enforce` (refuse at publication).
     hosted_cosign: Literal["off", "warn", "enforce"] = "off"
     #: Who may sign a hosted image (S41-14): a public key cosign reads (a path, the chart mounts the
-    #: operator's Secret at `/etc/choregos/cosign/cosign.pub`, or a KMS URI), or keyless, the
+    #: operator's Secret at `/etc/tranibor/cosign/cosign.pub`, or a KMS URI), or keyless, the
     #: certificate identity and its OIDC issuer as regular expressions matched whole. Neither, or
     #: both: nothing verifies, and `enforce` refuses every image.
     hosted_cosign_key: str = ""

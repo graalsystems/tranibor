@@ -634,7 +634,7 @@ async def test_a_finished_sandbox_gives_its_volume_back_in_minutes(monkeypatch: 
     assert cluster.claims["run-r-1"]["spec"]["lifecycle"]["ttlSecondsAfterFinished"] == 120
 
 
-# ───────────────────── the window's names, gone in 0.32.0 (ADR 0226, R9b) ─────────────────────
+# ───────────────────── the window's names, gone in 0.34.0 (ADR 0226, R9b) ─────────────────────
 
 
 async def test_the_queue_and_the_assignment_are_written_under_the_new_names_alone() -> None:
@@ -654,8 +654,8 @@ async def test_the_queue_and_the_assignment_are_written_under_the_new_names_alon
 
 
 async def test_a_run_queued_by_the_previous_release_is_read_by_its_new_label() -> None:
-    """0.31.x wrote both keys and read the former first. Since 0.32.0 the former one is not read: a value left
-    under it alone says nothing, and taking a run off the queue deletes it, so a worker of 0.31.x still
+    """0.33.x wrote both keys and read the former first. Since 0.34.0 the former one is not read: a value left
+    under it alone says nothing, and taking a run off the queue deletes it, so a worker of 0.33.x still
     running during the rolling upgrade does not read the run as queued any more."""
     cluster = FakeSandboxCluster()
     cluster.warm(2)
@@ -663,7 +663,7 @@ async def test_a_run_queued_by_the_previous_release_is_read_by_its_new_label() -
     first = await executor.start(_spec("r-1"))
     second = await executor.start(_spec("r-2"))
     labels = cluster.secrets["run-r-2"]["metadata"]["labels"]
-    labels["choregos/queued"] = "true"  # as 0.31.x wrote it, beside the new key
+    labels["choregos/queued"] = "true"  # as 0.33.x wrote it, beside the new key
     assert (await executor.status(second)).state == "pending"
     cluster.reconcile()
     await executor.status(first)
@@ -721,7 +721,7 @@ def test_the_warm_pool_is_tranibor_runner_unless_one_is_chosen(
 
 @pytest.mark.parametrize("deployment", [None, "house-pool"])
 def test_a_connector_that_names_the_former_pool_is_refused_with_the_new_name(deployment: str | None) -> None:
-    """The former pool is no longer rendered (0.32.0): a claim made from it would never bind."""
+    """The former pool is no longer rendered (0.34.0): a claim made from it would never bind."""
     from tranibor_adapters.errors import ConfigurationError
     from tranibor_adapters.executor.agent_sandbox import warm_pool_of
 

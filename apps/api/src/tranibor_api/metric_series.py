@@ -12,7 +12,7 @@ from collections.abc import Iterable
 from typing import Any
 
 #: The prefix of the platform's series (ADR 0226, R9b). The former names, served beside these with the same
-#: samples for the window, are no longer served since 0.32.0.
+#: samples for the window, are no longer served since 0.34.0.
 PREFIX = "tranibor_"
 
 #: The series the platform names, under their new names.

@@ -130,7 +130,7 @@ async def test_install_runs_the_server_under_the_pod_rules(
     names = {
         "key": "app.kubernetes.io/name",
         "operator": "In",
-        # Each caller by its name, `tranibor-*` alone since 0.32.0 (ADR 0226, R9b).
+        # Each caller by its name, `tranibor-*` alone since 0.34.0 (ADR 0226, R9b).
         "values": ["tranibor-api", "tranibor-orchestrator"],
     }
     assert rule["from"] == [

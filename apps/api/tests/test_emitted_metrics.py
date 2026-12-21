@@ -6,7 +6,7 @@ prevents that from coming back; the second checks that `/metrics` carries the se
 from the database.
 
 Since 0.30.0 (ADR 0226, R9b) the series are `tranibor_*`; their former names, served beside them for the
-window, are no longer served since 0.32.0. The chart's own dashboards and alerts read the new ones.
+window, are no longer served since 0.34.0. The chart's own dashboards and alerts read the new ones.
 """
 
 from __future__ import annotations
@@ -120,7 +120,7 @@ async def test_metrics_exposes_the_series_from_the_database(
 
 
 async def test_no_series_is_served_under_its_former_name(client: AsyncClient) -> None:
-    """ADR 0226 (R9b): the `choregos_*` twins served for the window are gone since 0.32.0."""
+    """ADR 0226 (R9b): the `choregos_*` twins served for the window are gone since 0.34.0."""
     from prometheus_client.parser import text_string_to_metric_families
     from tranibor_api.metric_series import NAMES
     from tranibor_api.metrics import refresh
@@ -169,10 +169,11 @@ def test_an_extension_declares_its_series_and_none_that_is_taken() -> None:
 
     try:
         metric_series.declare_series("itsm", ["tranibor_itsm_tickets"], none)
-        assert {"tranibor_itsm_tickets", "choregos_itsm_tickets"} <= metric_series.emitted_names()
+        assert "tranibor_itsm_tickets" in metric_series.emitted_names()
+        assert "choregos_itsm_tickets" not in metric_series.emitted_names(), "no twin since 0.34.0 (R9b)"
         with pytest.raises(ValueError, match="core already emits"):
             metric_series.declare_series("itsm", ["tranibor_runs_active"], none)
         with pytest.raises(ValueError, match="already emitted by the plugin"):
-            metric_series.declare_series("crm", ["choregos_itsm_tickets"], none)
+            metric_series.declare_series("crm", ["tranibor_itsm_tickets"], none)
     finally:
         metric_series.forget_series("itsm")

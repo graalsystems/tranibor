@@ -187,14 +187,14 @@ async def test_check_derives_the_hosts_and_reports_both_layers(
     assert verdict["can_allow"] and body["ok"] is False
     change = verdict["platform_change"]
     assert change["needed"] and "mcp.example.test" in change["snippet"], "the snippet names the host"
-    # The API's pods by their name, `tranibor-api` alone since 0.32.0 (ADR 0226, R9b).
+    # The API's pods by their name, `tranibor-api` alone since 0.34.0 (ADR 0226, R9b).
     assert "app.kubernetes.io/name in (tranibor-api)" in change["snippet"]
     assert any(a["email"] == "root@northwind.dev" for a in verdict["approvers"])
     assert (await client.post(f"{ORG}/egress/check", json={})).status_code == 422
 
 
 def test_the_default_selectors_name_each_family_by_its_new_name_alone() -> None:
-    """ADR 0226 (R9b): since 0.32.0 the chart's pods carry `tranibor-*` only (no `global.labelValues`)."""
+    """ADR 0226 (R9b): since 0.34.0 the chart's pods carry `tranibor-*` only (no `global.labelValues`)."""
     from tranibor_api.services.egress import DEFAULT_SELECTORS
 
     assert DEFAULT_SELECTORS == {

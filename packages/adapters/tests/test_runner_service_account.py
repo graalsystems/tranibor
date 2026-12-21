@@ -1,6 +1,6 @@
-"""ADR 0226 (R9b): a runner's pod runs as `tranibor-runner`, and only as it, since 0.32.0.
+"""ADR 0226 (R9b): a runner's pod runs as `tranibor-runner`, and only as it, since 0.34.0.
 
-For the window (0.30.x and 0.31.x) the `k8s_job` and `tekton` executors asked the namespace whether it had
+For the window (0.30.x to 0.33.x) the `k8s_job` and `tekton` executors asked the namespace whether it had
 the new account and fell back on the former one when it did not. That lookup is gone: the executor names
 `tranibor-runner` (or the account the deployment configured) without asking, in `k8s_job` and `tekton`
 alike, and never names the former account.

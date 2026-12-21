@@ -9,7 +9,7 @@ to the other must render the same objects (`tests/charts/test_chart_names.py`).
 
 {{/*
 The values of `app.kubernetes.io/name` and `app.kubernetes.io/part-of` on the platform's own pods (ADR 0226,
-R9b): `tranibor-api`, `tranibor-orchestrator`…, `part-of: tranibor`, the only values since 0.32.0. The switch
+R9b): `tranibor-api`, `tranibor-orchestrator`…, `part-of: tranibor`, the only values since 0.34.0. The switch
 `global.labelValues` that kept the former ones for the window is gone: `tranibor`, the value it moved a
 deployment to, still renders (a values file that followed the upgrade notes keeps working); any other value
 is refused rather than ignored, since a selector of the operator's may still name the former values. Objects
@@ -19,7 +19,7 @@ selectors cannot change.
 {{- define "tranibor.labelPrefix" -}}
 {{- $chosen := (.Values.global | default dict).labelValues | default "tranibor" -}}
 {{- if ne (toString $chosen) "tranibor" -}}
-{{- fail (printf "global.labelValues=%s: the switch was removed in 0.32.0 (ADR 0226), the platform's pods are labelled `tranibor-*` and `part-of: tranibor` only. Move your selectors to `tranibor-<component>` (or `app.kubernetes.io/component`), then remove global.labelValues" (toString $chosen)) -}}
+{{- fail (printf "global.labelValues=%s: the switch was removed in 0.34.0 (ADR 0226), the platform's pods are labelled `tranibor-*` and `part-of: tranibor` only. Move your selectors to `tranibor-<component>` (or `app.kubernetes.io/component`), then remove global.labelValues" (toString $chosen)) -}}
 {{- end -}}
 tranibor
 {{- end -}}
@@ -37,7 +37,7 @@ tranibor
 {{/*
 A selector term that matches every pod an agent runs in: the warm pool's sandboxes, `k8s_job`'s and `tekton`'s
 run pods (`k8s_job.RUNNER_POD_LABELS`). By `tranibor/sandbox`, which every run pod has carried since 0.30.0,
-rather than by name: a run pod started by 0.31.x, still running across the upgrade, carries the former name
+rather than by name: a run pod started by 0.33.x, still running across the upgrade, carries the former name
 (ADR 0226, R9b) and must stay held by the runners' policies, and kept out of the platform's.
 */}}
 {{- define "tranibor.runnerPods" -}}
@@ -199,7 +199,7 @@ proj-{slug}-runners
 {{/*
 The checks on a list of extra variables (`global.extraEnv`, `global.outposts.door.extraEnv`):
 `(dict "entries" <list> "owned" <names the chart sets> "key" <the values key> "by" <who sets them>)`.
-- A former name, `CHOREGOS_X`, is refused with the name to write: no process reads it since 0.32.0 (ADR 0226,
+- A former name, `CHOREGOS_X`, is refused with the name to write: no process reads it since 0.34.0 (ADR 0226,
   R9b; ADR 0176 R4), so the entry would reach every pod and change nothing, without a word.
 - A name the chart sets is refused: Kubernetes would keep the last of the two values without a word.
 - The same name listed twice with different values: refused, for the same reason.
@@ -211,7 +211,7 @@ The checks on a list of extra variables (`global.extraEnv`, `global.outposts.doo
 {{- range .entries -}}
 {{- $name := .name | default "" -}}
 {{- if hasPrefix "CHOREGOS_" $name -}}
-{{- fail (printf "%s: %s is a former name, no longer read since 0.32.0 (ADR 0226): rename it %s" $.key $name (printf "TRANIBOR_%s" (trimPrefix "CHOREGOS_" $name))) -}}
+{{- fail (printf "%s: %s is a former name, no longer read since 0.34.0 (ADR 0226): rename it %s" $.key $name (printf "TRANIBOR_%s" (trimPrefix "CHOREGOS_" $name))) -}}
 {{- end -}}
 {{- if has $name $.owned -}}
 {{- fail (printf "%s: %s is already set by %s; two values for the same name, Kubernetes would keep the last one without saying anything" $.key $name $.by) -}}
@@ -761,7 +761,7 @@ the volumes, so a pod that gets the variables always gets the files they name.
 */}}
 {{/*
 A read-only mount of the chart's, under `/etc/tranibor/` (ADR 0226, R9b), or at the path a values file chose.
-The second mount of the same volume under the former directory is gone since 0.32.0: a values file that
+The second mount of the same volume under the former directory is gone since 0.34.0: a values file that
 still names that directory is refused (`templates/guard.yaml`).
 */}}
 {{- define "tranibor.etcMount" -}}
@@ -973,7 +973,7 @@ The alert rules, written once and served in both flavours (PrometheusRule and VM
 The PromQL is the same; only the packaging changes. Since 0.21 (ADR 0098) four alerts have English
 names; the `legacy_alertname` label that carried their former names was removed in 0.24.0 (S45-49).
 
-ADR 0226 (R9b): the alerts query the `tranibor_*` series, the only names the API serves since 0.32.0.
+ADR 0226 (R9b): the alerts query the `tranibor_*` series, the only names the API serves since 0.34.0.
 Their names keep the former prefix (`Tranibor…`): an Alertmanager route, a silence or an
 inhibition matches `alertname`, a renamed alert would leave its route without a word, and the same alert
 under two names would page twice. They move in a later release, after the upgrade notes have asked for

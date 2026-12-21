@@ -59,7 +59,7 @@ def _env(spec: dict[str, Any]) -> dict[str, str]:
 
 
 def _mounts(spec: dict[str, Any]) -> dict[str, list[str]]:
-    """Each volume's mount paths: the chart's `/etc/tranibor/…` alone since 0.32.0 (R9b)."""
+    """Each volume's mount paths: the chart's `/etc/tranibor/…` alone since 0.34.0 (R9b)."""
     (container,) = [c for c in spec["containers"] if c["name"] in ("api", "worker")]
     found: dict[str, list[str]] = {}
     for mount in container.get("volumeMounts", []):

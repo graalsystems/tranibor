@@ -191,7 +191,7 @@ def test_the_egress_proxy_and_the_network_policies_are_on_and_the_executor_is_k8
     documents = _aio()
     assert {"tranibor-egress"} <= _names(documents, "Deployment")
     assert "tranibor-egress" in _names(documents, "Service")
-    assert "choregos-egress" not in _names(documents, "Service"), "gone since 0.32.0 (ADR 0226, R9b)"
+    assert "choregos-egress" not in _names(documents, "Service"), "gone since 0.34.0 (ADR 0226, R9b)"
     policies = _names(documents, "NetworkPolicy")
     assert {
         "tranibor-default-deny-egress",

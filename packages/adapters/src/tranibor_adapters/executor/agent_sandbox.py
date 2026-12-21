@@ -131,8 +131,8 @@ ASSIGNED = wire.label("assigned-at", domain=False)
 QUEUED = wire.label("queued", domain=False)
 #: The run's identifier, on its Secret and its claim, and the key the queue lists them by.
 RUN_ID = wire.label("run-id", domain=False)
-#: The former keys of `ASSIGNED` and `QUEUED` (ADR 0226, R9b). Neither read nor written since 0.32.0, only
-#: deleted where the new key changes: a worker of 0.31.x, during the rolling upgrade, reads the former key
+#: The former keys of `ASSIGNED` and `QUEUED` (ADR 0226, R9b). Neither read nor written since 0.34.0, only
+#: deleted where the new key changes: a worker of 0.33.x, during the rolling upgrade, reads the former key
 #: first, and would otherwise see the value it left behind (a run still queued, a sandbox still assigned).
 STALE_KEYS = {"assigned-at": "choregos/assigned-at", "queued": "choregos/queued"}
 #: The warm pool claims are made from (ADR 0226, R9b): the chart renders `tranibor-runner` alone.
@@ -317,7 +317,11 @@ class AgentSandboxExecutor:
             "metadata": {
                 "name": name,
                 "namespace": spec.namespace,
-                "labels": {**wire.labels_with_former({RUN_ID: spec.run_id}), QUEUED: queued, **queue_labels(spec)},
+                "labels": {
+                    **wire.labels_with_former({RUN_ID: spec.run_id}),
+                    QUEUED: queued,
+                    **queue_labels(spec),
+                },
             },
             "type": "Opaque",
             "data": {
@@ -879,13 +883,13 @@ def warm_pool_of(configured: str | None, deployment: str | None) -> str:
     """The pool a connector's claims are made from: its own `warm_pool`, else the deployment's
     (`TRANIBOR_SANDBOX_WARM_POOL`, which the chart sets), else `tranibor-runner`.
 
-    The former pool, the form's default before 0.30.0, is no longer rendered since 0.32.0 (ADR 0226, R9b):
+    The former pool, the form's default before 0.30.0, is no longer rendered since 0.34.0 (ADR 0226, R9b):
     a connector that still names it is refused, with the name to write, rather than left to claim from a
     pool that does not exist (a claim that never binds, a run that never starts).
     """
     if configured == REMOVED_WARM_POOL:
         raise ConfigurationError(
-            f"the warm pool `{REMOVED_WARM_POOL}` was removed in 0.32.0 (ADR 0226): set the runtime "
+            f"the warm pool `{REMOVED_WARM_POOL}` was removed in 0.34.0 (ADR 0226): set the runtime "
             f"connector's `warm_pool` to `{WARM_POOL}`, or leave it empty for the deployment's pool"
         )
     if configured:

@@ -48,7 +48,7 @@ MAX_OPEN_REQUESTS = 20
 CONFLUENCE_MEDIA_HOST = "api.media.atlassian.com"
 
 #: The pod selector of each family in the chart, when the deployment does not say otherwise: the pods'
-#: `app.kubernetes.io/name`, `tranibor-*` only since 0.32.0 (ADR 0226, R9b).
+#: `app.kubernetes.io/name`, `tranibor-*` only since 0.34.0 (ADR 0226, R9b).
 DEFAULT_SELECTORS = {
     family: f"app.kubernetes.io/name in ({wire.NAME}-{pod})"
     for family, pod in (("api", "api"), ("workers", "orchestrator"), ("runners", "runner"))

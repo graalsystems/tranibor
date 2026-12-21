@@ -49,8 +49,7 @@ KEPT = {
 }
 #: The twin each kept object is rendered beside; the orchestrator's has none yet: the workers move to it once
 #: every project has been provisioned again.
-TWINS = {
-}
+TWINS: dict[tuple[str, str], tuple[str, str]] = {}
 #: A Secret's default name is stored state (ADR 0226 §6): the Secrets the chart draws, and the
 #: ExternalSecret whose target is one, keep theirs (`test_secret_names_are_stored_state.py`).
 SECRET_KINDS = {"Secret", "ExternalSecret"}

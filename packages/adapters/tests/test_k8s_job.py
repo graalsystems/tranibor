@@ -42,7 +42,7 @@ async def test_the_runner_pod_carries_a_stable_label_for_the_network_policies() 
     labels = job["spec"]["template"]["metadata"]["labels"]
     assert labels["tranibor/run-id"] == "r-1"
     assert RUNNER_POD_LABELS.items() <= labels.items()
-    # Since 0.32.0 the run pod's own labels have one name (ADR 0226, R9b).
+    # Since 0.34.0 the run pod's own labels have one name (ADR 0226, R9b).
     assert labels["app.kubernetes.io/name"] == "tranibor-runner"
     assert not [key for key in labels if key.startswith("choregos/")]
     # The Job itself carries both label families (ADR 0226); its pod's set is the chart's (round R6).

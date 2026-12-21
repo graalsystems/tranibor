@@ -17,7 +17,7 @@ HEADING = "## Upgrading to 0.30.0: the chart takes the name tranibor"
 PARAGRAPH = "**Bind the new ServiceAccounts before you upgrade.**"
 
 #: Accounts the scan finds that R6 did not rename: the runners' account has no right to bind (it mounts no
-#: token and holds no role), and its former twin left in 0.32.0 (R9b, its own upgrade notes).
+#: token and holds no role), and its former twin left in 0.34.0 (R9b, its own upgrade notes).
 NOT_RENAMED_BY_R6 = {"tranibor-runner"}
 
 _ACCOUNT = re.compile(r"kind:\s*ServiceAccount\s*\n(?:[^\n]*\n){0,3}?\s*name:\s*(tranibor-[a-z-]+)\s*$", re.M)

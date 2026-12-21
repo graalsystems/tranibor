@@ -127,7 +127,7 @@ async def test_the_runners_accounts_name_the_deployment_s_pull_secrets() -> None
     a Tekton run or a runner pod of the project pulls a private image. Without the value, none is named."""
     from tranibor_orchestrator.activities.provisioning import _execute
     from tranibor_orchestrator.config import OrchestratorSettings
-    from tranibor_orchestrator.gitops import RUNNER_ACCOUNTS
+    from tranibor_orchestrator.gitops import RUNNER_ACCOUNT
 
     async def accounts(settings: Any) -> dict[str, dict[str, Any]]:
         written: dict[str, dict[str, str]] = {}
@@ -148,7 +148,7 @@ async def test_the_runners_accounts_name_the_deployment_s_pull_secrets() -> None
 
     settings = OrchestratorSettings(runner_image_pull_secrets="harbor-pull, ghcr-pull,")
     named = await accounts(settings)
-    assert set(named) == set(RUNNER_ACCOUNTS)
+    assert set(named) == {RUNNER_ACCOUNT}
     for account in named.values():
         assert account["metadata"]["namespace"] == "proj-billing-runners"
         assert account["imagePullSecrets"] == [{"name": "harbor-pull"}, {"name": "ghcr-pull"}]

@@ -104,7 +104,7 @@ def broken(detail: str, what: str = "CLI") -> ApiError:
 
 
 #: Where the API image keeps the binaries (ADR 0226, R9b). The former directory is neither linked nor read
-#: since 0.32.0.
+#: since 0.34.0.
 CLI_DIR = Path("/opt/tranibor/cli")
 
 

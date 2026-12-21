@@ -27,7 +27,9 @@ EXAMPLE = (
 #: executor. A change of this digest is a change of every single-repository run: say why in the PR.
 #: 0.34.0 (ADR 0176, R4): the step's five `CHOREGOS_*` variables are no longer written beside their
 #: `TRANIBOR_*` twins; the run rendered before differs from this one by those five entries alone.
-ONE_REPOSITORY_DIGEST = "60f3f160e61817d6df7b2205b9c2c3ae2a499ac9a314824d8451a0212af0ed0c"
+#: 0.34.0 (ADR 0226, R9b): the agent step's pod is named `tranibor-runner` and no longer carries
+#: `choregos/sandbox`; against the run rendered before, those two labels alone differ.
+ONE_REPOSITORY_DIGEST = "5e40b3a6b3f26b0cc3417e9fed0cbc50dd91361c06e8b2392f6f63306bc27cc5"
 
 
 def _stage_input(*, several: bool) -> StageInput:

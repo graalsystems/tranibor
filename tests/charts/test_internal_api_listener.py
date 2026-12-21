@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 import yaml
 
-from .conftest import both_names, names_selected
+from .conftest import names_selected, pod_names
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 PUBLIC, INTERNAL = 8000, 8001
@@ -61,7 +61,7 @@ def _egress_to_api(policy: dict[str, Any]) -> set[int]:
     ports: set[int] = set()
     for rule in policy["spec"]["egress"]:
         selectors = [peer.get("podSelector") for peer in rule.get("to", [])]
-        if any(names_selected(s) >= both_names("api") for s in selectors if s):
+        if any(names_selected(s) >= pod_names("api") for s in selectors if s):
             ports |= _ports(rule)
     return ports
 
@@ -73,7 +73,7 @@ def test_the_api_listens_twice_and_says_which_port_is_the_runs() -> None:
     env = _env(api)
     assert env["TRANIBOR_INTERNAL_PORT"] == str(INTERNAL)
     assert env["TRANIBOR_INTERNAL_ALSO_ON_PUBLIC_PORT"] == "false"
-    for name in sorted(both_names("api")):
+    for name in sorted(pod_names("api")):
         service = _named(documents, "Service", name)
         assert {p["name"]: p["port"] for p in service["spec"]["ports"]} == {
             "http": PUBLIC,
@@ -136,7 +136,7 @@ def test_the_entrance_reaches_the_public_port_only_and_runners_the_internal_one_
                 by_source[namespace] = by_source.get(namespace, set()) | _ports(rule)
             elif peer.get("podSelector", {}).get("matchExpressions", [{}])[0].get("operator") == "In":
                 by_source["runners"] = _ports(rule)
-                assert pods == both_names("runner")
+                assert pods == pod_names("runner")
             else:
                 by_source["platform"] = _ports(rule)
     assert by_source["gateway"] == by_source["monitoring"] == {PUBLIC}
@@ -147,7 +147,7 @@ def test_the_entrance_reaches_the_public_port_only_and_runners_the_internal_one_
 def test_the_generic_ingress_policy_no_longer_admits_everyone_to_the_apis_pods() -> None:
     selector = _named(_documents(), "NetworkPolicy", "tranibor-allow-ingress")["spec"]["podSelector"]
     (excluded,) = [e for e in selector["matchExpressions"] if e["operator"] == "NotIn"]
-    assert set(excluded["values"]) == both_names("api")
+    assert set(excluded["values"]) == pod_names("api")
 
 
 def test_the_run_door_routes_to_the_internal_port_and_the_public_route_to_the_public_one() -> None:

@@ -18,7 +18,7 @@ import yaml
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 NAME = "TRANIBOR_MEMORY_SCOPED_BY_ID"  # read by `tranibor_adapters/builtins.py`
-FORMER = "CHOREGOS_MEMORY_SCOPED_BY_ID"  # no longer read since 0.32.0 (ADR 0226)
+FORMER = "CHOREGOS_MEMORY_SCOPED_BY_ID"  # no longer read since 0.34.0 (ADR 0226)
 # The pods that build the memory adapter: the API and the orchestrator's workers.
 READERS = ("api", "orchestrator-orchestrator", "orchestrator-memory")
 
@@ -113,7 +113,7 @@ def test_the_operators_extra_env_wins_and_is_not_doubled(given: str) -> None:
 
 @needs_helm
 def test_a_site_that_set_the_former_name_is_refused_with_the_new_one() -> None:
-    """Since 0.32.0 the former name is no longer read (ADR 0226, R9b): refused at render time."""
+    """Since 0.34.0 the former name is no longer read (ADR 0226, R9b): refused at render time."""
     result = _render(
         "global.memory.embedded=true", f"global.extraEnv[0].name={FORMER}", "str:global.extraEnv[0].value=1"
     )

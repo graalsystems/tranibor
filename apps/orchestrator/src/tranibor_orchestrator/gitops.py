@@ -29,7 +29,7 @@ def _dump(documents: list[dict[str, Any]]) -> str:
 EGRESS_IMAGE = "docker.io/ubuntu/squid:6.6-24.04_beta"
 EGRESS_PORT = 3128
 #: The proxy's Deployment, ConfigMap and Service, and its pods' `app.kubernetes.io/name` (ADR 0226, R9b).
-#: The former Service and pod name are no longer rendered since 0.32.0.
+#: The former Service and pod name are no longer rendered since 0.34.0.
 EGRESS_NAME = "tranibor-egress"
 #: The runners' service account, which the `k8s_job` and `tekton` executors name (ADR 0226, R9b).
 RUNNER_ACCOUNT = "tranibor-runner"
@@ -182,14 +182,9 @@ def render_egress_proxy(
                 "kind": "NetworkPolicy",
                 "metadata": {"name": f"{EGRESS_NAME}-out", "namespace": namespace},
                 "spec": {
-                    # The proxy's pods under either value of their name, as the runners' policy reaches
-                    # them: they carry the former one for ADR 0226's window, and selecting only the new one
+                    # The proxy's pods, as the runners' policy reaches them: a selector that missed them
                     # left the namespace's `default-deny-egress` on the proxy (no web, no DNS).
-                    "podSelector": {
-                        "matchExpressions": [
-                            {"key": "app.kubernetes.io/name", "operator": "In", "values": list(EGRESS_PODS)}
-                        ]
-                    },
+                    "podSelector": {"matchLabels": {"app.kubernetes.io/name": EGRESS_NAME}},
                     "policyTypes": ["Egress"],
                     "egress": [
                         {

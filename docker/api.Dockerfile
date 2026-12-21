@@ -203,7 +203,7 @@ FROM commun AS api
 COPY --from=cosign /out/cosign /usr/local/bin/cosign
 # The CLI binaries, when the build was given them (the `cli` stage above): read only, executable.
 # A mount rather than a `COPY --from=cli`: the directory exists only when there is something in it.
-# `/opt/tranibor/cli/` (ADR 0226, R9b); the link under the former directory is gone since 0.32.0.
+# `/opt/tranibor/cli/` (ADR 0226, R9b); the link under the former directory is gone since 0.34.0.
 USER root
 RUN --mount=type=bind,from=cli,target=/mnt/cli \
     if [ -f /mnt/cli/manifest.json ]; then \

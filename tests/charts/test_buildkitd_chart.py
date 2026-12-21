@@ -128,7 +128,7 @@ def test_the_strict_rule_faults_the_builder_for_what_it_does_unconfined_and_an_e
     assert ("PolicyException", "tranibor-buildkitd") not in plain, "no Kyverno, no exception to render"
     docs = _docs(BUILDS, api_versions=(KYVERNO,))
     exception = docs[("PolicyException", "tranibor-buildkitd")]["spec"]
-    # The renamed ClusterPolicy alone: the former one is no longer named since 0.32.0 (ADR 0226, R9b).
+    # The renamed ClusterPolicy alone: the former one is no longer named since 0.34.0 (ADR 0226, R9b).
     assert exception["exceptions"] == [
         {"policyName": "tranibor-pod-security", "ruleNames": ["non-root", "autogen-non-root"]}
     ]

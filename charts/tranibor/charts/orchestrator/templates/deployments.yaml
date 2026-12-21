@@ -310,7 +310,7 @@ metadata:
 # ask of the Kubernetes API. (With Tekton, the provisioning creates it per project.)
 # The pull secrets too (S51-09): a job step's named image (`global.images.jobs`) or a hosted
 # agent's may sit in a private registry project, and a pod of this account pulls it.
-# `tranibor-runner` (ADR 0226, R9b): the former account is no longer rendered since 0.32.0. */}}
+# `tranibor-runner` (ADR 0226, R9b): the former account is no longer rendered since 0.34.0. */}}
 ---
 apiVersion: v1
 kind: ServiceAccount

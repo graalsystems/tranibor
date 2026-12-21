@@ -60,13 +60,13 @@ def test_only_the_proxy_goes_out_to_the_internet() -> None:
     netpol = {d["metadata"]["name"]: d for d in _docs(files["netpol.yaml"])}
     rules = netpol["allow-platform-egress"]["spec"]["egress"]
     destinations = [to for rule in rules for to in rule["to"]]
-    # The proxy's pods by their name, `tranibor-egress` alone since 0.32.0 (ADR 0226, R9b).
+    # The proxy's pods by their name, `tranibor-egress` alone since 0.34.0 (ADR 0226, R9b).
     assert {"podSelector": {"matchLabels": {"app.kubernetes.io/name": EGRESS_NAME}}} in destinations
     namespaces = [to.get("namespaceSelector", {}).get("matchLabels", {}).get(KUBE_NS) for to in destinations]
     assert "choregos-egress" not in namespaces, "the phantom namespace is no longer promised"
     outbound = next(d for d in _docs(files["egress.yaml"]) if d["kind"] == "NetworkPolicy")
-    # The same selector as the runners' destination: the proxy's pods carry the former name for the window.
-    assert outbound["spec"]["podSelector"] == {"matchExpressions": [proxy]}
+    # The same selector as the runners' destination.
+    assert outbound["spec"]["podSelector"] == {"matchLabels": {"app.kubernetes.io/name": EGRESS_NAME}}
     block = outbound["spec"]["egress"][0]["to"][0]["ipBlock"]
     assert block["cidr"] == "0.0.0.0/0" and "10.0.0.0/8" in block["except"]
 

@@ -1,8 +1,8 @@
 """ADR 0226 (R9b): the names a project's manifests share with the chart and the executors take `tranibor`.
 
 Provisioning writes, in every runners' namespace, the runners' service account, the executor's Role and
-its binding to the orchestrator, and the egress proxy. For the window (0.30.x and 0.31.x) the runners'
-account and the proxy's Service were written under both names; since 0.32.0 only the new one is (the
+its binding to the orchestrator, and the egress proxy. For the window (0.30.x to 0.33.x) the runners'
+account and the proxy's Service were written under both names; since 0.34.0 only the new one is (the
 executor's binding still names both orchestrator accounts: the workers run as the former one until a later
 release). The platform's namespace, which the runners reach and whose orchestrator account the Role is
 bound to, is the deployment's (`TRANIBOR_PLATFORM_NAMESPACE`), no longer a constant.
@@ -46,7 +46,7 @@ def _objects(**options: Any) -> dict[tuple[str, str], dict[str, Any]]:
 
 
 def test_the_runners_account_alone_is_provisioned_without_a_token() -> None:
-    """The executors name `tranibor-runner`; the former account is no longer written (0.32.0)."""
+    """The executors name `tranibor-runner`; the former account is no longer written (0.34.0)."""
     objects = _objects()
     accounts = [name for kind, name in objects if kind == "ServiceAccount"]
     assert accounts == ["tranibor-runner"]
@@ -90,7 +90,7 @@ def test_the_proxy_answers_under_its_name_alone() -> None:
     deployment = objects[("Deployment", EGRESS_NAME)]
     pods = deployment["spec"]["template"]["metadata"]["labels"]
     services = [name for kind, name in objects if kind == "Service"]
-    assert services == [EGRESS_NAME], "the former Service is no longer written (0.32.0)"
+    assert services == [EGRESS_NAME], "the former Service is no longer written (0.34.0)"
     service = objects[("Service", EGRESS_NAME)]
     assert service["spec"]["selector"].items() <= pods.items()
     assert service["spec"]["ports"][0]["port"] == EGRESS_PORT

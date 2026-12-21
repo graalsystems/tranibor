@@ -65,7 +65,7 @@ HOSTED_WORKSPACE_VOLUME = "hosted-workspace"
 #: `tranibor/sandbox`. A Job's pod without the sandbox label was outside the platform's run-pod policy
 #: and reached Temporal, Redis and the web search from its agent's container (finding #2082);
 #: `tests/charts/test_run_pod_labels.py` fails when the two sets part again. Their former values are no
-#: longer written since 0.32.0 (ADR 0226, R9b).
+#: longer written since 0.34.0 (ADR 0226, R9b).
 RUNNER_POD_LABELS = {
     "app.kubernetes.io/name": "tranibor-runner",
     "app.kubernetes.io/component": "runner",

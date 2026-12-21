@@ -42,7 +42,7 @@ def names_selected(selector: dict[str, Any] | None, key: str = NAME_LABEL) -> se
 
 
 def etc_mounts(container: dict[str, Any], volume: str) -> list[str]:
-    """Where `volume` is mounted in `container`, and that every mount of it is read only. Since 0.32.0 a file
+    """Where `volume` is mounted in `container`, and that every mount of it is read only. Since 0.34.0 a file
     of the chart's is mounted under `/etc/tranibor/` alone (ADR 0226, R9b)."""
     mounts = [m for m in container.get("volumeMounts", []) if m["name"] == volume]
     assert all(m.get("readOnly") is True for m in mounts), mounts
@@ -55,7 +55,7 @@ def chart_paths(path: str) -> list[str]:
 
 
 def pod_names(*pods: str) -> set[str]:
-    """`tranibor-<pod>` for each pod: what the chart's selectors admit since 0.32.0 (R9b)."""
+    """`tranibor-<pod>` for each pod: what the chart's selectors admit since 0.34.0 (R9b)."""
     return {f"tranibor-{pod}" for pod in pods}
 
 
@@ -96,6 +96,6 @@ def _chart_names_are_adopted(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv = setenv  # type: ignore[method-assign]
 
 
-#: How the chart's policies select every run pod since 0.32.0 (ADR 0226, R9b): by the sandbox label, which a
-#: run pod of 0.31.x still running across the upgrade carries too, under its former name.
+#: How the chart's policies select every run pod since 0.34.0 (ADR 0226, R9b): by the sandbox label, which a
+#: run pod of 0.33.x still running across the upgrade carries too, under its former name.
 RUN_PODS = {"matchExpressions": [{"key": "tranibor/sandbox", "operator": "In", "values": ["true"]}]}

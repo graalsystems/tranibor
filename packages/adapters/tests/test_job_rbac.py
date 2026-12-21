@@ -67,7 +67,7 @@ def test_the_role_grants_what_the_executor_uses(resource: str, verb: str) -> Non
 
 
 def test_the_role_no_longer_reads_service_accounts() -> None:
-    """ADR 0226 (R9b): the executor names `tranibor-runner` without asking the namespace since 0.32.0, so the
+    """ADR 0226 (R9b): the executor names `tranibor-runner` without asking the namespace since 0.34.0, so the
     Role grants nothing on service accounts any more (a right nothing uses is a right too many)."""
     source = (ROOT / "packages/adapters/src/tranibor_adapters/executor/tekton.py").read_text(encoding="utf-8")
     assert "/serviceaccounts/" not in source

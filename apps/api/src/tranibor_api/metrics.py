@@ -236,7 +236,7 @@ registry.register(PlatformCollector())
 
 
 def expose() -> bytes:
-    """Every family under its `tranibor_*` name only: the `choregos_*` twins are gone since 0.32.0 (ADR 0226,
+    """Every family under its `tranibor_*` name only: the `choregos_*` twins are gone since 0.34.0 (ADR 0226,
     R9b)."""
     return generate_latest(registry)
 

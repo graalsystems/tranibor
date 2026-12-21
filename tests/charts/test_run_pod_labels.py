@@ -13,7 +13,7 @@ the Job the executor posts, and these tests fail when they part again:
   Job's pod but the run's own identifier;
 - every NetworkPolicy the chart renders selects both shapes or neither;
 - the run-pod selector a platform is told to use (`tranibor/sandbox: "true"`, docs/deployment.md) selects
-  both, and the former key, written beside it for the window, is written on neither since 0.32.0 (ADR 0226,
+  both, and the former key, written beside it for the window, is written on neither since 0.34.0 (ADR 0226,
   R9b).
 """
 
@@ -184,7 +184,7 @@ async def test_the_platform_s_run_pod_selector_selects_both_pod_shapes(
 async def test_no_run_pod_carries_a_former_label_any_more(
     sandbox_pod: dict[str, str], job_pod: dict[str, str], tekton_agent_pod: dict[str, str]
 ) -> None:
-    """ADR 0226 (R9b): the run pod's own labels have one name since 0.32.0; the run's id on the pod is
+    """ADR 0226 (R9b): the run pod's own labels have one name since 0.34.0; the run's id on the pod is
     `tranibor/run-id` alone."""
     assert job_pod["tranibor/run-id"] == "r-1"
     for labels in (sandbox_pod, job_pod):

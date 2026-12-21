@@ -1080,7 +1080,7 @@ orchestrator:
     # there whose allowlist is `policy.sandbox.network.allow_domains` (project-level, host-level);
     # without an allowed domain, no proxy and no egress. With `global.egress.enabled` the per-run proxy
     # `tranibor-egress` serves the RELEASE namespace (the `agent_sandbox` executor's), and this value
-    # must name it. Both proxies answer as `tranibor-egress` only since 0.32.0 (ADR 0226, R9b): a value that
+    # must name it. Both proxies answer as `tranibor-egress` only since 0.34.0 (ADR 0226, R9b): a value that
     # names the former Service is refused. Empty: no proxy (local bench).
     egressProxy: "http://tranibor-egress.{namespace}.svc:3128"
     # Its image, to be pinned by digest where Kyverno requires it. Empty: the one from `gitops.py`.

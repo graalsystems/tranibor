@@ -1,7 +1,7 @@
 """ADR 0226 (R9b): the values of `app.kubernetes.io/name` and `part-of` on the platform's own pods.
 
-For the window (0.30.x, 0.31.x) the former values (`choregos-api`, `part-of: choregos`) were the default and
-`global.labelValues: tranibor` moved a deployment. Since 0.32.0 `tranibor` is the only value: what must hold
+For the window (0.30.x to 0.33.x) the former values (`choregos-api`, `part-of: choregos`) were the default and
+`global.labelValues: tranibor` moved a deployment. Since 0.34.0 `tranibor` is the only value: what must hold
 
 - the platform's pods are `tranibor-*` and `part-of: tranibor`, the runners' `tranibor-runner` included;
 - a values file that kept `global.labelValues: tranibor` (as the upgrade notes said) renders the same objects;
@@ -157,5 +157,5 @@ def test_the_runners_take_the_new_value_and_what_holds_data_keeps_its_own() -> N
 def test_any_other_value_is_refused_with_what_to_do(value: str) -> None:
     done = _render("--set", f"global.labelValues={value}")
     assert done.returncode != 0
-    assert f"global.labelValues={value}: the switch was removed in 0.32.0" in done.stderr
+    assert f"global.labelValues={value}: the switch was removed in 0.34.0" in done.stderr
     assert "remove global.labelValues" in done.stderr

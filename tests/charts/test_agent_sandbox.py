@@ -90,7 +90,7 @@ def test_template_and_pool_fit_the_pinned_crds() -> None:
 @needs_helm
 def test_the_former_template_pool_and_account_are_gone() -> None:
     """ADR 0226 (R9b): the former pair, kept at size 0 for the window, and the former runners' account are
-    no longer rendered since 0.32.0; `formerPool: false` still renders, `true` is refused."""
+    no longer rendered since 0.34.0; `formerPool: false` still renders, `true` is refused."""
     objects = _objects("tranibor-orchestrator.runner.warmPool.size=3")
     assert [name for name in objects if name.split("/")[0] in {"SandboxTemplate", "SandboxWarmPool"}] == [
         "SandboxTemplate/tranibor-runner",
@@ -103,7 +103,7 @@ def test_the_former_template_pool_and_account_are_gone() -> None:
     assert set(_objects("tranibor-orchestrator.runner.sandbox.formerPool=false")) == set(_objects())
     refused = _render(*SANDBOX_VALUES, "tranibor-orchestrator.runner.sandbox.formerPool=true", check=False)
     assert refused.returncode != 0
-    assert "runner.sandbox.formerPool=true: the former warm pool was removed in 0.32.0" in refused.stderr
+    assert "runner.sandbox.formerPool=true: the former warm pool was removed in 0.34.0" in refused.stderr
 
 
 @needs_helm
@@ -269,7 +269,7 @@ def test_only_the_orchestrator_executor_may_reach_the_assignment_port() -> None:
         ["app.kubernetes.io/name", "tranibor/queue"],
         ["app.kubernetes.io/name", "choregos/queue"],
     ]
-    # The workers by their name, `tranibor-orchestrator` alone since 0.32.0 (R9b).
+    # The workers by their name, `tranibor-orchestrator` alone since 0.34.0 (R9b).
     assert all(names_selected(peer["podSelector"]) == pod_names("orchestrator") for peer in peers)
     for peer in peers:
         assert peer["namespaceSelector"] == {"matchLabels": {"kubernetes.io/metadata.name": "choregos"}}

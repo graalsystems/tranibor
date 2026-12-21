@@ -219,7 +219,7 @@ def sandbox_labels() -> dict[str, str]:
     return _template_labels(template)
 
 
-#: A run pod a worker of 0.31.x started, still running across the upgrade to 0.32.0 (ADR 0226, R9b): its
+#: A run pod a worker of 0.33.x started, still running across the upgrade to 0.34.0 (ADR 0226, R9b): its
 #: name label is the former one, and every key under both names. The chart holds it all the same.
 POD_OF_0_31 = {
     "app.kubernetes.io/name": "choregos-runner",
@@ -231,7 +231,7 @@ POD_OF_0_31 = {
 }
 
 
-@pytest.fixture(params=["k8s_job", "agent_sandbox", "k8s_job of 0.31.x"])
+@pytest.fixture(params=["k8s_job", "agent_sandbox", "k8s_job of 0.33.x"])
 def agent(request: pytest.FixtureRequest, sandbox_labels: dict[str, str]) -> Pod:
     """An agent pod, with the labels its executor really puts on it."""
     if request.param == "k8s_job":
@@ -258,7 +258,7 @@ def test_the_profile_renders_the_policies_and_the_egress_proxy(rendered: list[di
     ):
         assert ("NetworkPolicy", name) in names, name
     assert ("Deployment", "tranibor-egress") in names
-    # Under its name alone: the former address, kept for the window, is gone since 0.32.0 (ADR 0226, R9b).
+    # Under its name alone: the former address, kept for the window, is gone since 0.34.0 (ADR 0226, R9b).
     assert ("Service", "tranibor-egress") in names and ("Service", "choregos-egress") not in names
 
 

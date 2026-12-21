@@ -79,7 +79,7 @@ def test_enabled_renders_a_restricted_deployment_and_its_service_under_its_name_
     assert "app.kubernetes.io/part-of" not in template_labels, (
         "tranibor-allow-ingress must not admit all pods to it"
     )
-    # `tranibor-egress` alone: the former address, kept for the window, is gone since 0.32.0 (R9b).
+    # `tranibor-egress` alone: the former address, kept for the window, is gone since 0.34.0 (R9b).
     assert [name for kind, name in docs if kind == "Service" and "egress" in name] == ["tranibor-egress"]
     service = docs[("Service", "tranibor-egress")]
     assert service["spec"]["ports"][0]["port"] == 3128
@@ -147,7 +147,7 @@ def test_the_platform_policy_no_longer_selects_runner_pods_the_proxy_or_the_buil
     expression, run_pods = selector["matchExpressions"]
     assert expression["key"] == "app.kubernetes.io/name" and expression["operator"] == "NotIn"
     assert set(expression["values"]) == pod_names("runner", "egress", "buildkitd")
-    # Every run pod, whatever its name: one started by 0.31.x carries the former one (ADR 0226, R9b).
+    # Every run pod, whatever its name: one started by 0.33.x carries the former one (ADR 0226, R9b).
     assert run_pods == {"key": "tranibor/sandbox", "operator": "DoesNotExist"}
 
 

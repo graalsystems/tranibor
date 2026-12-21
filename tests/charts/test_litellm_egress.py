@@ -17,7 +17,7 @@ from typing import Any
 import pytest
 import yaml
 
-from .conftest import both_names, names_selected
+from .conftest import names_selected, pod_names
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 POLICY = "tranibor-litellm-egress"
@@ -41,7 +41,7 @@ def _policy(*json_sets: str) -> dict[str, Any] | None:
 def test_the_embedded_gateway_reaches_https_outside_the_cluster_only() -> None:
     policy = _policy("global.gateway.embedded=true")
     assert policy is not None, "an embedded LiteLLM has no way to its providers"
-    assert names_selected(policy["spec"]["podSelector"]) == both_names("litellm")
+    assert names_selected(policy["spec"]["podSelector"]) == pod_names("litellm")
     assert policy["spec"]["policyTypes"] == ["Egress"]
     (rule,) = policy["spec"]["egress"]
     assert rule["ports"] == [{"protocol": "TCP", "port": 443}]
