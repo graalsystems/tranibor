@@ -346,6 +346,17 @@ class EffectiveCacheMultipliers(Dto):
     source: Literal["override", "gateway", "family_default"]
 
 
+class ModelDataHandling(Dto):
+    """What happens to the data a model receives; every field is null when unknown (ADR 0350)."""
+
+    retention_days: int | None = Field(default=None, ge=0)
+    training_use: bool | None = None
+    hosting: Literal["on_premise", "vendor", "aggregator"] | None = None
+    region: str | None = None
+    assurance: Literal["contract", "declared"] | None = None
+    terms_ref: str | None = Field(default=None, max_length=500)
+
+
 class ModelGatewayFacts(Dto):
     provider: str = ""
     upstream_model: str = ""
@@ -363,6 +374,14 @@ class ModelGatewayFacts(Dto):
     #: Whether the model reasons before it answers; `None` when the gateway never said.
     supports_reasoning: bool | None = None
     mode: str = "chat"
+    vendor: str | None = None
+    description: str | None = None
+    input_modalities: list[str] = Field(default_factory=list)
+    output_modalities: list[str] = Field(default_factory=list)
+    max_output_tokens: int | None = Field(default=None, ge=1)
+    free: bool = False
+    expires_at: datetime | None = None
+    data_handling: ModelDataHandling | None = None
 
 
 class ModelCatalogueEntry(Dto):
@@ -470,6 +489,11 @@ class ModelCurationRefusal(Dto):
 
 class ModelCuratePreview(Dto):
     refused: list[ModelCurationRefusal] = Field(default_factory=list)
+
+
+class ModelSyncRequest(Dto):
+    #: Read only this declared provider's models; absent: the deployment's gateway.
+    provider: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9-]{1,39}$")
 
 
 class ModelSyncResult(Dto):

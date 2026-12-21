@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -66,3 +67,7 @@ class ModelProviderRow(Base, PkMixin, TimestampMixin):
     key_set_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     key_set_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: `gateway`: the deployment's gateway routes this provider's models (ADR 0350); `direct`: it does not.
+    served_through: Mapped[str] = mapped_column(String(16), default="direct", server_default="direct")
+    #: What the provider said of the account behind the key at the last test; null until read.
+    account: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)

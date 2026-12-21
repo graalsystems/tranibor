@@ -6,36 +6,19 @@ given back: not by an answer, not by the audit log, not by a test's error.
 
 from __future__ import annotations
 
-import base64
 import json
-import os
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
 
-KEY_1 = "sk-or-v1-AAAA-1111-secret"
+from .kits.model_providers import KEY_1, ORG, PLATFORM, _declare, sealed_key  # noqa: F401 - the fixture
+
 KEY_2 = "sk-or-v1-BBBB-2222-secret"
-ORG = "/api/v1/orgs/northwind/providers"
-PLATFORM = "/api/v1/platform/providers"
-
-
-@pytest.fixture(autouse=True)
-def sealed_key(monkeypatch: pytest.MonkeyPatch) -> None:
-    from tranibor_core.redaction import forget_secrets
-
-    monkeypatch.setenv("TRANIBOR_SECRETS_KEKS", f"k1:{base64.b64encode(os.urandom(32)).decode()}")
-    forget_secrets()
 
 
 def _litellm(name: str, url: str = "https://llm.northwind.test") -> dict[str, Any]:
     return {"name": name, "kind": "litellm", "base_url": url}
-
-
-async def _declare(client: AsyncClient, path: str, body: dict[str, Any]) -> dict[str, Any]:
-    response = await client.post(path, json=body)
-    assert response.status_code == 201, response.text
-    return dict(response.json())
 
 
 async def test_an_organisation_declares_several_providers(client: AsyncClient, admin: str) -> None:

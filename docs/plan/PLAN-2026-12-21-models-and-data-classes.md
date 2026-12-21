@@ -159,8 +159,8 @@ story that touches `openapi.yaml`; the others stack on it.
 - `list_models` reads the user's model list (falling back to the public list on 401 or 403): input and output
   modalities, description, maximum completion tokens, expiry, `free` (input and output prices both `"0"`), `vendor`
   (the first segment of the id, a leading `~` removed); `model_name = "openrouter/<id>"`.
-- `data_handling`: `hosting: aggregator`, `assurance: declared`, everything else `null` (nothing is guaranteed
-  without an enforced route, S106-21).
+- `data_handling`: `hosting: aggregator`, everything else `null`, `assurance` included (a plain route guarantees
+  nothing, and nothing is guaranteed without an enforced route, S106-21).
 - A method `account()` reads the key's own standing (free tier, quotas). Dynamic routers (price `-1`) and `~` aliases
   are excluded.
 - `litellm.py` reads `model_info.data_handling` and `model_info.tags`.

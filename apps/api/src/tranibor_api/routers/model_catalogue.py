@@ -21,6 +21,7 @@ from ..db.models import ModelCatalogueRow, Organization
 from ..deps import Db, Me, Pagination, require_platform_admin
 from ..errors import ApiError, conflict, forbidden, not_found, unprocessable
 from ..keyset import matches, position_page
+from ..logging import get_logger
 from ..rbac import Permission
 from ..schemas.definitions import (
     CacheMultipliers,
@@ -34,16 +35,19 @@ from ..schemas.definitions import (
     ModelCuratePreview,
     ModelCurationRefusal,
     ModelGatewayFacts,
+    ModelSyncRequest,
     ModelSyncResult,
     ModelTiers,
     PriceOverride,
     UsableModel,
     UsableModelPage,
 )
+from ..secret_store import SecretStoreUnavailable
 from ..services import model_catalogue as service
 from ..services.gateway import org_brings_its_gateway, org_gateway, org_gateway_and_type
 from ..services.organisations import organisation_by_slug
 
+log = get_logger("tranibor.model_catalogue")
 router = APIRouter(tags=["models"])
 
 EntryId = Annotated[str, Path(min_length=1, max_length=64)]
@@ -220,24 +224,51 @@ async def put_settings(
 
 
 @router.post("/orgs/{org}/models/sync", response_model=ModelSyncResult, operation_id="syncModelCatalogue")
-async def sync_catalogue(org: str, session: Db, principal: Me) -> ModelSyncResult:
+async def sync_catalogue(
+    org: str, session: Db, principal: Me, body: ModelSyncRequest | None = None
+) -> ModelSyncResult:
     _manage(principal, org)
     organisation = await organisation_by_slug(session, org)
-    gateway = await org_gateway(session, organisation.id)
-    if "list_models" not in gateway.capabilities:
-        raise conflict("this gateway cannot list its models: add them by hand")
+    provider = body.provider if body is not None else None
+    key: str | None = None
+    if provider is None:
+        gateway = await org_gateway(session, organisation.id)
+        if "list_models" not in gateway.capabilities:
+            raise conflict("this gateway cannot list its models: add them by hand")
+        source = "the gateway"
+    else:
+        from ..services.model_providers import build_gateway, open_key, provider_to_read
+
+        row = await provider_to_read(session, organisation.id, provider)
+        try:
+            key = open_key(row)
+        except SecretStoreUnavailable as refusal:
+            raise conflict(str(refusal)) from refusal
+        if key is None:  # status_of said a key is set: sealed and unreadable is the same as none
+            raise conflict(f"the provider `{provider}` has no key: its models are not read")
+        gateway = build_gateway(row, key)
+        source = f"the provider `{provider}`"
     try:
         models = await gateway.list_models()
-    except Exception as error:  # the gateway is another service: say so, do not fail with a 500
+    except Exception as error:  # another service: say so, do not fail with a 500, never print a key
         from ..errors import upstream
 
-        raise upstream("gateway", f"the gateway did not list its models: {str(error)[:300]}") from error
-    result = await service.sync(session, organisation, models, principal.email)
+        text = str(error)
+        if key:
+            text = text.replace(key, "[redacted]")
+        raise upstream("gateway", f"{source} did not list its models: {text[:300]}") from error
+    finally:
+        close = getattr(gateway, "aclose", None) if provider is not None else None
+        if close is not None:
+            await close()
+    result = await service.sync(session, organisation, models, principal.email, provider_name=provider)
+    if result["conflicts"]:
+        log.warning("model_sync_conflicts", provider=provider, models=result["conflicts"])
     await record(
         session, principal, "models.catalogue.sync", org_id=organisation.id, target_type="organisation",
-        target_id=organisation.id, **result,
+        target_id=organisation.id, **({"provider": provider} if provider else {}), **result,
     )  # fmt: skip
-    return ModelSyncResult(**result)
+    return ModelSyncResult(added=result["added"], missing=result["missing"], seen=result["seen"])
 
 
 @router.post(

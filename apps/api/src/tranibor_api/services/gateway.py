@@ -44,6 +44,13 @@ async def org_gateway_url(session: AsyncSession, org_id: str) -> str | None:
     return str((connector.config or {}).get("base_url") or "") or None
 
 
+def deployment_gateway() -> GatewayAdapter:
+    """The deployment's own gateway (`TRANIBOR_GATEWAY_TYPE`, its environment's address): the one no
+    organisation connector replaces. A platform-level provider is served through this one (ADR 0350)."""
+    gateway: GatewayAdapter = build("gateway", default_gateway_type(), {})
+    return gateway
+
+
 async def org_gateway(session: AsyncSession, org_id: str) -> GatewayAdapter:
     """The organisation's gateway adapter (see `org_gateway_and_type`)."""
     return (await org_gateway_and_type(session, org_id))[1]

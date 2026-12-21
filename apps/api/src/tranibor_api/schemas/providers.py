@@ -14,6 +14,7 @@ ProviderKind = Literal["litellm", "openai-compatible", "openrouter", "direct"]
 ProviderLevel = Literal["platform", "organisation"]
 ProviderStatus = Literal["untested", "ok", "error", "no_key", "disabled"]
 Capability = Literal["list_models", "virtual_keys", "hard_budget", "spend_readback", "teams", "pricing"]
+ServedThrough = Literal["gateway", "direct"]
 NAME_PATTERN = r"^[a-z][a-z0-9-]{1,39}$"
 
 
@@ -23,6 +24,15 @@ class ModelProviderKey(Dto):
     set: bool
     set_at: datetime | None = None
     set_by: str | None = None
+
+
+class ModelProviderAccount(Dto):
+    """What the provider says of the account behind the key; every field is null when it does not say."""
+
+    free_tier: bool | None = None
+    free_requests_per_day: int | None = Field(default=None, ge=0)
+    training_allowed_free: bool | None = None
+    training_allowed_paid: bool | None = None
 
 
 class ModelProvider(Dto):
@@ -39,6 +49,8 @@ class ModelProvider(Dto):
     last_error: str | None = None
     last_tested_at: datetime | None = None
     model_count: int | None = None
+    served_through: ServedThrough = "direct"
+    account: ModelProviderAccount | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

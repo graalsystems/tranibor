@@ -100,7 +100,8 @@ was whether a run can use one. Checked on `main` at `2f5491425`:
    `null` means unknown, as in ADR 0324. **The provider declares, an administrator attests**: the effective value
    is the administrator's override when there is one, else the provider's, and the entry says who set it
    (`provider` or `administrator`), as a `price_override` does. An adapter never invents a guarantee: a model listed
-   by an aggregator is `hosting: aggregator`, `assurance: declared`, and the rest unknown, until a route that
+   by an aggregator is `hosting: aggregator` and the rest, `assurance` included, unknown (a plain route guarantees
+   nothing), until a route that
    enforces a guarantee exists and the guarantee is checked.
 
 7. **The catalogue is synced per provider.** `POST /orgs/{org}/models/sync` takes an optional provider. An entry

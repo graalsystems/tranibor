@@ -8,7 +8,9 @@ Nothing here puts a key in an answer, a log line, an audit row or `last_error`.
 
 from __future__ import annotations
 
+import contextlib
 import time
+from collections.abc import Iterable
 from typing import Any
 from urllib.parse import urlparse
 
@@ -20,8 +22,13 @@ from tranibor_core.redaction import remember_secret
 
 from ..config import get_settings
 from ..db.models import ModelCatalogueRow, ModelProviderRow
-from ..errors import ApiError, conflict, unprocessable
-from ..schemas.providers import ModelProvider, ModelProviderKey, ModelProviderTest
+from ..errors import ApiError, conflict, not_found, unprocessable
+from ..schemas.providers import (
+    ModelProvider,
+    ModelProviderAccount,
+    ModelProviderKey,
+    ModelProviderTest,
+)
 from ..secret_store import (
     NO_KEY_MESSAGE,
     Sealed,
@@ -30,6 +37,7 @@ from ..secret_store import (
     open_sealed,
     seal,
 )
+from .gateway import deployment_gateway
 
 #: The pseudo-organisation of the envelope's additional data for a platform provider. An organisation id
 #: is a UUID, so no organisation's sealed key can be moved onto it.
@@ -118,6 +126,8 @@ def to_dto(
         last_error=row.last_error,
         last_tested_at=row.last_tested_at,
         model_count=model_count,
+        served_through="gateway" if row.served_through == "gateway" else "direct",
+        account=ModelProviderAccount.model_validate(row.account) if row.account else None,
         created_at=row.created_at,
         updated_at=row.updated_at,
     )
@@ -199,6 +209,46 @@ def build_gateway(row: ModelProviderRow, key: str) -> Any:
     return OpenAiCompatibleGateway(row.base_url, api_key=key)
 
 
+def served_through_of(row: ModelProviderRow, gateway_models: Iterable[str]) -> str:
+    """`gateway` when the deployment's gateway declares this provider's wildcard route (`openrouter/*`,
+    ADR 0350 §1), else `direct`. Only a platform-level provider of kind `openrouter` can be served that
+    way: an organisation's own provider is always `direct`. Pure: the gateway's names are an argument."""
+    if row.org_id is not None or row.kind != "openrouter":
+        return "direct"
+    return "gateway" if f"{row.kind}/*" in set(gateway_models) else "direct"
+
+
+async def _read_served_through(row: ModelProviderRow) -> str:
+    """Ask the deployment's gateway which routes it declares; an unreachable gateway serves nothing."""
+    if row.org_id is not None or row.kind != "openrouter":
+        return "direct"
+    gateway = deployment_gateway()
+    try:
+        return served_through_of(row, [m.model_name for m in await gateway.list_models()])
+    except Exception:
+        return "direct"
+    finally:
+        close = getattr(gateway, "aclose", None)
+        if close is not None:
+            with contextlib.suppress(Exception):  # closing a client is not a reason to fail a test
+                await close()
+
+
+async def _read_account(gateway: Any) -> dict[str, Any] | None:
+    """What the adapter says of the account behind the key, kept to the contract's four keys; `None` when it
+    has no such call or the call failed (a test never fails for it)."""
+    read = getattr(gateway, "account", None)
+    if read is None:
+        return None
+    try:
+        said = await read()
+    except Exception:
+        return None
+    if not isinstance(said, dict):
+        return None
+    return {key: said.get(key) for key in ModelProviderAccount.model_fields}
+
+
 async def run_test(row: ModelProviderRow) -> ModelProviderTest:
     """Call the provider once with its key and record what came back. A refusal never carries the key."""
     key = open_key(row)
@@ -211,6 +261,10 @@ async def run_test(row: ModelProviderRow) -> ModelProviderTest:
         started = time.monotonic()
         try:
             probe = await gateway.test()
+            if probe.get("ok"):
+                account = await _read_account(gateway)
+                if account is not None:
+                    row.account = account
             result = ModelProviderTest(
                 ok=bool(probe.get("ok")),
                 capabilities=sorted(getattr(gateway, "capabilities", [])),
@@ -228,6 +282,8 @@ async def run_test(row: ModelProviderRow) -> ModelProviderTest:
     row.test_status = "ok" if result.ok else "error"
     row.last_error, row.last_tested_at = result.error, now
     row.capabilities = result.capabilities if result.ok else row.capabilities
+    if key is not None and result.ok:
+        row.served_through = await _read_served_through(row)
     return result
 
 
@@ -241,6 +297,19 @@ async def visible_provider(session: AsyncSession, org_id: str, name: str) -> Mod
             )
         )
     ).scalar_one_or_none()
+
+
+async def provider_to_read(session: AsyncSession, org_id: str, name: str) -> ModelProviderRow:
+    """The provider `name` when it can be read now: visible, enabled, with a key and a last test that did
+    not fail. Otherwise 404 (unknown) or 409 naming it, in the words of `provider_for_model`."""
+    row = await visible_provider(session, org_id, name)
+    if row is None:
+        raise not_found("Provider", name)
+    state = status_of(row)
+    if state in {"disabled", "no_key", "error"}:
+        why = {"disabled": "is disabled", "no_key": "has no key", "error": "failed its last test"}[state]
+        raise conflict(f"the provider `{name}` {why}: its models are not read")
+    return row
 
 
 async def entries_using(session: AsyncSession, name: str, org_id: str | None = None) -> list[str]:

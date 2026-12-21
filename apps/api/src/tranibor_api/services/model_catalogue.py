@@ -74,6 +74,14 @@ def facts_of(model: GatewayModel) -> dict[str, Any]:
         "supports_vision": model.supports_vision,
         "supports_reasoning": model.supports_reasoning,
         "mode": model.mode,
+        "vendor": model.vendor or None,
+        "description": model.description or None,
+        "input_modalities": list(model.input_modalities),
+        "output_modalities": list(model.output_modalities),
+        "max_output_tokens": model.max_output_tokens,
+        "free": model.free,
+        "expires_at": model.expires_at.isoformat() if model.expires_at else None,
+        "data_handling": model.data_handling.model_dump(mode="json") if model.data_handling else None,
     }
 
 
@@ -85,11 +93,21 @@ def usages_of(model: GatewayModel) -> tuple[str, ...]:
 
 
 async def sync(
-    session: AsyncSession, organisation: Organization, models: Iterable[GatewayModel], who: str
-) -> dict[str, int]:
-    """Upsert the gateway's models by name. A new model arrives enabled in `open` mode and disabled
-    in `curated` mode; what the admin decided on an existing row is kept; a row the gateway no
-    longer lists gets `missing_since` and is never deleted."""
+    session: AsyncSession,
+    organisation: Organization,
+    models: Iterable[GatewayModel],
+    who: str,
+    provider_name: str | None = None,
+) -> dict[str, Any]:
+    """Upsert the models one source listed, by name.
+
+    `provider_name` None is the deployment's gateway: a new model arrives enabled in `open` mode and
+    disabled in `curated` mode, and a `gateway` row that names no provider and is no longer listed gets
+    `missing_since`. With a declared provider (ADR 0350 §7) a new model is **always** created disabled and
+    carries the provider's name, only the rows of that provider are marked missing, and a name held by another
+    provider or by the gateway is not taken over: it is returned in `conflicts`. What the admin decided on an
+    existing row is kept; a row is never deleted.
+    """
     mode = org_settings(organisation)["mode"]
     now = utcnow()
     existing = {
@@ -101,18 +119,23 @@ async def sync(
         ).scalars()
     }
     seen: set[str] = set()
+    conflicts: list[str] = []
     added = 0
     for model in models:
-        seen.add(model.model_name)
         row = existing.get(model.model_name)
+        if provider_name is not None and row is not None and row.provider_name != provider_name:
+            conflicts.append(model.model_name)
+            continue
+        seen.add(model.model_name)
         if row is None:
             session.add(
                 ModelCatalogueRow(
                     org_id=organisation.id,
                     model_name=model.model_name,
+                    provider_name=provider_name,
                     display_name=model.model_name,
                     source="gateway",
-                    enabled=mode == "open",
+                    enabled=provider_name is None and mode == "open",
                     allowed_roles=[],
                     usages=list(usages_of(model)),
                     gateway_facts=facts_of(model),
@@ -126,15 +149,18 @@ async def sync(
             row.gateway_facts = facts_of(model)
             row.last_seen_at = now
             row.missing_since = None
-            if row.source == "manual":  # the gateway lists it now: it is the gateway's
+            if row.source == "manual":  # the source lists it now: it is the source's
                 row.source = "gateway"
     missing = 0
     for name, row in existing.items():
-        if name not in seen and row.source == "gateway" and row.missing_since is None:
-            row.missing_since = now
-            missing += 1
+        if name in seen or row.source != "gateway" or row.missing_since is not None:
+            continue
+        if row.provider_name != provider_name:
+            continue
+        row.missing_since = now
+        missing += 1
     await session.flush()
-    return {"added": added, "missing": missing, "seen": len(seen)}
+    return {"added": added, "missing": missing, "seen": len(seen), "conflicts": conflicts}
 
 
 def models_named_by(spec: AgentSpec, policy: ModelPolicy) -> list[str]:

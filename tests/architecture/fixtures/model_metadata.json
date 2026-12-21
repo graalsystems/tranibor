@@ -12978,6 +12978,20 @@
     "type": "String(length=200)"
    },
    {
+    "default": "'direct'",
+    "name": "served_through",
+    "nullable": false,
+    "server_default": "'direct'",
+    "type": "String(length=16)"
+   },
+   {
+    "default": null,
+    "name": "account",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
     "default": "<function uuid7>",
     "name": "id",
     "nullable": false,
