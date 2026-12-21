@@ -102,8 +102,6 @@ describe("an index base (S33-03)", () => {
           score: 0.03,
           status: "draft",
           stale: true,
-          status: "draft",
-          stale: true,
         },
       ],
     });

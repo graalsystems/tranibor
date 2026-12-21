@@ -602,6 +602,8 @@ function hit(extra: Partial<KnowledgeCitation> = {}): KnowledgeCitation {
     heading_path: ["Retention", "Logs"],
     excerpt: "Logs are kept 90 days.",
     score: 0.04,
+    status: "stable",
+    stale: false,
     ...extra,
   };
 }
