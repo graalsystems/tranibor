@@ -1,10 +1,10 @@
 {
  "meta": {
-  "catalogue_version": "2026.12.2",
-  "generated_at": "2026-12-19T00:00:00Z",
+  "catalogue_version": "2026.12.3",
+  "generated_at": "2026-12-21T00:00:00Z",
   "sources": {
-   "registry": "https://registry.modelcontextprotocol.io (fetched 2026-12-19)",
-   "github_stars_as_of": "2026-12-19"
+   "registry": "https://registry.modelcontextprotocol.io (fetched 2026-12-21)",
+   "github_stars_as_of": "2026-12-21"
   }
  },
  "entries": [
@@ -33,10 +33,10 @@
     "developer-tools",
     "documentation"
    ],
-   "stars": 66629,
-   "stars_as_of": "2026-12-19",
+   "stars": 66774,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -70,10 +70,10 @@
     "developer-tools",
     "source-control"
    ],
-   "stars": 35373,
-   "stars_as_of": "2026-12-19",
+   "stars": 35448,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -107,10 +107,10 @@
     "data",
     "search"
    ],
-   "stars": 21493,
-   "stars_as_of": "2026-12-19",
+   "stars": 21834,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -127,7 +127,7 @@
    "official": true,
    "reference": false,
    "registry_name": "ai.exa/exa",
-   "registry_version": "3.5.1",
+   "registry_version": "3.7.0",
    "repo": "https://github.com/exa-labs/exa-mcp-server",
    "licence": "MIT",
    "terms_url": null,
@@ -143,10 +143,10 @@
    "categories": [
     "search"
    ],
-   "stars": 5349,
-   "stars_as_of": "2026-12-19",
+   "stars": 5360,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": {
     "query_retention_days": null,
     "query_reuse": null,
@@ -185,10 +185,10 @@
     "cloud",
     "documentation"
    ],
-   "stars": 4547,
-   "stars_as_of": "2026-12-19",
+   "stars": 4552,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -221,10 +221,10 @@
    "categories": [
     "observability"
    ],
-   "stars": 3800,
-   "stars_as_of": "2026-12-19",
+   "stars": 3806,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -258,10 +258,10 @@
     "cloud",
     "databases"
    ],
-   "stars": 3062,
-   "stars_as_of": "2026-12-19",
+   "stars": 3069,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -295,10 +295,10 @@
     "commerce",
     "finance"
    ],
-   "stars": 2142,
-   "stars_as_of": "2026-12-19",
+   "stars": 2151,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -332,10 +332,10 @@
     "cloud",
     "documentation"
    ],
-   "stars": 2054,
-   "stars_as_of": "2026-12-19",
+   "stars": 2061,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -370,9 +370,9 @@
     "project-management"
    ],
    "stars": 1221,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -406,10 +406,10 @@
     "cloud",
     "databases"
    ],
-   "stars": 674,
-   "stars_as_of": "2026-12-19",
+   "stars": 675,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -444,9 +444,9 @@
     "search"
    ],
    "stars": 381,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -479,10 +479,10 @@
    "categories": [
     "developer-tools"
    ],
-   "stars": 339,
-   "stars_as_of": "2026-12-19",
+   "stars": 338,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -517,9 +517,9 @@
     "search"
    ],
    "stars": 332,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -554,9 +554,9 @@
     "observability"
    ],
    "stars": 226,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -589,10 +589,10 @@
    "categories": [
     "search"
    ],
-   "stars": 198,
-   "stars_as_of": "2026-12-19",
+   "stars": 199,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -627,9 +627,9 @@
     "finance"
    ],
    "stars": 13,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -666,7 +666,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -703,7 +703,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -740,7 +740,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -777,7 +777,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -814,7 +814,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -851,7 +851,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -888,7 +888,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -925,7 +925,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -962,7 +962,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -999,7 +999,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1035,7 +1035,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1072,7 +1072,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1109,7 +1109,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1146,7 +1146,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1183,7 +1183,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1219,7 +1219,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1255,7 +1255,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1292,7 +1292,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1326,10 +1326,10 @@
     "knowledge",
     "productivity"
    ],
-   "stars": 4756,
-   "stars_as_of": "2026-12-19",
+   "stars": 4757,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1363,10 +1363,10 @@
     "cloud",
     "developer-tools"
    ],
-   "stars": 4547,
-   "stars_as_of": "2026-12-19",
+   "stars": 4552,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1400,10 +1400,10 @@
     "cloud",
     "observability"
    ],
-   "stars": 4547,
-   "stars_as_of": "2026-12-19",
+   "stars": 4552,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1437,10 +1437,10 @@
     "observability",
     "security"
    ],
-   "stars": 4547,
-   "stars_as_of": "2026-12-19",
+   "stars": 4552,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1473,10 +1473,10 @@
    "categories": [
     "design"
    ],
-   "stars": 2644,
-   "stars_as_of": "2026-12-19",
+   "stars": 2649,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1510,10 +1510,10 @@
     "developer-tools",
     "observability"
    ],
-   "stars": 1005,
-   "stars_as_of": "2026-12-19",
+   "stars": 1006,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1546,10 +1546,10 @@
    "categories": [
     "productivity"
    ],
-   "stars": 474,
-   "stars_as_of": "2026-12-19",
+   "stars": 475,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1582,10 +1582,10 @@
    "categories": [
     "project-management"
    ],
-   "stars": 443,
-   "stars_as_of": "2026-12-19",
+   "stars": 444,
+   "stars_as_of": "2026-12-21",
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1622,7 +1622,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1659,7 +1659,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1696,7 +1696,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1732,7 +1732,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1768,7 +1768,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1804,7 +1804,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1840,7 +1840,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1877,7 +1877,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1914,7 +1914,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1950,7 +1950,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -1986,7 +1986,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2023,7 +2023,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2059,7 +2059,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2095,7 +2095,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2131,7 +2131,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2167,7 +2167,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2203,7 +2203,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2239,7 +2239,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2275,7 +2275,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2312,7 +2312,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2348,7 +2348,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2384,7 +2384,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2420,7 +2420,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2457,7 +2457,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2494,7 +2494,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2530,7 +2530,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2567,7 +2567,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2604,7 +2604,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2640,7 +2640,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2677,7 +2677,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2714,7 +2714,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2750,7 +2750,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2788,7 +2788,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2824,7 +2824,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2860,7 +2860,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2896,7 +2896,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2933,7 +2933,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -2969,7 +2969,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3005,7 +3005,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3041,7 +3041,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3078,7 +3078,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3115,7 +3115,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3151,7 +3151,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3224,7 +3224,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3261,7 +3261,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3297,7 +3297,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3334,7 +3334,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3371,7 +3371,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3408,7 +3408,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3444,7 +3444,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3481,7 +3481,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3518,7 +3518,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3555,7 +3555,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3592,7 +3592,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3628,7 +3628,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3665,7 +3665,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3702,7 +3702,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3738,7 +3738,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3775,7 +3775,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3811,7 +3811,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3848,7 +3848,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3885,7 +3885,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3922,7 +3922,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3958,7 +3958,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -3995,7 +3995,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4032,7 +4032,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4069,7 +4069,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4105,7 +4105,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4142,7 +4142,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4178,7 +4178,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4215,7 +4215,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4251,7 +4251,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4287,7 +4287,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4324,7 +4324,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4361,7 +4361,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4398,7 +4398,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4434,7 +4434,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4470,7 +4470,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4507,7 +4507,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4544,7 +4544,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4581,7 +4581,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4617,7 +4617,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4653,7 +4653,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4690,7 +4690,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4727,7 +4727,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4764,7 +4764,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4801,7 +4801,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4838,7 +4838,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4874,7 +4874,7 @@
    "stars": null,
    "stars_as_of": null,
    "hosting": null,
-   "probed_at": "2026-12-19",
+   "probed_at": "2026-12-21",
    "data_handling": null,
    "icon_url": null,
    "origin": "catalogue",
@@ -4903,8 +4903,8 @@
     "browser",
     "developer-tools"
    ],
-   "stars": 63928,
-   "stars_as_of": "2026-12-19",
+   "stars": 64032,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:chrome-devtools-mcp",
     "version": "1.17.0"
@@ -4938,8 +4938,8 @@
     "browser",
     "developer-tools"
    ],
-   "stars": 41221,
-   "stars_as_of": "2026-12-19",
+   "stars": 41298,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@playwright/mcp",
     "version": null
@@ -4973,8 +4973,8 @@
     "cloud",
     "databases"
    ],
-   "stars": 17300,
-   "stars_as_of": "2026-12-19",
+   "stars": 17318,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "oci:us-central1-docker.pkg.dev/database-toolbox/toolbox/toolbox:1.21.0@sha256:66d7c88632396bc803930cfe2d3a056df7a50bace5ffee68019c99cf8283bab2",
     "version": null
@@ -5009,7 +5009,7 @@
     "search"
    ],
    "stars": 2811,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@brightdata/mcp",
     "version": "5.1.0"
@@ -5043,8 +5043,8 @@
     "ai-ml",
     "search"
    ],
-   "stars": 2702,
-   "stars_as_of": "2026-12-19",
+   "stars": 2709,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@perplexity-ai/mcp-server",
     "version": "0.7.0"
@@ -5084,8 +5084,8 @@
    "categories": [
     "search"
    ],
-   "stars": 2532,
-   "stars_as_of": "2026-12-19",
+   "stars": 2542,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:tavily-mcp",
     "version": "0.2.15"
@@ -5124,8 +5124,8 @@
     "cloud",
     "developer-tools"
    ],
-   "stars": 2342,
-   "stars_as_of": "2026-12-19",
+   "stars": 2346,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:kubernetes-mcp-server",
     "version": "0.1.0"
@@ -5160,8 +5160,8 @@
    "categories": [
     "search"
    ],
-   "stars": 1643,
-   "stars_as_of": "2026-12-19",
+   "stars": 1652,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@brave/brave-search-mcp-server",
     "version": "2.2.0"
@@ -5201,7 +5201,7 @@
     "databases"
    ],
    "stars": 1592,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:mcp-server-qdrant",
     "version": null
@@ -5235,8 +5235,8 @@
     "cloud",
     "developer-tools"
    ],
-   "stars": 1571,
-   "stars_as_of": "2026-12-19",
+   "stars": 1574,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "oci:docker.io/hashicorp/terraform-mcp-server:1.4.1",
     "version": null
@@ -5271,7 +5271,7 @@
     "developer-tools"
    ],
    "stars": 1349,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:jupyter-mcp-server",
     "version": null
@@ -5304,8 +5304,8 @@
    "categories": [
     "databases"
    ],
-   "stars": 1173,
-   "stars_as_of": "2026-12-19",
+   "stars": 1174,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:mongodb-mcp-server",
     "version": "3.6.0"
@@ -5339,7 +5339,7 @@
     "databases"
    ],
    "stars": 1000,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:mcp-neo4j-cypher",
     "version": "0.5.1"
@@ -5373,8 +5373,8 @@
     "data",
     "databases"
    ],
-   "stars": 934,
-   "stars_as_of": "2026-12-19",
+   "stars": 937,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:mcp-clickhouse",
     "version": "0.10.0"
@@ -5409,7 +5409,7 @@
     "search"
    ],
    "stars": 752,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "oci:docker.elastic.co/mcp/elasticsearch",
     "version": null
@@ -5442,8 +5442,8 @@
    "categories": [
     "databases"
    ],
-   "stars": 651,
-   "stars_as_of": "2026-12-19",
+   "stars": 652,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:redis-mcp-server",
     "version": "0.5.1"
@@ -5478,7 +5478,7 @@
     "developer-tools"
    ],
    "stars": 627,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:dbt-mcp",
     "version": null
@@ -5513,7 +5513,7 @@
     "developer-tools"
    ],
    "stars": 623,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:argocd-mcp",
     "version": null
@@ -5548,7 +5548,7 @@
     "databases"
    ],
    "stars": 605,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:chroma-mcp",
     "version": null
@@ -5581,8 +5581,8 @@
    "categories": [
     "communication"
    ],
-   "stars": 593,
-   "stars_as_of": "2026-12-19",
+   "stars": 595,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:resend-mcp",
     "version": null
@@ -5615,8 +5615,8 @@
    "categories": [
     "search"
    ],
-   "stars": 587,
-   "stars_as_of": "2026-12-19",
+   "stars": 588,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:kagimcp",
     "version": null
@@ -5656,7 +5656,7 @@
     "databases"
    ],
    "stars": 548,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:mcp-server-motherduck",
     "version": "1.1.1"
@@ -5689,8 +5689,8 @@
    "categories": [
     "finance"
    ],
-   "stars": 403,
-   "stars_as_of": "2026-12-19",
+   "stars": 404,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@xeroapi/xero-mcp-server",
     "version": null
@@ -5724,7 +5724,7 @@
     "observability"
    ],
    "stars": 253,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "oci:ghcr.io/victoriametrics/mcp-victoriametrics:1.120.1",
     "version": null
@@ -5759,7 +5759,7 @@
     "databases"
    ],
    "stars": 246,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:mcp-server-milvus",
     "version": null
@@ -5794,7 +5794,7 @@
     "developer-tools"
    ],
    "stars": 173,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@docker/hub-mcp",
     "version": null
@@ -5829,7 +5829,7 @@
     "data"
    ],
    "stars": 172,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@confluentinc/mcp-confluent",
     "version": null
@@ -5864,7 +5864,7 @@
     "search"
    ],
    "stars": 163,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:opensearch-mcp-server-py",
     "version": null
@@ -5898,7 +5898,7 @@
     "observability"
    ],
    "stars": 161,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:logfire-mcp",
     "version": null
@@ -5933,7 +5933,7 @@
     "security"
    ],
    "stars": 126,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@auth0/auth0-mcp-server",
     "version": "0.1.0-beta.19"
@@ -5967,7 +5967,7 @@
     "communication"
    ],
    "stars": 114,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@twilio-alpha/mcp",
     "version": null
@@ -6002,7 +6002,7 @@
     "finance"
    ],
    "stars": 113,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:square-mcp-server",
     "version": null
@@ -6036,7 +6036,7 @@
     "cloud"
    ],
    "stars": 83,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@heroku/mcp-server",
     "version": null
@@ -6071,7 +6071,7 @@
     "databases"
    ],
    "stars": 73,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@pinecone-database/mcp",
     "version": null
@@ -6105,7 +6105,7 @@
     "communication"
    ],
    "stars": 66,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@mailgun/mcp-server",
     "version": null
@@ -6140,7 +6140,7 @@
     "documentation"
    ],
    "stars": 64,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@contentful/mcp-server",
     "version": null
@@ -6173,8 +6173,8 @@
    "categories": [
     "security"
    ],
-   "stars": 63,
-   "stars_as_of": "2026-12-19",
+   "stars": 64,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "oci:ghcr.io/aquasecurity/trivy-mcp",
     "version": null
@@ -6208,7 +6208,7 @@
     "security"
    ],
    "stars": 44,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:ggmcp",
     "version": null
@@ -6242,7 +6242,7 @@
     "developer-tools"
    ],
    "stars": 28,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@launchdarkly/mcp-server",
     "version": null
@@ -6520,8 +6520,8 @@
     "developer-tools",
     "productivity"
    ],
-   "stars": 23428,
-   "stars_as_of": "2026-12-19",
+   "stars": 23438,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:n8n-mcp",
     "version": null
@@ -6555,8 +6555,8 @@
     "design",
     "developer-tools"
    ],
-   "stars": 16459,
-   "stars_as_of": "2026-12-19",
+   "stars": 16469,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:figma-developer-mcp",
     "version": null
@@ -6590,8 +6590,8 @@
     "documentation",
     "project-management"
    ],
-   "stars": 6228,
-   "stars_as_of": "2026-12-19",
+   "stars": 6230,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:mcp-atlassian",
     "version": null
@@ -6625,8 +6625,8 @@
     "knowledge",
     "productivity"
    ],
-   "stars": 4586,
-   "stars_as_of": "2026-12-19",
+   "stars": 4590,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:mcp-obsidian",
     "version": null
@@ -6660,8 +6660,8 @@
     "communication",
     "productivity"
    ],
-   "stars": 3676,
-   "stars_as_of": "2026-12-19",
+   "stars": 3687,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:workspace-mcp",
     "version": null
@@ -6694,8 +6694,8 @@
    "categories": [
     "databases"
    ],
-   "stars": 3554,
-   "stars_as_of": "2026-12-19",
+   "stars": 3561,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:postgres-mcp",
     "version": null
@@ -6729,8 +6729,8 @@
     "knowledge",
     "search"
    ],
-   "stars": 3348,
-   "stars_as_of": "2026-12-19",
+   "stars": 3350,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:arxiv-mcp-server",
     "version": null
@@ -6763,8 +6763,8 @@
    "categories": [
     "communication"
    ],
-   "stars": 1932,
-   "stars_as_of": "2026-12-19",
+   "stars": 1934,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:slack-mcp-server",
     "version": null
@@ -6786,7 +6786,7 @@
    "official": false,
    "reference": false,
    "registry_name": "io.github.Softeria/ms-365-mcp-server",
-   "registry_version": "0.207.0",
+   "registry_version": "0.207.1",
    "repo": "https://github.com/Softeria/ms-365-mcp-server",
    "licence": "MIT",
    "terms_url": null,
@@ -6798,11 +6798,11 @@
     "communication",
     "productivity"
    ],
-   "stars": 1228,
-   "stars_as_of": "2026-12-19",
+   "stars": 1227,
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "npm:@softeria/ms-365-mcp-server",
-    "version": "0.207.0"
+    "version": "0.207.1"
    },
    "probed_at": null,
    "data_handling": null,
@@ -6833,7 +6833,7 @@
     "observability"
    ],
    "stars": 528,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:prometheus-mcp-server",
     "version": null
@@ -6867,7 +6867,7 @@
     "communication"
    ],
    "stars": 473,
-   "stars_as_of": "2026-12-19",
+   "stars_as_of": "2026-12-21",
    "hosting": {
     "package": "pypi:mcp-teams-server",
     "version": null

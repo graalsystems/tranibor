@@ -223,8 +223,8 @@ icons:
     source: https://elevenlabs.io/favicon.ico
   exa:
     file: exa.svg
-    sha256: ad58ddc96916a6ff91be96949ed0c238d5191e0c59be83229bbad4e031c8dc2b
-    source: https://exa.ai/images/logo/exa-logomark-blue.svg
+    sha256: 273bc4aa60ccb72be171f705ebcdd70785121d0e636edb5044b5a8841f8efc35
+    source: https://exa.ai/icon.svg
   fathom:
     file: fathom.png
     sha256: 32420a7ca6e985b90521ed1f6b47dc473834cb386817ff02720efb4126baa105
@@ -307,7 +307,7 @@ icons:
     source: https://www.granola.ai/favicon/favicon.ico
   heroku:
     file: heroku.png
-    sha256: 0c92dcb3bef5701690f1b1ecd76e76f7cd9e0b9d5df9d382b113511bff726c57
+    sha256: 972c809814b0023490ecf7b94670f9cc256326647fc650845dfb0d6ca1a1a6a2
     source: https://www.heroku.com/wp-content/uploads/2025/01/apple-touch-icon-180x180-1.png?w=180
   honeycomb:
     file: honeycomb.png
@@ -495,7 +495,7 @@ icons:
     source: https://assets.p0web.com/dark-parallel-symbol-1080.svg
   parsely:
     file: parsely.png
-    sha256: dd9fdca444a8739360b8d2ff008ad07ae4a3abf7a392887f97aaec8d36d93bdd
+    sha256: 98eb0096277db4df5ed0a475fe9810185f849f784ee89ad736c2ff40abb0f5c9
     source: https://www.parse.ly/wp-content/uploads/sites/6/2022/11/favicon-parsely.png?w=64
   paypal:
     file: paypal.png
@@ -564,7 +564,7 @@ icons:
   render:
     file: render.svg
     sha256: 6cf5f191283c02fdc425362524ca49cbd1070aedcb69845ea2e448ada878b329
-    source: https://render.com/icon.svg?icon.00d01gt742wgb.svg?dpl=98fa3af395b4
+    source: https://render.com/icon.svg?icon.00d01gt742wgb.svg?dpl=c3f22ca8c8af
   resend:
     file: resend.png
     sha256: 6fe4a222d46950f92131764c4760f4dc4aadbe114044e81027aac64e9b0e0358
