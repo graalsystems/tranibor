@@ -111,6 +111,10 @@ async def test_sources_name_the_bound_connector_and_what_a_conversation_can_call
     # turned on for: the binding was made while it was open, so it lifts nothing (S63-89, ADR 0133 amendment).
     await _set_connector("news-feed", availability="selected_projects")
     assert (await _needs(reader))["news"]["connector"]["reachable"] is False
+    # Made available in spaces (ADR 0348 §6, S105-05), it reaches every member's space.
+    await _set_connector("news-feed", available_in_spaces=True)
+    assert (await _needs(reader))["news"]["connector"]["reachable"] is True
+    await _set_connector("news-feed", available_in_spaces=False)
     # The administrator binds it again while it is restricted: the binding lifts the restriction.
     assert (await _bind(client, "news", "news-feed")).status_code == 200
     assert (await _needs(reader))["news"]["connector"]["reachable"] is True

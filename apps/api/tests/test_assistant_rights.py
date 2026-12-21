@@ -351,3 +351,80 @@ async def test_the_three_permissions(client: AsyncClient, org: str, offline: Pat
             settings.assistant_privacy_officer_groups = []
         # A group of another organisation's installation grants nothing here.
         assert not holds(Principal(user_id="u", email="u@x", groups=[AUDIENCE]), use, "northwind", row)
+
+
+# ───────────────────────── the organisation's space policy (S105-05, ADR 0348 §6) ─────────────────────────
+
+
+async def _space_policy(admin: AsyncClient, **body: Any) -> None:
+    await as_user(admin, "admin@northwind.dev")
+    put = await admin.put(f"{ORG}/space-policy", json=body)
+    assert put.status_code == 200, put.text
+
+
+async def _spent_by_an_automation(email: str, usd: float) -> None:
+    """A line of the person's space that no assistant wrote: a recipe's or an event rule's run."""
+    from tranibor_api.db.models import CostLedger, Project, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    async with session_scope(orgs="*") as session:
+        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
+        space = (
+            await session.execute(
+                select(Project).where(Project.kind == "personal", Project.owner_user_id == user.id)
+            )
+        ).scalar_one()
+        session.add(CostLedger(project_id=space.id, kind="model", cost_usd=usd, ts=utcnow()))
+
+
+async def test_the_space_month_cap_refuses_the_turn_once_the_person_s_space_is_spent(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """The organisation's monthly cap per person counts every line of the person's space: their automations'
+    as much as this assistant's turns. The assistant's own caps are far from spent; the space's is."""
+    await _member(client, "probe@northwind.dev", [AUDIENCE])
+    await _ready(client)
+    one = await _one_turn(client, app, upstream)  # the probe's space exists and has spent one turn
+
+    await _space_policy(client, month_cap_usd=one + 1.0)
+    person = await _as(app, "probe@northwind.dev")
+    conversation = await _open(person)
+    upstream.model.say("Ok.").say("Never said.")
+    assert (await _turn(person, conversation)).status_code == 200, "under the cap"
+
+    await _spent_by_an_automation("probe@northwind.dev", 1.0)
+    calls = len(upstream.model.requests)
+    refused = await _turn(person, conversation)
+    assert refused.status_code == 409, refused.text
+    assert "space_month" in refused.json()["detail"], refused.text
+    assert len(upstream.model.requests) == calls, "refused before the model"
+
+    await _space_policy(client, month_cap_usd=None)  # no cap: the turn is taken again
+    assert (await _turn(person, conversation)).status_code == 200
+
+
+async def test_a_member_outside_the_space_audience_takes_no_turn_in_their_space(
+    client: AsyncClient,
+    org: str,
+    app: Any,
+    offline: Path,  # noqa: F811
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    await _member(client, "reader@northwind.dev", [AUDIENCE])
+    await _ready(client)
+    await _space_policy(client, audience_groups=["finance"])
+    reader = await _as(app, "reader@northwind.dev")
+    conversation = await _open(reader)
+    upstream.model.say("Only once in finance.")
+    refused = await _turn(reader, conversation)
+    assert refused.status_code == 409, refused.text
+    assert refused.json()["code"] == "space_spend_refused" and "finance" in refused.json()["detail"]
+    assert upstream.model.requests == [], "refused before the model"
+
+    await _groups("reader@northwind.dev", [AUDIENCE, "finance"])
+    assert (await _turn(reader, conversation)).status_code == 200
