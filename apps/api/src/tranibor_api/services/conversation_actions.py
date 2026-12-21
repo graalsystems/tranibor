@@ -82,6 +82,7 @@ from .broker import (
 from .connected_accounts import NOT_CONNECTED
 from .conversation_needs import need_identities, previews, write_tools
 from .conversation_web import MARKED_SUMMARY, carry_mark, is_tainted
+from .costs import subject_project_of
 from .events import persist_event
 from .identity_exchange import SERVICE, UNAVAILABLE, USER_CONSENT, USER_EXCHANGE, Acting
 from .mcp_gateway import RouteRefusal, route_of
@@ -273,6 +274,7 @@ async def book(
             cost_usd=tool.operation.price_usd or 0.0,
             agent_slug=record.agent_slug,
             agent_version=record.agent_version,
+            subject_project_id=await subject_project_of(session, record),  # ADR 0348 §11
         )
     )
     await persist_event(

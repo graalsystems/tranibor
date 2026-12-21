@@ -1127,7 +1127,7 @@ async def close_session(session: AsyncSession, record: AgentSessionRecord, *, re
     """Books the key's spend with `session_id`, revokes the key, forgets its secret. Idempotent."""
     if record.status != "open":
         return
-    from .costs import record_cost
+    from .costs import record_cost, subject_project_of
     from .model_catalogue import priced_spend
 
     gateway = await session_gateway(session, record.org_id, record.model, settling=True)
@@ -1173,6 +1173,7 @@ async def close_session(session: AsyncSession, record: AgentSessionRecord, *, re
         )
         entry.session_id = record.id
         entry.agent_slug, entry.agent_version = record.agent_slug, record.agent_version
+        entry.subject_project_id = await subject_project_of(session, record)  # ADR 0348 §11
         record.cost_usd = round(record.cost_usd + spend.cost_usd, 6)
         try:
             await gateway.revoke(record.gateway_key_id)
