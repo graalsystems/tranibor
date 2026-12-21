@@ -38,6 +38,42 @@ start otherwise.
 The proxy cannot see inside TLS: methods, paths and headers are invisible to it. Allow hosts, not
 URLs.
 
+## Pages a model wrote
+
+Ask can write a page with scripts. What a model writes follows what its sources told it, so such a page is treated as
+hostile: it runs in a sandboxed frame, from a host of its own (the
+[content host](../../deployment.md#the-content-host-where-a-page-written-by-a-model-runs-adr-0301)), with no
+session, no storage and a policy that opens no connection. Four things are left that no browser lets a policy stop.
+The [page suite](../../security.md#a-page-a-model-wrote-and-what-it-can-do) plays each of them in Chromium, Firefox and WebKit at every change, so that a
+browser that starts or stops allowing one is seen.
+
+| What a page that runs can still do | Where | What limits it |
+| --- | --- | --- |
+| Send out what it shows: a WebRTC connection, a connection or a name resolved in advance (`preconnect`, `dns-prefetch`), a `prerender` | WebRTC in the three; hints in Chromium and WebKit; `prerender` in Chromium | Which pages run: a page written after restricted content or a file was read never runs, and by default only a page made from the person's own words does (`artifacts.pages`). What leaks is at most what the page shows |
+| Send the console back in its history | Firefox, WebKit | Ask's box keeps what was typed and not sent |
+| Write the clipboard, once the person pressed in the page | the three | The person presses **Use the page** before they click in it; the user guide says to read what they paste |
+| Freeze the console with an endless loop | Firefox, WebKit | Closing the tab; Chromium gives the frame its own process |
+
+**What an operator can add.**
+
+- **Keep `artifacts.pages` at its default**, and turn it off for an organisation whose discussions read what must
+  never leave, even as a page shows it (**Admin › Artifacts**, **Web pages and diagrams**).
+- **Put the content host on another registrable domain** than the console's (`example-content.net` beside
+  `app.example.com`): a browser then treats them as two sites, for its cookies and for the process a frame runs in.
+  A sibling sub-domain (`content.example.com`) is accepted, not preferred.
+- **On browsers you manage**, their own policies reach what a page cannot be refused:
+  - Chrome and Edge: `NetworkPredictionOptions: 2` turns off DNS prefetching, preconnection and prerendering, and
+    `WebRtcIPHandling: disable_non_proxied_udp` sends WebRTC only through your proxy, which can refuse it;
+  - Firefox: the preferences `network.dns.disablePrefetch: true`, `network.prefetch-next: false` and
+    `network.http.speculative-parallel-limit: 0`; `media.peerconnection.enabled: false` turns WebRTC off.
+
+  Turning WebRTC off also stops calls and meetings held in that browser.
+- **On your network**, refusing outbound STUN and TURN (UDP and TCP 3478, 5349) narrows WebRTC, without closing it:
+  a TURN server can listen on 443.
+
+None of these is made by Tranibor, and none is a wall a page cannot meet on a browser that you do not manage: what
+decides is still which pages run.
+
 ## Tokens and their scopes
 
 | Scope | Opens | Never opens |

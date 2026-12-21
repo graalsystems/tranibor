@@ -512,6 +512,13 @@ frame, and no form in it can post. And four things a page that runs can do to it
   script forges it. Whoever holds the address can read that one version while the person's session lives and their right
   holds. The address says nothing by itself: the token is sealed.
 
+**What an operator can add**, outside the platform: a content host on another registrable domain, browser policies
+on the machines it manages (Chrome and Edge `NetworkPredictionOptions: 2` and `WebRtcIPHandling:
+disable_non_proxied_udp`; Firefox `network.dns.disablePrefetch`, `network.prefetch-next`,
+`network.http.speculative-parallel-limit: 0`, `media.peerconnection.enabled: false`), and a network that refuses
+outbound STUN and TURN. Each narrows a way out on the machines it reaches; none is a wall on another one. The
+operator's page says which: [Security model, Pages a model wrote](site/host/security.md#pages-a-model-wrote).
+
 **So what decides is which pages run** (`services/artifact_pages.py`), since a page opens a way out that the discussion did
 not have: the web tools read only an address a search returned, and an organisation may have closed them. The
 organisation's setting `artifacts.pages` says how far, and is read again each time an address is opened:
