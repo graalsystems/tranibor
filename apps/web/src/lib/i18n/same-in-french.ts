@@ -171,6 +171,8 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "project.groups.a2a",
   "project.groups.agents",
   "project.groups.notifications",
+  "project.health.cell.born",
+  "project.health.cell.decisions",
   "project.home.total",
   "project.notifications.title",
   "project.workflow.yaml",
