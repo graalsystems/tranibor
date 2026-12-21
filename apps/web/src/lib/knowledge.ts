@@ -462,6 +462,7 @@ export function distillationLabel(
     });
   }
   const dropped = Array.isArray(d.dropped) ? d.dropped.length : 0;
+  const conflicts = Number(d.conflicts ?? 0);
   return tl("lib.knowledge.distillation.waiting", {
     skill: String(d.skill),
     version: String(d.version),
@@ -471,6 +472,13 @@ export function distillationLabel(
           dropped,
           "lib.knowledge.distillation.dropped.one",
           "lib.knowledge.distillation.dropped.many",
+        )
+      : "",
+    disagree: conflicts
+      ? counted(
+          conflicts,
+          "lib.knowledge.distillation.disagree.one",
+          "lib.knowledge.distillation.disagree.many",
         )
       : "",
   });

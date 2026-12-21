@@ -40,6 +40,9 @@ describe("distillation (S33-05)", () => {
     expect(distillationLabel({ status: "running" })).toBe("distilling…");
     expect(distillationLabel({ status: "failed", error: "no converted document" })).toBe("failed: no converted document");
     expect(distillationLabel(base.distillation)).toBe("architecture-principles v2: 12 principles, waiting for review (1 dropped: no source)");
+    expect(distillationLabel({ ...base.distillation, conflicts: 2 })).toBe(
+      "architecture-principles v2: 12 principles, waiting for review (1 dropped: no source) \u00b7 sources disagree in 2 places",
+    );
   });
 
   it("says where a running distillation is, and why a failed one stopped", () => {

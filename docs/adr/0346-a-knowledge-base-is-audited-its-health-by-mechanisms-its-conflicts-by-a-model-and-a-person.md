@@ -125,13 +125,30 @@ Two facts bound the answer:
 
 ### What changes elsewhere
 
-10. **The distillation's merge no longer joins incompatible candidates** (amends ADR 0082 §1).
-    `REDUCE_INSTRUCTIONS` gains a rule: candidates that state the same rule with incompatible values
-    are not merged; they are answered under `conflicts`, each with its sources. The platform checks
-    their sources as it checks a principle's, and the skill version lists them in
-    `references/sources.md` for the person who approves it (it is `pending_review` whatever its tier,
-    ADR 0051). The prompt's digest is in the merge's key: the next distillation of every base pays one
-    merge again.
+10. **What a distilled principle states is checked against what it cites, and a skill says where its
+    sources disagree** (amends ADR 0082 §1 and ADR 0051's distillation; S88-02). Built first because the
+    merge prompt alone could not hold: a base of one part is never merged at all, and the map prompt is
+    the organisation's to edit. The checks run on the final principles, merged or not, with no model
+    call:
+    - a **figure** (a number with a unit: `30 days`, `90 jours`, `99.9 %`) a principle states must occur
+      in what it cites (the cited section when the document has it, the whole document otherwise), units of
+      one dimension compared after conversion (`12 months` is `1 year`); otherwise the principle is dropped
+      and the reason said;
+    - a principle whose cited sources hold different figures of that dimension, in sentences sharing its
+      words, is published **disputed**; two principles of one subject whose figures never agree are both
+      disputed;
+    - the merge prompt keeps incompatible candidates out of `principles` and answers them under
+      `conflicts`; a side is kept only when it names a candidate and a document that candidate cited, and
+      the excerpt shown is the document's own sentence, found by the platform, never the model's words;
+    - `SKILL.md` gains *Where the sources disagree*, each side as `document § section: “excerpt”`, and tells
+      the agent to say that the sources disagree rather than choose; the distillation's record counts them.
+    The corpus a distillation reads leaves out documents that declare themselves deprecated (a run is not
+    served them, ADR 0174 §3) and strips each document's OKF header, which reached the model as text; and
+    a citation by title lands on a document only when no other document bears that title. The rules have a
+    version in the merge's key (`GROUNDING_VERSION`), so a stored merge checked by older rules is not
+    reused. What it does not catch: a statement that drops the figure ("kept for a defined period"),
+    figures written out in words beyond small numbers, prose disagreements without figures; those are
+    the audit's (points 4 to 9).
 11. **The detector is measured before anyone relies on it.** A seeded corpus (documents written for
     the purpose, in English and in French, with planted contradictions of five kinds: a figure, a
     deadline, a normative verb, a definition, an older version; scope traps that look like
