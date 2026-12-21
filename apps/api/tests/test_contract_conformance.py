@@ -20,9 +20,7 @@ VERBS = {"get", "post", "put", "patch", "delete"}
 #: operation the API already serves, before the API honours it. Until the story named serves it, the API
 #: refuses it (422) rather than ignore it. The story that serves it removes the entry and the refusal.
 CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {
-    # S105-01 (ADR 0348): `runMyTask` and `makeArtifactAgain` refuse the query parameter in their router.
-    ("runMyTask", "again"): "S105-08 (ADR 0348 §9)",
-    ("makeArtifactAgain", "again"): "S105-08 (ADR 0348 §9)",
+    # S105-05 and S105-08 serve the inputs S105-01 declared first.
 }
 
 

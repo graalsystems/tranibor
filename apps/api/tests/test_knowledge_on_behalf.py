@@ -402,7 +402,8 @@ async def test_a_scheduled_task_run_without_delegation_reads_no_restricted_base(
         await _prepared(child)
 
     # On demand: the session's identity, and the person reads the base.
-    ran = await person.post(f"{TASKS}/morning_brief/run")
+    # `again`: the scheduled run is still open, and a plain click would answer it (ADR 0348 §9).
+    ran = await person.post(f"{TASKS}/morning_brief/run", params={"again": "true"})
     assert ran.status_code == 201, ran.text
     (manual,) = [i for i, _ in await _runs(PARIS) if i.documents["task"]["trigger"] == "on_demand"]
     assert manual.initiated_by == f"person:{PARIS}"
@@ -521,7 +522,8 @@ async def test_a_standing_run_without_delegation_searches_and_reads_nothing_of_a
     assert await _search(client, "run-bare", token) == 0
     assert await _read(client, "run-bare", token) == 404
 
-    ran = await person.post(f"{TASKS}/morning_brief/run")
+    # `again`: the scheduled run is still open, and a plain click would answer it (ADR 0348 §9).
+    ran = await person.post(f"{TASKS}/morning_brief/run", params={"again": "true"})
     assert ran.status_code == 201, ran.text
     (manual,) = [i for i, _ in await _runs(PARIS) if i.documents["task"]["trigger"] == "on_demand"]
     manual_token = await _task_run(manual, "run-click")

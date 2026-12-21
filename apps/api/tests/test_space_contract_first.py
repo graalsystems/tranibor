@@ -1,10 +1,10 @@
 """S105-01 (ADR 0348): what the contract of a member's space declares before the API serves it is refused or
 left out, never ignored nor answered with a value that is not true yet.
 
-The contract lands first (ADR 0001): `again` on running a task and making an artifact again (S105-08) and
-`space_owner` in `Role`, which a member's space gives and a membership never holds (S105-04). The fields a
-served answer gains (`subject_project`, `discussions_about`) are optional in the contract and left out until a
-story fills them; S105-05 serves `available_in_spaces`.
+The contract lands first (ADR 0001): `again` on running a task and making an artifact again (served since
+S105-08), `available_in_spaces` on a connector's update (served since S105-05) and `space_owner` in `Role`,
+which a member's space gives and a membership never holds (S105-04). The fields a served answer gains
+(`subject_project`, `discussions_about`) are optional in the contract and left out until a story fills them.
 """
 
 from __future__ import annotations
@@ -44,15 +44,11 @@ def test_the_administration_door_does_not_offer_the_space_owner_role() -> None:
     ids=["runMyTask", "makeArtifactAgain"],
 )
 @pytest.mark.parametrize("value", ["true", "false"])
-async def test_again_is_refused_until_it_is_served(
-    client: AsyncClient, admin: str, path: str, value: str
-) -> None:
-    """Refused before anything is looked up: without `again` the same call reaches the route (404 for an
-    unknown task or artifact); with it, true or false, a 422 that names the story that serves it."""
+async def test_again_is_served_now(client: AsyncClient, admin: str, path: str, value: str) -> None:
+    """S105-08 serves `again`: with it, true or false, the call reaches the route as without it (404 for an
+    unknown task or artifact). What it does is `test_space_runs.py`'s."""
     assert (await client.post(path)).status_code == 404
-    refused = await client.post(path, params={"again": value})
-    assert refused.status_code == 422, refused.text
-    assert "S105-08" in refused.json()["detail"]
+    assert (await client.post(path, params={"again": value})).status_code == 404
 
 
 def test_the_fields_a_served_answer_gains_are_optional_and_left_out_until_they_are_served() -> None:
