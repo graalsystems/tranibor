@@ -10,15 +10,15 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from tranibor_contracts.env import LEGACY_PREFIX
+from tranibor_contracts.env import FORMER_PREFIX
 from tranibor_outpost.runhost_docker import SECRET_VARIABLES
 
-#: The run token under its former name, which the executor also gives a runner of the previous release.
-LEGACY_RUN_TOKEN = f"{LEGACY_PREFIX}RUN_TOKEN"
+#: The run token under its former name: no longer given since 0.34.0 (ADR 0176 R4), watched to prove it.
+LEGACY_RUN_TOKEN = f"{FORMER_PREFIX}RUN_TOKEN"
 #: The names the scripted `docker` reports from its own environment, beside its arguments.
 WATCHED = ("TRANIBOR_RUN_TOKEN", LEGACY_RUN_TOKEN, "CLAUDE_CODE_OAUTH_TOKEN")
-#: Every variable whose value is a secret, under either name.
-SECRETS = SECRET_VARIABLES | {LEGACY_RUN_TOKEN}
+#: Every variable whose value is a secret.
+SECRETS = SECRET_VARIABLES
 #: The runs network of the scripted Docker: internal, as the personal installation's is.
 NETWORK = "tranibor_runs"
 

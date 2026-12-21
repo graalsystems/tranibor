@@ -86,10 +86,12 @@ async def test_the_secrets_are_named_never_valued_on_the_command_line(tmp_path: 
     # Named on the command line; the values are in docker's own environment, and only the runner's start
     # has them.
     named = _pairs(runner["argv"])
-    assert {"TRANIBOR_RUN_TOKEN", LEGACY_RUN_TOKEN, "CLAUDE_CODE_OAUTH_TOKEN"} <= set(named)
+    assert {"TRANIBOR_RUN_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"} <= set(named)
+    # The former name is no longer given (ADR 0176 R4, 0.34.0).
+    assert LEGACY_RUN_TOKEN not in named
     assert runner["env"] == {
         "TRANIBOR_RUN_TOKEN": RUN_TOKEN,
-        LEGACY_RUN_TOKEN: RUN_TOKEN,
+        LEGACY_RUN_TOKEN: None,
         "CLAUDE_CODE_OAUTH_TOKEN": TOKEN,
     }
     # What is not secret is given by value: where the run is, what pays for its model, where its API is.
