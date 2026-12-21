@@ -124,7 +124,7 @@ jobs:
     # ADR 0181 round D: the core's whole suite with the first-party plugins' extensions uninstalled, less
     # the files that still need them (`tests/core_alone/need_the_plugins.txt`, a ceiling that only falls:
     # `tests/core_alone/test_need_the_plugins_list.py`). The `ci` workflow's job of the same name runs the
-    # boundary on every Python PR.
+    # boundary and the core's test files the PR changed on every Python PR.
     if: inputs.job != 'servicenow-live'
     runs-on: ubuntu-latest
     timeout-minutes: 120

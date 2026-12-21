@@ -163,9 +163,11 @@ async def test_describe_project_says_how_it_is_set_up_and_what_the_reader_may_do
 
 
 def _workflow(name: str) -> str:
-    from tranibor_core.dsl import template_yaml
+    """A workflow of the core's (`default-simple` names the `software-delivery` plugin's gates and step
+    effects, which a deployment without its extension refuses), named `name`."""
+    from tranibor_testkit.workflows import CORE_SIMPLE
 
-    return template_yaml("default-simple").replace("name: default-simple", f"name: {name}", 1)
+    return CORE_SIMPLE.replace("name: core-simple", f"name: {name}", 1)
 
 
 def _broken(name: str) -> str:

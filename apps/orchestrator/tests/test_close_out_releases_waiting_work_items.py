@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from tranibor_testkit.workflows import use_workflow
 
 from .conftest import Fixture
 
@@ -76,13 +77,16 @@ async def _waiting(setup: Fixture, key: str, action: str, *, started: bool) -> s
 
 
 async def _done(setup: Fixture) -> None:
+    """The fixture's work item at the end of a workflow of the core's: the `setup` project's default is the
+    `software-delivery` plugin's `default-simple` (`merged`) only where the plugin is installed."""
     from tranibor_api.db.models import WorkItem
     from tranibor_api.db.session import session_scope
 
+    await use_workflow(setup)
     async with session_scope(orgs="*") as session:
         row = await session.get(WorkItem, setup.work_item_id)
         assert row is not None
-        row.state = "merged"
+        row.state = "done"
 
 
 async def test_closing_the_last_blocker_starts_and_resumes_what_waited(setup: Fixture) -> None:

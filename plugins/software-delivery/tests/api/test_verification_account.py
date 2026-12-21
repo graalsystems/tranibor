@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A project's verification account (S99-04, ADR 0312 §3): the deployment check signs in with a sealed secret.
 
 The account is a connector of the kind `verification`: the application's address, how to sign in, the roles
@@ -5,6 +6,9 @@ that may use it, and a secret typed once and sealed (ADR 0058). Only a run of th
 connector names is offered `verification_fetch`; the API sends the secret under the application's address
 only, audits every use, and the value never comes back: not in the tool's answer (even when the application
 echoes it), not in the run's events, not in the audit log, not in the connector's own answers.
+
+The `verification` kind and its `http` type are the `software-delivery` plugin's (ADR 0181, round D): without
+its extension no account can be declared, so these tests left `apps/api/tests` for the plugin's suite.
 """
 
 from __future__ import annotations

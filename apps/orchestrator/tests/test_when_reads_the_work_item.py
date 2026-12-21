@@ -23,7 +23,9 @@ pytestmark = pytest.mark.asyncio
 HISTORIES = pathlib.Path(__file__).resolve().parents[3] / "tests" / "replay" / "histories"
 
 #: The pattern of "Let a low-risk change skip the maintainer's approval" (`docs/site/use/workflows.md`),
-#: cut down to its steps.
+#: cut down to its steps. Its approved state is not named `pr_approved`: a platform step into a `pr_` state
+#: opens a pull request (the name's effect, #175), a step effect of the `software-delivery` plugin, which a
+#: deployment without its extension refuses (ADR 0181, round D). `when` reads the same values either way.
 LOW_RISK = """apiVersion: tranibor/v1
 kind: Workflow
 metadata: { name: low-risk-skips-approval, version: 1 }
@@ -37,7 +39,7 @@ states:
   inbox: { display: To triage }
   triaged: { display: Triaged }
   awaiting_pr_approval: { display: Pull request to approve, kind: wait }
-  pr_approved: { display: Pull request approved }
+  approved: { display: Pull request approved }
   integrated: { display: Merged, terminal: true }
 transitions:
   - { id: t-triage, from: inbox, to: triaged, by: triager, outputs: [size, risk] }
@@ -48,11 +50,11 @@ transitions:
     outputs: [verdict, review_markdown]
   - id: t-approve-low-risk
     from: awaiting_pr_approval
-    to: pr_approved
+    to: approved
     by: platform
     when: { risk: low, size: S }
-  - { id: t-approve-pr, from: awaiting_pr_approval, to: pr_approved, by: maintainers }
-  - { id: t-merge, from: pr_approved, to: integrated, by: platform }
+  - { id: t-approve-pr, from: awaiting_pr_approval, to: approved, by: maintainers }
+  - { id: t-merge, from: approved, to: integrated, by: platform }
 """
 
 

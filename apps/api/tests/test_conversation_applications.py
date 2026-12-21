@@ -419,16 +419,6 @@ async def _scm(project: dict[str, Any], type_: str | None) -> None:
         session.add(Connector(project_id=project["id"], kind="scm", type=type_, config=config))
 
 
-async def _org_of(project: dict[str, Any]) -> str:
-    from tranibor_api.db.models import Project
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        row = await session.get(Project, project["id"])
-        assert row is not None
-        return str(row.org_id)
-
-
 async def _starter_for(project: dict[str, Any], starter: str) -> Any:
     from tranibor_api.db.models import Project
     from tranibor_api.db.session import session_scope
@@ -440,13 +430,12 @@ async def _starter_for(project: dict[str, Any], starter: str) -> Any:
         return await repository_starter(session, row.org_id, row, starter)
 
 
-async def test_outside_the_fakes_a_github_starter_uses_the_installation_the_organisation_claimed(
+async def test_outside_the_fakes_a_project_the_app_does_not_serve_starts_no_github_starter(
     client: AsyncClient, org: str, project: dict[str, Any], real_adapters: None
 ) -> None:
-    from tranibor_adapters.github.repository_starter import GitHubRepositoryStarter
+    """Which installation a project the App serves starts with is the `software-delivery` plugin's half: such
+    a project has the plugin's GitHub `scm` connector (`test_github_starter_installation.py` of its suite)."""
     from tranibor_api.errors import ApiError
-
-    from .github_app_kit import add_organisation, claim_for
 
     assert await _starter_for(project, "https://gitlab.example.org/northwind/app-starter") is None, (
         "no forge implements a starter elsewhere: a person starts the repository"
@@ -457,26 +446,6 @@ async def test_outside_the_fakes_a_github_starter_uses_the_installation_the_orga
         502,
         "starter_forge_not_connected",
     ), "a project whose code is not reached through the App cannot deliver in the repository it would start"
-
-    await _scm(project, "github")
-    with pytest.raises(ApiError) as unclaimed:
-        await _starter_for(project, STARTER)
-    assert unclaimed.value.extra["code"] == "starter_owner_unclaimed"
-    assert "not installed on `northwind`" in unclaimed.value.detail
-
-    globex = await add_organisation("globex")
-    await claim_for(77, "northwind", globex)
-    with pytest.raises(ApiError):
-        await _starter_for(project, STARTER)  # another organisation's installation is never borrowed
-
-    await claim_for(5, "northwind", await _org_of(project))
-    starting = await _starter_for(project, STARTER)
-    assert isinstance(starting, GitHubRepositoryStarter) and starting.private
-    assert (starting.auth.app_id, starting.auth.pinned_installation, starting.auth.pinned_account) == (
-        "5242171",
-        5,
-        "northwind",
-    )
 
 
 async def test_outside_the_fakes_another_forge_as_the_projects_source_control_is_refused(

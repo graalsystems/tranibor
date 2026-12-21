@@ -1,9 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
 """A core template keeps its catalogue agents on a deployment with its own offline plugins.
 
 A deployment that mounts its private plugins as `global.plugins.offline` (`TRANIBOR_PLUGINS_OFFLINE`)
 replaced the directory the core's templates read their `catalogue:` names from: on an operator's dev,
 `github-software-delivery` was refused with "`catalogue:triager`: the platform's catalogue has no such
 agent". The names now resolve in the deployment's directory first, then in the plugins the core ships.
+
+The templates that name `catalogue:` agents (`github-software-delivery`, `software-delivery-governed`) are
+the `software-delivery` plugin's to run: their workflows name its gates and step effects, and a deployment
+without its extension refuses them (ADR 0181, round D). This test left `apps/api/tests` for the plugin's
+suite, where the template installs.
 """
 
 from __future__ import annotations

@@ -78,6 +78,10 @@ jobs:
       # The short jobs that need neither Docker nor root run on our light runners (`LIGHT_RUNNER`), on the same
       # terms: never a fork's pull request nor a dependency bump.
       light-runner: ${{ steps.python-runner.outputs.light }}
+      # The core's test files the push added or changed, as a JSON list: the `core-without-plugins` job runs them
+      # without the plugins' extensions, so that a test that needs a plugin is red on its own PR, not the night
+      # after (the nightly core-without-plugins, red from 2026-12-12 to 2026-12-21 on tests each merged green).
+      core-tests: ${{ steps.core-tests.outputs.core_files }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -440,6 +444,16 @@ jobs:
               - 'packages/core/src/tranibor_core/artifact_pages.py'
               - 'tools/e2e_pages_api.py'
               - '.github/workflows/ci.yml'
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: core-tests
+        with:
+          list-files: json
+          filters: |
+            core:
+              - added|modified: 'packages/**/test_*.py'
+              - added|modified: 'apps/api/tests/**/test_*.py'
+              - added|modified: 'apps/orchestrator/tests/**/test_*.py'
+              - added|modified: 'tests/**/test_*.py'
       - id: python-runner
         env:
           OURS: ${{ vars.PYTHON_RUNNER }}
@@ -568,7 +582,8 @@ jobs:
     # ADR 0181 round D: the core runs with the first-party plugins' extensions uninstalled. The environment
     # is built without `tranibor-software-delivery` and `tranibor-investment-research`; the job runs the
     # boundary (what the API and the worker start with, the seams, the architecture guards, the replay of
-    # every archived history the core's workflows carry), not the whole suite a second time. The nightly
+    # every archived history the core's workflows carry) and the core's test files the push added or changed,
+    # not the whole suite a second time. The nightly
     # `core-without-plugins` job runs the core's whole suite in the same environment, less the files
     # `tests/core_alone/need_the_plugins.txt` lists (a ceiling: a file leaves it and none is added).
     needs: changes
@@ -582,11 +597,26 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with: { enable-cache: true }
       - run: uv sync --frozen --no-install-package tranibor-software-delivery --no-install-package tranibor-investment-research
-      - name: the core's boundary, without the plugins' extensions
-        run: >-
-          uv run --no-sync pytest -n 4 -q -m "not slow" tests/core_alone tests/architecture tests/replay
-          packages/adapters/tests apps/orchestrator/tests/test_worker_seam.py
-          apps/api/tests/test_extension_routes.py apps/api/tests/test_contract_conformance.py
+      # The boundary, and the core's test files this push added or changed (`changes.outputs.core-tests`), less
+      # those the core's suite does not collect (`norecursedirs`) and those `need_the_plugins.txt` lists.
+      - name: the core's boundary and its changed test files, without the plugins' extensions
+        env:
+          CHANGED: ${{ needs.changes.outputs.core-tests }}
+        run: |
+          mapfile -t changed < <(uv run --no-sync python - <<'EOF'
+          import json, os, pathlib
+          outside = ("apps/web/", "tests/live/", "tests/cluster/", "tests/e2e/", "tests/fixtures/repos/")
+          listed = pathlib.Path("tests/core_alone/need_the_plugins.txt").read_text(encoding="utf-8").splitlines()
+          ignored = {line.strip() for line in listed if line.strip() and not line.startswith("#")}
+          for name in json.loads(os.environ.get("CHANGED") or "[]"):
+              if pathlib.Path(name).is_file() and not name.startswith(outside) and name not in ignored:
+                  print(name)
+          EOF
+          )
+          echo "the core's test files this push changed: ${#changed[@]}"
+          uv run --no-sync pytest -n 4 -q -m "not slow" tests/core_alone tests/architecture tests/replay \
+            packages/adapters/tests apps/orchestrator/tests/test_worker_seam.py \
+            apps/api/tests/test_extension_routes.py apps/api/tests/test_contract_conformance.py "${changed[@]}"
 
   contracts:
     needs: changes

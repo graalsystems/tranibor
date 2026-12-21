@@ -1,15 +1,19 @@
 """The core's suite runs with the first-party plugins' extensions uninstalled (ADR 0181, round D).
 
-Two jobs carry the proof: `core-without-plugins` in `ci.yml` runs the boundary on every Python PR, and the
-nightly job of the same name runs the core's whole suite, less the files that still need a plugin
-(`tests/core_alone/need_the_plugins.txt`). Both build the environment without the two extensions and set
-`TRANIBOR_TEST_CORE_ALONE=1`, which turns on `tests/core_alone`: a job that installed them by mistake fails
-there instead of proving nothing.
+Two jobs carry the proof: `core-without-plugins` in `ci.yml` runs the boundary and the core's test files the
+push changed on every Python PR, and the nightly job of the same name runs the core's whole suite, less the
+files that still need a plugin (`tests/core_alone/need_the_plugins.txt`). Both build the environment
+without the two extensions and set `TRANIBOR_TEST_CORE_ALONE=1`, which turns on `tests/core_alone`: a job
+that installed them by mistake fails there instead of proving nothing.
 """
 
 from __future__ import annotations
 
+import json
+import os
 import pathlib
+import subprocess
+import sys
 from typing import Any
 
 import pytest
@@ -44,6 +48,38 @@ def test_the_pr_job_runs_the_core_alone_checks_and_the_seams() -> None:
     [tests] = [run for run in _runs(_job("ci.yml")) if "pytest" in run]
     for path in ("tests/core_alone", "tests/architecture", "tests/replay", "test_worker_seam.py"):
         assert path in tests, path
+
+
+def test_the_pr_job_runs_the_core_s_test_files_the_push_changed() -> None:
+    """The nightly job was red from 2026-12-12 to 2026-12-21 on tests that needed the `software-delivery`
+    plugin, each merged green: the PR job ran the boundary alone. It now runs the core's test files the push
+    added or changed too, less those the core's suite does not collect and those the list names."""
+    jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8"))["jobs"]
+    assert jobs["changes"]["outputs"]["core-tests"] == "${{ steps.core-tests.outputs.core_files }}"
+    [listing] = [step for step in jobs["changes"]["steps"] if step.get("id") == "core-tests"]
+    assert listing["with"]["list-files"] == "json"
+    for pattern in ("packages/**", "apps/api/tests/**", "apps/orchestrator/tests/**", "tests/**"):
+        assert f"added|modified: '{pattern}/test_*.py'" in listing["with"]["filters"], pattern
+    [step] = [step for step in _job("ci.yml")["steps"] if "pytest" in str(step.get("run", ""))]
+    assert step["env"]["CHANGED"] == "${{ needs.changes.outputs.core-tests }}"
+    assert step["run"].rstrip().endswith('"${changed[@]}"')
+
+    selection = step["run"].split("<<'EOF'\n", 1)[1].split("\nEOF\n", 1)[0]
+    changed = [
+        "apps/api/tests/test_run_git_token.py",
+        "apps/api/tests/test_a_file_the_push_deleted.py",
+        "tests/e2e/test_m1_one_ticket.py",
+        "apps/web/tests/test_not_python.py",
+    ]
+    picked = subprocess.run(
+        [sys.executable, "-c", selection],
+        cwd=ROOT,
+        env={**os.environ, "CHANGED": json.dumps(changed)},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    assert picked == ["apps/api/tests/test_run_git_token.py"]
 
 
 def test_the_pr_job_is_part_of_the_gate() -> None:
