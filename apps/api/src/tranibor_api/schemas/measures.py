@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from .base import Dto, PageMeta
+from .base import Dto, PageMeta, absent
 
 
 class MemoryDto(Dto):
@@ -139,6 +139,16 @@ class CostRow(Dto):
     runs: int = 0
     #: The part of `cost_usd` that a demonstration history import wrote (ADR 0216): never measured.
     imported_usd: float = 0.0
+    #: The slug of the project the row's discussion lines are about (ADR 0348 §11); left out of the answer
+    #: until S105-11 writes it.
+    subject_project: str | None = Field(default=None, exclude_if=absent)
+
+
+class CostDiscussionsAbout(Dto):
+    """What the discussions about a project cost, paid by their people's spaces (ADR 0348 §11)."""
+
+    spent_usd: float = Field(default=0.0, ge=0)
+    count: int = Field(default=0, ge=0)
 
 
 class CostTotal(Dto):
@@ -179,6 +189,8 @@ class CostReport(Dto):
     currency: str = Field(default="EUR", pattern=r"^[A-Z]{3}$")
     fx: CostFx = Field(default_factory=CostFx)
     rows: list[CostRow] = Field(default_factory=list)
+    #: In a project's report only (ADR 0348 §11); left out of the answer until S105-11 fills it.
+    discussions_about: CostDiscussionsAbout | None = Field(default=None, exclude_if=absent)
     total: CostTotal = Field(default_factory=CostTotal)
 
 

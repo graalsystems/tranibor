@@ -21,7 +21,7 @@ from ..db.models import TaskEvent
 from ..db.models import TaskSubscription as Row
 from ..db.org_aliases import organisation_by_slug_or_alias
 from ..deps import Db, Me, PlatformDb
-from ..errors import PROBLEM_JSON, not_found, unauthorized
+from ..errors import PROBLEM_JSON, not_found, unauthorized, unprocessable
 from ..schemas.assistants import SLUG
 from ..schemas.tasks import (
     InboxList,
@@ -102,7 +102,9 @@ async def delete_task(org: str, slug: Slug, task: str, session: Db, principal: M
     status_code=status.HTTP_201_CREATED,
     operation_id="runMyTask",
 )
-async def run_task(org: str, slug: Slug, task: str, session: Db, principal: Me) -> TaskRun:
+async def run_task(org: str, slug: Slug, task: str, session: Db, principal: Me, request: Request) -> TaskRun:
+    if "again" in request.query_params:  # declared by S105-01, served by S105-08: refuse, never ignore
+        raise unprocessable("`again` is not served yet (S105-08).")
     item, project = await assistant_tasks.run_now(session, principal, org, slug, task)
     return TaskRun(work_item_id=item.id, key=item.tracker_key, project=project)
 
