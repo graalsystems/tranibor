@@ -5333,6 +5333,14 @@ stories:
     size: S
     depends_on: [S63-123]
     notes: "ADR 0339, amends ADR 0278 (§5, §8). `member_email` in `plugin-server.schema.json`; `X-Tranibor-Member-Email` next to the member's secrets, never alone."
+  - id: S63-151
+    title: "fix(plugin): Ask's discussion may spend what building a tool costs"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: XS
+    depends_on: [S63-50]
+    notes: "Found in production on 2026-12-21. Ask 0.3.15: 5 $ per discussion (the platform's default) and 50 $ per person and month, was 1 $ and 10 $."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

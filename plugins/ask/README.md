@@ -6,9 +6,9 @@ vocabulary.
 
 | Part | Path | What it is |
 |:--|:--|:--|
-| Manifest | [`plugin.yaml`](plugin.yaml) | `ask` 0.3.14, core `>=0.30.1,<1.0.0` |
+| Manifest | [`plugin.yaml`](plugin.yaml) | `ask` 0.3.15, core `>=0.30.1,<1.0.0` |
 | Agent | [`agents/ask.yaml`](agents/ask.yaml) | a `prompt` agent: reads the platform as the person before it claims anything, cites numbered sources, says what it could not read, never claims a change, answers in the language of the question |
-| Assistant | [`assistants/ask.yaml`](assistants/ask.yaml) | surfaces console, MCP and embed; every knowledge base the person may read (`knowledge: [{reach: person}]`, ADR 0238); the `research` task (ADR 0239) and the `make` task (ADR 0309 §5); a per-user monthly budget; conversations kept 90 days; a memory of facts about the person that the agent only proposes (ADR 0136) |
+| Assistant | [`assistants/ask.yaml`](assistants/ask.yaml) | surfaces console, MCP and embed; every knowledge base the person may read (`knowledge: [{reach: person}]`, ADR 0238); the `research` task (ADR 0239) and the `make` task (ADR 0309 §5); a budget of 5 $ per discussion and 50 $ per person and month (an installation lowers or raises either, `policy_overrides.budget`); conversations kept 90 days; a memory of facts about the person that the agent only proposes (ADR 0136) |
 | Workflow | [`workflows/make.yaml`](workflows/make.yaml) | the `make` task: one job step in the job image `make` (`packages/make`), which runs the script the person confirmed on the discussion's files, with no network |
 | Evals | [`evals/ask.yaml`](evals/ask.yaml), [`evals/ask-conversations.yaml`](evals/ask-conversations.yaml) | the instruction checks, and the conversation suite on fixture persons (ADR 0140) |
 
