@@ -405,6 +405,51 @@ another gateway names the provider's model behind it in `modelInfo.provider_mode
 alias beside it. It is the platform's own key, read by nothing else; LiteLLM's `base_model` is not used
 for it because it also changes how LiteLLM prices a call.
 
+**A model whose upstream is another LiteLLM reads its prices there** ([ADR 0345](adr/0345-a-model-behind-another-gateway-takes-its-prices-and-its-model-from-it.md)).
+When the embedded gateway sends a model to an alias of another LiteLLM (a platform's own gateway), that
+gateway already holds the model's price sheet and the provider's model behind the alias. Writing them a second
+time in `tranibor-litellm.models` lets the two copies drift apart, and every change of model or price needs a
+change on both sides. Mark the entry `fromUpstream: true` and give it no price:
+
+```yaml
+tranibor-litellm:
+  extraSecretEnv:
+    - { name: PLATFORM_LLM_KEY, secretName: gateway-secrets, key: platform-llm-key }
+  models:
+    - alias: platform/strong
+      model: anthropic/tranibor-claude-opus        # the provider prefix, then the alias upstream
+      apiBase: "http://litellm.inference.svc.cluster.local:4000"
+      apiKeyEnv: PLATFORM_LLM_KEY
+      fromUpstream: true
+    - alias: platform/embed
+      model: openai/tranibor-embed
+      apiBase: "http://litellm.inference.svc.cluster.local:4000/v1"
+      apiKeyEnv: PLATFORM_LLM_KEY
+      mode: embedding
+      fromUpstream: true
+      modelInfo: { provider_model: openai/text-embedding-3-small }   # wins over the upstream's `azure/…`
+```
+
+At each start of the pod, an init container (`from-upstream`, the LiteLLM image) asks `<apiBase>/model/info`
+with the model's own key, finds the alias (the model's name after its provider prefix) and writes into the
+config LiteLLM loads: every price of its sheet (`*cost*` keys, `tiered_pricing`), its limits and capabilities
+(`max_*`, `supports_*`), and `provider_model`, the upstream's `litellm_params.model`. A key written in the
+entry's `modelInfo` wins (a vendor's name when the upstream names its host, as Azure for an OpenAI model).
+The pod's log has one line per model: `fill_from_upstream: platform/strong <- tranibor-claude-opus:
+anthropic/claude-opus-5-5, 4e-06 / 2e-05 USD per token`.
+
+- **It fails closed.** An upstream that does not answer (five tries over half a minute), that does not list
+  the alias, or lists it without an input and an output price, stops the new pod from starting: a model with
+  no price counts nothing against a run's budget (ADR 0004). The pod already running keeps serving (one
+  replica, and a rolling update starts the new pod before stopping the old).
+- **The render refuses** an entry marked `fromUpstream` that also writes a price (`inputCostPerToken`,
+  `outputCostPerToken`, a `*cost*` key or `tiered_pricing` in `modelInfo`), or that has no `apiBase`.
+- **A change upstream applies at the next start** of the embedded gateway: each upgrade of the chart
+  restarts it. To apply a change of price or of model at once:
+  `kubectl -n <namespace> rollout restart deployment/<release>-litellm`.
+- An entry without `fromUpstream` renders as before: a model served by a provider directly, or by a gateway
+  that is not a LiteLLM, keeps its prices in the values.
+
 
 ### Prompt caching: which gateway aliases are Anthropic ([ADR 0189](adr/0189-the-platforms-own-model-calls-cache-a-stable-prefix.md), S63-128)
 
@@ -5745,8 +5790,9 @@ documentation): until the decision ledger has measured it on a workflow, a thres
 is a guess.
 
 Each model of `tranibor-litellm.models` may also name its own `apiBase`, `apiKeyEnv` (the environment
-variable LiteLLM reads its key from) and `inputCostPerToken` / `outputCostPerToken`; an entry that sets
-none of them renders as before.
+variable LiteLLM reads its key from) and `inputCostPerToken` / `outputCostPerToken`, or read its prices
+from its upstream gateway (`fromUpstream`, "Price sheets" above); an entry that sets none of them renders
+as before.
 
 On a laptop, `COMPOSE_PROFILES=decisions docker compose up` (or the line in `.env`) starts Laya and
 routes `platform/decide` to it, in fakes mode as with a model key. Set the profile this way rather than

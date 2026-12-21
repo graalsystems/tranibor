@@ -1,6 +1,7 @@
 {{- $name := printf "%s-litellm" .Release.Name }}
 {{- $guard := .Files.Get "files/choregos_guardrail.py" }}
 {{- $spans := .Files.Get "files/choregos_llm_spans.py" }}
+{{- $fill := .Files.Get "files/fill_from_upstream.py" }}
 {{- $otlp := (.Values.global.tracing | default dict).otlpEndpoint | default "" }}
 {{- $decisions := .Values.global.decisions | default dict }}
 {{- $models := .Values.models }}
@@ -17,6 +18,15 @@
       "inputCostPerToken" ($decisions.inputCostPerToken | default 0)
       "outputCostPerToken" 0) }}
 {{- end }}
+{{- /* ADR 0345: a model marked `fromUpstream` takes its prices, its limits and the provider's model behind
+       its alias from its upstream gateway, read by the init container at each start. */}}
+{{- $fromUpstream := false }}
+{{- range $models }}
+{{- if .fromUpstream }}
+{{- $fromUpstream = true }}
+{{- end }}
+{{- end }}
+{{- $configDir := ternary "/run/litellm" "/etc/litellm" $fromUpstream }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -38,7 +48,30 @@ data:
           {{- else if $.Values.upstream.apiKeySecret }}
           api_key: os.environ/UPSTREAM_API_KEY
           {{- end }}
-        {{- if or (hasKey . "inputCostPerToken") (hasKey . "outputCostPerToken") .modelInfo }}
+        {{- if .fromUpstream }}
+        {{- $m := . }}
+        {{- if or (hasKey $m "inputCostPerToken") (hasKey $m "outputCostPerToken") }}
+        {{- fail (printf "litellm.models: %s reads its prices from its upstream (fromUpstream): remove inputCostPerToken and outputCostPerToken" $m.alias) }}
+        {{- end }}
+        {{- range $k, $_ := ($m.modelInfo | default dict) }}
+        {{- if or (contains "cost" $k) (eq $k "tiered_pricing") }}
+        {{- fail (printf "litellm.models: %s reads its prices from its upstream (fromUpstream): remove modelInfo.%s" $m.alias $k) }}
+        {{- end }}
+        {{- end }}
+        {{- if not ($m.apiBase | default $.Values.upstream.apiBase) }}
+        {{- fail (printf "litellm.models: %s reads its upstream (fromUpstream) but has no apiBase, nor upstream.apiBase" $m.alias) }}
+        {{- end }}
+        {{- /* The mark the init container replaces with the upstream's sheet (files/fill_from_upstream.py);
+               what the operator writes in `modelInfo` (a vendor's name, a capability) wins over it. */}}
+        model_info:
+          tranibor_from_upstream: true
+          {{- with $m.mode }}
+          mode: {{ . }}
+          {{- end }}
+          {{- with $m.modelInfo }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
+        {{- else if or (hasKey . "inputCostPerToken") (hasKey . "outputCostPerToken") .modelInfo }}
         {{- /* ADR 0004: a local model is accounted with a configured internal price. The catalogue
                sync reads it back from `/model/info` (`model_info.input_cost_per_token`). */}}
         model_info:
@@ -97,6 +130,10 @@ data:
 {{ $guard | indent 4 }}
   choregos_llm_spans.py: |
 {{ $spans | indent 4 }}
+  {{- if $fromUpstream }}
+  fill_from_upstream.py: |
+{{ $fill | indent 4 }}
+  {{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -116,7 +153,7 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: gateway
       annotations:
-        checksum/config: {{ print (toJson $models) (toJson .Values.upstream) (toJson .Values.guardrail) (toJson .Values.spans) (toJson .Values.budgetReservation) $guard $spans $otlp | sha256sum }}
+        checksum/config: {{ print (toJson $models) (toJson .Values.upstream) (toJson .Values.guardrail) (toJson .Values.spans) (toJson .Values.budgetReservation) $guard $spans $otlp (ternary $fill "" $fromUpstream) | sha256sum }}
     spec:
       enableServiceLinks: false
       {{- include "tranibor.imagePullSecrets" $ | nindent 6 }}
@@ -125,10 +162,35 @@ spec:
       # `--user 1000`). v1.105.3 (S40-16g) then v1.105.5 (S40-16i) were run under this context on
       # the dev cluster, in throwaway namespaces: Prisma migrations applied, ready, the guard loaded.
       securityContext: {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if $fromUpstream }}
+      # ADR 0345: the prices and the provider's model of the `fromUpstream` models, read from their
+      # upstream gateway before LiteLLM starts. It fails closed: a pod that cannot read them does not
+      # start, and the one already running keeps serving (one replica, `maxUnavailable` rounds to 0).
+      initContainers:
+        - name: from-upstream
+          image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+          command: ["python", "/etc/litellm/fill_from_upstream.py", "/etc/litellm", "/run/litellm"]
+          env:
+            {{- with .Values.upstream.apiKeySecret }}
+            - name: UPSTREAM_API_KEY
+              valueFrom: { secretKeyRef: { name: {{ . }}, key: api-key } }
+            {{- end }}
+            {{- range .Values.extraSecretEnv }}
+            - name: {{ .name }}
+              valueFrom: { secretKeyRef: { name: {{ .secretName }}, key: {{ .key }} } }
+            {{- end }}
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext: {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            - { name: config, mountPath: /etc/litellm, readOnly: true }
+            - { name: filled, mountPath: /run/litellm }
+      {{- end }}
       containers:
         - name: litellm
           image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
-          args: ["--config", "/etc/litellm/config.yaml", "--port", "4000"]
+          args: ["--config", "{{ $configDir }}/config.yaml", "--port", "4000"]
           env:
             - name: LITELLM_MASTER_KEY
               valueFrom: { secretKeyRef: { name: {{ include "tranibor.gatewaySecret" . }}, key: master-key } }
@@ -180,9 +242,16 @@ spec:
           securityContext: {{- toYaml .Values.containerSecurityContext | nindent 12 }}
           volumeMounts:
             - { name: config, mountPath: /etc/litellm }
+            {{- if $fromUpstream }}
+            - { name: filled, mountPath: /run/litellm }
+            {{- end }}
       volumes:
         - name: config
           configMap: { name: {{ $name }} }
+        {{- if $fromUpstream }}
+        - name: filled
+          emptyDir: { sizeLimit: 16Mi }
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service
