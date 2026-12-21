@@ -61,7 +61,7 @@ from tranibor_api.main import API_PREFIX
 from tranibor_api.personal_installation import refuse_what_the_settings_forbid
 from tranibor_api.routers import auth as auth_routes
 from tranibor_api.secret_store import ENV_KEKS
-from tranibor_contracts.env import PREFIXES
+from tranibor_contracts.env import FORMER_PREFIX, PREFIX
 from tranibor_contracts.outpost import DEFAULT_RUNS_NETWORK, OutpostRunsPolicy
 from tranibor_core.agent_isolation import AGENT_ISOLATION_ENV
 from tranibor_core.gates import scan_secrets
@@ -72,6 +72,9 @@ from tranibor_core.subscription_credentials import SUBSCRIPTION_VARIABLES, shape
 from tranibor_core.temporal_connection import ENV_CODEC_KEYS
 from tranibor_orchestrator.activities.execution import runner_environment
 from tranibor_orchestrator.config import OrchestratorSettings
+
+#: The variables a test strips from its own environment: the platform's, and any left under the former name.
+PREFIXES = (PREFIX, FORMER_PREFIX)
 
 ROOT = Path(__file__).resolve().parents[2]
 BUNDLE = ROOT / "deploy" / "personal"
