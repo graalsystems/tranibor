@@ -246,7 +246,7 @@ async def call(session: AsyncSession, record: AgentSessionRecord, arguments: dic
             conversation_id=record.id,
         )
     except ApiError as refused:
-        return f"task not started: {refused.detail}"
+        return refusal_of(refused, "task not started")
     return (
         f"The task `{task}` was started ({item.tracker_key}). Its result will come back "
         f"{comes_back(declared)}; tell the person so in plain words, and do not start it again for the same "
@@ -267,12 +267,12 @@ async def _revised(session: AsyncSession, record: AgentSessionRecord) -> dict[st
 REFUSAL_ERRORS, REFUSAL_ERROR_CHARS = 8, 300
 
 
-def refusal_of(refused: ApiError) -> str:
-    """What the model reads of a refused proposal: the refusal and, for each input refused, where and why
-    (the `loc` and `msg` `validate_fields` gives). Told only "fields refused", the assistant cannot tell
+def refusal_of(refused: ApiError, outcome: str = "task not proposed") -> str:
+    """What the model reads of a refused proposal or start: the refusal and, for each input refused, where and
+    why (the `loc` and `msg` `validate_fields` gives). Told only "fields refused", the assistant cannot tell
     which input to correct, and proposes again without the ones it was asked for (found in production on
     2026-12-21: a recipe's form sent as a list lost its tools and its form, and its run could not start)."""
-    told = f"task not proposed: {refused.detail}"
+    told = f"{outcome}: {refused.detail}"
     errors = [e for e in refused.errors if isinstance(e, dict)]
     if not errors:
         return told

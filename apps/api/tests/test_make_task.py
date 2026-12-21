@@ -122,6 +122,48 @@ async def test_the_assistants_proposal_starts_nothing_until_the_person_confirms_
     assert await _handed(item.id) == {"Bakery-sales.xlsx": WORKBOOK}, "the files as they are at confirmation"
 
 
+async def test_a_refused_proposal_names_the_field_and_why_and_the_corrected_one_passes(
+    client: AsyncClient, org: str, plugins: Path, upstream: Upstream
+) -> None:
+    """Discussion 1c4c2d6b: "fields refused by workflow `make`" alone named neither the field nor why, so the
+    agent dropped the form and proposed a script that would fail at launch."""
+    await _house(client)
+    conversation = await _conversation(client)
+    await _with_a_file(client, conversation)
+    since = {"type": "string", "format": "date", "title": "From"}
+
+    told = await _call(
+        conversation,
+        {
+            "task": "make",
+            "inputs": {"question": QUESTION, "script": SCRIPT, "parameters": [{"name": "since", **since}]},
+        },
+    )
+    assert told.startswith("task not proposed: fields refused by workflow `make`"), told
+    assert "inputs.parameters: " in told and "is not of type 'object'" in told, told
+    assert await _actions(conversation) == [], "no card"
+
+    form = {"type": "object", "properties": {"since": since}, "required": ["since"]}
+    told = await _call(
+        conversation,
+        {
+            "task": "make",
+            "inputs": {
+                "question": QUESTION,
+                "script": SCRIPT,
+                "parameters": form,
+                "params": {"since": "2026-12-01"},
+            },
+        },
+    )
+    assert "NOTHING was started" in told, told
+    (action,) = await _actions(conversation)
+    kept = action.arguments["inputs"]["parameters"]
+    assert (kept["properties"], kept["required"]) == (form["properties"], form["required"]), (
+        "the card keeps the form"
+    )
+
+
 async def test_a_discussion_opened_with_a_restricted_token_starts_no_make(
     client: AsyncClient, org: str, plugins: Path, upstream: Upstream
 ) -> None:

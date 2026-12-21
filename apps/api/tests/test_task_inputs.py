@@ -137,6 +137,10 @@ async def test_a_run_takes_inputs_checked_by_the_task_workflow_and_reads_nothing
         assert told.startswith("task not started:"), (bad, told)
     too_big = await _call(conversation, {"task": "ask", "inputs": {"question": "x", "focus": "f" * 70_000}})
     assert too_big.startswith("task not started:") and "at most 64 kB" in too_big
+    # A start refused by the workflow's inputs names the input and why, as a refused proposal does (S63-149).
+    typed = await _call(conversation, {"task": "ask", "inputs": {"question": 3}})
+    assert typed.startswith("task not started: fields refused by workflow"), typed
+    assert "inputs.question: 3 is not of type 'string'" in typed, typed
     assert await _runs() == [], "refused inputs start nothing"
 
     told = await _call(conversation, {"task": "ask", "inputs": INPUTS})
