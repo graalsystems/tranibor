@@ -685,6 +685,10 @@ async def _fire(session: AsyncSession, found: ArtifactSchedule, now: datetime) -
     try:
         ready = await prepared(session, principal, found.artifact_id, version=found.version)
         declared = await _declared(session, principal, ready)
+        if ready.recipe.tools:
+            # The organisation's switch comes first (ADR 0334 §8): with automations off, the schedule stops
+            # for that, not for an agreement its owner could not use anyway.
+            await recipe_tools.refuse_when_off(session, ready.organisation.id)
         from .automation_delegations import for_scheduled_start  # it reads this module's schedules
 
         # A revision that reads in its owner's name starts only under a delegation that holds for it
