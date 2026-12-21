@@ -576,6 +576,14 @@ class Transition(Strict):
     train: TrainSpec | None = None
     gates: list[GateSpec] = Field(default_factory=list)
     outputs: list[str] = Field(default_factory=list)
+    #: Outputs the step writes when they apply and leaves out otherwise (ADR 0331, amendment of 2026-12-21):
+    #: `duplicate_of`, the key of the work item a triage found this one duplicates. Shown to the agent as
+    #: optional, never required (`missing_outputs`, `outputs_present`, the runner's repair), and declared for
+    #: `when`: a value missing or null makes a condition on it not hold. Never also in `outputs`. Not dumped
+    #: when empty: a workflow without one keeps its digest (`checksum`) and its recorded payloads.
+    optional_outputs: list[Annotated[str, Field(pattern=OUTPUT_NAME)]] = Field(
+        default_factory=list, exclude_if=lambda value: not value
+    )
     inputs: list[str] = Field(default_factory=list)
     #: Choose this transition only when the work item's outputs match (S48-01, ADR 0106): the first
     #: transition from a state whose `when` holds is taken, one without `when` is the default.
@@ -583,7 +591,8 @@ class Transition(Strict):
     #: answer when its step declares or wrote it, else the work item's latest single value (ADR 0331).
     when: dict[str, OutputCondition] | None = Field(default=None, min_length=1, max_length=10)
     #: The type of each declared output (ADR 0049): `deck: pptx` is a file the agent writes in
-    #: `.tranibor/outputs/`; an output not listed is an inline value (markdown or JSON), as before.
+    #: `.tranibor/outputs/`; an output not listed is an inline value (markdown or JSON), as before. An
+    #: optional output takes an inline type only (`markdown`, `json`): a file is a deliverable the step owes.
     output_types: dict[str, str] = Field(default_factory=dict)
     #: The outputs the platform shares with an audience once this step is accepted (S95-12, ADR 0295 §14):
     #: `{"report": {"to": ["project", {"group": "finance-readers"}]}}`. An agent's or a job's step names its
@@ -652,6 +661,10 @@ class Transition(Strict):
 
     def gate_names(self) -> list[str]:
         return [g.name for g in self.gates]
+
+    def written_outputs(self) -> list[str]:
+        """Every output the step may write: its `outputs`, then its `optional_outputs` (ADR 0331)."""
+        return [*self.outputs, *(name for name in self.optional_outputs if name not in self.outputs)]
 
 
 class AgentStateDefaults(Strict):

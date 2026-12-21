@@ -178,13 +178,15 @@ class WorkflowEngine:
         return candidates[0] if when_holds(candidates[0].when, outputs) else None
 
     def declared_outputs(self, key: str | None) -> list[str]:
-        """The outputs the step `key` declares: its `outputs`, and a decision's questions (ADR 0121).
-        Empty for a key this workflow no longer has (a migration renamed it) or none."""
+        """The outputs the step `key` declares: its `outputs`, its `optional_outputs` (ADR 0331, amendment of
+        2026-12-21: a step that may write one and stays silent takes the default, never an earlier value of
+        the same name), and a decision's questions (ADR 0121). Empty for a key this workflow no longer has (a
+        migration renamed it) or none."""
         transition = next((t for t in self.wf.transitions if t.key == key), None) if key else None
         if transition is None:
             return []
         decision = self.decision_of(transition)
-        return [*transition.outputs, *(decision.outputs if decision is not None else [])]
+        return [*transition.written_outputs(), *(decision.outputs if decision is not None else [])]
 
     def item_values_needed(
         self, state: str, last_stage: str | None, last_outputs: Mapping[str, Any] | None

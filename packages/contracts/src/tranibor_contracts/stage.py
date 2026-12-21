@@ -120,6 +120,11 @@ class TransitionRef(Strict):
     from_: str = Field(alias="from")
     to: str
     outputs: list[str] = Field(default_factory=list)
+    #: The outputs the step writes when they apply (ADR 0331, amendment of 2026-12-21): told to the agent as
+    #: optional, never required by the runner's repair. Not written when the step declares none: a runner
+    #: built before the field keeps reading every other stage input, and refuses one that carries it
+    #: (`extra=forbid`): loud, never an optional output it would require.
+    optional_outputs: list[str] = Field(default_factory=list, exclude_if=lambda value: not value)
     inputs: list[str] = Field(default_factory=list)
     #: The declared type of each output (ADR 0049); a file type is written in `.tranibor/outputs/`.
     output_types: dict[str, str] = Field(default_factory=dict)

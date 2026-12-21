@@ -163,9 +163,12 @@ async def prepare_job(
             **{"from": plan.from_state},
             to=plan.to_state,
             outputs=plan.outputs or [],
+            optional_outputs=plan.optional_outputs or [],
             inputs=plan.inputs or [],
             output_types=plan.output_types or {},
-            artifact_displays=await declared_artifact_displays(session, item, plan.outputs or []),
+            artifact_displays=await declared_artifact_displays(
+                session, item, [*(plan.outputs or []), *(plan.optional_outputs or [])]
+            ),
         ),
         # The scope's repositories and its lead's commands: the software-delivery plugin's section (ADR
         # 0181 C2); its lead alone, as before, for a scope of one (ADR 0275).

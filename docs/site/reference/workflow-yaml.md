@@ -235,6 +235,7 @@ A transition has `from`, `to` and `by` (an actor).
 | `gates` | the checks that must pass before the work item moves ([gates](#gates)): a name, or `name` and `params` |
 | `inputs` | the documents and files the step receives |
 | `outputs` | the documents the step must produce |
+| `optional_outputs` | the outputs the step writes only when they apply: never required, read by `when`, never also in `outputs`, inline only ([below](#when)) |
 | `output_types` | the type of each output: `markdown`, `json`, `mermaid`, `sarif`, `text`, `csv`, `html`, `pdf`, `docx`, `xlsx`, `pptx`, `png`, `jpeg`, `gif`, `webp`, `svg`, `mp4`, `webm`, `file`, `diff`, `level`, `metric`, `keyvalue` |
 | `publish` | which outputs are shared with an audience once the step is accepted ([below](#publish)) |
 | `when` | take this transition only when the work item's outputs match: the last step's answer, then the work item's values ([below](#when)) |
@@ -260,13 +261,46 @@ A condition is a value (equal), a list (one of), or an object of `equals`, `in`,
 Where each name is read (ADR 0331):
 
 1. **The last step's answer** (the last agent, job or decision step), for a name that step declares in
-   `outputs` or wrote. A step that declares an output and does not write it leaves it missing: an older
+   `outputs` or `optional_outputs`, or wrote. A step that declares an output and does not write it leaves it missing: an older
    value of the same name never stands in for it.
 2. **The work item's value**, for any other name: the latest version of the output of that name a step of
    the work item produced in its current pass (a triage's `risk` and `size`, read at the pull request).
    Only a single value is read: a text of at most 200 characters, a number or a boolean. A file, a
    document, a value a person or an application handed to the work item is never read.
 3. Found in neither, the name is missing, and the condition does not hold.
+
+An answer that exists only sometimes, such as the key of the work item a triage found this one duplicates,
+goes in `optional_outputs` (ADR 0331, amendment of 2026-12-21): the agent is told it is optional, a missing
+or `null` value is never sent back nor refused by `outputs_present`, and a `when` on it simply does not hold:
+
+```yaml
+apiVersion: tranibor/v1
+kind: Workflow
+metadata: { name: triage-closes-duplicates, version: 1 }
+initial: inbox
+actors:
+  triager: { type: agent, role: triage }
+  platform: { type: system }
+  lead: { type: human, group: maintainers }
+states:
+  inbox: { display: To triage }
+  triaged: { display: Triaged }
+  duplicate: { display: Duplicate, terminal: true, outcome: cancelled }
+  specifying: { display: To specify, terminal: true }
+  needs_human: { display: Needs a human, kind: wait }
+transitions:
+  - id: t-triage
+    from: inbox
+    to: triaged
+    by: triager
+    outputs: [size, risk]
+    optional_outputs: [duplicate_of]  # the key of the open work item it duplicates, when it found one
+  - { id: t-close-duplicate, from: triaged, to: duplicate, by: platform, when: { duplicate_of: { not_in: [""] } } }
+  - { id: t-to-spec, from: triaged, to: specifying, by: platform }
+  - { id: t-answer, from: needs_human, to: triaged, by: lead }
+defaults:
+  from_any_agent_state: { on_question: needs_human }
+```
 
 A `when` that names only outputs of the last step reads nothing else, as before. An organisation or
 project policy does not require a person on a transition: a person's approval is a human step of the

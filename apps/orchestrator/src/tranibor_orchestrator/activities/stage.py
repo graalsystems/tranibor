@@ -401,9 +401,12 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                 **{"from": plan.from_state},
                 to=plan.to_state,
                 outputs=plan.outputs or [],
+                optional_outputs=plan.optional_outputs or [],
                 inputs=held_inputs(plan.inputs or [], item.documents or {}),
                 output_types=plan.output_types or {},
-                artifact_displays=await declared_artifact_displays(session, item, plan.outputs or []),
+                artifact_displays=await declared_artifact_displays(
+                    session, item, [*(plan.outputs or []), *(plan.optional_outputs or [])]
+                ),
                 gates=await gate_rules(session, item, plan),
             ),
             # The repositories of the work item's scope and the DoD commands of its lead (ADR 0124, ADR

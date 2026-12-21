@@ -72,7 +72,7 @@ def artifact_flow(wf: Workflow) -> list[dict[str, Any]]:
     first_reader: dict[str, int] = {}
     rejecting: list[str] = []
     for index, t in enumerate(wf.transitions):
-        for name in t.outputs:
+        for name in t.written_outputs():
             keys = produced.setdefault(name, [])
             if t.key not in keys:
                 keys.append(t.key)

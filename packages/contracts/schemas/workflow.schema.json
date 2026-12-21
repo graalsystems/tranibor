@@ -514,6 +514,14 @@
             "type": "string"
           }
         },
+        "optional_outputs": {
+          "type": "array",
+          "description": "Outputs the step writes when they apply and leaves out (or null) otherwise (ADR 0331, amendment of 2026-12-21): `duplicate_of`, the key of the work item a triage found this one duplicates. Shown to the agent as optional; never required by `outputs_present` nor by the runner. A `when` may read one: a value missing or null makes its condition not hold. A name is never in both `outputs` and `optional_outputs`, and an optional output takes an inline type only.",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,62}$"
+          }
+        },
         "inputs": {
           "type": "array",
           "items": {

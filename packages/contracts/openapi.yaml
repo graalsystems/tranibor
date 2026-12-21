@@ -12889,6 +12889,7 @@ components:
         actor_type: { type: string, enum: [agent, human, system, job, decision, release_train] }
         who: { type: string }
         outputs: { type: array, items: { type: string }, description: "What the step writes; for a decision step (ADR 0121), each question's `<name>` and `<name>_confidence`, which a `when` compares." }
+        optional_outputs: { type: array, items: { type: string }, description: "What the step writes when it applies, never required (ADR 0331, amendment of 2026-12-21): a `when` may read it." }
         gates:
           type: array
           items:

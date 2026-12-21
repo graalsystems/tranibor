@@ -5,7 +5,7 @@ item; the storing of a stage's outputs."""
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -647,6 +647,15 @@ FILED_LABEL = f"source:{wire.NAME}"
 
 
 SOFTWARE_DOCUMENTS = ("spec_markdown", "plan_markdown", "review_markdown", "release_notes_markdown")
+
+
+def declared_by_the_run(stage_input: Mapping[str, Any] | None) -> list[str]:
+    """The outputs a run's stored stage input declares: its `outputs`, then its `optional_outputs` (ADR
+    0331, amendment of 2026-12-21). An optional output the step wrote is stored like a declared one, so a
+    later `when` and the next step read it; one it left out stores nothing."""
+    transition = (stage_input or {}).get("transition") or {}
+    names = [str(name) for name in transition.get("outputs") or []]
+    return [*names, *(str(name) for name in transition.get("optional_outputs") or [] if name not in names)]
 
 
 def outputs_to_store(outputs: Any, declared: list[str] | None = None) -> dict[str, Any]:

@@ -137,7 +137,7 @@ def _check_steps(
                 where,
                 source,
             )
-        for output in step.outputs:
+        for output in step.written_outputs():
             if output in writers and writers[output] != name:
                 report.error(
                     "parallel.output_clash",

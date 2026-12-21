@@ -154,6 +154,14 @@
           },
           "default": []
         },
+        "optional_outputs": {
+          "type": "array",
+          "description": "The outputs the step writes when they apply (ADR 0331, amendment of 2026-12-21): told to the agent as optional, never required. Absent when the step declares none. A runner built before the field refuses a stage input that carries it.",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
         "inputs": {
           "type": "array",
           "items": {

@@ -107,3 +107,68 @@ brief. The brief now goes with both kinds a person decides a step by (`JUDGING_R
 approves a pull request (`approves_a_pull_request`). A question, a scope change or any other request carries
 none. The console reads it on the same two kinds, in the inbox and on the work item's page
 (`requestBriefOf`).
+
+## Amendment, 2026-12-21: an output the step writes when it applies
+
+**Concerns**: `workflow.schema.json` and `tranibor_contracts.workflow.Transition` (`optional_outputs`, new),
+`stage-input.schema.json` and `TransitionRef` (`optional_outputs`, new), `openapi.yaml`'s process step
+(`optional_outputs`, new), the validator (`when.unknown_output`, `output_types.undeclared`, the new
+`optional_outputs.also_required` and `optional_outputs.file`), `WorkflowEngine.declared_outputs`, the
+interpreter's and the local mode's stage plan, `prepare_stage` and `prepare_job`, the stored outputs of a run
+(`declared_by_the_run`), the runner's task. A `contract-change`.
+
+**Context.** On an operator's production instance, on 2026-12-21, a triage answered "Closed as a duplicate of
+X" in its summary and the work item went on to its specification, until a person stopped it. The core triage
+playbook already asks for `duplicate_of` (the key of the open work item it duplicates, or `null`), and the
+workflow wanted `when: { duplicate_of: { not_in: [""] } }` out of the triage's state. It could not:
+
+- not declared, the `when` was refused (`when.unknown_output`). §1 lets a `when` read a name the last step
+  *wrote*, but the validator cannot know what a step will write, only what it declares;
+- declared in `outputs`, the name became required (S31-02: `missing_outputs`, the `outputs_present` gate, the
+  runner's repair). A triage that finds no duplicate writes `null`, which counts as missing: the result went
+  back to the agent, which was pushed to invent a key, and then the step failed.
+
+**Decision.**
+
+1. **A transition declares `optional_outputs`**: names its step writes when they apply and leaves out (or
+   writes `null`) otherwise. A name is never in both `outputs` and `optional_outputs`
+   (`optional_outputs.also_required`); it is an output name (`^[a-z][a-z0-9_]{0,62}$`).
+2. **Never required.** `missing_outputs`, `outputs_present` (its default list is the transition's `outputs`)
+   and the runner's repair (`inline_outputs`) read `outputs` alone, as before.
+3. **Declared for `when`.** The validator counts them as declared (`when.unknown_output`), and so does the
+   engine (`declared_outputs`): §1 and §2 apply to them as to any declared name. The step that may write one
+   and stays silent leaves it missing, so the default is taken; an earlier value of the same name on the work
+   item never stands in for it, and the work item is not asked for it (`item_values_needed`).
+4. **Told to the agent as optional.** The stage input carries them in `transition.optional_outputs`, written
+   only when the step declares some (`exclude_if`, as `gates`): a runner built before the field reads every
+   other stage input unchanged, and refuses one that carries it (`extra=forbid`), loudly, rather than run a
+   step without knowing the name is optional. The runner's task says "`outputs` holds these keys" (no longer
+   "exactly") and lists the optional ones on a line of their own: write each when it applies, otherwise leave
+   it out or `null`, never a placeholder. The interpreter's stage plan carries the key only when the step
+   declares some, so a workflow without them hands its activities the very payload it did before.
+5. **Stored like a declared output when written.** The run's outcome stores and records a written optional
+   output as it does a declared one (`declared_by_the_run`): the next steps read it, and a later `when`
+   reads it as the work item's value (§1.2). One left out stores nothing.
+6. **Types.** `output_types` may type an optional output with an inline type (`markdown`, `json`); a file type
+   is refused (`optional_outputs.file`): a file is a deliverable the step owes, and the runner requires every
+   declared file. `artifacts:` may describe an optional output (ADR 0129), and the runner checks its value when
+   it is written.
+
+**The pattern.**
+
+```yaml
+  - id: t-triage
+    from: inbox
+    to: triaged
+    by: triager
+    outputs: [size, risk]
+    optional_outputs: [duplicate_of]
+  - { id: t-close-duplicate, from: triaged, to: duplicate, by: platform, when: { duplicate_of: { not_in: [""] } } }
+  - { id: t-to-spec, from: triaged, to: specifying, by: platform }
+```
+
+**Consequences.** A workflow routes on an answer that exists only sometimes, without asking the agent to
+invent it. Left as they were: a `publish:` entry, an `output_schema` or `output_sections` gate, and a
+`deliver_outputs` of an assistant's task name `outputs` only; the MCP door's `describe_workflow` lists `outputs` only; a remote (A2A) agent's artifact lands on an
+optional output only through the agent's JSON result, not by its artifact's name; the console's step details
+do not draw optional outputs yet (the process's `optional_outputs` carries them).

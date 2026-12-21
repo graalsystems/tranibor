@@ -750,6 +750,31 @@ did not write never matches, so an agent that says nothing takes the default. Th
 `when` that names an output no transition declares (`when.unknown_output`) and a state whose exits all
 have a `when` (`when.no_default`).
 
+**An output the step writes only when it applies** is declared in `optional_outputs` ([ADR
+0331](adr/0331-a-transition-s-when-reads-the-work-item-s-values.md), amendment of 2026-12-21). Every name in
+`outputs` is required: a `done` result without it is sent back to the agent, then fails the step, and
+`outputs_present` refuses it. A name in `optional_outputs` is told to the agent as optional ("write it when it
+applies, else leave it out or `null`"), never required, and declared for `when`: a value missing or `null`
+makes a condition on it not hold, so the default is taken. A triage that closes the duplicates it finds:
+
+```yaml
+transitions:
+  - id: t-triage
+    from: inbox
+    to: triaged
+    by: triager
+    outputs: [size, risk]
+    optional_outputs: [duplicate_of]        # the key of the open work item it duplicates, when it found one
+  - { id: t-close-duplicate, from: triaged, to: duplicate, by: platform, when: { duplicate_of: { not_in: [""] } } }
+  - { id: t-to-spec, from: triaged, to: specifying, by: platform }
+```
+
+The step that may write it and stays silent takes the default: an earlier value of `duplicate_of` on the
+work item never stands in for its answer. A written optional output is stored like a declared one, and
+the next steps read it. A name is never in both lists (`optional_outputs.also_required`); an optional
+output takes an inline type only (`output_types` `markdown` or `json`; a file is a deliverable the step
+owes: `optional_outputs.file`); `artifacts:` may describe it like any output.
+
 **`when` reads the work item's values, the last stage's answer first** ([ADR
 0331](adr/0331-a-transition-s-when-reads-the-work-item-s-values.md)). A name the last stage's step declares, or
 wrote, is read from that answer alone (a silent agent still takes the default). Any other name is read from the
@@ -1350,7 +1375,8 @@ answer and on the ticket's journey):
   command and the image.
 - **Reads**: the `inputs` of the transition. The map's artifact flow says where each comes from:
   another step, a person's rejection reason, a work item field, or nothing (`missing`).
-- **Produces**: the `outputs`, typed when `output_types` declares a file type, and
+- **Produces**: the `outputs`, typed when `output_types` declares a file type (the process's
+  `optional_outputs` lists the optional ones apart; the console does not draw them yet), and
   `writes_workspace` for an agent or job step whose transition carries a gate that reads the diff
   (`scope_respected`, `no_secrets`, `diff_size_max`, `markdown_sections`, `adr_number_free`): it
   changes the work item's branch even though it lists no output.

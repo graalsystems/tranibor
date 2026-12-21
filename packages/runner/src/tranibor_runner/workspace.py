@@ -1715,12 +1715,16 @@ def _task_markdown(
         "contract.",
         *(
             [
-                "When you finish (`status: done`), `outputs` holds exactly these keys, each at the top "
-                "level of `outputs`: " + ", ".join(f"`{name}`" for name in inline_outputs(stage_input)) + ".",
+                "When you finish (`status: done`), `outputs` holds "
+                + ("these keys" if optional_outputs(stage_input) else "exactly these keys")
+                + ", each at the top level of `outputs`: "
+                + ", ".join(f"`{name}`" for name in inline_outputs(stage_input))
+                + ".",
             ]
             if inline_outputs(stage_input)
             else []
         ),
+        *_optional_outputs_lines(stage_input),
         *_typed_outputs_lines(stage_input),
         *CHECKS_LINES,
     ]
@@ -1794,11 +1798,27 @@ def _json(value: Any) -> str:
     return json.dumps(value, ensure_ascii=False, default=str)
 
 
+def _optional_outputs_lines(stage_input: StageInput) -> list[str]:
+    """The outputs the step writes only when they apply (ADR 0331, amendment of 2026-12-21): the agent is
+    told they are optional, so it never invents a value to fill one, and nothing sends a result back without
+    them."""
+    names = optional_outputs(stage_input)
+    if not names:
+        return []
+    return [
+        "Optional outputs, at the top level of `outputs` too: "
+        + ", ".join(f"`{name}`" for name in names)
+        + ". Write each one when it applies; otherwise leave it out or write `null` — never a placeholder: "
+        "the workflow may choose its next step on it.",
+    ]
+
+
 def _typed_outputs_lines(stage_input: StageInput) -> list[str]:
     """What each typed output may be: a value off its type goes back to the agent (ADR 0129 §10)."""
     lines: list[str] = []
+    declared = {*stage_input.transition.outputs, *optional_outputs(stage_input)}
     for name, display in stage_input.transition.artifact_displays.items():
-        if name not in stage_input.transition.outputs:
+        if name not in declared:
             continue
         if display.type == "level":
             allowed = ", ".join(f"`{level.value}`" for level in display.levels or [])
@@ -1825,6 +1845,13 @@ def inline_outputs(stage_input: StageInput) -> list[str]:
     """The declared outputs that are values of `outputs`, not files (ADR 0049)."""
     files = set(stage_input.transition.file_outputs())
     return [name for name in stage_input.transition.outputs if name not in files]
+
+
+def optional_outputs(stage_input: StageInput) -> list[str]:
+    """The outputs the step writes when they apply (ADR 0331, amendment of 2026-12-21): never required, so
+    never in `inline_outputs`, which the result's repair requires."""
+    required = set(stage_input.transition.outputs)
+    return [name for name in stage_input.transition.optional_outputs if name not in required]
 
 
 def _from(label: str | None) -> str:

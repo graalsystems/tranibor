@@ -2547,6 +2547,8 @@ export type StageInput = {
     from: string;
     to: string;
     outputs?: Array<string>;
+    /** The outputs the step writes when they apply (ADR 0331, amendment of 2026-12-21): told to the agent as optional, never required. Absent when the step declares none. A runner built before the field refuses a stage input that carries it. */
+    optional_outputs?: Array<string>;
     inputs?: Array<string>;
     /** The declared type of each output (ADR 0049); a file type is written in .tranibor/outputs/. */
     output_types?: {
@@ -3282,6 +3284,8 @@ export type WorkflowTransition = {
   by: WorkflowIdentifier;
   gates?: Array<WorkflowGateRef>;
   outputs?: Array<string>;
+  /** Outputs the step writes when they apply and leaves out (or null) otherwise (ADR 0331, amendment of 2026-12-21): `duplicate_of`, the key of the work item a triage found this one duplicates. Shown to the agent as optional; never required by `outputs_present` nor by the runner. A `when` may read one: a value missing or null makes its condition not hold. A name is never in both `outputs` and `optional_outputs`, and an optional output takes an inline type only. */
+  optional_outputs?: Array<string>;
   inputs?: Array<string>;
   /** Choose this transition only when the work item's outputs match (S48-01, ADR 0106; S101-06, ADR 0331): every key is an output name, every condition must hold. A name is read from the last stage's answer when its step declares or wrote it, otherwise from the latest single value (a text of at most 200 characters, a number, a boolean) a step of the work item produced in its current pass. Among the transitions leaving a state, the first in declaration order whose `when` holds is taken; a transition without `when` is the default. A missing output never matches. Besides the outputs the workflow declares, `when` reads the outputs the platform measures on a step's own commits (ADR 0329): `changed_code`, `changed_tests` and `changed_docs`, booleans no agent can write. */
   when?: {

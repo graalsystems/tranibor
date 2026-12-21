@@ -58,3 +58,23 @@ def test_the_next_playbook_receives_the_inputs_under_their_name() -> None:
     assert (
         "RH-1" in prompt
     )  # the package role ignores `inputs`: rendered without error, StrictUndefined included
+
+
+def test_a_written_optional_output_is_stored_like_a_declared_one() -> None:
+    """ADR 0331, amendment of 2026-12-21: what the internal API and the run's outcome store is the stage
+    input's `outputs` and `optional_outputs`; a left-out optional output stores nothing."""
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.services import declared_by_the_run, store_outputs
+
+    stage_input = {"transition": {"outputs": ["size", "risk"], "optional_outputs": ["duplicate_of"]}}
+    declared = declared_by_the_run(stage_input)
+    assert declared == ["size", "risk", "duplicate_of"]
+    before = {"transition": {"outputs": ["size"]}}
+    assert declared_by_the_run(before) == ["size"], "a stage input written before the field"
+    assert declared_by_the_run(None) == []
+    item = WorkItem(tracker_key="X-2", title="T", state="triaged")
+    store_outputs(item, StageOutputs(size="S", risk="low", duplicate_of="X-1"), declared)
+    assert item.documents == {"size": "S", "risk": "low", "duplicate_of": "X-1"}
+    silent = WorkItem(tracker_key="X-3", title="T", state="triaged")
+    store_outputs(silent, StageOutputs(size="S", risk="low", duplicate_of=None), declared)
+    assert "duplicate_of" not in (silent.documents or {})

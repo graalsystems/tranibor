@@ -63,6 +63,13 @@ from .helpers import DEFAULT_RETRY, NO_RETRY, POLL_RETRY, InterpreterInput
 GOES_ON = object()
 
 
+def _optional_outputs(transition: Any) -> dict[str, Any]:
+    """The step's `optional_outputs` for its stage plan (ADR 0331, amendment of 2026-12-21), only when it
+    declares some: a step without one hands its activity the very payload it did before, and its history
+    replays."""
+    return {"optional_outputs": list(transition.optional_outputs)} if transition.optional_outputs else {}
+
+
 class StagesMixin(InterpreterBase):
     """The stage of an agent or a job: prepare, start, await, decide."""
 
@@ -102,6 +109,7 @@ class StagesMixin(InterpreterBase):
                 "inputs": list(transition.inputs),
                 "output_types": dict(transition.output_types),
             }
+            stage |= _optional_outputs(transition)
             stage |= engine.run_request(transition)
             stage |= self._prompt_documents_rule()
             stage |= self._placed_on_the_platform(key)

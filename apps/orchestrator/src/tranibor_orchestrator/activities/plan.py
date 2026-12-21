@@ -28,6 +28,9 @@ class StagePlan:
     max_minutes: int | None = None
     playbook: str | None = None
     outputs: list[str] | None = None
+    #: The outputs the step writes when they apply (ADR 0331, amendment of 2026-12-21); absent for a step that
+    #: declares none, so a plan recorded before the field reads the same.
+    optional_outputs: list[str] | None = None
     inputs: list[str] | None = None
     #: The declared type of each output (ADR 0049).
     output_types: dict[str, str] | None = None

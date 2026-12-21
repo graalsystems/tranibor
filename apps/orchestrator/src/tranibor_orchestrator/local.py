@@ -285,6 +285,7 @@ async def _run_stage(
             "actor": transition.by or "",
             "attempt": attempt + 1,
             "outputs": list(transition.outputs),
+            "optional_outputs": list(transition.optional_outputs),
             "inputs": list(transition.inputs),
             "output_types": dict(transition.output_types),
             **request,

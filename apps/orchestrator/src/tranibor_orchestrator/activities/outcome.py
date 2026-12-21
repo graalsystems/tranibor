@@ -23,6 +23,7 @@ from tranibor_api.db.models import Agent, AgentVersion, Project, Run, RunEvent, 
 from tranibor_api.db.models import Finding as FindingRow
 from tranibor_api.services import (
     DecidedBy,
+    declared_by_the_run,
     expire_pending,
     lent_subscriptions,
     outputs_to_store,
@@ -450,7 +451,7 @@ async def record_run_outcome(payload: dict[str, Any]) -> dict[str, Any]:
             item.risk = str(outputs.risk)
         if outputs.allowed_paths:
             item.allowed_paths = list(outputs.allowed_paths)
-        declared_outputs = list(((run.stage_input or {}).get("transition") or {}).get("outputs") or [])
+        declared_outputs = declared_by_the_run(run.stage_input)
         if result.status == StageStatus.DONE:
             # The repository a step names, when its transition declares it (ADR 0124 §2): the work
             # item's target from now on, checked at the next stage that touches git.

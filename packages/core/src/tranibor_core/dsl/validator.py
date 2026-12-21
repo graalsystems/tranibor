@@ -191,12 +191,31 @@ def _check_output_types(wf: Workflow, report: ValidationReport, source: Any) -> 
                 ["transitions", index, "outputs"],
                 source,
             )
+        for name in t.optional_outputs:
+            if name in t.outputs:
+                report.error(
+                    "optional_outputs.also_required",
+                    f"`{name}` is in `outputs` and in `optional_outputs` of `{t.key}`: a step either owes "
+                    "an output or writes it when it applies — keep it in one list",
+                    ["transitions", index, "optional_outputs"],
+                    source,
+                )
         for name, type_ in t.output_types.items():
             location: list[str | int] = ["transitions", index, "output_types", name]
-            if name not in t.outputs:
+            if name not in t.written_outputs():
                 report.error(
                     "output_types.undeclared",
-                    f"`output_types` types `{name}`, which `outputs:` does not declare",
+                    f"`output_types` types `{name}`, which neither `outputs:` nor `optional_outputs:` "
+                    "declares",
+                    location,
+                    source,
+                )
+            elif name not in t.outputs and type_ in ARTIFACT_TYPES and not ARTIFACT_TYPES[type_].inline:
+                report.error(
+                    "optional_outputs.file",
+                    f"`{name}` is an optional output typed `{type_}`, a file: a file is a deliverable the "
+                    "step owes — declare it in `outputs`, or leave the optional output inline (`markdown`, "
+                    "`json`)",
                     location,
                     source,
                 )
@@ -290,14 +309,14 @@ def _check_a_declaration(name: str, spec: ArtifactSpec, report: ValidationReport
 def _check_artifact_declarations(wf: Workflow, report: ValidationReport, source: Any) -> None:
     """`artifacts:` names what the workflow produces, says what it can honour, and leaves the reserved
     names to the platform (ADR 0129 §4, §5, §7)."""
-    produced = {name for t in wf.transitions for name in t.outputs} | {
+    produced = {name for t in wf.transitions for name in t.written_outputs()} | {
         name
         for t in wf.transitions
         if isinstance(actor := wf.actor_of(t), DecisionActor)
         for name in actor.outputs
     }
     for index, t in enumerate(wf.transitions):
-        if REPOSITORIES_DOCUMENT in t.outputs:
+        if REPOSITORIES_DOCUMENT in t.written_outputs():
             report.error(
                 "outputs.reserved",
                 f"transition `{t.key}`: `{REPOSITORIES_DOCUMENT}` is the platform's: it records the branch "
@@ -306,7 +325,7 @@ def _check_artifact_declarations(wf: Workflow, report: ValidationReport, source:
                 ["transitions", index, "outputs"],
                 source,
             )
-        for name in sorted(RESERVED_ARTIFACT_NAMES & set(t.outputs)):
+        for name in sorted(RESERVED_ARTIFACT_NAMES & set(t.written_outputs())):
             report.error(
                 "outputs.reserved",
                 f"transition `{t.key}`: `{name}` is measured by the platform: no step may declare it "
@@ -397,8 +416,9 @@ def _check_inputs(wf: Workflow, report: ValidationReport, source: Any) -> None:
 def _check_conditions(wf: Workflow, report: ValidationReport, source: Any) -> None:
     """A transition chosen on the last stage's outputs (S48-01, ADR 0106).
 
-    - Its `when` names outputs some transition of the workflow declares: a typo (`outcom`) would
-      never match, and the work item would always take the default without saying why.
+    - Its `when` names outputs some transition of the workflow declares, in `outputs` or in
+      `optional_outputs` (ADR 0331, amendment of 2026-12-21): a typo (`outcom`) would never match, and
+      the work item would always take the default without saying why.
     - A state whose exits carry `when` keeps one exit without it, the default: when no condition
       holds (the agent answered something else, or nothing), the work item moves on instead of
       waiting forever.
@@ -406,7 +426,7 @@ def _check_conditions(wf: Workflow, report: ValidationReport, source: Any) -> No
       read by `when` without being declared, and no step may declare one: an agent cannot write them
       (`outputs.measured`).
     """
-    declared = {name for t in wf.transitions for name in t.outputs}
+    declared = {name for t in wf.transitions for name in t.written_outputs()}
     # A decision step writes its questions' answers and probabilities (ADR 0121): declared by its actor.
     decided = {
         name
@@ -416,7 +436,7 @@ def _check_conditions(wf: Workflow, report: ValidationReport, source: Any) -> No
     }
     for index, t in enumerate(wf.transitions):
         actor = wf.actor_of(t)
-        written = [*t.outputs, *(actor.outputs if isinstance(actor, DecisionActor) else ())]
+        written = [*t.written_outputs(), *(actor.outputs if isinstance(actor, DecisionActor) else ())]
         for name in sorted(set(written) & set(MEASURED_OUTPUTS)):
             report.error(
                 "outputs.measured",
@@ -432,7 +452,7 @@ def _check_conditions(wf: Workflow, report: ValidationReport, source: Any) -> No
                 report.error(
                     "when.unknown_output",
                     f"`when` reads the output `{name}`, which no transition of this workflow declares in "
-                    "`outputs`: it would never match",
+                    "`outputs` or `optional_outputs`: it would never match",
                     ["transitions", index, "when", name],
                     source,
                 )

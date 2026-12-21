@@ -230,6 +230,7 @@ def to_process(wf: Workflow) -> list[dict[str, Any]]:
                 "actor_type": type_,
                 "who": who,
                 "outputs": outputs,
+                "optional_outputs": [o for o in t.optional_outputs if o not in outputs],
                 "gates": guarantees,
                 "on_fail": failure,
                 "on_reject": rejection,

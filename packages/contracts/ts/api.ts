@@ -2311,6 +2311,8 @@ export type ProcessStep = {
   who: string;
   /** What the step writes; for a decision step (ADR 0121), each question's `<name>` and `<name>_confidence`, which a `when` compares. */
   outputs?: Array<string>;
+  /** What the step writes when it applies, never required (ADR 0331, amendment of 2026-12-21): a `when` may read it. */
+  optional_outputs?: Array<string>;
   gates?: Array<{
     name?: string;
     summary?: string;

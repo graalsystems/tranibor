@@ -91,6 +91,7 @@ from ..schemas.lent_subscriptions import AccountCheckResult
 from ..schemas.memory import RunMemoryHit, RunMemorySearch
 from ..schemas.network import EgressToken, NetworkDecisionBatch, RunNetwork
 from ..services import (
+    declared_by_the_run,
     effective_policy,
     lent_checks,
     lent_subscriptions,
@@ -431,7 +432,7 @@ async def post_result(id: str, body: StageResult, session: Db, claims: RunAuth) 
         item.risk = str(outputs.risk)
     if outputs.allowed_paths:
         item.allowed_paths = list(outputs.allowed_paths)
-    declared_outputs = list(((run.stage_input or {}).get("transition") or {}).get("outputs") or [])
+    declared_outputs = declared_by_the_run(run.stage_input)
     store_outputs(item, outputs, declared_outputs)
     # Each stored output receives its "produced" receipt, under its fingerprint (S25-04).
     await record(
