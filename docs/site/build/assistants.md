@@ -212,7 +212,7 @@ tasks:
     deliver: [inbox, email]
 ```
 
-A task runs a workflow of the plugin, in the subscriber's personal space. A trigger is `on_demand`,
+A task runs a workflow of the plugin, in the subscriber's own space ([My space](../use/my-space.md)). A trigger is `on_demand`,
 `schedule` (a cron in the person's time zone), `poll` (a cron that calls one read operation and starts
 the workflow only when a condition on its result holds) or `trigger` (a system sends an event for one
 person). `deliver` is `inbox`, `email`, `teams` or `webhook`. `teams` posts a message card to a Microsoft Teams

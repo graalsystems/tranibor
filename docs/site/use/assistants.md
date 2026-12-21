@@ -30,7 +30,7 @@ invoices.
 
 1. Open **Assistants** in the sidebar. Each card shows the assistant's name, what it does and a badge:
    `ready`, `incomplete` or `suspended`.
-2. Press **Converse** on a `ready` assistant. The conversation opens in your personal space: only you
+2. Press **Converse** on a `ready` assistant. The conversation opens in [My space](my-space.md): only you
    read it.
 3. Type in **Message** and press **Send**. The answer streams in as it is written. Press **Cancel** to
    stop a turn; what the assistant already did stays in the journal.
