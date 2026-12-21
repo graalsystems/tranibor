@@ -122,6 +122,7 @@ PLATFORM_PODS = {
     "outposts-door",
     "demo-fakes",
     "trace-drift",
+    "model-catalogue-refresh",
     "backup",
     "restore",
     "runner",

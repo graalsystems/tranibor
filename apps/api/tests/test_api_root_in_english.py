@@ -32,6 +32,7 @@ OWNED = (
     "logging",
     "main",
     "metrics",
+    "model_refresh",
     "object_store",
     "rbac",
     "secret_store",

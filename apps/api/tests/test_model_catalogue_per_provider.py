@@ -155,6 +155,19 @@ async def test_syncing_the_gateway_leaves_a_providers_rows_alone(
     assert entries["platform/standard"]["enabled"] is True, "the gateway's own rule is unchanged"
 
 
+async def test_a_route_the_gateway_declares_for_a_provider_is_not_a_model(
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
+) -> None:
+    """`openrouter/*` is how the deployment's gateway serves a provider; an entry of that name, enabled in
+    `open` mode, would let a run's key reach every model of the provider."""
+    gateway.models.append(GatewayModel(model_name="openrouter/*", litellm_model="openrouter/*"))
+    answer = (await client.post(f"{BASE}/sync")).json()
+    assert answer["added"] == answer["seen"] == 2
+    assert "openrouter/*" not in await _entries(client)
+
+
 async def test_a_name_held_by_another_provider_or_the_gateway_is_not_taken_over(
     client: AsyncClient,
     admin: str,

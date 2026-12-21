@@ -99,6 +99,12 @@ traceDrift:
   # a span reaches Tempo after its batch is flushed.
   hours: 24
   settleMinutes: 30
+# The daily refresh of the model catalogues (ADR 0350, `python -m tranibor_api.model_refresh`). Off by
+# default. It re-reads the gateway and the declared providers an administrator already synced once, records
+# what was added, gone and repriced, and enables nothing.
+modelCatalogueRefresh:
+  enabled: false
+  schedule: "17 3 * * *"
 ingress:
   enabled: true
   # Ingress annotations (`kind: ingress`). For a controller that refuses two Ingresses on the same

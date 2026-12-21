@@ -206,6 +206,7 @@ async def sync(
     models: Iterable[GatewayModel],
     who: str,
     provider_name: str | None = None,
+    enable_new: bool = True,
 ) -> dict[str, Any]:
     """Upsert the models one source listed, by name.
 
@@ -215,6 +216,10 @@ async def sync(
     carries the provider's name, only the rows of that provider are marked missing, and a name held by another
     provider or by the gateway is not taken over: it is returned in `conflicts`. What the admin decided on an
     existing row is kept; a row is never deleted.
+
+    `enable_new=False` is the scheduled refresh: it creates every new model disabled, the deployment's
+    gateway's too, because enabling a model stays a person's gesture (ADR 0350 §7). A name that holds a `*`
+    is a route the gateway declares, not a model: it is never an entry, whatever the source.
     """
     mode = org_settings(organisation)["mode"]
     now = utcnow()
@@ -229,7 +234,10 @@ async def sync(
     seen: set[str] = set()
     conflicts: list[str] = []
     added = 0
+    prices_changed = 0
     for model in models:
+        if "*" in model.model_name:
+            continue
         row = existing.get(model.model_name)
         if provider_name is not None and row is not None and row.provider_name != provider_name:
             conflicts.append(model.model_name)
@@ -243,7 +251,7 @@ async def sync(
                     provider_name=provider_name,
                     display_name=model.model_name,
                     source="gateway",
-                    enabled=provider_name is None and mode == "open",
+                    enabled=enable_new and provider_name is None and mode == "open",
                     allowed_roles=[],
                     usages=list(usages_of(model)),
                     gateway_facts=facts_of(model),
@@ -254,7 +262,10 @@ async def sync(
             )
             added += 1
         else:
-            row.gateway_facts = facts_of(model)
+            facts = facts_of(model)
+            if _listed_prices(row.gateway_facts) != _listed_prices(facts):
+                prices_changed += 1
+            row.gateway_facts = facts
             row.last_seen_at = now
             row.missing_since = None
             if row.source == "manual":  # the source lists it now: it is the source's
@@ -268,7 +279,19 @@ async def sync(
         row.missing_since = now
         missing += 1
     await session.flush()
-    return {"added": added, "missing": missing, "seen": len(seen), "conflicts": conflicts}
+    return {
+        "added": added,
+        "missing": missing,
+        "seen": len(seen),
+        "conflicts": conflicts,
+        "prices_changed": prices_changed,
+    }
+
+
+def _listed_prices(facts: dict[str, Any] | None) -> tuple[Any, Any]:
+    """The input and output prices a source listed, as stored."""
+    held = facts or {}
+    return held.get("input_cost_per_1k"), held.get("output_cost_per_1k")
 
 
 def models_named_by(spec: AgentSpec, policy: ModelPolicy) -> list[str]:

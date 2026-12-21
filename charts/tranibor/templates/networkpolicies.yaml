@@ -314,7 +314,7 @@ call them by design (the model, the memory's MCP), with a per-run key.
 {{- $platform := list "tranibor-api" "tranibor-orchestrator" }}
 {{- if .Values.global.database.embedded }}
 {{- /* The platform's own clients by their name (ADR 0226, R9b); the release's (`-litellm`, `-temporal`) keep theirs. */}}
-{{- $pgClients := list "tranibor-api" "tranibor-orchestrator" "choregos-litellm" "tranibor-outposts-door" "tranibor-trace-drift" "tranibor-backup" "tranibor-restore" }}
+{{- $pgClients := list "tranibor-api" "tranibor-orchestrator" "choregos-litellm" "tranibor-outposts-door" "tranibor-trace-drift" "tranibor-model-catalogue-refresh" "tranibor-backup" "tranibor-restore" }}
 {{- /* The embedded Temporal in `server` mode keeps its state in this PostgreSQL (ADR 0195): without
        this entry it waits for the database for ever ("Waiting for PostgreSQL to startup"). */}}
 {{- if and .Values.global.temporal.embedded (eq (toString ((index .Values "temporal" | default dict).mode | default "dev")) "server") }}

@@ -3649,6 +3649,19 @@ whose trace has no gateway usage is counted as `missing` and not recorded, since
 sampled or dropped. The job prints its counts as one JSON line and fails only when Tempo answers
 with an error. Run it by hand with `python -m tranibor_api.trace_drift --hours 72`.
 
+`api.modelCatalogueRefresh.enabled` (off by default) renders the CronJob `tranibor-model-catalogue-refresh`
+(`api.modelCatalogueRefresh.schedule`, 03:17 by default). Each night, for each organisation, it re-reads the
+models of the deployment's gateway and of each declared provider (the organisation's own and the platform's)
+that is enabled, has a key and did not fail its last test, **and from which the organisation already holds
+catalogue entries**: a provider an administrator never synced is not read, because discovering its models stays
+a human gesture. A platform provider is listed once per run however many organisations use it, and whether the
+deployment's gateway serves it (`served_through`) is read again first. The job **enables nothing**: a new model
+arrives disabled whatever its source and whatever the catalogue's mode, and an administrator's `enabled`, tags, price and data-handling
+overrides are never touched. It writes one audit line `models.catalogue.refresh` per organisation and source
+(`added`, `missing`, `seen`, `conflicts`, `prices_changed`), with the system as actor. It prints one JSON line
+per item and fails (exit 1, after trying every item) when at least one item errored; an error never carries a
+key. Run it by hand with `python -m tranibor_api.model_refresh`.
+
 The agent pods are not given the endpoint, and `tranibor-runner-egress` does not open the
 collector to them (#946): they run the agent's code, which could otherwise forge the gateway's
 spans, and so a false drift, or carry data out past the run's egress proxy. The runner's
