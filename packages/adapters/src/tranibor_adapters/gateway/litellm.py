@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 import structlog
-from tranibor_core.domain import GatewayModel, Spend, VirtualKey, utcnow
+from tranibor_core.domain import GatewayModel, ModelDataHandling, Spend, VirtualKey, utcnow
 from tranibor_core.models import DECISION_MODE
 
 from ..base import GATEWAY_CAPABILITIES
@@ -184,6 +184,9 @@ class LiteLlmGateway:
                     supports_reasoning=_flag(info.get("supports_reasoning")),
                     mode=mode,
                     internal_price=name in self.internal_prices,
+                    vendor=_vendor(info.get("provider_model"), name),
+                    tags=_tags(info.get("tags")),
+                    data_handling=_data_handling(info.get("data_handling")),
                 )
             )
         for name, price in self.internal_prices.items():
@@ -231,6 +234,41 @@ class LiteLlmGateway:
     async def test(self) -> dict[str, Any]:
         models = await self.list_models()
         return {"ok": bool(models), "models": len(models)}
+
+
+def _vendor(provider_model: Any, name: str) -> str:
+    """The vendor is the first segment of the provider's model when the operator names it, else of the
+    model's own id when it has a `<vendor>/` prefix, else unknown."""
+    for candidate in (str(provider_model or "").strip(), name):
+        head, sep, _ = candidate.partition("/")
+        if sep and head:
+            return head
+    return ""
+
+
+def _tags(value: Any) -> list[str]:
+    return [t for t in value if isinstance(t, str)] if isinstance(value, list) else []
+
+
+def _data_handling(value: Any) -> ModelDataHandling | None:
+    """What the operator declares a model does with data (`model_info.data_handling`, ADR 0350): the six
+    known keys; an unknown key is ignored and a value of the wrong type is unknown."""
+    if not isinstance(value, dict):
+        return None
+    days = value.get("retention_days")
+    training = value.get("training_use")
+    return ModelDataHandling(
+        retention_days=days if isinstance(days, int) and not isinstance(days, bool) and days >= 0 else None,
+        training_use=training if isinstance(training, bool) else None,
+        hosting=_text(value.get("hosting")),
+        region=_text(value.get("region")),
+        assurance=_text(value.get("assurance")),
+        terms_ref=_text(value.get("terms_ref")),
+    )
+
+
+def _text(value: Any) -> str | None:
+    return value if isinstance(value, str) and value else None
 
 
 def _flag(value: Any) -> bool | None:

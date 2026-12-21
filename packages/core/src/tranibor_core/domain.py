@@ -551,6 +551,24 @@ class Spend(Model):
         )
 
 
+class ModelDataHandling(Model):
+    """What happens to the data a model receives (ADR 0350). `None` is unknown, and an unknown fact
+    satisfies no condition of a data policy (ADR 0351)."""
+
+    #: Days the provider keeps what it receives; 0: nothing is kept after the call.
+    retention_days: int | None = None
+    #: The provider may train on what it receives.
+    training_use: bool | None = None
+    #: Who runs the model: `on_premise`, `vendor` or `aggregator`.
+    hosting: str | None = None
+    #: Where the data is processed, as the provider names it.
+    region: str | None = None
+    #: Who stands behind the other fields: `contract` or `declared`.
+    assurance: str | None = None
+    #: Where those terms are written down.
+    terms_ref: str | None = None
+
+
 class GatewayModel(Model):
     model_name: str
     litellm_model: str
@@ -577,6 +595,17 @@ class GatewayModel(Model):
     #: Where the entry comes from: what the gateway lists, or what an admin added by hand.
     source: Literal["gateway", "manual"] = "gateway"
     owned_by: str = ""
+    #: What the provider says a model is (ADR 0350); every field is "unknown" by default.
+    vendor: str = ""
+    description: str = ""
+    input_modalities: list[str] = Field(default_factory=list)
+    output_modalities: list[str] = Field(default_factory=list)
+    max_output_tokens: int | None = None
+    #: The provider lists it at no price (both prices read as zero); an unknown price is not free.
+    free: bool = False
+    expires_at: datetime | None = None
+    tags: list[str] = Field(default_factory=list)
+    data_handling: ModelDataHandling | None = None
 
 
 # ───────────────────────────── memory ─────────────────────────────

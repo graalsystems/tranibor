@@ -40,16 +40,16 @@ def gateway(wire: Wire) -> OpenRouterGateway:
 async def test_the_catalogue_carries_prices_per_1k_tokens() -> None:
     wire = Wire({("GET", "/api/v1/models"): (200, MODELS)})
     models = {m.model_name: m for m in await gateway(wire).list_models()}
-    sonnet = models["anthropic/claude-sonnet-4.5"]
+    sonnet = models["openrouter/anthropic/claude-sonnet-4.5"]
     assert sonnet.input_cost_per_1k == 0.003 and sonnet.output_cost_per_1k == 0.015
     assert sonnet.cached_input_cost_per_1k == 0.0003
     assert sonnet.max_input_tokens == 200000 and sonnet.supports_vision and sonnet.supports_reasoning
     assert sonnet.provider == "openrouter" and sonnet.owned_by == "anthropic"
     assert sonnet.litellm_model == "openrouter/anthropic/claude-sonnet-4.5"
-    # -1 is a dynamic router, not a price; 0 is a free model.
-    assert models["openrouter/auto"].input_cost_per_1k is None
-    assert models["meta/free-one"].input_cost_per_1k == 0.0
-    assert models["meta/free-one"].supports_tool_calling is False
+    # -1 is a dynamic router, not a model: it is left out. 0 is a free model.
+    assert "openrouter/openrouter/auto" not in models
+    assert models["openrouter/meta/free-one"].input_cost_per_1k == 0.0
+    assert models["openrouter/meta/free-one"].supports_tool_calling is False
     assert wire.requests[0].headers["Authorization"] == f"Bearer {MGMT}"
 
 
@@ -84,17 +84,17 @@ async def test_revoking_a_key_that_is_gone_is_fine() -> None:
 
 
 async def test_a_refusal_never_carries_the_key() -> None:
-    wire = Wire({("GET", "/api/v1/models"): (401, f"bad token {MGMT}")})
+    wire = Wire({("GET", "/api/v1/models/user"): (500, f"bad token {MGMT}")})
     with pytest.raises(UpstreamError) as raised:
         await gateway(wire).list_models()
-    assert MGMT not in str(raised.value) and raised.value.status_code == 401
+    assert MGMT not in str(raised.value) and raised.value.status_code == 500
 
 
 async def test_the_test_says_whether_the_key_can_mint() -> None:
     ok = gateway(
         Wire({("GET", "/api/v1/models"): (200, MODELS), ("GET", "/api/v1/keys"): (200, {"data": []})})
     )
-    assert await ok.test() == {"ok": True, "models": 3, "can_mint": True}
+    assert await ok.test() == {"ok": True, "models": 2, "can_mint": True}
     assert "virtual_keys" in ok.capabilities and "teams" not in ok.capabilities
     plain = gateway(Wire({("GET", "/api/v1/models"): (200, MODELS), ("GET", "/api/v1/keys"): (403, "no")}))
     assert (await plain.test())["can_mint"] is False

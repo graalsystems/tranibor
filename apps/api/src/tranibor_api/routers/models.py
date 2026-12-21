@@ -36,7 +36,10 @@ async def _gateway_models() -> list[GatewayModelDto]:
     # The deployment's gateway (`TRANIBOR_GATEWAY_TYPE`), not LiteLLM whatever was configured.
     gateway = build("gateway", default_gateway_type(), {})
     models = await gateway.list_models()
-    return [GatewayModelDto.model_validate(m.model_dump()) for m in models]
+    # Only what this list serves: the domain's model also carries what a model is (ADR 0350), which the
+    # catalogue serves, and this DTO refuses a field it does not know.
+    served = set(GatewayModelDto.model_fields)
+    return [GatewayModelDto.model_validate(m.model_dump(include=served)) for m in models]
 
 
 @router.get(

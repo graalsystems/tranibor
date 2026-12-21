@@ -24,7 +24,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-from tranibor_core.domain import GatewayModel, Spend, VirtualKey
+from tranibor_core.domain import GatewayModel, ModelDataHandling, Spend, VirtualKey
 
 from ..errors import UpstreamError
 
@@ -122,23 +122,39 @@ class OpenRouterGateway:
                 raise
 
     async def list_models(self) -> list[GatewayModel]:
-        # The catalogue is public; the key is sent anyway, it does no harm.
-        data = await self._request("GET", "/models")
+        """The models this account may call (`/models/user`: its privacy settings applied), else the
+        public list. Each is named `openrouter/<id>`, the name the deployment's gateway routes (ADR 0350).
+        Dynamic routers (a price of `-1`) and `~` aliases are not models and are left out."""
+        try:
+            data = await self._request("GET", "/models/user")
+        except UpstreamError as exc:
+            if exc.status_code not in {401, 403, 404}:
+                raise
+            data = await self._request("GET", "/models")
         models: list[GatewayModel] = []
         for item in (data or {}).get("data", []):
-            name = str(item.get("id") or "")
-            if not name:
-                continue
+            ident = str(item.get("id") or "")
             pricing = item.get("pricing") or {}
+            if not ident or ident.startswith("~") or _is_router(pricing):
+                continue
             params = item.get("supported_parameters")
             arch = item.get("architecture") or {}
-            vendor = name.split("/", 1)[0]
+            top = item.get("top_provider") or {}
+            vendor = ident.split("/", 1)[0]
+            name = f"openrouter/{ident}"
             models.append(
                 GatewayModel(
                     model_name=name,
-                    litellm_model=f"openrouter/{name}",
+                    litellm_model=name,
                     provider="openrouter",
                     owned_by=vendor,
+                    vendor=vendor,
+                    description=str(item.get("description") or ""),
+                    input_modalities=_strings(arch.get("input_modalities")),
+                    output_modalities=_strings(arch.get("output_modalities")),
+                    max_output_tokens=_int(top.get("max_completion_tokens")),
+                    expires_at=_when(item.get("expiration_date")),
+                    free=_is_free(pricing),
                     input_cost_per_1k=_per_1k(pricing.get("prompt")),
                     output_cost_per_1k=_per_1k(pricing.get("completion")),
                     cached_input_cost_per_1k=_per_1k(pricing.get("input_cache_read")),
@@ -146,9 +162,24 @@ class OpenRouterGateway:
                     supports_tool_calling="tools" in params if isinstance(params, list) else True,
                     supports_vision="image" in (arch.get("input_modalities") or []),
                     supports_reasoning="reasoning" in params if isinstance(params, list) else None,
+                    # An aggregator's plain route guarantees nothing about retention or training (ADR 0350).
+                    data_handling=ModelDataHandling(hosting="aggregator"),
                 )
             )
         return models
+
+    async def account(self) -> dict[str, Any]:
+        """The key's own standing (`GET /key`): free tier, the free models' daily quota and whether
+        the account lets providers train on what it sends. `None` for what the answer does not say."""
+        data = (await self._request("GET", "/key") or {}).get("data") or {}
+        policy = data.get("data_policy") or {}
+        quota = data.get("free_model_daily_requests") or {}
+        return {
+            "free_tier": _bool(data.get("is_free_tier")),
+            "free_requests_per_day": _int(quota.get("limit")),
+            "training_allowed_free": _not(policy.get("free_model_training_disabled")),
+            "training_allowed_paid": _not(policy.get("paid_model_training_disabled")),
+        }
 
     async def test(self) -> dict[str, Any]:
         """Lists the catalogue, then asks whether the key can mint: a plain key (403) falls back to
@@ -179,3 +210,42 @@ def _int(value: Any) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+def _price(value: Any) -> float | None:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _is_router(pricing: dict[str, Any]) -> bool:
+    """A dynamic router bills what it routes to: its price is `-1`, not a price."""
+    return any((p := _price(pricing.get(key))) is not None and p < 0 for key in ("prompt", "completion"))
+
+
+def _is_free(pricing: dict[str, Any]) -> bool:
+    return _price(pricing.get("prompt")) == 0.0 and _price(pricing.get("completion")) == 0.0
+
+
+def _strings(value: Any) -> list[str]:
+    return [str(v) for v in value] if isinstance(value, list) else []
+
+
+def _when(value: Any) -> datetime | None:
+    """`expiration_date` is a date (`2027-01-10`) or null; a date is read as midnight UTC."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        when = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return when if when.tzinfo else when.replace(tzinfo=UTC)
+
+
+def _bool(value: Any) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
+def _not(value: Any) -> bool | None:
+    return None if not isinstance(value, bool) else not value
