@@ -293,6 +293,21 @@ def _stamp(moment: datetime) -> str:
     return moment.strftime("%Y%m%dT%H%MZ")
 
 
+async def _open_run(session: AsyncSession, principal: Principal, ready: Prepared) -> WorkItem | None:
+    """The newest open run that makes this artifact again from the revision `ready` runs (ADR 0348 §9): by
+    its owner's hand or on its schedule, never a replay (which makes no version) nor the discussion's first
+    make. `None`: nothing of it is open."""
+    from . import automations  # `automations` reads this module's schedules
+
+    for item in await automations.runs_of(session, principal, ready.artifact_id):
+        again = make_jobs.again_of(item)
+        if item.closed_at is not None or again is None or again.is_replay:
+            continue
+        if again.version is None or ready.version is None or again.version == ready.version:
+            return item
+    return None
+
+
 # -- by hand ------------------------------------------------------------------------------------------------
 
 
@@ -304,12 +319,16 @@ async def make_again(
     version: int | None = None,
     after: str | None = None,
     now: datetime | None = None,
+    join_open: bool = False,
 ) -> WorkItem:
     """The owner's gesture: the artifact's recipe runs again on its inputs as they are now, and makes its next
     version. Their session only (403 `decision_requires_session` for a token); 404 for anyone else. With
     `version`, the recipe of that revision runs (ADR 0334 §6): what it makes is the newest version, so an
     earlier revision is made current again. With `after`, it is run again from the page of one of its runs
-    (S102-08): that run is kept beside it (422 `not_a_run` for a work item that is not one of its runs)."""
+    (S102-08): that run is kept beside it (422 `not_a_run` for a work item that is not one of its runs).
+
+    `join_open` (the route's, unless `again=true`, ADR 0348 §9): while a run of the same revision is open (by
+    hand or on its schedule; a replay is not one), that run is answered and nothing starts or is audited."""
     require_person_session(principal, "making an artifact again")
     now = now or utcnow()
     ready = await prepared(session, principal, artifact_id, version=version)
@@ -320,6 +339,10 @@ async def make_again(
             "`after` names a run of this artifact's recipe, from its page",
             extra={"code": NOT_A_RUN},
         )
+    if join_open:
+        joined = await _open_run(session, principal, ready)
+        if joined is not None:
+            return joined
     declared = await _declared(session, principal, ready)
     item, _ = await _start(
         session,

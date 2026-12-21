@@ -3,8 +3,9 @@
 The console and REST say `me` or a member's address; a person who confirms a launch or an event proposal
 carries the work item they just started; an HTTP trigger's pointer only offers it; an address that names
 nobody who may hold the item is refused and nothing is created. Whatever the door, a person who did not make
-the gesture themself is only offered the item (or, in a personal space, nothing), and every door that names
-a holder leaves a `birth` row in the history, an audit row and an event.
+the gesture themself is only offered the item, and every door that names a holder leaves a `birth` row in the
+history, an audit row and an event. In a space, its owner holds every item born there, whatever the door
+(ADR 0348 §9, amending ADR 0247; S105-08).
 """
 
 # ruff: noqa: F811 - fixtures imported from the kits are redefined by the parameters that name them
@@ -301,7 +302,7 @@ async def test_a_launch_confirmed_through_a_legacy_token_is_only_offered(
     assert await _holder(item.id) == (ADMIN, "offered", "launch"), "a token confirms nothing in person"
 
 
-async def test_a_launch_confirmed_through_a_legacy_token_in_a_personal_space_offers_nothing(
+async def test_a_launch_confirmed_through_a_legacy_token_in_a_space_is_held_by_its_owner(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, app: Any
 ) -> None:
 
@@ -317,8 +318,8 @@ async def test_a_launch_confirmed_through_a_legacy_token_in_a_personal_space_off
         app.dependency_overrides.pop(get_settings, None)
     assert confirmed.status_code == 200, confirmed.text
     (item,) = await work_items()
-    assert await _holder(item.id) == (None, None, None), "a personal space offers nothing, whatever the door"
-    assert await _history(item.id) == []
+    assert await _holder(item.id) == (ADMIN, "offered", "launch"), "a space's owner, whatever the door"
+    assert [h[0] for h in await _history(item.id)] == ["birth"]
 
 
 async def test_an_event_proposal_confirmed_by_a_person_makes_them_responsible(
@@ -425,11 +426,11 @@ async def _personal(client: AsyncClient, project: dict[str, Any], owner: str) ->
     await become_space(project["id"], await _user_id(owner))
 
 
-async def test_a_scheduled_item_in_a_personal_space_offers_nothing(
+async def test_an_item_born_in_a_space_by_a_token_is_held_by_its_owner(
     client: AsyncClient, admin: str, project: dict[str, Any], app: Any
 ) -> None:
-    """The owner is the space's work owner anyway: a token, a schedule or a trigger offers nothing, so no
-    notice and no pending entry; the owner's own person session accepts."""
+    """A token, a schedule or a trigger: the space's owner holds what is born there, offered to them, since
+    nobody else may (ADR 0348 §9); their person session accepts. Unheld, it was missing from their work."""
     await _personal(client, project, ADMIN)
     async with await token_client(app, client) as machine:
         # a token that even asks for `me`: still nobody, never an offer
@@ -442,8 +443,9 @@ async def test_a_scheduled_item_in_a_personal_space_offers_nothing(
         )
     for response in (by_token, plain):
         assert response.status_code == 201, response.text
-        assert response.json()["responsible"] is None
-        assert await _history(response.json()["id"]) == []
+        # Offered: `accepted` is only ever the owner's own gesture, from their person session (ADR 0247 §2).
+        assert await _holder(response.json()["id"]) == (ADMIN, "offered", "door")
+        assert [h[0] for h in await _history(response.json()["id"])] == ["birth"]
 
     owner = await client.post(
         f"/api/v1/projects/{project['id']}/work-items", json={"title": "Mine", "start": False}
@@ -453,8 +455,8 @@ async def test_a_scheduled_item_in_a_personal_space_offers_nothing(
     assert [h[0] for h in await _history(owner.json()["id"])] == ["birth"]
 
 
-async def test_a_trigger_in_a_personal_space_offers_nothing(client: AsyncClient, admin: str) -> None:
-    """The pointer names the owner, who may hold the item; only the personal-space rule stops the offer."""
+async def test_a_trigger_in_a_space_is_held_by_its_owner(client: AsyncClient, admin: str) -> None:
+    """Whatever the pointer names, the space's owner holds the item (ADR 0348 §9)."""
     project = await _trigger_in(client, ADMIN)
     # Minted first: a trigger's token is a route of the project frame, which a space is not (ADR 0348 §5).
     minted = await _trigger_token(client, project, "incident")
@@ -462,9 +464,9 @@ async def test_a_trigger_in_a_personal_space_offers_nothing(client: AsyncClient,
     answer = await _call(client, "incident", minted["token"], SNOW)
     assert answer.status_code == 202, answer.text
     ack = answer.json()
-    assert ack["outcome"] == "responsible_not_offered" and ack["work_item_id"], ack
-    assert await _holder(ack["work_item_id"]) == (None, None, None)
-    assert await _history(ack["work_item_id"]) == []
+    assert ack["outcome"] == "created_work_item" and ack["work_item_id"], ack
+    assert await _holder(ack["work_item_id"]) == (ADMIN, "offered", "trigger")
+    assert [h[0] for h in await _history(ack["work_item_id"])] == ["birth"]
 
 
 async def test_a_personal_space_offers_nobody_but_its_owner(

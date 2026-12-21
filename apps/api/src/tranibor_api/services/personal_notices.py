@@ -87,6 +87,9 @@ AUTOMATION_KINDS: Final = (AUTOMATION_FAILED, AUTOMATION_STOPPED, BATCH_PROPOSED
 #: A code session ended without its person: it stopped beating or reached its expiry (S104-06, ADR 0344 §6).
 #: Its reference is the session's id.
 CODE_SESSION_EXPIRED: Final = "code_session_expired"
+#: A work item of the person's space was stopped because nothing had moved for a day (S105-08, ADR 0348 §9).
+#: Its reference is the work item's id, so it is told once.
+RUN_STALE: Final = "run_stale"
 SEVERAL: Final = "several"
 KINDS: Final = (
     HUMAN_STEP,
@@ -96,6 +99,7 @@ KINDS: Final = (
     ARTIFACT_VERSION_READY,
     *AUTOMATION_KINDS,
     CODE_SESSION_EXPIRED,
+    RUN_STALE,
 )
 
 TITLES: Final = {
@@ -109,6 +113,7 @@ TITLES: Final = {
     BATCH_PROPOSED: "Your automation proposes writes",
     BATCH_EXPIRING: "Your automation's writes expire tomorrow",
     CODE_SESSION_EXPIRED: "Your code session ended",
+    RUN_STALE: "A run in your space was stopped",
     SEVERAL: "Several things are waiting for you",
 }
 #: The line of an `artifact_shared` notice: the same for every artifact, since nothing of it is said.
@@ -209,6 +214,14 @@ def code_session_expired_of(*, url: str, project_slug: str, tracker_key: str | N
         "url": url,
         "refs": {},
     }
+
+
+def stale_run_of(*, url: str, tracker_key: str, hours: int, marked: bool) -> dict[str, Any]:
+    """The words of a `run_stale` notice (S105-08, ADR 0348 §9): the closed title, the work item's key and
+    why it was stopped. It takes no content: no title, no step, no output; a marked work item (ADR 0114 §6)
+    gets `WITHHELD` as its line, as `payload_of` does."""
+    line = WITHHELD if marked else f"{tracker_key}: nothing had moved for {hours} hours."
+    return {"kind": RUN_STALE, "title": TITLES[RUN_STALE], "line": line, "url": url, "refs": {}}
 
 
 def several_of(count: int, url: str) -> dict[str, Any]:

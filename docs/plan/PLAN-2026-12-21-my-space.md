@@ -169,10 +169,16 @@ of the answer until S105-05 and S105-11 fill them.
 
 ## S105-08 — held, single, never stale
 
-- `responsibility.birth_holder`: in a space, the owner whatever the credential (amends ADR 0247).
-- `assistant_tasks.run_now` and `make_again`: return the open run unless `again=true`.
-- The task loop gains a sweep: an open work item of a space whose interpreter has not moved for 24 hours is stopped
-  with `stale` and its owner told (a notice, ADR 0246).
+- `responsibility.owners_birth`, asked by `birth_holder`, `confirming` and `trigger_holder`: in a space, the owner
+  whatever the credential (amends ADR 0247), `accepted` from their own person session and `offered` otherwise
+  (the check `accepted_by_self` keeps `accepted` the holder's own gesture); a release or a refusal of a space's
+  item is 409 `held_until_it_ends`.
+- `assistant_tasks.run_now` and `make_again.make_again`: return the open run unless `again=true` (`join_open`; a
+  run started from a discussion neither joins nor is joined; an artifact joins a run of the same revision).
+- The task loop gains a sweep (`services/stale_runs.py`, at most once per 10 minutes, 20 items per pass): an open
+  work item of a space whose interpreter has not moved for 24 hours (the item, its events and its runs unwritten;
+  not paused, no request or batch waiting for a person) is stopped with `stale` through
+  `work_item_controls.stop_for_the_platform` and its owner told (a `run_stale` notice, ADR 0246).
 - **Proves**: a scheduled run is listed by `/me/work-items`; two clicks make one run; a stuck item is stopped.
 
 ## S105-09 — a space follows its member

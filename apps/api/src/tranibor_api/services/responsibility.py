@@ -68,6 +68,8 @@ _CANCELS: Final = {
     "assign": HANDED_OVER,
     "release": RELEASED,
 }
+#: The code of the refusal to release a space's work item: its owner holds it until it ends (ADR 0348 §9).
+HELD_UNTIL_IT_ENDS: Final = "held_until_it_ends"
 #: How often a release re-reads a work item whose holder changed under it before it gives up.
 _RELEASE_ATTEMPTS: Final = 3
 
@@ -297,6 +299,13 @@ async def claim(session: AsyncSession, principal: Principal, project: Project, i
         raise _already_held()
 
 
+def _held_until_it_ends() -> ApiError:
+    return conflict(
+        "a work item of a space is held by its owner until it ends: stop it instead",
+        extra={"code": HELD_UNTIL_IT_ENDS},
+    )
+
+
 def _already_held() -> ApiError:
     return conflict(
         "this work item is held: taking it is its holder's hand-over or a project owner's assignment",
@@ -390,9 +399,12 @@ async def accept(session: AsyncSession, principal: Principal, project: Project, 
 async def refuse(
     session: AsyncSession, principal: Principal, project: Project, item: WorkItem, reason: str | None
 ) -> None:
-    """The person offered the item refuses it: nobody holds it afterwards (ADR 0247 §4)."""
+    """The person offered the item refuses it: nobody holds it afterwards (ADR 0247 §4). In a space, its
+    owner holds it until it ends (ADR 0348 §9): 409 `held_until_it_ends`."""
     if item.closed_at is not None:
         raise closed(item)
+    if not capabilities(project).members and item.responsible_user_id is not None:
+        raise _held_until_it_ends()
     if item.responsible_user_id != principal.user_id:
         if item.responsible_user_id is None:
             raise conflict("this work item is not offered to anyone", extra={"code": "not_offered"})
@@ -425,9 +437,12 @@ async def release(
     reason: str | None,
 ) -> None:
     """The holder, offered or accepted, or a `project_owner` or an `org_admin` (who give a reason) lets go:
-    nobody holds the item afterwards (ADR 0247 §4)."""
+    nobody holds the item afterwards (ADR 0247 §4). In a space, its owner holds it until it ends (ADR 0348
+    §9): 409 `held_until_it_ends`, since nobody else could take it and unheld only hides it."""
     if item.closed_at is not None:
         raise closed(item)
+    if not capabilities(project).members and item.responsible_user_id is not None:
+        raise _held_until_it_ends()
     own = item.responsible_user_id == principal.user_id
     if not own and not _is_admin(principal, org_slug, project):
         raise forbidden("a work item is released by its holder, or by a project owner")
@@ -523,16 +538,28 @@ class Birth:
     source: str
 
 
+def owners_birth(project: Project, source: str, principal: Principal | None) -> Birth | None:
+    """In a space, the holder of every work item born there (ADR 0348 §9, amending ADR 0247): its owner,
+    whatever started it (their click, a schedule, a poll, an event, a token). Nobody else may hold it, so
+    leaving it unheld only hid it from the owner's own work. `accepted` when the owner's own person session
+    made it; `offered` to them otherwise, since `accepted` is only ever the holder's own gesture (ADR 0247 §2,
+    `ck_work_item_responsibility_accepted_by_self`). `None` for a team's project, whose doors decide."""
+    if capabilities(project).members:
+        return None
+    owner = owner_of(project)
+    if owner is None:
+        return None
+    own = principal is not None and holds_a_person_session(principal) and principal.user_id == owner
+    return Birth(owner, "accepted" if own else "offered", source)
+
+
 def confirming(principal: Principal, source: str, project: Project) -> Birth | None:
     """The person who confirmed a launch or an event proposal carries the work item it started: `accepted`
     from their own person session, `offered` when a token still confirmed (`TRANIBOR_LEGACY_DECISION_ROUTES`).
-    Nobody, for a principal that is not a person. In a personal space nobody is offered anything, whatever
-    the door: only the owner's own person session holds (`accepted`), a token confirming leaves it unheld."""
+    Nobody, for a principal that is not a person. In a space, its owner whatever the door (`owners_birth`)."""
+    if not capabilities(project).members:
+        return owners_birth(project, source, principal)
     if principal.kind != "user" or not principal.user_id:
-        return None
-    if not capabilities(project).members and not (
-        holds_a_person_session(principal) and principal.user_id == owner_of(project)
-    ):
         return None
     return Birth(principal.user_id, "accepted" if holds_a_person_session(principal) else "offered", source)
 
@@ -544,9 +571,9 @@ async def birth_holder(
 
     `asked` is `me` (the creator: `accepted` from their own person session, `offered` from a token), a
     member's e-mail (`offered` to them) or nothing (nobody, the default in a shared project). An address that
-    names nobody who may hold the item is 422 `cannot_hold`, before anything is filed. In a personal space,
-    whatever the door, the owner holds what their own person session creates and nobody else is offered
-    anything: a token, a schedule or a trigger leaves the item unheld."""
+    names nobody who may hold the item is 422 `cannot_hold`, before anything is filed. In a space, whatever
+    the door, its owner holds the item (`owners_birth`, ADR 0348 §9): a token, a schedule or a trigger no
+    longer leaves it unheld, and nobody else is offered anything."""
     target: str | None = None
     if asked is not None:
         if asked.strip().lower() == "me":
@@ -564,9 +591,7 @@ async def birth_holder(
     if not capabilities(project).members:
         if target is not None and target != owner_of(project):
             raise cannot_hold("not_the_owner", f"{_CONDITIONS['not_the_owner']}")
-        if person_session and principal.user_id == owner_of(project):
-            return Birth(principal.user_id, "accepted", "door")
-        return None
+        return owners_birth(project, "door", principal)
     if target is None:
         return None
     condition = await why_not_hold(session, project, None, target)
@@ -578,11 +603,14 @@ async def birth_holder(
 
 async def trigger_holder(session: AsyncSession, project: Project, address: str | None) -> Birth | None:
     """A trigger's pointer: that member, `offered`; `None` when it names nobody who may hold the item, which
-    the caller reports as `responsible_not_offered` (never guessed, ADR 0247 §7)."""
+    the caller reports as `responsible_not_offered` (never guessed, ADR 0247 §7). In a space, its owner,
+    whatever the pointer names (`owners_birth`, ADR 0348 §9)."""
+    if not capabilities(project).members:
+        return owners_birth(project, "trigger", None)
     if not address:
         return None
     found = await person(session, address)
-    if found is None or not capabilities(project).members:
+    if found is None:
         return None
     if await why_not_hold(session, project, None, found.id) is not None:
         return None
@@ -605,7 +633,10 @@ async def offered_to_member(
 async def record_birth(
     session: AsyncSession, principal: Principal | None, project: Project, item: WorkItem, birth: Birth
 ) -> None:
-    """Writes the holder of the work item just created, with its `birth` history row, audit row and event."""
+    """Writes the holder of the work item just created, with its `birth` history row, audit row and event. A
+    principal with no credential is the platform starting it for a person (a schedule, a poll, an event in
+    their space): the change is the system's, `via: system`."""
+    by_platform = principal is None or not principal.credential
     written = await _write(
         session,
         project,
@@ -617,7 +648,7 @@ async def record_birth(
         reason=None,
         actor=principal,
         by=_by(principal) if principal is not None else None,
-        via=_via(principal) if principal is not None else SYSTEM,
+        via=SYSTEM if by_platform or principal is None else _via(principal),
     )
     if not written:  # pragma: no cover - the item was created a moment ago in this transaction
         raise conflict("the work item changed while it was born")
