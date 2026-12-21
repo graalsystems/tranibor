@@ -223,6 +223,64 @@ async def test_a_tool_call_cut_at_the_output_limit_is_not_run_and_the_model_is_t
     assert len(bodies) == 3
 
 
+async def test_an_answer_cut_before_anything_came_back_is_not_the_answer() -> None:
+    """Found in production on 2026-12-21: a tool's input held by the gateway until the cut never arrives, and
+    the answer reads as empty. It is not a final answer: the model is told, and its next answer counts."""
+    cut = {"role": "assistant", "content": None, "finish_reason": "length"}
+    complete, bodies = _model(cut, _say("A shorter answer."))
+    events: list[tuple[str, dict[str, Any]]] = []
+
+    async def call_tool(name: str, arguments: dict[str, Any]) -> str:
+        raise AssertionError("nothing is called")
+
+    async def on_event(type_: str, payload: dict[str, Any]) -> None:
+        events.append((type_, payload))
+
+    messages: list[dict[str, Any]] = [{"role": "user", "content": "Write the script."}]
+    outcome = await _loop(complete, call_tool, messages=messages, max_output_tokens=300, on_event=on_event)
+
+    assert outcome.status == "final" and outcome.text == "A shorter answer."
+    assert outcome.cuts == 1 and outcome.cut_at == 300
+    assert ("prompt.output_cut", {"turn": 1, "tool_calls": 0, "limit": 300}) in events
+    told = bodies[1]["messages"][-1]
+    assert told["role"] == "user" and "cut at the output limit (300 tokens)" in told["content"]
+    assert not any(m.get("role") == "assistant" and not m.get("content") for m in bodies[1]["messages"]), (
+        "the empty cut answer is not sent back as an assistant message"
+    )
+
+
+async def test_answers_cut_twice_in_a_row_stop_the_loop_and_say_so() -> None:
+    """Each cut answer costs the whole output limit (two minutes in production): told once and cut again, the
+    loop stops with `output_cut` instead of ending as an empty `final`."""
+    cut_call = {**_call("lookup", '{"key": "A-'), "finish_reason": "length"}
+    silent = {"role": "assistant", "content": None, "finish_reason": "length"}
+    complete, bodies = _model(cut_call, silent, _say("never asked"))
+
+    async def call_tool(name: str, arguments: dict[str, Any]) -> str:
+        raise AssertionError("a cut call is never run")
+
+    outcome = await _loop(complete, call_tool, max_output_tokens=300)
+
+    assert outcome.status == "output_cut" and outcome.cuts == 2 and outcome.cut_at == 300
+    assert outcome.text == "" and outcome.tool_calls == 0
+    assert len(bodies) == 2, "the loop stopped at the second cut"
+
+
+async def test_a_cut_then_a_whole_answer_resets_the_count() -> None:
+    cut_call = {**_call("lookup", '{"key": "A-'), "finish_reason": "length"}
+    complete, bodies = _model(
+        cut_call, _call("lookup", {"key": "A-1"}, call_id="c2"), cut_call, _say("A-1 is open.")
+    )
+
+    async def call_tool(name: str, arguments: dict[str, Any]) -> str:
+        return "open"
+
+    outcome = await _loop(complete, call_tool, max_output_tokens=300)
+
+    assert outcome.status == "final" and outcome.cuts == 2 and outcome.tool_calls == 1
+    assert len(bodies) == 4
+
+
 async def test_a_request_that_sets_no_output_limit_asks_for_the_default() -> None:
     complete, bodies = _model(_say("ok"))
 

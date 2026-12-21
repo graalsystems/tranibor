@@ -6,7 +6,9 @@ for one tool call (several in one reply with `calls`). Past the script it answer
 records every request — headers and body — so a test sees what left the platform, and with which key.
 `say_chunks(*parts)` is a final answer a client that asked `stream: true` receives as one server-sent
 chunk per part (any other reply streams as one text chunk, a tool call as its name then its arguments).
-A reply can also be a refusal (`refuse(status, body)`), the way a gateway refuses a spent key.
+A reply can also be a refusal (`refuse(status, body)`), the way a gateway refuses a spent key, or an answer
+cut at the output limit (`finish_reason: length`): `call(..., cut=True)` for a cut tool call, `cut()` for
+an answer of which nothing came back (a tool's input the gateway held until the cut, then never sent).
 """
 
 from __future__ import annotations
@@ -51,10 +53,19 @@ class FakeModelServer:
         self.script.append({"message": message, "chunks": list(parts)})
         return self
 
-    def call(self, name: str, arguments: dict[str, Any] | str, *, text: str = "") -> FakeModelServer:
-        return self.calls([(name, arguments)], text=text)
+    def call(
+        self, name: str, arguments: dict[str, Any] | str, *, text: str = "", cut: bool = False
+    ) -> FakeModelServer:
+        return self.calls([(name, arguments)], text=text, cut=cut)
 
-    def calls(self, calls: list[tuple[str, dict[str, Any] | str]], *, text: str = "") -> FakeModelServer:
+    def cut(self) -> FakeModelServer:
+        """An answer cut at the output limit before anything of it came back: no text, no tool call."""
+        self.script.append({"message": {"role": "assistant", "content": None}, "finish_reason": "length"})
+        return self
+
+    def calls(
+        self, calls: list[tuple[str, dict[str, Any] | str]], *, text: str = "", cut: bool = False
+    ) -> FakeModelServer:
         tool_calls = [
             {
                 "id": f"call_{len(self.script)}_{index}",
@@ -67,7 +78,10 @@ class FakeModelServer:
             for index, (name, arguments) in enumerate(calls)
         ]
         self.script.append(
-            {"message": {"role": "assistant", "content": text or None, "tool_calls": tool_calls}}
+            {
+                "message": {"role": "assistant", "content": text or None, "tool_calls": tool_calls},
+                **({"finish_reason": "length"} if cut else {}),
+            }
         )
         return self
 
@@ -100,7 +114,13 @@ class FakeModelServer:
                 "id": f"chatcmpl-{len(self.requests) + len(self.side_requests)}",
                 "object": "chat.completion",
                 "model": body.get("model", ""),
-                "choices": [{"index": 0, "message": step["message"], "finish_reason": "stop"}],
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": step["message"],
+                        "finish_reason": step.get("finish_reason", "stop"),
+                    }
+                ],
                 "usage": dict(self.usage),
             },
         )
@@ -129,7 +149,7 @@ class FakeModelServer:
             middle = len(arguments) // 2
             for piece in (arguments[:middle], arguments[middle:]):
                 events.append(chunk({"tool_calls": [{"index": index, "function": {"arguments": piece}}]}))
-        events.append(chunk({}, "stop"))
+        events.append(chunk({}, step.get("finish_reason", "stop")))
         if (body.get("stream_options") or {}).get("include_usage"):
             events.append(event({"choices": [], "usage": dict(self.usage)}))
         events.append("data: [DONE]\n\n")

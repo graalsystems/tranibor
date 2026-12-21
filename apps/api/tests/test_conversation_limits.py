@@ -98,6 +98,48 @@ async def test_a_streamed_turn_keeps_its_tool_calls_journaled(
     assert calling["tool_calls"][0]["function"]["arguments"] == json.dumps({"order": 42})
 
 
+async def test_a_streamed_call_cut_at_the_output_limit_is_not_run(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """The stream's own `finish_reason` reaches the loop (found in production on 2026-12-21: it read `stop`
+    for every streamed answer, so a call cut in the middle of its arguments was handed to its tool)."""
+    await _agent(client)
+    upstream.model.call("lookup", '{"order": 4', cut=True).say_chunks("Shorter.")
+    conversation = await _open("northwind", admin)
+    streamed = await client.post(f"{ME}/{conversation}/messages", json={"input": "Where?", "stream": True})
+    events = _sse(streamed.text)
+    assert events[-1][0] == "response.completed" and events[-1][1]["output_text"] == "Shorter."
+    journal = await _events(conversation)
+    assert "prompt.output_cut" in journal and "prompt.tool_refused" not in journal, journal
+    (_, second) = upstream.model.requests[-1]
+    told = [m for m in second["messages"] if m["role"] == "tool"]
+    assert told and "NOT called" in told[0]["content"], told
+
+
+async def test_a_streamed_turn_cut_twice_fails_and_names_why(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """Two answers in a row cut at the output limit end the turn `failed` with `output_cut`, never an empty
+    `completed` the console shows as nothing at all."""
+    await _agent(client)
+    upstream.model.call("lookup", '{"order": 4', cut=True).cut().say("never asked")
+    conversation = await _open("northwind", admin)
+    streamed = await client.post(
+        f"{ME}/{conversation}/messages", json={"input": "Where?", "stream": True, "detach": True}
+    )
+    events = _sse(streamed.text)
+    assert events[-1][0] == "response.failed", events[-1]
+    assert events[-1][1]["error"]["code"] == "output_cut", events[-1][1]
+    assert len(upstream.model.requests) == 2, "the turn stopped at the second cut"
+    assert (await _events(conversation)).count("prompt.output_cut") == 2
+
+
 async def test_a_streamed_turn_the_cap_refuses_is_409_before_the_stream(
     client: AsyncClient,
     admin: str,

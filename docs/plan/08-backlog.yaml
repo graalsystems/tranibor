@@ -5341,6 +5341,14 @@ stories:
     size: S
     depends_on: [S63-54, S63-56]
     notes: "Found in production on 2026-12-21. ADR 0154 §4: every Ask turn is detached. A cancelled turn keeps the question and a note `note.stopped` with the turn's steps; Try again replaces it."
+  - id: S63-150
+    title: "fix(api,core,runner,web): a streamed answer cut at the output limit is seen as cut, and a turn cut twice says so"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-04]
+    notes: "Found in production on 2026-12-21 (discussion 299b8cc8). `stream_completion` returned `finish_reason: stop` for every answer, so the tranibor#2807 guard never ran on a streamed turn. Empty cut answers are told to the model; two cuts in a row stop the loop with `output_cut`."
   - id: S63-151
     title: "fix(plugin): Ask's discussion may spend what building a tool costs"
     stream: S63

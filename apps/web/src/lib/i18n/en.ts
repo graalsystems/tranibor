@@ -188,6 +188,8 @@ export const en = {
     "The assistant could not finish this answer. Try again in a moment; if it keeps happening, tell an administrator.",
   "ask.error.max_turns":
     "The assistant stopped before it had an answer, because the question needed too many steps. Ask a narrower question.",
+  "ask.error.output_cut":
+    "The assistant stopped: what it was writing (a script or a long text) was too long for one answer, twice. Ask for a smaller first version, then add to it.",
   "ask.error.tool_calls_exceeded":
     "The assistant reached the number of lookups allowed for one question. Ask a narrower question, or split it in two.",
   "ask.error.cancelled":
