@@ -700,7 +700,9 @@ async def test_whoever_erased_their_data_is_published_for_no_more(
     assert await copies() == [] and await grants() == set()
 
 
-@pytest.mark.parametrize("spelled", ["captains", *wire.group_names("northwind", "captains")])
+@pytest.mark.parametrize(
+    "spelled", ["captains", *(f"{prefix}northwind:captains" for prefix in wire.GROUP_PREFIXES)]
+)
 async def test_a_group_the_owner_took_back_stays_so_however_the_workflow_spells_it(
     client: AsyncClient, enter: Enter, ticket: Ticket, store: FakeObjectStore, spelled: str
 ) -> None:

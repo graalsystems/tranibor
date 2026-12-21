@@ -15,7 +15,7 @@ For the person who operates the platform. Procedure `connector.ci.tekton`, versi
 ## At the cluster
 
 1. Label each `PipelineRun` the platform should follow with `tranibor/sha=<commit>`; the connector
-   finds a commit's runs through that label only (the former key is not read since 0.32.0). Runs that carry
+   finds a commit's runs through that label only (the former key is not read since 0.34.0). Runs that carry
    `tranibor/project`, `tranibor/work-item` and `tranibor/run-id` are also mapped back to their work item.
 2. Point Tekton's CloudEvents sink at the platform:
    `<api_url>/api/v1/webhooks/tekton?token=<the shared webhook secret>`. Tekton's sink is configured by URL and

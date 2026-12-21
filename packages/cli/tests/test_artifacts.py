@@ -184,7 +184,7 @@ def test_bytes_that_do_not_match_the_announced_digest_are_not_written(
 
 
 def test_the_former_digest_header_is_no_longer_read(platform: Platform, tmp_path: Path) -> None:
-    """ADR 0226, R7: the former name of `X-Tranibor-Digest` is not read since 0.32.0, so a digest announced
+    """ADR 0226, R7: the former name of `X-Tranibor-Digest` is not read since 0.34.0, so a digest announced
     under it alone is no digest: the bytes are written as the API sent them."""
     platform.content("spec.md", b"tampered", digest=_digest(b"original"), header="X-Choregos-Digest")
     target = tmp_path / "spec.md"

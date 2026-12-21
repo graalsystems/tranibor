@@ -12,7 +12,7 @@ import pytest
 from pydantic import ValidationError as PydanticValidationError
 from tranibor_contracts import Workflow
 from tranibor_contracts.open_lists import STORED
-from tranibor_core.dsl.parser import checksum, parse_workflow
+from tranibor_core.dsl.parser import checksum
 from tranibor_core.dsl.process import to_process
 
 EXAMPLE = (
@@ -23,7 +23,7 @@ EXAMPLE = (
     / "workflow.default-simple.json"
 )
 
-STORED = Path(__file__).parent / "fixtures" / "workflow.stored-with-a-train.json"
+STORED_FIXTURE = Path(__file__).parent / "fixtures" / "workflow.stored-with-a-train.json"
 
 #: The digest of the group-only example as the platform pinned it before ADR 0153: work items pinned to
 #: it must still find it.
@@ -37,7 +37,7 @@ def _example() -> dict[str, Any]:
 
 def _stored() -> dict[str, Any]:
     """That example as it was then: it deployed by the release train, removed since (ADR 0302, S58-30c)."""
-    document: dict[str, Any] = json.loads(STORED.read_text(encoding="utf-8"))
+    document: dict[str, Any] = json.loads(STORED_FIXTURE.read_text(encoding="utf-8"))
     assert [t["id"] for t in document["transitions"] if t.get("via") == "release_train"] == ["t-deploy"]
     return document
 
@@ -48,7 +48,7 @@ def test_the_digest_of_a_group_only_workflow_does_not_move() -> None:
 
 def test_the_digest_does_not_move_with_the_name_of_the_api_version() -> None:
     """ADR 0226: `tranibor/v1` and `choregos/v1` are one document; a pin made before the rename holds. Since
-    0.32.0 the former is read only from storage (the stored context), and refused anywhere else."""
+    0.34.0 the former is read only from storage (the stored context), and refused anywhere else."""
     document = _stored()
     assert document["apiVersion"] == "tranibor/v1", "the example is written with the new name"
     former = {**document, "apiVersion": "choregos/v1"}

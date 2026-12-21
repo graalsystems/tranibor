@@ -1462,7 +1462,7 @@ async def test_a_group_is_stored_under_one_spelling_and_a_namesake_inherits_noth
     member = {"user_id": await _user_id(READER)}
     assert (await client.post(f"{groups}/captains/members", json=member)).status_code == 201
 
-    namespaced, former = wire.group_names("northwind", "captains")
+    namespaced, former = (f"{prefix}northwind:captains" for prefix in wire.GROUP_PREFIXES)
     answers = [await _share(owner, head, "group", subject=name) for name in (namespaced, "captains", former)]
     assert [answer.status_code for answer in answers] == [201, 200, 200], [a.text for a in answers]
     (grant,) = answers[-1].json()["grants"]

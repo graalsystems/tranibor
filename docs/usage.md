@@ -3781,7 +3781,7 @@ retrying recovers one minute after it stops. Governed writes are checked against
 (they are played by a workflow, which retries).
 
 Every request carries `User-Agent: Tranibor/<version> (+<contact>)` (the former product token is not
-sent since 0.32.0): the ceiling's `user_agent_contact`,
+sent since 0.34.0): the ceiling's `user_agent_contact`,
 else the deployment's `TRANIBOR_USER_AGENT_CONTACT`, else the project's page. It is sent on MCP calls,
 web crawls, git knowledge fetches and skill downloads. A web crawl also waits between two pages for the
 longer of the site's `Crawl-delay` (its

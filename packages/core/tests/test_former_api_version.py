@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""ADR 0226, R7 (0.32.0): the former `apiVersion` is refused on a document a person sends, and read as
+"""ADR 0226, R7 (0.34.0): the former `apiVersion` is refused on a document a person sends, and read as
 `tranibor/v1` from what cannot be rewritten: a stored version, a plugin's archive, a template's folder."""
 
 from __future__ import annotations

@@ -3170,7 +3170,7 @@ export type RunTool = {
     readOnlyHint?: boolean;
     [key: string]: unknown;
   };
-  /** `read`: a call reads (a catalogue tool — writers are not listed —, a connector read, `web_fetch`, `web_search`, a plugin tool annotated `readOnlyHint`). `write`: a connector write the policy allows, played as a governed action; or a plugin tool that does not say it only reads. `approval`: a connector operation under approval — calling it proposes an action, a person decides. A plugin tool may declare its own, beside its `name`, under this key (the former `x-choregos-access` is refused since 0.32.0). */
+  /** `read`: a call reads (a catalogue tool — writers are not listed —, a connector read, `web_fetch`, `web_search`, a plugin tool annotated `readOnlyHint`). `write`: a connector write the policy allows, played as a governed action; or a plugin tool that does not say it only reads. `approval`: a connector operation under approval — calling it proposes an action, a person decides. A plugin tool may declare its own, beside its `name`, under this key (the former `x-choregos-access` is refused since 0.34.0). */
   "x-tranibor-access": "read" | "write" | "approval";
   [key: string]: unknown;
 };

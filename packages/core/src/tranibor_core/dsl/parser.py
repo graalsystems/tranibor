@@ -26,7 +26,7 @@ def checksum(document: Any) -> str:
     The `apiVersion` is hashed under its former name whichever name the document carries (ADR 0226 §6):
     the fingerprint is an input to a pin, not a name, so a workflow does not get a new digest when its
     former `apiVersion` becomes `tranibor/v1`, and the work items pinned to it still find it. That constant
-    is stored state, kept after the former name's window closed (0.32.0)."""
+    is stored state, kept after the former name's window closed (0.34.0)."""
     if isinstance(document, Workflow):
         payload = document.model_dump(mode="json", by_alias=True, exclude_none=True)
     elif isinstance(document, str):
@@ -70,7 +70,7 @@ def parse_workflow(
     retired since it was published (`validator.RETIRED_CARRIERS`) is no error. `recorded=True`
     reads a workflow out of a plugin's archive or a template's folder, which a signed release may have
     written under the former `apiVersion` (ADR 0226, R7): it is read as `tranibor/v1`. A
-    document a person sends is neither: the former `apiVersion` is refused there since 0.32.0.
+    document a person sends is neither: the former `apiVersion` is refused there since 0.34.0.
     """
     try:
         source = load_yaml(text)

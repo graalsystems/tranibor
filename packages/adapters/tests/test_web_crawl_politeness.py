@@ -91,7 +91,7 @@ async def test_the_platforms_user_agent_is_sent_and_the_platforms_robots_token_o
 
 
 async def test_the_default_user_agent_names_the_new_token_only() -> None:
-    """ADR 0226, R7: the former product token is not sent since 0.32.0."""
+    """ADR 0226, R7: the former product token is not sent since 0.34.0."""
     seen: list[httpx.Request] = []
     await _crawl(_site(seen=seen), []).changes(None)
     assert {r.headers["user-agent"] for r in seen} == {"TraniborKnowledge/1.0 (+https://tranibor.dev)"}
@@ -107,7 +107,7 @@ async def test_the_robots_rules_of_the_new_names_are_obeyed(token: str) -> None:
 
 @pytest.mark.parametrize("token", ["Choregos", "ChoregosKnowledge"])
 async def test_the_robots_rules_of_the_former_names_apply_no_more(token: str) -> None:
-    """ADR 0226, R7: the former tokens are not honoured since 0.32.0."""
+    """ADR 0226, R7: the former tokens are not honoured since 0.34.0."""
     robots = f"User-agent: {token}\nDisallow: /guide/p2.html\n"
     changes = await _crawl(_site(robots), []).changes(None)
     assert f"{ROOT}p2.html" in [i.ref for i in changes.items]

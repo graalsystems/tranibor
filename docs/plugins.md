@@ -1428,7 +1428,7 @@ approval).
   first write (`created: false`, `written: false`). The same comment twice on an item is written once.
   `tracker_upsert_status` adds a note only when the latest one with that `marker` differs (journals that
   cannot be edited); Tranibor's markers (`<!-- tranibor:status -->`) reach the server as their bare name
-  (`tranibor:status`). Until 0.32.0 the former bare name was handed instead: an item whose note still
+  (`tranibor:status`). Until 0.34.0 the former bare name was handed instead: an item whose note still
   carries it gets a new note once.
 - **Platform calls, audited, not governed.** The adapter calls the server through the platform's client
   of it (the Service URL the platform wrote, the server's bearer token, no redirect), not through an

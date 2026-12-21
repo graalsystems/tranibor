@@ -96,7 +96,7 @@ async def _config(task_id: str) -> Any:
 
 def _signed_by(request: httpx.Request, secret: str) -> bool:
     # ADR 0226: the signature under its new name, and the same value under the former one.
-    assert "x-choregos-signature" not in request.headers, "the new name only since 0.32.0 (ADR 0226, R7)"
+    assert "x-choregos-signature" not in request.headers, "the new name only since 0.34.0 (ADR 0226, R7)"
     stamp, signature = (part.split("=", 1)[1] for part in request.headers["x-tranibor-signature"].split(","))
     expected = hmac.new(secret.encode(), stamp.encode() + b"." + request.content, hashlib.sha256)
     return hmac.compare_digest(signature, expected.hexdigest())

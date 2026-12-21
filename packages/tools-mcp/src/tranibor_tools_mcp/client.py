@@ -17,7 +17,7 @@ from tranibor_contracts.wire import header
 _PAGE_LIMIT = 200
 
 #: The headers that say which door a tool call came through (ADR 0122 §4), as `callRunTool` reads them.
-#: The new names only since 0.32.0 (ADR 0226, R7).
+#: The new names only since 0.34.0 (ADR 0226, R7).
 TOOL_ORIGIN_HEADER = header("Tool-Origin")
 SCRIPT_HEADER = header("Script")
 

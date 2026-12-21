@@ -29,7 +29,7 @@ from .start_rules import label_searches
 #: `<!-- tranibor:status -->`.
 STATUS_COMMENT_MARKER = wire.marker("status")
 #: The fields block written into an issue's description: `<!-- tranibor:fields {...} -->` (the former
-#: marker is not read since 0.32.0, ADR 0226).
+#: marker is not read since 0.34.0, ADR 0226).
 METADATA_START = "<!-- tranibor:fields"
 METADATA_END = "-->"
 METADATA_RE = re.compile(re.escape(METADATA_START) + r"(?P<json>.*?)" + re.escape(METADATA_END), re.S)

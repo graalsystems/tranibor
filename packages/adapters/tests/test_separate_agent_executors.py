@@ -103,7 +103,8 @@ def _without_the_new_label_family(value: Any) -> Any:
             if isinstance(key, str) and key.startswith("tranibor/") and twin in value:
                 assert value[twin] == item, key
                 continue
-            if key in _R7:
+            # Not on the run pod itself, whose labels the fixture holds under the new name (R9b).
+            if key in _R7 and value.get("app.kubernetes.io/name") != "tranibor-runner":
                 kept[twin] = _without_the_new_label_family(item)
                 continue
             kept[key] = _without_the_new_label_family(item)

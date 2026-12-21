@@ -12,8 +12,8 @@ from .approval import ApprovalRule
 from .delivery import PolicyDelivery
 from .enums import Risk, Severity, Size
 from .open_lists import STORED
-from .recorded import read_api_version
 from .permissions import ContentPolicy, Permissions
+from .recorded import read_api_version
 from .stage import (
     MAX_CONCURRENT_TOOL_CALLS,
     Compression,
@@ -286,7 +286,7 @@ class PolicyMetadata(Strict):
 
 
 class Policy(Strict):
-    #: `tranibor/v1`. The former `choregos/v1` is refused on a policy sent to the platform since 0.32.0
+    #: `tranibor/v1`. The former `choregos/v1` is refused on a policy sent to the platform since 0.34.0
     #: (ADR 0226, R7), and read as `tranibor/v1` from storage (`_recorded_api_version`).
     apiVersion: Literal["tranibor/v1"] = "tranibor/v1"  # noqa: N815
     kind: Literal["Policy"] = "Policy"

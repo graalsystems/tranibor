@@ -127,7 +127,7 @@ PFSENSE_WRITE_OPERATIONS: tuple[OperationSpec, ...] = (
 )
 
 #: The marker a rule written by an action carries in its description: what makes a replay find it,
-#: `[tranibor:<hash>]` (the former `[choregos:<hash>]` is not looked for since 0.32.0, ADR 0226).
+#: `[tranibor:<hash>]` (the former `[choregos:<hash>]` is not looked for since 0.34.0, ADR 0226).
 _MARKER = re.compile(r"\s*\[tranibor:[0-9a-f]+\]")
 
 

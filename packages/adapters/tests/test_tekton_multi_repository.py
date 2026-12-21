@@ -29,7 +29,9 @@ EXAMPLE = (
 #: `TRANIBOR_*` twins; the run rendered before differs from this one by those five entries alone.
 #: 0.34.0 (ADR 0226, R9b): the agent step's pod is named `tranibor-runner` and no longer carries
 #: `choregos/sandbox`; against the run rendered before, those two labels alone differ.
-ONE_REPOSITORY_DIGEST = "5e40b3a6b3f26b0cc3417e9fed0cbc50dd91361c06e8b2392f6f63306bc27cc5"
+#: 0.34.0 (ADR 0226, R7): the run's `choregos/run-id` and `choregos/project` labels are no longer written
+#: beside their `tranibor/*` twins; against the run rendered before, those two labels alone differ.
+ONE_REPOSITORY_DIGEST = "d974de63adc2d5794b14086981514995b0780b80e5f6ed5bf18a359f4db1940b"
 
 
 def _stage_input(*, several: bool) -> StageInput:

@@ -541,7 +541,7 @@ def _parsed_headers(fake: FakePluginTrackerServer) -> list[dict[str, Any]]:
 async def test_a_sender_s_header_reaches_the_server_as_sent(
     client: AsyncClient, admin: str, kube: FakeKubernetesApi, dispatched: list[InboundEvent]
 ) -> None:
-    """ADR 0226, R7: the platform no longer adds the former twin of a relayed header (0.32.0)."""
+    """ADR 0226, R7: the platform no longer adds the former twin of a relayed header (0.34.0)."""
     fake = await _ready(client, kube)
     fake.add("INC0000001", "VPN drops")
     answered = await client.post(

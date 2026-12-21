@@ -43,7 +43,7 @@ rewritten by Alembic data migrations. What no migration can reach stays readable
   policy sent through the REST API is not such a document: it is refused
   (`tranibor_contracts.delivery.refuse_former_policy`), as is a project that writes a former field.
 
-- the former `apiVersion` (ADR 0226, R7, its window closed in 0.32.0): refused on a document
+- the former `apiVersion` (ADR 0226, R7, its window closed in 0.34.0): refused on a document
   sent to the platform, read as `tranibor/v1` from a stored workflow or policy, a recorded history, and
   the documents of a plugin's archive or a template's folder (`FORMER_API_VERSION`).
 
@@ -102,7 +102,7 @@ GUESSED_ROLES_IN_A_REPOSITORY: frozenset[str] = frozenset(
 GUESSED_ROLES_IN_PRODUCTION: frozenset[str] = frozenset({"verify_prod"})
 
 
-#: The platform's former `apiVersion` (ADR 0226, R7). Since 0.32.0 a document sent to the platform under it
+#: The platform's former `apiVersion` (ADR 0226, R7). Since 0.34.0 a document sent to the platform under it
 #: is refused (`tranibor_contracts.wire.API_VERSION` is the only one written and accepted). It is still READ
 #: as `tranibor/v1` from what cannot be rewritten: a workflow or a policy the platform stored (the
 #: validation context `{"stored": True}`: its version is never rewritten, and a work item pins its digest)

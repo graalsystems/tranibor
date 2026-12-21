@@ -19,7 +19,6 @@ import httpx
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
-from tranibor_contracts.wire import former_header
 
 from .agent_scopes_kit import add_member, as_user
 from .test_agent_release_channels import token_client
@@ -388,7 +387,7 @@ async def test_a_run_started_by_a_person_sends_that_persons_secrets_for_that_cal
     assert sent.headers["x-tranibor-member-secret-user-token"] == TOKEN, "underscores are hyphens"
     assert sent.headers["x-tranibor-member-secret-user-key"] == "u-the-key"
     # No former name: no server ever read one, and the former names are leaving (ADR 0226).
-    assert former_header("Member-Secret-user-token").lower() not in sent.headers
+    assert "x-choregos-member-secret-user-token" not in sent.headers
     assert audit == {"member_secrets": ["user_token", "user_key"]}, (
         "the audit names the fields, never a value"
     )
@@ -519,7 +518,7 @@ async def test_a_server_that_asks_for_it_is_sent_the_persons_address_with_their_
     assert sent.headers["x-tranibor-member-email"] == ADMIN
     assert sent.headers["x-tranibor-member-secret-user-token"] == TOKEN
     assert audit == {"member_secrets": ["user_token"]}, "the address is not a field the audit names"
-    assert former_header("Member-Email").lower() not in sent.headers
+    assert "x-choregos-member-email" not in sent.headers
 
     # A member who typed nothing, and a call nobody stands behind, carry no address.
     for initiated_by in (f"person:{CAROL}", "schedule:nightly", None):

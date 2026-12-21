@@ -86,7 +86,7 @@ def _counted(org_id: _Column | str) -> ColumnElement[bool]:
 
 async def principal_groups(session: AsyncSession, user_id: str) -> list[str]:
     """The table's groups of one person, in every organisation they belong to, as
-    `tranibor:<org slug>:<group slug>` (the former `choregos:` form is not emitted since 0.32.0, ADR 0226):
+    `tranibor:<org slug>:<group slug>` (the former `choregos:` form is not emitted since 0.34.0, ADR 0226):
     one query. The slug is read now (it can change)."""
     rows = (
         await session.execute(

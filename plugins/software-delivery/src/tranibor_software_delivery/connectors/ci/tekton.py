@@ -35,7 +35,7 @@ class TektonCi:
         self.pipeline = pipeline
 
     async def status_for(self, repo: str, sha: str) -> CiStatus:
-        # A pipeline labels its runs `tranibor/sha=<commit>`; the former key is not asked for since 0.32.0
+        # A pipeline labels its runs `tranibor/sha=<commit>`; the former key is not asked for since 0.34.0
         # (ADR 0226, R7).
         payload = await self.client.request(
             "GET",

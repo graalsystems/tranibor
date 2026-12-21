@@ -345,7 +345,7 @@ async def test_the_principal_carries_the_table_groups_namespaced_and_only_while_
         user = (await session.execute(select(User).where(User.email == "cap@northwind.dev"))).scalar_one()
         principal = await principal_for_user(session, user, narrow=False)
     # ADR 0226: the new prefix, and the former one beside it during the window.
-    # The new prefix only since 0.32.0 (ADR 0226, R7).
+    # The new prefix only since 0.34.0 (ADR 0226, R7).
     assert principal.groups == ["from-the-idp", f"tranibor:{ORG}:{GROUP}"]
 
     cap_id = await _user_id("cap@northwind.dev")

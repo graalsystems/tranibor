@@ -121,7 +121,7 @@ the board.
   (it is on that page, from a browser).
 - A webhook answered `401 invalid shared secret`: the `X-Tranibor-Secret` header is missing or differs
   from the platform's shared secret. A rule written before 0.30.0 may still send the header's former
-  name, which is refused since 0.32.0: rename it `X-Tranibor-Secret` in the rule.
+  name, which is refused since 0.34.0: rename it `X-Tranibor-Secret` in the rule.
 - Nothing starts after labelling: the label must be exactly `agent-ready`, and the webhook must reach
   this platform from Jira.
 - A timeout: the egress allowlist must open the Atlassian site and, for a scoped token,

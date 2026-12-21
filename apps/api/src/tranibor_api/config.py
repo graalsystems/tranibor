@@ -225,7 +225,7 @@ class Settings(BaseSettings):
     #: A verification-only key during a rotation (`TRANIBOR_SESSION_SECRET_PREVIOUS`): a value signed
     #: with it still reads, and nothing is signed with it.
     session_secret_previous: str = ""
-    #: `tranibor_session` (the former `choregos_session` is not read since 0.32.0, ADR 0226). A name set
+    #: `tranibor_session` (the former `choregos_session` is not read since 0.34.0, ADR 0226). A name set
     #: here is the operator's.
     session_cookie: str = "tranibor_session"
     session_max_age_s: int = 8 * 3600

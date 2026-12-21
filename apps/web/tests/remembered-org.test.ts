@@ -23,7 +23,7 @@ describe("the remembered organisation (S42-13)", () => {
     expect(document.cookie).toContain("tranibor_org=acme-labs");
   });
 
-  it("no longer touches the cookie's former name (ADR 0226, R7: removed in 0.32.0)", () => {
+  it("no longer touches the cookie's former name (ADR 0226, R7: removed in 0.34.0)", () => {
     document.cookie = "choregos_org=old-org; Path=/";
     rememberOrgCookie("acme-labs");
     expect(document.cookie).toContain("tranibor_org=acme-labs");

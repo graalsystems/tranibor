@@ -38,7 +38,7 @@ from tranibor_contracts import wire
 from ..http.egress import guarded
 from .base import Changes, SourceItem, SourceRefusedError
 
-#: The former product token is not sent since 0.32.0 (ADR 0226, R7).
+#: The former product token is not sent since 0.34.0 (ADR 0226, R7).
 USER_AGENT = "TraniborKnowledge/1.0 (+https://tranibor.dev)"
 #: The names a site's `robots.txt` may address the crawler by: its own, and the platform's (ADR 0070). A
 #: page either of them is refused is not read; the longer `Crawl-delay` wins.

@@ -307,7 +307,7 @@ async def test_no_tag_name_carries_a_character_refused_by_arm() -> None:
     # The translation keeps the meaning: a `/` becomes `_`, the rest is intact.
     assert tags["tranibor_run-id"] == job.run_id
     assert tags["tranibor_project"] == job.project_slug
-    assert "choregos_run-id" not in tags, "the former family is not written since 0.32.0 (ADR 0226, R7)"
+    assert "choregos_run-id" not in tags, "the former family is not written since 0.34.0 (ADR 0226, R7)"
     assert tags["app.kubernetes.io_name"] == "tranibor"
     assert tags["choregos_stage"] == "implement"
     assert tags["carefree"] == "ok"

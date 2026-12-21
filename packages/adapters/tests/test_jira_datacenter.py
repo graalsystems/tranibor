@@ -188,7 +188,7 @@ def test_webhook_signature_is_verified_and_cannot_be_downgraded() -> None:
     assert not t.verify_webhook({**_signed(body, "other"), "X-Tranibor-Secret": "s3cret"}, body)
     # A DC without signing still works through the shared-secret header, as on Cloud.
     assert t.verify_webhook({"x-tranibor-secret": "s3cret"}, body)
-    assert not t.verify_webhook({"x-choregos-secret": "s3cret"}, body), "removed in 0.32.0 (ADR 0226)"
+    assert not t.verify_webhook({"x-choregos-secret": "s3cret"}, body), "removed in 0.34.0 (ADR 0226)"
     assert not t.verify_webhook({}, body)
 
 

@@ -10741,7 +10741,7 @@ paths:
     get: { tags: [session], security: [], operationId: readyz, responses: { "200": { description: OK }, "503": { description: Not ready } } }
 components:
   securitySchemes:
-    session: { type: apiKey, in: cookie, name: tranibor_session, description: "The console's session (the former cookie name is not read since 0.32.0, ADR 0226)." }
+    session: { type: apiKey, in: cookie, name: tranibor_session, description: "The console's session (the former cookie name is not read since 0.34.0, ADR 0226)." }
     bearer: { type: http, scheme: bearer, bearerFormat: "choregos-api-token, or a developer-surface session (`POST /auth/device/token`, ADR 0154 §6)" }
     runToken: { type: http, scheme: bearer, bearerFormat: JWT, description: "Run JWT signed with ES256, aud=internal" }
     relayToken: { type: http, scheme: bearer, bearerFormat: JWT, description: "Relay JWT signed with ES256, aud=choregos-relay, sub=the organisation's slug, expiring (ADR 0091)" }
@@ -13747,7 +13747,7 @@ components:
         x-tranibor-access:
           type: string
           enum: [read, write, approval]
-          description: "`read`: a call reads (a catalogue tool — writers are not listed —, a connector read, `web_fetch`, `web_search`, a plugin tool annotated `readOnlyHint`). `write`: a connector write the policy allows, played as a governed action; or a plugin tool that does not say it only reads. `approval`: a connector operation under approval — calling it proposes an action, a person decides. A plugin tool may declare its own, beside its `name`, under this key (the former `x-choregos-access` is refused since 0.32.0)."
+          description: "`read`: a call reads (a catalogue tool — writers are not listed —, a connector read, `web_fetch`, `web_search`, a plugin tool annotated `readOnlyHint`). `write`: a connector write the policy allows, played as a governed action; or a plugin tool that does not say it only reads. `approval`: a connector operation under approval — calling it proposes an action, a person decides. A plugin tool may declare its own, beside its `name`, under this key (the former `x-choregos-access` is refused since 0.34.0)."
     AgentSessionTools:
       type: object
       properties:

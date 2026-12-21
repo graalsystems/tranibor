@@ -263,7 +263,7 @@ def _marker(marker: str) -> str:
 
     A plugin's server finds its status note by the exact marker it was handed. The window of ADR 0226
     handed it the former form (`choregos:status`), the one every note written before carried; since
-    0.32.0 it is handed the new one (`tranibor:status`): an item whose status note still carries the former
+    0.34.0 it is handed the new one (`tranibor:status`): an item whose status note still carries the former
     marker gets a new note once, then that one is rewritten."""
     bare = marker.strip().removeprefix("<!--").removesuffix("-->").strip()
     cleaned = "".join(ch for ch in bare if ch.isascii() and (ch.isalnum() or ch in "._:-"))

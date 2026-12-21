@@ -105,9 +105,9 @@ def render_egress_proxy(
     the cluster's private ranges, and to the cluster's resolver (`dns`, #2277).
     """
     labels = {"app.kubernetes.io/name": EGRESS_NAME, wire.label("project", domain=False): slug}
-    # A Deployment's selector cannot change (Kubernetes refuses the update): the proxy keeps the former project
-    # key it was created with (`IMMUTABLE_PROJECT_KEY`), so its selector and its pods' labels keep that key
-    # (ADR 0226 §6: stored state now). Every other object is labelled new only (R7, 0.34.0).
+    # A Deployment's selector cannot change (Kubernetes refuses the update): the proxy keeps the former
+    # project key it was created with (`IMMUTABLE_PROJECT_KEY`), so its selector and its pods' labels keep
+    # that key (ADR 0226 §6: stored state now). Every other object is labelled new only (R7, 0.34.0).
     selected = {**labels, IMMUTABLE_PROJECT_KEY: slug}
     # The only directories Squid writes; emptyDirs, the rest of the filesystem read-only.
     volumes = (("log", "/var/log/squid"), ("spool", "/var/spool/squid"), ("run", "/run"), ("tmp", "/tmp"))  # noqa: S108

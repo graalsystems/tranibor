@@ -164,7 +164,7 @@ async def bridged(make_bridged: Callable[..., Awaitable[Bridged]]) -> AsyncItera
 
 
 async def test_the_former_script_header_is_no_longer_read(bridged: Bridged) -> None:
-    """ADR 0226, R7: the former name of `X-Tranibor-Script` is not read since 0.32.0."""
+    """ADR 0226, R7: the former name of `X-Tranibor-Script` is not read since 0.34.0."""
     http, api, _ = bridged
     response = await http.post(f"/bridge/v1/tools/{TOOL}", json={}, headers={"X-Choregos-Script": DIGEST})
     assert response.status_code == 200
@@ -182,7 +182,7 @@ async def test_a_call_is_relayed_with_the_run_token_the_origin_and_the_script(br
     [sent] = api.requests
     assert (sent.method, sent.url.path) == ("POST", f"/api/v1/internal/runs/{RUN}/tools/{TOOL}")
     assert sent.headers["authorization"] == f"Bearer {TOKEN}", "the runner's run token, not the agent's"
-    # The new names only (ADR 0226, R7, 0.32.0).
+    # The new names only (ADR 0226, R7, 0.34.0).
     assert sent.headers["x-tranibor-tool-origin"] == "script" and "x-choregos-tool-origin" not in sent.headers
     assert sent.headers["x-tranibor-script"] == DIGEST and "x-choregos-script" not in sent.headers
     assert sent.content == arguments, "the arguments as the script sent them"

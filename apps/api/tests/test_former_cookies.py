@@ -1,5 +1,5 @@
 """ADR 0226 (R7): the cookies are `tranibor_*`. The former `choregos_*` names were read for the window
-(0.30.x, 0.31.x) and are not since 0.32.0: a browser that still holds only the former session is signed
+(0.30.x to 0.33.x) and are not since 0.34.0: a browser that still holds only the former session is signed
 out, and nothing sets or clears a former cookie any more."""
 
 from __future__ import annotations

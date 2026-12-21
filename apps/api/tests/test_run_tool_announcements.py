@@ -48,7 +48,7 @@ async def _listed(client: AsyncClient, base: str, headers: dict[str, str]) -> di
 
 
 def _access(tool: dict[str, Any]) -> tuple[bool, str]:
-    assert "x-choregos-access" not in tool, "listed under the new name only since 0.32.0 (ADR 0226, R7)"
+    assert "x-choregos-access" not in tool, "listed under the new name only since 0.34.0 (ADR 0226, R7)"
     return tool["annotations"]["readOnlyHint"], tool["x-tranibor-access"]
 
 
@@ -165,7 +165,7 @@ async def test_an_extension_tool_declaring_another_access_is_refused_when_listed
 async def test_an_extension_tool_declaring_the_former_access_key_is_refused_not_taken_for_a_write(
     client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """ADR 0226, R7: `x-choregos-access` is not read since 0.32.0. Ignored, an `approval` it declared would
+    """ADR 0226, R7: `x-choregos-access` is not read since 0.34.0. Ignored, an `approval` it declared would
     become a `write`; the tool is refused instead, naming the key to declare."""
     _extension(
         monkeypatch,
@@ -289,5 +289,5 @@ def test_the_contract_names_the_origins_the_api_reads() -> None:
     assert headers[internal.SCRIPT_HEADER]["pattern"] == "^[0-9a-f]{64}$"
     entry = contracts.load_openapi()["components"]["schemas"]["RunTool"]["properties"]
     assert entry[wire.ACCESS_KEY]["enum"] == ["read", "write", "approval"]
-    assert "x-choregos-access" not in entry, "the former key is not listed since 0.32.0 (ADR 0226, R7)"
+    assert "x-choregos-access" not in entry, "the former key is not listed since 0.34.0 (ADR 0226, R7)"
     assert not [h for h in headers if h.startswith("X-Choregos-")], "nor are the former headers read"

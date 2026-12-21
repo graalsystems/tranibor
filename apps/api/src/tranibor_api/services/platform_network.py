@@ -280,7 +280,7 @@ async def calls_to_host(session: AsyncSession, org_id: str, host: str, *, now: d
 
 async def user_agent(session: AsyncSession, org_id: str) -> str:
     """`Tranibor/<version> (+<contact>)`: the organisation's contact, else the deployment's. The former
-    product token is not sent since 0.32.0 (ADR 0226, R7)."""
+    product token is not sent since 0.34.0 (ADR 0226, R7)."""
     net = await ceiling_network(session, org_id)
     contact = (net.user_agent_contact if net else None) or get_settings().user_agent_contact
     return f"Tranibor/{__version__} (+{contact or DEFAULT_CONTACT})"

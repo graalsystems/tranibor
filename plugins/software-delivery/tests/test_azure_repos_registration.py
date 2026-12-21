@@ -133,7 +133,7 @@ def test_the_hook_secret_is_the_basic_password_or_the_header() -> None:
     assert shared_secret_of({"Authorization": basic}) == "s3cret"
     assert shared_secret_of({"authorization": basic}) == "s3cret"
     assert shared_secret_of({"X-Tranibor-Secret": "h"}) == "h"
-    assert shared_secret_of({"X-Choregos-Secret": "h"}) == "", "removed in 0.32.0 (ADR 0226, R7)"
+    assert shared_secret_of({"X-Choregos-Secret": "h"}) == "", "removed in 0.34.0 (ADR 0226, R7)"
     assert shared_secret_of({"Authorization": "Bearer abc"}) == ""
     assert shared_secret_of({"Authorization": "Basic !!!"}) == ""
     assert shared_secret_of({}) == ""

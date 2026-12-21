@@ -869,7 +869,7 @@ async def reconcile(session: AsyncSession, instance: OrgConnector, settings: Set
         port=int(server["port"]),
         health_path=str(server["paths"]["health"]),
         env=env,
-        # `tranibor.dev/*` only since 0.32.0 (ADR 0226, R7): the server's pods roll once on the upgrade.
+        # `tranibor.dev/*` only since 0.34.0 (ADR 0226, R7): the server's pods roll once on the upgrade.
         labels={
             "app.kubernetes.io/name": "choregos-plugin-server",
             "app.kubernetes.io/managed-by": "choregos-api",
@@ -1012,7 +1012,7 @@ async def _start_in_process(
         raise unprocessable(str(exc)) from exc
 
 
-#: The header of the person's `user_consent` token: the new name only since 0.32.0 (ADR 0226, R7).
+#: The header of the person's `user_consent` token: the new name only since 0.34.0 (ADR 0226, R7).
 USER_TOKEN_HEADER = header("User-Token")
 
 

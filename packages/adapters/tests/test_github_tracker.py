@@ -163,7 +163,7 @@ async def test_the_status_comment_is_rewritten_not_duplicated() -> None:
 
 
 async def test_a_status_comment_under_the_former_marker_is_no_longer_the_platform_s() -> None:
-    """ADR 0226, R7: the former `<!-- choregos:status -->` is not looked for since 0.32.0: the comment is
+    """ADR 0226, R7: the former `<!-- choregos:status -->` is not looked for since 0.34.0: the comment is
     left as it is and a new one is written."""
     assert STATUS_COMMENT_MARKER == "<!-- tranibor:status -->"
     wire = Wire(

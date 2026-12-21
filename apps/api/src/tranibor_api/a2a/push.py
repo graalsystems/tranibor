@@ -60,7 +60,7 @@ BATCH = 100
 MAX_ATTEMPTS = 8
 TIMEOUT_S = 10.0
 #: `t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<body>">`: the receiver checks it and the age of `t`.
-#: Under the new name only since 0.32.0 (ADR 0226, R7): a receiver checks `X-Tranibor-Signature`.
+#: Under the new name only since 0.34.0 (ADR 0226, R7): a receiver checks `X-Tranibor-Signature`.
 SIGNATURE = header("Signature")
 EVENT_ID = header("Event-Id")
 #: A2A's header for the token the client gave at registration.

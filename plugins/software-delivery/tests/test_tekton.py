@@ -172,7 +172,7 @@ async def test_ci_aggregates_the_pipelineruns_of_a_sha() -> None:
     wire = Wire({("GET", f"{TEKTON_API}/namespaces/ci/pipelineruns"): (200, runs)})
     ci_status = await TektonCi(k8s(wire), namespace="ci").status_for("northwind/billing", "abc")
     assert ci_status.state == "running" and [c.status for c in ci_status.runs] == ["completed", "in_progress"]
-    # ADR 0226, R7: the new label only since 0.32.0.
+    # ADR 0226, R7: the new label only since 0.34.0.
     assert [r.url.params["labelSelector"] for r in wire.requests] == ["tranibor/sha=abc"]
     vide = await TektonCi(
         k8s(Wire({("GET", f"{TEKTON_API}/namespaces/ci/pipelineruns"): (200, {"items": []})})), namespace="ci"
@@ -187,7 +187,7 @@ async def test_ci_aggregates_the_pipelineruns_of_a_sha() -> None:
 
 
 async def test_ci_no_longer_asks_for_the_former_sha_label() -> None:
-    """ADR 0226, R7: a run labelled `choregos/sha` only is not found since 0.32.0."""
+    """ADR 0226, R7: a run labelled `choregos/sha` only is not found since 0.34.0."""
     import httpx
 
     def answer(request: httpx.Request) -> httpx.Response:

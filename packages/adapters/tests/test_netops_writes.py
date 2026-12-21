@@ -36,7 +36,7 @@ async def test_a_created_rule_is_created_once_per_action() -> None:
 
 
 async def test_a_rule_under_the_former_marker_is_not_the_action_s_any_more() -> None:
-    """ADR 0226, R7: the former `[choregos:<hash>]` marker is not looked for since 0.32.0. An action of
+    """ADR 0226, R7: the former `[choregos:<hash>]` marker is not looked for since 0.34.0. An action of
     0.30 and 0.31 wrote the new one; one replayed after the upgrade finds its rule by it (below)."""
     from tranibor_adapters.netops.pfsense import marker
 

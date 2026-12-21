@@ -70,7 +70,7 @@ MAX_ATTEMPTS = 5
 #: How many of the newest artifacts a pass looks at.
 BATCH = 500
 BODY_LIMIT = 4000
-#: Under the new name only since 0.32.0 (ADR 0226, R7): a receiver checks `X-Tranibor-Signature`.
+#: Under the new name only since 0.34.0 (ADR 0226, R7): a receiver checks `X-Tranibor-Signature`.
 SIGNATURE = header("Signature")
 TIMEOUT_S = 10.0
 CHANNELS = ("email", "teams", "webhook", "conversation")

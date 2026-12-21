@@ -32,7 +32,7 @@ from .config import Settings
 from .security import read_session, sign_session
 
 PURPOSE = "embed-frame"
-#: The header the frame sends its token in (the former name is not read since 0.32.0, ADR 0226).
+#: The header the frame sends its token in (the former name is not read since 0.34.0, ADR 0226).
 HEADER = header("Embed")
 HEADER_NAME = "Embed"
 TTL_S = 900

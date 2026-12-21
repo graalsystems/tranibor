@@ -13,7 +13,7 @@ makes the request:
 - `robots.txt` of each origin, read for the `Tranibor` token and cached for an hour; `Crawl-delay` and
   the effective per-host rate (counted organisation-wide from the cost ledger) become a 429 with a
   `retry_after_s`; the run's own rate too;
-- `User-Agent: Tranibor/<version> (+<contact>)` (the former token is not sent since 0.32.0, ADR 0226);
+- `User-Agent: Tranibor/<version> (+<contact>)` (the former token is not sent since 0.34.0, ADR 0226);
 - at most three redirects, each target going through every check above;
 - the address the agent writes is checked like a search query (ADR 0083 §5): path and query go through
   `tranibor_core.redaction`, as written and percent-decoded, and an address that redaction would change
@@ -65,7 +65,7 @@ if TYPE_CHECKING:
     from tranibor_adapters.fakes.scenes import WebScene
 
 TOOL_NAME = "web_fetch"
-#: The user-agent tokens robots.txt addresses. The former product token is not honoured since 0.32.0
+#: The user-agent tokens robots.txt addresses. The former product token is not honoured since 0.34.0
 #: (ADR 0226, R7). A page is read only when every token may read it; the longest delay wins.
 ROBOTS_TOKENS = ("Tranibor",)
 ROBOTS_TOKEN = ROBOTS_TOKENS[0]

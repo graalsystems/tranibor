@@ -518,7 +518,7 @@ async def test_the_token_of_a_queued_run_survives_neither_its_renewal_nor_its_jo
     await executor.renew(_ref_of("r-1"), "fresh-token")
 
     assert base64.b64decode(api.secrets["run-r-1"]["data"]["token"]).decode() == "fresh-token"
-    # ADR 0226, R7: the new label family only since 0.32.0.
+    # ADR 0226, R7: the new label family only since 0.34.0.
     assert api.secrets["run-r-1"]["metadata"]["labels"] == {"tranibor/run-id": "r-1"}
     api.ttl_collects("run-r-1")
     assert "run-r-1" not in api.secrets, "the renewed token outlived its Job"

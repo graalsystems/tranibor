@@ -210,7 +210,7 @@ async def test_the_door_takes_only_the_signature_of_that_task(
     # Another task's key opens no other task's door.
     other_task = await _post(anonymous, _event("ann@northwind.dev"), key=await _key("delegated_event"))
     assert other_task.status_code == 401
-    # The former header is not read since 0.32.0 (ADR 0226, R7): a wrong key there is no key at all.
+    # The former header is not read since 0.34.0 (ADR 0226, R7): a wrong key there is no key at all.
     former_wrong = await _post(
         anonymous, _event("ann@northwind.dev"), key="chtev_nope", header="X-Choregos-Signature"
     )
@@ -224,7 +224,7 @@ async def test_the_door_takes_only_the_signature_of_that_task(
 async def test_a_sender_of_the_former_header_is_no_longer_read(
     client: AsyncClient, org: str, app: Any, offline: Path, markets: Any
 ) -> None:
-    """ADR 0226, R7: `X-Choregos-Signature` is not read since 0.32.0, even signed with the right key."""
+    """ADR 0226, R7: `X-Choregos-Signature` is not read since 0.34.0, even signed with the right key."""
     await _ready(client)
     ann = await _subscriber(client, app, "ann@northwind.dev")
     await _subscribe(ann)

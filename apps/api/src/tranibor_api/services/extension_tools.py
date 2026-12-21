@@ -18,7 +18,7 @@ from ..errors import ApiError, conflict
 #: tool server does not list it to the model, which reads it in the description and `readOnlyHint`.
 #: `x-tranibor-access`.
 ACCESS_KEY = wire.ACCESS_KEY
-#: The key's former name (ADR 0226, R7): read until 0.32.0, refused since. A tool that still declares it
+#: The key's former name (ADR 0226, R7): read until 0.34.0, refused since. A tool that still declares it
 #: is refused rather than taken for a `write` (or a `read`): an `approval` it declares must not be lost.
 REMOVED_ACCESS_KEY = "x-choregos-access"
 ACCESSES = ("read", "write", "approval")
@@ -80,7 +80,7 @@ def extension_access(plugin: str, tool: dict[str, Any]) -> str:
             "Plugin tool refused",
             f"tool `{tool.get('name')}` of the plugin `{plugin}` declares {REMOVED_ACCESS_KEY}, a name"
             " removed"
-            f" in 0.32.0 (ADR 0226): it declares {ACCESS_KEY}",
+            f" in 0.34.0 (ADR 0226): it declares {ACCESS_KEY}",
         )
     declared = wire.read_access(tool)
     if declared is not None:

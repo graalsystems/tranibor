@@ -42,7 +42,7 @@
   },
   "properties": {
     "apiVersion": {
-      "const": "tranibor/v1", "description": "`tranibor/v1`; the former `choregos/v1` is refused since 0.32.0 (ADR 0226)"
+      "const": "tranibor/v1", "description": "`tranibor/v1`; the former `choregos/v1` is refused since 0.34.0 (ADR 0226)"
     },
     "kind": {
       "const": "Plugin"

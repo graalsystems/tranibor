@@ -48,7 +48,7 @@ from tranibor_contracts import (
     resolve_display,
     type_of_value,
 )
-from tranibor_contracts.wire import both_headers
+from tranibor_contracts.wire import header
 from tranibor_core.unified_diff import UnifiedDiff
 
 from ..db.models import ArtifactRecord, Run, WorkItem
@@ -661,7 +661,7 @@ def content_headers(row: ArtifactRecord, *, download: bool = False) -> dict[str,
     return {
         "Content-Disposition": f'{disposition}; filename="{filename_of(row)}"',
         "ETag": f'"{row.digest}"',
-        **both_headers("Digest", row.digest),
+        header("Digest"): row.digest,
         "X-Content-Type-Options": "nosniff",
         # An HTML or SVG artifact is an agent's content: it must never run as the console's page, and no
         # site frames it for a signed-in person (the console shows the bytes it fetched, never this address).

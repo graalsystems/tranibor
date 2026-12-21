@@ -382,7 +382,7 @@ async def test_robots_txt_is_obeyed_for_the_new_token_only(
     client: AsyncClient, project: dict[str, Any], web: Any, token: str, status: int
 ) -> None:
     """ADR 0226, R7: the rules a site wrote for the new token are obeyed; those for the former token apply
-    no more since 0.32.0."""
+    no more since 0.34.0."""
     web.add(
         "https://docs.example.com/robots.txt",
         f"User-agent: {token}\nDisallow: /private\n",

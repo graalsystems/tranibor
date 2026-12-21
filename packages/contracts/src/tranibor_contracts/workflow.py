@@ -749,7 +749,7 @@ class ParallelGroup(Strict):
 class Workflow(Strict):
     """Complete definition of a workflow. Static validation lives in `tranibor_core.dsl`."""
 
-    #: `tranibor/v1`. The former `choregos/v1` is refused on a document sent to the platform since 0.32.0
+    #: `tranibor/v1`. The former `choregos/v1` is refused on a document sent to the platform since 0.34.0
     #: (ADR 0226, R7), and read as `tranibor/v1` from storage or a recorded history (`_recorded_api_version`).
     apiVersion: Literal["tranibor/v1"] = "tranibor/v1"  # noqa: N815
     kind: Literal["Workflow"] = "Workflow"

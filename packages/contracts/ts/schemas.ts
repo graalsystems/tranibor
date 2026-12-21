@@ -1315,7 +1315,7 @@ export type PluginIndexRelease = {
 
 /** A plugin source's index, index.yaml: name → versions → where and what (ADR 0093). */
 export type PluginIndex = {
-  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.32.0 (ADR 0226) */
+  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.34.0 (ADR 0226) */
   apiVersion: "tranibor/v1";
   kind: "PluginIndex";
   plugins: {
@@ -1635,7 +1635,7 @@ export type PluginGlob = string;
 
 /** A plugin's manifest, plugin.yaml at the root of its directory (ADR 0093). */
 export type Plugin = {
-  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.32.0 (ADR 0226) */
+  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.34.0 (ADR 0226) */
   apiVersion: "tranibor/v1";
   kind: "Plugin";
   metadata: {
@@ -1716,7 +1716,7 @@ export type PolicyApprovalRule = {
 
 /** A project's policy: budgets, approvals, attempts, scope, sandbox, findings. */
 export type Policy = {
-  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.32.0 (ADR 0226) */
+  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.34.0 (ADR 0226) */
   apiVersion: "tranibor/v1";
   kind: "Policy";
   metadata: {
@@ -2939,7 +2939,7 @@ export type StageResult = {
 
 /** A stack template's manifest (docs/plan/03 §3.2). */
 export type Template = {
-  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.32.0 (ADR 0226) */
+  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.34.0 (ADR 0226) */
   apiVersion: "tranibor/v1";
   kind: "Template";
   metadata: {
@@ -3499,7 +3499,7 @@ export type WorkflowDecisionQuestion = {
 
 /** Choregos workflow DSL: a declarative state machine per project (docs/plan/01 §1.4). */
 export type Workflow = {
-  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.32.0 (ADR 0226) */
+  /** `tranibor/v1`; the former `choregos/v1` is refused since 0.34.0 (ADR 0226) */
   apiVersion: "tranibor/v1";
   kind: "Workflow";
   metadata: {

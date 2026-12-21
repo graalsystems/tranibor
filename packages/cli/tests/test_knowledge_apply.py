@@ -313,7 +313,7 @@ def test_sync_and_eval_call_the_endpoints() -> None:
 
 def test_the_shipped_example_is_a_valid_manifest_once_its_api_version_is_the_new_one(tmp_path: Path) -> None:
     """The example of `trials/` is a record, written under the former `apiVersion` (history, never rewritten).
-    The CLI refuses that name since 0.32.0 (ADR 0226, R7); the rest of the example stays a valid manifest."""
+    The CLI refuses that name since 0.34.0 (ADR 0226, R7); the rest of the example stays a valid manifest."""
     import shutil
 
     from tranibor_cli.knowledge import ManifestError, collect_uploads, load_manifest

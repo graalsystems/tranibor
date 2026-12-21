@@ -8,7 +8,7 @@
  * grants nothing, every API route still checks the session, and an unknown or malformed value
  * means the instance theme.
  *
- * The cookie's former name is not read since 0.32.0 (ADR 0226, R7).
+ * The cookie's former name is not read since 0.34.0 (ADR 0226, R7).
  */
 import { storedName } from "./stored-names";
 

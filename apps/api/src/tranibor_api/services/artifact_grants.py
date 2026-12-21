@@ -366,7 +366,7 @@ def group_named(org: str, named: str) -> str | None:
 def _spellings(org: str, group: str) -> list[str]:
     """Every spelling a grant might hold for the group `group` of `org`: its bare name, which is the only
     one stored since `group_named`, and the namespaced ones, for a row written before it."""
-    return sorted({group, *wire.group_names(org, group)})
+    return sorted({group, *(f"{prefix}{org}:{group}" for prefix in wire.GROUP_PREFIXES)})
 
 
 # -- reading the grants -------------------------------------------------------------------------------------

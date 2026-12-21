@@ -153,7 +153,7 @@ def test_the_pod_asks_the_proxy_for_credentials_only_if_the_deployment_requires_
 
 
 def test_the_proxy_s_selector_keeps_the_key_it_was_created_with_and_nothing_else_does() -> None:
-    """ADR 0226, R7 (0.32.0): the project label is written new only, but a Deployment's selector is fixed:
+    """ADR 0226, R7 (0.34.0): the project label is written new only, but a Deployment's selector is fixed:
     the proxy's keeps the former key it was created with in 0.30 and 0.31, and so do its pods' labels."""
     from tranibor_orchestrator.gitops import IMMUTABLE_PROJECT_KEY, render_egress_proxy
 

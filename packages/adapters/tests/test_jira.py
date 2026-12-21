@@ -392,7 +392,7 @@ def test_the_shared_secret_protects_the_webhook() -> None:
     jira = tracker(lambda request: httpx.Response(200, json={}))
     assert jira.verify_webhook({"X-Tranibor-Secret": "s3cret"}, b"{}") is True
     assert jira.verify_webhook({"X-Tranibor-Secret": "other"}, b"{}") is False
-    assert jira.verify_webhook({"X-Choregos-Secret": "s3cret"}, b"{}") is False, "removed in 0.32.0"
+    assert jira.verify_webhook({"X-Choregos-Secret": "s3cret"}, b"{}") is False, "removed in 0.34.0"
     assert jira.verify_webhook({}, b"{}") is False
 
 

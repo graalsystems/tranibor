@@ -45,7 +45,6 @@ __all__ = [
     "FORMER_ENTRY_POINT_PREFIX",
     "FORMER_NAME",
     "FORMER_STATE_LABEL_PREFIX",
-    "FormerEntryPointGroupError",
     "GROUP_PREFIX",
     "GROUP_PREFIXES",
     "KUBE_API_VERSION",
@@ -58,6 +57,7 @@ __all__ = [
     "RUN_DIRECTORY",
     "SCHEMA_ID_BASE",
     "STATE_LABEL_PREFIX",
+    "FormerEntryPointGroupError",
     "carries_marker",
     "chat_action",
     "chat_action_name",
@@ -105,7 +105,7 @@ def read_header(headers: Mapping[str, str], name: str, default: str = "") -> str
 
     `headers` may be case-insensitive (Starlette's, httpx's) or a plain mapping in any case: the lookup
     compares lowercased names. An empty value counts as absent. The former `X-Choregos-<name>` is not
-    read since 0.32.0 (ADR 0226, R7): a sender that still writes it is not authenticated by it.
+    read since 0.34.0 (ADR 0226, R7): a sender that still writes it is not authenticated by it.
     """
     wanted = header(name).lower()
     for key, value in headers.items():
@@ -115,7 +115,7 @@ def read_header(headers: Mapping[str, str], name: str, default: str = "") -> str
 
 
 #: The platform's own key on an entry of a run's tool list (ADR 0122): `x-tranibor-access`. The former
-#: `x-choregos-access` is neither listed nor read since 0.32.0 (ADR 0226, R7).
+#: `x-choregos-access` is neither listed nor read since 0.34.0 (ADR 0226, R7).
 ACCESS_KEY = "x-tranibor-access"
 PLATFORM_KEY_PREFIXES = ("x-tranibor-",)
 
@@ -128,7 +128,7 @@ def read_access(entry: Mapping[str, object]) -> object:
 # ─── manifests ──────────────────────────────────────────────────────────────────────────────────────
 
 #: The `apiVersion` of the platform's own documents (a workflow, a project, a plugin, a procedure...).
-#: The former `choregos/v1` is refused on a document sent to the platform since 0.32.0 (ADR 0226, R7);
+#: The former `choregos/v1` is refused on a document sent to the platform since 0.34.0 (ADR 0226, R7);
 #: what reads it from storage, a recorded history or a signed archive is `tranibor_contracts.recorded`.
 API_VERSION = "tranibor/v1"
 #: The `apiVersion` of the Kubernetes-shaped documents (`kind: Plugin`, `kind: AgentProfile`...).
@@ -157,7 +157,7 @@ def label(key: str, *, domain: bool = True) -> str:
 
 
 def former_label(key: str, *, domain: bool = True) -> str:
-    """The former key of `label(key)`. Round R7 no longer writes or selects on any (since 0.32.0); the
+    """The former key of `label(key)`. Round R7 no longer writes or selects on any (since 0.34.0); the
     runner pod's and the sandbox's own labels (`sandbox`, `queued`, `assigned-at`) are round R9b's."""
     return f"{FORMER_NAME}.dev/{key}" if domain else f"{FORMER_NAME}/{key}"
 
@@ -168,7 +168,7 @@ _FAMILIES = {f"{NAME}.dev/": f"{FORMER_NAME}.dev/", f"{NAME}/": f"{FORMER_NAME}/
 def labels_with_former(labels: Mapping[str, str]) -> dict[str, str]:
     """`labels`, each `tranibor.dev/*` and `tranibor/*` key also written under its former key: what round
     R9b still writes on the runner pod and the sandbox (`sandbox`, `queued`, `assigned-at`). Round R7's
-    labels (`run-id`, `project`, `work-item`, `plugin`, `server`, `org`...) are written new only since 0.32.0.
+    labels (`run-id`, `project`, `work-item`, `plugin`, `server`, `org`...) are written new only since 0.34.0.
     """
     out = dict(labels)
     for key, value in labels.items():
@@ -180,7 +180,7 @@ def labels_with_former(labels: Mapping[str, str]) -> dict[str, str]:
 
 
 def read_label(labels: Mapping[str, str] | None, key: str, *, domain: bool = True) -> str | None:
-    """The value of the label `label(key)`; the former key is not read since 0.32.0 (ADR 0226, R7)."""
+    """The value of the label `label(key)`; the former key is not read since 0.34.0 (ADR 0226, R7)."""
     if not labels:
         return None
     return labels.get(label(key, domain=domain))
@@ -189,7 +189,7 @@ def read_label(labels: Mapping[str, str] | None, key: str, *, domain: bool = Tru
 # ─── identity provider groups ───────────────────────────────────────────────────────────────────────
 
 #: An identity provider's group namespaced for an organisation: `tranibor:<org>:<group>`, the only one the
-#: platform emits since 0.32.0 (ADR 0226, R7: its own producers no longer emit the former beside it).
+#: platform emits since 0.34.0 (ADR 0226, R7: its own producers no longer emit the former beside it).
 GROUP_PREFIX = f"{NAME}:"
 #: The prefixes READ. The former `choregos:<org>:<group>` stays read after the window: the chart's embedded
 #: identity provider (`charts/tranibor/charts/keycloak`) imports its realm's groups under it, once, and a
@@ -227,7 +227,7 @@ def group_org_and_name(value: str) -> tuple[str, str] | None:
 
 def cookie(name: str) -> str:
     """`tranibor_<name>`: the cookie the platform sets and reads (`cookie("session")`). The former
-    `choregos_<name>` is not read since 0.32.0 (ADR 0226, R7)."""
+    `choregos_<name>` is not read since 0.34.0 (ADR 0226, R7)."""
     return f"{NAME}_{name}"
 
 
@@ -242,7 +242,7 @@ def marker(kind: str, *, html: bool = True) -> str:
 
 def has_marker(text: str | None, kind: str, *, html: bool = True) -> bool:
     """Whether `text` carries the marker `kind`. A comment written under the former `choregos:` marker is
-    not the platform's since 0.32.0 (ADR 0226, R7): it is left as it is."""
+    not the platform's since 0.34.0 (ADR 0226, R7): it is left as it is."""
     return bool(text) and marker(kind, html=html) in (text or "")
 
 
@@ -260,12 +260,12 @@ ANY_MARKER = re.compile(rf"<!-- {NAME}:[^>]*-->")
 #: The MCP server's `name` in `initialize` (its `title` is the visible name).
 MCP_SERVER_NAME = NAME
 #: The A2A extension that carries a skill's fields (ADR 0156). The former `https://choregos.dev/…` URI is
-#: neither announced nor read since 0.32.0 (ADR 0226, R7).
+#: neither announced nor read since 0.34.0 (ADR 0226, R7).
 A2A_SKILL_FIELDS_EXTENSION = "https://tranibor.dev/a2a/extensions/skill-fields/v1"
 #: The base of the problem type URIs (RFC 9457) the API answers with.
 PROBLEM_BASE = "https://tranibor.dev/problems/"
 #: The robots.txt tokens of the web fetch, the knowledge crawler's first. Only these are honoured since
-#: 0.32.0 (ADR 0226, R7): a site's rules keyed on the former tokens no longer apply.
+#: 0.34.0 (ADR 0226, R7): a site's rules keyed on the former tokens no longer apply.
 ROBOTS_TOKENS = ("TraniborKnowledge", "Tranibor")
 
 # ─── the run workspace and the stage documents (R9a) ───────────────────────────────────────────────

@@ -1,4 +1,4 @@
-"""The wire names (ADR 0226). Round R7's window closed in 0.32.0: the former names are neither read nor
+"""The wire names (ADR 0226). Round R7's window closed in 0.34.0: the former names are neither read nor
 written; what still reads a former `apiVersion` is `tranibor_contracts.recorded`."""
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ def test_labels_are_read_under_the_new_family_only() -> None:
 
 
 def test_a_group_is_emitted_new_only_and_still_read_under_the_former_prefix() -> None:
-    """The platform's own producers emit `tranibor:` only since 0.32.0; the former prefix is still read,
+    """The platform's own producers emit `tranibor:` only since 0.34.0; the former prefix is still read,
     because the chart's embedded identity provider imported its realm's groups under it (stored state)."""
     assert wire.group("acme", "architects") == "tranibor:acme:architects"
     assert wire.group_org_and_name("tranibor:acme:architects") == ("acme", "architects")
