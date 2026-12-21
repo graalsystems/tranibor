@@ -80,7 +80,7 @@ from .assistant_delegations import (
 from .broker import BrokerTool
 from .connected_accounts import CONNECTED, connect_url
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
-from .personal_spaces import find_personal_space
+from .spaces import find_personal_space
 
 logger = get_logger("tranibor.automation_delegations")
 

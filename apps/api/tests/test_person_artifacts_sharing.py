@@ -931,7 +931,7 @@ async def test_a_personal_space_is_not_a_subject(
     a project that does not exist."""
     from tranibor_api.db.models import ArtifactGrant, Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
 
     owner = await enter(OWNER, org_role="contributor")
     await enter(READER)

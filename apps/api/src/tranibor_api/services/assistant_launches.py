@@ -28,6 +28,7 @@ from ..errors import forbidden, not_found, unprocessable
 from ..rbac import Permission, Principal
 from ..schemas.assistants import AssistantLaunch, AssistantLaunchBind, AssistantReadinessItem
 from .definitions import active_workflow_named, workflow_model
+from .spaces import capabilities
 
 #: The kinds of a launch's readiness items (the contract's `AssistantReadinessItem.kind`).
 UNBOUND = "launch_unbound"
@@ -208,7 +209,7 @@ async def bind(
     # A project the caller cannot read is answered like one that does not exist.
     if project is None or not principal.can(Permission.PROJECT_READ, org, project.slug):
         raise unprocessable(f"`{body.project}` is not a project of {org}")
-    if project.kind == "personal":
+    if not capabilities(project).launches:
         raise unprocessable(f"`{body.project}` is a personal space: a launch is bound to a team's project")
     if not principal.can(Permission.ITEM_CONTROL, org, project.slug):
         raise forbidden(

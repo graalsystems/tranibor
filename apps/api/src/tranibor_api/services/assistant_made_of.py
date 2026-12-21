@@ -19,7 +19,7 @@ from .agents import AgentUnavailable, resolve_agent
 from .assistant_access import caps_of, conversation_policy
 from .assistants import manifest
 from .guardrails import guardrails_of
-from .personal_spaces import find_personal_space
+from .spaces import find_personal_space
 
 
 async def made_of(

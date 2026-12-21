@@ -52,6 +52,7 @@ from .catalogue_rights import SELECTED_PROJECTS
 from .connectors import human_floor
 from .human_groups import groups_for_org
 from .org_groups import table_groups_by_user
+from .spaces import spaces_only
 
 FORBIDDEN, APPROVAL = "forbidden", "approval"
 #: How many people a warning names; the rest are counted.
@@ -145,7 +146,7 @@ async def _audience_spaces(
             await session.execute(
                 select(Project.owner_user_id, Project.id).where(
                     Project.org_id == row.org_id,
-                    Project.kind == "personal",
+                    spaces_only(),
                     Project.owner_user_id.in_(list(found)),
                 )
             )

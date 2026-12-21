@@ -48,6 +48,7 @@ from ..db.models import (
 from ..knowledge.marked import readable
 from ..rbac import Permission
 from .events import persist_event
+from .spaces import capabilities
 
 log = structlog.get_logger(__name__)
 
@@ -161,7 +162,7 @@ async def _first_holder(
     """The member a verified link of the same provider and instance names, for the first assignee in the
     tracker's order who may hold the item and has not refused it (a refusal stands, ADR 0247 §8). In a
     personal space, nobody: only its owner's own gesture names a holder there (ADR 0247 §7)."""
-    if not assignees.ids or project.kind == "personal":
+    if not assignees.ids or not capabilities(project).members:
         return None
     linked = dict(
         (

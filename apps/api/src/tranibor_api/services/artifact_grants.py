@@ -89,7 +89,7 @@ from . import (
 )
 from .human_groups import groups_for_org
 from .output_publications import ByWorkflow
-from .personal_spaces import listed as not_a_personal_space
+from .spaces import listed as not_a_personal_space
 
 #: A project that is retired: it is named by no new grant.
 ARCHIVED: Final = "archived"

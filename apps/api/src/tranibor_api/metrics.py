@@ -44,7 +44,7 @@ from .metric_series import (  # noqa: F401 - the names `metrics` has always expo
     emitted_names,
     forget_series,
 )
-from .services.personal_spaces import PERSONAL, is_personal
+from .services.spaces import is_space, label
 
 logger = get_logger("choregos.metrics")
 
@@ -270,8 +270,8 @@ async def refresh() -> Snapshot:
         everything = list((await session.execute(select(Project))).scalars())
         # A personal space is one person's (ADR 0134): never a label of its own, which would name a
         # person and grow with every user; their spend is summed under `personal`.
-        slug = {p.id: (PERSONAL if is_personal(p) else p.slug) for p in everything}
-        projects = {p.id: p for p in everything if not is_personal(p)}
+        slug = {p.id: label(p) for p in everything}
+        projects = {p.id: p for p in everything if not is_space(p)}
 
         active = await session.execute(
             select(func.count()).select_from(Run).where(Run.status.in_(["queued", "running"]), measured_run)
@@ -417,7 +417,7 @@ async def refresh() -> Snapshot:
         fresh.outpost_poll_conflicts = {str(org): float(n) for org, n in conflicts.all()}
 
         # The runs' capacity (ADR 0340): slots held, waits, the executors' caps, quotas and use.
-        personal = {p.slug for p in everything if is_personal(p)}
+        personal = {p.slug for p in everything if is_space(p)}
         fresh.capacity = await capacity_series(session, now, personal)
 
         # The export's lag, from the cursors and the chains' heads, the same on every replica (ADR 0207).

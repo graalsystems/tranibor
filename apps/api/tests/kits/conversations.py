@@ -36,7 +36,7 @@ async def seeded_personal_space(email: str, org_slug: str = "northwind") -> None
     from tranibor_api.db.models import Organization, PolicyDef, User
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.definitions import policy_model
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
 
     async with session_scope(orgs="*") as session:
         organisation = (

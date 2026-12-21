@@ -65,7 +65,7 @@ from .human_assignee import StepAssignee, assignee_of_the_request, sla_passed
 from .human_groups import groups_for_org
 from .org_groups import SCIM, table_groups_by_user
 from .organisations import organisation_by_slug
-from .personal_spaces import STANDARD
+from .spaces import capabilities, listed
 
 #: How many of each list the page shows: the most recent first.
 RECENT: Final = 10
@@ -138,7 +138,7 @@ async def member_profile(
             (
                 MemberProjectRole(project_slug=project.slug, project_name=project.name, role=Role(m.role))
                 for m, project in memberships
-                if project is not None and project.kind == STANDARD
+                if project is not None and capabilities(project).members
             ),
             key=lambda row: row.project_slug,
         ),
@@ -237,9 +237,7 @@ async def _readable_projects(
 ) -> dict[str, Project]:
     """The organisation's team projects the caller reads, by id."""
     projects = (
-        await session.execute(
-            select(Project).where(Project.org_id == organisation.id, Project.kind == STANDARD)
-        )
+        await session.execute(select(Project).where(Project.org_id == organisation.id, listed()))
     ).scalars()
     return {p.id: p for p in projects if principal.can(Permission.PROJECT_READ, organisation.slug, p.slug)}
 

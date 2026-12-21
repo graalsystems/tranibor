@@ -982,7 +982,7 @@ async def test_an_output_of_the_persons_own_space_is_shared_and_read(
     reader's request still knows whether it is marked."""
     from tranibor_api.db.models import Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
 
     await _checkout(client)
     owner = await enter(OWNER)

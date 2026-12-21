@@ -68,10 +68,10 @@ from ..services.decision_drafts import KINDS, DraftRefused, OwnRequest, deposit,
 from ..services.definitions import active_policy, active_workflow_named, policy_model, work_item_workflows
 from ..services.human_assignee import assignee_of_the_request
 from ..services.organisations import organisation_by_slug
-from ..services.personal_spaces import listed
 from ..services.project_health import project_health
 from ..services.project_notes import notes_block
 from ..services.project_sources import sources_of
+from ..services.spaces import listed
 from . import docs
 from .caller import Caller
 from .fence import as_data
