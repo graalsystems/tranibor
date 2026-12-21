@@ -5189,6 +5189,22 @@ on each side. A **required by the policy** badge marks a project whose policy se
 `review.cross_backend`. The same report is `GET /projects/{id}/metrics/cross-backend`;
 `?since=YYYY-MM-DD` moves the start of the window.
 
+The overview's **Health** card, above the spend by model and agent, says week by week whether the project's
+load is going down ([ADR 0347](adr/0347-a-project-s-health-is-measured-week-by-week-by-the-platform.md)). For
+each of the last eight ISO weeks (UTC, Monday to Monday; the current one is marked *in progress*): the work
+items born and how many came from agents' findings (a finding filed alone, or a digest of held findings), how
+many were delivered and how many declined or cancelled, the spend per delivered work item, the requests people
+decided and how many people decided them, the steps the platform took by a `when` out of a state a person also
+leaves by, and the median lead time to delivery. Above the table, the whole window: the share born of findings,
+the share not delivered, the busiest person's share of the decisions; and a badge for each measure of the last
+complete week that rose by more than 25 % against the four complete weeks before it (the share not delivered,
+the cost and the human decisions per delivered work item). Delivered means a terminal state of outcome
+`success`; the workflow's abandon state and a stopped work item count as cancelled, whatever the state declares.
+A work item you may not read is counted in nothing, and the card says how many were left out. The same report,
+with runs, retries and gate failures per delivered work item and the p90 lead time, is
+`GET /projects/{id}/metrics/health?weeks=8` (1 to 26); the MCP door's `project_overview` carries the last four
+weeks in short (`health`).
+
 A ticket's whole path reads in one call: `GET /work-items/{id}/journey` returns the map of the
 workflow version the ticket is pinned to, every move from state to state with the edge that
 carried it (`nominal`, `reject`, `changes_requested`, `retry`, `escalate`, `default`, `resume`…),

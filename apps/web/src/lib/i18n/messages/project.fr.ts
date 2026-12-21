@@ -258,6 +258,35 @@ export const project: Record<keyof typeof english, string> = {
   "project.history.changes": "Changements de v{before} à v{after}", // lang: fr-ok
   "project.history.added": "ajouté : ", // lang: fr-ok
   "project.history.removed": "retiré : ", // lang: fr-ok
+  "project.health.eyebrow": "Santé", // lang: fr-ok
+  "project.health.title": "Les {weeks} dernières semaines", // lang: fr-ok
+  "project.health.what": "la santé du projet", // lang: fr-ok
+  "project.health.empty": "Aucun ticket né, terminé ou ouvert ces semaines-là.", // lang: fr-ok
+  "project.health.drifting": "Mesures qui dérivent", // lang: fr-ok
+  "project.health.drift.notDelivered": "Part non livrée en hausse de {change} en {week}", // lang: fr-ok
+  "project.health.drift.cost": "Coût par ticket livré en hausse de {change} en {week}", // lang: fr-ok
+  "project.health.drift.decisions": "Décisions humaines par ticket livré en hausse de {change} en {week}", // lang: fr-ok
+  "project.health.fromFindings": "Nés de constats", // lang: fr-ok
+  "project.health.born": "Tickets nés : {count}", // lang: fr-ok
+  "project.health.delivered": "Livrés", // lang: fr-ok
+  "project.health.notDelivered": "{share} refusés ou annulés", // lang: fr-ok
+  "project.health.costPerDelivered": "Coût par ticket livré", // lang: fr-ok
+  "project.health.decisionsPerDelivered": "Décisions humaines par ticket livré", // lang: fr-ok
+  "project.health.people": "Personnes qui ont décidé : {people}, la plus sollicitée en a pris {share}", // lang: fr-ok
+  "project.health.byThePlatform": "Décisions prises par la plateforme selon une règle", // lang: fr-ok
+  "project.health.leadTime": "Délai médian", // lang: fr-ok
+  "project.health.week": "Semaine", // lang: fr-ok
+  "project.health.col.born": "Nés (de constats)", // lang: fr-ok
+  "project.health.col.delivered": "Livrés", // lang: fr-ok
+  "project.health.col.notDelivered": "Refusés ou annulés", // lang: fr-ok
+  "project.health.col.cost": "Coût par livré", // lang: fr-ok
+  "project.health.col.decisions": "Décisions humaines (personnes)", // lang: fr-ok
+  "project.health.col.platform": "Par la plateforme", // lang: fr-ok
+  "project.health.col.leadTime": "Délai", // lang: fr-ok
+  "project.health.inProgress": "en cours", // lang: fr-ok
+  "project.health.cell.born": "{born} ({found})", // lang: fr-ok
+  "project.health.cell.decisions": "{total} ({people})", // lang: fr-ok
+  "project.health.withheld": "Tickets que vous ne pouvez pas lire, comptés nulle part ci-dessus : {count}", // lang: fr-ok
   "project.home.readProvisioning": "le provisionnement", // lang: fr-ok
   "project.home.provisioning": "Provisionnement", // lang: fr-ok
   "project.home.waitingFirstStep": "En attente de la première étape…", // lang: fr-ok

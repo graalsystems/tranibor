@@ -44,9 +44,11 @@ from ..schemas import (
     CostTotal,
     CrossBackendArm,
     CrossBackendReport,
+    ProjectHealth,
 )
 from ..services import effective_policy
 from ..services.definitions import ceiling_of
+from ..services.project_health import WEEKS_DEFAULT, WEEKS_MAX, project_health
 
 router = APIRouter(tags=["costs"])
 
@@ -603,3 +605,18 @@ async def project_cross_backend(
         verdict=verdict,
         detail=detail,
     )
+
+
+# ───────────────────── a project's health, week by week (ADR 0347) ─────────────────────
+
+
+@router.get("/projects/{id}/metrics/health", response_model=ProjectHealth, operation_id="getProjectHealth")
+async def get_project_health(
+    ctx: ProjectCtx,
+    session: Db,
+    weeks: Annotated[int, Query(ge=1, le=WEEKS_MAX)] = WEEKS_DEFAULT,
+) -> ProjectHealth:
+    """Where the project's work comes from, how it ends, what it costs and who carries its decisions, per ISO
+    week over the last `weeks` (ADR 0347). Read under the project's read permission; a work item the caller
+    may not read (ADR 0114) is counted in nothing, and `withheld` says how many."""
+    return await project_health(session, ctx.project, ctx.principal, org_slug=ctx.org_slug, weeks=weeks)

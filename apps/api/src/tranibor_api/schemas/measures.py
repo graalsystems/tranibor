@@ -265,3 +265,108 @@ class DemoHistoryRemoval(Dto):
     cost_usd: float = 0.0
     #: Governed actions an import proposed, with their effects' log (ADR 0216, point 14).
     actions: int = 0
+
+
+# ───────────────────────── a project's health, week by week (ADR 0347) ─────────────────────────
+
+
+class HealthOrigins(Dto):
+    """Where the work items born in a week came from (ADR 0347 §2): an agent's finding filed alone, a digest
+    of held findings (ADR 0343), a person (the console, the MCP door, a tracker issue), an automation (a
+    schedule, a trigger, a standing rule, an application), another work item (a child), or a door that names
+    nothing."""
+
+    finding: int = 0
+    digest: int = 0
+    person: int = 0
+    automation: int = 0
+    derived: int = 0
+    other: int = 0
+
+
+class HealthEnded(Dto):
+    """How the work items that ended in a week ended (ADR 0347 §3): delivered (a terminal state of outcome
+    `success`, the workflow's abandon state excepted), declined (outcome `declined`), or cancelled (outcome
+    `cancelled`, the abandon state, or stopped outside a terminal state)."""
+
+    delivered: int = 0
+    declined: int = 0
+    cancelled: int = 0
+
+
+class HealthDecisions(Dto):
+    """What people answered in a week (ADR 0347 §4): the requests a person decided, by kind, and how many
+    people carried them. A request the platform closed (superseded, ended with its work item) is not one."""
+
+    total: int = 0
+    by_kind: dict[str, int] = Field(default_factory=dict)
+    per_delivered: float | None = None
+    people: int = 0
+    #: The share of the decisions the person who answered the most took; `None` without a decision.
+    top_person_share: float | None = None
+
+
+class HealthLeadTime(Dto):
+    """From a work item's creation to its first entry into a delivering state, for the ones delivered."""
+
+    median_hours: float | None = None
+    p90_hours: float | None = None
+    sample: int = 0
+
+
+class ProjectHealthWeek(Dto):
+    """One ISO week of a project (UTC, Monday to Monday), or the whole window (`week: all`)."""
+
+    week: str
+    start: date
+    #: The first day after the week (exclusive).
+    end: date
+    #: False for the week in progress, and for the whole window that holds it.
+    complete: bool = True
+    born: HealthOrigins = Field(default_factory=HealthOrigins)
+    born_total: int = 0
+    ended: HealthEnded = Field(default_factory=HealthEnded)
+    #: Work items born before the week's end and not ended by then: the backlog the week closed on.
+    open_at_end: int = 0
+    #: What the project's work items spent in the week (lines with a work item; imported lines left out).
+    spend_usd: float = 0.0
+    spend_by_origin_usd: dict[str, float] = Field(default_factory=dict)
+    runs: int = 0
+    cost_per_delivered_usd: float | None = None
+    runs_per_delivered: float | None = None
+    human_decisions: HealthDecisions = Field(default_factory=HealthDecisions)
+    #: Steps the platform took by a `when` out of a state a person also leaves by (ADR 0106, ADR 0331): the
+    #: decisions it took in a person's place.
+    platform_decisions: int = 0
+    lead_time: HealthLeadTime = Field(default_factory=HealthLeadTime)
+    #: Guarantees judged failed (not pending) and runs that were a step's second attempt or later.
+    gate_failures: int = 0
+    retries: int = 0
+    gate_failures_per_delivered: float | None = None
+    retries_per_delivered: float | None = None
+
+
+class HealthDrift(Dto):
+    """One measure of the last complete week set against the complete weeks before it (ADR 0347 §6)."""
+
+    metric: Literal["not_delivered_share", "cost_per_delivered_usd", "human_decisions_per_delivered"]
+    week: str
+    current: float
+    baseline: float
+    #: `current / baseline - 1`; `None` when the baseline is zero.
+    change: float | None = None
+    #: The measure rose by more than `ProjectHealth.drift_threshold`.
+    drifting: bool = False
+
+
+class ProjectHealth(Dto):
+    """A project's health over its last weeks, computed from the platform's own records (ADR 0347)."""
+
+    project: str
+    read_at: datetime
+    weeks: list[ProjectHealthWeek] = Field(default_factory=list)
+    overall: ProjectHealthWeek
+    #: Work items of the window the caller may not read (ADR 0114): counted in nothing above.
+    withheld: int = 0
+    drift_threshold: float = 0.25
+    drift: list[HealthDrift] = Field(default_factory=list)

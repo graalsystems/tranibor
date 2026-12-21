@@ -7,6 +7,7 @@ import { use } from "react";
 import { api } from "@/lib/api";
 import { intlLocale, percent, usd } from "@/lib/format";
 import { CrossBackendCard } from "@/components/cross-backend-card";
+import { ProjectHealthCard } from "@/components/project-health-card";
 import { CostGraph } from "@/components/cost-graph";
 import { TokensAndCostPanel } from "@/components/spend/tokens-panel";
 import type { DoraMetric } from "@/lib/types";
@@ -221,6 +222,9 @@ export default function ProjectOverview({
           </>
         )}
       </Card>
+
+      {/* Where the work comes from, how it ends and who carries its decisions, week by week (ADR 0347). */}
+      <ProjectHealthCard slug={slug} />
 
       {/* What the project spent, in tokens as in money, by model, agent, workflow and run (S64-07). */}
       <TokensAndCostPanel

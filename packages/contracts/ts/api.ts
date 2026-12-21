@@ -9566,6 +9566,89 @@ export type CrossBackendReport = {
   detail?: string;
 };
 
+/** Where the work items born in a week came from (ADR 0347). */
+export type HealthOrigins = {
+  finding?: number;
+  digest?: number;
+  person?: number;
+  automation?: number;
+  derived?: number;
+  other?: number;
+};
+
+/** How the work items that ended in a week ended; the workflow's abandon state and a stop are `cancelled`. */
+export type HealthEnded = {
+  delivered?: number;
+  declined?: number;
+  cancelled?: number;
+};
+
+/** The requests a person decided in a week, by kind, and how many people carried them. */
+export type HealthDecisions = {
+  total?: number;
+  by_kind?: {
+    [key: string]: number;
+  };
+  per_delivered?: number | null;
+  people?: number;
+  top_person_share?: number | null;
+};
+
+/** From a work item's creation to its first entry into a delivering state, for the ones delivered. */
+export type HealthLeadTime = {
+  median_hours?: number | null;
+  p90_hours?: number | null;
+  sample?: number;
+};
+
+/** One ISO week of a project (`2026-W51`), or the whole window (`all`); `end` is exclusive. */
+export type ProjectHealthWeek = {
+  week: string;
+  start: string;
+  end: string;
+  complete?: boolean;
+  born?: HealthOrigins;
+  born_total?: number;
+  ended?: HealthEnded;
+  open_at_end?: number;
+  spend_usd?: number;
+  spend_by_origin_usd?: {
+    [key: string]: number;
+  };
+  runs?: number;
+  cost_per_delivered_usd?: number | null;
+  runs_per_delivered?: number | null;
+  human_decisions?: HealthDecisions;
+  /** steps the platform took by a `when` out of a state a person also leaves by */
+  platform_decisions?: number;
+  lead_time?: HealthLeadTime;
+  gate_failures?: number;
+  retries?: number;
+  gate_failures_per_delivered?: number | null;
+  retries_per_delivered?: number | null;
+};
+
+/** One measure of the last complete week against the complete weeks before it; `drifting` when it rose by more than the threshold. */
+export type HealthDrift = {
+  metric: "not_delivered_share" | "cost_per_delivered_usd" | "human_decisions_per_delivered";
+  week: string;
+  current: number;
+  baseline: number;
+  change?: number | null;
+  drifting?: boolean;
+};
+
+/** A project's health over its last weeks, computed from the platform's own records (ADR 0347). */
+export type ProjectHealth = {
+  project: string;
+  read_at: string;
+  weeks?: Array<ProjectHealthWeek>;
+  overall: ProjectHealthWeek;
+  withheld?: number;
+  drift_threshold?: number;
+  drift?: Array<HealthDrift>;
+};
+
 export type DoraMetric = {
   value?: number;
   unit: string;
@@ -11174,6 +11257,7 @@ export interface Operations {
   getProjectCosts: { method: "GET"; path: "/projects/{id}/costs"; body: never; response: CostReport };
   getProjectCrossBackend: { method: "GET"; path: "/projects/{id}/metrics/cross-backend"; body: never; response: CrossBackendReport };
   getProjectDora: { method: "GET"; path: "/projects/{id}/metrics/dora"; body: never; response: DoraReport };
+  getProjectHealth: { method: "GET"; path: "/projects/{id}/metrics/health"; body: never; response: ProjectHealth };
   getProjectMemoryHealth: { method: "GET"; path: "/projects/{id}/memory/health"; body: never; response: ProjectMemorySummary };
   getProjectMemoryOverview: { method: "GET"; path: "/orgs/{org}/memory/projects"; body: never; response: MemoryOverview };
   getProjectModels: { method: "GET"; path: "/projects/{id}/models"; body: never; response: ProjectModels };

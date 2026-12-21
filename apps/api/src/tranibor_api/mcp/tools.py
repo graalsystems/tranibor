@@ -53,7 +53,7 @@ from ..knowledge.formats import FORMATS
 from ..knowledge.marked import readable, readable_ids
 from ..object_store import object_store
 from ..rbac import Permission
-from ..schemas import WorkItemCreate
+from ..schemas import ProjectHealth, WorkItemCreate
 from ..services import (
     active_workflow,
     create_work_item,
@@ -69,6 +69,7 @@ from ..services.definitions import active_policy, active_workflow_named, policy_
 from ..services.human_assignee import assignee_of_the_request
 from ..services.organisations import organisation_by_slug
 from ..services.personal_spaces import listed
+from ..services.project_health import project_health
 from ..services.project_notes import notes_block
 from ..services.project_sources import sources_of
 from . import docs
@@ -318,6 +319,8 @@ LISTED_AT_MOST = 20
 ARTIFACTS_AT_MOST = LISTED_AT_MOST * 2
 #: The most work items `project_overview` reads to count them by state: past it the counts say so.
 OVERVIEW_ROWS = 5000
+#: The weeks of health `project_overview` carries (ADR 0347); `GET /projects/{id}/metrics/health` has more.
+OVERVIEW_HEALTH_WEEKS = 4
 #: The characters of an artefact `read_artifact` hands over: past it the text is cut and says so (S63-44).
 ARTIFACT_READ_CHARS = 12000
 #: The bytes of a stored artefact `read_artifact` agrees to load (a file is read whole to check its digest).
@@ -945,6 +948,56 @@ async def _whats_waiting(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
     }
 
 
+def _health_section(health: ProjectHealth, console_url: str) -> dict[str, Any]:
+    """The overview's short health (ADR 0347): each of the last weeks in a few numbers, and what drifts."""
+    weeks = [
+        {
+            "week": week.week,
+            "complete": week.complete,
+            "born": week.born_total,
+            "born_from_findings": week.born.finding + week.born.digest,
+            "delivered": week.ended.delivered,
+            "declined": week.ended.declined,
+            "cancelled": week.ended.cancelled,
+            "spend_usd": week.spend_usd,
+            "cost_per_delivered_usd": week.cost_per_delivered_usd,
+            "human_decisions": week.human_decisions.total,
+            "human_decisions_per_delivered": week.human_decisions.per_delivered,
+            "decided_by_people": week.human_decisions.people,
+            "top_person_share": week.human_decisions.top_person_share,
+            "platform_decisions": week.platform_decisions,
+            "lead_time_median_hours": week.lead_time.median_hours,
+        }
+        for week in health.weeks
+    ]
+    return {
+        "weeks": weeks,
+        "drifting": [d.model_dump(mode="json") for d in health.drift if d.drifting],
+        "withheld": health.withheld,
+        "console_url": console_url,
+    }
+
+
+def _health_line(section: dict[str, Any]) -> str:
+    """The health in one line of the overview's text: the window's totals, then what drifts."""
+    weeks = section["weeks"]
+    born = sum(w["born"] for w in weeks)
+    found = sum(w["born_from_findings"] for w in weeks)
+    delivered = sum(w["delivered"] for w in weeks)
+    dropped = sum(w["declined"] + w["cancelled"] for w in weeks)
+    decisions = sum(w["human_decisions"] for w in weeks)
+    automatic = sum(w["platform_decisions"] for w in weeks)
+    spend = sum(w["spend_usd"] for w in weeks)
+    per = f"{spend / delivered:.2f} USD per delivered" if delivered else "nothing delivered"
+    line = (
+        f"health over {len(weeks)} weeks: {born} work item(s) born, {found} from findings; "
+        f"{delivered} delivered, {dropped} declined or cancelled; {per}; {decisions} human decision(s), "
+        f"{automatic} taken by the platform by a `when`"
+    )
+    drifting = [f"{d['metric']} {d['current']} vs {d['baseline']}" for d in section["drifting"]]
+    return line + (f"; drifting: {', '.join(drifting)}" if drifting else "")
+
+
 async def _project_overview(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     """Counts by state, waiting decisions, stale items and this month's spend of one project. What the
     person may not read (ADR 0114) is in none of it."""
@@ -1073,6 +1126,10 @@ async def _project_overview(ctx: Context, arguments: dict[str, Any]) -> tuple[st
         "console_url": _url(ctx, project),
     }
     # The notes the project's owners wrote for Ask (S63-66): fenced data, only for who may read the project.
+    health = await project_health(
+        ctx.session, project, principal, org_slug=org, weeks=OVERVIEW_HEALTH_WEEKS, now=now
+    )
+    structured["health"] = _health_section(health, _url(ctx, project))
     notes = notes_block(principal, org, project)
     if notes is not None:
         structured["notes"] = notes
@@ -1082,6 +1139,7 @@ async def _project_overview(ctx: Context, arguments: dict[str, Any]) -> tuple[st
         + f"\n{len(waiting)} waiting decision(s); {len(stale)} stale item(s) (no event for "
         f"{STALE_AFTER_DAYS} days)\nspend: {month_usd:.2f} USD this month, {today_usd:.2f} USD today"
         + (f" of a {daily:.2f} USD daily budget" if daily else " (no daily budget)")
+        + f"\n{_health_line(structured['health'])}"
         + f"\n{structured['console_url']}\n"
         # The notes come before the JSON: a truncation cuts the long tail, never the fence.
         + (f"{notes}\n" if notes else "")
@@ -2040,7 +2098,10 @@ def core_tools(ctx: Context) -> list[Tool]:
             "project_overview",
             "Overview of a project",
             "One project at a glance: its work items by state, the decisions waiting, the stale items "
-            "(no event for a while) and this month's spend against the project's budget.",
+            "(no event for a while), this month's spend against the project's budget, and its health over "
+            "the last four ISO weeks (`health`): work items born and how many from agents' findings, "
+            "delivered, declined or cancelled, spend per delivered work item, human decisions and how many "
+            "people carried them, decisions the platform took by a `when`, and the measures that drift.",
             {
                 "type": "object",
                 "properties": project,

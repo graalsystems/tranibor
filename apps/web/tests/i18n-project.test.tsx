@@ -123,6 +123,8 @@ describe("the project catalogue (ADR 0241)", () => {
         "project.groups.a2a",
         "project.groups.agents",
         "project.groups.notifications",
+        "project.health.cell.born",
+        "project.health.cell.decisions",
         "project.guardrails.permissions",
         "project.home.total",
         "project.notifications.title",

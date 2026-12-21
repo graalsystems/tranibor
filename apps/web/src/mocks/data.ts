@@ -79,6 +79,8 @@ import type {
   SkillVersion,
   CostReport,
   CrossBackendReport,
+  ProjectHealth,
+  ProjectHealthWeek,
   DoraReport,
   FindingPage,
   MeDto,
@@ -1331,6 +1333,46 @@ export const crossBackend: CrossBackendReport = {
   other_backend: { reviews: 12, caught: 6, catch_rate: 0.5, backends: ["codex"] },
   verdict: "cross review catches more",
   detail: "another backend finds something in 50% of the reviews, the same one in 25% (+25.0%).",
+};
+
+/** billing-api's health over eight weeks (ADR 0347): findings born and cancelled, then a digest lowers them. */
+function mockHealthWeek(back: number): ProjectHealthWeek {
+  const monday = new Date(now.getTime());
+  monday.setUTCHours(0, 0, 0, 0);
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7) - 7 * back);
+  const end = new Date(monday.getTime() + 7 * 86_400_000);
+  const thursday = new Date(monday.getTime() + 3 * 86_400_000);
+  // The ISO week of a Monday is its Thursday's: 1 + the whole weeks since the 1st of January of that year.
+  const january = Date.UTC(thursday.getUTCFullYear(), 0, 1);
+  const number = 1 + Math.floor((thursday.getTime() - january) / (7 * 86_400_000));
+  const findings = Math.max(1, 9 - back);
+  const delivered = 3 + (back % 3);
+  return {
+    week: `${thursday.getUTCFullYear()}-W${String(number).padStart(2, "0")}`,
+    start: monday.toISOString().slice(0, 10),
+    end: end.toISOString().slice(0, 10),
+    complete: back > 0,
+    born: { finding: findings, digest: back < 3 ? 1 : 0, person: 3, automation: 1 },
+    born_total: findings + 4 + (back < 3 ? 1 : 0),
+    ended: { delivered, declined: 1, cancelled: Math.max(0, findings - 3) },
+    open_at_end: 12 - back,
+    spend_usd: 18 + 2 * findings,
+    cost_per_delivered_usd: (18 + 2 * findings) / delivered,
+    runs: 20 + 3 * findings,
+    human_decisions: { total: 6 + findings, by_kind: { approval: 5 + findings, task: 1 }, per_delivered: (6 + findings) / delivered, people: back < 4 ? 2 : 1, top_person_share: back < 4 ? 0.7 : 1 },
+    platform_decisions: back < 4 ? 2 : 0,
+    lead_time: { median_hours: 20 + back * 3, p90_hours: 60 + back * 5, sample: delivered },
+  };
+}
+
+export const projectHealth: ProjectHealth = {
+  project: "northwind/billing-api",
+  read_at: now.toISOString(),
+  weeks: [7, 6, 5, 4, 3, 2, 1, 0].map(mockHealthWeek),
+  overall: { ...mockHealthWeek(0), week: "all", born_total: 60, born: { finding: 36, digest: 3, person: 16, automation: 5 }, ended: { delivered: 30, declined: 6, cancelled: 18 }, cost_per_delivered_usd: 8.2, platform_decisions: 8, human_decisions: { total: 96, per_delivered: 3.2, people: 2, top_person_share: 0.82 } },
+  withheld: 0,
+  drift_threshold: 0.25,
+  drift: [],
 };
 
 export const workflow: WorkflowDef = {
@@ -6074,6 +6116,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/projects\/[^/]+\/costs$/, costs],
     [/^\/projects\/[^/]+\/metrics\/dora$/, dora],
     [/^\/projects\/[^/]+\/metrics\/cross-backend$/, crossBackend],
+    [/^\/projects\/[^/]+\/metrics\/health$/, projectHealth],
     [/^\/projects\/[^/]+\/workflow$/, workflow],
     [/^\/projects\/[^/]+\/workflows$/, mockPage(workflowSummaries, path, (w) => w.name)],
     [/^\/projects\/[^/]+\/workflows\/[^/]+\/versions$/, mockPage(workflowVersions, path, (w) => w.version, { descending: true })],

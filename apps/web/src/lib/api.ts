@@ -254,6 +254,7 @@ import type {
   CostReport,
   CrossBackendReport,
   DoraReport,
+  ProjectHealth,
   Edition,
   Integrations,
   Procedure,
@@ -3657,6 +3658,11 @@ export const api = {
   crossBackend: (id: string, since?: string) =>
     request<CrossBackendReport>(
       `/projects/${qualify(id)}/metrics/cross-backend${query(since ? { since } : undefined)}`,
+    ),
+  /** A project's health per ISO week over the last `weeks` (ADR 0347): origins, outcomes, cost, decisions. */
+  projectHealth: (id: string, weeks?: number) =>
+    request<ProjectHealth>(
+      `/projects/${qualify(id)}/metrics/health${query(weeks ? { weeks: String(weeks) } : undefined)}`,
     ),
   /** Direct download link: the browser opens it, the CSV arrives with its session. */
   /** Qualified like every project route: two organisations can have a project of the same name. */

@@ -49,7 +49,7 @@ and `2025-03-26`.
 | `search_work_items` | work items by text, by state, or only those waiting for a person | `mcp:read` |
 | `get_work_item` | a work item's state, recent timeline and pending decision, its runs (workflow, state, stage, waiting since) and its artefacts and handed files (name, kind, size), with its link | `mcp:read` |
 | `whats_waiting` | what waits for **you** in this organisation: the steps you may answer, the actions you may approve, the proposals of your conversations; longest wait first, each with what, since when and its link | `mcp:read` |
-| `project_overview` | one project at a glance: work items by state, waiting decisions, stale items (no event for 14 days) and this month's spend against the project's budget | `mcp:read` |
+| `project_overview` | one project at a glance: work items by state, waiting decisions, stale items (no event for 14 days) this month's spend against the project's budget, and its health over the last four ISO weeks (ADR 0347) | `mcp:read` |
 | `describe_project` | how a project is set up: repositories, tracker, workflows and the default, routing, your role and what it lets you do | `mcp:read` |
 | `validate_workflow` | checks a workflow's YAML against a project as saving it would, and lists its errors and warnings with their paths; saves nothing | `mcp:read` |
 | `list_my_artifacts` | the artifacts **you** hold (the documents, slides and sheets an assistant wrote for you) and those shared with you: id, title, layout, type, version, whether it is restricted and, for a shared one, who holds it; `scope` keeps `mine` or `shared`, `next_cursor` continues a list. Not announced to a token bound to a project | `mcp:read` |

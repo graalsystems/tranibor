@@ -3366,6 +3366,27 @@ paths:
         - { name: since, in: query, schema: { type: string, format: date } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/CrossBackendReport" } } } }
+  /projects/{id}/metrics/health:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [costs]
+      operationId: getProjectHealth
+      summary: A project's health per ISO week (ADR 0347)
+      description: >-
+        Per ISO week (UTC, Monday to Monday) over the last `weeks`, the current one included: where the work items
+        born came from (a finding, a digest of findings, a person, an automation, another work item), how the
+        ones that ended ended (delivered, declined, cancelled), the backlog at the week's end, the spend and runs
+        per delivered work item, the requests people decided and how many people carried them, the steps the
+        platform took by a `when` in a person's place, the lead time to delivery, gate failures and retries;
+        then the whole window, and the last complete week set against the four before it (`drift`). Computed
+        from the platform's own records, by outcomes and actor kinds, never by state names. A work item the
+        caller may not read (ADR 0114) is counted in nothing; `withheld` says how many.
+      parameters:
+        - { name: weeks, in: query, schema: { type: integer, minimum: 1, maximum: 26, default: 8 } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ProjectHealth" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /projects/{id}/metrics/dora:
     x-plugin: software-delivery
     parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -20233,6 +20254,87 @@ components:
         other_backend: { $ref: "#/components/schemas/CrossBackendArm" }
         verdict: { type: string }
         detail: { type: string, default: "" }
+    HealthOrigins:
+      type: object
+      description: Where the work items born in a week came from (ADR 0347).
+      properties:
+        finding: { type: integer, default: 0 }
+        digest: { type: integer, default: 0 }
+        person: { type: integer, default: 0 }
+        automation: { type: integer, default: 0 }
+        derived: { type: integer, default: 0 }
+        other: { type: integer, default: 0 }
+    HealthEnded:
+      type: object
+      description: How the work items that ended in a week ended; the workflow's abandon state and a stop are `cancelled`.
+      properties:
+        delivered: { type: integer, default: 0 }
+        declined: { type: integer, default: 0 }
+        cancelled: { type: integer, default: 0 }
+    HealthDecisions:
+      type: object
+      description: The requests a person decided in a week, by kind, and how many people carried them.
+      properties:
+        total: { type: integer, default: 0 }
+        by_kind: { type: object, additionalProperties: { type: integer } }
+        per_delivered: { type: [number, "null"] }
+        people: { type: integer, default: 0 }
+        top_person_share: { type: [number, "null"] }
+    HealthLeadTime:
+      type: object
+      description: From a work item's creation to its first entry into a delivering state, for the ones delivered.
+      properties:
+        median_hours: { type: [number, "null"] }
+        p90_hours: { type: [number, "null"] }
+        sample: { type: integer, default: 0 }
+    ProjectHealthWeek:
+      type: object
+      description: One ISO week of a project (`2026-W51`), or the whole window (`all`); `end` is exclusive.
+      required: [week, start, end]
+      properties:
+        week: { type: string }
+        start: { type: string, format: date }
+        end: { type: string, format: date }
+        complete: { type: boolean, default: true }
+        born: { $ref: "#/components/schemas/HealthOrigins" }
+        born_total: { type: integer, default: 0 }
+        ended: { $ref: "#/components/schemas/HealthEnded" }
+        open_at_end: { type: integer, default: 0 }
+        spend_usd: { type: number, default: 0 }
+        spend_by_origin_usd: { type: object, additionalProperties: { type: number } }
+        runs: { type: integer, default: 0 }
+        cost_per_delivered_usd: { type: [number, "null"] }
+        runs_per_delivered: { type: [number, "null"] }
+        human_decisions: { $ref: "#/components/schemas/HealthDecisions" }
+        platform_decisions: { type: integer, default: 0, description: "steps the platform took by a `when` out of a state a person also leaves by" }
+        lead_time: { $ref: "#/components/schemas/HealthLeadTime" }
+        gate_failures: { type: integer, default: 0 }
+        retries: { type: integer, default: 0 }
+        gate_failures_per_delivered: { type: [number, "null"] }
+        retries_per_delivered: { type: [number, "null"] }
+    HealthDrift:
+      type: object
+      description: One measure of the last complete week against the complete weeks before it; `drifting` when it rose by more than the threshold.
+      required: [metric, week, current, baseline]
+      properties:
+        metric: { type: string, enum: [not_delivered_share, cost_per_delivered_usd, human_decisions_per_delivered] }
+        week: { type: string }
+        current: { type: number }
+        baseline: { type: number }
+        change: { type: [number, "null"] }
+        drifting: { type: boolean, default: false }
+    ProjectHealth:
+      type: object
+      description: A project's health over its last weeks, computed from the platform's own records (ADR 0347).
+      required: [project, read_at, overall]
+      properties:
+        project: { type: string }
+        read_at: { type: string, format: date-time }
+        weeks: { type: array, maxItems: 26, items: { $ref: "#/components/schemas/ProjectHealthWeek" } }
+        overall: { $ref: "#/components/schemas/ProjectHealthWeek" }
+        withheld: { type: integer, default: 0 }
+        drift_threshold: { type: number, default: 0.25 }
+        drift: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/HealthDrift" } }
     DoraMetric:
       x-plugin: software-delivery
       type: object
