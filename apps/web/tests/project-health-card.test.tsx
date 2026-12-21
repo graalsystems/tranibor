@@ -102,6 +102,8 @@ describe("the project's health card", () => {
     expect(within(card).getByText("Decisions the platform took by a rule")).toBeInTheDocument();
     expect(within(card).getByText("Work items you may not read, counted in nothing above: 1")).toBeInTheDocument();
 
+    // The weeks scroll sideways on a narrow screen: a keyboard reaches them (axe: scrollable-region-focusable).
+    expect(card.querySelector("table")?.parentElement?.tabIndex).toBe(0);
     const rows = card.querySelectorAll("tbody tr");
     expect([...rows].map((row) => row.getAttribute("data-week"))).toEqual(["2026-W51", "2026-W50"]);
     const last = within(rows[1] as HTMLElement);
