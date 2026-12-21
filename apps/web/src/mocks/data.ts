@@ -69,7 +69,10 @@ import type {
   ProjectAgent,
   ProjectAgentPut,
   BudgetAlert,
+  KnowledgeAuditEstimate,
   KnowledgeBase,
+  KnowledgeConflictPage,
+  KnowledgeHealth,
   MemoryStore,
   Skill,
   SkillGitPreview,
@@ -2651,6 +2654,67 @@ function withWrittenGrants(base: KnowledgeBase): KnowledgeBase {
   const written = writtenGrants.get(base.slug);
   return written ? ({ ...base, grants: written } as KnowledgeBase) : base;
 }
+
+/** A base's health report in demo mode (S88-03): a few lines worth acting on, and an eval that ran. */
+const knowledgeHealth: KnowledgeHealth = {
+  computed_at: now.toISOString(),
+  documents: 14,
+  ready: 12,
+  indexed: true,
+  chunks: 318,
+  eval: { questions: 24, ran_at: now.toISOString(), recall: 0.83, hit_at_1: 0.71, section_recall: 0.78, outdated: false },
+  lines: [
+    { key: "draft", label: "Drafts", count: 1, items: [{ id: "d-draft", name: "rollback-checklist.md" }] },
+    { key: "stale", label: "Not reviewed for a year", count: 2, items: [{ id: "d-old-1", name: "on-call.md" }, { id: "d-old-2", name: "escalation.md" }] },
+    { key: "near_duplicates", label: "Near duplicates", count: 1, items: [{ id: "d-dup", name: "deploy-v2.md" }], note: "passages at least 70% alike" },
+  ],
+};
+
+/** A base's conflict register in demo mode (S88-08): one open contradiction, one dismissed. */
+const knowledgeConflicts: KnowledgeConflictPage = {
+  items: [
+    {
+      id: "kc-1",
+      verdict: "contradiction",
+      subject: "Rollback window",
+      reason: "One page allows a rollback for 24 hours after a release, the other for 72.",
+      model: "claude-sonnet",
+      state: "open",
+      a: { document_id: "d-release-policy", filename: "release-policy.md", section: "Rollback", quote: "A release may be rolled back within 24 hours." },
+      b: { document_id: "d-runbook", filename: "deploy-runbook.md", section: "Undo", quote: "Roll back at any time in the 72 hours that follow." },
+      first_seen: now.toISOString(),
+      last_seen: now.toISOString(),
+    },
+    {
+      id: "kc-2",
+      verdict: "outdated",
+      subject: "Paging tool",
+      model: "claude-sonnet",
+      state: "dismissed",
+      a: { document_id: "d-oncall", filename: "on-call.md", quote: "Pages go through the old pager." },
+      b: { document_id: "d-escalation", filename: "escalation.md", quote: "Pages go through the incident tool." },
+      first_seen: now.toISOString(),
+      last_seen: now.toISOString(),
+      decided_by: "lea@northwind.dev",
+      decided_at: now.toISOString(),
+      decision_reason: "Both are true: the old pager stays as a fallback.",
+    },
+  ],
+  counts: { open: 1, dismissed: 1, accepted: 0, resolved: 0 },
+  precision: null,
+};
+
+/** What an audit of a base would cost in demo mode (S88-09). */
+const knowledgeAuditEstimate: KnowledgeAuditEstimate = {
+  passages: 318,
+  pairs: 142,
+  left_out: 0,
+  calls: 36,
+  reused: 106,
+  model: "claude-sonnet",
+  price_usd: 0.42,
+  mode: "embedding",
+};
 
 /** What `GET /orgs/{org}/knowledge` returns: the organisation's base, then the project's. */
 export const knowledgeBases: KnowledgeBase[] = [knowledgeBase, projectKnowledgeBase];
@@ -5865,6 +5929,10 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/orgs\/[^/]+\/skill-catalogue$/, skillCatalogue()],
     [/^\/orgs\/[^/]+\/knowledge\/[^/]+\/documents\/[^/]+$/, knowledgeBase.documents![0]],
     [/^\/orgs\/[^/]+\/knowledge\/[^/]+\/documents$/, knowledgeDocumentsPage(route ?? "", path)],
+    // A base's health, its conflicts and an audit's estimate (S88, ADR 0346): without them the page's cards read `{}`.
+    [/^\/orgs\/[^/]+\/knowledge\/[^/]+\/health$/, knowledgeHealth],
+    [/^\/orgs\/[^/]+\/knowledge\/[^/]+\/conflicts$/, knowledgeConflicts],
+    [/^\/orgs\/[^/]+\/knowledge\/[^/]+\/audit\/estimate$/, knowledgeAuditEstimate],
     [/^\/orgs\/[^/]+\/knowledge\/billing-runbooks$/, withWrittenGrants(projectKnowledgeBase)],
     [/^\/orgs\/[^/]+\/knowledge\/security-policy$/, readOnlyKnowledgeBase],
     [/^\/orgs\/[^/]+\/knowledge\/[^/]+$/, { ...withWrittenGrants(knowledgeBase), documents: knowledgeBase.documents!.map((d) => ({ ...d, markdown: null })) }],
