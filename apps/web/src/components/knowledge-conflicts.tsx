@@ -9,7 +9,7 @@
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Card, ErrorNote, buttonClasses } from "@/components/ui";
+import { Card, ErrorNote, Input, buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import type { KnowledgeAuditEstimate, KnowledgeBase, KnowledgeConflict } from "@/lib/types";
@@ -86,9 +86,9 @@ function Conflict({
       )}
       {conflict.state === "open" && canDecide && (
         <div className="flex flex-wrap items-center gap-2">
-          <input
+          <Input
             aria-label={t("partsA.knowledgeConflicts.reasonLabel")}
-            className="min-w-48 flex-1 rounded border border-line px-2 py-1 text-sm"
+            className="min-w-48 flex-1"
             placeholder={t("partsA.knowledgeConflicts.reasonPlaceholder")}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
