@@ -17,12 +17,12 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 from tranibor_api.config import Settings, get_settings
+from tranibor_core.publishing import PUBLISHING
 
 ORG = "/api/v1/orgs/northwind"
 FIXTURES = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "profiles"
-SHELF_IMAGE = (
-    "ghcr.io/graalsystems/tranibor-agents/shelf-mcp@sha256:"
-    "3f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+SHELF_IMAGE = PUBLISHING.image(
+    "tranibor-agents/shelf-mcp@sha256:3f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 )
 
 
