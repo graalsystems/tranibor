@@ -256,3 +256,35 @@ async def test_a_base_that_does_not_ask_is_not_audited_after_a_sync(
     fake_source(source["id"]).put("a", "a.md", b"# A\n\nText.\n")
     await sync_source("northwind", source["id"])
     assert called == []
+
+
+async def test_a_batched_audit_submits_its_pairs_once_and_a_second_one_submits_nothing(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S88-09: the judgements go through the batch API (ADR 0190) when the deployment says so; the answers
+    are stored by digest like the synchronous ones, so the next audit has nothing to submit."""
+    from tranibor_api.config import get_settings
+    from tranibor_api.knowledge import audit
+    from tranibor_api.knowledge.audit import run_audit
+
+    monkeypatch.setattr(get_settings(), "knowledge_audit_batch", True)
+    batches = audit.FakeBatches(respond=audit.fake_answer)
+    monkeypatch.setattr(audit, "FAKE_AUDIT_BATCHES", batches)
+    files = {
+        "a.md": b"# A\n\n## Retention\n\nApplication logs are kept 30 days.\n",
+        "b.md": b"# B\n\n## Retention\n\nApplication logs are kept one year.\n",
+    }
+    base_id = await _seeded_base(client, files)
+    first = await run_audit("northwind", base_id, "admin@northwind.dev")
+    assert len(batches.submitted) == 1 and len(batches.submitted[0][1]) == first["pairs"] == 1
+    assert first["judged"] == 0, "every pair was answered by the batch: no synchronous call"
+    assert first["conflicts"] == 1 and first["batch"]["state"] == "collected"
+    second = await run_audit("northwind", base_id, "admin@northwind.dev")
+    assert len(batches.submitted) == 1 and second["conflicts"] == 1
+
+
+def test_pgvector_text_is_read_as_floats() -> None:
+    from tranibor_api.knowledge.audit import parse_vector
+
+    assert parse_vector("[0.5,-1,2e-3]") == [0.5, -1.0, 0.002]
+    assert parse_vector("[]") == []

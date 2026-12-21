@@ -60,12 +60,16 @@ async def sync_knowledge_source(payload: dict[str, Any]) -> dict[str, Any]:
 # replayed or retried activity makes no second model call and publishes nothing twice (ADR 0008).
 
 
-def _distill() -> Any:
-    """The API's distillation steps, imported on use. One import for the steps that share it (the
-    orchestrator's imports of the API only go down, ADR 0099)."""
-    from tranibor_api.knowledge import distill
+def _knowledge_steps() -> tuple[Any, Any]:
+    """The API's distillation and audit steps (S88-09), imported on use. One import for every step that
+    shares it (the orchestrator's imports of the API only go down, ADR 0099)."""
+    from tranibor_api.knowledge import audit, distill
 
-    return distill
+    return distill, audit
+
+
+def _distill() -> Any:
+    return _knowledge_steps()[0]
 
 
 def _refused(error: Exception) -> ApplicationError:
@@ -180,3 +184,69 @@ async def fail_distillation(payload: dict[str, Any]) -> dict[str, Any]:
         str(payload["requested_by"]),
         float(payload.get("spent_usd") or 0.0),
     )
+
+
+# ------------------------------------------------------------------------- the audit (S88-09)
+#
+# One activity per step of `tranibor_api.knowledge.audit`: each answer is stored by the digest of what
+# the judge read, so a retry or a replay makes no second call (ADR 0008, ADR 0246 §6).
+
+
+def _audit() -> Any:
+    return _knowledge_steps()[1]
+
+
+@activity.defn(name="plan_audit")
+async def plan_audit(payload: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = await _audit().step_plan(
+        str(payload["org"]), str(payload["base_id"]), payload.get("max_usd")
+    )
+    return result
+
+
+@activity.defn(name="submit_audit_batch")
+async def submit_audit_batch(payload: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = await _audit().step_submit_batch(str(payload["org"]), str(payload["base_id"]))
+    return result
+
+
+@activity.defn(name="collect_audit_batch")
+async def collect_audit_batch(payload: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = await _audit().step_collect_batch(str(payload["org"]), str(payload["base_id"]))
+    return result
+
+
+@activity.defn(name="judge_audit")
+async def judge_audit(payload: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = await _audit().step_judge(
+        str(payload["org"]),
+        str(payload["base_id"]),
+        float(payload.get("spent_usd") or 0.0),
+        payload.get("max_usd"),
+    )
+    return result
+
+
+@activity.defn(name="record_audit")
+async def record_audit(payload: dict[str, Any]) -> dict[str, Any]:
+    audit = _audit()
+    result: dict[str, Any] = await audit.step_record(
+        str(payload["org"]),
+        str(payload["base_id"]),
+        str(payload["requested_by"]),
+        dict(payload["run"]),
+        str(payload.get("model") or audit.judge_model()),
+    )
+    return result
+
+
+@activity.defn(name="fail_audit")
+async def fail_audit(payload: dict[str, Any]) -> dict[str, Any]:
+    result: dict[str, Any] = await _audit().step_fail(
+        str(payload["org"]),
+        str(payload["base_id"]),
+        str(payload["error"]),
+        str(payload["code"]),
+        str(payload["requested_by"]),
+    )
+    return result

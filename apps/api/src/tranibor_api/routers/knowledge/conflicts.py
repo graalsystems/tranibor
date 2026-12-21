@@ -4,11 +4,11 @@ it decides a conflict."""
 
 from __future__ import annotations
 
-from functools import partial
 from typing import Annotated, Literal
 
 from fastapi import Query, status
 from tranibor_core import utcnow
+from tranibor_core.temporal_connection import organisation_scope
 
 from ...audit import record
 from ...db.models import KnowledgeConflict
@@ -17,7 +17,6 @@ from ...errors import conflict as conflict_error
 from ...errors import not_found
 from ...knowledge import audit, conflicts
 from ...knowledge.access import KnowledgeAction
-from ...knowledge.conversion import conversions
 from ...knowledge.index import is_indexed
 from ...schemas.knowledge import (
     KnowledgeAuditEstimate,
@@ -27,6 +26,7 @@ from ...schemas.knowledge import (
     KnowledgeConflictDto,
     KnowledgeConflictPage,
 )
+from ...temporal import get_temporal, knowledge_audit_id
 from ._common import _base, _dto, _member, _require
 from ._router import Slug, router
 
@@ -121,7 +121,8 @@ async def start_knowledge_audit(
     _auditable(base, slug)
     if (base.audit or {}).get("status") == "running":
         raise conflict_error("an audit of this base is running")
-    base.audit = {"status": "running", "requested_by": principal.email, "at": utcnow().isoformat()}
+    started_at = utcnow().isoformat()
+    base.audit = {"status": "running", "requested_by": principal.email, "at": started_at}
     await record(
         session,
         principal,
@@ -133,5 +134,9 @@ async def start_knowledge_audit(
     )
     dto = await _dto(session, principal, org, base)
     await session.commit()
-    conversions.spawn("audit", partial(audit.run_audit, org, base.id, principal.email, max_usd=body.max_usd))
+    with organisation_scope(base.org_id):
+        await get_temporal().start_knowledge_audit(
+            knowledge_audit_id(base.id, started_at),
+            {"org": org, "base_id": base.id, "requested_by": principal.email, "max_usd": body.max_usd},
+        )
     return dto

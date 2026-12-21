@@ -580,6 +580,8 @@ class Settings(BaseSettings):
     knowledge_audit_neighbours: int = 8
     knowledge_audit_budget_usd: float = 5.0
     knowledge_audit_output_tokens: int = 200
+    #: the judgements go through the gateway's batch API at half the price (ADR 0190); off: one call each
+    knowledge_audit_batch: bool = False
     #: The output a call is assumed to produce, to estimate a cost before spending it.
     knowledge_distill_output_tokens_per_call: int = 6_000
     #: Distil the parts of a base through the gateway's batch API (OpenAI-compatible Files + Batches),
