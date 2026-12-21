@@ -812,13 +812,13 @@ class Finish:
     failed: bool
 
 
-def _close(api: Client, fin: Finish) -> int:
+def _close(api: Client, ending: Finish) -> int:
     from . import main
 
-    plan, sid, outcome, pushed = fin.plan, fin.sid, fin.outcome, fin.pushed
-    workdir, branch, failed = fin.workdir, fin.branch, fin.failed
-    then, started = fin.then, fin.started
-    head, revisions, files = fin.work
+    plan, sid, outcome, pushed = ending.plan, ending.sid, ending.outcome, ending.pushed
+    workdir, branch, failed = ending.workdir, ending.branch, ending.failed
+    then, started = ending.then, ending.started
+    head, revisions, files = ending.work
     body: dict[str, Any] = {
         "final_head": head,
         "revisions": revisions,
