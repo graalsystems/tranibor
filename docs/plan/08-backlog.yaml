@@ -10694,3 +10694,139 @@ stories:
     acceptance:
       - "The MCP door offers the handoff as a tool, and the editor extension opens a code session on a work item"
     notes: "Later."
+  - id: S105-00
+    title: "docs(adr, plan): a member's space is a place of its own, shown to its owner, governed by the organisation, never a project"
+    stream: S105
+    sprint: 0
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "ADR 0348 states the decision, its amendments of ADRs 0133, 0134, 0247, 0266 and 0313, and the alternatives, among them a person owner of every row"
+      - "The plan of 2026-12-21 gives the order and one section per story; stream S105 and its stories are in the backlog and have a status row"
+  - id: S105-01
+    title: "contract(api): a member's space, what runs in their name, the organisation's space policy and its administrator's view"
+    stream: S105
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S105-00]
+    acceptance:
+      - "openapi.yaml holds the routes and schemas of the plan of 2026-12-21, `space_owner` in Role, `available_in_spaces` and `subject_project`; the generated types are committed and `make contracts-check` passes"
+      - "Each route no implementation serves yet is listed in CONTRACT_ONLY and in NO_CLIENT_YET with the story that serves or calls it"
+    notes: "A contract change (ADR 0001). No behaviour."
+  - id: S105-02
+    title: "refactor(api, core, orchestrator): one module, one capability table and one gate for a member's space"
+    stream: S105
+    sprint: 2
+    priority: 1
+    size: L
+    depends_on: [S105-01]
+    acceptance:
+      - "Every behaviour that depends on the kind asks the capability table; a ratchet counts comparisons of the kind outside the module and only goes down"
+      - "The project frame answers 404 for a space except on the routes declared able to serve one; publishing a workflow never sets a space's default workflow"
+    notes: "ADR 0348 points 2 and 5."
+  - id: S105-03
+    title: "feat(api): a member's space is created with their membership, and every member has one"
+    stream: S105
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S105-01]
+    acceptance:
+      - "Each membership path creates the space in the same transaction; a replayable migration creates the missing ones"
+      - "No reader falls back silently on a missing space; a non-member is refused"
+    notes: "ADR 0348 point 3."
+  - id: S105-04
+    title: "feat(api): the owner of a space holds a role of their own"
+    stream: S105
+    sprint: 3
+    priority: 1
+    size: S
+    depends_on: [S105-02, S105-03]
+    acceptance:
+      - "An organisation viewer controls a work item of their own space; another member of any role reads nothing of it, under PostgreSQL row-level security"
+    notes: "ADR 0348 point 4."
+  - id: S105-05
+    title: "feat(api): the organisation's space policy, a monthly cap per person and connectors reachable from spaces"
+    stream: S105
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S105-01]
+    acceptance:
+      - "A turn and a task run are refused once the person's month is spent across installations and automations"
+      - "A connector off for spaces is not reached from a discussion; the space's policy is derived from the organisation's"
+    notes: "ADR 0348 point 6."
+  - id: S105-06
+    title: "fix(api): an administrator sees what spaces spend, and the gauges sum them"
+    stream: S105
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S105-05]
+    acceptance:
+      - "Two members' spend appear in the organisation's report and CSV of an administrator who is neither, as amounts only"
+      - "The cost, daily cost and denial gauges of two spaces are their sum"
+    notes: "ADR 0348 point 7."
+  - id: S105-07
+    title: "feat(api, mcp): one list of what runs in a person's name, with pause and resume"
+    stream: S105
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S105-01]
+    acceptance:
+      - "Scheduled recipes, task subscriptions and event rules appear as one row shape over REST and MCP; a paused row does not fire"
+    notes: "ADR 0348 point 8."
+  - id: S105-08
+    title: "fix(api): a space's runs are held by their owner, a manual run joins the open one, and a stale one is stopped"
+    stream: S105
+    sprint: 3
+    priority: 1
+    size: M
+    depends_on: [S105-02]
+    acceptance:
+      - "A scheduled run is listed by /me/work-items; two clicks make one run; an item whose interpreter has not moved for 24 hours is stopped and its owner told"
+    notes: "ADR 0348 point 9; amends ADR 0247."
+  - id: S105-09
+    title: "feat(api): a space is frozen when its membership ends and erased after the retention"
+    stream: S105
+    sprint: 4
+    priority: 1
+    size: M
+    depends_on: [S105-03, S105-07]
+    acceptance:
+      - "After a removal by any path nothing of the person fires at the next loop and their delegations are revoked; a return within the window thaws the space with everything paused"
+      - "Past the window the content is erased and the ledger lines stay; deleting a user goes through this path"
+    notes: "ADR 0348 point 10."
+  - id: S105-10
+    title: "feat(web): My space in the console, and the administration of spaces"
+    stream: S105
+    sprint: 4
+    priority: 1
+    size: L
+    depends_on: [S105-02, S105-05, S105-07]
+    acceptance:
+      - "My space is a nav entry with the tabs of ADR 0348; the project frame redirects a space to it; the waiting band replaces the link to /me/pending"
+      - "Administration holds the space policy and the per-member table; no string says personal space"
+    notes: "ADR 0348 points 1 and 12."
+  - id: S105-11
+    title: "feat(api): a discussion about a project is counted in the project's spend"
+    stream: S105
+    sprint: 4
+    priority: 2
+    size: S
+    depends_on: [S105-01]
+    acceptance:
+      - "A project's report shows the amount and count of discussions about it, never a title"
+    notes: "ADR 0348 point 11."
+  - id: S105-12
+    title: "docs(site): My space"
+    stream: S105
+    sprint: 5
+    priority: 2
+    size: S
+    depends_on: [S105-10]
+    acceptance:
+      - "A page says what is in a space, what runs in one's name and how to stop it, what it costs, what an administrator sees and what happens on leaving"

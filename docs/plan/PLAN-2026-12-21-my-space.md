@@ -1,0 +1,148 @@
+# Plan 2026-12-21 — My space: a member's space as a place of its own
+
+Stream **S105**. Decision: [ADR 0348](../adr/0348-a-member-s-space-is-a-place-of-its-own-shown-to-its-owner-governed-by-the-organisation-never-a-project.md).
+Origin: the product owner's review of 2026-12-21 ("I see the projects, not my personal project"; "a real feature,
+not a concept put in place to make other features easier to integrate"; "there will be many personal automations
+and personal discussions").
+
+This page is the implementation's frame: the order, the files to touch, what proves each story and what stays out.
+Where this page and the code disagree, the code wins and this page is fixed in the same pull request.
+
+## Order
+
+```text
+S105-01 contract ──┬─ S105-02 module, capability table, ratchet, gate ─┬─ S105-04 owner's role
+                   │                                                    ├─ S105-08 held runs, one open run, stale sweep
+                   ├─ S105-03 creation with the membership, backfill ───┴─ S105-09 frozen space, erasure
+                   ├─ S105-05 organisation's space policy, connector flag ── S105-06 administrator's view, report, gauges
+                   ├─ S105-07 what runs in my name (REST, MCP)
+                   └─ S105-11 discussions counted for their project
+S105-10 console (after 02, 05, 07) ── S105-12 documentation
+```
+
+S105-02 and S105-03 come first among the implementations: every later story calls `space_of` and asks the
+capability table instead of comparing `kind`.
+
+## S105-01 — the contract
+
+`packages/contracts` (`openapi.yaml`, `ts/api.ts`) in one `contract-change` pull request:
+
+- `GET /orgs/{org}/me/space` → `MySpace`: `org`, `created_at`, `state` (`active`, `frozen`), `month` (`spent_usd`,
+  `cap_usd`), `counts` (`discussions`, `automations_active`, `runs_open`, `waiting`), `policy` (the derived summary).
+- `GET /orgs/{org}/me/space/automations` → `SpaceAutomation[]`: `id`, `kind` (`recipe`, `task`, `event_rule`),
+  `title`, `trigger` (a sentence), `last_run`, `next_run_at`, `month_spent_usd`, `state` (`active`, `paused`,
+  `failing`, `stopped`), `open_path`; `POST …/{id}/pause`, `…/resume`, `DELETE …/{id}`.
+- `GET /orgs/{org}/me/space/runs` (the space's work items, newest first, keyset-paged) and
+  `GET /orgs/{org}/me/space/costs` (the `CostReport` shape, `group_by` `day`, `automation`, `assistant`).
+- `GET` and `PUT /orgs/{org}/space-policy` → `SpacePolicy` (point 6) and `GET /orgs/{org}/spaces` → per-member
+  aggregates for an administrator (point 7).
+- `OrgConnector.available_in_spaces` (boolean).
+- `space_owner` in the contracts' `Role` (`packages/contracts/src/tranibor_contracts/enums.py`).
+- `subject_project` on cost rows and `discussions_about` in a project's cost report (point 11).
+
+Each route enters `CONTRACT_ONLY` in `apps/api/tests/test_contract_conformance.py` and `NO_CLIENT_YET` in
+`tests/web/test_api_routes_have_a_client.py` with the story that serves or calls it.
+
+## S105-02 — one module, one table, one gate
+
+- Rename `services/personal_spaces.py` to `services/spaces.py`; keep `personal_spaces` as a one-line re-export until
+  the last caller moves, then delete it in the same story.
+- `Capabilities` (frozen dataclass) per kind: `members`, `routing`, `default_workflow`, `repositories`,
+  `project_triggers`, `launches`, `project_erasure`, `project_grants`, `hand_over`, `separation_of_duties`.
+  `capabilities(project)` is the only reader of `Project.kind` for behaviour.
+- Migrate the call sites the code inventory of 2026-12-21 lists (responsibility, tracker assignee, launches,
+  event proposals, triggers, artifact grants, workflow publications, project erasure, actions, outpost runs,
+  placement in `packages/core` and the orchestrator).
+- `definitions.publish_workflow`: no default workflow when `capabilities(project).default_workflow` is false.
+- `deps.project_context`: 404 for a space unless the route is declared space-capable (`space_capable=True` on the
+  route's dependency); the work item, run, decision, action and write batch routes declare it.
+- Ratchet: `apps/api/tests/test_space_kind_ratchet.py` counts `kind == "personal"`, `kind != "personal"`,
+  `is_personal(` and `listed()` outside `spaces.py`; ceiling set at the count after the migration, only lowered.
+- **Proves**: the ratchet; one test per capability that a space refuses it; the gate answers 404 on `/projects/{id}`
+  and 200 on a space's work item for its owner. **Does not prove** any console change.
+
+## S105-03 — created with the membership
+
+- `spaces.ensure_for_membership(session, organisation, user)` called by every membership insert: an administrator's
+  addition (`routers/admin.py`), the identity provider's sign-in that maps the organisation (`routers/auth.py`), the
+  bootstrap (`bootstrap.py`), the SCIM hook (`edition.py`), the merge (`services/user_admin.py`).
+- A migration creates the space of every member who has none (idempotent, by the unique partial index).
+- `find_personal_space` goes; `space_of` raises `NotAMember` for a non-member. The five silent fallbacks
+  (`assistant_made_of`, `assistant_sources`, `automation_delegations`, `automations` ×2) and the 404 of
+  `lent_checks.network` become plain reads.
+- **Proves**: a member created by each path has a space in the same transaction; the migration is replayable.
+
+## S105-04 — the owner's role
+
+- `Role.SPACE_OWNER` (S105-01) and its permission set in `rbac.py`; the principal gets it for its own space only, in
+  `deps._principal_from_user`, from the module and never from a membership row.
+- **Proves**: an organisation viewer controls a work item of their own space; another member of any role reads
+  nothing of it (PostgreSQL row-level security test, `test_rls_postgres.py`).
+
+## S105-05 — the organisation's space policy
+
+- `org_space_policies` (one row per organisation; defaults of ADR 0348 point 6). The space's `policies` row is
+  derived from it on change and on creation; a personal installation keeps its owner's edit (ADR 0242).
+- The monthly cap per person is a new rung of the reservation (ADR 0047), counted from ledger lines of the space
+  (installations, automations, tasks, discussions together).
+- `org_connectors.available_in_spaces` replaces the space's row in `org_connector_projects` (data migration).
+- **Proves**: a turn and a task run refused once the person's month is spent; a connector off for spaces is not
+  reached from a discussion.
+
+## S105-06 — what an administrator sees
+
+- `GET /orgs/{org}/spaces`: amounts and counts per member, read in the platform scope and filtered to aggregates.
+- `routers/costs.py`: the organisation report sums spaces' lines in the platform scope and returns them as one
+  *Spaces* line with a per-person breakdown; the CSV likewise.
+- `metrics.py`: cost, daily cost and denials summed per label (today a dict comprehension keeps the last row).
+- **Proves**: two members' spend appear in the report of an administrator who is neither; the gauge of two spaces
+  is their sum.
+
+## S105-07 — what runs in my name
+
+- `services/space_automations.py` unions artifact schedules (`make_again`), task subscriptions (`assistant_tasks`)
+  and event rules (`event_rules`) into one row shape; pause and resume write each kind's own switch.
+- MCP door: `list_my_automations`, `pause_my_automation`, `resume_my_automation`.
+- **Proves**: each kind appears, pauses and resumes; a paused row does not fire in the task loop.
+
+## S105-08 — held, single, never stale
+
+- `responsibility.birth_holder`: in a space, the owner whatever the credential (amends ADR 0247).
+- `assistant_tasks.run_now` and `make_again`: return the open run unless `again=true`.
+- The task loop gains a sweep: an open work item of a space whose interpreter has not moved for 24 hours is stopped
+  with `stale` and its owner told (a notice, ADR 0246).
+- **Proves**: a scheduled run is listed by `/me/work-items`; two clicks make one run; a stuck item is stopped.
+
+## S105-09 — a space follows its member
+
+- `spaces.freeze` called by every membership end (`routers/admin.py` removal, `routers/auth.py` unmapped sign-in,
+  the SCIM hook): pauses schedules, subscriptions and event rules, revokes delegations (`assistant_delegations`),
+  refuses new turns and runs. `spaces.thaw` on return.
+- The retention purge erases a frozen space past the window (discussions, work items and runs, outputs, files,
+  memory), keeping ledger lines; the user's deletion goes through it instead of `ondelete=CASCADE`.
+- **Proves**: after a removal, nothing of the person fires at the next loop; after the window, the content is gone
+  and the ledger is not.
+
+## S105-10 — the console's My space
+
+- `apps/web/src/app/space/` with the tabs of ADR 0348 (overview, discussions, automations, runs, artifacts, files,
+  memory, connections, spend); a nav entry after Home; `/p/personal-…` redirects to `/space`.
+- The overview's waiting band replaces the event proposal's `/me/pending` link (`services/my_waiting.open_path`).
+- **Administration › Spaces**: the policy form and the per-member table.
+- Strings: "personal space" leaves `messages/*`; the guard in `tests/web/` refuses it back.
+
+## S105-11 — discussions counted for their project
+
+- `CostLedger.subject_project_id`, written from the discussion's scope at booking; a project's report adds
+  *Discussions about this project* (amount and count).
+
+## S105-12 — documentation
+
+- `docs/site/use/my-space.md`: what is in it, what runs in one's name and how to stop it, what it costs, what an
+  administrator sees, what happens on leaving. The four pages that mention "personal space" link to it.
+
+## Out of this stream
+
+- Copying a space's automation or workflow into a team project (a later decision).
+- Moving a space's content on an account merge (ADR 0325 is kept).
+- A person owner of the rows that execute (ADR 0348, alternatives).
