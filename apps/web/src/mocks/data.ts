@@ -2395,7 +2395,8 @@ function usableModelsAll(path: string): UsableModel[] {
 
 /**
  * What the demo's gateway and data policy say of some models (S106-16, ADR 0350, ADR 0351): a vendor model under
- * contract (all three classes) and an aggregator's paid model (public and internal). `platform/cheap` has none
+ * contract (all three classes) and an aggregator's paid model (public and internal), each with the other states of
+ * S106-17's page (unknown retention or training, on-premise hosting, nobody vouching, a terms link, tags). `platform/cheap` has none
  * of the facts, as a gateway that states nothing: the list says "not stated" and "not assessed yet" for it.
  */
 const USABLE_FACTS: Record<string, Partial<UsableModel>> = {
@@ -2410,7 +2411,8 @@ const USABLE_FACTS: Record<string, Partial<UsableModel>> = {
     supports_vision: true,
     supports_reasoning: true,
     free: false,
-    data_handling: { retention_days: 0, training_use: false, hosting: "vendor", region: "EU", assurance: "contract" },
+    data_handling: { retention_days: 0, training_use: false, hosting: "vendor", region: "EU", assurance: "contract", terms_ref: "https://example.com/terms/strong" },
+    tags: ["approved"],
     allowed_classes: ["public", "internal", "secret"],
   },
   "platform/standard": {
@@ -2424,7 +2426,8 @@ const USABLE_FACTS: Record<string, Partial<UsableModel>> = {
     supports_tool_calling: true,
     supports_vision: true,
     free: false,
-    data_handling: { retention_days: 30, training_use: false, hosting: "aggregator", assurance: "declared" },
+    data_handling: { retention_days: 30, training_use: false, hosting: "aggregator", assurance: "declared", terms_ref: "Master agreement, annex 3" },
+    tags: ["everyday"],
     allowed_classes: ["public", "internal"],
   },
 };
@@ -2442,6 +2445,7 @@ const USABLE_EXTRA: UsableModel[] = [
     output_cost_per_1k: null,
     free: true,
     tiers: [],
+    data_handling: { retention_days: null, training_use: null, hosting: "on_premise", region: "FR", assurance: "declared" },
     allowed_classes: ["public"],
   },
   {
@@ -2459,6 +2463,7 @@ const USABLE_EXTRA: UsableModel[] = [
     priced_by: "gateway",
     free: false,
     tiers: [],
+    data_handling: { retention_days: null, training_use: true, hosting: "vendor", assurance: null },
     allowed_classes: ["public"],
   },
 ];

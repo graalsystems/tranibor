@@ -233,4 +233,5 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "workflow.transition.justification",
   "partsB.libraryModels.modality.image",
   "partsB.libraryModels.modality.audio",
+  "partsB.libraryModels.detail.can.vision",
 ]);

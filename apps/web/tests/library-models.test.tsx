@@ -143,8 +143,8 @@ describe("the list of the models", () => {
   it("opens the model's page, its name encoded", async () => {
     page();
     const t = await table();
-    expect(within(row(t, "platform/strong")).getAllByRole("link")[0]).toHaveAttribute("href", "/library/models/platform%2Fstrong");
-    expect(modelHref("a b/c")).toBe("/library/models/a%20b%2Fc");
+    expect(within(row(t, "platform/strong")).getAllByRole("link")[0]).toHaveAttribute("href", "/library/models/platform/strong");
+    expect(modelHref("a b/c")).toBe("/library/models/a%20b/c");
   });
 
   it("searches the name, the display name, the vendor and the description", async () => {

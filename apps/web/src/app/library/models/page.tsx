@@ -11,11 +11,9 @@ import { OrgPageHeader } from "@/components/org-page-header";
 import { Badge, Empty, ErrorNote, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { usd } from "@/lib/format";
-import type { Translate } from "@/lib/next-step";
-import { useMessages, type MessageKey } from "@/lib/i18n";
+import { useMessages } from "@/lib/i18n";
 import {
   DATA_CLASSES,
-  MODALITIES,
   filtersOf,
   matchesFilters,
   modalitiesOf,
@@ -28,6 +26,7 @@ import {
   vendorLabel,
   type ModelFilters,
 } from "@/lib/library-models";
+import { CLASS_LABEL, modalityWord } from "@/lib/library-model-words";
 import { useSession } from "@/lib/session";
 import type { UsableModel } from "@/lib/types";
 
@@ -44,26 +43,6 @@ export default function ModelsPage() {
       <Models />
     </Suspense>
   );
-}
-
-const CLASS_LABEL: Record<(typeof DATA_CLASSES)[number], MessageKey> = {
-  public: "partsB.libraryModels.class.public",
-  internal: "partsB.libraryModels.class.internal",
-  secret: "partsB.libraryModels.class.secret",
-};
-
-const MODALITY_LABEL: Record<(typeof MODALITIES)[number], MessageKey> = {
-  text: "partsB.libraryModels.modality.text",
-  image: "partsB.libraryModels.modality.image",
-  audio: "partsB.libraryModels.modality.audio",
-  video: "partsB.libraryModels.modality.video",
-  file: "partsB.libraryModels.modality.file",
-};
-
-/** A modality in words; one the console has no word for is shown as the gateway states it. */
-function modalityWord(t: Translate, kind: string): string {
-  const key = MODALITY_LABEL[kind as keyof typeof MODALITY_LABEL];
-  return key ? t(key) : kind;
 }
 
 function Modalities({ label, kinds }: { label: string; kinds: string[] | null }) {

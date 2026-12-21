@@ -2717,6 +2717,26 @@ there is no tick and no Create button; the administrator's choices are made in `
 The toolbar filters by vendor, by what the model reads, by price (free or paid) and by the data it may be used for;
 the filters are kept in the address, so a filtered list can be shared. A row opens the page of that model.
 
+**One model** (`/library/models/<name>`; the name keeps its slashes, so a link reads `/library/models/openrouter/google/some-model%3Afree`)
+says in five parts what a member needs before giving the model to an agent. A model the organisation does not offer
+(an administrator may have disabled it) says so, with a link back to the list. Every fact has three states: a value,
+an explicit *No*, and *Not stated by the provider*, which is not a no.
+
+- **Price**: the cost of a million tokens sent and received. *Free* says a free model shares a daily quota across the
+  whole organisation and is not guaranteed to be available; *No price* says an administrator must price the model
+  before it can be used.
+- **Provider**: who makes the model, who serves it, and a sentence when they differ (the model is reached through an
+  intermediary, not at its maker).
+- **What it can do**: what it reads and writes, the size of its context window and of its answer, and whether it
+  calls tools, sees images and reasons.
+- **Data and security**: one sentence each for how long prompts are kept, whether the provider may train on them,
+  where the model runs, in which region, and **who says so**: a contract held by the platform's operator, a
+  declaration of the provider that nobody verified, or nobody. The provider's terms are a link when they are a web
+  address. A model with no such facts says that nothing is known about how it handles data.
+- **Where to use it**: *Yes* or *No* for public, internal and secret data, each with a line of reason and a link to
+  the models cleared for that class. *Not assessed yet* for all three means the platform has not assessed the model;
+  it is neither a yes nor a no. The administrator's tags show under the title.
+
 ### Registering a remote agent (A2A)
 
 The organisation's credentials are listed by `GET /orgs/{org}/remote-credentials`, paged by the server (ADR 0206):

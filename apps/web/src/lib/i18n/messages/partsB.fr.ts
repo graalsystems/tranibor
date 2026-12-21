@@ -732,4 +732,56 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.libraryModels.emptyTitle": "Aucun modèle à utiliser pour l'instant", // lang: fr-ok
   "partsB.libraryModels.empty": "Un administrateur n'a activé aucun modèle pour cette organisation.", // lang: fr-ok
   "partsB.libraryModels.noMatch": "Aucun modèle ne correspond à ces filtres.", // lang: fr-ok
+  "partsB.libraryModels.detail.back": "Retour aux modèles", // lang: fr-ok
+  "partsB.libraryModels.detail.reading": "Lecture du modèle…", // lang: fr-ok
+  "partsB.libraryModels.detail.fallbackTitle": "Modèle", // lang: fr-ok
+  "partsB.libraryModels.detail.notFoundTitle": "Ce modèle n'est pas disponible", // lang: fr-ok
+  "partsB.libraryModels.detail.notFound": "Ce modèle n'est pas disponible pour cette organisation. Un administrateur l'a peut-être désactivé.", // lang: fr-ok
+  "partsB.libraryModels.detail.section.price": "Prix", // lang: fr-ok
+  "partsB.libraryModels.detail.section.provider": "Fournisseur", // lang: fr-ok
+  "partsB.libraryModels.detail.section.can": "Ce qu'il sait faire", // lang: fr-ok
+  "partsB.libraryModels.detail.section.data": "Données et sécurité", // lang: fr-ok
+  "partsB.libraryModels.detail.section.use": "Où l'utiliser", // lang: fr-ok
+  "partsB.libraryModels.detail.notStatedByProvider": "Non précisé par le fournisseur", // lang: fr-ok
+  "partsB.libraryModels.detail.price.input": "Entrée, par million de jetons", // lang: fr-ok
+  "partsB.libraryModels.detail.price.output": "Sortie, par million de jetons", // lang: fr-ok
+  "partsB.libraryModels.detail.price.freeNote": "Un modèle gratuit partage un quota quotidien entre toute l'organisation, et sa disponibilité n'est pas garantie.", // lang: fr-ok
+  "partsB.libraryModels.detail.price.noneNote": "Un administrateur doit fixer le prix de ce modèle avant qu'on puisse l'utiliser.", // lang: fr-ok
+  "partsB.libraryModels.detail.provider.vendor": "Conçu par", // lang: fr-ok
+  "partsB.libraryModels.detail.provider.servedBy": "Servi par", // lang: fr-ok
+  "partsB.libraryModels.detail.provider.intermediary": "Ce modèle est appelé par un intermédiaire, pas chez son éditeur.", // lang: fr-ok
+  "partsB.libraryModels.detail.can.reads": "Lit", // lang: fr-ok
+  "partsB.libraryModels.detail.can.writes": "Écrit", // lang: fr-ok
+  "partsB.libraryModels.detail.can.context": "Fenêtre de contexte", // lang: fr-ok
+  "partsB.libraryModels.detail.can.maxOutput": "Sortie maximale", // lang: fr-ok
+  "partsB.libraryModels.detail.can.tools": "Outils", // lang: fr-ok
+  "partsB.libraryModels.detail.can.vision": "Vision", // lang: fr-ok
+  "partsB.libraryModels.detail.can.reasoning": "Raisonnement", // lang: fr-ok
+  "partsB.libraryModels.detail.yes": "Oui", // lang: fr-ok
+  "partsB.libraryModels.detail.no": "Non", // lang: fr-ok
+  "partsB.libraryModels.detail.data.noneKnown": "On ne sait rien de la manière dont ce modèle traite les données.", // lang: fr-ok
+  "partsB.libraryModels.detail.data.retention": "Conservation", // lang: fr-ok
+  "partsB.libraryModels.detail.data.retentionNone": "Ne conserve rien après l'appel", // lang: fr-ok
+  "partsB.libraryModels.detail.data.retentionOne": "Conserve les prompts jusqu'à 1 jour", // lang: fr-ok
+  "partsB.libraryModels.detail.data.retentionDays": "Conserve les prompts jusqu'à {n} jours", // lang: fr-ok
+  "partsB.libraryModels.detail.data.training": "Entraînement", // lang: fr-ok
+  "partsB.libraryModels.detail.data.trainingNo": "N'entraîne pas ses modèles sur ce que vous envoyez", // lang: fr-ok
+  "partsB.libraryModels.detail.data.trainingYes": "Peut entraîner ses modèles sur ce que vous envoyez", // lang: fr-ok
+  "partsB.libraryModels.detail.data.hosting": "Hébergement", // lang: fr-ok
+  "partsB.libraryModels.detail.data.hostingOnPremise": "Hébergé sur l'infrastructure de l'organisation", // lang: fr-ok
+  "partsB.libraryModels.detail.data.hostingVendor": "Appelé chez son éditeur", // lang: fr-ok
+  "partsB.libraryModels.detail.data.hostingAggregator": "Appelé par un intermédiaire", // lang: fr-ok
+  "partsB.libraryModels.detail.data.region": "Région", // lang: fr-ok
+  "partsB.libraryModels.detail.data.regionIn": "Traité en {region}", // lang: fr-ok
+  "partsB.libraryModels.detail.data.assurance": "Qui l'affirme", // lang: fr-ok
+  "partsB.libraryModels.detail.data.assuranceContract": "Sous contrat détenu par l'opérateur de la plateforme", // lang: fr-ok
+  "partsB.libraryModels.detail.data.assuranceDeclared": "Déclaré par le fournisseur, non vérifié", // lang: fr-ok
+  "partsB.libraryModels.detail.data.assuranceNone": "Personne ne garantit ces informations", // lang: fr-ok
+  "partsB.libraryModels.detail.data.terms": "Conditions", // lang: fr-ok
+  "partsB.libraryModels.detail.use.explain": "Les classes de données disent le degré de sensibilité : publique, interne ou secrète. Un modèle ne reçoit que des données d'une classe pour laquelle il est habilité.", // lang: fr-ok
+  "partsB.libraryModels.detail.use.yes": "Autorisé par la politique de données de l'organisation", // lang: fr-ok
+  "partsB.libraryModels.detail.use.no": "La politique de données de l'organisation n'autorise pas ce modèle pour les {class}", // lang: fr-ok
+  "partsB.libraryModels.detail.use.unassessed": "On ne sait pas encore ce qu'on peut confier à ce modèle", // lang: fr-ok
+  "partsB.libraryModels.detail.use.others": "Modèles pour les {class}", // lang: fr-ok
+  "partsB.libraryModels.detail.tags": "Étiquettes", // lang: fr-ok
 };

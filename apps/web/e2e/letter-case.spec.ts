@@ -62,6 +62,7 @@ const PAGES = [
   "/connectors/types",
   "/library/plugins",
   "/library/models",
+  "/library/models/platform/strong",
   "/library/plugins/servicenow",
   "/library/plugins/hello",
   "/admin/members",

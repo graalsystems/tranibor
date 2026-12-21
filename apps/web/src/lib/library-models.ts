@@ -16,10 +16,30 @@ export const DATA_CLASSES: readonly DataClass[] = ["public", "internal", "secret
 export const MODALITIES = ["text", "image", "audio", "video", "file"] as const;
 export type Modality = (typeof MODALITIES)[number];
 
-/** The page of one model (S106-17): its name is a path segment, so it is encoded. */
+/**
+ * The page of one model (S106-17). A name holds `/` and sometimes `:` (`openrouter/google/some-model:free`), and
+ * a reverse proxy may rewrite an encoded slash (`%2F`) in a path: each segment is encoded on its own and the
+ * slashes stay, which the catch-all route `/library/models/[...name]` reads back with `modelNameOf`.
+ */
 export function modelHref(modelName: string): string {
-  return `/library/models/${encodeURIComponent(modelName)}`;
+  return `/library/models/${modelName.split("/").map(encodeURIComponent).join("/")}`;
 }
+
+/** The model's name from the segments of its address (still encoded, as the router hands them over). */
+export function modelNameOf(segments: readonly string[]): string {
+  return segments
+    .map((segment) => {
+      try {
+        return decodeURIComponent(segment);
+      } catch {
+        return segment;
+      }
+    })
+    .join("/");
+}
+
+/** Whether a terms reference is an address a person can follow. */
+export const isWebAddress = (ref: string): boolean => /^https?:\/\//i.test(ref.trim());
 
 /** A usable model as `ModelLabel` takes it: the same resolution as a row of the administrator's catalogue. */
 export function usableModelRow(model: UsableModel): ResolvedModel {
