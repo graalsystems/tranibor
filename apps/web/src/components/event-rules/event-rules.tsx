@@ -355,7 +355,8 @@ function Proposals() {
   );
 }
 
-function ProposalCard({ id, title }: { id: string; title: string }) {
+/** One proposal a rule filed, to confirm or refuse; My space's waiting band shows it too (ADR 0348). */
+export function ProposalCard({ id, title }: { id: string; title: string }) {
   const { t } = useMessages();
   const queryClient = useQueryClient();
   const proposal = useQuery({ queryKey: ["my-event-proposal", id], queryFn: () => api.myEventProposal(id) });
@@ -368,6 +369,8 @@ function ProposalCard({ id, title }: { id: string; title: string }) {
     try {
       await run();
       await queryClient.invalidateQueries({ queryKey: ["my-pending"] });
+      // What waits for the person is counted in the header and in My space: a decided proposal leaves both.
+      await queryClient.invalidateQueries({ queryKey: ["me-waiting"] });
     } catch (cause) {
       setError(messageOf(cause, t("shell.eventRules.notDecided")));
     }

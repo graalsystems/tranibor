@@ -136,19 +136,6 @@ NO_CLIENT_YET: dict[str, str] = {
     # calls the person's routes and the handoff, the console (S104-08) the organisation's.
     "/me/code-sessions/{session_id}": "no `tranibor code` command reads one session alone yet: `code list` "
     "has its row; S104-02 serves it",
-    # S105-01: a member's space (ADR 0348); S105-05, S105-06 and S105-07 serve it, the console's My space and
-    # Administration › Spaces (S105-10) call it.
-    "/orgs/{org}/me/space": "My space (S105-10) shows it; S105-07 serves it",
-    "/orgs/{org}/me/space/automations": "My space (S105-10) lists them; S105-07 serves it",
-    "/orgs/{org}/me/space/automations/{automation_id}": "My space (S105-10) deletes one; S105-07 serves it",
-    "/orgs/{org}/me/space/automations/{automation_id}/pause": "My space (S105-10) pauses one; S105-07 "
-    "serves it",
-    "/orgs/{org}/me/space/automations/{automation_id}/resume": "My space (S105-10) resumes one; S105-07 "
-    "serves it",
-    "/orgs/{org}/me/space/runs": "My space (S105-10) lists them; S105-07 serves it",
-    "/orgs/{org}/me/space/costs": "My space (S105-10) shows its spend; S105-07 serves it",
-    "/orgs/{org}/space-policy": "Administration › Spaces (S105-10) reads and sets it; S105-05 serves it",
-    "/orgs/{org}/spaces": "Administration › Spaces (S105-10) lists them; S105-06 serves it",
 }
 
 #: Paths the CLI calls and the console must not: an operator's command, not a screen.

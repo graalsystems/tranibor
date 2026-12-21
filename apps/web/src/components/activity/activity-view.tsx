@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { PlaceName } from "@/components/space/place-name";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
@@ -317,7 +318,7 @@ function EntryRow({
           )}
           {entry.project_slug && (
             <span className="ml-2 text-xs font-normal text-ink-muted">
-              {entry.project_slug}
+              <PlaceName slug={entry.project_slug} />
             </span>
           )}
           {entry.kind === "turn" && (

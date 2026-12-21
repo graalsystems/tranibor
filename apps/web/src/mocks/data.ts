@@ -134,6 +134,7 @@ import { egressApi } from "./egress";
 import { mcpRequestsApi } from "./mcp-requests";
 import { lentSubscriptionsApi } from "./lent-subscriptions";
 import { codeSessionsApi, mockCodeSessionCosts } from "./code-sessions";
+import { mySpaceApi } from "./my-space";
 import { providersApi } from "./providers";
 import { MOCK_INSTALLATIONS, activityApi } from "./activity";
 import { peopleOps, peopleOpsApi, peopleOpsFixtures } from "./joiners-leavers";
@@ -4733,6 +4734,8 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   // The organisation's code sessions and their revocation (ADR 0344).
   const codeSessions = codeSessionsApi(method, path, body);
   if (codeSessions !== undefined) return codeSessions as T;
+  // My space and Administration › Spaces (ADR 0348). A delete answers nothing, as the API's 204 does.
+  if (/^\/orgs\/[^/]+\/(me\/space|space-policy|spaces)(\/|$|\?)/.test(path)) return mySpaceApi(method, path, body) as T;
   // What is running, and stopping it (S64-06): the list, a run's cancel, an agent's stop.
   const activity = activityApi(method, path, body);
   if (activity !== undefined) return activity as T;

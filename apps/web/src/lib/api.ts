@@ -383,6 +383,14 @@ import type {
   AgentCredentialPage,
   AgentReleasePage,
   AgentEvaluationPage,
+  MySpace,
+  OrgSpacePage,
+  SpaceAutomation,
+  SpaceAutomationKind,
+  SpaceAutomationPage,
+  SpaceAutomationState,
+  SpacePolicy,
+  SpaceState,
 } from "./types";
 
 export const API_BASE = "/api/v1";
@@ -3580,6 +3588,78 @@ export const api = {
   costs: (id: string, groupBy = "day", filtre: CostFilter = {}) =>
     request<CostReport>(
       `/projects/${qualify(id)}/costs${query({ group_by: groupBy, ...compact(filtre) })}`,
+    ),
+  /** The caller's own space in the organisation (ADR 0348 §1): its state, the month against its cap, its counts. */
+  mySpace: (org: string) =>
+    request<MySpace>(`/orgs/${encodeURIComponent(org)}/me/space`),
+  /** Everything that runs in the caller's name, as one list (ADR 0348 §8): recipes, task subscriptions, event rules. */
+  mySpaceAutomations: (
+    org: string,
+    params: {
+      kind?: SpaceAutomationKind;
+      state?: SpaceAutomationState;
+      cursor?: string;
+      limit?: number;
+    } = {},
+  ) =>
+    request<SpaceAutomationPage>(
+      `/orgs/${encodeURIComponent(org)}/me/space/automations${query(compact({ kind: params.kind, state: params.state, cursor: params.cursor, limit: params.limit?.toString() }))}`,
+    ),
+  /** Nothing of it fires until it is resumed; a run already started goes on. */
+  pauseMySpaceAutomation: (org: string, id: string) =>
+    request<SpaceAutomation>(
+      `/orgs/${encodeURIComponent(org)}/me/space/automations/${encodeURIComponent(id)}/pause`,
+      { method: "POST" },
+    ),
+  resumeMySpaceAutomation: (org: string, id: string) =>
+    request<SpaceAutomation>(
+      `/orgs/${encodeURIComponent(org)}/me/space/automations/${encodeURIComponent(id)}/resume`,
+      { method: "POST" },
+    ),
+  /** Stops it for good, the way its kind is removed; its past runs and their spend stay. */
+  deleteMySpaceAutomation: (org: string, id: string) =>
+    request<void>(
+      `/orgs/${encodeURIComponent(org)}/me/space/automations/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    ),
+  /** The work items of the caller's space, newest first; `open` keeps the open or the ended ones, `automation` one row's. */
+  mySpaceRuns: (
+    org: string,
+    params: {
+      open?: boolean;
+      automation?: string;
+      cursor?: string;
+      limit?: number;
+    } = {},
+  ) =>
+    request<WorkItemPage>(
+      `/orgs/${encodeURIComponent(org)}/me/space/runs${query(compact({ open: params.open === undefined ? undefined : String(params.open), automation: params.automation, cursor: params.cursor, limit: params.limit?.toString() }))}`,
+    ),
+  /** What the caller's space spent, by `day`, `automation` or `assistant`; `total.budget_usd` is the month's cap. */
+  mySpaceCosts: (
+    org: string,
+    groupBy: "day" | "automation" | "assistant" = "day",
+    filtre: { since?: string; until?: string } = {},
+  ) =>
+    request<CostReport>(
+      `/orgs/${encodeURIComponent(org)}/me/space/costs${query(compact({ group_by: groupBy, since: filtre.since, until: filtre.until }))}`,
+    ),
+  /** The organisation's policy of its members' spaces (ADR 0348 §6): its administrator's only. */
+  spacePolicy: (org: string) =>
+    request<SpacePolicy>(`/orgs/${encodeURIComponent(org)}/space-policy`),
+  /** Replaces the policy whole: an absent field takes its default. */
+  putSpacePolicy: (org: string, body: SpacePolicy) =>
+    request<SpacePolicy>(`/orgs/${encodeURIComponent(org)}/space-policy`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  /** Every member's space as amounts and counts (ADR 0348 §7), ordered by e-mail; `q` matches the e-mail or the name. */
+  orgSpaces: (
+    org: string,
+    params: { state?: SpaceState; q?: string; cursor?: string; limit?: number } = {},
+  ) =>
+    request<OrgSpacePage>(
+      `/orgs/${encodeURIComponent(org)}/spaces${query(compact({ state: params.state, q: params.q?.trim() || undefined, cursor: params.cursor, limit: params.limit?.toString() }))}`,
     ),
   /** The organisation's spend, in any grouping (S29-02): `since`, `until` (YYYY-MM-DD), `kind`, `agent`, `workflow`, `work_item` and `assistant` filter it. */
   orgCosts: (org: string, groupBy = "day", filtre: CostFilter = {}) =>

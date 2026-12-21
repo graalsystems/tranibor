@@ -308,14 +308,14 @@ describe("one installation, for its owners", () => {
     expect(made.getByText("(set by the organisation)")).toBeInTheDocument();
     expect(made.getAllByText("Changed by a new plugin version")).toHaveLength(2);
     expect(made.getByRole("link", { name: "Changed in the organisation's policy" })).toHaveAttribute("href", "/admin");
-    expect(made.getByText(/read in your personal space/)).toBeInTheDocument();
+    expect(made.getByText(/read in My space/)).toBeInTheDocument();
   });
 
-  it("says the model and guardrails come once the reader has a personal space", async () => {
+  it("says the model and guardrails come once the reader has opened a conversation", async () => {
     mocks.madeOf.mockResolvedValue({ ...MADE_OF, agent: { slug: "investment-analyst" }, space: null, guardrails: null });
     wrap(<InstallationDetail slug="invest" />);
     const card = (await screen.findByRole("heading", { name: "Made of" })).closest("section")!;
-    expect(await within(card as HTMLElement).findByText(/Shown once you have a personal space/)).toBeInTheDocument();
+    expect(await within(card as HTMLElement).findByText(/Shown once you have opened a conversation/)).toBeInTheDocument();
     expect(within(card as HTMLElement).getByText("No need is bound yet.")).toBeInTheDocument();
   });
 

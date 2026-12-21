@@ -38,6 +38,7 @@ import {
   Route,
   SquareKanban,
   TriangleAlert,
+  UserRound,
   Users,
   UsersRound,
   Wallet,
@@ -61,6 +62,7 @@ import type { Hue } from "@/lib/workflow-hue";
 import type { BreadcrumbStep } from "@/components/ui";
 import { shortId } from "@/lib/audit";
 import { useSession } from "@/lib/session";
+import { isSpaceSlug, SPACE_PATH } from "@/lib/spaces";
 import type { AdminSection } from "@/lib/types";
 import { translate, useMessages, type MessageKey } from "@/lib/i18n";
 import { RecentResources } from "./recent-resources";
@@ -86,6 +88,13 @@ export const NAV: {
 }[] = [
   // The home comes first (OR-1205-02): the Ask box as its hero, what waits, and where the person left off.
   { href: "/", label: "Home", key: "shell.nav.home", icone: House },
+  // My space follows (ADR 0348 §1): what the person does on their own behalf, what runs in their name and its cost.
+  {
+    href: SPACE_PATH,
+    label: "My space",
+    key: "shell.nav.mySpace",
+    icone: UserRound,
+  },
   // Ask follows: the discussions (S63-55).
   {
     href: "/ask",
@@ -165,9 +174,13 @@ export const NAV: {
 export function isActiveEntry(href: string, pathname: string): boolean {
   // The home is current on itself only: every address starts with `/`.
   if (href === "/") return pathname === "/";
+  // A space's work item, run or action keeps its address under its slug (ADR 0348 §5): it is in My space.
+  const inASpace = isSpaceSlug(/^\/p\/([^/]+)/.exec(pathname)?.[1]);
+  if (href === SPACE_PATH)
+    return pathname === href || pathname.startsWith(`${href}/`) || inASpace;
   // Projects own the list (`/projects`; `/projects/new` has its own header) and everything inside a project (`/p/*`).
   if (href === "/projects")
-    return pathname === href || pathname.startsWith("/p/");
+    return pathname === href || (pathname.startsWith("/p/") && !inASpace);
   return pathname.startsWith(href);
 }
 
@@ -195,6 +208,7 @@ export const GROUPS: {
     hue: GROUP_HUES.work,
     entrees: [
       "/",
+      SPACE_PATH,
       "/ask",
       "/artifacts",
       "/projects",
@@ -239,7 +253,8 @@ export type Scope =
 
 export function scopeOf(pathname: string): Scope {
   const project = /^\/p\/([^/]+)/.exec(pathname);
-  if (project)
+  // A space is not a project (ADR 0348 §5): its pages under its slug are in the organisation's navigation.
+  if (project && !isSpaceSlug(project[1]))
     return { kind: "project", slug: decodeURIComponent(project[1]!) };
   if (pathname === "/admin" || pathname.startsWith("/admin/"))
     return { kind: "admin" };
@@ -459,6 +474,8 @@ export function adminGroups(
         pages("/admin/groups", t("shell.nav.groups"), UsersRound),
         page("/admin/ask", t("shell.nav.ask"), MessageSquareText),
         page("/admin/automations", t("shell.nav.automations"), CalendarClock),
+        // Members' spaces (ADR 0348 §6, §7): the organisation's policy and each member's amounts, never a content.
+        page("/admin/spaces", t("shell.nav.spaces"), UserRound),
         page("/admin/code-sessions", t("shell.nav.codeSessions"), Terminal),
         page("/admin/artifacts", t("shell.nav.artifactSettings"), FileStack),
         page("/admin/notifications", t("shell.nav.notifications"), Bell),

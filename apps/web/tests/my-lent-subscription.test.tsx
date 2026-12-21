@@ -220,10 +220,10 @@ describe("my AI accounts", () => {
   it("offers my personal space only, and says who changes it, where the organisation keeps projects out", async () => {
     vi.mocked(api.myLentSubscriptions).mockResolvedValue(mine(false));
     wrap();
-    const personal = (await screen.findByLabelText("My personal space only")) as HTMLInputElement;
+    const personal = (await screen.findByLabelText("My space only")) as HTMLInputElement;
     expect(personal.checked).toBe(true);
     expect((screen.getByLabelText("All my runs") as HTMLInputElement).disabled).toBe(true);
-    expect((screen.getByLabelText("My personal space and the projects I choose") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("My space and the projects I choose") as HTMLInputElement).disabled).toBe(true);
     expect(screen.getByText(/^Your organisation does not let personal AI accounts serve projects\./)).toBeTruthy();
   });
 
@@ -256,9 +256,9 @@ describe("my AI accounts", () => {
     vi.mocked(api.chooseMyLentSubscription).mockResolvedValue({ provider: "anthropic", lent: true, updated_at: SINCE });
     wrap();
     const save = (await screen.findByRole("button", { name: "Save the choice" })) as HTMLButtonElement;
-    expect((screen.getByLabelText("My personal space only") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("My space only") as HTMLInputElement).checked).toBe(true);
     expect(save.disabled).toBe(true);
-    fireEvent.click(screen.getByLabelText("My personal space and the projects I choose"));
+    fireEvent.click(screen.getByLabelText("My space and the projects I choose"));
     expect(save.disabled).toBe(true);
     const projects = screen.getByLabelText("Projects");
     fireEvent.focus(projects);

@@ -194,7 +194,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // messages each way, keyed by the health line's code) measure 4503 kB. No new dependency.
 // 2026-12-21 (ADR 0347): 4510 -> 4520 kB. A project's health card on its overview (its view and its messages in both
 // languages) measures 4514 kB on main at ec6c4a0b6 (4507 kB). No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4520);
+// 2026-12-21 (S105-10, ADR 0348): 4520 -> 4570 kB. My space (nine tabs, its single list of what runs in a person's
+// name, its spend) and Administration › Spaces (the policy form and the per-member table), with about 140 messages
+// each way, measure 4550 kB on the S105 integration branch. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4570);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

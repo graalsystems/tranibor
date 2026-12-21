@@ -20,7 +20,7 @@ test("a person connects their Claude subscription and says where it serves", asy
   await expect(card.getByText(/^Your runs here in the last 7 days: 9, and answers in Ask: 24\./)).toBeVisible();
   await expect(card.getByText(/^Your reserve is reached/)).toHaveCount(0);
 
-  await card.getByLabel("My personal space and the projects I choose").check();
+  await card.getByLabel("My space and the projects I choose").check();
   const save = card.getByRole("button", { name: "Save the choice" });
   await expect(save).toBeDisabled();
   await card.getByLabel("Projects", { exact: true }).fill("billing");

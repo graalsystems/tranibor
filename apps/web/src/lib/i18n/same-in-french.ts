@@ -7,6 +7,12 @@
  * chunk, about 5 kB that no reader uses (bundle budget, `scripts/bundle-budget.mjs`).
  */
 export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
+  // My space and Administration › Spaces (S105-10, ADR 0348): the same words, or only figures, in French.
+  "shell.space.tab.discussions",
+  "shell.space.statDiscussions",
+  "shell.space.state.active",
+  "shell.space.spendGroup.assistant",
+  "admin.spaces.spentOfCap",
   "shell.nav.notifications",
   "partsA.knowledgeExternal.sources",
   "partsA.knowledgeHealth.eval.questions.one",

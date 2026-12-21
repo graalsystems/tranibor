@@ -182,6 +182,8 @@ export const en = {
   "ask.turnFailed": "The answer could not be completed.",
   "ask.error.budget_exceeded":
     "The monthly allowance for this assistant is used up. Ask an administrator to raise it, or try again next month.",
+  "ask.error.space_spend_refused":
+    "Your space cannot spend now: this month's cap per person is reached, or the organisation's space policy does not include you. Ask an organisation administrator.",
   "ask.error.budget_exhausted":
     "The monthly allowance for this assistant is used up, so this question was not started. Ask an administrator to raise it, or try again next month.",
   "ask.error.model_error":
@@ -686,6 +688,7 @@ export const en = {
   "inbox.fixTitle": "A stage is blocked by its configuration",
   "inbox.openTicket": "Open the ticket",
   "inbox.fact.project": "Project",
+  "inbox.fact.where": "Where",
   "inbox.fact.ticket": "Ticket",
   "inbox.fact.asked": "Asked",
   "inbox.fact.due": "Due",

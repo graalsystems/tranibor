@@ -182,6 +182,7 @@ export const fr: Messages = {
   "ask.failed": "L'assistant n'a pas pu répondre.", // lang: fr-ok
   "ask.turnFailed": "La réponse n'a pas pu aboutir.", // lang: fr-ok
   "ask.error.budget_exceeded": "L'enveloppe mensuelle de cet assistant est épuisée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
+  "ask.error.space_spend_refused": "Votre espace ne peut plus dépenser : le plafond mensuel par personne est atteint, ou la politique des espaces de l'organisation ne vous inclut pas. Demandez à un administrateur de l'organisation.", // lang: fr-ok
   "ask.error.budget_exhausted": "L'enveloppe mensuelle de cet assistant est épuisée : la question n'a pas été lancée. Demandez à un administrateur de la relever, ou réessayez le mois prochain.", // lang: fr-ok
   "ask.error.model_error": "L'assistant n'a pas pu terminer cette réponse. Réessayez dans un instant ; si cela continue, prévenez un administrateur.", // lang: fr-ok
   "ask.error.max_turns": "L'assistant s'est arrêté avant d'avoir une réponse : la question demandait trop d'étapes. Posez une question plus précise.", // lang: fr-ok
@@ -654,6 +655,7 @@ export const fr: Messages = {
   "inbox.fixTitle": "Une étape est bloquée par sa configuration", // lang: fr-ok
   "inbox.openTicket": "Ouvrir le dossier", // lang: fr-ok
   "inbox.fact.project": "Projet", // lang: fr-ok
+  "inbox.fact.where": "Où", // lang: fr-ok
   "inbox.fact.ticket": "Dossier", // lang: fr-ok
   "inbox.fact.asked": "Demandé", // lang: fr-ok
   "inbox.fact.due": "Échéance", // lang: fr-ok
