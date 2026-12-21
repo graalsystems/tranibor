@@ -38,8 +38,12 @@ def test_the_roles_are_the_five_neutral_ones_with_their_permissions_and_rank() -
         "contributor",
         "approver",
         "viewer",
+        # A member's role in their own space (ADR 0348 §4, S105-01): no membership holds it, it has no rank,
+        # and its permissions come with S105-04.
+        "space_owner",
     ]
     assert set(ROLE_PERMISSIONS) == set(Role)
+    assert ROLE_PERMISSIONS[Role.SPACE_OWNER] == frozenset() and rank_of("space_owner") == -1
     assert Permission.ITEM_DECIDE in ROLE_PERMISSIONS[Role.APPROVER]
     assert ROLE_PERMISSIONS[Role.APPROVER] == ROLE_PERMISSIONS[Role.CONTRIBUTOR], "the rank tells them apart"
     ranks = [rank_of(role) for role in ("viewer", "contributor", "approver", "project_owner", "org_admin")]
