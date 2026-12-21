@@ -103,6 +103,13 @@ most; it must be a feature of its own, not a side effect of the features that st
    Prometheus gauges sum spaces under `personal`. The audit log is unchanged (it already records the gestures with
    the organisation's id). No administrator reads a space's discussions, runs, files or outputs.
 
+   Decided on 2026-12-22, for what reads an organisation's projects outside this repository (the enterprise
+   edition): a space is not one of the organisation's projects. It counts neither against a cap on the number
+   of projects nor in the number of projects an organisation is said to hold, since it has its own cap, per
+   person (point 6). An export of the organisation carries no space and nothing a space holds; at most a
+   space's existence, owner, state and spend, the amounts an administrator already sees. Deleting the
+   organisation erases its spaces with it.
+
 8. **Everything that runs in a person's name is one list.** `GET /orgs/{org}/me/space/automations` returns, as one
    kind of row, the person's scheduled recipes (0334), assistant task subscriptions (0137) and event rules (0273):
    what it does, its trigger as a sentence (0338), its last and next run, its month's spend, its state (`active`,
