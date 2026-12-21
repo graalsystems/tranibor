@@ -11,11 +11,11 @@ from pydantic import Field
 from .base import Dto
 
 
-class HandoffRepository(Dto):
+class HandoffWorkspace(Dto):
     url: str
     name: str
-    base_branch: str
-    work_branch: str | None
+    base_ref: str
+    work_ref: str | None
     head: str | None
 
 
@@ -33,7 +33,7 @@ class HandoffRefusedGate(Dto):
     annotations: list[str]
 
 
-class HandoffCiLog(Dto):
+class HandoffCheckLog(Dto):
     lines: list[str]
     truncated: bool
     ref: str | None
@@ -66,11 +66,11 @@ class WorkItemHandoff(Dto):
     state_display: str
     paused: bool
     fields: dict[str, Any] = Field(default_factory=dict)
-    repository: HandoffRepository | None
+    workspace: HandoffWorkspace | None
     specification: str | None
     recap: HandoffRecap | None
     refused_gates: list[HandoffRefusedGate]
-    ci_log: HandoffCiLog | None
+    check_log: HandoffCheckLog | None
     pending_question: HandoffPendingQuestion | None
     held_by: HandoffHeldBy | None
     last_run: HandoffLastRun | None

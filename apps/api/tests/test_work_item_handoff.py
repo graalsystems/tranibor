@@ -116,10 +116,10 @@ async def test_an_item_with_nothing_beyond_its_row_has_every_section_empty(
     body = answer.json()
     assert body["work_item_id"] == item and body["title"] == "Renew the lease"
     assert body["paused"] is False and body["state"] and body["state_display"]
-    assert body["repository"]["url"] == "https://github.com/northwind/" + project["slug"] + ".git"
-    assert body["repository"]["base_branch"] == "main"
-    assert body["repository"]["work_branch"] is None and body["repository"]["head"] is None
-    assert body["specification"] is None and body["recap"] is None and body["ci_log"] is None
+    assert body["workspace"]["url"] == "https://github.com/northwind/" + project["slug"] + ".git"
+    assert body["workspace"]["base_ref"] == "main"
+    assert body["workspace"]["work_ref"] is None and body["workspace"]["head"] is None
+    assert body["specification"] is None and body["recap"] is None and body["check_log"] is None
     assert body["refused_gates"] == [] and body["pending_question"] is None
     assert body["held_by"] is None and body["last_run"] is None
 
@@ -186,15 +186,15 @@ async def test_every_section_is_filled_from_what_the_item_holds(
             )
         )
     body = (await _handoff(client, item)).json()
-    assert body["repository"]["work_branch"] == "choregos/from-the-change-request"
-    assert body["repository"]["head"] == "deadbeef"
+    assert body["workspace"]["work_ref"] == "choregos/from-the-change-request"
+    assert body["workspace"]["head"] == "deadbeef"
     assert "Renew on the first of the month." in body["specification"]
     assert "lease renewal date logic" in body["recap"]["text"]
     assert body["recap"]["run_id"] == "run-1" and body["recap"]["withheld"] is False
     assert [(g["name"], g["detail"]) for g in body["refused_gates"]] == [("tests_pass", "2 failed")]
     assert body["refused_gates"][0]["annotations"] == ["a.py"]
-    assert len(body["ci_log"]["lines"]) == 200 and body["ci_log"]["truncated"] is True
-    assert body["ci_log"]["ref"] == "abc1234"
+    assert len(body["check_log"]["lines"]) == 200 and body["check_log"]["truncated"] is True
+    assert body["check_log"]["ref"] == "abc1234"
     assert (
         body["pending_question"]["text"] == "Which lease?" and body["pending_question"]["kind"] == "question"
     )
@@ -207,8 +207,8 @@ async def test_the_work_branch_comes_from_the_last_run_when_no_change_request_ex
 ) -> None:
     item = await _born(client, project)
     await _run(item, project, work_branch="choregos/recorded")
-    repository = (await _handoff(client, item)).json()["repository"]
-    assert repository["work_branch"] == "choregos/recorded" and repository["head"] is None
+    repository = (await _handoff(client, item)).json()["workspace"]
+    assert repository["work_ref"] == "choregos/recorded" and repository["head"] is None
 
 
 async def test_a_secret_in_the_ci_log_is_redacted(
@@ -224,7 +224,7 @@ async def test_a_secret_in_the_ci_log_is_redacted(
         row.documents = {"ci_logs": f"build failed\nGITHUB_TOKEN={SECRET}\n", "ci_ref": None}
     answer = await _handoff(client, item)
     assert SECRET not in answer.text
-    log = answer.json()["ci_log"]
+    log = answer.json()["check_log"]
     assert log["lines"][0] == "build failed" and log["truncated"] is False and log["ref"] is None
 
 

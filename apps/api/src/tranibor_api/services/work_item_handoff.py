@@ -23,13 +23,13 @@ from tranibor_core.run_journal import GATE_OUTCOME
 from ..db.models import ChangeRequest, Project, Run, RunEvent, WorkItem
 from ..errors import ApiError
 from ..schemas.work_item_handoff import (
-    HandoffCiLog,
+    HandoffCheckLog,
     HandoffHeldBy,
     HandoffLastRun,
     HandoffPendingQuestion,
     HandoffRecap,
     HandoffRefusedGate,
-    HandoffRepository,
+    HandoffWorkspace,
     WorkItemHandoff,
 )
 from .artifacts import content_or_conflict, revision
@@ -62,11 +62,11 @@ async def handoff_of(
         state_display=dto.state_display or dto.state,
         paused=bool(dto.paused),
         fields=dto.fields,
-        repository=await _repository(session, project, item, run),
+        workspace=await _repository(session, project, item, run),
         specification=await _specification(session, store, item),
         recap=await _recap(session, project, run) if run is not None else None,
         refused_gates=await _refused_gates(session, run) if run is not None else [],
-        ci_log=_ci_log(item),
+        check_log=_ci_log(item),
         pending_question=(
             HandoffPendingQuestion(
                 request_id=pending.id, kind=pending.kind, text=redact(_question_text(pending.payload))
@@ -104,7 +104,7 @@ async def _last_ended_run(session: AsyncSession, item: WorkItem) -> Run | None:
 
 async def _repository(
     session: AsyncSession, project: Project, item: WorkItem, run: Run | None
-) -> HandoffRepository | None:
+) -> HandoffWorkspace | None:
     """The lead repository: its URL and base branch from the project (or the last run's stage input), its
     work branch from the change request when the item has one, else from the last run's stage input."""
     config = config_of(project)
@@ -122,11 +122,11 @@ async def _repository(
     requests = await change_set(session, item.id)
     request = next((r for r in requests if r.repository == name), None)
     work_branch, head = _work_branch(request, recorded)
-    return HandoffRepository(
+    return HandoffWorkspace(
         url=redact(str(url)),
         name=name,
-        base_branch=str(base or "main"),
-        work_branch=work_branch,
+        base_ref=str(base or "main"),
+        work_ref=work_branch,
         head=head,
     )
 
@@ -203,14 +203,14 @@ async def _refused_gates(session: AsyncSession, run: Run) -> list[HandoffRefused
     ]
 
 
-def _ci_log(item: WorkItem) -> HandoffCiLog | None:
+def _ci_log(item: WorkItem) -> HandoffCheckLog | None:
     documents = item.documents or {}
     raw = documents.get("ci_logs")
     if not isinstance(raw, str) or not raw.strip():
         return None
     lines = redact(raw).splitlines()
     ref = documents.get("ci_ref")
-    return HandoffCiLog(
+    return HandoffCheckLog(
         lines=lines[-CI_LOG_LINES:], truncated=len(lines) > CI_LOG_LINES, ref=str(ref) if ref else None
     )
 
