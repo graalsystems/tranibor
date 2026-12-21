@@ -57,6 +57,8 @@ class KnowledgeBase(Base, PkMixin, TimestampMixin):
     eval_result: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: the last distillation into a principles skill (S33-05): status, skill, version, dropped, error
     distillation: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
+    #: the last audit (S88-09): pairs, verdicts, dropped, conflicts, spend, status (ADR 0246 §9)
+    audit: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: the project this base was created from (S39-14): its owners curate it and widen its reach
     owner_project: Mapped[str | None] = mapped_column(String(64), nullable=True)
     #: people read it only through a grant (or as an administrator or owning-project owner); a run

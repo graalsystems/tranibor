@@ -274,6 +274,7 @@ async def _dto(
         sources_count=sources_count,
         last_synced_at=last_synced_at,
         distillation=base.distillation,
+        audit=base.audit,
         owner_project=base.owner_project,
         restricted=base.restricted,
         hidden_from_ask=base.hidden_from_ask,

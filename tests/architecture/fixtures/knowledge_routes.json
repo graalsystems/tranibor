@@ -208,5 +208,19 @@
       "POST"
     ],
     "operation_id": "decideKnowledgeConflict"
+  },
+  {
+    "path": "/orgs/{org}/knowledge/{slug}/audit/estimate",
+    "methods": [
+      "GET"
+    ],
+    "operation_id": "estimateKnowledgeAudit"
+  },
+  {
+    "path": "/orgs/{org}/knowledge/{slug}/audit",
+    "methods": [
+      "POST"
+    ],
+    "operation_id": "startKnowledgeAudit"
   }
 ]

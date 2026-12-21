@@ -9101,6 +9101,13 @@
    },
    {
     "default": null,
+    "name": "audit",
+    "nullable": true,
+    "server_default": null,
+    "type": "Json()"
+   },
+   {
+    "default": null,
     "name": "owner_project",
     "nullable": true,
     "server_default": null,

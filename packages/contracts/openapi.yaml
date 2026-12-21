@@ -9500,6 +9500,36 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/knowledge/{slug}/audit/estimate:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    get:
+      tags: [knowledge]
+      operationId: estimateKnowledgeAudit
+      description: What an audit of an indexed base would judge and cost now, with no model call (S88-09, ADR 0246 §6). Curators.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeAuditEstimate" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /orgs/{org}/knowledge/{slug}/audit:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [knowledge]
+      operationId: startKnowledgeAudit
+      description: Judges the pairs of passages of an indexed base in the background and fills its conflict register, keeping a verdict only when both quotes occur in their passages, under the platform's budget or a lower cap; audited `knowledge.audit` (S88-09, ADR 0246 §4-9). Curators.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeAuditRequest" } } }
+      responses:
+        "202": { description: Started, content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeBase" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/knowledge/{slug}/sources:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -15210,6 +15240,24 @@ components:
         index_connector: { type: [string, "null"], description: "an `external` base: the name of the organisation's `knowledge-index` connector" }
         index_config: { $ref: "#/components/schemas/KnowledgeIndexConfig" }
         language: { type: string, enum: [simple, french, english, german, spanish, italian, dutch, portuguese], default: simple, description: "a built-in base's search language (S93-04): `simple` finds words as written; another also finds the forms of a word in that language (PostgreSQL text-search configuration). Not for an `external` base" }
+    KnowledgeAuditEstimate:
+      type: object
+      additionalProperties: false
+      required: [passages, pairs, left_out, calls, reused, model, mode]
+      properties:
+        passages: { type: integer }
+        pairs: { type: integer }
+        left_out: { type: integer, description: "candidate pairs not judged: past the cap, or never considered as neighbours" }
+        calls: { type: integer }
+        reused: { type: integer }
+        model: { type: string }
+        price_usd: { type: [number, "null"] }
+        mode: { type: string, description: "`embedding` or `words`: where the neighbours come from" }
+    KnowledgeAuditRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        max_usd: { type: [number, "null"], exclusiveMinimum: 0, maximum: 1000 }
     KnowledgeConflictSide:
       type: object
       additionalProperties: false
@@ -15755,6 +15803,7 @@ components:
         index_config: { $ref: "#/components/schemas/KnowledgeIndexConfig" }
         language: { type: string, enum: [simple, french, english, german, spanish, italian, dutch, portuguese], description: "a built-in base's search language (S93-04)" }
         indexed: { type: boolean, description: "Whether its documents are cut and embedded: always for `index`, by choice for `files` (S88-07)" }
+        audit: { type: [object, "null"], additionalProperties: true, description: "the last audit (S88-09): status, pairs, left_out, judged, reused, verdicts, dropped, conflicts, spent_usd, model, mode" }
         status: { type: string }
         document_count: { type: integer }
         documents_by_status: { type: object, additionalProperties: { type: integer } }
