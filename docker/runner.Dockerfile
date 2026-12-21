@@ -307,8 +307,10 @@ RUN chmod +x /usr/local/bin/choregos-refuse /usr/local/bin/helm /usr/local/lib/t
       ln -sf /usr/local/bin/choregos-refuse /usr/local/bin/$binary; \
     done \
  && /usr/local/lib/tranibor/helm/helm version --short \
- && HOME=/tmp helm version --short \
- && ! HOME=/tmp helm install x /tmp 2>/dev/null
+ && check_home="$(mktemp -d)" \
+ && HOME="$check_home" helm version --short \
+ && ! HOME="$check_home" helm install x /tmp 2>/dev/null \
+ && rm -rf "$check_home"
 
 # `/hosted-workspace`: the copy of the working tree a hosted container works in (S41-18). Docker
 # gives a new named volume the ownership and mode of the directory it is mounted on; the setgid bit
