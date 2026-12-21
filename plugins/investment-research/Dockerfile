@@ -30,6 +30,6 @@ RUN set -eux; \
         ln -sf "/app/.venv/bin/${command}" "/usr/local/bin/${command}"; \
         (cd /tmp && "${command}" --help >/dev/null); \
     done; \
-    choregos-runner --help >/dev/null
+    tranibor-runner --help >/dev/null
 WORKDIR /workspace
 USER 1000

@@ -35,7 +35,7 @@ def test_the_job_image_is_the_runner_plus_the_command() -> None:
     assert "FROM ${RUNNER_IMAGE}\n" in text
     assert "ARG RUNNER_IMAGE=" not in text
     assert "ln -sf /opt/procurement/bin/tranibor-procurement /usr/local/bin/tranibor-procurement" in text
-    assert "tranibor-procurement --help" in text and "choregos-runner --help" in text
+    assert "tranibor-procurement --help" in text and "tranibor-runner --help" in text
     assert "cmp /tmp/runner-before.txt /tmp/runner-after.txt" in text, (
         "the runner's environment is the release's"
     )

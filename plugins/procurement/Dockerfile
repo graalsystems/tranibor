@@ -36,7 +36,7 @@ RUN set -eux; \
     VIRTUAL_ENV=/opt/procurement uv pip install --no-deps --no-cache /tmp/dist/*.whl; \
     ln -sf /opt/procurement/bin/tranibor-procurement /usr/local/bin/tranibor-procurement; \
     cd /tmp && tranibor-procurement --help >/dev/null; \
-    choregos-runner --help >/dev/null; \
+    tranibor-runner --help >/dev/null; \
     uv pip freeze --python /app/.venv/bin/python > /tmp/runner-after.txt; \
     cmp /tmp/runner-before.txt /tmp/runner-after.txt; \
     rm -rf /tmp/dist /tmp/procurement-requirements.txt /tmp/runner-before.txt /tmp/runner-after.txt

@@ -713,7 +713,7 @@
 4	packages/tools-mcp/tests/test_bridge.py
 2	packages/tools-mcp/tests/test_tools.py
 1	plugins/ask/agents/ask.yaml
-4	plugins/investment-research/Dockerfile
+3	plugins/investment-research/Dockerfile
 2	plugins/investment-research/pyproject.toml
 1	plugins/investment-research/src/tranibor_investment_research/marketdata/base.py
 2	plugins/investment-research/src/tranibor_investment_research/quant/campaign.py
@@ -724,9 +724,7 @@
 3	plugins/investment-research/tests/quant/test_job_mode.py
 6	plugins/investment-research/tests/test_job_image.py
 2	plugins/investment-research/tests/test_template_runs_here.py
-1	plugins/procurement/Dockerfile
 1	plugins/procurement/src/tranibor_procurement/job.py
-1	plugins/procurement/tests/test_job_image.py
 5	plugins/procurement/tests/test_run_directory.py
 1	plugins/software-delivery/src/tranibor_software_delivery/connectors/__init__.py
 1	plugins/software-delivery/src/tranibor_software_delivery/connectors/cd/argocd.py
