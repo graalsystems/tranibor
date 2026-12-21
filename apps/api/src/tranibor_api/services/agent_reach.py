@@ -355,27 +355,41 @@ def _inherits_and_complete(spec: AgentSpec) -> tuple[list[AgentComponent], bool]
     return inherits, not inherits
 
 
-async def model_of(session: AsyncSession, spec: AgentSpec, project: Project) -> AgentAccessModel:
-    from .definitions import project_config
+async def access_resolver(session: AsyncSession, org_id: str) -> ModelResolver:
+    """The resolver `model_of` reads through: the platform's profiles and the organisation's catalogue, read
+    once so that a report over many agents (S106-15) builds it once."""
     from .model_catalogue import load_policy
 
-    requested = spec.model or BY_SIZE
-    origin = "agent" if spec.model else "project"
     rows = (
         (await session.execute(select(ModelProfileRow).where(ModelProfileRow.scope == "platform")))
         .scalars()
         .all()
     )
-    resolver = ModelResolver(
+    return ModelResolver(
         gateway_url="",
         gateway_models=[],
         validated_backends={r.litellm_model: list(r.validated_backends or []) for r in rows},
-        catalogue=await load_policy(session, project.org_id),
+        catalogue=await load_policy(session, org_id),
     )
+
+
+async def model_of(session: AsyncSession, spec: AgentSpec, project: Project) -> AgentAccessModel:
+    return model_with(await access_resolver(session, project.org_id), spec, project)
+
+
+def model_with(
+    resolver: ModelResolver, spec: AgentSpec, project: Project, size: str = "M"
+) -> AgentAccessModel:
+    """The model a run of `spec` in `project` calls for a work item of `size` (`profile:by_size` tells the
+    sizes apart; a named model does not)."""
+    from .definitions import project_config
+
+    requested = spec.model or BY_SIZE
+    origin = "agent" if spec.model else "project"
     config = project_config(project)
     try:
         resolved = resolver.resolve(
-            requested, project=config, size="M", backend=spec.backend or config.agent.default_backend
+            requested, project=config, size=size, backend=spec.backend or config.agent.default_backend
         )
     except ModelResolutionError as error:
         return AgentAccessModel.model_validate(

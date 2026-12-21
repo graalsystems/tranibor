@@ -497,6 +497,24 @@ class DataPolicy(Dto):
     rules: dict[str, Any]
 
 
+class DataPolicyReportRow(Dto):
+    """One line of the report of what the policy would refuse (S106-15)."""
+
+    subject: str
+    subject_kind: Literal["project", "agent", "usage"]
+    project: str | None = None
+    data_class: str
+    raised_by: str | None = None
+    model: str
+    verdict: Literal["allowed", "would_refuse", "refused"]
+    message: str
+
+
+class DataPolicyReport(Dto):
+    mode: str
+    rows: list[DataPolicyReportRow]
+
+
 class ModelCurationRefusal(Dto):
     kind: Literal["agent", "project_profile"]
     ref: str

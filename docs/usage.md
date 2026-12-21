@@ -2671,6 +2671,27 @@ satisfies no condition. To resolve it, in this order of preference:
 Embedding, deciding, distilling, routing and evaluating are not an agent's usage: they are reported, never refused by
 this policy.
 
+#### Reading the data policy's report
+
+`GET /orgs/{org}/data-policy/report` (an organisation administrator, `model:catalogue:manage`: it names every
+project's agents and sources) answers what the policy **would** do today, **in every mode, `off` included**, so that
+it is read before a mode is chosen. It reads and records nothing.
+
+A row is one subject: an **agent** of a project (one row per distinct model its runs can be given, for example one
+per tier when it follows the size profile), a **project** with no agent (at its minimum class, with no model), or a
+**usage** outside an agent (`embed`, `decide`, `distill`, `route`, `eval`). It says the class reached, the source that
+raises it (`raised_by`, empty when the organisation's default applies), the model and a verdict:
+
+- `allowed`: the model satisfies the rules of the class;
+- `would_refuse`: it does not, and the policy is `off` or `report`;
+- `refused`: it does not, and the policy is `enforce`: the run would stop before a key is minted.
+
+`embed` and `distill` read knowledge, so they take the highest class among the organisation's knowledge bases.
+A usage is **reported and never refused** (`would_refuse` in every mode), because refusing it would stop the platform's
+own functions before the organisation has seen this report; its message ends with "This usage is reported, not
+refused." Rows with a verdict other than `allowed` come first, then by project and subject. A report is cut at 2 000 rows
+(a warning is logged). Clear the report before switching to `enforce`: for each row, follow the steps above.
+
 ### Registering a remote agent (A2A)
 
 The organisation's credentials are listed by `GET /orgs/{org}/remote-credentials`, paged by the server (ADR 0206):
