@@ -219,7 +219,12 @@ async def already_answered_here(
     """Another request of the work item, decided since `row` was opened, while the work item still stands
     in the question state: the interpreter has not acted on it yet, and will close `row` as moot when it does
     (an answer replays the step, an abandon ends the work item). A decision on `row` in that gap would be
-    accepted here and do nothing there."""
+    accepted here and do nothing there.
+
+    Only a request the interpreter acts on in the question state counts: the parked step's approval or
+    question, and the abandon step (`PARKING_KINDS`). A run's own request, a scope change its stage left open,
+    moves nothing once the work item is parked: on prod, 2026-12-20, one was approved forty minutes after
+    LEARNING-173 parked, and every decision of the work item was refused from then on, for eight hours."""
     question = WorkflowEngine(workflow).question_state()
     if question is None or item.state != question:
         return None
@@ -228,6 +233,7 @@ async def already_answered_here(
         .where(
             HumanRequest.work_item_id == item.id,
             HumanRequest.id != row.id,
+            HumanRequest.kind.in_(PARKING_KINDS),
             HumanRequest.decided_at.is_not(None),
             HumanRequest.decided_at >= row.requested_at,
         )

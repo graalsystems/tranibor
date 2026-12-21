@@ -370,6 +370,42 @@ async def test_a_request_opened_after_the_last_decision_is_decided(
     assert decided.status_code == 202, decided.text
 
 
+async def test_a_scope_change_its_stage_left_open_does_not_hold_the_parked_work_item(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """On prod, 2026-12-20: LEARNING-173's implement stage asked for a scope change, then parked the work item
+    with its approval and the abandon step. The scope change, approved forty minutes later, moved nothing: the
+    interpreter acts only on what the parking asked. Every decision of the work item was refused from then
+    on as "already decided another request", for eight hours, until the stage was replayed by hand."""
+    from tranibor_api.db.models import HumanRequest
+    from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
+
+    item_id, question = await _parked(client, project, question="Which identity may the job run as?")
+    await _opened_an_hour_ago(item_id)
+    async with session_scope() as session:
+        session.add(
+            HumanRequest(
+                work_item_id=item_id,
+                project_id=project["id"],
+                transition_id="t-implement",
+                kind="scope_change",
+                payload={"paths": ["tests/test_security.py"]},
+                requested_at=utcnow() - timedelta(hours=2),
+                decided_at=utcnow(),
+                decided_by="someone@example.com",
+                decision={"approved": True},
+            )
+        )
+
+    answered = await client.post(
+        f"/api/v1/work-items/{item_id}/decisions",
+        json={"kind": "answer", "answer": "the agent's own", "request_id": question},
+    )
+
+    assert answered.status_code == 202, answered.text
+
+
 async def _request_of(item_id: str, transition_id: str) -> str:
     from sqlalchemy import select
     from tranibor_api.db.models import HumanRequest
