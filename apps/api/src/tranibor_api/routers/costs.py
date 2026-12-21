@@ -32,12 +32,14 @@ from ..db.models import (
     User,
     WorkItem,
 )
+from ..db.session import in_platform_scope
 from ..deps import Db, Me, ProjectCtx
 from ..display_currency import DisplayCurrency
 from ..display_currency import read as read_display_currency
 from ..errors import forbidden, not_found
 from ..rbac import Permission
 from ..schemas import (
+    CostDiscussionsAbout,
     CostFx,
     CostReport,
     CostRow,
@@ -106,7 +108,11 @@ async def _report(
     where: list[Any],
     group_by: str,
     budget_usd: float | None = None,
+    subjects: bool = False,
 ) -> CostReport:
+    """The lines of `where` summed by `group_by`. With `subjects`, a row whose discussion lines are all
+    about one project names it (`subject_project`, ADR 0348 §11): for the report of a space, read by its
+    owner, never for the organisation's (its administrator reads amounts and counts only)."""
     column: Any = GROUPS.get(group_by, CostLedger.project_id)
     if group_by == "day":
         column = func.date(CostLedger.ts)
@@ -123,6 +129,15 @@ async def _report(
             func.count(CostLedger.id),
             # What an imported demonstration history contributes to the line (ADR 0216): never measured.
             func.sum(case((CostLedger.imported.is_(True), CostLedger.cost_usd), else_=0.0)),
+            # The projects the row's discussion lines are about, and its discussion lines about none.
+            func.count(func.distinct(CostLedger.subject_project_id)),
+            func.min(CostLedger.subject_project_id),
+            func.sum(
+                case(
+                    (CostLedger.session_id.is_not(None) & CostLedger.subject_project_id.is_(None), 1),
+                    else_=0,
+                )
+            ),
         )
         .where(*where)
         .group_by(column)
@@ -141,9 +156,12 @@ async def _report(
             tokens_cache_write_1h=int(row[7] or 0),
             runs=int(row[8] or 0),
             imported_usd=round(float(row[9] or 0), 6),
+            subject_project=str(row[11]) if subjects and row[10] == 1 and not row[12] else None,
         )
         for row in rows
     ]
+    if subjects:
+        await _subject_slugs(session, report_rows)
     return CostReport(
         group_by=group_by,
         rows=report_rows,
@@ -160,6 +178,38 @@ async def _report(
             imported_usd=round(sum(r.imported_usd for r in report_rows), 6),
         ),
     )
+
+
+async def _subject_slugs(session: Db, rows: list[CostRow]) -> None:
+    """A row's subject is named by the project's slug, read in the reader's own scope: a project they can
+    no longer read is not named."""
+    ids = {row.subject_project for row in rows if row.subject_project}
+    if not ids:
+        return
+    found = (await session.execute(select(Project.id, Project.slug).where(Project.id.in_(ids)))).all()
+    slugs = {str(project_id): str(slug) for project_id, slug in found}
+    for row in rows:
+        if row.subject_project:
+            row.subject_project = slugs.get(row.subject_project)
+
+
+async def _discussions_about(session: Db, project_id: str, where: list[Any]) -> CostDiscussionsAbout:
+    """What the discussions about a project cost (ADR 0348 §11): one amount and a count of discussions,
+    never a title or a word. Their lines are held in their people's spaces, which the reader of the project
+    cannot read: they are summed in the platform scope, and only the sum and the count leave it. A discussion
+    is its session, or for a job it started (its Research, ADR 0239) the discussion its task names."""
+    discussion = func.coalesce(
+        CostLedger.session_id, WorkItem.documents["task"]["conversation_id"].as_string()
+    )
+    query = (
+        select(func.sum(CostLedger.cost_usd), func.count(func.distinct(discussion)))
+        .select_from(CostLedger)
+        .outerjoin(WorkItem, WorkItem.id == CostLedger.work_item_id)
+        .where(CostLedger.subject_project_id == project_id, *where)
+    )
+    async with in_platform_scope(session):
+        spent, count = (await session.execute(query)).one()
+    return CostDiscussionsAbout(spent_usd=round(float(spent or 0), 6), count=int(count or 0))
 
 
 def _period(since: date | None, until: date | None, kind: str | None = None) -> list[Any]:
@@ -291,7 +341,10 @@ async def project_costs(  # noqa: PLR0913 - the report's period and filters, as 
     ]
     policy = await effective_policy(session, ctx.id)
     report = await _report(
-        session, where=where, group_by=group_by, budget_usd=policy.budgets.daily_project_usd
+        session, where=where, group_by=group_by, budget_usd=policy.budgets.daily_project_usd, subjects=True
+    )
+    report.discussions_about = await _discussions_about(
+        session, ctx.id, [*_period(since, until, kind), *_narrowed(agent, workflow, work_item, assistant)]
     )
     organisation = await session.get(Organization, ctx.project.org_id)
     if report.total.budget_usd is not None:

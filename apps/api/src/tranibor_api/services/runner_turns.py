@@ -392,7 +392,7 @@ async def book_result(
     only, ADR 0307 §5), the deltas pruned, the lease
     ended. What the waiting turn reads back is left in the row's `context`."""
     from .conversation_search import feed
-    from .costs import record_cost
+    from .costs import record_cost, subject_project_of
 
     row = await _locked(session, record.id)
     pending = serving(row, number)
@@ -428,6 +428,7 @@ async def book_result(
     entry.session_id = row.id
     entry.installation_id, entry.user_id = row.installation_id, row.user_id
     entry.agent_slug, entry.agent_version = row.agent_slug, row.agent_version
+    entry.subject_project_id = await subject_project_of(session, row)  # ADR 0348 §11
     await _close(session, row, number, pending, answer, used)
 
 

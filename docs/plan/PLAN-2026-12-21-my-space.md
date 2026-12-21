@@ -159,6 +159,14 @@ of the answer until S105-05 and S105-11 fill them.
 
 - `CostLedger.subject_project_id`, written from the discussion's scope at booking; a project's report adds
   *Discussions about this project* (amount and count).
+- Written by `costs.subject_project_of` on each booking of a discussion's line (a turn, a turn on a personal runner,
+  a session's close, a tool call, a broker call of a proposal) and, through `costs.task_attribution`, on the lines
+  of a job a discussion started (its task's `conversation_id`). Never the space the line is held in, nor a project
+  gone since. The migration fills the past lines that name a session; a past job's lines are not filled.
+- `discussions_about` is summed in the platform scope (the lines are in other people's spaces) and only the sum
+  and the count of distinct discussions leave it. `subject_project` names a row's project when all its discussion
+  lines are about one: `_report(..., subjects=True)`, used by a project's report (so a space's, read by its owner)
+  and never by the organisation's.
 
 ## S105-12 — documentation
 
