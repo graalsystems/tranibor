@@ -14,8 +14,7 @@ CONTRACT_ONLY: dict[str, str] = {
     # S105-01 (ADR 0348): the contract of a member's space lands first; each story below serves its routes and
     # removes its own entries (here and in `CONTRACT_ONLY_PATHS`). S105-05, S105-06 and S105-07 serve theirs.
 }
-CONTRACT_ONLY_PATHS: set[str] = {
-}
+CONTRACT_ONLY_PATHS: set[str] = set()
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
 #: operation the API already serves, before the API honours it. Until the story named serves it, the API

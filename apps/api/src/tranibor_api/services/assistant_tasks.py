@@ -275,7 +275,7 @@ async def over_budget(
     user = await session.get(User, user_id)
     if organisation is None or user is None:
         return None
-    return await space_policy.over_budget(session, await personal_space(session, organisation, user))
+    return await space_policy.over_budget(session, await space_of(session, organisation, user))
 
 
 async def _task_workflow(

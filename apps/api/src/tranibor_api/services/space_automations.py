@@ -75,7 +75,7 @@ from ..schemas.spaces import (
 from . import assistants, make_jobs, person_artifacts
 from .assistant_tasks import latest_window, task_declaration
 from .organisations import organisation_by_slug
-from .personal_spaces import personal_space
+from . import spaces
 
 RECIPE: Final = "recipe"
 TASK: Final = "task"
@@ -125,7 +125,7 @@ async def space_of(session: AsyncSession, principal: Principal, org: str) -> Spa
     user = await session.get(User, principal.user_id)
     if user is None:
         raise not_found("Organisation", org)
-    return Space(organisation, user, await personal_space(session, organisation, user), principal)
+    return Space(organisation, user, await spaces.space_of(session, organisation, user), principal)
 
 
 def space_state(space: Project) -> SpaceState:

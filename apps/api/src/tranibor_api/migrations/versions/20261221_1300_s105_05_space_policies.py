@@ -13,7 +13,7 @@ downgrade gives each connector available in spaces and restricted to selected pr
 space of its organisation, then drops the column and the table.
 
 Revision ID: 7b3e5d1a9c60
-Revises: 3e9b7a1d5c42
+Revises: d97e67b6bcb1
 Create Date: 2026-12-21 13:00:00+00:00
 """
 
@@ -27,7 +27,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "7b3e5d1a9c60"
-down_revision: str | None = "3e9b7a1d5c42"
+down_revision: str | None = "d97e67b6bcb1"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

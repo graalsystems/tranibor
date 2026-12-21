@@ -93,8 +93,10 @@ async def test_an_administrator_lists_every_space_as_amounts_and_counts(
     listed = await client.get(f"{ORG}/spaces")
     assert listed.status_code == 200, listed.text
     page = listed.json()
-    assert [row["user"]["email"] for row in page["items"]] == [ADA, BOB], "ordered by e-mail"
-    ada, bob = page["items"]
+    # Every member has a space since S105-03, the administrator too (who spent nothing in it).
+    assert [row["user"]["email"] for row in page["items"]] == [ADA, ADMIN, BOB], "ordered by e-mail"
+    ada, admin, bob = page["items"]
+    assert (admin["month_spent_usd"], admin["automations_active"]) == (0.0, 0)
     assert ada == {
         "user": {"id": two_spaces[ADA][1], "display_name": ada["user"]["display_name"], "email": ADA},
         "state": "active",
@@ -113,7 +115,7 @@ async def test_an_administrator_lists_every_space_as_amounts_and_counts(
     first = (await client.get(f"{ORG}/spaces", params={"limit": 1})).json()
     assert [r["user"]["email"] for r in first["items"]] == [ADA] and first["meta"]["has_more"] is True
     rest = (await client.get(f"{ORG}/spaces", params={"cursor": first["meta"]["next_cursor"]})).json()
-    assert [r["user"]["email"] for r in rest["items"]] == [BOB]
+    assert [r["user"]["email"] for r in rest["items"]] == [ADMIN, BOB]
 
     # Bob leaves the organisation: his space is frozen.
     async with session_scope(orgs="*") as session:
@@ -121,7 +123,7 @@ async def test_an_administrator_lists_every_space_as_amounts_and_counts(
     frozen = (await client.get(f"{ORG}/spaces", params={"state": "frozen"})).json()["items"]
     assert [(r["user"]["email"], r["state"]) for r in frozen] == [(BOB, "frozen")]
     active = (await client.get(f"{ORG}/spaces", params={"state": "active"})).json()["items"]
-    assert [r["user"]["email"] for r in active] == [ADA]
+    assert [r["user"]["email"] for r in active] == [ADA, ADMIN]
 
 
 async def test_only_the_administrator_lists_the_spaces(
