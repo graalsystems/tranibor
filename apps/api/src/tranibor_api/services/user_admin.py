@@ -76,7 +76,7 @@ from .connected_accounts import forget_account
 from .lent_subscriptions import withdraw_on_leaving
 from .person_artifacts import hand_over_artifacts
 from .row_transfer import Tally, transfer
-from .spaces import ensure_for_membership, spaces_only
+from .spaces import ensure_for_membership, freeze, spaces_only
 
 #: A retired account's address: a reserved domain that no provider asserts and no invitation can name.
 RETIRED_DOMAIN: Final = "merged.invalid"
@@ -317,6 +317,17 @@ async def _merge(session: AsyncSession, principal: Principal, source: User, targ
         )
     ).scalars():
         await ensure_for_membership(session, organisation, target)
+    # A space of the source's that stayed with it (the target held one there) belongs now to an account
+    # with no membership: it freezes, and the retention erases it after the organisation's window
+    # (ADR 0348 §10, ADR 0325's rule kept: never merged into the target's).
+    for organisation in (
+        await session.execute(
+            select(Organization).where(
+                Organization.id.in_(select(Project.org_id).where(spaces_only(), Project.owner_user_id == s))
+            )
+        )
+    ).scalars():
+        await freeze(session, organisation, source)
     await _retire(session, source, target)
     return tally
 

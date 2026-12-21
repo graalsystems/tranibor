@@ -520,6 +520,13 @@ async def remove_member(
         from ..services.lent_subscriptions import withdraw_on_leaving
 
         await withdraw_on_leaving(session, principal, organization.id, user_id)
+    # Their space freezes once they hold no membership here: what runs in their name is paused and their
+    # delegations are revoked, in this transaction (ADR 0348 §10).
+    removed = await session.get(User, user_id)
+    if removed is not None:
+        from ..services.spaces import freeze
+
+        await freeze(session, organization, removed)
     await record(
         session,
         principal,

@@ -652,19 +652,15 @@ async def end_for_artifacts(session: AsyncSession, artifact_ids: list[str]) -> i
     return len(rows)
 
 
-async def end_all_of(session: AsyncSession, user_id: str) -> int:
+async def end_all_of(session: AsyncSession, user_id: str, *, org_id: str | None = None) -> int:
     """Every delegation of one person still standing is revoked (sealed token deleted, provider told), by
-    an administrator's gesture on the account: merging it into another (ADR 0325). Returns how many."""
+    an administrator's gesture on the account: merging it into another (ADR 0325); with `org_id`, those of
+    one organisation, when their space there freezes (ADR 0348 §10). Returns how many."""
     now = utcnow()
-    rows = (
-        (
-            await session.execute(
-                select(Delegation).where(Delegation.user_id == user_id, Delegation.revoked_at.is_(None))
-            )
-        )
-        .scalars()
-        .all()
-    )
+    where = [Delegation.user_id == user_id, Delegation.revoked_at.is_(None)]
+    if org_id is not None:
+        where.append(Delegation.org_id == org_id)
+    rows = (await session.execute(select(Delegation).where(*where))).scalars().all()
     for delegation in rows:
         await _revoke(session, delegation, now)
     return len(rows)

@@ -17281,6 +17281,13 @@
    },
    {
     "default": null,
+    "name": "frozen_at",
+    "nullable": true,
+    "server_default": null,
+    "type": "DateTime(timezone=True)"
+   },
+   {
+    "default": null,
     "name": "assistant_notes",
     "nullable": true,
     "server_default": null,
@@ -17327,7 +17334,7 @@
     [
      "users.id"
     ],
-    "CASCADE",
+    "RESTRICT",
     null,
     "fk_projects_owner_user_id_users"
    ]

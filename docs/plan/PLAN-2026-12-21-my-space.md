@@ -183,11 +183,16 @@ of the answer until S105-05 and S105-11 fill them.
 
 ## S105-09 — a space follows its member
 
-- `spaces.freeze` called by every membership end (`routers/admin.py` removal, `routers/auth.py` unmapped sign-in,
-  the SCIM hook): pauses schedules, subscriptions and event rules, revokes delegations (`assistant_delegations`),
-  refuses new turns and runs. `spaces.thaw` on return.
-- The retention purge erases a frozen space past the window (discussions, work items and runs, outputs, files,
-  memory), keeping ledger lines; the user's deletion goes through it instead of `ondelete=CASCADE`.
+- `spaces.freeze` called by every membership end in this repository (`routers/admin.py` removal,
+  `routers/auth.py` unmapped sign-in, the merge's source in `user_admin`; the enterprise edition's SCIM must call
+  it too): pauses schedules, subscriptions and event rules, revokes delegations (`assistant_delegations`),
+  stamps `projects.frozen_at`; a frozen space refuses new turns and runs (`space_frozen`). The state stays
+  derived from the memberships (`spaces.owner_is_member`). The thaw is `ensure_for_membership`: the stamp goes,
+  nothing resumes.
+- The retention purge (`space_erasure.purge_frozen_spaces`, in `assistant_retention.PURGERS`) erases a frozen
+  space past the window (discussions, work items and runs, outputs, files, memory), keeping ledger lines as the
+  organisation's own (ADR 0313's way). The core has no user deletion: `space_erasure.delete_user` is the path,
+  and `projects.owner_user_id` becomes `RESTRICT` so that a deletion skipping it is refused.
 - **Proves**: after a removal, nothing of the person fires at the next loop; after the window, the content is gone
   and the ledger is not.
 

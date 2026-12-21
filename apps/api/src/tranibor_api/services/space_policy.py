@@ -40,7 +40,7 @@ from ..config import get_settings
 from ..db.models import OrgSpacePolicy, PolicyDef, Project
 from ..db.session import in_platform_scope
 from ..schemas.spaces import MEMBERS, SpaceNetwork, SpacePolicy
-from .spaces import is_space, spaces_only
+from .spaces import FROZEN_REFUSAL, is_frozen, is_space, spaces_only
 
 #: The rungs of the reservation this module adds, as `Reservation.bound_by` names them.
 SPACE_MONTH = "space_month"
@@ -259,6 +259,9 @@ async def spend_rungs(
 
     if not is_space(project):
         return {}, None
+    if await is_frozen(session, project):
+        # Its member left the organisation: nothing of it spends (ADR 0348 §10).
+        return {}, FROZEN_REFUSAL
     policy = await policy_of(session, project.org_id)
     if not await may_spend(session, project, policy):
         return {}, refusal_outside_the_audience(policy)
