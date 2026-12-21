@@ -389,7 +389,7 @@ describe("a turn that was stopped before its answer (found in production, 2026-1
     wrap(<AskThread id="c1" conversation={stopped as never} />);
     expect(screen.getByText("Why did rates move?")).toBeInTheDocument();
     const note = screen.getByTestId("stopped-turn");
-    expect(note).toHaveTextContent("This turn was stopped before its answer.");
+    expect(note).toHaveTextContent("Stopped before the answer.");
     expect(within(note).getByText("Read the rate policy", { exact: false })).toBeInTheDocument();
     fireEvent.click(within(note).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(1));

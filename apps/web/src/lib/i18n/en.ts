@@ -846,7 +846,7 @@ export const en = {
   "ask.phrase.value.no": "No",
   "ask.phrase.note.moved": "{key} moved to {state}",
   "ask.phrase.note.moved_open": "{key} moved to {state} [Open]",
-  "ask.phrase.note.stopped": "This turn was stopped before its answer. Your message is kept: try again to send it again.",
+  "ask.phrase.note.stopped": "Stopped before the answer. Your message is kept: try again to send it again.",
   "ask.phrase.notice.task_ended": "The background work you started from this discussion is done: [read its report]({link}).",
   "ask.phrase.receipt.created": "Created {key}",
   "ask.phrase.receipt.created_bare": "Created",
