@@ -11,33 +11,43 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Card, ErrorNote, buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import type { KnowledgeAuditEstimate, KnowledgeBase, KnowledgeConflict } from "@/lib/types";
 
+type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+/** `.one` or `.many` of a counted message. */
+function counted(t: Translate, key: string, count: number): string {
+  return t(`${key}.${count === 1 ? "one" : "many"}` as MessageKey, { count });
+}
+
 /** The last audit, in one sentence. */
-export function auditLine(audit: Record<string, unknown> | null | undefined): string {
-  if (!audit) return "Never audited.";
-  if (audit.status === "running") return "Auditing…";
+export function auditLine(audit: Record<string, unknown> | null | undefined, t: Translate): string {
+  if (!audit) return t("partsA.knowledgeConflicts.never");
+  if (audit.status === "running") return t("partsA.knowledgeConflicts.running");
   const pairs = Number(audit.pairs ?? 0);
   const left = Number(audit.left_out ?? 0);
   const found = Number(audit.conflicts ?? 0);
   const dropped = Number(audit.dropped ?? 0);
   const spent = Number(audit.spent_usd ?? 0);
-  const head = audit.status === "over_budget" ? "Stopped at its budget: " : "";
+  const head = audit.status === "over_budget" ? t("partsA.knowledgeConflicts.overBudget") : "";
   return (
-    `${head}${pairs} pair${pairs === 1 ? "" : "s"} judged${left ? ` (${left} left out)` : ""}, ` +
-    `${found} conflict${found === 1 ? "" : "s"}` +
-    `${dropped ? `, ${dropped} verdict${dropped === 1 ? "" : "s"} dropped` : ""}` +
+    `${head}${counted(t, "partsA.knowledgeConflicts.pairs", pairs)}` +
+    `${left ? t("partsA.knowledgeConflicts.leftOut", { count: left }) : ""}, ` +
+    counted(t, "partsA.knowledgeConflicts.found", found) +
+    `${dropped ? counted(t, "partsA.knowledgeConflicts.dropped", dropped) : ""}` +
     `${spent > 0 ? ` · $${spent.toFixed(2)}` : ""}.`
   );
 }
 
 function Side({ side }: { side: KnowledgeConflict["a"] }) {
+  const { t } = useMessages();
   return (
     <div className="space-y-1 rounded border border-line p-2">
       <p className="font-mono text-xs text-ink-muted">
         {side.filename}
         {side.section ? ` § ${side.section}` : ""}
-        {side.document_id ? "" : " (left the base)"}
+        {side.document_id ? "" : t("partsA.knowledgeConflicts.leftBase")}
       </p>
       <blockquote className="text-sm">“{side.quote}”</blockquote>
     </div>
@@ -53,13 +63,15 @@ function Conflict({
   canDecide: boolean;
   onDecide: (state: "dismissed" | "accepted", reason: string) => Promise<void>;
 }) {
+  const { t } = useMessages();
   const [reason, setReason] = useState("");
   return (
     <li data-testid={`conflict-${conflict.id}`} className="space-y-2 rounded border border-line p-3">
       <p className="flex flex-wrap items-baseline gap-2">
-        <span className="font-medium">{conflict.subject || "Conflict"}</span>
+        <span className="font-medium">{conflict.subject || t("partsA.knowledgeConflicts.untitled")}</span>
         <span className="text-xs text-ink-muted">
-          {conflict.verdict} · {conflict.state}
+          {t(`partsA.knowledgeConflicts.verdict.${conflict.verdict}` as MessageKey)} ·{" "}
+          {t(`partsA.knowledgeConflicts.state.${conflict.state}` as MessageKey)}
         </span>
       </p>
       <div className="grid gap-2 md:grid-cols-2">
@@ -75,9 +87,9 @@ function Conflict({
       {conflict.state === "open" && canDecide && (
         <div className="flex flex-wrap items-center gap-2">
           <input
-            aria-label="reason"
+            aria-label={t("partsA.knowledgeConflicts.reasonLabel")}
             className="min-w-48 flex-1 rounded border border-line px-2 py-1 text-sm"
-            placeholder="Why (required)"
+            placeholder={t("partsA.knowledgeConflicts.reasonPlaceholder")}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
@@ -87,7 +99,7 @@ function Conflict({
             disabled={reason.trim().length < 3}
             onClick={() => void onDecide("dismissed", reason)}
           >
-            Not a conflict
+            {t("partsA.knowledgeConflicts.dismiss")}
           </button>
           <button
             type="button"
@@ -95,7 +107,7 @@ function Conflict({
             disabled={reason.trim().length < 3}
             onClick={() => void onDecide("accepted", reason)}
           >
-            Both stand
+            {t("partsA.knowledgeConflicts.accept")}
           </button>
         </div>
       )}
@@ -116,6 +128,7 @@ export function KnowledgeConflictsCard({
   canEdit: boolean;
   onChanged: () => void;
 }) {
+  const { t } = useMessages();
   const client = useQueryClient();
   const [estimate, setEstimate] = useState<KnowledgeAuditEstimate | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -131,22 +144,19 @@ export function KnowledgeConflictsCard({
       await client.invalidateQueries({ queryKey: ["knowledge-conflicts", org, slug] });
       onChanged();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Refused");
+      setError(cause instanceof Error ? cause.message : t("partsA.knowledgeConflicts.refused"));
     }
   }
   const counts = page.data?.counts ?? {};
   return (
-    <Card title="Conflicts">
+    <Card title={t("partsA.knowledgeConflicts.title")}>
       <div className="space-y-3 text-sm" data-testid="knowledge-conflicts">
-        <p className="text-xs text-ink-muted">
-          Passages of this base that a model found incompatible, each with its exact sentence. A conflict is not a
-          verdict on which document is right: fix the source, or say why both stand.
-        </p>
+        <p className="text-xs text-ink-muted">{t("partsA.knowledgeConflicts.intro")}</p>
         {!base.indexed ? (
-          <p data-testid="conflicts-not-indexed">Index this base to audit it.</p>
+          <p data-testid="conflicts-not-indexed">{t("partsA.knowledgeConflicts.notIndexed")}</p>
         ) : (
           <>
-            <p data-testid="audit-line">{auditLine(base.audit)}</p>
+            <p data-testid="audit-line">{auditLine(base.audit, t)}</p>
             {canEdit && base.audit?.status !== "running" && (
               <div className="flex flex-wrap items-center gap-2">
                 {!estimate ? (
@@ -155,14 +165,19 @@ export function KnowledgeConflictsCard({
                     className={buttonClasses("secondary", "sm")}
                     onClick={() => void act(async () => setEstimate(await api.estimateKnowledgeAudit(org, slug)))}
                   >
-                    Audit…
+                    {t("partsA.knowledgeConflicts.audit")}
                   </button>
                 ) : (
                   <>
                     <span data-testid="audit-estimate">
-                      {estimate.pairs} pairs, {estimate.calls} new judgements
-                      {estimate.price_usd != null ? `, about $${estimate.price_usd.toFixed(2)}` : ", not priced"}
-                      {estimate.left_out ? `; ${estimate.left_out} pairs left out` : ""}.
+                      {t("partsA.knowledgeConflicts.estimate", { pairs: estimate.pairs, calls: estimate.calls })}
+                      {estimate.price_usd != null
+                        ? t("partsA.knowledgeConflicts.estimate.price", { price: estimate.price_usd.toFixed(2) })
+                        : t("partsA.knowledgeConflicts.estimate.unpriced")}
+                      {estimate.left_out
+                        ? t("partsA.knowledgeConflicts.estimate.leftOut", { count: estimate.left_out })
+                        : ""}
+                      .
                     </span>
                     <button
                       type="button"
@@ -174,7 +189,7 @@ export function KnowledgeConflictsCard({
                         })
                       }
                     >
-                      Start the audit
+                      {t("partsA.knowledgeConflicts.start")}
                     </button>
                   </>
                 )}
@@ -184,21 +199,26 @@ export function KnowledgeConflictsCard({
               <label className="flex items-center gap-2 text-xs">
                 <input
                   type="checkbox"
-                  aria-label="audit after each sync"
+                  aria-label={t("partsA.knowledgeConflicts.afterSyncLabel")}
                   checked={Boolean(base.audit_after_sync)}
                   onChange={(e) =>
                     void act(() => api.updateKnowledgeBase(org, slug, { audit_after_sync: e.target.checked }))
                   }
                 />
-                Audit again after each sync that changes the base (only the changed pairs are judged, under the
-                same budget).
+                {t("partsA.knowledgeConflicts.afterSync")}
               </label>
             )}
             {page.data && (
               <p className="text-xs text-ink-muted" data-testid="conflict-counts">
-                {counts.open ?? 0} open · {counts.dismissed ?? 0} dismissed · {counts.accepted ?? 0} accepted ·{" "}
-                {counts.resolved ?? 0} resolved
-                {page.data.precision != null ? ` · ${Math.round(page.data.precision * 100)} % confirmed` : ""}
+                {t("partsA.knowledgeConflicts.counts", {
+                  open: counts.open ?? 0,
+                  dismissed: counts.dismissed ?? 0,
+                  accepted: counts.accepted ?? 0,
+                  resolved: counts.resolved ?? 0,
+                })}
+                {page.data.precision != null
+                  ? t("partsA.knowledgeConflicts.confirmed", { pct: Math.round(page.data.precision * 100) })
+                  : ""}
               </p>
             )}
             <ul className="space-y-2">

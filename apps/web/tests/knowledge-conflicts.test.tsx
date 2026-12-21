@@ -1,8 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KnowledgeConflictsCard, auditLine } from "@/components/knowledge-conflicts";
 import { api } from "@/lib/api";
+import { LOCALE_KEY, loadCatalogue, translate, type MessageKey } from "@/lib/i18n";
+
+const en = (key: MessageKey, values?: Record<string, string | number>) => translate("en", key, values);
+const fr = (key: MessageKey, values?: Record<string, string | number>) => translate("fr", key, values);
 import type { KnowledgeBase, KnowledgeConflict } from "@/lib/types";
 
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -52,6 +56,8 @@ beforeEach(() => {
     precision: null,
   });
 });
+
+afterEach(() => window.localStorage.removeItem(LOCALE_KEY));
 
 describe("the conflicts card", () => {
   it("shows both sentences side by side with where they come from", async () => {
@@ -117,10 +123,42 @@ describe("auditing after each sync", () => {
 
 describe("the audit line", () => {
   it("says what the last audit did", () => {
-    expect(auditLine(null)).toBe("Never audited.");
-    expect(auditLine({ status: "done", pairs: 45, left_out: 3, conflicts: 2, dropped: 1, spent_usd: 0.1 })).toBe(
+    expect(auditLine(null, en)).toBe("Never audited.");
+    expect(auditLine({ status: "done", pairs: 45, left_out: 3, conflicts: 2, dropped: 1, spent_usd: 0.1 }, en)).toBe(
       "45 pairs judged (3 left out), 2 conflicts, 1 verdict dropped · $0.10.",
     );
-    expect(auditLine({ status: "over_budget", pairs: 1, conflicts: 0 })).toBe("Stopped at its budget: 1 pair judged, 0 conflicts.");
+    expect(auditLine({ status: "over_budget", pairs: 1, conflicts: 0 }, en)).toBe("Stopped at its budget: 1 pair judged, 0 conflicts.");
+  });
+
+  it("reads in French", async () => {
+    await loadCatalogue("fr");
+    expect(auditLine(null, fr)).toBe("Jamais auditée."); // lang: fr-ok
+    expect(auditLine({ status: "done", pairs: 45, left_out: 3, conflicts: 2, dropped: 1, spent_usd: 0.1 }, fr)).toBe(
+      "45 paires jugées (3 laissées de côté), 2 conflits, 1 verdict écarté · $0.10.", // lang: fr-ok
+    );
+  });
+});
+
+describe("the card in French", () => {
+  it("translates its sentences, its buttons, the verdict and the state", async () => {
+    await loadCatalogue("fr");
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    vi.mocked(api.estimateKnowledgeAudit).mockResolvedValue({
+      passages: 10, pairs: 45, left_out: 0, calls: 45, reused: 0, model: "m", price_usd: 0.12, mode: "embedding",
+    });
+    mount();
+    const item = await screen.findByTestId("conflict-c1");
+    expect(item).toHaveTextContent("contradiction · ouvert"); // lang: fr-ok
+    expect(screen.getByRole("button", { name: "Pas un conflit" })).toBeDisabled(); // lang: fr-ok
+    expect(screen.getByRole("button", { name: "Les deux tiennent" })).toBeInTheDocument();
+    expect(screen.getByLabelText("raison")).toHaveAttribute("placeholder", "Pourquoi (obligatoire)"); // lang: fr-ok
+    expect(screen.getByTestId("conflict-counts")).toHaveTextContent("1 ouverts · 0 écartés · 0 acceptés · 0 résolus"); // lang: fr-ok
+    expect(screen.getByLabelText("auditer après chaque synchronisation")).toBeInTheDocument(); // lang: fr-ok
+    const card = screen.getByTestId("knowledge-conflicts");
+    expect(card).toHaveTextContent("Un conflit ne dit pas quel document a raison"); // lang: fr-ok
+    fireEvent.click(screen.getByRole("button", { name: "Auditer…" }));
+    expect(await screen.findByTestId("audit-estimate")).toHaveTextContent("45 paires, 45 nouveaux jugements, environ 0.12 $.");
+    expect(screen.getByRole("button", { name: "Lancer l'audit" })).toBeInTheDocument(); // lang: fr-ok
+    expect(card).not.toHaveTextContent(/Not a conflict|Both stand|open ·|pairs left out/);
   });
 });

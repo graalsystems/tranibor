@@ -9,6 +9,9 @@
 export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.nav.notifications",
   "partsA.knowledgeExternal.sources",
+  "partsA.knowledgeHealth.eval.questions.one",
+  "partsA.knowledgeHealth.eval.questions.many",
+  "partsA.knowledgeConflicts.verdict.contradiction",
   "partsA.knowledgeExternal.documents",
   "partsA.knowledgeExternal.sections",
   "partsA.picker.suggestions",
