@@ -34,6 +34,7 @@ describe("the header of an organisation's page (S55-11)", () => {
     ["/connectors/installed", "Connectors", GROUP_HUES.define],
     ["/connectors/mcp-servers", "Connectors", GROUP_HUES.define],
     ["/library/plugins", "Plugins", GROUP_HUES.define],
+    ["/library/models", "Models", GROUP_HUES.define],
     ["/integrations", "Integrations", GROUP_HUES.configure],
     ["/costs", "Spend", GROUP_HUES.configure],
   ])("%s is titled %s, on the hue of its family", (pathname, label, hue) => {

@@ -2369,7 +2369,7 @@ function searched<T>(rows: readonly T[], path: string, texts: (row: T) => (strin
 /** What an agent may be given: the enabled entries, for the role and usage asked, searched and paged. */
 export function usableModelsOf(path: string) {
   return pageOf(
-    searched(usableModelsAll(path), path, (m) => [m.model_name, m.display_name, m.provider]),
+    searched(usableModelsAll(path), path, (m) => [m.model_name, m.display_name, m.provider, m.vendor, m.description]),
     path.split("?")[1] ?? "",
   );
 }
@@ -2380,7 +2380,7 @@ function usableModelsAll(path: string): UsableModel[] {
   const usage = query.get("usage") ?? "agent";
   return modelCatalogue.entries
     .filter((e) => e.enabled && (e.usages ?? []).includes(usage as "agent") && (!role || !(e.allowed_roles ?? []).length || (e.allowed_roles ?? []).includes(role)))
-    .map((e) => ({
+    .map((e): UsableModel => ({
       model_name: e.model_name,
       display_name: e.display_name,
       provider: e.gateway?.provider ?? "",
@@ -2388,8 +2388,80 @@ function usableModelsAll(path: string): UsableModel[] {
       output_cost_per_1k: e.price_override?.output_per_1k ?? e.gateway?.output_cost_per_1k ?? null,
       priced_by: e.price_override ? ("override" as const) : e.gateway?.input_cost_per_1k != null ? ("gateway" as const) : ("none" as const),
       tiers: [],
-    }));
+      ...(USABLE_FACTS[e.model_name] ?? {}),
+    }))
+    .concat(usage === "agent" ? USABLE_EXTRA : []);
 }
+
+/**
+ * What the demo's gateway and data policy say of some models (S106-16, ADR 0350, ADR 0351): a vendor model under
+ * contract (all three classes) and an aggregator's paid model (public and internal). `platform/cheap` has none
+ * of the facts, as a gateway that states nothing: the list says "not stated" and "not assessed yet" for it.
+ */
+const USABLE_FACTS: Record<string, Partial<UsableModel>> = {
+  "platform/strong": {
+    vendor: "anthropic",
+    description: "The strongest model for long, careful work.",
+    input_modalities: ["text", "image"],
+    output_modalities: ["text"],
+    max_input_tokens: 200000,
+    max_output_tokens: 32000,
+    supports_tool_calling: true,
+    supports_vision: true,
+    supports_reasoning: true,
+    free: false,
+    data_handling: { retention_days: 0, training_use: false, hosting: "vendor", region: "EU", assurance: "contract" },
+    allowed_classes: ["public", "internal", "secret"],
+  },
+  "platform/standard": {
+    vendor: "anthropic",
+    provider_name: "Aggregator",
+    description: "The everyday model.",
+    input_modalities: ["text", "image"],
+    output_modalities: ["text"],
+    max_input_tokens: 200000,
+    max_output_tokens: 16000,
+    supports_tool_calling: true,
+    supports_vision: true,
+    free: false,
+    data_handling: { retention_days: 30, training_use: false, hosting: "aggregator", assurance: "declared" },
+    allowed_classes: ["public", "internal"],
+  },
+};
+
+/** Two models only an aggregator serves: a free one whose facts are mostly unknown, and one that draws images. */
+const USABLE_EXTRA: UsableModel[] = [
+  {
+    model_name: "aggregator/free-llama",
+    display_name: "Llama (free tier)",
+    provider: "meta",
+    provider_name: "Aggregator",
+    vendor: "meta",
+    priced_by: "none",
+    input_cost_per_1k: null,
+    output_cost_per_1k: null,
+    free: true,
+    tiers: [],
+    allowed_classes: ["public"],
+  },
+  {
+    model_name: "aggregator/image-maker",
+    display_name: "Image maker",
+    provider: "google",
+    provider_name: "Aggregator",
+    vendor: "google",
+    description: "Draws images from a text or an image.",
+    input_modalities: ["text", "image"],
+    output_modalities: ["image"],
+    max_input_tokens: 32000,
+    input_cost_per_1k: 0.0003,
+    output_cost_per_1k: 0.03,
+    priced_by: "gateway",
+    free: false,
+    tiers: [],
+    allowed_classes: ["public"],
+  },
+];
 
 /** The demo instance's GitHub App (S70-21): none yet, so the page shows the creation form. */
 export const platformGitHubApp: GitHubAppRegistrationStatus = {

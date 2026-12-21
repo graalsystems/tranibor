@@ -690,4 +690,46 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.ui.retrying": "Nouvelle tentative…", // lang: fr-ok
   "partsB.ui.retry": "Réessayer", // lang: fr-ok
   "partsB.ui.reading": "Lecture en cours : {what}…", // lang: fr-ok
+  "partsB.libraryModels.title": "Modèles", // lang: fr-ok
+  "partsB.libraryModels.eyebrow": "Bibliothèque", // lang: fr-ok
+  "partsB.libraryModels.intro": "Les modèles que vous pouvez donner à un agent dans cette organisation, avec leur prix et les données pour lesquelles ils sont utilisables. Ouvrez-en un pour lire ses caractéristiques.", // lang: fr-ok
+  "partsB.libraryModels.search": "Rechercher par nom, éditeur ou description", // lang: fr-ok
+  "partsB.libraryModels.reading": "Lecture des modèles…", // lang: fr-ok
+  "partsB.libraryModels.col.model": "Modèle", // lang: fr-ok
+  "partsB.libraryModels.col.vendor": "Éditeur", // lang: fr-ok
+  "partsB.libraryModels.col.servedBy": "Servi par", // lang: fr-ok
+  "partsB.libraryModels.col.price": "Prix (par million de jetons)", // lang: fr-ok
+  "partsB.libraryModels.col.reads": "Lit / écrit", // lang: fr-ok
+  "partsB.libraryModels.col.context": "Contexte", // lang: fr-ok
+  "partsB.libraryModels.col.usableFor": "Utilisable pour", // lang: fr-ok
+  "partsB.libraryModels.notStated": "Non précisé", // lang: fr-ok
+  "partsB.libraryModels.priceIn": "Entrée {price}", // lang: fr-ok
+  "partsB.libraryModels.priceOut": "Sortie {price}", // lang: fr-ok
+  "partsB.libraryModels.free": "Gratuit", // lang: fr-ok
+  "partsB.libraryModels.noPrice": "Pas de prix", // lang: fr-ok
+  "partsB.libraryModels.reads": "Lit", // lang: fr-ok
+  "partsB.libraryModels.writes": "Écrit", // lang: fr-ok
+  "partsB.libraryModels.modality.text": "Texte", // lang: fr-ok
+  "partsB.libraryModels.modality.image": "Images", // lang: fr-ok
+  "partsB.libraryModels.modality.audio": "Audio", // lang: fr-ok
+  "partsB.libraryModels.modality.video": "Vidéo", // lang: fr-ok
+  "partsB.libraryModels.modality.file": "Fichiers", // lang: fr-ok
+  "partsB.libraryModels.class.public": "Données publiques", // lang: fr-ok
+  "partsB.libraryModels.class.internal": "Données internes", // lang: fr-ok
+  "partsB.libraryModels.class.secret": "Données secrètes", // lang: fr-ok
+  "partsB.libraryModels.notAssessed": "Pas encore évalué", // lang: fr-ok
+  "partsB.libraryModels.noClass": "Aucune classe de données", // lang: fr-ok
+  "partsB.libraryModels.filter.vendor": "Éditeur", // lang: fr-ok
+  "partsB.libraryModels.filter.vendorAll": "Tous les éditeurs", // lang: fr-ok
+  "partsB.libraryModels.filter.reads": "Lit", // lang: fr-ok
+  "partsB.libraryModels.filter.readsAll": "Lit tout", // lang: fr-ok
+  "partsB.libraryModels.filter.price": "Prix", // lang: fr-ok
+  "partsB.libraryModels.filter.priceAll": "Gratuit ou payant", // lang: fr-ok
+  "partsB.libraryModels.filter.free": "Gratuit", // lang: fr-ok
+  "partsB.libraryModels.filter.paid": "Payant", // lang: fr-ok
+  "partsB.libraryModels.filter.class": "Utilisable pour", // lang: fr-ok
+  "partsB.libraryModels.filter.classAll": "Toutes données", // lang: fr-ok
+  "partsB.libraryModels.emptyTitle": "Aucun modèle à utiliser pour l'instant", // lang: fr-ok
+  "partsB.libraryModels.empty": "Un administrateur n'a activé aucun modèle pour cette organisation.", // lang: fr-ok
+  "partsB.libraryModels.noMatch": "Aucun modèle ne correspond à ces filtres.", // lang: fr-ok
 };

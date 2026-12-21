@@ -34,6 +34,7 @@ const PAGES = [
   "/connectors/mcp-servers",
   "/connectors/types",
   "/library/plugins",
+  "/library/models",
   "/library/plugins/servicenow",
   "/library/plugins/hello",
   "/admin/members",

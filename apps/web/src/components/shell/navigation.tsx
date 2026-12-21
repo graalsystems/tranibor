@@ -138,6 +138,13 @@ export const NAV: {
     key: "shell.nav.plugins",
     icone: Puzzle,
   },
+  // What a member may give an agent, and for which data (S106-16, ADR 0351).
+  {
+    href: "/library/models",
+    label: "Models",
+    key: "shell.nav.models",
+    icone: Cpu,
+  },
   {
     href: "/assistants",
     label: "Assistants",
@@ -214,6 +221,7 @@ export const GROUPS: {
       "/memories",
       "/connectors",
       "/library/plugins",
+      "/library/models",
     ],
   },
   {

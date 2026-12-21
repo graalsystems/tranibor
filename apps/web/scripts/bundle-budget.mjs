@@ -194,7 +194,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // messages each way, keyed by the health line's code) measure 4503 kB. No new dependency.
 // 2026-12-21 (ADR 0347): 4510 -> 4520 kB. A project's health card on its overview (its view and its messages in both
 // languages) measures 4514 kB on main at ec6c4a0b6 (4507 kB). No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4520);
+// 2026-12-22 (S106-16): 4520 -> 4530 kB. The Library's Models page (its table, its filters in the address and its
+// messages in both languages) measures 4527 kB (CI of #3614). No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4530);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

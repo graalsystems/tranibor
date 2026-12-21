@@ -50,6 +50,8 @@ describe("the documentation's pages and the screens that point to them (S62-11)"
       ["/agents/leas-claude", "build/agents"],
       ["/skills/library", "build/skills"],
       ["/library/plugins", "build/plugins"],
+      ["/library/models", "use/budgets-and-policies"],
+      ["/library/models/anthropic%2Fclaude-opus", "use/budgets-and-policies"],
       ["/connectors/mcp-servers", "build/tools"],
       ["/integrations", "integrate/mcp"],
       ["/integrations/claude-code", "integrate/mcp"],

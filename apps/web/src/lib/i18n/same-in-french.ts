@@ -231,4 +231,6 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "workflow.checks.lint",
   "workflow.stepPanel.transition",
   "workflow.transition.justification",
+  "partsB.libraryModels.modality.image",
+  "partsB.libraryModels.modality.audio",
 ]);

@@ -580,7 +580,7 @@ export function modelEntryHref(id: string): string {
 export const NEW_MODEL_HREF = "/admin/models/new";
 
 /** What serves an entry: the provider its entry names, else the organisation's gateway. */
-export function servedBy(t: Translate, entry: ModelCatalogueEntry): string {
+export function servedBy(t: Translate, entry: Pick<ModelCatalogueEntry, "provider_name">): string {
   return entry.provider_name ?? t("partsB.modelCatalogue.orgGateway");
 }
 

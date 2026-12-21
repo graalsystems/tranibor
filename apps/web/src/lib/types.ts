@@ -399,9 +399,11 @@ export type {
   ModelCatalogueEntryCreate,
   ModelCataloguePatch,
   ModelCatalogueSettings,
+  ModelDataHandling,
   ModelCuratePreview,
   ModelSyncResult,
   ModelTiers,
+  DataClass,
   UsableModel,
 } from "@tranibor/contracts/api";
 

@@ -54,7 +54,7 @@ describe("the sidebar (S24-03, ADR 0043)", () => {
         .getAllByRole("link")
         .map((lien) => lien.textContent);
     expect(names("Work")).toEqual(["Home", "Ask", "Artifacts", "Projects", "Assistants", "Inbox", "Activity"]);
-    expect(names("Library")).toEqual(["Agents", "Skills", "Knowledge", "Memories", "Connectors", "Plugins"]);
+    expect(names("Library")).toEqual(["Agents", "Skills", "Knowledge", "Memories", "Connectors", "Plugins", "Models"]);
     expect(names("Organisation")).toEqual(["Integrations", "Spend", "Admin"]);
   });
 

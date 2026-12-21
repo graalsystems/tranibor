@@ -23,7 +23,7 @@ function files(dir: string): string[] {
 }
 
 describe("the organisation's library routes", () => {
-  it.each(["connectors/installed", "connectors/mcp-servers", "connectors/types", "library/plugins", "skills/library"])(
+  it.each(["connectors/installed", "connectors/mcp-servers", "connectors/types", "library/plugins", "library/models", "skills/library"])(
     "%s is a page",
     (page) => {
       expect(existsSync(join(APP, page, "page.tsx"))).toBe(true);

@@ -222,6 +222,9 @@ describe("the shell in French (ADR 0241)", () => {
           name: fr("shell.nav.groupLibrary"),
         }),
       ).toBeInTheDocument();
+      // The Models page of the library (S106-16) is in the library's own list, named in French.
+      const library = within(navigation).getByRole("list", { name: fr("shell.nav.groupLibrary") });
+      expect(within(library).getByRole("link", { name: fr("shell.nav.models") })).toHaveAttribute("href", "/library/models");
       expect(
         within(navigation).getByRole("link", {
           name: fr("shell.nav.projects"),

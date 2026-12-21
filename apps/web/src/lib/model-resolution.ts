@@ -53,7 +53,7 @@ function resolveName(catalogue: ModelCatalogue | undefined, name: string, size: 
  * provider's model behind its alias, the maker of that model and the gateway's own route. `name` stands for an entry
  * the catalogue does not list.
  */
-export function entryModel(entry: ModelCatalogueEntry | undefined, name: string = entry?.model_name ?? ""): ResolvedModel {
+export function entryModel(entry: Pick<ModelCatalogueEntry, "model_name" | "display_name" | "gateway"> | undefined, name: string = entry?.model_name ?? ""): ResolvedModel {
   const facts = entry?.gateway ?? null;
   const upstream = facts?.upstream_model?.trim() || null;
   const provider = facts?.provider?.trim() || (upstream?.includes("/") ? upstream.split("/", 1)[0]! : null);

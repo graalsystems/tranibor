@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * What the Library › Models pages (S106-16 the list, S106-17 one model) say of a usable model, as pure
+ * functions a test pins: the model as a person names it, its price per million tokens, its modalities, the
+ * data classes it may be used for, and the filters the list keeps in the address. A fact the API did not
+ * send is `undefined` or `null` and is said in words by the page, never shown as an empty cell.
+ */
+import { providerMark } from "@/components/provider-logo";
+import { entryModel, type ResolvedModel } from "@/lib/model-resolution";
+import type { DataClass, UsableModel } from "@/lib/types";
+
+/** The classes of data a model may be used for, from the least to the most sensitive (ADR 0351). */
+export const DATA_CLASSES: readonly DataClass[] = ["public", "internal", "secret"];
+
+/** The modalities the console names in words; any other the gateway states is shown as it is. */
+export const MODALITIES = ["text", "image", "audio", "video", "file"] as const;
+export type Modality = (typeof MODALITIES)[number];
+
+/** The page of one model (S106-17): its name is a path segment, so it is encoded. */
+export function modelHref(modelName: string): string {
+  return `/library/models/${encodeURIComponent(modelName)}`;
+}
+
+/** A usable model as `ModelLabel` takes it: the same resolution as a row of the administrator's catalogue. */
+export function usableModelRow(model: UsableModel): ResolvedModel {
+  return entryModel(
+    {
+      model_name: model.model_name,
+      display_name: model.display_name,
+      gateway: {
+        provider: model.vendor ?? model.provider,
+        supports_reasoning: model.supports_reasoning ?? null,
+      },
+    },
+    model.model_name,
+  );
+}
+
+/** Who makes the model ("Anthropic"); `null` when nobody said. */
+export function vendorLabel(model: UsableModel): string | null {
+  return providerMark(model.vendor ?? model.provider)?.label ?? null;
+}
+
+/** A modality as the API names it, on the console's five words (`pdf` and `document` are files). */
+export function modalityKind(raw: string): string {
+  const word = raw.trim().toLowerCase();
+  if (word === "images") return "image";
+  if (word === "pdf" || word === "document" || word === "files") return "file";
+  return word;
+}
+
+/** The distinct modalities of a list, in the console's order, others after. `null`: the API did not say. */
+export function modalitiesOf(list: readonly string[] | undefined): string[] | null {
+  if (!list || list.length === 0) return null;
+  const kinds = [...new Set(list.map(modalityKind))];
+  const rank = (kind: string) => {
+    const at = (MODALITIES as readonly string[]).indexOf(kind);
+    return at < 0 ? MODALITIES.length : at;
+  };
+  return kinds.sort((a, b) => rank(a) - rank(b));
+}
+
+/** What a model costs per million tokens, in the currency of the gateway's price. */
+export type PerMillion =
+  | { kind: "free" }
+  | { kind: "none" }
+  | { kind: "priced"; input: number | null; output: number | null };
+
+const perMillion = (per1k: number | null | undefined) =>
+  per1k == null ? null : Math.round(per1k * 1000 * 1e6) / 1e6;
+
+/** Price per million tokens from the API's price per 1k: free when stated free, none when no price is known. */
+export function priceOf(model: UsableModel): PerMillion {
+  if (model.free) return { kind: "free" };
+  const input = perMillion(model.input_cost_per_1k);
+  const output = perMillion(model.output_cost_per_1k);
+  if (model.priced_by === "none" || (input == null && output == null)) return { kind: "none" };
+  return { kind: "priced", input, output };
+}
+
+/** A sortable number for the price column: free first, unknown last. */
+export function priceRank(model: UsableModel): number | null {
+  const price = priceOf(model);
+  if (price.kind === "free") return 0;
+  if (price.kind === "none") return null;
+  return price.input ?? price.output;
+}
+
+/** Whether the model is paid, as the price filter reads it: free is stated, not guessed from a missing price. */
+export const isFree = (model: UsableModel): boolean => model.free === true;
+
+export type PriceFilter = "free" | "paid";
+
+/** The filters of the list, kept in the address: each is empty when it does not narrow. */
+export interface ModelFilters {
+  vendor: string;
+  reads: string;
+  price: PriceFilter | "";
+  dataClass: DataClass | "";
+}
+
+export const NO_FILTERS: ModelFilters = { vendor: "", reads: "", price: "", dataClass: "" };
+
+export function filtersOf(query: { get(name: string): string | null }): ModelFilters {
+  const price = query.get("price");
+  const dataClass = query.get("class");
+  return {
+    vendor: query.get("vendor") ?? "",
+    reads: query.get("reads") ?? "",
+    price: price === "free" || price === "paid" ? price : "",
+    dataClass: DATA_CLASSES.find((c) => c === dataClass) ?? "",
+  };
+}
+
+export function modelsListHref(filters: Partial<ModelFilters>): string {
+  const params = new URLSearchParams();
+  if (filters.vendor) params.set("vendor", filters.vendor);
+  if (filters.reads) params.set("reads", filters.reads);
+  if (filters.price) params.set("price", filters.price);
+  if (filters.dataClass) params.set("class", filters.dataClass);
+  const text = params.toString();
+  return text ? `/library/models?${text}` : "/library/models";
+}
+
+/** Whether a model passes every filter that is set. A fact the API did not send satisfies no filter on it. */
+export function matchesFilters(model: UsableModel, filters: ModelFilters): boolean {
+  if (filters.vendor && vendorLabel(model) !== filters.vendor) return false;
+  if (filters.reads && !(modalitiesOf(model.input_modalities) ?? []).includes(filters.reads)) return false;
+  if (filters.price === "free" && !isFree(model)) return false;
+  if (filters.price === "paid" && isFree(model)) return false;
+  if (filters.dataClass && !(model.allowed_classes ?? []).includes(filters.dataClass)) return false;
+  return true;
+}
+
+/** The text a model is found by: its name, display name, vendor and description. */
+export function searchTextOf(model: UsableModel): string {
+  return [model.model_name, model.display_name, vendorLabel(model) ?? "", model.vendor ?? "", model.description ?? ""].join(" ");
+}

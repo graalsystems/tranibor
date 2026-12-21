@@ -2692,6 +2692,31 @@ own functions before the organisation has seen this report; its message ends wit
 refused." Rows with a verdict other than `allowed` come first, then by project and subject. A report is cut at 2 000 rows
 (a warning is logged). Clear the report before switching to `enforce`: for each row, follow the steps above.
 
+### Library › Models
+
+`/library/models` (**Models**, in the Library group of the sidebar) is the page every member reads: the models they may
+give an agent in this organisation, one row each, searchable and sortable
+([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md)). It changes nothing:
+there is no tick and no Create button; the administrator's choices are made in `/admin/models`.
+
+- **Model, Vendor, Served by**: the model as its maker names it, who makes it, and the provider that serves it
+  ([ADR 0350](adr/0350-a-declared-provider-can-be-served-through-the-deployment-s-gateway.md)); a model with no declared
+  provider says it runs through the organisation's gateway.
+- **Price (per million tokens)**: what it costs to send and to receive a million tokens, in the currency of the
+  price. *Free* means the provider charges nothing and says so (a shared quota, not guaranteed to be available);
+  *No price* means nobody knows what it costs, which is not the same as free.
+- **Reads / writes**: what the model accepts and what it produces: text, images, audio, video, files.
+- **Context**: how much the model can read at once.
+- **May be used for**: the data the platform guarantees the model for, from what is known of its provider
+  ([ADR 0351](adr/0351-data-classes-bound-the-model-a-run-may-use.md)): *public data*, *internal data*, *secret data*.
+  A model shown for *public data* only must not be given anything more sensitive; the page of the project or of the
+  agent says which class applies there. *Not assessed yet* means nothing is known, so the model is not cleared for
+  any class: it is not a no, and not a yes either. Every other cell that reads *Not stated* says the same of its own
+  fact.
+
+The toolbar filters by vendor, by what the model reads, by price (free or paid) and by the data it may be used for;
+the filters are kept in the address, so a filtered list can be shared. A row opens the page of that model.
+
 ### Registering a remote agent (A2A)
 
 The organisation's credentials are listed by `GET /orgs/{org}/remote-credentials`, paged by the server (ADR 0206):
