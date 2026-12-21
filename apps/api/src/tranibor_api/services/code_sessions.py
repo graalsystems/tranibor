@@ -459,12 +459,13 @@ async def _mint_key(
     from tranibor_core.llm_guardrail import GUARD_METADATA_KEY, GUARD_REDACT, PII_METADATA_KEY
     from tranibor_core.policy import PolicyEngine
 
+    from .agent_sessions import project_team
     from .definitions import effective_policy
 
     policy = await effective_policy(session, project.id)
     team_id = None
     if (daily := PolicyEngine(policy).daily_budget()) is not None:
-        team_id = await gateway.ensure_team(f"choregos-{project.id}", daily)
+        team_id = await gateway.ensure_team(project_team(project.id), daily)
     metadata: dict[str, Any] = {
         "project": project.slug,
         "work_item": item.tracker_key if item is not None else None,

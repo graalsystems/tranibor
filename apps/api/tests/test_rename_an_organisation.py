@@ -72,6 +72,9 @@ async def test_the_slug_changes_and_the_projects_follow(
         "artifacts_pages": "not_sourced",
         "artifacts_records": "off",
         "automations": "off",
+        "code_sessions": "off",
+        "code_session_budget_usd": 20.0,
+        "code_session_max_hours": 8,
     }
     assert row["payload"]["after"] == {
         "slug": "trust",
@@ -88,6 +91,9 @@ async def test_the_slug_changes_and_the_projects_follow(
         "artifacts_pages": "not_sourced",
         "artifacts_records": "off",
         "automations": "off",
+        "code_sessions": "off",
+        "code_session_budget_usd": 20.0,
+        "code_session_max_hours": 8,
     }
 
 
@@ -216,6 +222,9 @@ async def test_a_platform_administrator_who_is_not_a_member_renames_name_and_slu
             "artifacts_pages": "not_sourced",
             "artifacts_records": "off",
             "automations": "off",
+            "code_sessions": "off",
+            "code_session_budget_usd": 20.0,
+            "code_session_max_hours": 8,
         }
     finally:
         reset()

@@ -359,6 +359,11 @@ async def open_session(
     return record
 
 
+def project_team(project_id: str) -> str:
+    """The gateway team of a project, the one its runs' keys join (`provisioning.project_team_id`)."""
+    return f"choregos-{project_id}"
+
+
 async def mint_key(
     session: AsyncSession,
     gateway: GatewayAdapter,
@@ -378,7 +383,7 @@ async def mint_key(
     team_id = None
     policy = await effective_policy(session, project.id)
     if (daily := PolicyEngine(policy).daily_budget()) is not None:
-        team_id = await gateway.ensure_team(f"choregos-{project.id}", daily)
+        team_id = await gateway.ensure_team(project_team(project.id), daily)
     key_metadata: dict[str, Any] = {
         "project": project.slug,
         "agent": record.agent_slug,

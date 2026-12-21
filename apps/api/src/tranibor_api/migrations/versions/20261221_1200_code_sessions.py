@@ -11,7 +11,7 @@ ledger gains the nullable column the session's spend is booked under (S104-06), 
 deleted. The downgrade drops the column and the table, and the sessions with them.
 
 Revision ID: 3e9b7a1d5c42
-Revises: 5c2e8a7d4b91
+Revises: 6f3d8a1c4b92
 Create Date: 2026-12-21 12:00:00+00:00
 """
 
@@ -24,7 +24,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "3e9b7a1d5c42"
-down_revision: str | None = "5c2e8a7d4b91"
+down_revision: str | None = "6f3d8a1c4b92"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
