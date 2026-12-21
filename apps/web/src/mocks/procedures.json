@@ -2721,7 +2721,7 @@
       {
         "key": "before",
         "title": "Before you start",
-        "markdown": "- A running Ecphoria. The chart can deploy one (`global.memory.embedded: true`) or point at yours\n  (`global.memory.url`, `global.memory.tokenSecret`).\n- Memory is optional: without it the platform falls back to the `lexical` memory, with no service.\n- Reads have a short timeout on purpose (300 ms by default): a slow memory never blocks a stage, it gives\n  an empty context pack. Writes are governed: the orchestrator writes, the agent proposes."
+        "markdown": "- A running Ecphoria. The chart can deploy one (`global.memory.embedded: true`) or point at yours\n  (`global.memory.url`, `global.memory.tokenSecret`).\n- Memory is optional: without it the platform falls back to the `lexical` memory, with no service.\n- Reads have a bounded timeout (2 s by default, `TRANIBOR_MEMORY_READ_TIMEOUT_MS` for the deployment's\n  memory): a slow memory never blocks a stage, it gives an empty context pack. Ecphoria embeds the query\n  through the model gateway before it searches, so a read takes about a second; a timeout under that\n  leaves every run without memory. Writes are governed: the orchestrator writes, the agent proposes."
       },
       {
         "key": "at",
@@ -2746,7 +2746,7 @@
       {
         "key": "fails",
         "title": "When it fails",
-        "markdown": "- `ok: false` with an error: the address is unreachable from the API, or the token is refused.\n- Runs start with an empty memory: the read hit the timeout; raise `read_timeout_ms` if Ecphoria is\n  healthy but slow.\n- `401` on writes: the token lacks write rights."
+        "markdown": "- `ok: false` with an error: the address is unreachable from the API, or the token is refused.\n- Runs start with an empty memory (the project's memory page counts the runs it fed): the read hit the\n  timeout; raise `read_timeout_ms` (or `TRANIBOR_MEMORY_READ_TIMEOUT_MS`) if Ecphoria is\n  healthy but slow.\n- `401` on writes: the token lacks write rights."
       }
     ],
     "values": {},
