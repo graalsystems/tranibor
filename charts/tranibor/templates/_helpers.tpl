@@ -259,6 +259,12 @@ The checks on a list of extra variables (`global.extraEnv`, `global.outposts.doo
 {{- if (.Values.global.lentSubscriptions | default dict).enabled }}
 {{- $poses = append $poses "TRANIBOR_LENT_SUBSCRIPTIONS" }}
 {{- end }}
+{{- if include "tranibor.codeSessionsEnabled" . }}
+{{- $poses = append $poses "TRANIBOR_CODE_SESSIONS" }}
+{{- if include "tranibor.modelDoorUrl" . }}
+{{- $poses = append $poses "TRANIBOR_MODEL_DOOR_URL" }}
+{{- end }}
+{{- end }}
 {{- include "tranibor.extraEnvChecked" (dict "entries" (.Values.global.extraEnv | default list) "owned" $poses "key" "global.extraEnv" "by" "the chart") }}
 - name: TRANIBOR_ENV
   value: {{ .Values.global.environment | quote }}
@@ -425,6 +431,17 @@ The checks on a list of extra variables (`global.extraEnv`, `global.outposts.doo
        default is off, and no run is placed on a subscription a person lent. */}}
 - name: TRANIBOR_LENT_SUBSCRIPTIONS
   value: "true"
+{{- end }}
+{{- if include "tranibor.codeSessionsEnabled" . }}
+{{- /* Code sessions (ADR 0344, S104-05): the switch every route of the stream answers to in the API and
+       the workers' sweep read; off, it is not set (the code's default is off). The door's origin is what the
+       API names to the CLI; empty, it is not set, and a session on the organisation's key is refused. */}}
+- name: TRANIBOR_CODE_SESSIONS
+  value: "true"
+{{- with (include "tranibor.modelDoorUrl" .) }}
+- name: TRANIBOR_MODEL_DOOR_URL
+  value: {{ . | quote }}
+{{- end }}
 {{- end }}
 {{- range (.Values.global.extraEnv | default list) }}
 - name: {{ .name }}
@@ -1343,4 +1360,50 @@ says the cluster serves it, or when `monitoring.skipCrdCheck` says so for an off
 
 {{- define "tranibor.monitoringServed" -}}
 {{- if or .root.Values.monitoring.skipCrdCheck (.root.Capabilities.APIVersions.Has (include "tranibor.monitoringApi" .)) -}}true{{- end -}}
+{{- end -}}
+
+{{/*
+Code sessions (ADR 0344): `global.codeSessions.enabled`, the one switch. The model door below is read only
+while it is on.
+*/}}
+{{- define "tranibor.codeSessionsEnabled" -}}
+{{- if eq (toString ((.Values.global.codeSessions | default dict).enabled | default false)) "true" -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+The model door's hostnames (`global.codeSessions.modelDoor.hostnames`), bare lower-case DNS names; a JSON
+list, empty while code sessions are off.
+*/}}
+{{- define "tranibor.modelDoorHostnames" -}}
+{{- $hosts := list -}}
+{{- if include "tranibor.codeSessionsEnabled" . -}}
+{{- $door := ((.Values.global.codeSessions | default dict).modelDoor) | default dict -}}
+{{- range (compact ($door.hostnames | default list)) -}}
+{{- if not (regexMatch "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$" (toString .)) -}}
+{{- fail (printf "global.codeSessions.modelDoor.hostnames: %q is not a bare lower-case DNS name with a dot (no scheme, port, path or wildcard)" (toString .)) -}}
+{{- end -}}
+{{- $hosts = append $hosts (toString .) -}}
+{{- end -}}
+{{- end -}}
+{{- toJson (uniq $hosts) -}}
+{{- end -}}
+
+{{/*
+The model door's public origin (`TRANIBOR_MODEL_DOOR_URL`): `modelDoor.url`, else `https://` and the first
+hostname, else nothing (the API then refuses a session on the organisation's key, `model_door_not_configured`,
+and a subscription session still opens). Empty while code sessions are off.
+*/}}
+{{- define "tranibor.modelDoorUrl" -}}
+{{- if include "tranibor.codeSessionsEnabled" . -}}
+{{- $door := ((.Values.global.codeSessions | default dict).modelDoor) | default dict -}}
+{{- $hosts := include "tranibor.modelDoorHostnames" . | fromJsonArray -}}
+{{- $url := $door.url | default "" -}}
+{{- if and (not $url) $hosts -}}{{- $url = printf "https://%s" (first $hosts) -}}{{- end -}}
+{{- if and $url (not (regexMatch "^https?://[^\\s/@?#]+$" $url)) -}}
+{{- fail (printf "global.codeSessions.modelDoor.url: %q is not an origin: a scheme and a host, no path (https://models.example.com)." $url) -}}
+{{- end -}}
+{{- $url -}}
+{{- end -}}
 {{- end -}}

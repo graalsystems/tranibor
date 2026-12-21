@@ -2410,6 +2410,55 @@ read-only root filesystem, no capability), and only its state and its audit log 
 (`tests/charts/test_outpost_chart.py`). An instance that exits with code 3 (the door no longer
 serves its protocol) or 4 (revoked) restarts in a loop on purpose: the chart's notes say so.
 
+## The model door
+
+A code session ([ADR 0344](adr/0344-a-code-session-opens-a-person-s-coding-cli-on-a-project-under-a-key-of-its-own-and-hands-a-work-item-back.md))
+runs the person's coding CLI on their own machine, and that CLI calls the embedded gateway with a key of
+its own. The model door is how it reaches it: hostnames of their own, routed to the gateway's inference
+paths and to nothing else. Both switches are off by default.
+
+```yaml
+global:
+  gateway:
+    embedded: true            # the door routes to the embedded gateway, and refuses to render without it
+  codeSessions:
+    enabled: true             # the first switch: the API's routes and the workers' sweep
+    modelDoor:
+      hostnames: [models.example.com]   # the second: no hostname, no door
+      # url: https://models.example.com   # empty: https://<the first hostname>
+```
+
+- **What it exposes.** `/v1/messages`, `/v1/messages/count_tokens`, `/v1/chat/completions` and `/v1/models`,
+  each matched exactly, in a route named `tranibor-model-door` of the same kind, class and gateway as the
+  API's (`tranibor-api.ingress`: `httproute` or `ingress`). A path beside those (`/v1/messages/batches`, a
+  model by its id) is not routed either.
+- **What it refuses.** The gateway's administration: `/key`, `/team`, `/spend`, `/model`, `/ui` and every other
+  path are not routed under these hostnames, so a key opened for a session can spend and cannot manage.
+  A hostname that is also the console's, the API's, a run door's, the outposts' door's or a custom host's
+  fails the render, naming both values: a door is a name of its own.
+- **The two switches.** `global.codeSessions.enabled` sets `TRANIBOR_CODE_SESSIONS=true` for the API and the
+  workers. `modelDoor.hostnames` (or `modelDoor.url`) sets `TRANIBOR_MODEL_DOOR_URL`, which the API names
+  to the CLI. With the first on and no door, a session on the organisation's key is refused (409
+  `model_door_not_configured`) and a session on the person's lent subscription still opens. Off, nothing is
+  rendered and no process is told, whatever the hostnames say.
+- **TLS.** The session's key travels in the `Authorization` header: serve the hostnames over TLS. On
+  `httproute` the Gateway's listener carries it; on `ingress`, the API's `tranibor-api.ingress.tls` and the
+  controller's own certificate for the new names. The chart does not issue the certificate.
+- **The developers' machines.** They must reach the door's hostnames on 443, from wherever they work: a
+  corporate proxy or firewall that allows the console and not the door breaks `tranibor code`.
+  Nothing here opens an inbound path to a machine: it dials out.
+- **A rate limit at the edge.** The chart sets none. A key is capped by its budget and its lifetime, not by
+  its request rate: set a limit on the door's own route, apart from the console's. On `ingress`, in
+  `global.codeSessions.modelDoor.annotations` (for ingress-nginx, `nginx.ingress.kubernetes.io/limit-rpm`, a
+  read timeout above the longest generation); on `httproute`, in the Gateway's own policy for the route, and
+  `modelDoor.requestTimeout` for the request's.
+- **The gateway's network policy.** With `networkPolicies.enabled` the gateway's pods admit the namespace of
+  the API's entrance (`tranibor-api.ingress.gatewayNamespace`) on port 4000 while the door is on
+  (`tranibor-model-door-ingress`), and not otherwise.
+
+What this does not prove: the door on a real ingress, with a real certificate and a real CLI (S104-10);
+`tests/charts/test_model_door.py` renders the chart and reads the routes.
+
 ## SIEM export of the audit log
 
 ([ADR 0207](adr/0207-the-audit-chains-are-shipped-to-a-siem-from-a-durable-cursor.md), S80-05b.) The audit

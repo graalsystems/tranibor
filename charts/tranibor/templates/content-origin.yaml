@@ -35,6 +35,7 @@ sends it.
 {{- $taken = append $taken (list $door.url "global.outposts.door.url") }}
 {{- range ($door.hostnames | default list) }}{{- $taken = append $taken (list . "global.outposts.door.hostnames") }}{{- end }}
 {{- range (include "tranibor.runDoorHostnames" (dict "root" . "local" ($api.runDoor | default dict).hostnames) | fromJsonArray) }}{{- $taken = append $taken (list . "tranibor-api.runDoor.hostnames or global.outposts.personalRunners.runDoorHostnames") }}{{- end }}
+{{- range (include "tranibor.modelDoorHostnames" . | fromJsonArray) }}{{- $taken = append $taken (list . "global.codeSessions.modelDoor.hostnames") }}{{- end }}
 {{- range ((.Values.global.customHosts | default dict).hosts | default list) }}{{- $taken = append $taken (list . "global.customHosts.hosts") }}{{- end }}
 {{- $taken = append $taken (list (.Values.global.apiUrl | default (printf "https://api.%s" .Values.global.domain)) "global.apiUrl (the API's)") }}
 {{- range ($ingress.hostnames | default list) }}{{- $taken = append $taken (list . "tranibor-api.ingress.hostnames (the API's)") }}{{- end }}

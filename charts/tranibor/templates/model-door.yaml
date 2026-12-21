@@ -1,0 +1,135 @@
+{{- if include "tranibor.codeSessionsEnabled" . }}
+{{- $door := (.Values.global.codeSessions | default dict).modelDoor | default dict }}
+{{- $hosts := include "tranibor.modelDoorHostnames" . | fromJsonArray }}
+{{- if $hosts }}
+{{- /*
+The model door (ADR 0344 point 5): the embedded gateway, reached from a person's machine under hostnames of
+its own, and only on the paths a coding CLI calls to infer: `/v1/messages`, `/v1/messages/count_tokens`,
+`/v1/chat/completions` and `/v1/models`, each matched exactly. The gateway's administration (`/key`, `/team`,
+`/spend`, `/model`, `/ui`, ...) is not routed there, and nothing else is: a key opened for a session can
+spend, and cannot manage.
+
+It follows the API's entry form (`tranibor-api.ingress`: kind, class, gateway), as the outposts' door does,
+and is rendered with it: where the API's route is made outside this chart, so is the door's.
+*/ -}}
+{{- $api := index .Values "api" | default dict }}
+{{- $web := index .Values "web" | default dict }}
+{{- $ingress := $api.ingress | default dict }}
+{{- $paths := list "/v1/messages" "/v1/messages/count_tokens" "/v1/chat/completions" "/v1/models" }}
+{{- if not (eq (toString .Values.global.gateway.embedded) "true") }}
+{{- fail "global.codeSessions.modelDoor.hostnames: the model door routes to the embedded gateway; set global.gateway.embedded=true (a gateway outside this chart is exposed by whoever runs it)" }}
+{{- end }}
+{{- /* A door is a name of its own: what its hostname would share with another entrance is that entrance's
+     routes, rate limit and source restrictions. Refused here, naming both values. */}}
+{{- $taken := dict }}
+{{- range (include "tranibor.runDoorHostnames" (dict "root" . "local" ($api.runDoor | default dict).hostnames) | fromJsonArray) }}
+{{- $_ := set $taken (lower .) "tranibor-api.runDoor.hostnames or global.outposts.personalRunners.runDoorHostnames (a run door's)" }}
+{{- end }}
+{{- $outposts := (.Values.global.outposts | default dict).door | default dict }}
+{{- range (compact ($outposts.hostnames | default list)) }}
+{{- $_ := set $taken (lower .) "global.outposts.door.hostnames (the outposts' door's)" }}
+{{- end }}
+{{- if $outposts.url }}
+{{- $_ := set $taken (lower ((urlParse $outposts.url).hostname | default "")) "global.outposts.door.url (the outposts' door's)" }}
+{{- end }}
+{{- range (compact ((.Values.global.customHosts | default dict).hosts | default list)) }}
+{{- $_ := set $taken (lower .) "global.customHosts.hosts" }}
+{{- end }}
+{{- $_ := set $taken (lower ((urlParse (.Values.global.apiUrl | default (printf "https://api.%s" .Values.global.domain))).hostname | default "")) "global.apiUrl (the API's public URL)" }}
+{{- range (compact ($ingress.hostnames | default list)) }}
+{{- $_ := set $taken (lower .) "tranibor-api.ingress.hostnames (the API's)" }}
+{{- end }}
+{{- $_ := set $taken (lower ((urlParse (.Values.global.publicUrl | default (printf "https://app.%s" .Values.global.domain))).hostname | default "")) "global.publicUrl (the console's public URL)" }}
+{{- range (compact (($web.ingress | default dict).hostnames | default list)) }}
+{{- $_ := set $taken (lower .) "tranibor-web.ingress.hostnames (the console's)" }}
+{{- end }}
+{{- range (uniq (append $hosts ((urlParse (include "tranibor.modelDoorUrl" .)).hostname | default ""))) }}
+{{- if and . (hasKey $taken (lower .)) }}
+{{- fail (printf "global.codeSessions.modelDoor: the hostname %q is also in %s. The model door's hostname is the one name developers' machines reach the gateway by, and the one you rate-limit apart from the console's: it is a name of its own (ADR 0344 point 5). Give the door a hostname nothing else is routed under." . (get $taken (lower .))) }}
+{{- end }}
+{{- end }}
+{{- $backend := include "tranibor.gatewayServiceName" . }}
+{{- if and (eq (toString $ingress.enabled) "true") (ne (toString $api.enabled) "false") }}
+{{- if eq ($ingress.kind | default "httproute") "ingress" }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tranibor-model-door
+  labels:
+    app.kubernetes.io/name: {{ include "tranibor.podName" (dict "root" $ "name" "model-door") }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: model-door
+    app.kubernetes.io/part-of: {{ include "tranibor.labelPrefix" $ }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+  {{- with $door.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  rules:
+    {{- range $hosts }}
+    - host: {{ . | quote }}
+      http:
+        paths:
+          {{- range $paths }}
+          - path: {{ . }}
+            pathType: Exact
+            backend:
+              service: { name: {{ $backend }}, port: { number: 4000 } }
+          {{- end }}
+    {{- end }}
+{{- else }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: tranibor-model-door
+  labels:
+    app.kubernetes.io/name: {{ include "tranibor.podName" (dict "root" $ "name" "model-door") }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: model-door
+    app.kubernetes.io/part-of: {{ include "tranibor.labelPrefix" $ }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  parentRefs:
+    - name: {{ $ingress.gateway }}
+      namespace: {{ $ingress.gatewayNamespace | default "gateway" }}
+  hostnames:
+    {{- range $hosts }}
+    - {{ . | quote }}
+    {{- end }}
+  rules:
+    - matches:
+        {{- range $paths }}
+        - path: { type: Exact, value: {{ . }} }
+        {{- end }}
+      {{- with $door.requestTimeout }}
+      # A generation streams for minutes: without it the implementation's own default applies.
+      timeouts: { request: {{ . | quote }} }
+      {{- end }}
+      backendRefs:
+        - name: {{ $backend }}
+          port: 4000
+{{- end }}
+{{- if (.Values.networkPolicies).enabled }}
+---
+# The entrance the door's route is attached to may reach the gateway's port, and only while the door is on
+# (`tranibor-allow-ingress` names the namespace `gateway` only; a gateway elsewhere has no other way in).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: tranibor-model-door-ingress
+  labels: {{- include "tranibor.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: choregos-litellm
+  policyTypes: ["Ingress"]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $ingress.gatewayNamespace | default "gateway" | quote }} } } }]
+      ports: [{ protocol: TCP, port: 4000 }]
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

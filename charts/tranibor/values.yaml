@@ -413,6 +413,35 @@ global:
   # hosts itself (`api.anthropic.com`), so the cluster's egress must let it.
   lentSubscriptions:
     enabled: false
+  # Code sessions (ADR 0344): a person opens their own coding CLI (`tranibor code`) on a project, under a
+  # gateway key of its own or their lent subscription, and hands a work item back. Off by default: nothing
+  # below is rendered and no process is told.
+  #   enabled: true
+  #     `TRANIBOR_CODE_SESSIONS=true` for the API (the stream's routes answer instead of 404) and for the
+  #     workers (the sweep that expires a silent session), and the model door below.
+  # What this does not do: prove the door on a real ingress, or open the developers' machines' egress.
+  codeSessions:
+    enabled: false
+    modelDoor:
+      # The model door's OWN hostnames: how a developer's machine reaches the embedded gateway (serve them
+      # over TLS: the session's key travels there). The chart routes them to `/v1/messages`,
+      # `/v1/messages/count_tokens`, `/v1/chat/completions` and `/v1/models`, each matched exactly, in a
+      # route named `tranibor-model-door` beside the API's (same `tranibor-api.ingress` kind, class and
+      # gateway), and to nothing else: the gateway's administration (`/key`, `/team`, `/spend`, `/model`,
+      # `/ui`) is never routed there. A hostname that is also the console's, the API's, a run door's or the
+      # outposts' door's fails the render. Needs `global.gateway.embedded: true`. With
+      # `networkPolicies.enabled` the gateway's pods admit the entrance's namespace on their port, and only
+      # while the door is on. Rate-limit it at the edge: the chart does not.
+      hostnames: []
+      # The door's public origin (`TRANIBOR_MODEL_DOOR_URL`): scheme and host, no path, what the API
+      # names to the CLI. Empty: `https://<the first hostname>`; with no hostname either, it is not set
+      # and a session on the organisation's key is refused (`model_door_not_configured`).
+      url: ""
+      # `kind: ingress`: annotations of the door's own Ingress (a rate limit, a source restriction, a read
+      # timeout: a generation streams for minutes). Not the API's.
+      annotations: {}
+      # `kind: httproute`: the route's request timeout (`timeouts.request`). Empty: the implementation's.
+      requestTimeout: ""
   # Outposts (ADRs 0147-0149, docs/deployment.md#outposts-adrs-0147-0149): places an organisation enrols,
   # which only dial out to this platform, through a door of their own (`/outposts/v1`). Off by default:
   # nothing of the door is rendered and no process is told to serve it. It lives under `global` because
