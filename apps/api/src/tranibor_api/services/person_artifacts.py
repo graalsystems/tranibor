@@ -30,6 +30,9 @@ after. A head whose `kept_at` is set is left. Keeping is its owner's gesture (S9
 `kept_at`, `unkeep_head` clears it while the discussion still exists, and refuses once it is gone, since the
 artifact would then belong to nothing and never be erased, and while the artifact is shared, since its
 readers would lose it with the discussion and no `artifact.unshare` would say so.
+What a make writes is kept as it is written (S63-154, `keep_made`): the make is a request its owner
+confirmed on its card, and the file it was asked for is listed with the rest of their artifacts. Its owner
+may still unkeep it, as any other.
 
 A head may also be a COPY of a work item's output (S95-11, §14; `services.shared_outputs` decides who makes
 one): `source_work_item_id` names the work item, each revision the `source_version` it copies and, as
@@ -1821,6 +1824,27 @@ async def keep_head(
         name=head.name,
         origin=head.origin,
         **more,
+    )
+    return True
+
+
+async def keep_made(session: AsyncSession, head: ArtifactHead) -> bool:
+    """A make's delivery keeps the head it just wrote for its owner (S63-154, ADR 0295 §6 as amended): the
+    make is a request the owner confirmed, so the file it made is theirs to find on their Artifacts page, not
+    a draft their discussion's retention erases. Whether this call kept it; one audit row `artifact.keep`
+    with `why: made` for a real change, by the platform."""
+    if not await _set_kept(session, head, kept=True):
+        return False
+    await audit(
+        session,
+        None,
+        "artifact.keep",
+        org_id=head.org_id,
+        target_type="artifact",
+        target_id=head.id,
+        name=head.name,
+        origin=head.origin,
+        why="made",
     )
     return True
 

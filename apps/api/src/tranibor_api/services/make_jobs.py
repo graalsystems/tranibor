@@ -421,7 +421,7 @@ async def _write(
             continue
         try:
             data = await content_or_conflict(store, out)
-            _, revision = await person_artifacts.write_revision(
+            head, revision = await person_artifacts.write_revision(
                 session,
                 store,
                 org_id=record.org_id,
@@ -439,6 +439,8 @@ async def _write(
         except (person_artifacts.ArtifactRefusedError, ApiError) as refused:
             skipped.append(f"{name}: {refused}"[:300])
             continue
+        # What the person confirmed a make for is kept: it is listed with their artifacts (S63-154).
+        await person_artifacts.keep_made(session, head)
         if again is None and revises(revision.recipe, made.run_id, fields):
             # The same content made by a changed recipe is still its next version (ADR 0334 §6): the recipe
             # kept beside an artifact is the one that made its latest version.

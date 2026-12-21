@@ -95,7 +95,9 @@ Claude in its public documentation):
    12). As built (S95-06): a shared artifact stays kept while a grant exists (409 `shared`). Erasing
    the discussion leaves what was kept; `origin` then names nothing a route can read. A discussion holds at
    most 50 outputs, a revision at most 10 MiB (ADR 0293's bounds). The console lists a person's kept
-   artifacts, and those shared with them, on one page.
+   artifacts, and those shared with them, on one page. As amended by story S63-154: what a make writes (ADR 0334)
+   is kept as it is written, since the person confirmed the make on its card; one `artifact.keep` audit row
+   by the platform, `why: made`. Its owner may unkeep it as any other.
 7. **Shared by grant, inside the organisation.** `artifact_grants` (`head_id`, `subject_type`, `subject`,
    `role`) has the shape of `knowledge_grants` (ADR 0081): the subject is a person, a group (ADR 0160), a
    project or the organisation; the only role of this record is `viewer`. A reader is a signed-in member:

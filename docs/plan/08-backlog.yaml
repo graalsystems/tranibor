@@ -5373,6 +5373,14 @@ stories:
     size: S
     depends_on: [S102-02]
     notes: "Found in production on 2026-12-21: a deck a make wrote was announced by its name only, in English, with no way to open it. The notice links each file's version, the discussion shows its card to whoever may read it, and the phrases `notice.make_made` and `notice.make_failed` are translated."
+  - id: S63-154
+    title: "fix(api): what a make writes is kept"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: XS
+    depends_on: [S102-02, S63-152]
+    notes: "Found in production on 2026-12-21. Amends ADR 0295 §6: the make is a request its owner confirmed, so the file it made is listed on Artifacts; one `artifact.keep` audit row with `why: made`."
   - id: S63-156
     title: "fix(core,api,contracts): a recipe's form keeps the order it was written in"
     stream: S63

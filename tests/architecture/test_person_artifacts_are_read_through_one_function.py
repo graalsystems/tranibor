@@ -147,6 +147,9 @@ INTERNAL: dict[str, dict[str, str]] = {
         # S63-152: the console's address of a revision the caller already holds; the page asks the doors
         "page_of": "a string put together from the revision it is handed; it reads nothing",
         "write_revision": "a write under the owner the caller names: the assistant's tools, for their person",
+        # S63-154: what a make wrote for its owner is kept, the make being a request the owner confirmed
+        "keep_made": "a write on the head the make's delivery just wrote for its owner; answers whether it "
+        "kept it",
         # S102-18: what a make proposed in a discussion revises, among that discussion's person's own heads
         "tools_of_conversation": "the heads of the discussion's own person, whose owner the caller hands",
         "shown": "the latest revision's version, type and size, of the head a door returned",
@@ -313,6 +316,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "Checked",
                 "carry_recipe_params",
                 "checked_revision",
+                "keep_made",
                 "page_of",
                 "revision_before",
                 "write_revision",
