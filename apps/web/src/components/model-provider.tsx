@@ -19,6 +19,7 @@ import {
 } from "@/components/model-providers";
 import { ProviderLogo } from "@/components/provider-logo";
 import {
+  Alert,
   Badge,
   Button,
   Card,
@@ -170,6 +171,14 @@ function ProviderView({
             <dd className="break-all font-mono" data-verbatim>
               {address(t, p)}
             </dd>
+            <dt className="text-ink-muted">{t("partsB.modelProviders.servedThrough")}</dt>
+            <dd data-testid="served-through">
+              {t(
+                p.served_through === "gateway"
+                  ? "partsB.modelProviders.servedGateway"
+                  : "partsB.modelProviders.servedDirect",
+              )}
+            </dd>
             <dt className="text-ink-muted">{t("partsB.modelProviders.key")}</dt>
             <dd data-testid={`key-${p.name}`}>
               {p.key.set
@@ -198,6 +207,7 @@ function ProviderView({
               </>
             )}
           </dl>
+          {p.account && <AccountBlock account={p.account} />}
           {p.kind !== "openrouter" && !p.capabilities.includes("hard_budget") && p.capabilities.length > 0 && (
             <p className="text-xs text-ink-muted">{t("partsB.modelProviders.noHardBudget")}</p>
           )}
@@ -257,6 +267,37 @@ function ProviderView({
         </div>
       </Card>
     </div>
+  );
+}
+
+/** What the provider says of the account behind the key (ADR 0350): a field it did not state says "Not stated". */
+function AccountBlock({ account }: { account: NonNullable<ModelProvider["account"]> }) {
+  const { t } = useMessages();
+  const notStated = <span className="text-ink-muted">{t("partsB.libraryModels.notStated")}</span>;
+  const yesNo = (value: boolean | null | undefined) =>
+    value == null ? notStated : t(value ? "partsB.modelProviders.account.yes" : "partsB.modelProviders.account.no");
+  return (
+    <section className="space-y-2" aria-label={t("partsB.modelProviders.account.title")} data-testid="provider-account">
+      <h3 className="text-sm font-semibold">{t("partsB.modelProviders.account.title")}</h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+        <dt className="text-ink-muted">{t("partsB.modelProviders.account.freeTier")}</dt>
+        <dd data-testid="account-free-tier">{yesNo(account.free_tier)}</dd>
+        <dt className="text-ink-muted">{t("partsB.modelProviders.account.freePerDay")}</dt>
+        <dd data-testid="account-free-per-day">
+          {account.free_requests_per_day == null ? notStated : account.free_requests_per_day}
+        </dd>
+        <dt className="text-ink-muted">{t("partsB.modelProviders.account.trainFree")}</dt>
+        <dd data-testid="account-train-free">{yesNo(account.training_allowed_free)}</dd>
+        <dt className="text-ink-muted">{t("partsB.modelProviders.account.trainPaid")}</dt>
+        <dd data-testid="account-train-paid">{yesNo(account.training_allowed_paid)}</dd>
+      </dl>
+      {account.training_allowed_free === true && (
+        <Alert tone="warn">{t("partsB.modelProviders.account.warnFree")}</Alert>
+      )}
+      {account.training_allowed_paid === true && (
+        <Alert tone="warn">{t("partsB.modelProviders.account.warnPaid")}</Alert>
+      )}
+    </section>
   );
 }
 

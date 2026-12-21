@@ -2,6 +2,7 @@
 "use client";
 
 import Link from "next/link";
+import { Suspense } from "react";
 import { ModelCataloguePanel } from "@/components/model-catalogue";
 import { useMessages } from "@/lib/i18n";
 
@@ -20,7 +21,10 @@ export default function ModelsPage() {
         </Link>
         .
       </p>
-      <ModelCataloguePanel />
+      {/* The list keeps its filters in the address (S106-18): reading them needs a boundary. */}
+      <Suspense fallback={null}>
+        <ModelCataloguePanel />
+      </Suspense>
     </div>
   );
 }

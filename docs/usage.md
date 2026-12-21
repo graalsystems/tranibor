@@ -2636,6 +2636,24 @@ a spend back leaves the line `unmeasured`).
   `clear_max_usd_per_minute: true` removes it) caps a voice session of that model at that much per
   minute begun, on top of its reservation. A voice session needs the model's audio prices, from the
   gateway or from the override above ([hosted agents](hosted-agents.md), S41-15).
+- **What a model is, and attesting it** (S106-18, ADR 0350): a model's page opens with what its provider says
+  (maker, description, what it reads and writes, context, maximum output, and the date the provider withdraws it)
+  and **Data and security**: retention, training use, hosting, who vouches, region and terms, one sentence each,
+  with who says so: *Declared by the provider*, or *Attested by an administrator*. **Attest** replaces what the
+  provider declares, under your responsibility, field by field: a field left empty keeps the provider's declaration,
+  and only the fields you fill are sent. **Remove my attestation** (after a confirmation) gives the provider's
+  declaration back. **Tags** (lowercase letters, digits and dashes) are written at each change; a data policy may
+  name one. The page also says which data classes the organisation's policy admits the model for, with a link to
+  its Library page. The list adds the columns *Reads / writes* and *May be used for*, a *Free* badge, the tags under
+  the name, and filters for the provider that serves it, free or paid, data class and tag, kept in the address.
+- **Syncing a provider**: next to *Sync*, choose the platform's gateway (as before) or one of the providers the
+  organisation can see. A provider's models are always added **disabled**, whatever the mode: enable the ones you
+  want after reading their facts. The result line says how many were added, how many are no longer listed and how
+  many were seen. A provider that is disabled, has no key or fails its test refuses the sync with the reason, and
+  the page links to the provider. A provider's page says **how it is served**: *through the platform's gateway* (its
+  models run with the same safeguards and accounting as the platform's own) or *directly*, which cannot run models
+  yet; and, when the provider reports it, its **account**: free tier, free requests per day, and a warning when the
+  provider may train on what is sent to its free or paid models.
 
 #### What a refused model looks like and how to resolve it
 

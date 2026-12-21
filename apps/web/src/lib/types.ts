@@ -401,6 +401,7 @@ export type {
   ModelCatalogueSettings,
   ModelDataHandling,
   ModelCuratePreview,
+  ModelSyncRequest,
   ModelSyncResult,
   ModelTiers,
   DataClass,

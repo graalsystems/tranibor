@@ -2325,6 +2325,103 @@ export const platformModels: GatewayModel[] = [
 ];
 
 /**
+ * What an administrator sees of two catalogue entries beyond the gateway's prices (S106-18, ADR 0350): a platform
+ * model whose facts an administrator attested (all three classes), and one that only the provider declares.
+ */
+const CATALOGUE_FACTS: Record<string, Partial<ModelCatalogue["entries"][number]>> = {
+  "platform/strong": {
+    tags: ["approved"],
+    data_handling_override: { retention_days: 0, training_use: false, assurance: "contract", region: "EU" },
+    data_handling: { retention_days: 0, training_use: false, hosting: "vendor", region: "EU", assurance: "contract" },
+    data_handling_set_by: "administrator",
+    allowed_classes: ["public", "internal", "secret"],
+  },
+};
+
+/** Entries an aggregator's sync brought, all disabled (ADR 0350 §7): declared facts and free; no facts; withdrawn on a date. */
+const CATALOGUE_EXTRA: ModelCatalogue["entries"] = [
+  {
+    id: "mc-agg-1",
+    model_name: "openrouter/meta/llama-free",
+    display_name: "Llama (free tier)",
+    source: "gateway",
+    enabled: false,
+    provider_name: "openrouter",
+    allowed_roles: [],
+    usages: [],
+    price_override: null,
+    gateway: {
+      provider: "meta",
+      upstream_model: "openrouter/meta/llama-free",
+      vendor: "meta",
+      description: "A small open model on a shared free tier.",
+      input_modalities: ["text"],
+      output_modalities: ["text"],
+      max_input_tokens: 128000,
+      max_output_tokens: 8000,
+      free: true,
+      data_handling: { retention_days: 30, training_use: true, hosting: "aggregator", assurance: "declared" },
+    },
+    tags: [],
+    data_handling: { retention_days: 30, training_use: true, hosting: "aggregator", assurance: "declared" },
+    data_handling_set_by: "provider",
+    allowed_classes: ["public"],
+    last_seen_at: iso(30),
+    missing_since: null,
+    notes: "",
+    updated_by: null,
+  },
+  {
+    id: "mc-agg-2",
+    model_name: "openrouter/acme/bare-model",
+    display_name: "Bare model",
+    source: "gateway",
+    enabled: false,
+    provider_name: "openrouter",
+    allowed_roles: [],
+    usages: [],
+    price_override: null,
+    gateway: { provider: "acme", upstream_model: "openrouter/acme/bare-model" },
+    tags: [],
+    data_handling: null,
+    data_handling_set_by: null,
+    allowed_classes: [],
+    last_seen_at: iso(30),
+    missing_since: null,
+    notes: "",
+    updated_by: null,
+  },
+  {
+    id: "mc-agg-3",
+    model_name: "openrouter/openai/sunset-model",
+    display_name: "Sunset model",
+    source: "gateway",
+    enabled: false,
+    provider_name: "openrouter",
+    allowed_roles: [],
+    usages: [],
+    price_override: null,
+    gateway: {
+      provider: "openai",
+      upstream_model: "openrouter/openai/sunset-model",
+      input_cost_per_1k: 0.001,
+      output_cost_per_1k: 0.002,
+      max_input_tokens: 32000,
+      expires_at: "2027-03-01T00:00:00Z",
+      data_handling: { hosting: "aggregator", assurance: "declared" },
+    },
+    tags: ["legacy"],
+    data_handling: { hosting: "aggregator", assurance: "declared" },
+    data_handling_set_by: "provider",
+    allowed_classes: ["public", "internal"],
+    last_seen_at: iso(30),
+    missing_since: null,
+    notes: "",
+    updated_by: null,
+  },
+];
+
+/**
  * The organisation's model catalogue (S39-07, ADR 0060), mutable for the length of the page: a model
  * disabled on `/admin/models` leaves the agent builder's picker, as it does against the API.
  */
@@ -2332,7 +2429,7 @@ export const modelCatalogue: ModelCatalogue = {
   mode: "open",
   gateway: { type: "openai-compatible", capabilities: ["list_models"] },
   tiers: { cheap: null, standard: null, strong: null, aux: null, embed: null, local: null },
-  entries: platformModels.map((m, i) => ({
+  entries: [...platformModels.map((m, i): ModelCatalogue["entries"][number] => ({
     id: `mc-${i + 1}`,
     model_name: m.model_name,
     display_name: m.model_name,
@@ -2356,7 +2453,8 @@ export const modelCatalogue: ModelCatalogue = {
     missing_since: null,
     notes: "",
     updated_by: null,
-  })),
+    ...(CATALOGUE_FACTS[m.model_name] ?? {}),
+  })), ...CATALOGUE_EXTRA],
 };
 
 /** The rows whose text holds the query's `q`, as the server's `matches` reads it (ADR 0206). */
@@ -5751,9 +5849,14 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "PATCH" && catalogueEcrit?.[1]) {
     const foundEntry = modelCatalogue.entries.find((e) => e.id === catalogueEcrit[1]) ?? modelCatalogue.entries[0]!;
-    const reqBody = JSON.parse(String(init.body ?? "{}")) as { clear_price_override?: boolean; clear_provider_name?: boolean } & Partial<ModelCatalogue["entries"][number]>;
-    const { clear_price_override: effacer, clear_provider_name: effacerFournisseur, ...champs } = reqBody;
+    const reqBody = JSON.parse(String(init.body ?? "{}")) as { clear_price_override?: boolean; clear_provider_name?: boolean; clear_data_handling_override?: boolean } & Partial<ModelCatalogue["entries"][number]>;
+    const { clear_price_override: effacer, clear_provider_name: effacerFournisseur, clear_data_handling_override: effacerAttestation, ...champs } = reqBody;
     Object.assign(foundEntry, champs);
+    if (effacerAttestation) foundEntry.data_handling_override = null;
+    if (champs.data_handling_override || effacerAttestation) {
+      foundEntry.data_handling = { ...(foundEntry.gateway?.data_handling ?? {}), ...(foundEntry.data_handling_override ?? {}) };
+      foundEntry.data_handling_set_by = foundEntry.data_handling_override ? "administrator" : foundEntry.gateway?.data_handling ? "provider" : null;
+    }
     if (effacer) foundEntry.price_override = null;
     if (effacerFournisseur) foundEntry.provider_name = null;
     return foundEntry as T;

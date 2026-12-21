@@ -187,6 +187,7 @@ import type {
   ModelCataloguePatch,
   ModelCatalogueSettings,
   ModelCuratePreview,
+  ModelSyncRequest,
   ModelSyncResult,
   UsableModel,
   GitHubAppManifestRequest,
@@ -2132,8 +2133,12 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(body),
     }),
-  syncModelCatalogue: (org: string) =>
-    request<ModelSyncResult>(`/orgs/${org}/models/sync`, { method: "POST" }),
+  /** The deployment's gateway when no provider is named (no body, as before); else that declared provider (ADR 0350 §7). */
+  syncModelCatalogue: (org: string, provider?: string) =>
+    request<ModelSyncResult>(`/orgs/${org}/models/sync`, {
+      method: "POST",
+      ...(provider ? { body: JSON.stringify({ provider } satisfies ModelSyncRequest) } : {}),
+    }),
   addModelCatalogueEntry: (org: string, body: ModelCatalogueEntryCreate) =>
     request<ModelCatalogueEntry>(`/orgs/${org}/models`, {
       method: "POST",

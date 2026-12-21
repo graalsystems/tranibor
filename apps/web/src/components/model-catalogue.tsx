@@ -3,6 +3,7 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Confirmation } from "@/components/confirmed-gesture";
 import { DataTable, type DataColumn } from "@/components/data-table";
@@ -16,9 +17,21 @@ import {
   Select,
 } from "@/components/ui";
 import { ModelLabel, modelLabelParts } from "@/components/model-label";
+import { Modalities, UsableFor } from "@/components/models/model-badges";
+import { providerHref } from "@/components/model-providers";
 import { ProviderLogo, providerMark } from "@/components/provider-logo";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { translate, useMessages } from "@/lib/i18n";
+import { CLASS_LABEL } from "@/lib/library-model-words";
+import { DATA_CLASSES, modalitiesOf } from "@/lib/library-models";
+import {
+  GATEWAY_FILTER,
+  entriesHref,
+  entryFiltersOf,
+  entryIsFree,
+  entryMatches,
+  type EntryFilters,
+} from "@/lib/model-facts";
 import { entryModel } from "@/lib/model-resolution";
 import type { Translate } from "@/lib/next-step";
 import { useSession } from "@/lib/session";
@@ -121,6 +134,16 @@ export function ModelCataloguePanel() {
     retry: false,
     enabled: open,
   });
+  // The declared providers an administrator may sync from (S106-18, ADR 0350 §7): the platform's gateway or one of them.
+  const providers = useQuery({
+    queryKey: ["providers", org],
+    queryFn: () => api.orgProviders(org),
+    select: (page) => page.items,
+    retry: false,
+    enabled: canEdit,
+  });
+  const [syncFrom, setSyncFrom] = useState("");
+  const [refusedSync, setRefusedSync] = useState<{ provider: string; text: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<ModelCuratePreview | null>(null);
@@ -177,6 +200,33 @@ export function ModelCataloguePanel() {
           : "partsB.modelCatalogue.modeSetCurated",
       ),
     );
+  }
+
+  /** Sync the platform's gateway (no body) or one declared provider (`{provider}`), whose entries arrive disabled. */
+  async function sync(provider: string) {
+    setError(null);
+    setMessage(null);
+    setRefusedSync(null);
+    try {
+      const r = provider
+        ? await api.syncModelCatalogue(org, provider)
+        : await api.syncModelCatalogue(org);
+      setMessage(
+        t(provider ? "partsB.modelCatalogue.syncedProvider" : "partsB.modelCatalogue.synced", {
+          added: r.added,
+          missing: r.missing,
+          seen: r.seen,
+          provider,
+        }),
+      );
+      await client.invalidateQueries({ queryKey: ["model-catalogue", org] });
+      await client.invalidateQueries({ queryKey: ["usable-models", org] });
+    } catch (cause) {
+      const text = cause instanceof Error ? cause.message : t("partsB.modelCatalogue.refused");
+      // A provider that is disabled, has no key or fails its test: the API's sentence, and where to mend it.
+      if (provider && cause instanceof ApiError && cause.status === 409) setRefusedSync({ provider, text });
+      else setError(text);
+    }
   }
 
   return (
@@ -285,6 +335,14 @@ export function ModelCataloguePanel() {
         </p>
       )}
       {error && <ErrorNote>{error}</ErrorNote>}
+      {refusedSync && (
+        <ErrorNote>
+          <span data-testid="sync-refused">{refusedSync.text}</span>{" "}
+          <Link href={providerHref(refusedSync.provider)}>
+            {t("partsB.modelCatalogue.openProvider", { provider: refusedSync.provider })}
+          </Link>
+        </ErrorNote>
+      )}
 
       <Card title={t("partsB.modelCatalogue.mode")}>
         <div className="space-y-3 text-sm">
@@ -437,23 +495,26 @@ export function ModelCataloguePanel() {
         title={t("partsB.modelCatalogue.models")}
         action={
           canEdit && (
-            <Button
-              tone="accent"
-              onClick={() =>
-                void act(async () => {
-                  const r = await api.syncModelCatalogue(org);
-                  setMessage(
-                    t("partsB.modelCatalogue.synced", {
-                      added: r.added,
-                      missing: r.missing,
-                      seen: r.seen,
-                    }),
-                  );
-                })
-              }
-            >
-              {t("partsB.modelCatalogue.sync")}
-            </Button>
+            <span className="flex flex-wrap items-center gap-2">
+              <Select
+                aria-label={t("partsB.modelCatalogue.syncSource")}
+                value={syncFrom}
+                onChange={(event) => setSyncFrom(event.target.value)}
+                className="w-56 min-w-0"
+              >
+                <option value="">{t("partsB.modelCatalogue.syncGateway")}</option>
+                {(providers.data ?? []).map((p) => (
+                  <option key={`${p.level}/${p.name}`} value={p.name}>
+                    {p.display_name || p.name}
+                  </option>
+                ))}
+              </Select>
+              <Button tone="accent" onClick={() => void sync(syncFrom)}>
+                {syncFrom
+                  ? t("partsB.modelCatalogue.syncFrom", { provider: syncFrom })
+                  : t("partsB.modelCatalogue.sync")}
+              </Button>
+            </span>
           )
         }
       >
@@ -605,6 +666,14 @@ function ModelEntriesTable({
 }) {
   const { t } = useMessages();
   const client = useQueryClient();
+  const router = useRouter();
+  const query = useSearchParams();
+  const filters = entryFiltersOf(query);
+  const shown = entries.filter((entry) => entryMatches(entry, filters));
+  const show = (next: Partial<EntryFilters>) =>
+    router.replace(entriesHref({ ...filters, ...next }), { scroll: false });
+  const served = [...new Set(entries.flatMap((e) => e.provider_name ?? []))].sort();
+  const tagged = [...new Set(entries.flatMap((e) => e.tags ?? []))].sort();
   const names = (rows: ModelCatalogueEntry[]) =>
     rows.map((e) => e.model_name).join(", ");
   const setEnabled = (rows: ModelCatalogueEntry[], enabled: boolean) =>
@@ -633,6 +702,15 @@ function ModelEntriesTable({
             <Badge tone="neutral">{t("partsB.modelCatalogue.byHand")}</Badge>
           )}
           <ModelFacts entry={entry} />
+          {(entry.tags ?? []).length > 0 && (
+            <span className="mt-1 flex flex-wrap gap-1" data-testid={`tags-${entry.model_name}`}>
+              {(entry.tags ?? []).map((tag) => (
+                <Badge key={tag} tone="neutral" variant="soft">
+                  <span data-verbatim>{tag}</span>
+                </Badge>
+              ))}
+            </span>
+          )}
         </span>
       ),
       sortValue: (entry) => modelName(entry),
@@ -671,12 +749,39 @@ function ModelEntriesTable({
       key: "price",
       header: t("partsB.modelCatalogue.col.price"),
       cell: (entry) => (
-        <span className="text-xs text-ink-muted">{price(t, entry)}</span>
+        <span className="flex flex-wrap items-center gap-1 text-xs">
+          <span className="text-ink-muted">{price(t, entry)}</span>
+          {entryIsFree(entry) && (
+            <Badge tone="ok" data-testid={`free-${entry.model_name}`}>
+              {t("partsB.libraryModels.free")}
+            </Badge>
+          )}
+        </span>
       ),
       sortValue: (entry) =>
         entry.price_override?.input_per_1k ??
         entry.gateway?.input_cost_per_1k ??
         null,
+    },
+    {
+      key: "reads",
+      header: t("partsB.libraryModels.col.reads"),
+      cell: (entry) => (
+        <span className="flex flex-col gap-1 text-xs" data-testid={`reads-${entry.model_name}`}>
+          <Modalities label={t("partsB.libraryModels.reads")} kinds={modalitiesOf(entry.gateway?.input_modalities)} />
+          <Modalities label={t("partsB.libraryModels.writes")} kinds={modalitiesOf(entry.gateway?.output_modalities)} />
+        </span>
+      ),
+    },
+    {
+      key: "usableFor",
+      header: t("partsB.libraryModels.col.usableFor"),
+      cell: (entry) => (
+        <span className="text-xs" data-testid={`classes-${entry.model_name}`}>
+          <UsableFor classes={entry.allowed_classes} />
+        </span>
+      ),
+      sortValue: (entry) => (entry.allowed_classes ? entry.allowed_classes.length : null),
     },
     {
       key: "roles",
@@ -707,11 +812,62 @@ function ModelEntriesTable({
   ];
   return (
     <DataTable
-      rows={entries}
+      rows={shown}
       columns={columns}
       rowKey={(entry) => entry.id}
+      toolbar={
+        <div className="flex flex-wrap gap-2">
+          <Select
+            aria-label={t("partsB.modelCatalogue.filter.provider")}
+            value={filters.provider}
+            onChange={(event) => show({ provider: event.target.value })}
+          >
+            <option value="">{t("partsB.modelCatalogue.filter.providerAll")}</option>
+            <option value={GATEWAY_FILTER}>{t("partsB.modelCatalogue.orgGateway")}</option>
+            {served.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label={t("partsB.modelCatalogue.filter.price")}
+            value={filters.price}
+            onChange={(event) => show({ price: event.target.value as EntryFilters["price"] })}
+          >
+            <option value="">{t("partsB.libraryModels.filter.priceAll")}</option>
+            <option value="free">{t("partsB.libraryModels.filter.free")}</option>
+            <option value="paid">{t("partsB.libraryModels.filter.paid")}</option>
+          </Select>
+          <Select
+            aria-label={t("partsB.modelCatalogue.filter.class")}
+            value={filters.dataClass}
+            onChange={(event) => show({ dataClass: event.target.value as EntryFilters["dataClass"] })}
+          >
+            <option value="">{t("partsB.libraryModels.filter.classAll")}</option>
+            {DATA_CLASSES.map((c) => (
+              <option key={c} value={c}>
+                {t(CLASS_LABEL[c])}
+              </option>
+            ))}
+          </Select>
+          <Select
+            aria-label={t("partsB.modelCatalogue.filter.tag")}
+            value={filters.tag}
+            onChange={(event) => show({ tag: event.target.value })}
+          >
+            <option value="">{t("partsB.modelCatalogue.filter.tagAll")}</option>
+            {[...new Set([...tagged, ...(filters.tag ? [filters.tag] : [])])].map((tag) => (
+              <option key={tag} value={tag}>
+                {tag}
+              </option>
+            ))}
+          </Select>
+        </div>
+      }
       searchText={(entry) =>
         [
+          ...(entry.tags ?? []),
           entry.model_name,
           entry.display_name,
           modelName(entry),
@@ -766,7 +922,7 @@ function ModelEntriesTable({
             ]
           : undefined
       }
-      empty={empty}
+      empty={entries.length > 0 ? t("partsB.modelCatalogue.noMatch") : empty}
       caption={t("partsB.modelCatalogue.models")}
       initialSort={{ key: "model", direction: "asc" }}
     />

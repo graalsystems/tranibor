@@ -7,6 +7,7 @@ import { Suspense } from "react";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { contextWindow, servedBy } from "@/components/model-catalogue";
 import { ModelLabel } from "@/components/model-label";
+import { Modalities, UsableFor } from "@/components/models/model-badges";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { Badge, Empty, ErrorNote, Select } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -45,24 +46,6 @@ export default function ModelsPage() {
   );
 }
 
-function Modalities({ label, kinds }: { label: string; kinds: string[] | null }) {
-  const { t } = useMessages();
-  return (
-    <span className="flex flex-wrap items-center gap-1">
-      <span className="text-ink-muted">{label}</span>
-      {kinds ? (
-        kinds.map((kind) => (
-          <Badge key={kind} tone="neutral">
-            {modalityWord(t, kind)}
-          </Badge>
-        ))
-      ) : (
-        <span className="text-ink-muted">{t("partsB.libraryModels.notStated")}</span>
-      )}
-    </span>
-  );
-}
-
 function Price({ model }: { model: UsableModel }) {
   const { t } = useMessages();
   const price = priceOf(model);
@@ -73,23 +56,6 @@ function Price({ model }: { model: UsableModel }) {
     <span className="flex flex-col">
       <span>{t("partsB.libraryModels.priceIn", { price: said(price.input) })}</span>
       <span>{t("partsB.libraryModels.priceOut", { price: said(price.output) })}</span>
-    </span>
-  );
-}
-
-function UsableFor({ model }: { model: UsableModel }) {
-  const { t } = useMessages();
-  const classes = model.allowed_classes;
-  if (!classes) return <span className="text-ink-muted">{t("partsB.libraryModels.notAssessed")}</span>;
-  const held = DATA_CLASSES.filter((c) => classes.includes(c));
-  if (held.length === 0) return <span className="text-ink-muted">{t("partsB.libraryModels.noClass")}</span>;
-  return (
-    <span className="flex flex-wrap gap-1">
-      {held.map((c) => (
-        <Badge key={c} tone="ok">
-          {t(CLASS_LABEL[c])}
-        </Badge>
-      ))}
     </span>
   );
 }
@@ -187,7 +153,7 @@ function Models() {
       key: "usableFor",
       header: t("partsB.libraryModels.col.usableFor"),
       className: "text-xs",
-      cell: (m) => <UsableFor model={m} />,
+      cell: (m) => <UsableFor classes={m.allowed_classes} />,
       sortValue: (m) => (m.allowed_classes ? m.allowed_classes.length : null),
     },
   ];

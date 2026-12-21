@@ -26,7 +26,8 @@ const platform: ModelProvider[] = [
   seed({ name: "platform-gateway", display_name: "Platform gateway", kind: "litellm", level: "platform", base_url: "https://llm.platform.test", status: "ok", key: { set: true, set_at: iso(600), set_by: "augustin@acme.dev" }, capabilities: ["list_models", "virtual_keys", "hard_budget", "spend_readback", "teams", "pricing"], model_count: 6, egress_host: "llm.platform.test", last_tested_at: iso(45) }),
 ];
 const own: ModelProvider[] = [
-  seed({ name: "openrouter", display_name: "OpenRouter", kind: "openrouter", level: "organisation", status: "ok", key: { set: true, set_at: iso(120), set_by: "lea@acme.dev" }, capabilities: ["list_models", "virtual_keys", "hard_budget", "spend_readback", "pricing"], model_count: 2, egress_host: "openrouter.ai", last_tested_at: iso(30) }),
+  seed({ name: "openrouter", display_name: "OpenRouter", kind: "openrouter", level: "organisation", status: "ok", key: { set: true, set_at: iso(120), set_by: "lea@acme.dev" }, capabilities: ["list_models", "virtual_keys", "hard_budget", "spend_readback", "pricing"], model_count: 3, egress_host: "openrouter.ai", last_tested_at: iso(30), served_through: "gateway", account: { free_tier: true, free_requests_per_day: 50, training_allowed_free: true, training_allowed_paid: false } }),
+  seed({ name: "own-inference", display_name: "Own inference", kind: "direct", level: "organisation", base_url: "https://inference.acme.test", served_through: "direct", account: null }),
 ];
 
 function role(): "org_admin" | "contributor" {

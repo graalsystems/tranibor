@@ -240,6 +240,20 @@ function ProviderList({
       sortValue: (p) => t(STATUS[p.status].label),
     },
     {
+      key: "servedThrough",
+      header: t("partsB.modelProviders.servedThrough"),
+      cell: (p) => (
+        <span className="text-xs" data-testid={`served-through-${p.name}`}>
+          {t(
+            p.served_through === "gateway"
+              ? "partsB.modelProviders.servedGatewayShort"
+              : "partsB.modelProviders.servedDirectShort",
+          )}
+        </span>
+      ),
+      sortValue: (p) => p.served_through ?? "direct",
+    },
+    {
       key: "address",
       header: t("partsB.modelProviders.address"),
       cell: (p) => (

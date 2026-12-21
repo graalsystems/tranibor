@@ -198,7 +198,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // messages in both languages) measures 4527 kB (CI of #3614). No new dependency.
 // 2026-12-22 (S106-17): 4530 -> 4545 kB. One model's page of the Library (price, provider, what it can do, data and
 // security, where it may be used) measures 4541 kB (CI of #3615). No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4545);
+// 2026-12-22 (S106-18): 4545 -> 4570 kB. The administrator's models page shows and edits a model's facts (the
+// attestation form, the tags, the provider's account posture, the sync per provider): 4566 kB (CI of #3616). No new
+// dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4570);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

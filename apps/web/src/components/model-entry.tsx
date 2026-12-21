@@ -17,6 +17,7 @@ import {
   vendorOf,
 } from "@/components/model-catalogue";
 import { ModelLabel } from "@/components/model-label";
+import { DataAndSecurity, MayBeUsedFor, TagsEditor, WhatItIs } from "@/components/models/entry-facts";
 import {
   Badge,
   Button,
@@ -252,6 +253,10 @@ export function ModelEntryPanel({ id }: { id: string }) {
               />
             </Row>
           </dl>
+          <WhatItIs entry={entry} />
+          <DataAndSecurity entry={entry} canEdit={canEdit} org={org} />
+          <TagsEditor entry={entry} canEdit={canEdit} org={org} />
+          <MayBeUsedFor entry={entry} />
           {message && (
             <p role="status" className="text-sm text-ink-muted">
               {message}

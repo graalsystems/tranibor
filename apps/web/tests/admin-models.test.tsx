@@ -12,7 +12,13 @@ import { pageOf } from "./page";
 
 /** The Models page of the administration (S39-07c, ADR 0060), its entries' list and pages (OR-1204A, ADR 0265). */
 const push = vi.hoisted(() => vi.fn());
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace: vi.fn() }), usePathname: () => "/admin/models" }));
+const replace = vi.hoisted(() => vi.fn());
+const search = vi.hoisted(() => ({ current: "" }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, replace }),
+  usePathname: () => "/admin/models",
+  useSearchParams: () => new URLSearchParams(search.current),
+}));
 const session = vi.hoisted(() => ({ role: "org_admin" }));
 vi.mock("@/lib/session", () => ({
   useSession: () => ({ org: "acme", orgs: [{ slug: "acme", name: "Acme", role: session.role }] }),
@@ -113,6 +119,8 @@ const rowOf = (name: string) => screen.getByTestId(`model-${name}`).closest("tr"
 
 beforeEach(() => {
   session.role = "org_admin";
+  search.current = "";
+  replace.mockClear();
   vi.mocked(api.modelCatalogue).mockResolvedValue(catalogue());
   vi.mocked(api.orgConnectors).mockResolvedValue(pageOf([]));
   vi.mocked(api.usableModels).mockResolvedValue([]);

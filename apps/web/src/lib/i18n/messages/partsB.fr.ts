@@ -212,6 +212,18 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelCatalogue.synced":
     "Synchronisé : {added} ajoutés, {missing} plus listés, {seen} vus", // lang: fr-ok
   "partsB.modelCatalogue.sync": "Synchroniser depuis la passerelle", // lang: fr-ok
+  "partsB.modelCatalogue.syncSource": "Synchroniser depuis", // lang: fr-ok
+  "partsB.modelCatalogue.syncGateway": "La passerelle de la plateforme", // lang: fr-ok
+  "partsB.modelCatalogue.syncFrom": "Synchroniser depuis {provider}", // lang: fr-ok
+  "partsB.modelCatalogue.syncedProvider": "{provider} synchronisé : {added} ajoutés, désactivés tant que vous ne les activez pas, {missing} disparus, {seen} vus", // lang: fr-ok
+  "partsB.modelCatalogue.openProvider": "Ouvrir {provider}", // lang: fr-ok
+  "partsB.modelCatalogue.noMatch": "Aucun modèle ne correspond à ces filtres.", // lang: fr-ok
+  "partsB.modelCatalogue.filter.provider": "Servi par", // lang: fr-ok
+  "partsB.modelCatalogue.filter.providerAll": "Tous les fournisseurs", // lang: fr-ok
+  "partsB.modelCatalogue.filter.price": "Prix", // lang: fr-ok
+  "partsB.modelCatalogue.filter.class": "Utilisable pour", // lang: fr-ok
+  "partsB.modelCatalogue.filter.tag": "Étiquette", // lang: fr-ok
+  "partsB.modelCatalogue.filter.tagAll": "Toutes les étiquettes", // lang: fr-ok
   "partsB.modelCatalogue.noModels":
     "Aucun modèle dans le catalogue pour l'instant.", // lang: fr-ok
   "partsB.modelCatalogue.noModelsAdmin":
@@ -293,6 +305,44 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelEntry.newForbidden": "Seul un administrateur de l'organisation ajoute un modèle au catalogue.", // lang: fr-ok
   "partsB.modelEntry.newTitle": "Ajouter un modèle à la main", // lang: fr-ok
   "partsB.modelEntry.newIntro": "Pour un modèle que la passerelle route sans le lister. Une fois ajouté, sa page s'ouvre : choisissez-y son fournisseur, son prix, et les rôles et usages qu'il sert.", // lang: fr-ok
+  "partsB.modelEntry.whatItIs": "Ce que c'est", // lang: fr-ok
+  "partsB.modelEntry.description": "Description", // lang: fr-ok
+  "partsB.modelEntry.modalities": "Lit / écrit", // lang: fr-ok
+  "partsB.modelEntry.maxOutput": "Sortie maximale", // lang: fr-ok
+  "partsB.modelEntry.withdrawn": "Retiré par son fournisseur le {date}", // lang: fr-ok
+  "partsB.modelEntry.dataSecurity": "Données et sécurité", // lang: fr-ok
+  "partsB.modelEntry.attest.title": "Attester ce que ce modèle fait des données", // lang: fr-ok
+  "partsB.modelEntry.attest.intro": "Attester remplace ce que déclare le fournisseur, sous votre responsabilité ; laissez un champ vide pour garder sa déclaration.", // lang: fr-ok
+  "partsB.modelEntry.attest.retention": "Conservation (jours)", // lang: fr-ok
+  "partsB.modelEntry.attest.retentionHint": "0 signifie que rien n'est conservé après l'appel.", // lang: fr-ok
+  "partsB.modelEntry.attest.retentionInvalid": "Saisissez un nombre entier de jours.", // lang: fr-ok
+  "partsB.modelEntry.attest.training": "Utilisation pour l'entraînement", // lang: fr-ok
+  "partsB.modelEntry.attest.trainingYes": "Il peut s'entraîner sur ce qu'il reçoit", // lang: fr-ok
+  "partsB.modelEntry.attest.trainingNo": "Il ne s'entraîne pas sur ce qu'il reçoit", // lang: fr-ok
+  "partsB.modelEntry.attest.hosting": "Hébergement", // lang: fr-ok
+  "partsB.modelEntry.attest.hostingOnPremise": "L'infrastructure propre de l'organisation", // lang: fr-ok
+  "partsB.modelEntry.attest.hostingVendor": "Chez l'éditeur", // lang: fr-ok
+  "partsB.modelEntry.attest.hostingAggregator": "Par un intermédiaire", // lang: fr-ok
+  "partsB.modelEntry.attest.assurance": "Qui s'en porte garant", // lang: fr-ok
+  "partsB.modelEntry.attest.assuranceContract": "Un contrat détenu par l'opérateur", // lang: fr-ok
+  "partsB.modelEntry.attest.assuranceDeclared": "La déclaration du fournisseur", // lang: fr-ok
+  "partsB.modelEntry.attest.region": "Région", // lang: fr-ok
+  "partsB.modelEntry.attest.terms": "Référence des conditions", // lang: fr-ok
+  "partsB.modelEntry.attest.notAttested": "Non attesté", // lang: fr-ok
+  "partsB.modelEntry.attest.save": "Attester", // lang: fr-ok
+  "partsB.modelEntry.attest.saved": "Attestation enregistrée", // lang: fr-ok
+  "partsB.modelEntry.attest.remove": "Retirer mon attestation", // lang: fr-ok
+  "partsB.modelEntry.attest.removeQuestion": "Retirer votre attestation pour {model} ? Ce que déclare le fournisseur s'applique de nouveau.", // lang: fr-ok
+  "partsB.modelEntry.attest.removed": "Attestation retirée", // lang: fr-ok
+  "partsB.modelEntry.tags": "Étiquettes", // lang: fr-ok
+  "partsB.modelEntry.tagsHint": "Lettres minuscules, chiffres et tirets. Une politique de données peut nommer une étiquette.", // lang: fr-ok
+  "partsB.modelEntry.noTags": "Aucune étiquette", // lang: fr-ok
+  "partsB.modelEntry.addTag": "Nouvelle étiquette", // lang: fr-ok
+  "partsB.modelEntry.addTagButton": "Ajouter l'étiquette", // lang: fr-ok
+  "partsB.modelEntry.removeTag": "Retirer l'étiquette {tag}", // lang: fr-ok
+  "partsB.modelEntry.inLibrary": "Voir ce modèle dans la bibliothèque", // lang: fr-ok
+  "partsB.modelEntry.source.provider": "Déclaré par le fournisseur", // lang: fr-ok
+  "partsB.modelEntry.source.administrator": "Attesté par un administrateur", // lang: fr-ok
   "partsB.modelProviders.kind.litellm": "Passerelle LiteLLM", // lang: fr-ok
   "partsB.modelProviders.kind.litellmNote": "Un proxy LiteLLM : une clé par exécution, un budget ferme, la dépense relue.", // lang: fr-ok
   "partsB.modelProviders.kind.openai": "Passerelle compatible OpenAI", // lang: fr-ok
@@ -335,6 +385,20 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.modelProviders.removeQuestion": "Retirer {names} et sa clé scellée ? Un fournisseur que des entrées du catalogue nomment encore ne peut pas être retiré.", // lang: fr-ok
   "partsB.modelProviders.removeConfirm": "Retirer le fournisseur", // lang: fr-ok
   "partsB.modelProviders.none": "Aucun fournisseur pour l'instant.", // lang: fr-ok
+  "partsB.modelProviders.servedThrough": "Comment il est servi", // lang: fr-ok
+  "partsB.modelProviders.servedGatewayShort": "Par la passerelle", // lang: fr-ok
+  "partsB.modelProviders.servedDirectShort": "En direct", // lang: fr-ok
+  "partsB.modelProviders.servedGateway": "Par la passerelle de la plateforme : ses modèles s'exécutent avec les mêmes garde-fous et la même comptabilité que ceux de la plateforme", // lang: fr-ok
+  "partsB.modelProviders.servedDirect": "En direct : ses modèles ne peuvent pas encore être exécutés", // lang: fr-ok
+  "partsB.modelProviders.account.title": "Compte", // lang: fr-ok
+  "partsB.modelProviders.account.freeTier": "Palier gratuit", // lang: fr-ok
+  "partsB.modelProviders.account.freePerDay": "Requêtes gratuites par jour", // lang: fr-ok
+  "partsB.modelProviders.account.trainFree": "Entraînement sur les modèles gratuits", // lang: fr-ok
+  "partsB.modelProviders.account.trainPaid": "Entraînement sur les modèles payants", // lang: fr-ok
+  "partsB.modelProviders.account.yes": "Oui", // lang: fr-ok
+  "partsB.modelProviders.account.no": "Non", // lang: fr-ok
+  "partsB.modelProviders.account.warnFree": "Le fournisseur peut entraîner ses modèles sur ce qui est envoyé à ses modèles gratuits", // lang: fr-ok
+  "partsB.modelProviders.account.warnPaid": "Le fournisseur peut entraîner ses modèles sur ce qui est envoyé à ses modèles payants", // lang: fr-ok
   "partsB.modelProviders.notFoundTitle": "Fournisseur introuvable", // lang: fr-ok
   "partsB.modelProviders.notFound": "Aucun fournisseur visible ne porte ce nom : il a peut-être été retiré.", // lang: fr-ok
   "partsB.modelProviders.back": "Retour aux fournisseurs", // lang: fr-ok
