@@ -36,6 +36,7 @@ from .kits.assistant_memory import (  # noqa: F401
     offline,
 )
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
+from .space_policy_kit import put_policy
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
 
 # The installation of these tests is a row, not a plugin: its readiness is not their subject.
@@ -386,8 +387,7 @@ async def test_a_policy_without_memory_cuts_every_tool_and_the_injection(
         "apiVersion: tranibor/v1\nkind: Policy\nmetadata: { name: no-memory, version: 2 }\n"
         "memory: { enabled: false }\n"
     )
-    put = await client.put(f"/api/v1/projects/{project_id}/policy", json={"yaml": policy})
-    assert put.status_code == 200, put.text
+    await put_policy(client, project_id, policy)
 
     for name, args in (
         ("memory_search", {"space": "preferred_sources", "query": "x"}),

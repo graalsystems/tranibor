@@ -53,9 +53,15 @@ def _rank_asked(rule: dict[str, Any]) -> int:
 
 
 def rank(principal: Any, org: str, project: str) -> int:
-    """The decider's rank on the project: an approver must have at least the rank asked for."""
-    roles = [principal.role_for(org, project), principal.org_roles.get(org)]
-    return max((rank_of(r) for r in roles if r is not None), default=-1)
+    """The decider's rank on the project: an approver must have at least the rank asked for. In their own
+    space a person decides as its owner, a project's owner's rank, whatever their organisation role (ADR 0348
+    §4); nobody else holds a rank there."""
+    role = principal.role_for(org, project)
+    if role is Role.SPACE_OWNER:
+        return rank_of(Role.PROJECT_OWNER)
+    if role is None:
+        return -1
+    return max(rank_of(role), rank_of(principal.org_roles.get(org)))
 
 
 #: The most an approval may exclude (`ApprovalSpec.excluded`, the schema's `maxItems`).

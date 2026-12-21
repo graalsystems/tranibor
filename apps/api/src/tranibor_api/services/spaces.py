@@ -22,6 +22,7 @@ comparisons left outside this module, and its ceiling only goes down.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Final
 
@@ -33,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db.models import Membership, Organization, Project, User
 from ..db.session import in_platform_scope
 from ..errors import ApiError
+from ..personal_installation import sole_member
 
 #: The kind of a space's row, and of a team's project (`db.models.projects.PROJECT_KINDS`). Read here only.
 PERSONAL: Final = "personal"
@@ -150,6 +152,40 @@ def space_name(display_name: str | None, email: str) -> str:
     """The name of a person's space: the console says *My space*; this one names whose it is (the migration
     that creates the missing spaces writes the same)."""
     return f"Personal space of {display_name or email}"
+
+
+async def owned_by(session: AsyncSession, user_id: str, org_ids: Collection[str]) -> dict[str, str]:
+    """The person's own space in each of these organisations, `org id → space slug`: where they hold
+    `space_owner` (ADR 0348 §4), given here and never by a membership row. One query on the index
+    `uq_projects_personal_owner`; none for no organisation. Read in the caller's scope, which must show the
+    spaces: the platform scope, or the person's own (`name_the_user`)."""
+    if not org_ids:
+        return {}
+    rows = await session.execute(
+        select(Project.org_id, Project.slug).where(
+            Project.org_id.in_(sorted(org_ids)), Project.owner_user_id == user_id, spaces_only()
+        )
+    )
+    return {str(org_id): str(slug) for org_id, slug in rows.all()}
+
+
+async def held_by(session: AsyncSession, user: User, member_of: dict[str, str]) -> dict[str, str]:
+    """`Principal.spaces` of a person built outside a request (a discussion's person, a rule's owner, a
+    reader on someone's behalf): their own space in each organisation of `member_of` (`org id → slug`, the
+    organisations they hold a membership in), `org slug → space slug`. Read in the platform scope, whatever
+    the caller's; a machine account has none."""
+    if user.is_service or not member_of:
+        return {}
+    async with in_platform_scope(session):
+        owned = await owned_by(session, user.id, member_of)
+    return {member_of[org_id]: slug for org_id, slug in owned.items()}
+
+
+async def may_edit_policy(session: AsyncSession, project: Project, user_id: str) -> bool:
+    """Whether `user_id` writes the policy of the space `project`. Its owner's role does not (`space_owner`
+    holds no `policy:write`): the organisation governs spaces (ADR 0348 §6). A personal installation's owner
+    edits their own (ADR 0242), the one person there and so the one who would govern it."""
+    return owner_of(project) == user_id and await sole_member(session, project.org_id)
 
 
 class NotAMemberError(ApiError):

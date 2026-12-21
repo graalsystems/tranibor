@@ -42,7 +42,7 @@ from ..schemas import WorkItemCreate
 from ..schemas.event_proposals import EventProposalDto
 from .definitions import active_workflow_named
 from .responsibility import confirming
-from .spaces import capabilities
+from .spaces import capabilities, held_by
 from .tickets import create_work_item
 
 #: How long a proposal waits, and how many a person may have waiting at once.
@@ -110,6 +110,7 @@ async def _principal(session: AsyncSession, org: Organization, user: User) -> Pr
         display_name=user.display_name or "",
         org_roles=org_roles,
         project_roles=project_roles,
+        spaces=await held_by(session, user, {org.id: org.slug}) if org_roles or project_roles else {},
         groups=[str(g) for g in (user.groups or [])],
     )
 

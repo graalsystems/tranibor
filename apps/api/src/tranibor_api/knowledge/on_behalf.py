@@ -44,7 +44,7 @@ from ..db.models import (
 )
 from ..rbac import Principal
 from ..services.org_groups import groups_of
-from ..services.spaces import owner_of
+from ..services.spaces import held_by, owner_of
 from .access import served_to_project, visible_to
 from .principals import Reader
 
@@ -236,7 +236,9 @@ async def principal_in_org(session: AsyncSession, org_id: str, email: str) -> Pr
     ).all()
     org_roles: dict[str, Role] = {}
     project_roles: dict[str, Role] = {}
+    member_of: dict[str, str] = {}
     for role, org_slug, project_slug in rows:
+        member_of[org_id] = org_slug
         if project_slug:
             project_roles[f"{org_slug}/{project_slug}"] = Role(role)
         else:
@@ -248,6 +250,7 @@ async def principal_in_org(session: AsyncSession, org_id: str, email: str) -> Pr
         kind="user",
         org_roles=org_roles,
         project_roles=project_roles,
+        spaces=await held_by(session, user, member_of),
         groups=await groups_of(session, user),
     )
 

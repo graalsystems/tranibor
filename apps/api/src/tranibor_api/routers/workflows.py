@@ -73,6 +73,7 @@ from ..services.memory_policy import (
 from ..services.network import project_effective_network
 from ..services.organisations import organisation_by_slug
 from ..services.routing import WorkItemBirth, route
+from ..services.spaces import is_space, may_edit_policy
 from ..services.step_models import resolve_agent_steps
 
 router = APIRouter(tags=["workflows"])
@@ -697,7 +698,12 @@ async def get_project_network(ctx: ProjectCtx, session: Db) -> ProjectNetwork:
 
 @router.put("/projects/{id}/policy", response_model=PolicyDto, operation_id="putPolicy")
 async def put_policy(ctx: SpaceCapableProjectCtx, body: PolicyPut, session: Db) -> PolicyDto:
-    ctx.require(Permission.POLICY_WRITE)
+    if not is_space(ctx.project):
+        ctx.require(Permission.POLICY_WRITE)
+    elif not await may_edit_policy(session, ctx.project, ctx.principal.user_id):
+        # The space's owner holds no `policy:write` (ADR 0348 §4): a personal installation's owner alone
+        # edits their space's policy (ADR 0242); elsewhere the organisation governs it (§6).
+        raise forbidden("a space's policy is the organisation's: its owner does not edit it")
     policy = parse_policy(body.yaml)
     # A guard nobody applies is refused when written, not warned about (ADR 0101).
     refused = unenforced_governance(policy)

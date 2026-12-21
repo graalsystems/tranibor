@@ -24,6 +24,7 @@ from ..db.session import in_platform_scope
 from ..errors import ApiError, forbidden, not_found
 from ..knowledge.marked import require_readable
 from ..rbac import Permission, Principal
+from .spaces import capabilities, owner_of
 
 
 async def load(session: AsyncSession, item_id: str, principal: Principal) -> tuple[WorkItem, Project]:
@@ -39,6 +40,10 @@ async def load(session: AsyncSession, item_id: str, principal: Principal) -> tup
     project = await session.get(Project, item.project_id)
     if project is None:
         raise not_found("Project", item.project_id)
+    if not capabilities(project).members and owner_of(project) != principal.user_id:
+        # A space's work item is its owner's: nobody else holds a role there (ADR 0348 §4), so it does not
+        # exist for them, on every backend as under row-level security.
+        raise not_found("Work item", item_id)
     await require_readable(session, principal, item, project.org_id)
     return item, project
 

@@ -18,6 +18,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from tranibor_adapters.fakes import FakeImageVerifier, FakeRegistryClient
 
+from .space_policy_kit import put_policy
 from .test_agent_sessions import Upstream, _ledger, _supplier, supplier, upstream  # noqa: F401
 
 ORG = "/api/v1/orgs/northwind"
@@ -539,7 +540,7 @@ async def _policy(client: AsyncClient, project: dict[str, Any], **sections: dict
     policy = yaml.safe_load((await client.get(url)).json()["yaml"])
     for section, values in sections.items():
         policy[section] = {**(policy.get(section) or {}), **values}
-    assert (await client.put(url, json={"yaml": yaml.safe_dump(policy)})).status_code == 200
+    await put_policy(client, project["id"], yaml.safe_dump(policy))
 
 
 def _refuses(arguments: dict[str, Any]) -> dict[str, Any]:
