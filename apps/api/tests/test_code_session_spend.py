@@ -321,7 +321,7 @@ async def test_the_stream_follows_a_code_session_with_or_without_a_work_item(
     from tranibor_api.db.session import ALL_ORGS, session_scope
     from tranibor_api.rbac import Principal
     from tranibor_api.services.activity import ActivityFilters, ActivityReader, entry_of_event
-    from tranibor_contracts import ChoregosEvent
+    from tranibor_contracts import TraniborEvent
 
     await turn_on(client)
     shown = (await open_session(client, project)).json()["session"]
@@ -336,7 +336,7 @@ async def test_the_stream_follows_a_code_session_with_or_without_a_work_item(
             org_roles={"northwind": "org_admin"}, project_roles={},
         )  # fmt: skip
         reader = ActivityReader(principal, organisation.id, "northwind", ActivityFilters(kind="code_session"))
-        event = ChoregosEvent.emit(
+        event = TraniborEvent.emit(
             "tranibor.workitem.code_session", source="/t", subject=row.id, code_session_id=row.id
         )
         found = await entry_of_event(session, reader, event)

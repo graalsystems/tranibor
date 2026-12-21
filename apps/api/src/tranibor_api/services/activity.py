@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import ChoregosEvent, EventType
+from tranibor_contracts import ChoregosEvent, EventType, TraniborEvent
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
 from tranibor_core.redaction import redact
@@ -582,7 +582,7 @@ async def _session_of_event(
 
 
 async def _code_session_of_event(
-    session: AsyncSession, reader: ActivityReader, event: ChoregosEvent
+    session: AsyncSession, reader: ActivityReader, event: TraniborEvent
 ) -> tuple[str, ActivityEntry] | None:
     """The code session a work item's `code_session` event names, if the reader may see it."""
     row = await session.get(CodeSession, str(event.data.get("code_session_id") or ""))

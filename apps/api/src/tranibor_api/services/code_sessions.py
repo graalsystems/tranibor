@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from tranibor_contracts import ChoregosEvent, ProjectConfig
+from tranibor_contracts import ProjectConfig, TraniborEvent
 from tranibor_contracts.enums import EventType, RunStatus
 from tranibor_core import ModelResolutionError, ModelResolver, utcnow
 from tranibor_core.code_sessions_setting import (
@@ -790,7 +790,7 @@ async def _note(
     if item is None:
         await broadcast(
             session,
-            ChoregosEvent.emit(
+            TraniborEvent.emit(
                 CODE_SESSION_EVENT,
                 source="/tranibor/api",
                 subject=row.id,
