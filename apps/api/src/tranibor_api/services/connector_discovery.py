@@ -49,6 +49,7 @@ from ..db.session import session_scope
 from ..logging import get_logger
 from ..rbac import SYSTEM, Principal
 from ..schemas import ConnectorDiscovery
+from .data_classes import declared_class_of
 
 log = get_logger("tranibor.connector_discovery")
 
@@ -185,6 +186,7 @@ async def apply_listing(
     told: Any,
     *,
     remove_unlisted: bool = False,
+    initialized: Any = None,
 ) -> Listing:
     """Apply what the server listed to the connector's operations (ADR 0034): a NEW tool is born closed
     (`forbidden`), a tool whose definition DRIFTS is closed again with the new definition held, a tool the
@@ -192,7 +194,13 @@ async def apply_listing(
     made as a person (a connector with no identity of its own): it is then one person's view, and what it
     lacks is kept and reported in `Listing.kept` (ADR 0288), unless the person asked for it to go
     (`remove_unlisted`, ADR 0288 §4: the route refuses it on a server that lists per person). The connector is
-    `ok` and discovered now."""
+    `ok` and discovered now.
+
+    The data class a server declares (S106-24) is refreshed on every discovery, `data_class_declared` only
+    (the administrator's `data_class` is never touched): an operation's from the tool's `_meta`, the
+    connector's from the `_meta` of `initialized` (the `initialize` result), else, when every listed tool
+    declares one, the highest of them; with no declaration at all it goes back to none, with some tools
+    silent it stays. A plugin server's descriptor wins over `_meta` for what it declares."""
     from tranibor_adapters.mcp import definition_digest, definition_of, schema_digest
 
     existing_ops = {
@@ -208,6 +216,7 @@ async def apply_listing(
     # A listing made as a person (the connector has no identity of its own) is that person's view only.
     as_a_person = not _discovered_by_its_own_identity(instance)
     declared = (instance.plugin_server or {}).get("operations")
+    told_classes: list[str | None] = []
     for tool in tools:
         input_digest = schema_digest(tool.input_schema)
         definition = definition_of(tool)
@@ -224,7 +233,14 @@ async def apply_listing(
                 listing.undeclared.append(tool.name)
                 continue
             access_kind = str(declared[tool.name]["access"])
+        # The class the server declares for this tool: its plugin's descriptor first, else its own `_meta`.
+        tool_class = declared_class_of(getattr(tool, "meta", None))
+        told_classes.append(tool_class)
+        if declared is not None and declared[tool.name].get("data_class") is not None:
+            tool_class = declared[tool.name]["data_class"]
         operation = existing_ops.pop(tool.name, None)
+        if operation is not None:
+            operation.data_class_declared = tool_class
         if operation is None:
             session.add(
                 ConnectorOperation(
@@ -243,6 +259,7 @@ async def apply_listing(
                     hinted_effects=hinted_effects,
                     definition_digest=digest,
                     definition=definition,
+                    data_class_declared=tool_class,
                 )
             )
             diff.added.append(tool.name)
@@ -274,6 +291,7 @@ async def apply_listing(
             continue
         await session.delete(operation)
         diff.removed.append(tool_name)
+    _declare_connector_class(instance, initialized, told_classes)
     now = utcnow()
     instance.status, instance.last_check_at, instance.last_error = "ok", now, None
     instance.discovered_at = now
@@ -281,6 +299,25 @@ async def apply_listing(
     instance.server_info = told or instance.server_info
     await session.flush()
     return listing
+
+
+def _declare_connector_class(instance: OrgConnector, initialized: Any, told: list[str | None]) -> None:
+    """The class the connector's server declares: its plugin's descriptor, else the server-level `_meta`,
+    else the highest of the tools' when every one declares, none when no tool does; unchanged when only some
+    tools do (S106-24). Never the administrator's `data_class`."""
+    from tranibor_core.data_classes import highest
+
+    descriptor = (instance.plugin_server or {}).get("data_class")
+    if descriptor is not None:
+        instance.data_class_declared = descriptor
+        return
+    from_server = declared_class_of(initialized.get("_meta") if isinstance(initialized, dict) else None)
+    if from_server is not None:
+        instance.data_class_declared = from_server
+    elif told and all(c is not None for c in told):
+        instance.data_class_declared = highest(c for c in told if c is not None)
+    elif not any(c is not None for c in told):
+        instance.data_class_declared = None
 
 
 async def record_listing(
@@ -510,10 +547,15 @@ def _answered(instance: OrgConnector, at: datetime) -> int:
 
 
 async def _listed(
-    session: AsyncSession, organisation: Organization, instance: OrgConnector, tools: Any, told: Any
+    session: AsyncSession,
+    organisation: Organization,
+    instance: OrgConnector,
+    tools: Any,
+    told: Any,
+    initialized: Any = None,
 ) -> int:
     """A discovery's listing: applied to the connector's operations and recorded, as the system's."""
-    listing = await apply_listing(session, organisation, instance, tools, told)
+    listing = await apply_listing(session, organisation, instance, tools, told, initialized=initialized)
     await record_listing(session, SYSTEM, organisation, instance, listing, scheduled=True)
     return 1
 
@@ -596,6 +638,7 @@ async def _discover_locked(
             async with egress_scope(session, organisation, "api", f"org-connector:{instance.name}"):
                 tools = await list_tools_fn()
             told = connector_view.server_info_of(getattr(client, "server", None))
+            initialized = getattr(client, "server", None)
         except (*RouteRefusal, PlatformNetworkRefused, IdentityUnavailable) as refused:
             # The route, the network or the identity refused: the connector is fine, its way is not.
             instance.discovered_at = attempted
@@ -612,7 +655,7 @@ async def _discover_locked(
         return (
             _answered(instance, attempted)
             if check
-            else await _listed(session, organisation, instance, tools, told)
+            else await _listed(session, organisation, instance, tools, told, initialized)
         )
 
 

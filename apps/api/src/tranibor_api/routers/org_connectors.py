@@ -974,6 +974,7 @@ async def discover_operations(
         async with egress_scope(session, organisation, "api", f"org-connector:{name}"):
             tools = await list_tools_fn()
         told = connector_view.server_info_of(getattr(client, "server", None))
+        initialized = getattr(client, "server", None)
     except IdentityUnavailable as unavailable:
         # No token of the administrator to discover a person-only connector with: it is the person's
         # sign-in that is missing, not the connector that is down, so it is not marked `error`.
@@ -993,7 +994,7 @@ async def discover_operations(
         await session.commit()
         raise upstream(instance.name, redact(str(failure))[:500]) from failure
     listing = await apply_listing(
-        session, organisation, instance, tools, told, remove_unlisted=remove_unlisted
+        session, organisation, instance, tools, told, remove_unlisted=remove_unlisted, initialized=initialized
     )
     await record_listing(session, principal, organisation, instance, listing)
     return listing.diff

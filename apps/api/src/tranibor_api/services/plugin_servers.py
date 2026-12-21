@@ -244,6 +244,8 @@ def declare(
         "member_email": doc.get("member_email") is True,
         "egress": doc.get("egress") or {},
         "operations": _operations(doc),
+        # The class the descriptor declares for the whole server: it wins over a `_meta` hint at discovery.
+        "data_class": doc.get("data_class"),
         # What the server is besides its operations (S43-07): a tracker, and its webhook.
         "implements": list(doc.get("implements") or []),
         "webhook": doc.get("webhook"),

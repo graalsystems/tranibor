@@ -49,6 +49,8 @@ class FakeMcpServer:
     contents: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     #: what `initialize` answers as `serverInfo` (SEP-973 adds `title`, `icons`, `websiteUrl`)
     server_info: dict[str, Any] = field(default_factory=lambda: {"name": "fake-mcp", "version": "1"})
+    #: what `initialize` answers as its result-level `_meta`; empty: none is sent
+    initialize_meta: dict[str, Any] = field(default_factory=dict)
     #: the `WWW-Authenticate` header of a 401 (`Bearer resource_metadata="…"`); empty: none is sent
     challenge: str = ""
     #: the protected-resource metadata (RFC 9728) a `GET` of a path answers; a path not here is a 404
@@ -108,6 +110,7 @@ class FakeMcpServer:
                 "protocolVersion": params.get("protocolVersion", "2025-06-18"),
                 "capabilities": {"tools": {}, **({"resources": {}} if self.resources else {})},
                 "serverInfo": dict(self.server_info),
+                **({"_meta": dict(self.initialize_meta)} if self.initialize_meta else {}),
             }
         if method == "tools/list":
             start = int(params.get("cursor") or 0)

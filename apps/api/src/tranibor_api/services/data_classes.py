@@ -11,10 +11,17 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, Protocol
 
-from tranibor_core.data_classes import DEFAULT_CLASS, at_least, validate_class
+from tranibor_core.data_classes import DEFAULT_CLASS, at_least, is_data_class, validate_class
 
 from ..audit import record
+from ..logging import get_logger
 from ..rbac import Principal
+
+log = get_logger("tranibor.data_classes")
+
+#: The key a remote MCP server uses, in the `_meta` of a tool or of its `initialize` result, to say the class
+#: of the data it serves (S106-24, ADR 0351 §2). Namespaced as the protocol asks of `_meta` keys.
+META_KEY = "tranibor/data-class"
 
 # Where an effective class comes from.
 ADMINISTRATOR = "administrator"
@@ -49,6 +56,25 @@ def default_class(settings: Mapping[str, Any] | None) -> str:
         return validate_class(value) if value is not None else DEFAULT_CLASS
     except ValueError:
         return DEFAULT_CLASS
+
+
+def declared_class_of(meta: object) -> str | None:
+    """The class a server declares in a `_meta` object (`META_KEY`), or None.
+
+    A server's word is a proposal: a missing key, a `_meta` that is not a mapping, a value of another type
+    or outside the scale all give None and never fail a discovery. A key that is present and unusable is
+    logged at debug level with its type only, never its content.
+
+    Precedence at discovery (`connector_discovery.apply_listing`): for a plugin's server the descriptor's
+    declared value wins (it is versioned and reviewed with the plugin) and `_meta` fills only what the
+    descriptor leaves undeclared. In every case the administrator's `data_class` wins over both."""
+    if not isinstance(meta, Mapping) or META_KEY not in meta:
+        return None
+    value = meta[META_KEY]
+    if is_data_class(value):
+        return str(value)
+    log.debug("data_class.declared.ignored", value_type=type(value).__name__)
+    return None
 
 
 def connector_class(connector: _Connector, default: str) -> tuple[str, str]:

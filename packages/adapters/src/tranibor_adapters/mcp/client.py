@@ -128,6 +128,9 @@ class McpTool:
     idempotent: bool = False
     #: `title` (or `annotations.title`): the name a person reads. Not part of the schema digest.
     title: str | None = None
+    #: The tool's own `_meta` (the protocol's extension point) as the server sent it; `None` when absent or
+    #: not an object. Not part of the definition: a namespaced hint is read from it, never digested.
+    meta: dict[str, Any] | None = None
 
 
 def _title_of(raw: dict[str, Any], annotations: dict[str, Any]) -> str | None:
@@ -377,6 +380,7 @@ class McpClient:
                             open_world=annotations.get("openWorldHint") is True,
                             idempotent=annotations.get("idempotentHint") is True,
                             title=_title_of(raw, annotations),
+                            meta=dict(raw["_meta"]) if isinstance(raw.get("_meta"), dict) else None,
                         )
                     )
                 cursor = (result or {}).get("nextCursor")

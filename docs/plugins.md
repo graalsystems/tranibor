@@ -1118,6 +1118,31 @@ approval) runs each of its servers and governs it:
   upper case (`base_url` → `BASE_URL`). A list of scalars is joined with commas, an object is JSON.
   `TRANIBOR_*` names are the platform's.
 
+### Saying the data class of what a server serves
+
+A server, plugin or remote, may tell the platform the [data class](adr/0351-data-classes-bound-the-model-a-run-may-use.md)
+of what it serves, in the `_meta` object the MCP protocol gives for extensions, under the namespaced key
+`tranibor/data-class`. The value is one of `public`, `internal` or `secret`. Put it on a tool, in its
+`tools/list` item, to say what that tool returns; put it on the `_meta` of the `initialize` result to say it for
+the whole server. When every tool declares one and the server does not, the connector's declared class is the
+highest of them.
+
+```json
+{
+  "name": "export_payslips",
+  "description": "Export the payslips of a month.",
+  "inputSchema": {"type": "object"},
+  "annotations": {"readOnlyHint": true},
+  "_meta": {"tranibor/data-class": "secret"}
+}
+```
+
+It is a proposal. The platform stores it as the *declared* class, refreshed on every discovery (a server that
+stops saying it goes back to none), and the organisation's administrator may override it in either direction:
+the class they set always wins. A tool's declared class can only raise its server's, never lower it. A value
+outside the scale, or of another type, is ignored; it never fails a discovery. A plugin's descriptor that
+declares a class wins over `_meta` for what it declares; `_meta` fills the rest.
+
 ### Configuring a server
 
 The connector's configuration **is** the server's: `PATCH /orgs/{org}/connectors/{server}` with
