@@ -149,7 +149,7 @@ async def test_it_opens_under_a_key_of_its_own_capped_and_short_lived(
     client: AsyncClient, project: dict[str, Any], served: FakeGateway
 ) -> None:
     await turn_on(client)
-    opened = await open_session(client, project, repository="git@github.com:northwind/billing-api.git")
+    opened = await open_session(client, project, workspace_url="git@github.com:northwind/billing-api.git")
     assert opened.status_code == 201, opened.text
     body = opened.json()
     access, shown = body["access"], body["session"]
@@ -385,6 +385,41 @@ async def test_a_session_on_a_work_item_pauses_and_holds_it(
     assert len(served.keys) == 1, "the refused session minted nothing"
 
 
+async def test_the_open_answer_carries_the_handoff_of_the_item_and_none_without_one(
+    client: AsyncClient, project: dict[str, Any], served: FakeGateway
+) -> None:
+    await turn_on(client)
+    item = await item_of(client, project)
+    held = await open_session(client, project, work_item=item["tracker_key"])
+    assert held.status_code == 201, held.text
+    handoff = held.json()["handoff"]
+    assert handoff["work_item_id"] == item["id"] and handoff["key"] == item["tracker_key"]
+    assert handoff["held_by"]["code_session_id"] == held.json()["session"]["id"]
+    assert {"workspace", "check_log", "refused_gates", "recap", "last_run"} <= set(handoff)
+    plain = await open_session(client, project)
+    assert plain.status_code == 201 and plain.json()["handoff"] is None
+
+
+async def test_the_handoff_says_who_holds_the_item_until_the_session_ends(
+    client: AsyncClient, project: dict[str, Any], served: FakeGateway
+) -> None:
+    await turn_on(client)
+    item = await item_of(client, project)
+    before = await client.get(f"/api/v1/work-items/{item['id']}/handoff")
+    assert before.status_code == 200 and before.json()["held_by"] is None
+    shown = (await open_session(client, project, work_item=item["tracker_key"])).json()["session"]
+    during = (await client.get(f"/api/v1/work-items/{item['id']}/handoff")).json()["held_by"]
+    assert during["code_session_id"] == shown["id"] and during["user_display"]
+    assert during["since"].startswith(shown["opened_at"][:19])
+    closed = await client.post(
+        f"{ME}/{shown['id']}/close",
+        json={"revisions": 0, "files_changed": 0, "pushed": False, "then": "keep"},
+    )
+    assert closed.status_code == 200, closed.text
+    after = await client.get(f"/api/v1/work-items/{item['id']}/handoff")
+    assert after.json()["held_by"] is None
+
+
 async def test_a_run_in_flight_and_a_closed_item_are_refused(
     client: AsyncClient, project: dict[str, Any], served: FakeGateway
 ) -> None:
@@ -440,13 +475,13 @@ async def test_closing_applies_what_the_person_chose_and_revokes_key_and_token(
     head = "a" * 40
     closed = await client.post(
         f"{ME}/{shown['id']}/close",
-        json={"final_head": head, "commits": 3, "files_changed": 5, "pushed": True, "then": then},
+        json={"final_head": head, "revisions": 3, "files_changed": 5, "pushed": True, "then": then},
     )
     assert closed.status_code == 200, closed.text
     body = closed.json()
     assert body["handed_back"] == then and body["work_item_action"] == action
     assert body["session"]["status"] == "closed" and body["session"]["reason"] == "closed"
-    assert (body["session"]["commits"], body["session"]["files_changed"], body["session"]["pushed"]) == (
+    assert (body["session"]["revisions"], body["session"]["files_changed"], body["session"]["pushed"]) == (
         3,
         5,
         True,
@@ -458,7 +493,8 @@ async def test_closing_applies_what_the_person_chose_and_revokes_key_and_token(
     assert all(r.revoked for r in await key_rows()) and await tokens_of_sessions() == []
     assert "code_session.closed" in await audit_actions()
     again = await client.post(
-        f"{ME}/{shown['id']}/close", json={"commits": 0, "files_changed": 0, "pushed": False, "then": "keep"}
+        f"{ME}/{shown['id']}/close",
+        json={"revisions": 0, "files_changed": 0, "pushed": False, "then": "keep"},
     )
     assert again.status_code == 409 and again.json()["code"] == "code_session_not_open"
     # The item is free for the next session.
@@ -472,7 +508,7 @@ async def test_then_is_required_with_an_item_and_refused_without(
     item = await item_of(client, project)
     held = (await open_session(client, project, work_item=item["tracker_key"])).json()["session"]
     free = (await open_session(client, project)).json()["session"]
-    plain = {"commits": 0, "files_changed": 0, "pushed": False}
+    plain = {"revisions": 0, "files_changed": 0, "pushed": False}
     missing = await client.post(f"{ME}/{held['id']}/close", json=plain)
     assert missing.status_code == 422 and missing.json()["code"] == "then_required"
     extra = await client.post(f"{ME}/{free['id']}/close", json={**plain, "then": "keep"})
@@ -496,7 +532,7 @@ async def test_closing_calls_the_spend_hook_that_s104_06_fills(
     await turn_on(client)
     one = (await open_session(client, project)).json()["session"]
     two = (await open_session(client, project)).json()["session"]
-    await client.post(f"{ME}/{one['id']}/close", json={"commits": 1, "files_changed": 1, "pushed": False})
+    await client.post(f"{ME}/{one['id']}/close", json={"revisions": 1, "files_changed": 1, "pushed": False})
     await as_user(client, ADMIN)
     revoked = await client.post(
         f"/api/v1/orgs/northwind/code-sessions/{two['id']}/revoke", json={"reason": "left open"}
@@ -602,7 +638,7 @@ async def test_the_lists_are_paged_filtered_and_the_persons_own(
     await turn_on(client)
     await add_member(client, DEV, "contributor", project["slug"])
     mine = [(await open_session(client, project)).json()["session"]["id"] for _ in range(3)]
-    await client.post(f"{ME}/{mine[0]}/close", json={"commits": 0, "files_changed": 0, "pushed": False})
+    await client.post(f"{ME}/{mine[0]}/close", json={"revisions": 0, "files_changed": 0, "pushed": False})
     page = (await client.get(ME, params={**ORG, "limit": 2})).json()
     assert len(page["items"]) == 2 and page["meta"]["has_more"] is True
     rest = (await client.get(ME, params={**ORG, "limit": 2, "cursor": page["meta"]["next_cursor"]})).json()
@@ -631,7 +667,7 @@ async def test_a_closed_session_that_spent_and_made_no_commit_is_marked(
     await turn_on(client)
     shown = (await open_session(client, project)).json()["session"]
     closed = await client.post(
-        f"{ME}/{shown['id']}/close", json={"commits": 0, "files_changed": 0, "pushed": False}
+        f"{ME}/{shown['id']}/close", json={"revisions": 0, "files_changed": 0, "pushed": False}
     )
     assert closed.json()["session"]["no_change"] is False, "unknown spend is never a verdict"
     async with session_scope(orgs=ALL_ORGS) as session:
@@ -648,7 +684,7 @@ async def test_the_work_items_timeline_says_who_held_it_and_handed_it_back(
     item = await item_of(client, project)
     shown = (await open_session(client, project, work_item=item["tracker_key"])).json()["session"]
     await client.post(
-        f"{ME}/{shown['id']}/close", json={"commits": 2, "files_changed": 1, "pushed": True, "then": "keep"}
+        f"{ME}/{shown['id']}/close", json={"revisions": 2, "files_changed": 1, "pushed": True, "then": "keep"}
     )
     entries = (await client.get(f"/api/v1/work-items/{item['id']}/timeline")).json()["items"]
     titles = [e["title"] for e in entries]

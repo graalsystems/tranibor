@@ -70,12 +70,12 @@ class CodeSession(Base, PkMixin, TimestampMixin):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     #: What the CLI declared: the clone's remote URL, and its own and the tool's versions.
-    repository: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    workspace_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
     client: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: What the CLI declared at the close (ADR 0344 §8): the clone's head, what the person made, whether the
     #: work branch was pushed, and what they chose for the work item (`rerun`, `resume`, `keep`).
     final_head: Mapped[str | None] = mapped_column(String(40), nullable=True)
-    commits: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    revisions: Mapped[int | None] = mapped_column(Integer, nullable=True)
     files_changed: Mapped[int | None] = mapped_column(Integer, nullable=True)
     pushed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     then_choice: Mapped[str | None] = mapped_column(String(8), nullable=True)

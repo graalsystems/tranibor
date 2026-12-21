@@ -60,6 +60,7 @@ from ..decision_session import holds_a_person_session
 from ..errors import ApiError, forbidden, not_found
 from ..keyset import keyset_page
 from ..logging import get_logger
+from ..object_store import object_store
 from ..rbac import Permission, Principal
 from ..schemas.code_sessions import (
     CodeSessionAccess,
@@ -71,7 +72,6 @@ from ..schemas.code_sessions import (
     CodeSessionOpened,
     CodeSessionPage,
     CodeSessionTokens,
-    WorkItemHandoff,
 )
 from ..security import generate_api_token
 from ..tenant_host import org_base_url
@@ -79,6 +79,7 @@ from . import lent_subscriptions
 from .agent_sessions import session_gateway
 from .events import persist_event
 from .work_item_controls import apply_control, rerun_stage
+from .work_item_handoff import handoff_of as work_item_handoff_of
 
 if TYPE_CHECKING:
     from tranibor_adapters.base import GatewayAdapter
@@ -154,7 +155,7 @@ def member_of(principal: Principal, org: str) -> bool:
 def _no_change(row: CodeSession) -> bool:
     """A closed session that spent and declared no commit: a signal for the people who govern the project,
     never a verdict (ADR 0344 §9)."""
-    return row.status == "closed" and (row.spent_usd or 0.0) > 0 and row.commits == 0
+    return row.status == "closed" and (row.spent_usd or 0.0) > 0 and row.revisions == 0
 
 
 async def dtos(session: AsyncSession, rows: Sequence[CodeSession]) -> list[CodeSessionDto]:
@@ -219,9 +220,9 @@ async def dtos(session: AsyncSession, rows: Sequence[CodeSession]) -> list[CodeS
             expires_at=row.expires_at,
             last_seen_at=row.last_seen_at,
             closed_at=row.closed_at,
-            repository=row.repository,
+            workspace_url=row.workspace_url,
             final_head=row.final_head,
-            commits=row.commits,
+            revisions=row.revisions,
             files_changed=row.files_changed,
             pushed=row.pushed,
             then=row.then_choice,
@@ -245,13 +246,6 @@ async def _project_of(session: AsyncSession, row: CodeSession) -> tuple[Project,
 
 
 # ───────────────────────────── what the hooks of other stories fill ─────────────────────────────
-
-
-async def handoff_of(session: AsyncSession, principal: Principal, item: WorkItem) -> WorkItemHandoff | None:
-    """What a person needs to take `item` over, for the answer that opens a session on it. S104-03 writes
-    `services/work_item_handoff.py` and this reads it: until then the answer carries none (`handoff:
-    null`)."""
-    return None
 
 
 async def book_code_session_spend(session: AsyncSession, row: CodeSession) -> None:
@@ -589,7 +583,7 @@ async def open_session(
         opened_at=now,
         expires_at=now + timedelta(hours=hours),
         last_seen_at=now,
-        repository=body.repository,
+        workspace_url=body.workspace_url,
         client=body.client.model_dump(exclude_none=True) if body.client is not None else None,
     )
     key: Any = None
@@ -661,7 +655,7 @@ async def open_session(
         heartbeat_seconds=HEARTBEAT_SECONDS,
     )
     log.info("code_session.opened", session_id=row.id, project=project.slug, credential=credential)
-    handoff = await handoff_of(session, principal, item) if item is not None else None
+    handoff = await work_item_handoff_of(session, object_store(), item, project) if item is not None else None
     return CodeSessionOpened(session=await one_dto(session, row), access=access, handoff=handoff)
 
 
@@ -856,9 +850,9 @@ async def close(
     item = await session.get(WorkItem, row.work_item_id) if row.work_item_id else None
     action = await _hand_back(session, principal, project, item, org_slug, body.then)
     await _end(session, row, status="closed", reason="closed")
-    row.final_head, row.commits, row.files_changed, row.pushed = (
+    row.final_head, row.revisions, row.files_changed, row.pushed = (
         body.final_head,
-        body.commits,
+        body.revisions,
         body.files_changed,
         body.pushed,
     )
@@ -872,7 +866,7 @@ async def close(
         target_id=row.id,
         project=project.slug,
         work_item=item.tracker_key if item is not None else None,
-        commits=body.commits,
+        revisions=body.revisions,
         files_changed=body.files_changed,
         pushed=body.pushed,
         then=body.then,
@@ -886,7 +880,7 @@ async def close(
         "closed",
         principal.display_name or principal.email,
         then=body.then,
-        commits=body.commits,
+        revisions=body.revisions,
         pushed=body.pushed,
         duration_s=int((_aware(row.closed_at or utcnow()) - _aware(row.opened_at)).total_seconds()),
         cost_usd=row.spent_usd,
@@ -1042,7 +1036,6 @@ __all__ = [
     "close",
     "expire_due",
     "get_mine",
-    "handoff_of",
     "list_mine",
     "list_org",
     "open_session",

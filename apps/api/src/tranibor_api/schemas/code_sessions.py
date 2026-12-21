@@ -7,11 +7,12 @@ that opens a session and in no other."""
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import Field
 
 from .base import Dto, PageMeta
+from .work_item_handoff import WorkItemHandoff
 
 CodeSessionTool = Literal["claude-code", "opencode"]
 CodeSessionPlace = Literal["local", "platform"]
@@ -37,7 +38,7 @@ class CodeSessionOpen(Dto):
     place: CodeSessionPlace = "local"
     credential: CodeSessionAsked | None = None
     model: str | None = Field(default=None, max_length=200)
-    repository: str | None = Field(default=None, max_length=500)
+    workspace_url: str | None = Field(default=None, max_length=500)
     client: CodeSessionClient | None = None
 
 
@@ -71,9 +72,9 @@ class CodeSessionDto(Dto):
     expires_at: datetime
     last_seen_at: datetime
     closed_at: datetime | None
-    repository: str | None
+    workspace_url: str | None
     final_head: str | None
-    commits: int | None
+    revisions: int | None
     files_changed: int | None
     pushed: bool | None
     then: CodeSessionThen | None
@@ -94,73 +95,6 @@ class CodeSessionAccess(Dto):
     heartbeat_seconds: int
 
 
-class HandoffRepository(Dto):
-    url: str
-    name: str
-    base_branch: str
-    work_branch: str | None
-    head: str | None
-
-
-class HandoffRecap(Dto):
-    run_id: str
-    stage: str
-    text: str
-    truncated: bool
-    withheld: bool
-
-
-class HandoffRefusedGate(Dto):
-    name: str
-    detail: str
-    annotations: dict[str, Any]
-
-
-class HandoffCiLog(Dto):
-    lines: list[str]
-    truncated: bool
-    ref: str | None
-
-
-class HandoffPendingQuestion(Dto):
-    request_id: str
-    kind: str
-    text: str
-
-
-class HandoffHeldBy(Dto):
-    code_session_id: str
-    user_display: str | None
-    since: datetime
-
-
-class HandoffLastRun(Dto):
-    id: str
-    stage: str | None
-    status: str
-    ended_at: datetime | None
-
-
-class WorkItemHandoff(Dto):
-    """What a person needs to take a work item over in a code session (ADR 0344). Nothing secret."""
-
-    work_item_id: str
-    key: str | None
-    title: str
-    state: str
-    state_display: str
-    paused: bool
-    fields: dict[str, Any]
-    repository: HandoffRepository | None
-    specification: str | None
-    recap: HandoffRecap | None
-    refused_gates: list[HandoffRefusedGate]
-    ci_log: HandoffCiLog | None
-    pending_question: HandoffPendingQuestion | None
-    held_by: HandoffHeldBy | None
-    last_run: HandoffLastRun | None
-
-
 class CodeSessionOpened(Dto):
     session: CodeSessionDto
     access: CodeSessionAccess
@@ -177,7 +111,7 @@ class CodeSessionBeat(Dto):
 
 class CodeSessionClose(Dto):
     final_head: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
-    commits: int = Field(ge=0)
+    revisions: int = Field(ge=0)
     files_changed: int = Field(ge=0)
     pushed: bool
     then: CodeSessionThen | None = None

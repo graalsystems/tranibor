@@ -9,6 +9,7 @@ what the injection patterns flag in the recap is withheld, as it is for an agent
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -20,7 +21,7 @@ from tranibor_core.recap import MAX_CHARS, build_recap
 from tranibor_core.redaction import redact
 from tranibor_core.run_journal import GATE_OUTCOME
 
-from ..db.models import ChangeRequest, Project, Run, RunEvent, WorkItem
+from ..db.models import ChangeRequest, CodeSession, Project, Run, RunEvent, User, WorkItem
 from ..errors import ApiError
 from ..schemas.work_item_handoff import (
     HandoffCheckLog,
@@ -84,11 +85,28 @@ async def handoff_of(
 
 
 async def _held_by(session: AsyncSession, item: WorkItem) -> HandoffHeldBy | None:
-    """The open code session that holds the item, `None` when none does.
-
-    S104-02 fills this in: the `code_sessions` table does not exist before it lands, so until then no
-    session holds anything and the handoff says so."""
-    return None
+    """The open code session that holds the item, `None` when none does (a session nobody beats for is
+    not a hold: its expiry is past)."""
+    row = (
+        await session.execute(
+            select(CodeSession)
+            .where(
+                CodeSession.work_item_id == item.id,
+                CodeSession.status == "open",
+                CodeSession.expires_at > datetime.now(UTC),
+            )
+            .order_by(CodeSession.opened_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        return None
+    user = await session.get(User, row.user_id)
+    return HandoffHeldBy(
+        code_session_id=row.id,
+        user_display=(user.display_name or user.email) if user is not None else None,
+        since=row.opened_at,
+    )
 
 
 async def _last_ended_run(session: AsyncSession, item: WorkItem) -> Run | None:
