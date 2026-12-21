@@ -61,7 +61,7 @@ async def _run(
     *,
     messages: list[str] | None = None,
     gates: list[dict[str, Any]] | None = None,
-    work_branch: str | None = "choregos/renew",
+    work_branch: str | None = "tranibor/renew",
     run_id: str = "run-1",
 ) -> None:
     from tranibor_api.db.models import Run, RunEvent
@@ -172,7 +172,7 @@ async def test_every_section_is_filled_from_what_the_item_holds(
                 repository=owner.slug,
                 repo_path="northwind/x",
                 url="https://github.com/northwind/x",
-                branch="choregos/from-the-change-request",
+                branch="tranibor/from-the-change-request",
                 head="deadbeef",
             )
         )
@@ -186,7 +186,7 @@ async def test_every_section_is_filled_from_what_the_item_holds(
             )
         )
     body = (await _handoff(client, item)).json()
-    assert body["workspace"]["work_ref"] == "choregos/from-the-change-request"
+    assert body["workspace"]["work_ref"] == "tranibor/from-the-change-request"
     assert body["workspace"]["head"] == "deadbeef"
     assert "Renew on the first of the month." in body["specification"]
     assert "lease renewal date logic" in body["recap"]["text"]
@@ -206,9 +206,9 @@ async def test_the_work_branch_comes_from_the_last_run_when_no_change_request_ex
     client: AsyncClient, admin: str, project: dict[str, Any]
 ) -> None:
     item = await _born(client, project)
-    await _run(item, project, work_branch="choregos/recorded")
+    await _run(item, project, work_branch="tranibor/recorded")
     repository = (await _handoff(client, item)).json()["workspace"]
-    assert repository["work_ref"] == "choregos/recorded" and repository["head"] is None
+    assert repository["work_ref"] == "tranibor/recorded" and repository["head"] is None
 
 
 async def test_a_secret_in_the_ci_log_is_redacted(
