@@ -1747,17 +1747,38 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.capacity.share": "Places d'agents par projet", // lang: fr-ok
   "admin.capacity.warmPool": "Pool préchauffé", // lang: fr-ok
   "admin.capacity.warmPoolValue": "{ready} prêts sur {desired}", // lang: fr-ok
-  "admin.capacity.isolation": "Isolation de l'agent", // lang: fr-ok
-  "admin.capacity.runtimeClass": "Classe d'exécution", // lang: fr-ok
-  "admin.capacity.podRequests": "Une exécution réserve", // lang: fr-ok
-  "admin.capacity.podLimits": "Une exécution peut utiliser", // lang: fr-ok
-  "admin.capacity.containerLine": "réserve {requests}, peut utiliser {limits}", // lang: fr-ok
-  "admin.capacity.workspace": "Espace de travail {name} : {size} sur {storageClass}", // lang: fr-ok
   "admin.capacity.defaultClass": "la classe par défaut du cluster", // lang: fr-ok
-  "admin.capacity.scratch": "Espace temporaire {name} : {size}", // lang: fr-ok
-  "admin.capacity.dashboard": "Ouvrir le tableau de bord de capacité", // lang: fr-ok
-  "admin.capacity.usage": "Les pods d'exécution utilisent", // lang: fr-ok
-  "admin.capacity.usageValue": "{cpu} CPU, {memory} sur {pods} pods", // lang: fr-ok
-  "admin.capacity.quota": "Quota {name} :", // lang: fr-ok
+  "admin.capacity.executor.agent_sandbox": "Sandboxes d'agents", // lang: fr-ok
+  "admin.capacity.executor.k8s_job": "Jobs Kubernetes", // lang: fr-ok
+  "admin.capacity.namespace": "Dans le namespace {namespace}", // lang: fr-ok
+  "admin.capacity.slots": "Places", // lang: fr-ok
+  "admin.capacity.pod": "Le pod d'une exécution", // lang: fr-ok
+  "admin.capacity.isolation": "Isolation de l'agent", // lang: fr-ok
+  "admin.capacity.podRequests": "Réserve", // lang: fr-ok
+  "admin.capacity.podLimits": "Peut utiliser jusqu'à", // lang: fr-ok
+  "admin.capacity.workspace": "Espace de travail", // lang: fr-ok
+  "admin.capacity.workspaceValue": "{size} sur {storageClass}", // lang: fr-ok
+  "admin.capacity.scratch": "Espace temporaire", // lang: fr-ok
+  "admin.capacity.scratchLine": "Espace temporaire {name} : {size}", // lang: fr-ok
+  "admin.capacity.containers": "Détail par conteneur", // lang: fr-ok
+  "admin.capacity.containerLine": "réserve {requests}, peut utiliser jusqu'à {limits}", // lang: fr-ok
+  "admin.capacity.usage": "Utilisé maintenant", // lang: fr-ok
+  "admin.capacity.usagePods": "Pods d'exécution", // lang: fr-ok
+  "admin.capacity.usageCpu": "Processeur", // lang: fr-ok
+  "admin.capacity.usageMemory": "Mémoire", // lang: fr-ok
+  "admin.capacity.quotas": "Quota du namespace", // lang: fr-ok
+  "admin.capacity.quota.value": "{used} sur {hard}", // lang: fr-ok
+  "admin.capacity.quota.source": "Selon le ResourceQuota {quota}", // lang: fr-ok
+  "admin.capacity.quota.requestsCpu": "Processeur réservé", // lang: fr-ok
+  "admin.capacity.quota.limitsCpu": "Processeur maximum", // lang: fr-ok
+  "admin.capacity.quota.requestsMemory": "Mémoire réservée", // lang: fr-ok
+  "admin.capacity.quota.limitsMemory": "Mémoire maximum", // lang: fr-ok
+  "admin.capacity.quota.storage": "Stockage", // lang: fr-ok
+  "admin.capacity.quota.volumes": "Volumes persistants", // lang: fr-ok
+  "admin.capacity.quota.pods": "Nombre de pods", // lang: fr-ok
+  "admin.capacity.quota.loadBalancers": "Équilibreurs de charge", // lang: fr-ok
+  "admin.capacity.quota.classStorage": "Stockage sur {storageClass}", // lang: fr-ok
+  "admin.capacity.quota.classVolumes": "Volumes sur {storageClass}", // lang: fr-ok
+  "admin.capacity.dashboard": "Tableau de bord", // lang: fr-ok
   "admin.capacity.gaps": "Ce que l'exécuteur n'a pas pu lire", // lang: fr-ok
 };

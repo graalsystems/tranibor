@@ -48,8 +48,19 @@ const platform: PlatformCapacity = {
           { name: "exchange", kind: "scratch", size: "4Gi" },
         ],
       },
-      quotas: [{ name: "tenant-quota", hard: { "requests.cpu": "32", "requests.memory": "40Gi" }, used: { "requests.cpu": "4700m" } }],
-      usage: { pods: 7, cpu: "3250m", memory: "6Gi" },
+      quotas: [
+        {
+          name: "tenant-quota",
+          hard: { "requests.cpu": "32", "requests.memory": "40Gi", "count/services.loadbalancers": "0" },
+          used: { "requests.cpu": "4700m", "count/services.loadbalancers": "0" },
+        },
+        {
+          name: "storage-class-quota",
+          hard: { "local-path.storageclass.storage.k8s.io/persistentvolumeclaims": "3" },
+          used: { "local-path.storageclass.storage.k8s.io/persistentvolumeclaims": "3" },
+        },
+      ],
+      usage: { pods: 4, cpu: "2514m", memory: "2600652Ki" },
       gaps: [],
     },
   ],
@@ -80,16 +91,28 @@ describe("the capacity card", () => {
     expect(within(atlas).getByText("at its share")).toBeInTheDocument();
     expect(within(screen.getByTestId("capacity-acme-orion")).queryByText("at its share")).toBeNull();
     const settings = screen.getByTestId("capacity-executor-agent_sandbox");
-    expect(within(settings).getByText("gvisor")).toBeInTheDocument();
+    // The executor and its figures as a person reads them: no raw quantity, no namespace in the text.
+    expect(within(settings).getByRole("heading", { name: /Agent sandboxes/ })).toBeInTheDocument();
+    expect(within(settings).queryByText("tranibor")).toBeNull();
+    expect(within(settings).getByText("container, gvisor")).toBeInTheDocument();
     expect(within(settings).getByText("2 ready of 2")).toBeInTheDocument();
-    expect(within(settings).getByText("1150m cpu, 1344Mi memory")).toBeInTheDocument();
-    expect(within(settings).getByText(/Workspace workspace: 5Gi on csi-rbd-sc/)).toBeInTheDocument();
-    expect(within(settings).getByText(/Scratch space exchange: 4Gi/)).toBeInTheDocument();
+    expect(within(settings).getByText("1.2 cores · 1.3 Gi")).toBeInTheDocument();
+    expect(within(settings).getByText("5 Gi on csi-rbd-sc")).toBeInTheDocument();
+    expect(within(settings).getByText("2.5 cores")).toBeInTheDocument();
+    expect(within(settings).getByText("2.5 Gi")).toBeInTheDocument();
     expect(within(settings).queryByText("stale")).toBeNull();
-    expect(within(settings).getByText("3250m CPU, 6Gi over 7 pods")).toBeInTheDocument();
+    expect(within(settings).queryByText(/2514m|2600652Ki|1150m/)).toBeNull();
     const quotas = within(settings).getByTestId("capacity-quotas");
-    expect(within(quotas).getByText("requests.cpu 4700m / 32, requests.memory 0 / 40Gi")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open the capacity dashboard" })).toHaveAttribute(
+    expect(within(quotas).getByRole("meter", { name: "CPU reserved" })).toHaveAttribute("aria-valuenow", "15");
+    expect(within(quotas).getByText("4.7 cores of 32 cores")).toBeInTheDocument();
+    expect(within(quotas).getByText("0 B of 40 Gi")).toBeInTheDocument();
+    // A quota that forbids load balancers and holds none says nothing worth watching.
+    expect(within(quotas).queryByText(/Load balancers/)).toBeNull();
+    const full = within(quotas).getByRole("meter", { name: "Volumes on local-path" });
+    expect(full).toHaveAttribute("aria-valuenow", "100");
+    expect(full.firstElementChild).toHaveClass("bg-failed");
+    expect(within(settings).getByText(/egress-gate/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Capacity dashboard" })).toHaveAttribute(
       "href",
       "https://grafana.example/d/tranibor-capacity",
     );
@@ -109,7 +132,7 @@ describe("the capacity card", () => {
     expect(screen.getByText(/The instance's settings are for the platform administrator/)).toBeInTheDocument();
     expect(screen.queryByTestId("capacity-executor-agent_sandbox")).toBeNull();
     expect(screen.queryByText(/No executor has reported/)).toBeNull();
-    expect(screen.queryByRole("link", { name: "Open the capacity dashboard" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Capacity dashboard" })).toBeNull();
     expect(within(screen.getByTestId("capacity-acme-orion")).getByText("1")).toBeInTheDocument();
   });
 
