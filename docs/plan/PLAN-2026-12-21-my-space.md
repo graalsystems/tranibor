@@ -127,6 +127,10 @@ of the answer until S105-05 and S105-11 fill them.
 - `services/space_automations.py` unions artifact schedules (`make_again`), task subscriptions (`assistant_tasks`)
   and event rules (`event_rules`) into one row shape; pause and resume write each kind's own switch.
 - MCP door: `list_my_automations`, `pause_my_automation`, `resume_my_automation`.
+- As built: a recipe's row id is its artifact's (one schedule per artifact); a task subscription is a row when its
+  trigger fires without its person (schedule, poll, event), never `on_demand` only; every event rule is a row,
+  whatever its action; the trigger is said by `tranibor_core.cron.sentence`, the console's reading ported, in
+  English. `space_automations.month_cap`, `space_policy` and `space_state` are the seams S105-05 and S105-09 fill.
 - **Proves**: each kind appears, pauses and resumes; a paused row does not fire in the task loop.
 
 ## S105-08 — held, single, never stale

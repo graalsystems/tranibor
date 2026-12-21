@@ -12,26 +12,12 @@ PREFIX = "/api/v1"
 # names the story that implements it; an entry the API does serve must be removed from here.
 CONTRACT_ONLY: dict[str, str] = {
     # S105-01 (ADR 0348): the contract of a member's space lands first; each story below serves its routes and
-    # removes its own entries (here and in `CONTRACT_ONLY_PATHS`).
-    "getMySpace": "S105-07",
-    "listMySpaceAutomations": "S105-07",
-    "pauseMySpaceAutomation": "S105-07",
-    "resumeMySpaceAutomation": "S105-07",
-    "deleteMySpaceAutomation": "S105-07",
-    "listMySpaceRuns": "S105-07",
-    "getMySpaceCosts": "S105-07",
+    # removes its own entries (here and in `CONTRACT_ONLY_PATHS`). S105-07 serves the `me/space` routes.
     "getSpacePolicy": "S105-05",
     "putSpacePolicy": "S105-05",
     "listOrgSpaces": "S105-06",
 }
 CONTRACT_ONLY_PATHS: set[str] = {
-    "/orgs/{org}/me/space",  # S105-07
-    "/orgs/{org}/me/space/automations",  # S105-07
-    "/orgs/{org}/me/space/automations/{automation_id}",  # S105-07
-    "/orgs/{org}/me/space/automations/{automation_id}/pause",  # S105-07
-    "/orgs/{org}/me/space/automations/{automation_id}/resume",  # S105-07
-    "/orgs/{org}/me/space/runs",  # S105-07
-    "/orgs/{org}/me/space/costs",  # S105-07
     "/orgs/{org}/space-policy",  # S105-05
     "/orgs/{org}/spaces",  # S105-06
 }

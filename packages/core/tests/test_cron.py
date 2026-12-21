@@ -74,3 +74,62 @@ def test_the_minimum_gap() -> None:
     assert min_gap("0 6 * * *") == 86400
     assert min_gap("0,3 6 * * *") == 180
     assert min_gap("0 0 1 1 *", samples=3) >= 365 * 86400
+
+
+# -- a schedule is a sentence (ADR 0338 §3, S105-07): the console's reading, case for case -------------------
+
+
+@pytest.mark.parametrize(
+    ("cron", "said"),
+    [
+        ("0 13 * * 4", "Every Thursday at 13:00"),
+        ("30 7 * * 4,1", "Every Monday and Thursday at 7:30"),
+        ("0 9 * * 0,1,3", "Every Monday, Wednesday and Sunday at 9:00"),
+        ("0 8 * * 7", "Every Sunday at 8:00"),
+        ("0 8 * * SUN", "Every Sunday at 8:00"),
+        ("0 8 * * mon-wed", "Every Monday, Tuesday and Wednesday at 8:00"),
+        ("0 8 * * 6-7", "Every Saturday and Sunday at 8:00"),
+        ("15 6 * * *", "Every day at 6:15"),
+        ("15 6 * * 0-6", "Every day at 6:15"),
+        ("30 7 * * 1-5", "Every weekday, Monday to Friday, at 7:30"),
+        ("0 9 1 * *", "On the 1st of every month at 9:00"),
+        ("0 9 2 * *", "On the 2nd of every month at 9:00"),
+        ("0 9 3 * *", "On the 3rd of every month at 9:00"),
+        ("0 9 11 * *", "On the 11th of every month at 9:00"),
+        ("0 9 22 * *", "On the 22nd of every month at 9:00"),
+        ("0 9 31 * *", "On the 31st of every month at 9:00"),
+        ("0 9,17 * * 1", "Every Monday at 9:00 and 17:00"),
+        ("5 * * * *", "Every hour, at minute 5"),
+    ],
+)
+def test_a_cron_is_said_as_the_console_says_it(cron: str, said: str) -> None:
+    from tranibor_core.cron import sentence
+
+    assert sentence(cron) == said
+    assert sentence(cron, "Europe/Paris") == f"{said} (Europe/Paris)"
+    assert sentence(cron, " ") == said
+
+
+@pytest.mark.parametrize(
+    "cron",
+    [
+        "*/15 * * * *",
+        "0 */2 * * *",
+        "0 9 1 * 1",
+        "0 9 * 1 *",
+        "0 9 * * 1/2",
+        "0 25 * * 1",
+        "60 9 * * 1",
+        "0 9 * * 8",
+        "0 9 32 * *",
+        "0 9 * * 5-1",
+        "nonsense",
+        "0 9 * * * *",
+        "0 9 L * *",
+        "0 * * * 1",
+    ],
+)
+def test_a_cron_that_cannot_be_said_is_given_back_as_is_never_guessed(cron: str) -> None:
+    from tranibor_core.cron import sentence
+
+    assert sentence(cron, "UTC") == f"{cron} (UTC): a cron that cannot be said in words, it runs as written"

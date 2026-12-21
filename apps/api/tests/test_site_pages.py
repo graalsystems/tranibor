@@ -350,9 +350,18 @@ async def test_the_mcp_page_s_token_opens_the_door_and_the_tools_are_its_table(
     served = {tool["name"] for tool in listed.json()["result"]["tools"]}
     table = _page("integrate/mcp.md").split("## The door and its tools", 1)[1].split("\n## ", 1)[0]
     documented = set(re.findall(r"^\| `([a-z_]+)` \|", table, re.M))
-    # The page's token is bound to a project: it sees nothing else, so not a person's artifacts (S95-09) nor
+    # The page's token is bound to a project: it sees nothing else, so not a person's artifacts (S95-09), what
+    # runs in their name (S105-07), nor
     # the creation of a project (ADR 0311), which the table says. A token bound to none is served all of it.
-    personal = {"list_my_artifacts", "read_my_artifact", "create_project"}
+    personal = {
+        "list_my_artifacts",
+        "read_my_artifact",
+        "create_project",
+        # What runs in a person's name (S105-07): their own space belongs to no project.
+        "list_my_automations",
+        "pause_my_automation",
+        "resume_my_automation",
+    }
     assert served == documented - personal, (served, documented)
     assert table.count("Not announced to a token bound to a project") == len(personal)
     await _login_back(client)
