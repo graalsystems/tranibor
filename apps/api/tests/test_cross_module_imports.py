@@ -33,6 +33,7 @@ ALLOWED_SOURCES = frozenset(
         # S88-09: the knowledge audit's tests reuse the sources tests' SharePoint source.
         # #3530: the render checks' tests reuse the theme title font tests' fixtures.
         # ADR 0347 (#3507): a project's health tests reuse the MCP door readers' contributor and reader run.
+        # S104-12: the MCP door's handoff tool reuses the handoff tests' work item and code session.
         "test_a2a_guide",
         "test_a2a_inbound",
         "test_a2a_push",
@@ -94,6 +95,7 @@ ALLOWED_SOURCES = frozenset(
         "test_triggers",
         "test_web_fetch_tool",
         "test_web_search_tool",
+        "test_work_item_handoff",
         "test_work_item_responsible_at_birth",
     }
 )
