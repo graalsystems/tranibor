@@ -5341,6 +5341,14 @@ stories:
     size: S
     depends_on: [S63-54, S63-56]
     notes: "Found in production on 2026-12-21. ADR 0154 §4: every Ask turn is detached. A cancelled turn keeps the question and a note `note.stopped` with the turn's steps; Try again replaces it."
+  - id: S63-149
+    title: "fix(api,plugin): a proposal the platform refuses tells the assistant which input and why"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-50, S102-07]
+    notes: "Found in production on 2026-12-21: told only that a make's fields were refused, Ask proposed again without the reads and the form. The refusal names each refused input and the reason from `validate_fields`. Ask 0.3.14 is told the shape of `parameters`."
   - id: S63-150
     title: "fix(api,core,runner,web): a streamed answer cut at the output limit is seen as cut, and a turn cut twice says so"
     stream: S63
@@ -5357,6 +5365,14 @@ stories:
     size: XS
     depends_on: [S63-50]
     notes: "Found in production on 2026-12-21. Ask 0.3.15: 5 $ per discussion (the platform's default) and 50 $ per person and month, was 1 $ and 10 $."
+  - id: S63-152
+    title: "fix(api,web): the notice of a make's end opens what it made"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S102-02]
+    notes: "Found in production on 2026-12-21: a deck a make wrote was announced by its name only, in English, with no way to open it. The notice links each file's version, the discussion shows its card to whoever may read it, and the phrases `notice.make_made` and `notice.make_failed` are translated."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64
