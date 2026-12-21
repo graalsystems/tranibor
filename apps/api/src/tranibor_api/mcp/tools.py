@@ -2330,10 +2330,12 @@ async def announced_tools(ctx: Context) -> list[Tool]:
         visible = await assistant_tools(ctx)
         return _within_agent(ctx, visible)
     visible = []
-    # A person's artifacts (S95-09): two tools of their own, on a person's door only.
+    # A person's artifacts (S95-09) and what runs in their name (S105-07): tools of their own, on a person's
+    # door only.
     from .artifact_tools import persons_artifact_tools
+    from .space_tools import space_tools
 
-    for tool in [*core_tools(ctx), *persons_artifact_tools(ctx)]:
+    for tool in [*core_tools(ctx), *persons_artifact_tools(ctx), *space_tools(ctx)]:
         if tool.gated and not any(
             principal.can(tool.needs, org, p.slug) for p, org in await _visible_projects(ctx)
         ):
