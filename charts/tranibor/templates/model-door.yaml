@@ -124,7 +124,8 @@ metadata:
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: choregos-litellm
+      app.kubernetes.io/component: gateway
+      app.kubernetes.io/instance: {{ .Release.Name }}
   policyTypes: ["Ingress"]
   ingress:
     - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: {{ $ingress.gatewayNamespace | default "gateway" | quote }} } } }]

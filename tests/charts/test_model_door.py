@@ -34,6 +34,12 @@ ADMIN = [
 ]
 ENV = ("TRANIBOR_CODE_SESSIONS", "TRANIBOR_MODEL_DOOR_URL")
 
+
+def _api_ingress_default(key: str) -> Any:
+    """A default of the API's ingress, as `values.yaml` writes it."""
+    return yaml.safe_load((CHART / "values.yaml").read_text())["api"]["ingress"][key]
+
+
 pytestmark = pytest.mark.skipif(shutil.which("helm") is None, reason="helm absent")
 
 
@@ -41,7 +47,7 @@ def _render(*json_sets: str) -> subprocess.CompletedProcess[str]:
     command = [
         "helm",
         "template",
-        "choregos",
+        "tranibor",
         str(CHART),
         "--api-versions",
         "extensions.agents.x-k8s.io/v1beta1/SandboxTemplate",
@@ -89,17 +95,17 @@ def _routed_paths(documents: list[dict[str, Any]], kind: str) -> tuple[list[str]
         for rule in door["spec"]["rules"]:
             assert rule["host"] == HOST
             for path in rule["http"]["paths"]:
-                assert path["backend"]["service"] == {"name": "choregos-litellm", "port": {"number": 4000}}
+                assert path["backend"]["service"] == {"name": "tranibor-litellm", "port": {"number": 4000}}
                 (exact if path["pathType"] == "Exact" else prefix).append(path["path"])
         return exact, prefix
     route = _named(documents, "HTTPRoute", "tranibor-model-door")
     assert route is not None
     assert route["spec"]["hostnames"] == [HOST]
-    assert route["spec"]["parentRefs"] == [{"name": "choregos-gateway", "namespace": "gateway"}]
+    assert route["spec"]["parentRefs"] == [{"name": _api_ingress_default("gateway"), "namespace": "gateway"}]
     exact = []
     prefix = []
     for rule in route["spec"]["rules"]:
-        assert [(b["name"], b["port"]) for b in rule["backendRefs"]] == [("choregos-litellm", 4000)]
+        assert [(b["name"], b["port"]) for b in rule["backendRefs"]] == [("tranibor-litellm", 4000)]
         for match in rule["matches"]:
             (exact if match["path"]["type"] == "Exact" else prefix).append(match["path"]["value"])
     return exact, prefix
@@ -163,7 +169,9 @@ def test_the_door_annotations_and_timeout_are_the_doors_own() -> None:
 def test_the_gateways_pods_admit_the_entrance_only_while_the_door_is_on() -> None:
     on = _named(_documents(ON, GATEWAY, HOSTS), "NetworkPolicy", "tranibor-model-door-ingress")
     assert on is not None
-    assert on["spec"]["podSelector"] == {"matchLabels": {"app.kubernetes.io/name": "choregos-litellm"}}
+    assert on["spec"]["podSelector"] == {
+        "matchLabels": {"app.kubernetes.io/component": "gateway", "app.kubernetes.io/instance": "tranibor"}
+    }
     assert on["spec"]["policyTypes"] == ["Ingress"]
     (rule,) = on["spec"]["ingress"]
     assert rule["from"] == [
