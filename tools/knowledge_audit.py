@@ -1,4 +1,4 @@
-"""Measure the knowledge audit's judge (S88-12) and probe a real base's export (S88-05), ADR 0246 §11.
+"""Measure the knowledge audit's judge (S88-12) and probe a real base's export (S88-05), ADR 0346 §11.
 
 Two commands, one pipeline: the documents are cut into passages by the API's own chunker, paired as the
 audit pairs them (`plan_pairs`), judged, and each verdict checked as the audit checks it (both quotes in

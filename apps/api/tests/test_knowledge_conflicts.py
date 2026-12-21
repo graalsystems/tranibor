@@ -182,7 +182,7 @@ def test_the_key_does_not_depend_on_the_order_case_or_spacing_of_the_sides() -> 
 async def test_a_search_hit_carries_its_open_conflict_only_where_the_deployment_serves_it(
     client: AsyncClient, admin: str, monkeypatch: Any
 ) -> None:
-    """S88-13: off by default (ADR 0246 §12); on, a hit holding a conflict's sentence names the other side,
+    """S88-13: off by default (ADR 0346 §12); on, a hit holding a conflict's sentence names the other side,
     and a dismissed conflict is not carried."""
     from sqlalchemy import select
     from tranibor_api.config import get_settings

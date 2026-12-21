@@ -86,7 +86,7 @@ class Hit:
     status: str = "stable"
     stale: bool = False
     #: the open conflicts whose sentence this passage holds (S88-13): the other side's file, section and
-    #: subject. Served only where the deployment turned it on (`knowledge_disputed_hits`, ADR 0246 §12).
+    #: subject. Served only where the deployment turned it on (`knowledge_disputed_hits`, ADR 0346 §12).
     disputed: list[dict[str, str]] = field(default_factory=list)
 
 
