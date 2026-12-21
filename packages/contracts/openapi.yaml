@@ -11061,7 +11061,7 @@ components:
         files_changed: { type: [integer, "null"], minimum: 0 }
         pushed: { type: [boolean, "null"] }
         then: { oneOf: [{ $ref: "#/components/schemas/CodeSessionThen" }, { type: "null" }], description: "what the person chose for the work item at close; null until then" }
-        no_change: { type: boolean, description: "true when the session was closed with no commit and no changed file" }
+        no_change: { type: boolean, description: "true for a closed session that spent and declared no commit: a signal for the people who govern the project, never a verdict" }
         revoked_by: { type: [string, "null"], description: "the display name of who revoked it" }
         revoke_reason: { type: [string, "null"] }
     CodeSessionAccess:

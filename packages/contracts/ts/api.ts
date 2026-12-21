@@ -280,7 +280,7 @@ export type CodeSessionDto = {
   pushed: boolean | null;
   /** what the person chose for the work item at close; null until then */
   then: CodeSessionThen | null;
-  /** true when the session was closed with no commit and no changed file */
+  /** true for a closed session that spent and declared no commit: a signal for the people who govern the project, never a verdict */
   no_change: boolean;
   /** the display name of who revoked it */
   revoked_by: string | null;
