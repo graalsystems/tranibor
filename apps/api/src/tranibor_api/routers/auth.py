@@ -84,6 +84,7 @@ from ..services.assistant_delegations import Consented, PendingConsent, read_con
 from ..services.avatars import avatar_url
 from ..services.identity_relink import RESERVED_PREFIXES, normalised_issuer, placeholder, relink_candidates
 from ..services.responsibility import MEMBERSHIP_REMOVED, ROLE_LOWERED, release_after_membership
+from ..services.spaces import ensure_for_membership
 from ..tenant_host import TenantDoor, tenant_door
 from ..tenant_sign_in import OidcProvider, SignInHint, TenantSignIn, email_domain, resolve
 
@@ -951,6 +952,9 @@ async def _map_groups_to_roles(
                     source="idp" if ecraser else "manual",
                 )
             )
+            await session.flush()
+            # A member's space comes with the membership, in the same transaction (ADR 0348 §3).
+            await ensure_for_membership(session, org, user)
         elif ecraser and existing.role != roles[org.slug]:
             # The role follows the provider, the provenance does not: a manual row stays manual.
             existing.role = str(roles[org.slug])

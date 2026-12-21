@@ -51,6 +51,7 @@ from ..schemas.network import NetworkActivity, NetworkActivityRow
 from ..services.audit_reading import entry_detail, entry_of, readable_scope
 from ..services.capacity import platform_capacity
 from ..services.responsibility import MEMBERSHIP_REMOVED, ROLE_LOWERED, release_after_membership
+from ..services.spaces import ensure_for_membership
 
 router = APIRouter(tags=["admin"])
 
@@ -406,6 +407,10 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
             role=str(stored),
         )
         session.add(existing)
+        await session.flush()
+        # A member's space comes with the membership, on the organisation or on one of its projects, in the
+        # same transaction (ADR 0348 §3).
+        await ensure_for_membership(session, organization, user)
     else:
         existing.role = str(stored)
     if lowered:

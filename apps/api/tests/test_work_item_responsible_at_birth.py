@@ -21,6 +21,7 @@ from tranibor_api.config import Settings, get_settings
 from .agent_scopes_kit import add_member, as_user
 from .kits.assistant_install import offline  # noqa: F401
 from .kits.assistant_launches import work_items
+from .kits.spaces import become_space
 from .kits.synthetic_installation import synthetic_installation  # noqa: F401
 from .test_agent_release_channels import token_client
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
@@ -303,21 +304,11 @@ async def test_a_launch_confirmed_through_a_legacy_token_is_only_offered(
 async def test_a_launch_confirmed_through_a_legacy_token_in_a_personal_space_offers_nothing(
     client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream, app: Any
 ) -> None:
-    from tranibor_api.db.models import Project
-    from tranibor_api.db.session import session_scope
 
     await _bound(client, project, offline)
     conversation = await _conversation()
     (action,) = await _propose(client, upstream, conversation)
-    async with session_scope(orgs="*") as session:
-        owner = await _user_id(ADMIN)
-        # one personal space per owner: the one the sign-in made gives way to this one
-        await session.execute(
-            update(Project).where(Project.owner_user_id == owner).values(kind="shared", owner_user_id=None)
-        )
-        await session.execute(
-            update(Project).where(Project.id == project["id"]).values(kind="personal", owner_user_id=owner)
-        )
+    await become_space(project["id"], await _user_id(ADMIN))
     app.dependency_overrides[get_settings] = lambda: Settings(legacy_decision_routes="conversation_actions")
     try:
         async with await token_client(app, client) as machine:
@@ -426,19 +417,12 @@ async def test_a_trigger_without_a_pointer_leaves_nobody(client: AsyncClient, ad
 
 
 async def _personal(client: AsyncClient, project: dict[str, Any], owner: str) -> None:
-    from tranibor_api.db.models import Project
-    from tranibor_api.db.session import session_scope
 
     # The tracker first: the project frame's connectors are not a space's (ADR 0348 §5).
     await client.put(
         f"/api/v1/projects/{project['id']}/connectors/tracker", json={"type": "internal", "config": {}}
     )
-    async with session_scope(orgs="*") as session:
-        await session.execute(
-            update(Project)
-            .where(Project.id == project["id"])
-            .values(kind="personal", owner_user_id=await _user_id(owner))
-        )
+    await become_space(project["id"], await _user_id(owner))
 
 
 async def test_a_scheduled_item_in_a_personal_space_offers_nothing(

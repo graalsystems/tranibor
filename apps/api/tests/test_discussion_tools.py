@@ -272,7 +272,8 @@ async def test_a_governed_write_a_discussion_cannot_propose_is_named_by_the_read
         "orders",
         "org_admin",
     )
-    assert "1 member(s) of the audience have no personal space yet" in warning["message"], warning["message"]
+    # Every member has a space since S105-03: the reader's is named from the start.
+    assert f"not turned on for the personal space of {READER}" in warning["message"], warning["message"]
     assert "do not propose them" in warning["message"]
     assert warning["rebind"] is False, "binding a governed write again does not let a discussion propose it"
     _plain(warning["message"])

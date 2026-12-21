@@ -83,7 +83,7 @@ from .handed_files import HandedFile, hand_files
 from .initiator import initiator
 from .org_groups import groups_of
 from .routing import validate_fields
-from .spaces import personal_space
+from .spaces import space_of
 from .task_poll import due_objects
 from .tickets import create_work_item, start_work_item
 
@@ -406,7 +406,7 @@ async def start_run(  # noqa: PLR0913 - one run: who, what, why, keyword-only
     (S103-01, ADR 0335): a run the subscription started, or one its subscriber started from the task's page;
     never one started from a discussion, which answers the discussion."""
     inputs = _checked_fields(fields)
-    space = await personal_space(session, organisation, user)
+    space = await space_of(session, organisation, user)
     if _makes_a_recipe(row, declared):
         # A recipe's `tools` (ADR 0334 §1): only reads its person may call in Ask, else 422 before anything.
         from .recipe_tools import check_at_start
@@ -534,7 +534,7 @@ async def run_now(  # noqa: PLR0913 - one click: who, what, with which inputs, k
     )
     if sub is not None:
         sub.last_run_at = now
-    space = await personal_space(session, organisation, user)
+    space = await space_of(session, organisation, user)
     return item, space.slug
 
 

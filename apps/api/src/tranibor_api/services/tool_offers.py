@@ -73,7 +73,7 @@ from ..schemas.tool_offers import ToolOffer as ToolOfferDto
 from . import make_jobs, person_artifacts, recipe_replays, recipe_tools
 from .assistant_access import holds
 from .connector_persons import groups_of_user
-from .spaces import personal_space
+from .spaces import space_of
 
 PENDING: Final = "pending"
 APPROVED: Final = "approved"
@@ -649,7 +649,7 @@ async def _check_reach(session: AsyncSession, principal: Principal, row: ToolOff
     user = await session.get(User, principal.user_id)
     if organisation is None or user is None:
         raise not_found("Tool offer", row.id)
-    space = await personal_space(session, organisation, user)
+    space = await space_of(session, organisation, user)
     found = await recipe_tools.owner_reach(session, space, user.id)
     refused: dict[str, str] = {}
     for name in tool_names(list(recipe.tools)):

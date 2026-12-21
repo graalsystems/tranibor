@@ -36,14 +36,14 @@ async def seeded_personal_space(email: str, org_slug: str = "northwind") -> None
     from tranibor_api.db.models import Organization, PolicyDef, User
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.definitions import policy_model
-    from tranibor_api.services.spaces import personal_space
+    from tranibor_api.services.spaces import space_of
 
     async with session_scope(orgs="*") as session:
         organisation = (
             await session.execute(select(Organization).where(Organization.slug == org_slug))
         ).scalar_one()
         user = (await session.execute(select(User).where(User.email == email))).scalar_one()
-        space = await personal_space(session, organisation, user)
+        space = await space_of(session, organisation, user)
         policy = policy_model(None)
         policy.sandbox.llm_security_analyzer = False
         session.add(

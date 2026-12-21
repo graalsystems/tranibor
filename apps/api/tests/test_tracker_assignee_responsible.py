@@ -29,6 +29,7 @@ from tranibor_adapters.fakes.kubernetes import FakeKubernetesApi
 from tranibor_contracts import EventType
 
 from .conftest import login
+from .kits.spaces import make_space
 from .test_plugin_tracker import HOOK, _ready, kube  # noqa: F401 - `kube` is a fixture used by name
 from .test_plugin_tracker import SECRET as DESK_SECRET
 
@@ -572,7 +573,7 @@ async def test_who_may_hold_the_item_is_checked_beyond_item_control(
     async with session_scope(orgs="*") as session:
         space = await session.get(Project, project["id"])
         assert space is not None
-        space.kind, space.owner_user_id = "personal", dev
+        await make_space(session, space, dev)
     await _deliver(client, "assigned", "d-5", mine)
     # Row-level security shows a personal space to its owner only (PostgreSQL): read it as the owner.
     await login(client, "dev@northwind.dev")
