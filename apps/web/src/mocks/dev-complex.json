@@ -1716,6 +1716,7 @@
     "size",
     "risk"
    ],
+   "optional_outputs": [],
    "gates": [],
    "on_fail": "On failure it retries up to 2 time(s) from “To triage”, then goes to “Needs a human”.",
    "on_reject": null,
@@ -1749,6 +1750,7 @@
     "spec_markdown",
     "allowed_paths"
    ],
+   "optional_outputs": [],
    "gates": [],
    "on_fail": "On failure it retries up to 2 time(s) from “Triaged”, then goes to “Needs a human”.",
    "on_reject": null,
@@ -1781,6 +1783,7 @@
    "actor_type": "human",
    "who": "a person of group `product-owners`, within 24 h",
    "outputs": [],
+   "optional_outputs": [],
    "gates": [],
    "on_fail": null,
    "on_reject": "If rejected, back to “Triaged”.",
@@ -1813,6 +1816,7 @@
    "outputs": [
     "plan_markdown"
    ],
+   "optional_outputs": [],
    "gates": [],
    "on_fail": "On failure it retries up to 2 time(s) from “Specification approved”, then goes to “Needs a human”.",
    "on_reject": null,
@@ -1845,6 +1849,7 @@
    "actor_type": "agent",
    "who": "the agent `developer` (role implement, model profile:standard)",
    "outputs": [],
+   "optional_outputs": [],
    "gates": [
     {
      "name": "scope_respected",
@@ -1901,6 +1906,7 @@
    "outputs": [
     "test_report"
    ],
+   "optional_outputs": [],
    "gates": [
     {
      "name": "evidence_present",
@@ -1943,6 +1949,7 @@
    "outputs": [
     "docs_report"
    ],
+   "optional_outputs": [],
    "gates": [
     {
      "name": "scope_respected",
@@ -1999,6 +2006,7 @@
     "review_markdown",
     "verdict"
    ],
+   "optional_outputs": [],
    "gates": [
     {
      "name": "outputs_in",
@@ -2042,6 +2050,7 @@
     "security_review_markdown",
     "verdict"
    ],
+   "optional_outputs": [],
    "gates": [
     {
      "name": "outputs_in",
@@ -2084,6 +2093,7 @@
    "outputs": [
     "review_markdown"
    ],
+   "optional_outputs": [],
    "gates": [
     {
      "name": "scope_respected",
@@ -2135,6 +2145,7 @@
    "outputs": [
     "release_notes_markdown"
    ],
+   "optional_outputs": [],
    "gates": [],
    "on_fail": "On failure it retries up to 2 time(s) from “Security reviewed”, then goes to “Needs a human”.",
    "on_reject": null,
@@ -2169,6 +2180,7 @@
    "actor_type": "system",
    "who": "the platform, which opens the pull request",
    "outputs": [],
+   "optional_outputs": [],
    "gates": [],
    "on_fail": "On failure it retries up to 2 time(s) from “Release notes written”, then goes to “Needs a human”.",
    "on_reject": null,
@@ -2199,6 +2211,7 @@
    "actor_type": "human",
    "who": "a person of group `maintainers`, within 24 h",
    "outputs": [],
+   "optional_outputs": [],
    "gates": [],
    "on_fail": null,
    "on_reject": "If rejected, back to “Addressing the review”.",
@@ -2229,6 +2242,7 @@
    "actor_type": "system",
    "who": "the platform, which merges the pull request",
    "outputs": [],
+   "optional_outputs": [],
    "gates": [
     {
      "name": "ci_green",
@@ -2290,6 +2304,7 @@
    "actor_type": "agent",
    "who": "the agent `ci_fixer` (role fix_ci, model profile:standard)",
    "outputs": [],
+   "optional_outputs": [],
    "gates": [
     {
      "name": "scope_respected",
@@ -2336,6 +2351,7 @@
    "actor_type": "human",
    "who": "a person of group `release-captains`, within 4 h",
    "outputs": [],
+   "optional_outputs": [],
    "gates": [],
    "on_fail": null,
    "on_reject": null,
@@ -2366,6 +2382,7 @@
    "actor_type": "system",
    "who": "the platform",
    "outputs": [],
+   "optional_outputs": [],
    "gates": [
     {
      "name": "action_succeeded",
@@ -2411,6 +2428,7 @@
    "outputs": [
     "verdict"
    ],
+   "optional_outputs": [],
    "gates": [
     {
      "name": "outputs_in",
@@ -2457,6 +2475,7 @@
    "actor_type": "human",
    "who": "a person of group `maintainers`, within 24 h",
    "outputs": [],
+   "optional_outputs": [],
    "gates": [],
    "on_fail": null,
    "on_reject": null,
