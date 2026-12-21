@@ -114,8 +114,16 @@ of the answer until S105-05 and S105-11 fill them.
 
 ## S105-04 — the owner's role
 
-- `Role.SPACE_OWNER` (S105-01) and its permission set in `rbac.py`; the principal gets it for its own space only, in
-  `deps._principal_from_user`, from the module and never from a membership row.
+- `Role.SPACE_OWNER` (S105-01) and its permission set in `rbac.py`: `project:read`, `item:control`, `item:decide`,
+  `workflow:write`. What runs in the person's name is theirs by its `owner_user_id`, not by a permission; the
+  space's policy is not the owner's to write (a personal installation's owner excepted, ADR 0242).
+- The principal gets it for its own space only: `Principal.spaces` (`org → slug`), filled in
+  `deps._principal_from_user` (and the principals built on a person's behalf) by `spaces.owned_by`, one query on
+  `uq_projects_personal_owner`, never from a membership row (a row naming `space_owner` grants nothing).
+  `role_for` answers `space_owner` there, and nothing for another person's space (the organisation role does
+  not reach it); `permissions` gives the fixed set without the organisation role's; a governed action's rank
+  there is a project owner's (`actions.rank`). A space's work item is a 404 to anyone but its owner
+  (`work_item_access.load`), as under row-level security.
 - **Proves**: an organisation viewer controls a work item of their own space; another member of any role reads
   nothing of it (PostgreSQL row-level security test, `test_rls_postgres.py`).
 
