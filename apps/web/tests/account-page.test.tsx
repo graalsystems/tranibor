@@ -3,7 +3,6 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import { fireEvent } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AccountPage from "@/app/account/page";
-import AdminPage from "@/app/admin/page";
 import { api } from "@/lib/api";
 import { ThemeProvider } from "@/lib/theme";
 
@@ -55,11 +54,11 @@ const row = (org: string, role: string, project_slug?: string) => ({ org, role, 
 /** The Roles card; the Organisation card (S40-24), in the administration, names the slug on its own. */
 const rolesCard = () => screen.getByRole("heading", { name: "Roles" }).closest("section")!;
 
-function wrap(Page: () => React.ReactNode = AccountPage) {
+function wrap() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <ThemeProvider>
-        <Page />
+        <AccountPage />
       </ThemeProvider>
     </QueryClientProvider>,
   );
@@ -269,29 +268,6 @@ describe("my account, on a personal installation (ADR 0242 §4)", () => {
     await waitFor(() => expect(api.authMethods).toHaveBeenCalled());
     await screen.findByRole("heading", { name: "Roles" });
     expect(screen.queryByRole("link", { name: "Pair a phone" })).toBeNull();
-  });
-});
-
-describe("administration overview", () => {
-  it("opens with the Organisation card, and holds nothing of the signed-in person (S40-24)", async () => {
-    vi.mocked(api.edition).mockResolvedValue({ edition: "community", features: [] } as never);
-    vi.mocked(api.myTokens).mockClear();
-    wrap(AdminPage);
-    const titles = (await screen.findAllByRole("heading")).map((h) => h.textContent);
-    expect(titles[0]).toBe("Organisation");
-    expect(await screen.findByLabelText("Display name")).toBeTruthy();
-    for (const title of ["Session", "Roles", "Profile", "Preferences", "Access tokens", "My access tokens"])
-      expect(screen.queryByRole("heading", { name: title })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Create an API token/ })).toBeNull();
-    expect(api.myTokens).not.toHaveBeenCalled();
-  });
-
-  it("keeps the network on its own page: no network card on the overview (S44-04)", async () => {
-    vi.mocked(api.edition).mockResolvedValue({ edition: "community", features: [] } as never);
-    wrap(AdminPage);
-    await screen.findByRole("heading", { name: "Organisation" });
-    for (const title of ["What agents may reach", "Network access", "Outbound proxy", "Network activity"])
-      expect(screen.queryByRole("heading", { name: title })).toBeNull();
   });
 });
 

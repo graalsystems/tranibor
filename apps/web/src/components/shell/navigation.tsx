@@ -444,7 +444,8 @@ export function isIdentitySection(section: {
 
 /**
  * The administration's sections: the core's screens, then one per section an extension declares (ADR 0032),
- * in two groups (owner review of 2026-11-03). What one organisation administers comes first; what spans
+ * grouped by what one comes for (owner review of 2026-12-22); the overview shows the same groups as boxes.
+ * What one organisation administers comes first; what spans
  * the whole instance (every organisation, the deployment) is its own group, so a platform
  * administrator does not read the list of every tenant as a page of their organisation. A section of
  * scope `platform` is only served to a platform administrator (`/ui/admin-sections`), so an
@@ -484,38 +485,48 @@ export function adminGroups(
   }) => page(`/admin/x/${s.id}`, s.title, sectionIcon(s.icon));
   // A section drawn on a page of the core (Identity, or the one its `page` names) has no entry of its own.
   const shown = extensionSections.filter((s) => !isIdentitySection(s) && !s.page);
+  // What one configures (S55-11): the administration wears the hue of Admin in the sidebar.
+  const group = (title: MessageKey, entries: NavEntry[]): NavGroup => ({
+    title: t(title),
+    hue: GROUP_HUES.configure,
+    entries,
+  });
   return [
-    {
-      title: t("shell.nav.groupAdministration"),
-      // What one configures (S55-11): the administration wears the hue of Admin in the sidebar.
-      hue: GROUP_HUES.configure,
-      entries: [
-        page("/admin", t("shell.nav.overview"), LayoutDashboard),
-        // Two organisation pages with addresses of their own, listed here since S91-33.
-        pages("/costs", t("shell.nav.spend"), Wallet),
-        pages("/integrations", t("shell.nav.integrations"), Plug),
-        pages("/admin/members", t("shell.nav.members"), Users),
-        pages("/admin/groups", t("shell.nav.groups"), UsersRound),
-        page("/admin/ask", t("shell.nav.ask"), MessageSquareText),
-        page("/admin/automations", t("shell.nav.automations"), CalendarClock),
-        page("/admin/code-sessions", t("shell.nav.codeSessions"), Terminal),
-        page("/admin/artifacts", t("shell.nav.artifactSettings"), FileStack),
-        page("/admin/notifications", t("shell.nav.notifications"), Bell),
-        page("/admin/models", t("shell.nav.models"), Cpu),
-        page("/admin/models/providers", t("shell.nav.providers"), PlugZap),
-        page("/admin/data-classes", t("shell.nav.dataClasses"), ShieldCheck),
-        page("/admin/remote-agents", t("shell.nav.remoteAgents"), Bot),
-        // Its tabs, a host's rule and the creation page are below it: the entry stays the current one there.
-        pages("/admin/egress", t("shell.nav.network"), Globe),
-        ...(can.outposts
-          ? [pages("/admin/outposts", t("shell.nav.outposts"), RadioTower)]
-          : []),
-        page("/admin/identity", t("shell.nav.identity"), Fingerprint),
-        // One entry has its own page below the log (#2953): the entry stays the current one there.
-        pages("/admin/audit", t("shell.nav.audit"), ScrollText),
-        ...shown.filter((s) => s.scope !== "platform").map(extension),
-      ],
-    },
+    group("shell.nav.groupOrganisation", [
+      page("/admin", t("shell.nav.overview"), LayoutDashboard),
+      page("/admin/settings", t("shell.nav.settings"), Settings),
+      page("/admin/policy-ceiling", t("shell.nav.policyCeiling"), Gauge),
+      pages("/costs", t("shell.nav.spend"), Wallet),
+      pages("/integrations", t("shell.nav.integrations"), Plug),
+      ...shown.filter((s) => s.scope !== "platform").map(extension),
+    ]),
+    group("shell.nav.groupPeople", [
+      pages("/admin/members", t("shell.nav.members"), Users),
+      pages("/admin/groups", t("shell.nav.groups"), UsersRound),
+      page("/admin/identity", t("shell.nav.identity"), Fingerprint),
+    ]),
+    group("shell.nav.groupNetwork", [
+      // Its tabs, a host's rule and the creation page are below it: the entry stays the current one there.
+      pages("/admin/egress", t("shell.nav.network"), Globe),
+      ...(can.outposts
+        ? [pages("/admin/outposts", t("shell.nav.outposts"), RadioTower)]
+        : []),
+      // One entry has its own page below the log (#2953): the entry stays the current one there.
+      pages("/admin/audit", t("shell.nav.audit"), ScrollText),
+    ]),
+    group("shell.nav.groupAi", [
+      page("/admin/models", t("shell.nav.models"), Cpu),
+      page("/admin/models/providers", t("shell.nav.providers"), PlugZap),
+      page("/admin/data-classes", t("shell.nav.dataClasses"), ShieldCheck),
+      page("/admin/remote-agents", t("shell.nav.remoteAgents"), Bot),
+    ]),
+    group("shell.nav.groupUses", [
+      page("/admin/ask", t("shell.nav.ask"), MessageSquareText),
+      page("/admin/automations", t("shell.nav.automations"), CalendarClock),
+      page("/admin/code-sessions", t("shell.nav.codeSessions"), Terminal),
+      page("/admin/artifacts", t("shell.nav.artifactSettings"), FileStack),
+      page("/admin/notifications", t("shell.nav.notifications"), Bell),
+    ]),
     {
       title: t("shell.nav.groupInstance"),
       entries: [

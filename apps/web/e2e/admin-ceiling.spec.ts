@@ -3,11 +3,11 @@ import { expect, test } from "@playwright/test";
 /**
  * The policy ceiling form (S42-08), on the mock API: an administrator sets a ticket budget in the form,
  * saves, and reads it back. The mock keeps the ceiling for the length of the page (a reload would
- * forget it), so "persists" is checked by leaving /admin and coming back client-side, and by the write
+ * forget it), so "persists" is checked by leaving the page and coming back client-side, and by the write
  * the mock recorded on `window.__mockWrites`.
  */
 test("a ticket budget set in the form is saved and read back, the network section kept", async ({ page }) => {
-  await page.goto("/admin");
+  await page.goto("/admin/policy-ceiling");
   await expect(page.getByTestId("policy-ceiling-form")).toBeVisible();
   const ticketL = page.getByLabel("Ticket budget L");
   await expect(ticketL).toHaveValue("");
@@ -28,6 +28,13 @@ test("a ticket budget set in the form is saved and read back, the network sectio
   // Away and back, without a reload: the form shows what the API now holds.
   await page.getByRole("link", { name: "All of acme" }).click();
   await page.getByRole("link", { name: "Admin", exact: true }).first().click();
+  await page.getByTestId("admin-sections").getByRole("link", { name: "Policy ceiling" }).click();
   await expect(page.getByLabel("Ticket budget L")).toHaveValue("45");
   await expect(page.getByLabel("Ticket budget M")).toHaveValue("20");
+});
+
+test("a link kept to the ceiling's former card leads to its page", async ({ page }) => {
+  await page.goto("/admin#policy-ceiling");
+  await expect(page).toHaveURL(/\/admin\/policy-ceiling$/);
+  await expect(page.getByTestId("policy-ceiling-form")).toBeVisible();
 });

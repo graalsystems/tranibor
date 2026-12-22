@@ -1,15 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { OrganisationCard } from "@/components/admin/organisation-card";
+import { OrgSettings } from "@/components/admin/org-settings";
+import { OrgSlugCard } from "@/components/admin/org-slug";
 import { ApiError, api } from "@/lib/api";
 
-/** The Organisation card on /admin (S40-24): rename, currency, and the slug for a platform administrator. */
-const session = vi.hoisted(() => ({ selectOrg: vi.fn() }));
+/** /admin/settings: one form for the organisation, one Save that sends only what changed, and the slug (S40-24). */
+const NORTHWIND = { slug: "northwind", name: "Northwind", role: "org_admin", currency: "EUR" };
+const session = vi.hoisted(() => ({ selectOrg: vi.fn(), org: {} as Record<string, unknown> }));
 vi.mock("@/lib/session", () => ({
   useSession: () => ({
     org: "northwind",
-    orgs: [{ slug: "northwind", name: "Northwind", role: "org_admin", currency: "EUR" }],
+    orgs: [session.org],
     selectOrg: session.selectOrg,
   }),
 }));
@@ -26,15 +28,17 @@ const user = {
   selectOptions: async (el: Element, value: string) => fireEvent.change(el, { target: { value } }),
 };
 
-function wrap(canEdit = true) {
+function wrap(canEdit = true, stored: Record<string, unknown> = {}) {
+  session.org = { ...NORTHWIND, ...stored };
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <OrganisationCard org="northwind" canEdit={canEdit} />
+      <OrgSettings org="northwind" canEdit={canEdit} />
+      <OrgSlugCard org="northwind" />
     </QueryClientProvider>,
   );
 }
 
-describe("the Organisation card", () => {
+describe("the organisation's settings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(api.platformIdentity).mockRejectedValue(new ApiError(403, { title: "Forbidden" }));
@@ -56,19 +60,19 @@ describe("the Organisation card", () => {
     await user.clear(name);
     await user.type(name, "Globex");
     await user.selectOptions(screen.getByLabelText("Currency"), "USD");
-    await user.click(screen.getByRole("button", { name: "Save the organisation" }));
+    await user.click(screen.getByRole("button", { name: "Save the settings" }));
     await waitFor(() => expect(api.updateOrg).toHaveBeenCalledWith("northwind", { name: "Globex", currency: "USD" }));
-    expect(await screen.findByText("Organisation saved")).toBeTruthy();
+    expect(await screen.findByText("Settings saved")).toBeTruthy();
   });
 
   it("refuses an empty name without calling the API, and shows a refusal inline", async () => {
     wrap();
     const name = await screen.findByLabelText("Display name");
     await user.clear(name);
-    expect((screen.getByRole("button", { name: "Save the organisation" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Save the settings" }) as HTMLButtonElement).disabled).toBe(true);
     await user.type(name, "X");
     vi.mocked(api.updateOrg).mockRejectedValue(new ApiError(403, { title: "Forbidden", detail: "needs the org_admin role" }));
-    await user.click(screen.getByRole("button", { name: "Save the organisation" }));
+    await user.click(screen.getByRole("button", { name: "Save the settings" }));
     expect(await screen.findByText(/org_admin role|Forbidden/)).toBeTruthy();
   });
 
@@ -76,7 +80,7 @@ describe("the Organisation card", () => {
     wrap(false);
     expect(((await screen.findByLabelText("Display name")) as HTMLInputElement).disabled).toBe(true);
     expect((screen.getByLabelText("Currency") as HTMLSelectElement).disabled).toBe(true);
-    expect(screen.queryByRole("button", { name: "Save the organisation" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save the settings" })).toBeNull();
   });
 
   it("hides the slug action from anyone who is not a platform administrator", async () => {
@@ -109,7 +113,7 @@ describe("the Organisation card", () => {
       await user.click(screen.getByRole("button", { name: "Change the slug" }));
       await waitFor(() => expect(api.updateOrg).toHaveBeenCalledWith("northwind", { slug: "globex" }));
       expect(session.selectOrg).toHaveBeenCalledWith("globex");
-      expect(assign).toHaveBeenCalledWith("http://console.test/admin");
+      expect(assign).toHaveBeenCalledWith("http://console.test/admin/settings");
     });
 
     it("shows a taken slug as a 409 inline and stays on the organisation", async () => {
@@ -125,20 +129,20 @@ describe("the Organisation card", () => {
   });
 });
 
-describe("the Organisation card: a display currency with a declared rate (ADR 0214)", () => {
+describe("the organisation's settings: a display currency with a declared rate (ADR 0214)", () => {
   it("asks for the rate when the currency is not one the ledger holds, and saves it with the currency", async () => {
     wrap();
     await screen.findByLabelText("Display name");
     expect(screen.queryByLabelText(/Declared rate/)).toBeNull();
     await user.selectOptions(screen.getByLabelText("Currency"), "MXN");
-    const save = screen.getByRole("button", { name: "Save the organisation" }) as HTMLButtonElement;
+    const save = screen.getByRole("button", { name: "Save the settings" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true); // no default rate: the organisation declares one
     await user.type(screen.getByLabelText(/Declared rate/), "17.5");
     expect(save.disabled).toBe(false);
     expect(screen.getByTestId("rate-note").textContent).toMatch(/stays in USD in the ledger.*budgets\s+stay in USD/s);
     await user.click(save);
     await waitFor(() =>
-      expect(api.updateOrg).toHaveBeenCalledWith("northwind", { name: "Northwind", currency: "MXN", fx_rate: 17.5 }),
+      expect(api.updateOrg).toHaveBeenCalledWith("northwind", { currency: "MXN", fx_rate: 17.5 }),
     );
   });
 
@@ -147,6 +151,70 @@ describe("the Organisation card: a display currency with a declared rate (ADR 02
     await screen.findByLabelText("Display name");
     await user.selectOptions(screen.getByLabelText("Currency"), "MXN");
     await user.type(screen.getByLabelText(/Declared rate/), "0");
-    expect((screen.getByRole("button", { name: "Save the organisation" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Save the settings" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe("the rules for runs and the language", () => {
+  const save = () => screen.getByRole("button", { name: "Save the settings" }) as HTMLButtonElement;
+  const pick = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const value = (label: string) => (screen.getByLabelText(label) as HTMLSelectElement).value;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.platformIdentity).mockRejectedValue(new ApiError(403, { title: "Forbidden" }));
+    vi.mocked(api.updateOrg).mockResolvedValue({ slug: "northwind", name: "Northwind" } as never);
+  });
+
+  it("shows each default when the organisation never chose, with nothing to save", () => {
+    wrap();
+    expect(value("Console language")).toBe("");
+    expect(value("Who a discussion may start for")).toBe("person");
+    expect(value("Personal accounts in projects")).toBe("");
+    expect(value("Tool scripts")).toBe("");
+    expect(screen.getByTestId("org-tool-scripts-meaning")).toHaveTextContent("follows the deployment's default");
+    expect(save().disabled).toBe(true);
+  });
+
+  it.each([
+    ["Console language", "fr", { language: "fr" }],
+    ["Who a discussion may start for", "bound", { start_workflows: "bound" }],
+    ["Personal accounts in projects", "every_project", { project_subscriptions: "every_project" }],
+    ["Tool scripts", "disabled", { tool_scripts: "disabled" }],
+  ])("%s: sends that setting alone", async (label, chosen, body) => {
+    wrap();
+    pick(label, chosen);
+    fireEvent.click(save());
+    await waitFor(() => expect(api.updateOrg).toHaveBeenCalledWith("northwind", body));
+    expect(await screen.findByText("Settings saved")).toBeTruthy();
+  });
+
+  it("several changes go in one request, and a default goes back as null", async () => {
+    wrap(true, { language: "fr", tool_scripts: "enabled", project_subscriptions: "unmasked_projects" });
+    pick("Console language", "");
+    pick("Tool scripts", "");
+    pick("Personal accounts in projects", "");
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(api.updateOrg).toHaveBeenCalledWith("northwind", { language: null, tool_scripts: null, project_subscriptions: null }),
+    );
+    expect(api.updateOrg).toHaveBeenCalledTimes(1);
+  });
+
+  it("says what a choice means before it is saved", () => {
+    wrap();
+    pick("Personal accounts in projects", "every_project");
+    expect(screen.getByTestId("org-personal-ai-accounts-meaning")).toHaveTextContent("only their tokens are counted, no money");
+    pick("Who a discussion may start for", "bound");
+    expect(screen.getByTestId("org-start-workflows-meaning")).toHaveTextContent("only through a need");
+  });
+
+  it("is read-only for anyone else, and says who changes it", () => {
+    wrap(false, { start_workflows: "bound" });
+    for (const label of ["Console language", "Who a discussion may start for", "Personal accounts in projects", "Tool scripts"])
+      expect((screen.getByLabelText(label) as HTMLSelectElement).disabled).toBe(true);
+    expect(value("Who a discussion may start for")).toBe("bound");
+    expect(screen.queryByRole("button", { name: "Save the settings" })).toBeNull();
+    expect(screen.getByText(/Only an organisation administrator changes this setting/)).toBeTruthy();
   });
 });

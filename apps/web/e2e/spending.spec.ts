@@ -60,7 +60,7 @@ test("the Spend entry is in the administration's sections (S91-33)", async ({ pa
   await page.goto("/projects");
   const barre = page.getByRole("complementary", { name: "Sidebar" });
   await barre.getByRole("link", { name: "Admin" }).click();
-  await barre.getByRole("list", { name: "Administration" }).getByRole("link", { name: "Spend" }).click();
+  await barre.getByRole("list", { name: "Organisation" }).getByRole("link", { name: "Spend" }).click();
   await expect(page).toHaveURL(/\/costs$/);
   await expect(barre.getByRole("link", { name: "Spend" })).toHaveAttribute("aria-current", "page");
 });

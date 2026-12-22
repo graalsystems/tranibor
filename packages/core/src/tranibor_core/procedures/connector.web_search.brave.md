@@ -40,7 +40,7 @@ The key only searches. It stays in the API: no runner ever sees it.
    Tranibor knows of the backend ("unknown" until its terms are reviewed). A declaration can only be stricter,
    and the terms reference is required as soon as anything is declared; the form refuses a save that is not.
    A field left on "Not declared" stays unknown, and an unknown value fails every bound that reads it.
-3. The organisation's ceiling opens the tool: Settings, **Policy ceiling**, `web_search: {mode: allow}`.
+3. The organisation's ceiling opens the tool: Administration, **Policy ceiling**, `web_search: {mode: allow}`.
 
 ## Test it
 

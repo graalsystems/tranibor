@@ -59,7 +59,7 @@ test("Integrations is in the administration's sections, not in the Library (S40-
   const navigation = page.getByRole("complementary", { name: "Sidebar" }).getByRole("navigation", { name: "Main navigation" });
   await expect(navigation.getByRole("list", { name: "Library" }).getByRole("link", { name: "Integrations" })).toHaveCount(0);
   await navigation.getByRole("link", { name: "Admin" }).click();
-  const lien = navigation.getByRole("list", { name: "Administration" }).getByRole("link", { name: "Integrations" });
+  const lien = navigation.getByRole("list", { name: "Organisation" }).getByRole("link", { name: "Integrations" });
   await expect(lien).toHaveAttribute("href", "/integrations");
 });
 

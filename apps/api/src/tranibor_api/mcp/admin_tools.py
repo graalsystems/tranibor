@@ -512,7 +512,7 @@ async def _set_ceiling(ctx: Context, arguments: dict[str, Any]) -> tuple[str, An
     if not isinstance(ceiling, dict) or not ceiling:
         raise ToolRefused(
             "removing the policy ceiling lifts every cap at once: a person does it in the console "
-            f"({_link(ctx, '/admin')}). Give `ceiling` a non-empty object to set it."
+            f"({_link(ctx, '/admin/policy-ceiling')}). Give `ceiling` a non-empty object to set it."
         )
     body = _validated(PolicyCeilingPut, {"ceiling": ceiling})
     dto = await _run(

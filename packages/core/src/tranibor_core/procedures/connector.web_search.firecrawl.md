@@ -47,7 +47,7 @@ out of the network ceiling's deny list.
    retention or forbids reuse, the tool stays off until you fill `data_handling` from your own terms,
    for example `{"query_retention_days": 0, "query_reuse": false, "terms_ref": "runbook, section"}`. A
    declaration can only be stricter, and `terms_ref` is required.
-3. The organisation's ceiling opens the tool: Settings, **Policy ceiling**, `web_search: {mode: allow}`.
+3. The organisation's ceiling opens the tool: Administration, **Policy ceiling**, `web_search: {mode: allow}`.
 
 ## Test it
 

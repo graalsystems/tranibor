@@ -2543,6 +2543,20 @@ project runs**: one row per `agent` actor of an active workflow, with the regist
 and the version a run loads ("v3 · pinned"), a name the registry lacks, or its built-in agent
 (`GET /projects/{id}/workflow-agents`).
 
+### The administration's overview
+
+`/admin` holds no form (owner review of 2026-12-22). To an administrator of the organisation it shows three
+figures: what waits for their decision (network access requests, MCP server requests, budgets that crossed a
+threshold), the month's spend by day against the budget a person set, and the runs in progress and waiting. A
+figure the API refuses to the reader is left out. Under them, one box of links per group of the sidebar:
+**Organisation**, **People and access**, **Network and audit**, **AI and models**, **What people use** and
+**Instance**. An extension's section is under Organisation, or under Instance when its scope is `platform`.
+
+`/admin/settings` (**Administration → Settings**) is one form with one **Save the settings**: the display name,
+the currency and its declared rate, the console's language, who a discussion may start workflows for, personal AI
+accounts in projects and tool scripts. A save sends only what changed. The slug is under it. The caps are on
+`/admin/policy-ceiling` (**Administration → Policy ceiling**); `/admin#policy-ceiling` leads there.
+
 ### Platform
 
 `/admin/platform` (**Administration → Platform**) shows what the deployment can run, in two cards, then lists the gateway keys.
@@ -3705,9 +3719,9 @@ shipped workflows declare it on their merge transition, so a file under a denied
 whoever committed it, a person on the pull request included.
 
 **An organisation sets a ceiling that every project policy may only tighten**
-(`PUT /orgs/{org}/policy-ceiling`, `org_admin`; **policy ceiling** on the admin page):
+(`PUT /orgs/{org}/policy-ceiling`, `org_admin`; *Administration → Policy ceiling*):
 
-On the admin page, **Policy ceiling** is a form, grouped as the ceiling is: **Budgets** (a dollar cap per
+**Administration → Policy ceiling** (`/admin/policy-ceiling`) is a form, grouped as the ceiling is: **Budgets** (a dollar cap per
 ticket size S/M/L/XL; under *Per-stage budgets*, one per role and size; max turns and max minutes per
 role, with a `default` row for every role not named; tool calls per run; daily spend per project;
 monthly spend of the organisation), **Attempts** (default attempts, accepted but not enforced;
@@ -3817,8 +3831,8 @@ wall: see [security](security.md).
   the allowed hosts (**No cap**, **Any public host**, or **Only these hosts**, one per line), the denied
   hosts, the requests per minute per host and per run, the built-in web tools (inherit, allow, deny) and
   the contact written into the User-Agent. It is the `network` section of the policy ceiling: saving
-  reads the whole ceiling again and replaces only that section, so the **Policy ceiling** card (on the
-  administration's overview) and this card never erase each other. A bad pattern (a scheme, a path, a port, an IP address) is
+  reads the whole ceiling again and replaces only that section, so the **Policy ceiling** card (on its
+  own page of the administration) and this card never erase each other. A bad pattern (a scheme, a path, a port, an IP address) is
   flagged before anything is sent.
 - *The agent's* — the **Network access** section of the agent builder (new agent, new version): **Same as
   the project's policy**, **No internet** or **Only these hosts**, the politeness, and the built-in web
@@ -5654,10 +5668,10 @@ the change breaks, asks for the new slug to be typed (lowercase letters, digits 
 success, switches the console to the new slug and reloads *Administration*. A refusal (`403`, or `409`
 when the slug is taken) is shown on the card.
 
-**The Tool scripts card.** *Administration* also has a **Tool scripts** card (S57-05b): *Deployment
+**Tool scripts.** *Administration → Settings* also holds **Tool scripts** (S57-05b): *Deployment
 default*, *Enabled* or *Disabled*, saved by the organisation's administrator (`PATCH /orgs/{org}` with
-`tool_scripts` only; anyone else sees it read-only), with what the choice means for the organisation's
-runs. The deployment's default and its brake are the operator's and the card does not see them. A
+`tool_scripts`; anyone else sees it read-only), with what the choice means for the organisation's
+runs. The deployment's default and its brake are the operator's and the page does not see them. A
 project's *Agents → Tool scripts* card says the organisation's choice, and warns when it has tool scripts
 disabled: none of the project's runs is offered them, whatever its policy says.
 

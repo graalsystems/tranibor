@@ -134,6 +134,43 @@ export function waitingInProject(actions: Action[], slug: string): Action[] {
 const BUDGET_PAGE = 50;
 
 /**
+ * What members asked an administrator for, and the budgets that crossed a threshold: the inbox's reads that need
+ * no ticket, so the administration's overview counts them without reading every project's board.
+ */
+export function useRequests(org: string, project?: string) {
+  // A budget that crossed a threshold waits for a person to have seen it (S29-04).
+  const budgets = useInfiniteQuery({
+    queryKey: ["budget-alerts", org, project ?? null],
+    queryFn: ({ pageParam }) => api.budgetAlerts(org, { project, cursor: pageParam, limit: BUDGET_PAGE }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => (last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined),
+    staleTime: 30_000,
+  });
+  const budgetAlerts = budgets.data?.pages.flatMap((page) => page.items) ?? [];
+  // Network access someone asked for (S39-22): organisation-level, so never in a project's inbox.
+  const egress = useQuery({
+    queryKey: ["egress", org],
+    queryFn: () => api.orgEgress(org),
+    staleTime: 30_000,
+    enabled: !project,
+  });
+  // Servers members asked an administrator to install (ADR 0267): organisation-level, like network access. Read
+  // apart: a deployment that does not serve them, or a read refused, leaves the rest of the inbox as it was.
+  const mcp = useQuery({
+    queryKey: ["mcp-requests", org],
+    queryFn: () => api.mcpRequests(org, "all"),
+    staleTime: 30_000,
+    enabled: !project,
+    retry: false,
+  });
+  const canDecideMcp = !project && !!mcp.data?.can_decide;
+  const mcpRequests: McpRequest[] = canDecideMcp ? (mcp.data?.items ?? []).filter((r) => r.status === "requested") : [];
+  const egressRequests: EgressRule[] = project ? [] : (egress.data?.requests ?? []);
+  const canDecideEgress = !project && !!egress.data?.can_decide;
+  return { budgets, budgetAlerts, egress, egressRequests, canDecideEgress, mcp, mcpRequests, canDecideMcp };
+}
+
+/**
  * The inbox's reads, shared by the page and the counters. With `project`,
  * only that project's tickets are read (same query key as its board), and the lists are narrowed.
  */
@@ -165,33 +202,7 @@ export function useADecider(org: string, project?: string) {
     queryFn: () => api.pendingOrgActions(org, project),
     staleTime: 30_000,
   });
-  // A budget that crossed a threshold waits for a person to have seen it (S29-04).
-  const budgets = useInfiniteQuery({
-    queryKey: ["budget-alerts", org, project ?? null],
-    queryFn: ({ pageParam }) => api.budgetAlerts(org, { project, cursor: pageParam, limit: BUDGET_PAGE }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined),
-    staleTime: 30_000,
-  });
-  const budgetAlerts = budgets.data?.pages.flatMap((page) => page.items) ?? [];
-  // Network access someone asked for (S39-22): organisation-level, so never in a project's inbox.
-  const egress = useQuery({
-    queryKey: ["egress", org],
-    queryFn: () => api.orgEgress(org),
-    staleTime: 30_000,
-    enabled: !project,
-  });
-  // Servers members asked an administrator to install (ADR 0267): organisation-level, like network access. Read
-  // apart: a deployment that does not serve them, or a read refused, leaves the rest of the inbox as it was.
-  const mcp = useQuery({
-    queryKey: ["mcp-requests", org],
-    queryFn: () => api.mcpRequests(org, "all"),
-    staleTime: 30_000,
-    enabled: !project,
-    retry: false,
-  });
-  const canDecideMcp = !project && !!mcp.data?.can_decide;
-  const mcpRequests: McpRequest[] = canDecideMcp ? (mcp.data?.items ?? []).filter((r) => r.status === "requested") : [];
+  const { budgets, budgetAlerts, egress, egressRequests, canDecideEgress, mcpRequests, canDecideMcp } = useRequests(org, project);
   // A project's memory loop whose last cycle failed (#2776): read from the database alone, cheap on every page.
   // Only for who can change that memory: a reader cannot act on it, so it is not in their inbox.
   const memory = useQuery({
@@ -206,8 +217,6 @@ export function useADecider(org: string, project?: string) {
   const waiting = waitingTickets(read);
   const addressed = splitByAddressee(waiting, mine.data?.items ?? []);
   const narrowedActions = project ? waitingInProject(actions.data?.items ?? [], project) : (actions.data?.items ?? []);
-  const egressRequests: EgressRule[] = project ? [] : (egress.data?.requests ?? []);
-  const canDecideEgress = !project && !!egress.data?.can_decide;
   return {
     /** The waiting tickets addressed to the caller: the only ones the inbox offers to decide. */
     tickets: addressed.mine,

@@ -91,7 +91,7 @@ describe("the Artifacts page of the administration", () => {
   });
 
   it("is the one entry of the navigation for them, and the section's old address leads there", async () => {
-    const entries = adminGroups([RETENTION, ELSEWHERE])[0]!.entries.map((e) => e.href);
+    const entries = adminGroups([RETENTION, ELSEWHERE]).flatMap((g) => g.entries.map((e) => e.href));
     expect(entries).toContain("/admin/artifacts");
     expect(entries).toContain("/admin/x/limits");
     expect(entries).not.toContain("/admin/x/kept");

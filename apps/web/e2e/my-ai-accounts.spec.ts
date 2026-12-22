@@ -49,11 +49,11 @@ test("a person connects their Claude subscription and says where it serves", asy
 });
 
 test("an administrator lets personal AI accounts serve projects", async ({ page }) => {
-  await page.goto("/admin");
-  const card = page.getByTestId("org-personal-ai-accounts");
+  await page.goto("/admin/settings");
+  const card = page.getByTestId("org-settings");
   await card.getByLabel("Personal accounts in projects").selectOption("every_project");
   await expect(card.getByText(/with no masking of secrets or personal data.* only their tokens are counted, no money/)).toBeVisible();
-  await card.getByRole("button", { name: "Save personal accounts" }).click();
-  await expect(card.getByText("Personal accounts saved")).toBeVisible();
+  await card.getByRole("button", { name: "Save the settings" }).click();
+  await expect(card.getByText("Settings saved")).toBeVisible();
   if (process.env.SHOTS) await card.screenshot({ path: `${process.env.SHOTS}/admin.png` });
 });

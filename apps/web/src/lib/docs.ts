@@ -74,6 +74,7 @@ export const DOCS_BY_ROUTE: ReadonlyArray<readonly [string, DocSlug]> = [
   ["/library/plugins", "build/plugins"],
   ["/library/models", "use/budgets-and-policies"],
   ["/admin/data-classes", "use/budgets-and-policies"],
+  ["/admin/policy-ceiling", "use/budgets-and-policies"],
   ["/connectors/mcp-servers", "build/tools"],
   ["/integrations", "integrate/mcp"],
   ["/integrations/a2a", "integrate/a2a"],

@@ -281,13 +281,9 @@ export const admin: Record<keyof typeof english, string> = {
     "Une discussion ne propose un lancement que via un besoin qu'un administrateur a associé à un workflow.", // lang: fr-ok
   "admin.startWorkflows.meaning.person":
     "Une discussion peut proposer tout workflow que sa personne peut lancer dans le projet, sauf si le workflow se retire des propositions. La personne confirme toujours chaque lancement.", // lang: fr-ok
-  "admin.startWorkflows.title": "Lancer des workflows depuis une discussion", // lang: fr-ok
   "admin.startWorkflows.intro":
     "Indique si une discussion peut proposer de lancer une tâche d'elle-même, ou seulement via les besoins associés à un workflow. Un workflow peut se retirer des propositions avec", // lang: fr-ok
   "admin.startWorkflows.label": "Pour qui une discussion peut lancer", // lang: fr-ok
-  "admin.startWorkflows.save": "Enregistrer le lancement des workflows", // lang: fr-ok
-  "admin.startWorkflows.saved": "Lancement des workflows enregistré", // lang: fr-ok
-  "admin.personalAccounts.title": "Comptes IA personnels", // lang: fr-ok
   "admin.personalAccounts.intro":
     "Indique si l'abonnement IA qu'un membre a connecté dans son compte peut servir à ses propres exécutions dans les projets. Il sert toujours dans son espace personnel, et jamais aux exécutions d'une autre personne.", // lang: fr-ok
   "admin.personalAccounts.label": "Comptes personnels dans les projets", // lang: fr-ok
@@ -301,8 +297,6 @@ export const admin: Record<keyof typeof english, string> = {
     "Ces exécutions appellent le fournisseur directement : ni les secrets ni les données personnelles ne sont masqués, et seuls leurs tokens sont comptés, pas l'argent. Les projets qui masquent les uns ou les autres (les secrets le sont par défaut) restent sur la passerelle.", // lang: fr-ok
   "admin.personalAccounts.meaning.every":
     "Ces exécutions appellent le fournisseur directement, sans masquage des secrets ni des données personnelles, y compris dans les projets qui les masquent ; seuls leurs tokens sont comptés, pas l'argent. Un plafond de politique qui exige le masquage les garde sur la passerelle.", // lang: fr-ok
-  "admin.personalAccounts.save": "Enregistrer les comptes personnels", // lang: fr-ok
-  "admin.personalAccounts.saved": "Comptes personnels enregistrés", // lang: fr-ok
   "admin.artifacts.lead":
     "Les documents, présentations, pages et diagrammes qu’Ask écrit pour les personnes : avec qui ils se partagent, et ce qui s’exécute dans la console.", // lang: fr-ok
   "admin.artifactsSharing.title": "Partage", // lang: fr-ok
@@ -367,10 +361,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.toolScripts.title": "Scripts d'outils", // lang: fr-ok
   "admin.toolScripts.intro":
     "Indique si les agents de cette organisation peuvent aussi appeler les outils de leur exécution depuis un script qu'ils écrivent, via la passerelle d'outils de l'exécuteur, et ne lire que ce que le script affiche. Chaque appel est gouverné comme un appel du modèle lui-même.", // lang: fr-ok
-  "admin.toolScripts.save": "Enregistrer les scripts d'outils", // lang: fr-ok
   "admin.toolScripts.operatorBrake":
     "L'opérateur du déploiement peut toujours les refuser à toutes les organisations", // lang: fr-ok
-  "admin.toolScripts.saved": "Scripts d'outils enregistrés", // lang: fr-ok
   "admin.groups.leadBefore": "Un workflow adresse une étape à un groupe", // lang: fr-ok
   "admin.groups.leadAfter":
     ", l'approbation d'une action nomme les groupes qui peuvent décider. Un groupe de {org} y compte pour chacun de ses membres, comme les groupes que le fournisseur d'identité transmet à la connexion.", // lang: fr-ok
@@ -629,12 +621,10 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.organisation.displayName": "Nom affiché", // lang: fr-ok
   "admin.organisation.currency": "Devise", // lang: fr-ok
   "admin.organisation.rate": "Taux déclaré (1 USD = … {currency})", // lang: fr-ok
-  "admin.organisation.save": "Enregistrer l'organisation", // lang: fr-ok
   "admin.organisation.rateNote":
     "Les dépenses sont mesurées en USD et restent en USD dans le registre. En {currency}, elles sont affichées converties à ce taux, que l'organisation déclare ; les budgets restent en USD.", // lang: fr-ok
   "admin.organisation.rateNoteSet":
     "Les dépenses sont mesurées en USD et restent en USD dans le registre. En {currency}, elles sont affichées converties à ce taux, que l'organisation déclare (fixé le {date}) ; les budgets restent en USD.", // lang: fr-ok
-  "admin.organisation.saved": "Organisation enregistrée", // lang: fr-ok
   "admin.organisation.slugLine":
     "Identifiant {slug} — utilisé dans chaque URL, adresse MCP et groupe du fournisseur d'identité.", // lang: fr-ok
   "admin.organisation.slugQuestion":
@@ -1342,13 +1332,9 @@ export const admin: Record<keyof typeof english, string> = {
   // lang: fr-ok
   "admin.orgLanguage.intro":
     "La langue de la console pour un membre qui n'en a choisi aucune. Le choix d'une personne, dans le menu sous son nom, l'emporte toujours.", // lang: fr-ok
-  "admin.orgLanguage.label": "Langue", // lang: fr-ok
   "admin.orgLanguage.option.browser": "Le navigateur de chacun", // lang: fr-ok
   "admin.orgLanguage.option.en": "Anglais", // lang: fr-ok
   "admin.orgLanguage.option.fr": "Français", // lang: fr-ok
-  "admin.orgLanguage.save": "Enregistrer la langue de la console", // lang: fr-ok
-  "admin.orgLanguage.saved":
-    "Enregistré : les membres sans langue choisie voient la console dans celle-ci.", // lang: fr-ok
   "admin.connectors.panel.allowed": "Autorisé", // lang: fr-ok
   "admin.connectors.panel.approval": "Approbation", // lang: fr-ok
   "admin.connectors.panel.forbidden": "Interdit", // lang: fr-ok
@@ -1832,4 +1818,49 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.capacity.quota.classVolumes": "Volumes sur {storageClass}", // lang: fr-ok
   "admin.capacity.dashboard": "Tableau de bord", // lang: fr-ok
   "admin.capacity.gaps": "Ce que l'exécuteur n'a pas pu lire", // lang: fr-ok
+  "admin.home.todo": "À traiter", // lang: fr-ok
+  "admin.home.todoNone": "Rien n'attend votre décision.", // lang: fr-ok
+  "admin.home.egress": "Demandes d'accès réseau", // lang: fr-ok
+  "admin.home.mcp": "Demandes de serveur MCP", // lang: fr-ok
+  "admin.home.budgets": "Budgets proches du plafond ou dépassés", // lang: fr-ok
+  "admin.home.spend": "Dépenses du mois", // lang: fr-ok
+  "admin.home.detail": "Détail", // lang: fr-ok
+  "admin.home.ofBudget": "sur {budget} de budget", // lang: fr-ok
+  "admin.home.noBudget": "aucun budget défini", // lang: fr-ok
+  "admin.home.chart": "Dépenses par jour ce mois-ci ; le jour le plus élevé est à {amount}", // lang: fr-ok
+  "admin.home.today": "Aujourd'hui", // lang: fr-ok
+  "admin.home.runs": "Exécutions", // lang: fr-ok
+  "admin.home.capacity": "Capacité", // lang: fr-ok
+  "admin.home.running": "en cours", // lang: fr-ok
+  "admin.home.agents": "Agents", // lang: fr-ok
+  "admin.home.jobs": "Étapes de calcul", // lang: fr-ok
+  "admin.home.queued": "En file d'attente", // lang: fr-ok
+  "admin.home.reading": "les chiffres", // lang: fr-ok
+  "admin.home.about.settings": "Nom, devise, langue et règles des exécutions", // lang: fr-ok
+  "admin.home.about.policyCeiling": "Budgets, tours et tentatives qu'aucun projet ne dépasse", // lang: fr-ok
+  "admin.home.about.costs": "Le coût par projet, agent et modèle", // lang: fr-ok
+  "admin.home.about.integrations": "Connecter un client MCP, la CLI ou l'API", // lang: fr-ok
+  "admin.home.about.members": "Inviter, donner un rôle, retirer", // lang: fr-ok
+  "admin.home.about.groups": "Les équipes auxquelles un workflow s'adresse", // lang: fr-ok
+  "admin.home.about.identity": "Connexion et provisionnement", // lang: fr-ok
+  "admin.home.about.egress": "Hôtes ouverts, demandes et refus", // lang: fr-ok
+  "admin.home.about.outposts": "Exécuteurs installés sur votre réseau", // lang: fr-ok
+  "admin.home.about.audit": "Qui a fait quoi, et quand", // lang: fr-ok
+  "admin.home.about.models": "Le catalogue et les modèles par défaut", // lang: fr-ok
+  "admin.home.about.providers": "Passerelles, clés et comptes", // lang: fr-ok
+  "admin.home.about.dataClasses": "Quel modèle peut lire quelles données", // lang: fr-ok
+  "admin.home.about.remoteAgents": "Agents hébergés ailleurs", // lang: fr-ok
+  "admin.home.about.ask": "Qui peut l'utiliser, et ses sources", // lang: fr-ok
+  "admin.home.about.automations": "Ce que les recettes planifiées peuvent faire", // lang: fr-ok
+  "admin.home.about.codeSessions": "Coder depuis un poste ou un éditeur", // lang: fr-ok
+  "admin.home.about.artifacts": "Partage et pages publiées", // lang: fr-ok
+  "admin.home.about.notifications": "Canaux et règles d'envoi", // lang: fr-ok
+  "admin.home.about.platform": "Exécuteurs, capacité et clés de passerelle", // lang: fr-ok
+  "admin.home.about.githubApp": "L'application au nom de laquelle l'instance agit", // lang: fr-ok
+  "admin.home.about.edition": "Licence et fonctions incluses", // lang: fr-ok
+  "admin.settings.runRules": "Règles des exécutions", // lang: fr-ok
+  "admin.settings.identifier": "Identifiant", // lang: fr-ok
+  "admin.settings.save": "Enregistrer les réglages", // lang: fr-ok
+  "admin.settings.saved": "Réglages enregistrés", // lang: fr-ok
+  "admin.settings.about": "À propos de {title}", // lang: fr-ok
 };

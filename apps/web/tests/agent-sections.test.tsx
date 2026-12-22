@@ -95,7 +95,7 @@ describe("the Guardrails tab (OR-1204-01)", () => {
     expect(within(screen.getByTestId("guardrails-limits")).getByText("Tool calls per run")).toBeTruthy();
     const href = (testid: string, name: string) =>
       within(screen.getByTestId(testid)).getByRole("link", { name }).getAttribute("href");
-    expect(href("where-ceiling", "Open the policy ceiling")).toBe("/admin#policy-ceiling");
+    expect(href("where-ceiling", "Open the policy ceiling")).toBe("/admin/policy-ceiling");
     expect(href("where-project", "Open the project's guardrails")).toBe("/p/dev/settings/security#guardrails");
     expect(href("where-project", "Open its network")).toBe("/p/dev/settings/security#network");
     expect(href("where-agent", "Open its definition")).toBe("/agents/architect?tab=definition&edit=1");

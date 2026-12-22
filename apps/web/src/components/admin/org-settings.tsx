@@ -1,0 +1,412 @@
+// SPDX-License-Identifier: Apache-2.0
+"use client";
+
+import { useQueryClient } from "@tanstack/react-query";
+import { useId, useState, type ReactNode } from "react";
+import { InfoTip } from "@/components/info-tip";
+import { Button, Card, Code, ErrorNote, Input, Select } from "@/components/ui";
+import { api } from "@/lib/api";
+import { useMessages, type MessageKey } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
+import type { Org } from "@/lib/types";
+
+/** The currencies the ledger holds itself: they need no declared rate (ADR 0214). */
+const LEDGER = ["EUR", "USD"];
+
+/** Every currency this browser knows, the ledger's two first; the API is the judge of a code (ISO 4217). */
+function currencyCodes(selected: string): string[] {
+  const known =
+    typeof Intl.supportedValuesOf === "function"
+      ? Intl.supportedValuesOf("currency")
+      : [];
+  return [...new Set([...LEDGER, selected, ...known])];
+}
+
+/** A choice of the form: its value as the select holds it ("" is the API's `null`), and what it means. */
+interface Option {
+  value: string;
+  label: MessageKey;
+  meaning?: MessageKey;
+}
+
+/** The console's language for a member who chose none (ADR 0241); "" is each person's browser. */
+const LANGUAGES: Option[] = [
+  { value: "", label: "admin.orgLanguage.option.browser" },
+  { value: "en", label: "admin.orgLanguage.option.en" },
+  { value: "fr", label: "admin.orgLanguage.option.fr" },
+];
+
+/** Who a discussion may propose to start a workflow for (S63-60, ADR 0158 amended). */
+const START_WORKFLOWS: Option[] = [
+  {
+    value: "person",
+    label: "admin.startWorkflows.option.person",
+    meaning: "admin.startWorkflows.meaning.person",
+  },
+  {
+    value: "bound",
+    label: "admin.startWorkflows.option.bound",
+    meaning: "admin.startWorkflows.meaning.bound",
+  },
+];
+
+/** The projects a member's own AI subscription may serve (ADR 0303 §3); "" is none, the default. */
+const PERSONAL_ACCOUNTS: Option[] = [
+  {
+    value: "",
+    label: "admin.personalAccounts.option.off",
+    meaning: "admin.personalAccounts.meaning.off",
+  },
+  {
+    value: "unmasked_projects",
+    label: "admin.personalAccounts.option.unmasked",
+    meaning: "admin.personalAccounts.meaning.unmasked",
+  },
+  {
+    value: "every_project",
+    label: "admin.personalAccounts.option.every",
+    meaning: "admin.personalAccounts.meaning.every",
+  },
+];
+
+/** Whether agents may call their run's tools from a script (S57-05b, ADR 0122 §6); "" is the deployment's default. */
+const TOOL_SCRIPTS: Option[] = [
+  {
+    value: "",
+    label: "admin.toolScripts.option.default",
+    meaning: "admin.toolScripts.meaning.default",
+  },
+  {
+    value: "enabled",
+    label: "admin.toolScripts.option.enabled",
+    meaning: "admin.toolScripts.meaning.enabled",
+  },
+  {
+    value: "disabled",
+    label: "admin.toolScripts.option.disabled",
+    meaning: "admin.toolScripts.meaning.disabled",
+  },
+];
+
+interface Draft {
+  name: string;
+  currency: string;
+  rate: string;
+  language: string;
+  start_workflows: string;
+  project_subscriptions: string;
+  tool_scripts: string;
+}
+
+function draftOf(org: Org | undefined): Draft {
+  return {
+    name: org?.name ?? "",
+    currency: org?.currency ?? "EUR",
+    rate: org?.fx_rate ? String(org.fx_rate) : "",
+    language: org?.language ?? "",
+    start_workflows: org?.start_workflows ?? "person",
+    project_subscriptions: org?.project_subscriptions ?? "",
+    tool_scripts: org?.tool_scripts ?? "",
+  };
+}
+
+type Patch = Parameters<typeof api.updateOrg>[1];
+
+/**
+ * What `PATCH /orgs/{org}` carries: only what the person changed, so a save never writes back a setting
+ * another administrator changed meanwhile. The rate goes with its currency (ADR 0214).
+ */
+export function changes(stored: Draft, draft: Draft): Patch {
+  const patch: Record<string, unknown> = {};
+  if (draft.name.trim() !== stored.name) patch.name = draft.name.trim();
+  const declares = !LEDGER.includes(draft.currency);
+  if (
+    draft.currency !== stored.currency ||
+    (declares && draft.rate !== stored.rate)
+  ) {
+    patch.currency = draft.currency;
+    if (declares) patch.fx_rate = Number(draft.rate);
+  }
+  if (draft.start_workflows !== stored.start_workflows)
+    patch.start_workflows = draft.start_workflows;
+  for (const key of [
+    "language",
+    "project_subscriptions",
+    "tool_scripts",
+  ] as const)
+    if (draft[key] !== stored[key]) patch[key] = draft[key] || null;
+  return patch as Patch;
+}
+
+/**
+ * The organisation's settings (owner review of 2026-12-22): five cards of the overview, each with its own
+ * Save, are one form with one Save. Its administrator changes them; anyone else reads them. What a setting
+ * is about is behind its (i); what the choice means stays in the page, since it changes with the choice.
+ */
+export function OrgSettings({
+  org,
+  canEdit,
+}: {
+  org: string;
+  canEdit: boolean;
+}) {
+  const { orgs } = useSession();
+  const client = useQueryClient();
+  const { t } = useMessages();
+  const current = (orgs ?? []).find((o) => o.slug === org);
+  const stored = draftOf(current);
+  const [picked, setPicked] = useState<Partial<Draft>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const draft: Draft = { ...stored, ...picked };
+  // Spend is measured in USD: any other currency is shown at the rate the organisation declares (ADR 0214).
+  const declares = !LEDGER.includes(draft.currency);
+  const sameCurrency = draft.currency === stored.currency;
+  if (declares && !sameCurrency && picked.rate === undefined) draft.rate = "";
+  const rate = Number(draft.rate);
+  const name = draft.name.trim();
+  const valid =
+    name.length >= 1 &&
+    name.length <= 200 &&
+    (!declares ||
+      (draft.rate.trim() !== "" && Number.isFinite(rate) && rate > 0));
+  const patch = changes(stored, draft);
+  const changed = Object.keys(patch).length > 0;
+
+  const set = (key: keyof Draft) => (value: string) => {
+    setPicked((before) => ({ ...before, [key]: value }));
+    setSaved(false);
+  };
+
+  async function save() {
+    setError(null);
+    setSaved(false);
+    setSaving(true);
+    try {
+      await api.updateOrg(org, patch);
+      await client.invalidateQueries({ queryKey: ["orgs"] });
+      setPicked({});
+      setSaved(true);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t("admin.policyCeiling.refused"),
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const choice = (key: keyof Draft, options: Option[]) => ({
+    value: draft[key],
+    options,
+    disabled: !canEdit,
+    onPick: set(key),
+  });
+
+  return (
+    <form
+      className="space-y-4"
+      data-testid="org-settings"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canEdit && valid && changed && !saving) void save();
+      }}
+    >
+      <Card title={t("admin.organisation.title")}>
+        <Row label={t("admin.organisation.displayName")}>
+          {(id) => (
+            <Input
+              id={id}
+              value={draft.name}
+              maxLength={200}
+              disabled={!canEdit}
+              onChange={(event) => set("name")(event.target.value)}
+              className="w-full"
+            />
+          )}
+        </Row>
+        <Row label={t("admin.organisation.currency")}>
+          {(id) => (
+            <Select
+              id={id}
+              value={draft.currency}
+              disabled={!canEdit}
+              onChange={(event) => set("currency")(event.target.value)}
+              className="w-full"
+            >
+              {currencyCodes(draft.currency).map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Row>
+        {declares && (
+          <Row
+            label={t("admin.organisation.rate", { currency: draft.currency })}
+            note={
+              <span data-testid="rate-note">
+                {sameCurrency && current?.fx_rate_set_on
+                  ? t("admin.organisation.rateNoteSet", {
+                      currency: draft.currency,
+                      date: current.fx_rate_set_on,
+                    })
+                  : t("admin.organisation.rateNote", {
+                      currency: draft.currency,
+                    })}
+              </span>
+            }
+          >
+            {(id) => (
+              <Input
+                id={id}
+                inputMode="decimal"
+                value={draft.rate}
+                disabled={!canEdit}
+                onChange={(event) => set("rate")(event.target.value)}
+                className="w-full"
+              />
+            )}
+          </Row>
+        )}
+        <ChoiceRow
+          label={t("admin.orgLanguage.title")}
+          about={t("admin.orgLanguage.intro")}
+          {...choice("language", LANGUAGES)}
+        />
+      </Card>
+      <Card title={t("admin.settings.runRules")}>
+        <ChoiceRow
+          label={t("admin.startWorkflows.label")}
+          about={
+            <>
+              {t("admin.startWorkflows.intro")}{" "}
+              <Code>metadata.requestable: false</Code>.
+            </>
+          }
+          testid="org-start-workflows-meaning"
+          {...choice("start_workflows", START_WORKFLOWS)}
+        />
+        <ChoiceRow
+          label={t("admin.personalAccounts.label")}
+          about={t("admin.personalAccounts.intro")}
+          testid="org-personal-ai-accounts-meaning"
+          {...choice("project_subscriptions", PERSONAL_ACCOUNTS)}
+        />
+        <ChoiceRow
+          label={t("admin.toolScripts.title")}
+          about={
+            <>
+              {t("admin.toolScripts.intro")}{" "}
+              {t("admin.toolScripts.operatorBrake")} (
+              <Code>runner.toolScripts.allowed: false</Code>).
+            </>
+          }
+          testid="org-tool-scripts-meaning"
+          {...choice("tool_scripts", TOOL_SCRIPTS)}
+        />
+      </Card>
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <p role="status" className="text-sm text-ink-muted">
+          {canEdit
+            ? saved && t("admin.settings.saved")
+            : t("admin.common.onlyOrgAdmin")}
+        </p>
+        {canEdit && (
+          <Button
+            tone="primary"
+            type="submit"
+            disabled={!valid || !changed || saving}
+          >
+            {t("admin.settings.save")}
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+/** One setting: its label and what it means on the left, its control on the right; stacked on a phone. */
+function Row({
+  label,
+  about,
+  note,
+  children,
+}: {
+  label: string;
+  about?: ReactNode;
+  note?: ReactNode;
+  children: (id: string) => ReactNode;
+}) {
+  const { t } = useMessages();
+  const id = useId();
+  return (
+    <div className="grid items-start gap-x-8 gap-y-2 border-t border-line py-3 first:border-t-0 last:pb-0 md:grid-cols-[1fr_24rem]">
+      <div className="space-y-0.5">
+        <div className="flex items-center gap-1">
+          <label htmlFor={id} className="text-sm">
+            {label}
+          </label>
+          {about != null && (
+            <InfoTip label={t("admin.settings.about", { title: label })}>
+              {about}
+            </InfoTip>
+          )}
+        </div>
+        {note != null && (
+          <p className="max-w-prose text-xs text-ink-muted">{note}</p>
+        )}
+      </div>
+      {children(id)}
+    </div>
+  );
+}
+
+function ChoiceRow({
+  label,
+  about,
+  testid,
+  value,
+  options,
+  disabled,
+  onPick,
+}: {
+  label: string;
+  about: ReactNode;
+  testid?: string;
+  value: string;
+  options: Option[];
+  disabled: boolean;
+  onPick: (value: string) => void;
+}) {
+  const { t } = useMessages();
+  const meaning = options.find((option) => option.value === value)?.meaning;
+  return (
+    <Row
+      label={label}
+      about={about}
+      note={meaning && <span data-testid={testid}>{t(meaning)}</span>}
+    >
+      {(id) => (
+        <Select
+          id={id}
+          value={value}
+          disabled={disabled}
+          onChange={(event) => onPick(event.target.value)}
+          className="w-full"
+        >
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {t(option.label)}
+            </option>
+          ))}
+        </Select>
+      )}
+    </Row>
+  );
+}

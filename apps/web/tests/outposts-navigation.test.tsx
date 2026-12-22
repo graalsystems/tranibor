@@ -39,7 +39,7 @@ function administration(pathname: string, memberships: typeof session.membership
   path.current = pathname;
   session.memberships = memberships;
   within_(<Sidebar />);
-  return within(within(screen.getByRole("complementary", { name: "Sidebar" })).getByRole("list", { name: "Administration" }));
+  return within(within(screen.getByRole("complementary", { name: "Sidebar" })).getByRole("list", { name: "Network and audit" }));
 }
 
 describe("Outposts in the administration", () => {

@@ -69,7 +69,11 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.memory": "Mémoire", // lang: fr-ok
   "shell.nav.members": "Membres", // lang: fr-ok
   "shell.nav.settings": "Paramètres", // lang: fr-ok
-  "shell.nav.groupAdministration": "Administration", // lang: fr-ok
+  "shell.nav.groupPeople": "Personnes et accès", // lang: fr-ok
+  "shell.nav.groupNetwork": "Réseau et traçabilité", // lang: fr-ok
+  "shell.nav.groupAi": "IA et modèles", // lang: fr-ok
+  "shell.nav.groupUses": "Usages", // lang: fr-ok
+  "shell.nav.policyCeiling": "Plafonds", // lang: fr-ok
   "shell.nav.groups": "Groupes", // lang: fr-ok
   "shell.nav.notifications": "Notifications",
   "shell.nav.automations": "Automatisations", // lang: fr-ok

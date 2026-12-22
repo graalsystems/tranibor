@@ -33,7 +33,7 @@ test("inside a project the sidebar lists its sections, and no tab row is left (S
   await expect(barre.getByRole("link", { name: "Skills" })).toBeVisible();
   // The administration: its sections in the sidebar, no tab row.
   await page.goto("/admin/members");
-  await expect(barre.getByRole("list", { name: "Administration" }).getByRole("link", { name: "Members" })).toHaveAttribute("aria-current", "page");
+  await expect(barre.getByRole("list", { name: "People and access" }).getByRole("link", { name: "Members" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("navigation", { name: "Administration sections" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Administration");
 });
@@ -124,7 +124,7 @@ test("sign-in: the page exists and says what it expects", async ({ page }) => {
 
 test("administration: members have a screen, my tokens are on my account", async ({ page }) => {
   await page.goto("/admin");
-  await expect(page.getByRole("heading", { name: "Organisation" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Organisation", exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "New access token" })).toHaveCount(0);
   // What belongs to the person is in the menu under their name.
   await page.getByRole("button", { name: /^Account of / }).click();
@@ -136,7 +136,7 @@ test("administration: members have a screen, my tokens are on my account", async
   await expect(page).toHaveURL(/\/account\/tokens\/new$/);
   await expect(page.getByRole("button", { name: /Create an API token/ })).toBeVisible();
   await page.goto("/admin");
-  await page.getByRole("link", { name: "Members" }).click();
+  await page.getByTestId("admin-sections").getByRole("link", { name: "Members" }).click();
   await expect(page.getByText(/Members of/)).toBeVisible();
   // The list is read-only since OR-1204-14: a row opens the member's page, where the removal is.
   await page.getByRole("table", { name: /^Members of / }).getByRole("link", { name: "u3" }).click();
@@ -189,7 +189,7 @@ test("administration: a section declared by an extension renders, and its secret
   page,
 }) => {
   await page.goto("/admin");
-  await page.getByRole("link", { name: "SCIM provisioning" }).click();
+  await page.getByTestId("admin-sections").getByRole("link", { name: "SCIM provisioning" }).click();
   await expect(page).toHaveURL(/\/admin\/x\/scim$/);
   const section = page.getByTestId("admin-section-scim");
   await expect(section.getByLabel(/accept SCIM requests/)).toBeChecked();

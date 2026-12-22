@@ -224,7 +224,7 @@ export function AgentGuardrailsTab({
             title={t("agents.guardrails.where.ceiling")}
             body={t("agents.guardrails.where.ceilingBody")}
             links={link(
-              "/admin#policy-ceiling",
+              "/admin/policy-ceiling",
               t("agents.guardrails.where.ceilingLink"),
             )}
           />

@@ -68,6 +68,8 @@ const PAGES = [
   "/integrations/claude-code",
   "/account",
   "/admin",
+  "/admin/settings",
+  "/admin/policy-ceiling",
   "/connectors/installed",
   "/connectors/mcp-servers",
   "/connectors/types",

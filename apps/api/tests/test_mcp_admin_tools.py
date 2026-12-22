@@ -259,7 +259,7 @@ async def test_the_policy_ceiling_is_set_through_the_service_and_never_removed(
     assert current["isError"] is False
     removed = await _tool(app, token, "admin_set_policy_ceiling", org="northwind", ceiling={})
     assert removed["isError"] is True
-    assert "/admin" in removed["content"][0]["text"]
+    assert "/admin/policy-ceiling" in removed["content"][0]["text"]
     nulled = await _tool(app, token, "admin_set_policy_ceiling", org="northwind", ceiling=None)
     assert nulled["isError"] is True
     assert not await _audit("policy.ceiling")

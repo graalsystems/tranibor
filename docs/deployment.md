@@ -2291,7 +2291,7 @@ need personal runners. The staging and prod presets leave it off, and `global.ex
   ([ADR 0303](adr/0303-a-person-chooses-where-the-subscription-they-lent-serves.md)). In *My AI
   accounts* the person picks their personal space only (the default of an account lent before that record), the projects
   they name, or all their runs; no project's policy has to list it. Their personal space needs nothing else. For
-  projects, an organisation administrator turns it on in *Administration, Personal AI accounts*
+  projects, an organisation administrator turns it on in *Administration, Settings*
   (`PATCH /orgs/{org}`, `project_subscriptions`; off by default): `unmasked_projects` for the projects whose policy
   masks neither secrets (`sandbox.llm_security_analyzer`, on by default) nor personal data (`content.pii`), or
   `every_project`. A model their provider does not serve, and a review `review.cross_backend` wants from another
@@ -3234,7 +3234,7 @@ this bench does **not** prove.
 
 **Context reduction kill switch.** `tranibor-orchestrator.runner.contextReduction.enabled: false` (env `TRANIBOR_CONTEXT_REDUCTION=off`) refuses rtk and headroom to every run, whatever a project's policy asks ([ADR 0055](adr/0055-fewer-tokens-per-run.md)). Left at `true`, each policy decides, and a policy without `context` reduces nothing.
 
-**Tool scripts: the organisation decides, the deployment sets the default and keeps a brake.** Each organisation switches tool scripts for its runs ([ADR 0122](adr/0122-an-agent-may-call-its-run-s-tools-from-a-script.md) §6, amended 2026-11-05, S57-05b): its administrator sets `tool_scripts` to `enabled` or `disabled` with `PATCH /orgs/{org}` (or on *Administration → Tool scripts*), or to `null` to follow the deployment. Two orchestrator values, read by every worker:
+**Tool scripts: the organisation decides, the deployment sets the default and keeps a brake.** Each organisation switches tool scripts for its runs ([ADR 0122](adr/0122-an-agent-may-call-its-run-s-tools-from-a-script.md) §6, amended 2026-11-05, S57-05b): its administrator sets `tool_scripts` to `enabled` or `disabled` with `PATCH /orgs/{org}` (or on *Administration → Settings*), or to `null` to follow the deployment. Two orchestrator values, read by every worker:
 
 | Value | Env | Default | Meaning |
 |:--|:--|:--|:--|

@@ -6216,6 +6216,7 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
     [/^\/orgs\/[^/]+\/knowledge\/[^/]+$/, { ...withWrittenGrants(knowledgeBase), documents: knowledgeBase.documents!.map((d) => ({ ...d, markdown: null })) }],
     [/^\/orgs\/[^/]+\/skills\/[^/]+\/versions\/\d+$/, skillVersion],
     [/^\/orgs\/[^/]+\/skills\/[^/]+$/, skills[0]],
+    [/^\/platform\/capacity$/, { scope: "organisations", read_at: new Date().toISOString(), agents_running: 3, jobs_running: 1, queued: 0, projects: [], executors: [], report_every_s: 60 }],
     [/^\/ui\/admin-sections$/, [sectionScim, sectionAcmeLayered, sectionAppearance, sectionIdentity]],
     [
       /^\/platform\/identity$/,

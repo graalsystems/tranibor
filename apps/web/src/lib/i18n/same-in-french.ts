@@ -8,6 +8,7 @@
  */
 export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.nav.notifications",
+  "admin.home.agents",
   "partsA.knowledgeExternal.sources",
   "partsA.knowledgeHealth.eval.questions.one",
   "partsA.knowledgeHealth.eval.questions.many",
@@ -207,7 +208,6 @@ export const SAME_IN_FRENCH: ReadonlySet<string> = new Set<string>([
   "shell.code.title",
   "shell.code.col.item",
   "shell.nav.assistants",
-  "shell.nav.groupAdministration",
   "shell.nav.groupOrganisation",
   "shell.nav.workflows",
   "shell.search.kindAgent",

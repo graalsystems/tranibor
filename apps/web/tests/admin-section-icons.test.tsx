@@ -85,7 +85,7 @@ describe("plugin section icons", () => {
     for (const name of ["Platform administrators", "Limits", "Platform", "Edition"]) {
       expect(within(instance).getByRole("link", { name })).toBeTruthy();
     }
-    const organisation = within(bar).getByRole("list", { name: "Administration" });
+    const organisation = within(bar).getByRole("list", { name: "Organisation" });
     expect(within(organisation).queryByRole("link", { name: "Organisations" })).toBeNull();
     // A section with no scope, or of scope organisation, stays with the organisation's pages.
     expect(within(organisation).getByRole("link", { name: "Appearance" })).toBeTruthy();

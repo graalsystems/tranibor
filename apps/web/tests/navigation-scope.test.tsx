@@ -99,16 +99,16 @@ describe("the sidebar switches scope", () => {
 
   it("inside the administration, lists its sections, a plugin's included", async () => {
     const bar = sidebar("/admin/members");
-    const list = within(bar).getByRole("list", { name: "Administration" });
+    const list = within(bar).getByRole("list", { name: "Organisation" });
     expect(await within(list).findByRole("link", { name: "SCIM" })).toHaveAttribute("href", "/admin/x/scim");
-    expect(within(list).getByRole("link", { name: "Members" })).toHaveAttribute("aria-current", "page");
+    expect(within(within(bar).getByRole("list", { name: "People and access" })).getByRole("link", { name: "Members" })).toHaveAttribute("aria-current", "page");
   });
 
   it("Spend and Integrations open the administration's list, where they are the current section (S91-33)", () => {
     for (const [path, name] of [["/costs", "Spend"], ["/integrations/codex", "Integrations"]] as const) {
       document.body.innerHTML = "";
       const bar = sidebar(path);
-      const list = within(bar).getByRole("list", { name: "Administration" });
+      const list = within(bar).getByRole("list", { name: "Organisation" });
       expect(within(list).getByRole("link", { name })).toHaveAttribute("aria-current", "page");
       expect(bar.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
       expect(within(bar).queryByRole("list", { name: "Library" })).toBeNull();

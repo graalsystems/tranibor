@@ -18,20 +18,11 @@ import {
 import { fetchReport, reportKey, type Scope } from "./breakdown";
 
 /**
- * Budget against actual for the current month, with a linear forecast to month end. The budget is
- * the daily budget the policy declares, times the month's days: say so, since it is not a monthly
- * figure anyone wrote down. When nobody set one (#2400), the cap that applies is the projects'
- * default: the card says so, and neither multiplies it into a month nor reads the spend against it.
+ * The current month, read once for the Spend page and the administration's overview: its report, its
+ * forecast, and what can be said of its budget. When nobody set one (#2400), the cap that applies is the
+ * projects' default: `budget` says so, and never multiplies it into a month.
  */
-export function MonthPanel({
-  scope,
-  currency,
-  now,
-}: {
-  scope: Scope;
-  currency: Currency;
-  now: Date;
-}) {
+export function useMonth(scope: Scope, currency: Currency, now: Date) {
   const filtre = { since: monthStart(now) };
   const report = useQuery({
     queryKey: reportKey(scope, "day", filtre),
@@ -42,14 +33,7 @@ export function MonthPanel({
     queryFn: () => api.policyCeiling(scope.org),
     retry: false,
   });
-  const { t } = useMessages();
-  if (!report.data) {
-    return (
-      <Card title={t("shell.month.title")}>
-        <ReadState lecture={report} quoi={t("shell.month.read")} />
-      </Card>
-    );
-  }
+  if (!report.data) return { report, month: null };
   const forecast = monthForecast(
     report.data.rows,
     now,
@@ -57,7 +41,6 @@ export function MonthPanel({
     report.data.total.budget_usd,
     currency === "USD" ? 1 : reportRate(report.data),
   );
-  const declared = declaredRate(report.data);
   const dailyUsd = report.data.total.budget_usd ?? null;
   // A cap applies; whether a person chose it, the report says (`budget_set`, #2400: the organisation's
   // ceiling, or a policy a person published). From an API before that field, the organisation's ceiling
@@ -75,6 +58,35 @@ export function MonthPanel({
           ? { kind: "set", month: forecast.budget }
           : { kind: "default", dailyUsd }
         : { kind: ceiling.error ? "unknown" : "reading" };
+  return { report, month: { data: report.data, forecast, budget } };
+}
+
+/**
+ * Budget against actual for the current month, with a linear forecast to month end. The budget is
+ * the daily budget the policy declares, times the month's days: say so, since it is not a monthly
+ * figure anyone wrote down. When nobody set one (#2400), the cap that applies is the projects'
+ * default: the card says so, and neither multiplies it into a month nor reads the spend against it.
+ */
+export function MonthPanel({
+  scope,
+  currency,
+  now,
+}: {
+  scope: Scope;
+  currency: Currency;
+  now: Date;
+}) {
+  const { report, month } = useMonth(scope, currency, now);
+  const { t } = useMessages();
+  if (!month) {
+    return (
+      <Card title={t("shell.month.title")}>
+        <ReadState lecture={report} quoi={t("shell.month.read")} />
+      </Card>
+    );
+  }
+  const { forecast, budget } = month;
+  const declared = declaredRate(month.data);
   return (
     <Card title={t("shell.month.title")} eyebrow={t("shell.month.eyebrow")}>
       <div
@@ -131,7 +143,7 @@ export function MonthPanel({
   );
 }
 
-/** What the card can say of the budget: none, set by a person, the default cap, or not known yet. */
+/** What can be said of the budget: none, set by a person, the default cap, or not known yet. */
 type Budget =
   | { kind: "none" }
   | { kind: "set"; month: number }

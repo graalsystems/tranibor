@@ -29,6 +29,8 @@ const PAGES = [
   "/login",
   "/account",
   "/admin",
+  "/admin/settings",
+  "/admin/policy-ceiling",
   "/admin/artifacts",
   "/admin/egress",
   "/admin/egress/activity",

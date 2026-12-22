@@ -429,7 +429,7 @@ before anything is reserved, and it reads the policy's `sandbox.personal_runner`
   of the personal space the run belongs to or, in any other project, the work item's accepted responsible
   person (ADR 0248 §4). An item nobody accepted has no work owner and no runner takes its run. Such a
   project places at a runner only where the organisation's switch `project_subscriptions` is on (off by
-  default; its administrator turns it on in *Administration, Personal AI accounts*,
+  default; its administrator turns it on in *Administration, Settings*,
   [ADR 0303](adr/0303-a-person-chooses-where-the-subscription-they-lent-serves.md) §3); while it is off `required` refuses
   (`project_subscriptions_off`) and `preferred` takes the platform.
 - **`required`** takes the work owner's runner or nothing: no runner, a policy whose `credential` leaves
