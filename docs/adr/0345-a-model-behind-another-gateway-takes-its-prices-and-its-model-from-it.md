@@ -1,7 +1,9 @@
 # 0345 — A model behind another gateway takes its prices and its model from it
 
-- **Status**: proposed, 2026-12-21 (the product owner's request of 2026-12-20: "can I configure all this easily
-  as the administrator who deploys the platform?"; measured the same night against an operator's gateway)
+- **Status**: accepted, 2026-12-22 (the product owner's request of 2026-12-20: "can I configure all this easily
+  as the administrator who deploys the platform?"; measured the same night against an operator's gateway; proposed on
+  2026-12-21, released in 0.34.2, and in service on the product owner's development and production instances since
+  2026-12-22)
 - **Concerns**: the embedded gateway's chart (`charts/tranibor/charts/litellm`: `templates/deployment.yaml`,
   `values.yaml`, `files/fill_from_upstream.py`), `docs/deployment.md` ("Price sheets"); builds on
   [ADR 0004](0004-cost-counted-at-the-gateway.md) (a run's budget is a virtual key's cap, its cost
