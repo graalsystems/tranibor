@@ -600,8 +600,11 @@ jobs:
       # The boundary, and the core's test files this push added or changed (`changes.outputs.core-tests`), less
       # those the core's suite does not collect (`norecursedirs`) and those `need_the_plugins.txt` lists.
       - name: the core's boundary and its changed test files, without the plugins' extensions
+        # A full run (schedule, dispatch) lists every test file as changed (1 963 on 2026-12-22): the core's
+        # whole suite on a light runner, 7 % done when its 20 minutes ran out. The whole suite without the
+        # plugins is the nightly's; a full run takes the boundary alone here, the `python` job the rest.
         env:
-          CHANGED: ${{ needs.changes.outputs.core-tests }}
+          CHANGED: ${{ needs.changes.outputs.full != 'true' && needs.changes.outputs.core-tests || '[]' }}
         run: |
           mapfile -t changed < <(uv run --no-sync python - <<'EOF'
           import json, os, pathlib

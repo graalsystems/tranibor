@@ -61,7 +61,9 @@ def test_the_pr_job_runs_the_core_s_test_files_the_push_changed() -> None:
     for pattern in ("packages/**", "apps/api/tests/**", "apps/orchestrator/tests/**", "tests/**"):
         assert f"added|modified: '{pattern}/test_*.py'" in listing["with"]["filters"], pattern
     [step] = [step for step in _job("ci.yml")["steps"] if "pytest" in str(step.get("run", ""))]
-    assert step["env"]["CHANGED"] == "${{ needs.changes.outputs.core-tests }}"
+    assert step["env"]["CHANGED"] == (
+        "${{ needs.changes.outputs.full != 'true' && needs.changes.outputs.core-tests || '[]' }}"
+    )
     assert step["run"].rstrip().endswith('"${changed[@]}"')
 
     selection = step["run"].split("<<'EOF'\n", 1)[1].split("\nEOF\n", 1)[0]
@@ -80,6 +82,16 @@ def test_the_pr_job_runs_the_core_s_test_files_the_push_changed() -> None:
         check=True,
     ).stdout.split()
     assert picked == ["apps/api/tests/test_run_git_token.py"]
+
+
+def test_a_full_run_takes_the_boundary_alone() -> None:
+    """A full run lists every test file as changed: the job ran the core's whole suite on a light runner and
+    hit its 20 minutes at 7 % (runs 51030320382 and 51056761227, 2026-12-22). The whole suite without the
+    plugins is the nightly's (120 minutes, a GitHub runner); a full run passes no changed file here."""
+    [step] = [step for step in _job("ci.yml")["steps"] if "pytest" in str(step.get("run", ""))]
+    changed = step["env"]["CHANGED"]
+    assert "needs.changes.outputs.full != 'true'" in changed and changed.endswith("|| '[]' }}")
+    assert _job("ci.yml")["timeout-minutes"] == 20
 
 
 def test_the_pr_job_is_part_of_the_gate() -> None:
