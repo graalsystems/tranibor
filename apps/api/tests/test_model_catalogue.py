@@ -396,6 +396,40 @@ async def test_the_curation_preview_lists_what_would_be_refused(
     assert preview["refused"] == [{"kind": "agent", "ref": "worker", "model": "platform/standard"}]
 
 
+async def test_the_curation_preview_names_no_members_space(
+    client: AsyncClient,
+    project: dict[str, Any],
+    gateway: Scripted,  # noqa: F811
+) -> None:
+    """A team project's profile is named; a profile in a member's space says the tier and the model, never
+    whose space (ADR 0348 §3), once however many spaces share it."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.model_catalogue import SPACES_REF
+
+    await client.post(f"{BASE}/sync")
+    await client.post(f"{BASE}", json={"model_name": "acme/off"})
+    for email in ("ada@northwind.dev", "bob@northwind.dev"):
+        added = await client.post("/api/v1/orgs/northwind/members", json={"email": email, "role": "viewer"})
+        assert added.status_code in {200, 201}, added.text
+    profiles = {"models": {"profiles": {"standard": {"litellm_model": "acme/off"}}}}
+    async with session_scope(orgs="*") as session:
+        rows = (await session.execute(select(Project))).scalars().all()
+        spaces = [row for row in rows if row.kind == "personal"]
+        assert len(spaces) >= 2
+        for row in [*spaces, *[row for row in rows if row.id == project["id"]]]:
+            row.config = {**(row.config or {}), **profiles}
+    entry = (await _entries(client))["acme/off"]
+    await client.patch(f"{BASE}/{entry['id']}", json={"enabled": False})
+    refused = (await client.get(f"{BASE}/curate-preview")).json()["refused"]
+    assert {"kind": "project_profile", "ref": f"{project['slug']}/standard", "model": "acme/off"} in refused
+    assert [r for r in refused if r["ref"].startswith(SPACES_REF)] == [
+        {"kind": "project_profile", "ref": f"{SPACES_REF}/standard", "model": "acme/off"}
+    ]
+    assert not [r for r in refused if r["ref"].startswith("personal-")]
+
+
 async def test_usable_models_follow_the_catalogue_roles_and_usages(
     client: AsyncClient,
     admin: str,
