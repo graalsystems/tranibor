@@ -39,6 +39,11 @@ def _dto(org: str, account: ConnectedAccount) -> ConnectedAccountDto:
     )
 
 
+#: The longest authorization code taken back. RFC 6749 sets none; a source whose code is a signed token that
+#: names what the person granted sends more than 2 000 characters (Atlassian does).
+CODE_MAX = 8000
+
+
 @router.get(
     "/me/connected-accounts", response_model=ConnectedAccountList, operation_id="listMyConnectedAccounts"
 )
@@ -82,7 +87,7 @@ async def connect_my_account(
     operation_id="completeMyAccountConnection",
 )
 async def complete_my_account_connection(
-    code: Annotated[str, Query(min_length=1, max_length=2000)],
+    code: Annotated[str, Query(min_length=1, max_length=CODE_MAX)],
     state: Annotated[str, Query(min_length=1, max_length=4000)],
     session: Db,
     principal: Me,

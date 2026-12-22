@@ -351,6 +351,32 @@ async def test_a_source_that_refuses_the_refresh_token_asks_the_person_to_reconn
     assert account["status"] == "reconnect"
 
 
+async def test_a_source_whose_code_is_a_long_signed_token_is_connected(
+    client: AsyncClient, project: dict[str, Any], provider: FakeOAuthProvider, source: Any
+) -> None:
+    """Atlassian's code names every site and permission granted: over 2 000 characters (S63-164)."""
+    from tranibor_api.routers.connected_accounts import CODE_MAX
+
+    await _declare(client)
+    started = await client.post(
+        "/api/v1/me/connected-accounts/fournisseur/connect", params={"org": "northwind"}
+    )
+    redirect = provider.authorize(started.json()["authorization_url"], PROVIDER_USER)
+    ((short, granted),) = provider.codes.items()
+    callback = urlparse(redirect)
+
+    def with_code(code: str) -> str:
+        return f"{callback.path}?{callback.query.replace(short, code)}"
+
+    assert (await client.get(with_code("c" * (CODE_MAX + 1)))).status_code == 422
+    long = "c" * 3000
+    provider.codes = {long: granted}
+    done = await client.get(with_code(long))
+    assert done.status_code == 303, done.text
+    ((_, form),) = provider.requests
+    assert form["code"] == long, "the code reaches the source whole"
+
+
 async def test_a_callback_with_a_forged_state_or_no_handshake_is_refused(
     client: AsyncClient, project: dict[str, Any], provider: FakeOAuthProvider, source: Any
 ) -> None:
