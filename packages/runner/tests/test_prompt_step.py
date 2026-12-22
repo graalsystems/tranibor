@@ -110,6 +110,21 @@ async def test_the_gateway_key_goes_to_the_gateway_only(
     assert client.results[-1].status is StageStatus.DONE, "text answers a step that declares no output"
 
 
+async def test_every_model_call_of_a_step_streams_and_its_answer_is_read_from_the_stream(
+    stage_input: StageInput, runner_settings: Any
+) -> None:
+    """S63-158: a step may ask 128 000 output tokens, which no single 300 s wait covers; the call streams, so
+    the wait counts between chunks. The split tool call, the text and the cut are still read."""
+    model = FakeModelServer(key=KEY).call("list_files", '{"path": "', cut=True).say_chunks("Do", "ne.")
+    await _run(_prompt(stage_input), model, runner_settings)
+
+    assert [body.get("stream") for _, body in model.requests] == [True, True]
+    assert all(body["stream_options"] == {"include_usage": True} for _, body in model.requests)
+    second = model.requests[1][1]
+    told = [m for m in second["messages"] if m["role"] == "tool"]
+    assert told and "NOT called" in told[0]["content"], "the stream's finish_reason reached the loop"
+
+
 async def test_the_loop_stops_at_max_turns(stage_input: StageInput, runner_settings: Any) -> None:
     model = FakeModelServer(key=KEY)
     for _ in range(10):

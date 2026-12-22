@@ -28,6 +28,7 @@ from tranibor_core.context_breakdown import ContextMeter, Hints
 from tranibor_core.effort import apply_to_body
 from tranibor_core.egress import use_policy
 from tranibor_core.mcp import RESULT_CEILING_BYTES
+from tranibor_core.model_stream import accumulate, streaming_body
 from tranibor_core.prompt_loop import LoopOutcome, LoopRequest, LoopTool, run_loop
 from tranibor_tools_mcp.answer import MAX_NOTICES
 
@@ -143,19 +144,21 @@ class PromptRun:
             if self.stage_input.gateway_key
             else {}
         )
-        async with httpx.AsyncClient(transport=self.model_transport, timeout=300) as http:
-            response = await http.post(
-                f"{model.base_url.rstrip('/')}/chat/completions", json=body, headers=headers
-            )
-        if response.status_code != 200:
-            raise ModelCallError(f"the model answered {response.status_code}: {response.text[:300]}")
-        try:
-            answer = response.json()
-        except ValueError as exc:
-            raise ModelCallError("the model answered something that is not JSON") from exc
-        if not isinstance(answer, dict):
-            raise ModelCallError("the model answered something that is not a completion")
-        return answer
+        # S63-158: the call streams, so the 300 s counts between two chunks and not over the whole
+        # generation: a step may ask 128 000 output tokens, which no single wait of 300 s covers.
+        async with (
+            httpx.AsyncClient(transport=self.model_transport, timeout=300) as http,
+            http.stream(
+                "POST",
+                f"{model.base_url.rstrip('/')}/chat/completions",
+                json=streaming_body(body),
+                headers=headers,
+            ) as response,
+        ):
+            if response.status_code != 200:
+                text = (await response.aread()).decode("utf-8", "replace")
+                raise ModelCallError(f"the model answered {response.status_code}: {text[:300]}")
+            return await accumulate(response.aiter_lines())
 
     # ─────────────────────────── the tools ───────────────────────────
 

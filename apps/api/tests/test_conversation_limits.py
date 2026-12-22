@@ -119,6 +119,27 @@ async def test_a_streamed_call_cut_at_the_output_limit_is_not_run(
     assert told and "NOT called" in told[0]["content"], told
 
 
+async def test_a_turn_that_asked_for_no_stream_still_streams_to_the_model(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """S63-158: every model call streams, so the 300 s wait counts between chunks, not over the whole answer
+    (a non-streamed 32 000-token answer takes 250 to 320 s). The caller still gets one JSON answer, with its
+    usage and the stream's own `finish_reason` (a cut call is still not run)."""
+    await _agent(client)
+    upstream.model.call("lookup", '{"order": 4', cut=True).say_chunks("Short", "er.")
+    conversation = await _open("northwind", admin)
+    answered = await client.post(f"{ME}/{conversation}/messages", json={"input": "Where?", "stream": False})
+    assert answered.status_code == 200, answered.text
+    assert answered.json()["output_text"] == "Shorter."
+    assert [body.get("stream") for _, body in upstream.model.requests] == [True, True]
+    assert all(body["stream_options"] == {"include_usage": True} for _, body in upstream.model.requests)
+    assert "prompt.output_cut" in await _events(conversation)
+    assert all(r.spend_usd > 0 for r in await _key_rows()), "the streamed usage was booked"
+
+
 async def test_a_streamed_turn_cut_twice_fails_and_names_why(
     client: AsyncClient,
     admin: str,

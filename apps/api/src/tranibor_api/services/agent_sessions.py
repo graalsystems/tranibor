@@ -737,28 +737,18 @@ async def respond(  # noqa: PLR0913 - the turn's terms, one by one
             httpx.AsyncClient(transport=_OVERRIDES.get("transport"), timeout=300) as http,
         ):
             made["model_calls"] += 1
-            if on_delta is not None:
-                try:
-                    return await stream_completion(
-                        http,
-                        f"{gateway_url.rstrip('/')}/chat/completions",
-                        body,
-                        {"Authorization": f"Bearer {key}"},
-                        on_delta,
-                    )
-                except StreamRefused as refused:
-                    raise _ModelRefused(refused.status, refused.text) from refused
-            answer = await http.post(
-                f"{gateway_url.rstrip('/')}/chat/completions",
-                json=body,
-                headers={"Authorization": f"Bearer {key}"},
-            )
-        if answer.status_code != 200:
-            raise _ModelRefused(answer.status_code, answer.text)
-        parsed = answer.json()
-        if not isinstance(parsed, dict):
-            raise _ModelRefused(answer.status_code, "the model answered something that is not a completion")
-        return parsed
+            # S63-158: every call streams, with or without a listener, so the 300 s counts between two
+            # chunks and not over the whole generation (a 32 000-token answer takes 250 to 320 s).
+            try:
+                return await stream_completion(
+                    http,
+                    f"{gateway_url.rstrip('/')}/chat/completions",
+                    body,
+                    {"Authorization": f"Bearer {key}"},
+                    on_delta,
+                )
+            except StreamRefused as refused:
+                raise _ModelRefused(refused.status, refused.text) from refused
 
     # S63-52: a conversation shows its work (steps, numbered sources, proposals) and journals it as labels.
     observer = observing(
