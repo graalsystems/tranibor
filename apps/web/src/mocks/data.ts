@@ -4344,10 +4344,14 @@ function agentAccessFixture(agent: string, project: string): AgentAccess {
         { effect: "ask", rule: "mcp:*/search_company", level: "agent", source: "rule", locked: false },
         { effect: "allow", rule: "mcp:github/get_*", level: "project", source: "rule", locked: false },
         { effect: "deny", rule: "write(secrets/**)", level: "project", source: "legacy", locked: false },
+        { effect: "deny", rule: "write(.github/workflows/**)", level: "project", source: "legacy", locked: false },
+        { effect: "deny", rule: "shell(kubectl)", level: "project", source: "legacy", locked: false },
+        { effect: "deny", rule: "shell(git push --force)", level: "project", source: "legacy", locked: false },
+        { effect: "deny", rule: "shell(sudo)", level: "project", source: "legacy", locked: false },
       ],
       defaults: [],
       content: [
-        { name: "prompt injection", value: "warn", level: "platform", locked: false },
+        { name: "injection", value: "warn", level: "project", locked: false },
         { name: "secrets", value: "mask", level: "ceiling", locked: true },
       ],
       limits: [

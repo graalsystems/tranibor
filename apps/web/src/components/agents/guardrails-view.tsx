@@ -8,7 +8,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import {
-  LevelBadge,
   RuleSentences,
   type ShownRule,
   TryCall,
@@ -16,17 +15,17 @@ import {
 import { settingsHref } from "@/components/project-settings/groups";
 import {
   Card,
+  Disclosure,
   Empty,
   ErrorNote,
   Field,
-  LEGENDE,
   ReadState,
-  } from "@/components/ui";
+} from "@/components/ui";
 import { canEdit, currentVersion, versionOf } from "@/lib/agent-versions";
 import { api } from "@/lib/api";
-import { useMessages, type MessageKey } from "@/lib/i18n";
+import { useMessages } from "@/lib/i18n";
 import type { Agent, AgentAccess, AgentGuardrails } from "@/lib/types";
-import { AgentOwnGuardrails } from "./own-guardrails";
+import { AgentOwnGuardrails, GuardrailSettings } from "./own-guardrails";
 
 /**
  * The agent's Guardrails tab (OR-1204-01, owner review of 2026-12-04: "where are the guardrails?"). They
@@ -35,16 +34,6 @@ import { AgentOwnGuardrails } from "./own-guardrails";
  * said once: the rules as sentences, the content checks, the limits, each with the level that wrote it,
  * and where each level is changed. Nothing here decides: the API's `decide` does.
  */
-
-/** A content check's name in words; another name shows as the API sends it. */
-const CONTENT: Record<string, MessageKey> = {
-  injection: "agents.guardrails.content.injection",
-  secrets: "agents.guardrails.content.secrets",
-  pii: "agents.guardrails.content.pii",
-  moderation: "agents.guardrails.content.moderation",
-  denied_topics: "agents.guardrails.content.deniedTopics",
-  grounding: "agents.guardrails.content.grounding",
-};
 
 /** The rules, the content checks and the limits of one resolved access, with the tester. */
 export function GuardrailsCard({
@@ -76,57 +65,35 @@ export function GuardrailsCard({
       value: d.value as "deny" | "ask" | "allow",
     }));
   return (
-    <div className="space-y-4" data-testid="access-guardrails">
-      <section className="space-y-1.5">
-        <h3 className={LEGENDE}>{t("agents.guardrails.rules")}</h3>
+    <div className="space-y-6" data-testid="access-guardrails">
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold">
+          {t("agents.guardrails.rules")}
+        </h3>
         <RuleSentences rules={rules} defaults={defaults} />
       </section>
-      {[
-        {
-          title: t("agents.guardrails.contentChecks"),
-          rows: kept(guardrails.content),
-          testid: "guardrails-content",
-          named: true,
-        },
-        {
-          title: t("agents.guardrails.limits"),
-          rows: kept(guardrails.limits),
-          testid: "guardrails-limits",
-          named: false,
-        },
-      ].map(({ title, rows, testid, named }) =>
-        rows.length === 0 ? null : (
-          <section key={testid} data-testid={testid} className="space-y-1.5">
-            <h3 className={LEGENDE}>{title}</h3>
-            <ul className="space-y-1 text-sm">
-              {rows.map((row) => (
-                <li
-                  key={row.name}
-                  className="flex flex-wrap items-baseline gap-x-2"
-                >
-                  <span>
-                    {named && row.name in CONTENT
-                      ? t(CONTENT[row.name]!)
-                      : row.name}
-                  </span>
-                  <span className="font-mono text-xs">{row.value}</span>
-                  <LevelBadge level={row.level} locked={row.locked} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ),
-      )}
+      <GuardrailSettings
+        kind="content"
+        testid="guardrails-content"
+        rows={kept(guardrails.content)}
+      />
+      <GuardrailSettings
+        kind="limits"
+        testid="guardrails-limits"
+        rows={kept(guardrails.limits)}
+      />
       {org && (
-        <section className="space-y-1.5">
-          <h3 className={LEGENDE}>{t("agents.guardrails.tryCall")}</h3>
+        <Disclosure
+          title={t("agents.guardrails.tryCall")}
+          summary={t("project.guardrails.tryLead")}
+        >
           <TryCall
             org={org}
             project={access.project}
             agent={access.agent}
             version={access.version}
           />
-        </section>
+        </Disclosure>
       )}
     </div>
   );
@@ -207,11 +174,8 @@ export function AgentGuardrailsTab({
         </Card>
       )}
       <Card title={t("agents.guardrails.added.title")}>
-        <div className="space-y-4">
-          <Field
-            label={t("agents.trial.project")}
-            hint={t("agents.guardrails.projectHint")}
-          >
+        <div className="space-y-6">
+          <Field label={t("agents.trial.project")} className="max-w-sm">
             {(props) => (
               <ProjectPicker
                 {...props}
@@ -251,7 +215,10 @@ export function AgentGuardrailsTab({
         </div>
       </Card>
       <Card title={t("agents.guardrails.whereTitle")}>
-        <ul className="space-y-4" data-testid="guardrails-where">
+        <ul
+          className="grid gap-x-8 gap-y-5 md:grid-cols-2"
+          data-testid="guardrails-where"
+        >
           <Where
             testid="where-ceiling"
             title={t("agents.guardrails.where.ceiling")}

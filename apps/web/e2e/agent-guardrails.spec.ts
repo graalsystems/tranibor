@@ -40,12 +40,20 @@ test("the Guardrails tab shows the agent's own rules, then only what the organis
   await expect(page.getByTestId("own-guardrails-none")).toHaveCount(0);
   await expect(own.getByTestId("level-agent").first()).toBeVisible();
   await expect(own).toContainText("rm -rf");
-  await expect(own.getByTestId("own-guardrails-content")).toContainText("mask");
+  await expect(own.getByTestId("own-guardrails-content")).toContainText("Masked (email)");
   const added = page.getByTestId("access-guardrails");
   await expect(added).toBeVisible();
   await expect(added.getByTestId("level-ceiling").first()).toBeVisible();
   await expect(added.getByTestId("level-project").first()).toBeVisible();
   await expect(added.getByTestId("level-agent")).toHaveCount(0);
+  // One row per kind of call and level: the project's refused commands are one row.
+  const commands = added.getByTestId("group-deny").getByTestId("rule-row").filter({ hasText: "Shell commands" });
+  await expect(commands).toHaveCount(1);
+  await expect(commands.getByTestId("rule-target")).toHaveText(["terraform apply*", "kubectl", "git push --force", "sudo"]);
+  await expect(added.getByTestId("rule-sentence").first()).toBeHidden();
+  await expect(added.getByTestId("try-call")).toBeHidden();
+  await added.getByText("Try a call").click();
+  await expect(added.getByTestId("try-call")).toBeVisible();
   const dir = process.env.GUARDRAILS_SHOT_DIR;
   if (dir) await page.screenshot({ path: `${dir}/guardrails-tab.png`, fullPage: true });
   expect(errors).toEqual([]);

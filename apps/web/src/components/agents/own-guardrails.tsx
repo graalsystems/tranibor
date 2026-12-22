@@ -2,13 +2,14 @@
 "use client";
 
 import {
+  GUARDRAIL_ROW,
+  GuardrailHead,
   LevelBadge,
   RuleSentences,
   type ShownRule,
 } from "@/components/permissions-panel";
-import { LEGENDE } from "@/components/ui";
 import { useMessages, type MessageKey } from "@/lib/i18n";
-import type { Effect } from "@/lib/permission-rules";
+import type { Effect, Level } from "@/lib/permission-rules";
 import type { AgentSpec } from "@/lib/types";
 
 /**
@@ -88,6 +89,93 @@ export const writesNone = (own: OwnGuardrails) =>
   own.content.length === 0 &&
   own.hosts == null;
 
+/** What a content check does, in words; another mode shows as the API sends it. */
+const MODE: Record<string, MessageKey> = {
+  block: "agents.guardrails.mode.block",
+  mask: "agents.guardrails.mode.mask",
+  warn: "agents.guardrails.mode.warn",
+  ignore: "agents.guardrails.mode.ignore",
+  off: "agents.guardrails.mode.off",
+};
+
+const LIMIT_CALLS = "tool calls per run";
+const LIMIT_TICKET = /^budget per ticket \(size (\w+)\)$/;
+
+/** A content check's or a limit's name and value in the reader's language, from what the API writes in English. */
+function inWords(
+  kind: "content" | "limits",
+  row: { name: string; value: string },
+  t: ReturnType<typeof useMessages>["t"],
+): { name: string; value: string } {
+  if (kind === "limits") {
+    const size = LIMIT_TICKET.exec(row.name)?.[1];
+    return {
+      name:
+        row.name === LIMIT_CALLS
+          ? t("agents.guardrails.limit.calls")
+          : size
+            ? t("agents.guardrails.limit.ticket", { size })
+            : row.name,
+      value:
+        row.value === "no limit"
+          ? t("agents.guardrails.limit.none")
+          : row.value,
+    };
+  }
+  // `mask (email, phone)`: the mode, then what it looks for.
+  const [mode = "", ...detail] = row.value.split(" ");
+  return {
+    name: row.name in CONTENT_NAME ? t(CONTENT_NAME[row.name]!) : row.name,
+    value: [mode in MODE ? t(MODE[mode]!) : mode, ...detail].join(" "),
+  };
+}
+
+/** The content checks or the limits, in the same three columns as the rules. */
+export function GuardrailSettings({
+  kind,
+  rows,
+  testid,
+}: {
+  kind: "content" | "limits";
+  rows: Array<{
+    name: string;
+    value: string;
+    level: Level | "platform";
+    locked?: boolean;
+  }>;
+  testid: string;
+}) {
+  const { t } = useMessages();
+  if (rows.length === 0) return null;
+  return (
+    <section data-testid={testid}>
+      <GuardrailHead>
+        <h3 className="text-sm font-semibold">
+          {t(
+            kind === "content"
+              ? "agents.guardrails.contentChecks"
+              : "agents.guardrails.limits",
+          )}
+        </h3>
+      </GuardrailHead>
+      <ul className="divide-y divide-line">
+        {rows.map((row) => {
+          const { name, value } = inWords(kind, row, t);
+          return (
+            <li key={`${row.name}:${row.level}`} className={GUARDRAIL_ROW}>
+              <span className="font-medium">{name}</span>
+              <span>{value}</span>
+              <span>
+                <LevelBadge level={row.level} locked={row.locked} />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /** The version's own guardrails in full: the Guardrails tab, above what a project adds. */
 export function AgentOwnGuardrails({ spec }: { spec: AgentSpec }) {
   const { t } = useMessages();
@@ -99,10 +187,12 @@ export function AgentOwnGuardrails({ spec }: { spec: AgentSpec }) {
       </p>
     );
   return (
-    <div className="space-y-4" data-testid="own-guardrails">
+    <div className="space-y-6" data-testid="own-guardrails">
       {(own.rules.length > 0 || own.fallback) && (
-        <section className="space-y-1.5">
-          <h3 className={LEGENDE}>{t("agents.guardrails.rules")}</h3>
+        <section className="space-y-3">
+          <h3 className="text-sm font-semibold">
+            {t("agents.guardrails.rules")}
+          </h3>
           <RuleSentences
             rules={own.rules}
             defaults={
@@ -111,27 +201,11 @@ export function AgentOwnGuardrails({ spec }: { spec: AgentSpec }) {
           />
         </section>
       )}
-      {own.content.length > 0 && (
-        <section className="space-y-1.5" data-testid="own-guardrails-content">
-          <h3 className={LEGENDE}>{t("agents.guardrails.contentChecks")}</h3>
-          <ul className="space-y-1 text-sm">
-            {own.content.map((row) => (
-              <li
-                key={row.name}
-                className="flex flex-wrap items-baseline gap-x-2"
-              >
-                <span>
-                  {row.name in CONTENT_NAME
-                    ? t(CONTENT_NAME[row.name]!)
-                    : row.name}
-                </span>
-                <span className="font-mono text-xs">{row.value}</span>
-                <LevelBadge level="agent" />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <GuardrailSettings
+        kind="content"
+        testid="own-guardrails-content"
+        rows={own.content.map((row) => ({ ...row, level: "agent" as const }))}
+      />
       {own.hosts != null && (
         <section className="space-y-1.5" data-testid="own-guardrails-network">
           <p className="text-sm">

@@ -88,6 +88,6 @@ describe("the agent's own guardrails", () => {
     const card = screen.getByTestId("access-guardrails");
     expect(within(card).queryAllByTestId("level-agent")).toHaveLength(0);
     expect(within(card).getAllByTestId("level-ceiling")).toHaveLength(1);
-    expect(within(screen.getByTestId("guardrails-content")).getByText("warn")).toBeTruthy();
+    expect(within(screen.getByTestId("guardrails-content")).getByText("Reported, not blocked")).toBeTruthy();
   });
 });

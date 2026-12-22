@@ -2043,9 +2043,11 @@ Runs, Access, Guardrails**:
   and says when the catalogue reports that the model does not reason. Below it, **Search its memory**
   asks a memory the version binds (its own or the shared memory of a project you pick, a named one, or
   an organisation memory) with the same search a run recalls from, and opens that memory's page.
-- **Guardrails** (`?tab=guardrails&project=…`) says, for one project, the permission rules in words, the
+- **Guardrails** (`?tab=guardrails&project=…`) says, for one project, the permission rules, the
   content checks and the limits this version runs under, each with the level that wrote it
-  (organisation, project, agent) and a lock where the organisation forbids a change, with **Try a call**;
+  (organisation, project, agent) and a lock where the organisation forbids a change. The rules are grouped
+  by what happens (never, a person decides, allowed), with one row per kind of call and level; each rule's
+  full sentence and its text as written are folded below them, and so is **Try a call**;
   then where each level changes: the organisation's policy ceiling, the project's guardrails and
   network, the version's definition, the organisation's egress allowlist. The Access tab links to it.
 

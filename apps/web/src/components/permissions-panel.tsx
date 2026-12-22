@@ -3,9 +3,10 @@
 
 import { useMutation } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
-import { useState } from "react";
-import { Alert, Badge, Button, Field, Input, LEGENDE, Select } from "@/components/ui";
+import { type ReactNode, useState } from "react";
+import { Alert, Badge, Button, Code, Field, Input, LEGENDE, Select } from "@/components/ui";
 import { api } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { type MessageKey, useMessages } from "@/lib/i18n";
 import {
   ASKABLE,
@@ -13,11 +14,13 @@ import {
   defaultSentence,
   draftRule,
   EMPTY_DRAFT,
+  parseRule,
   type Effect,
   type Level,
   type RuleDraft,
   type RuleKind,
   ruleSentence,
+  ruleTarget,
   ruleText,
   type RuleIn,
 } from "@/lib/permission-rules";
@@ -25,8 +28,8 @@ import type { TriedCall, TryAnswer } from "@/lib/types";
 
 /**
  * The permission rules (ADR 0257) in plain words (S91-25). Three groups, by what happens: never, a person
- * decides, allowed. Each sentence says which level wrote it and whether the level above locks it. The rule
- * is the data and the sentence is generated from it; the decision stays the API's (`/permissions/try`).
+ * decides, allowed. Each row says which level wrote it and whether the level above locks it. The rule is the
+ * data and its words are generated from it; the decision stays the API's (`/permissions/try`).
  */
 
 export type ShownRule = { effect: Effect; rule: RuleIn; level: Level; locked?: boolean; legacy?: boolean };
@@ -56,7 +59,54 @@ export function LevelBadge({ level, locked }: { level: Level | "platform"; locke
   );
 }
 
-/** The rules as sentences, grouped. `defaults` are the levels' `default`s that are not `allow`. */
+/** One row of a guardrails list: what it is about, what it says, and the level that wrote it, in three aligned columns. */
+export const GUARDRAIL_ROW = "grid gap-x-4 gap-y-1 py-2 text-sm sm:grid-cols-[14rem_minmax(0,1fr)_8.5rem] sm:items-baseline";
+
+/** The line above a guardrails list: its name, and what its last column says (once, for lists that follow each other). */
+export function GuardrailHead({ children, named = true }: { children: ReactNode; named?: boolean }) {
+  const { t } = useMessages();
+  return (
+    <div className="flex items-baseline justify-between gap-4 border-b border-line pb-1.5 sm:grid sm:grid-cols-[minmax(0,1fr)_8.5rem]">
+      {children}
+      {named && <span className={cn(LEGENDE, "hidden sm:block")}>{t("agents.rules.setBy")}</span>}
+    </div>
+  );
+}
+
+const LEVELS: Level[] = ["ceiling", "project", "agent"];
+
+type RuleRow = { key: string; kind: RuleKind | null; level: Level; locked: boolean; rules: ShownRule[] };
+
+/** The rules of one effect, one row per kind of call and level: seven commands refused are one row, not seven sentences. */
+function rowsOf(rules: ShownRule[]): RuleRow[] {
+  const rows = new Map<string, RuleRow>();
+  for (const r of rules) {
+    const kind = parseRule(ruleText(r.rule))?.kind ?? null;
+    const key = `${kind}:${r.level}:${Boolean(r.locked)}`;
+    const row = rows.get(key) ?? { key, kind, level: r.level, locked: Boolean(r.locked), rules: [] };
+    row.rules.push(r);
+    rows.set(key, row);
+  }
+  const rank = (row: RuleRow) => (row.kind ? KINDS.indexOf(row.kind) : KINDS.length) * LEVELS.length + LEVELS.indexOf(row.level);
+  return [...rows.values()].sort((a, b) => rank(a) - rank(b));
+}
+
+function Target({ rule }: { rule: ShownRule }) {
+  const { t } = useMessages();
+  const { text, code } = ruleTarget(rule.rule, t);
+  const conditional = typeof rule.rule !== "string" && rule.rule.when != null;
+  return (
+    <li data-testid="rule-target" className={cn("min-w-0", !code && "basis-full")}>
+      {code ? <Code className="[overflow-wrap:anywhere]">{text}</Code> : text}
+      {conditional && <span className="text-ink-muted"> {t("agents.rules.conditional")}</span>}
+    </li>
+  );
+}
+
+/**
+ * The rules, grouped by what happens, then by kind of call. `defaults` are the levels' `default`s that are not
+ * `allow`. Each rule's full sentence and its text as written are one click below, for who checks the exact words.
+ */
 export function RuleSentences({ rules, defaults = [] }: { rules: ShownRule[]; defaults?: Array<{ level: Level; value: Effect }> }) {
   const { t } = useMessages();
   const said = defaults.filter((d) => d.value !== "allow");
@@ -70,31 +120,57 @@ export function RuleSentences({ rules, defaults = [] }: { rules: ShownRule[]; de
   return (
     <div className="space-y-4" data-testid="rule-sentences">
       {said.map((d) => (
-        <p key={d.level} className="text-sm font-medium" data-testid="default-sentence">
-          {defaultSentence(d.value, d.level, t)} <LevelBadge level={d.level} />
+        <p key={d.level} className="grid gap-x-4 gap-y-1 text-sm font-medium sm:grid-cols-[minmax(0,1fr)_8.5rem] sm:items-baseline" data-testid="default-sentence">
+          <span>{defaultSentence(d.value, d.level, t)}</span>
+          <span>
+            <LevelBadge level={d.level} />
+          </span>
         </p>
       ))}
-      {GROUPS.map((g) => {
+      {GROUPS.filter((g) => rules.some((r) => r.effect === g.effect)).map((g, at) => {
         const own = rules.filter((r) => r.effect === g.effect);
-        if (own.length === 0) return null;
         return (
           <section key={g.effect} data-testid={`group-${g.effect}`} aria-label={t(g.title)}>
-            <h4 className="text-sm font-semibold">
-              {t(g.title)} <span className="font-normal text-ink-muted">· {t(g.hint)}</span>
-            </h4>
-            <ul className="mt-1 space-y-1.5">
-              {own.map((r, i) => (
-                <li key={`${r.level}:${ruleText(r.rule)}:${i}`} className="flex flex-wrap items-baseline gap-x-2 text-sm">
-                  <span data-testid="rule-sentence">{ruleSentence(r.effect, r.rule, r.level, t)}</span>
-                  <LevelBadge level={r.level} locked={r.locked} />
-                  {r.legacy && <span className={LEGENDE}>{t("agents.rules.legacy")}</span>}
-                  <code className="text-xs text-ink-muted">{ruleText(r.rule)}</code>
+            <GuardrailHead named={at === 0}>
+              <h4 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                <Badge tone={VERDICT[g.effect].tone}>{t(g.title)}</Badge>
+                <span className="text-xs font-normal text-ink-muted">{t(g.hint)}</span>
+              </h4>
+            </GuardrailHead>
+            <ul className="divide-y divide-line">
+              {rowsOf(own).map((row) => (
+                <li key={row.key} className={GUARDRAIL_ROW} data-testid="rule-row">
+                  <span className="font-medium">{t(row.kind ? KIND_NAME[row.kind] : "agents.rules.name.other")}</span>
+                  <ul className="flex min-w-0 flex-wrap gap-x-1.5 gap-y-1">
+                    {row.rules.map((r, i) => (
+                      <Target key={`${ruleText(r.rule)}:${i}`} rule={r} />
+                    ))}
+                  </ul>
+                  <span>
+                    <LevelBadge level={row.level} locked={row.locked} />
+                  </span>
                 </li>
               ))}
             </ul>
           </section>
         );
       })}
+      {rules.length > 0 && (
+        <details data-testid="rules-written">
+          <summary className="cursor-pointer text-xs text-ink-muted hover:text-ink">{t("agents.rules.written")}</summary>
+          <ul className="mt-2 space-y-2 text-xs">
+            {rules.map((r, i) => (
+              <li key={`${r.effect}:${r.level}:${ruleText(r.rule)}:${i}`}>
+                <span data-testid="rule-sentence">{ruleSentence(r.effect, r.rule, r.level, t)}</span>
+                <span className="block text-ink-muted">
+                  <code className="[overflow-wrap:anywhere]">{ruleText(r.rule)}</code>
+                  {r.legacy && <span> · {t("agents.rules.legacy")}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
@@ -109,6 +185,17 @@ const KIND_LABEL: Record<RuleKind, MessageKey> = {
   write: "agents.rules.kind.write",
   egress: "agents.rules.kind.egress",
   model: "agents.rules.kind.model",
+};
+
+/** The kind as the name of a row of rules, short. */
+const KIND_NAME: Record<RuleKind, MessageKey> = {
+  mcp: "agents.rules.name.mcp",
+  connector: "agents.rules.name.connector",
+  shell: "agents.rules.name.shell",
+  read: "agents.rules.name.read",
+  write: "agents.rules.name.write",
+  egress: "agents.rules.name.egress",
+  model: "agents.rules.name.model",
 };
 
 /** What the target field asks for: short in the tester, with an example in the builder. */

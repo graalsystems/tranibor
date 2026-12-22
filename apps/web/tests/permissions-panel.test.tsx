@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessBody } from "@/components/agents/access-view";
 import { GuardrailsCard } from "@/components/agents/guardrails-view";
+import { GuardrailSettings } from "@/components/agents/own-guardrails";
 import { RuleBuilder, RuleSentences, TryCall } from "@/components/permissions-panel";
 import { shownRules } from "@/components/project-settings/guardrails-section";
 import { api } from "@/lib/api";
@@ -30,13 +31,48 @@ describe("the sentences", () => {
     );
     render(<RuleSentences rules={shown} defaults={defaults} />);
     const never = within(screen.getByTestId("group-deny"));
-    expect(never.getByText("Runs in this organisation may not reach any host under example.com.")).toBeTruthy();
-    expect(never.getByText("Agents in this project may not call the delete tools of the GitHub server.")).toBeTruthy();
-    const org = never.getByText("Runs in this organisation may not reach any host under example.com.").closest("li")!;
-    expect(within(org).getByTestId("level-ceiling").textContent).toContain("locked");
-    expect(within(screen.getByTestId("group-ask")).getAllByTestId("rule-sentence")).toHaveLength(1);
-    expect(within(screen.getByTestId("group-allow")).getAllByTestId("rule-sentence")).toHaveLength(1);
+    const [tools, hosts] = never.getAllByTestId("rule-row");
+    expect(tools).toHaveTextContent("MCP toolsthe delete tools of the GitHub serverproject");
+    expect(hosts).toHaveTextContent("Network hosts*.example.com");
+    expect(within(hosts!).getByTestId("level-ceiling").textContent).toContain("locked");
+    expect(within(screen.getByTestId("group-ask")).getAllByTestId("rule-row")).toHaveLength(1);
+    expect(within(screen.getByTestId("group-allow")).getAllByTestId("rule-row")).toHaveLength(1);
     expect(screen.getByTestId("default-sentence").textContent).toContain("must ask a person");
+  });
+
+  it("says seven refusals of one project in two rows, by kind of call, not in seven sentences", () => {
+    const written = ["write(.tranibor/**)", "shell(kubectl)", "write(.github/workflows/**)", "shell(terraform apply)", "shell(sudo)"];
+    render(<RuleSentences rules={written.map((rule) => ({ effect: "deny", rule, level: "project", legacy: true }))} />);
+    const rows = screen.getAllByTestId("rule-row");
+    const targets = (row: HTMLElement) => within(row).getAllByTestId("rule-target").map((x) => x.textContent);
+    expect(rows).toHaveLength(2);
+    expect(targets(rows[0]!)).toEqual(["kubectl", "terraform apply", "sudo"]);
+    expect(targets(rows[1]!)).toEqual([".tranibor/", ".github/workflows/"]);
+    expect(screen.getAllByTestId("level-project")).toHaveLength(2);
+    // The exact words stay one click away, closed at first: the sentence, the rule as written, the older list.
+    const exact = screen.getByTestId("rules-written");
+    expect(exact).not.toHaveAttribute("open");
+    expect(within(exact).getAllByTestId("rule-sentence")).toHaveLength(5);
+    expect(within(exact).getByText("write(.github/workflows/**)")).toBeTruthy();
+    expect(within(exact).getAllByText(/from an older list/)).toHaveLength(5);
+  });
+
+  it("keeps apart the rows of two levels, says a condition, and shows a rule it cannot read as written", () => {
+    render(
+      <RuleSentences
+        rules={[
+          { effect: "deny", rule: "shell(sudo)", level: "project" },
+          { effect: "deny", rule: "shell(rm*)", level: "ceiling", locked: true },
+          { effect: "deny", rule: { match: "mcp:github/merge", when: { type: "object" } }, level: "project" },
+          { effect: "deny", rule: "something else", level: "project" },
+        ]}
+      />,
+    );
+    const rows = screen.getAllByTestId("rule-row").map((row) => row.textContent);
+    expect(rows[0]).toContain("under a condition");
+    expect(rows[1]).toMatch(/^Shell commandsrm\*organisation/);
+    expect(rows[2]).toBe("Shell commandssudoproject");
+    expect(rows[3]).toBe("Other rulesomething elseproject");
   });
 
   it("says plainly when nothing is written", () => {
@@ -127,6 +163,8 @@ describe("the agent's guardrails card", () => {
     expect(card.getByText("A person must approve calls of the tool search_company of any MCP server.")).toBeTruthy();
     expect(within(screen.getByTestId("guardrails-content")).getByTestId("level-ceiling").textContent).toContain("locked");
     expect(within(screen.getByTestId("guardrails-limits")).getByTestId("level-platform").textContent).toBe("platform");
+    expect(screen.getByTestId("guardrails-content")).toHaveTextContent("Masked");
+    expect(screen.getByTestId("guardrails-limits")).toHaveTextContent("Tool calls per run200");
     expect(card.getByRole("button", { name: "Try this call" })).toBeTruthy();
   });
 });
@@ -175,13 +213,29 @@ describe("in French (F-2714)", () => {
     const never = within(await screen.findByRole("region", { name: frenchOf("agents.rules.group.deny") }));
     const sentence = ruleSentence("deny", "mcp:github/delete_*", "project", french);
     expect(sentence).not.toBe(ruleSentence("deny", "mcp:github/delete_*", "project", (key, values) => translate("en", key, values)));
-    expect(never.getByText(sentence)).toBeTruthy();
+    expect(within(screen.getByTestId("rules-written")).getByText(sentence)).toBeTruthy();
+    expect(never.getByText(frenchOf("agents.rules.name.mcp"))).toBeTruthy();
     expect(never.getByText(frenchOf("agents.rules.group.denyHint"), { exact: false })).toBeTruthy();
-    const org = never.getByText(ruleSentence("deny", "egress(*.example.com)", "ceiling", french)).closest("li")!;
-    expect(within(org).getByTestId("level-ceiling").textContent).toContain(frenchOf("agents.rules.locked"));
-    expect(within(never.getAllByRole("listitem")[1]!).getByTestId("level-project").textContent).toBe(frenchOf("agents.rules.level.project"));
+    const [project, org] = never.getAllByTestId("rule-row");
+    expect(within(org!).getByTestId("level-ceiling").textContent).toContain(frenchOf("agents.rules.locked"));
+    expect(within(project!).getByTestId("level-project").textContent).toBe(frenchOf("agents.rules.level.project"));
     expect(screen.getByTestId("default-sentence").textContent).toContain(frenchOf("lib.rules.default.mustAsk.ceiling"));
     expect(screen.getByRole("region", { name: frenchOf("agents.rules.group.allow") })).toBeTruthy();
+  });
+
+  it("says the content checks and the limits in French, not in the API's words", async () => {
+    render(
+      <>
+        <GuardrailSettings kind="content" testid="c" rows={[{ name: "pii", value: "mask (email)", level: "project" }, { name: "injection", value: "block", level: "project" }]} />
+        <GuardrailSettings kind="limits" testid="l" rows={[{ name: "tool calls per run", value: "no limit", level: "project" }, { name: "budget per ticket (size M)", value: "$25", level: "project" }]} />
+      </>,
+    );
+    expect(await screen.findByText(`${frenchOf("agents.guardrails.mode.mask")} (email)`)).toBeTruthy();
+    expect(screen.getByText(frenchOf("agents.guardrails.mode.block"))).toBeTruthy();
+    expect(screen.getByText(frenchOf("agents.guardrails.limit.calls"))).toBeTruthy();
+    expect(screen.getByText(frenchOf("agents.guardrails.limit.none"))).toBeTruthy();
+    expect(screen.getByText(frenchOf("agents.guardrails.limit.ticket", { size: "M" }))).toBeTruthy();
+    expect(screen.getByText("$25")).toBeTruthy();
   });
 
   it("builds and tries a call in French", async () => {

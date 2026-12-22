@@ -1488,7 +1488,6 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.guardrails.added.title": "Ce que l'organisation et un projet ajoutent", // lang: fr-ok
   "agents.guardrails.title": "Garde-fous", // lang: fr-ok
   "agents.guardrails.lead": "Ce qui garde cet agent est hors de lui : la plateforme, le runner et la passerelle de modèles contrôlent chaque appel, jamais l'agent lui-même. L'agent porte ses propres garde-fous dans tous les projets ; l'organisation et chaque projet ajoutent les leurs, et le plus strict l'emporte.", // lang: fr-ok
-  "agents.guardrails.projectHint": "Ce que l'organisation et ce projet ajoutent aux garde-fous propres de l'agent.", // lang: fr-ok
   "agents.guardrails.reading": "les garde-fous de l'agent", // lang: fr-ok
   "agents.guardrails.notSent":
     "L'API n'a pas envoyé les garde-fous pour ce projet.", // lang: fr-ok
@@ -1502,6 +1501,14 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.guardrails.content.moderation": "Modération", // lang: fr-ok
   "agents.guardrails.content.deniedTopics": "Sujets interdits", // lang: fr-ok
   "agents.guardrails.content.grounding": "Ancrage dans les sources", // lang: fr-ok
+  "agents.guardrails.mode.block": "Bloqué", // lang: fr-ok
+  "agents.guardrails.mode.mask": "Masqué", // lang: fr-ok
+  "agents.guardrails.mode.warn": "Signalé, sans bloquer", // lang: fr-ok
+  "agents.guardrails.mode.ignore": "Ignoré", // lang: fr-ok
+  "agents.guardrails.mode.off": "Désactivé", // lang: fr-ok
+  "agents.guardrails.limit.calls": "Appels d'outils par exécution", // lang: fr-ok
+  "agents.guardrails.limit.ticket": "Budget par ticket (taille {size})", // lang: fr-ok
+  "agents.guardrails.limit.none": "Aucune limite", // lang: fr-ok
   "agents.guardrails.seeTab":
     "Ses garde-fous dans {project} : l'onglet Garde-fous", // lang: fr-ok
   "agents.guardrails.whereTitle": "D'où ils viennent, où les changer", // lang: fr-ok
@@ -1569,6 +1576,17 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.rules.locked": "(verrouillé : les niveaux inférieurs ne peuvent pas le modifier)", // lang: fr-ok
   "agents.rules.none": "Aucune règle n'est écrite : les agents peuvent faire ce que permettent les outils qui leur sont donnés.", // lang: fr-ok
   "agents.rules.legacy": "d'une ancienne liste", // lang: fr-ok
+  "agents.rules.setBy": "Fixé par", // lang: fr-ok
+  "agents.rules.conditional": "sous condition", // lang: fr-ok
+  "agents.rules.written": "Chaque règle en une phrase, et telle qu'elle est écrite", // lang: fr-ok
+  "agents.rules.name.mcp": "Outils MCP", // lang: fr-ok
+  "agents.rules.name.connector": "Opérations de connecteur", // lang: fr-ok
+  "agents.rules.name.shell": "Commandes shell", // lang: fr-ok
+  "agents.rules.name.read": "Lecture de fichiers", // lang: fr-ok
+  "agents.rules.name.write": "Écriture de fichiers", // lang: fr-ok
+  "agents.rules.name.egress": "Hôtes réseau", // lang: fr-ok
+  "agents.rules.name.model": "Modèles", // lang: fr-ok
+  "agents.rules.name.other": "Autre règle", // lang: fr-ok
   "agents.rules.kind.mcp": "Un outil d'un serveur MCP", // lang: fr-ok
   "agents.rules.kind.connector": "Une opération d'un connecteur", // lang: fr-ok
   "agents.rules.kind.shell": "Une commande shell", // lang: fr-ok

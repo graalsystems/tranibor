@@ -179,6 +179,20 @@ export function ruleSentence(effect: Effect, rule: RuleIn, level: Level = "proje
   return `${sentence}${withSchema}.`;
 }
 
+/**
+ * What a rule is about, without who and without the verb, for a list that already says both: its kind, and
+ * either the pattern (`code`: a command, a path, a host, a model) or a phrase (a server's tools, a connector's
+ * operation). A folder reads `dist/` for `dist/**`; every other pattern stays as written.
+ */
+export function ruleTarget(rule: RuleIn, t: Translate = tl): { kind: RuleKind | null; text: string; code: boolean } {
+  const text = ruleText(rule);
+  const parsed = parseRule(text);
+  if (!parsed) return { kind: null, text, code: true };
+  if (parsed.kind === "mcp" || parsed.kind === "connector") return { kind: parsed.kind, text: covers(parsed, t), code: false };
+  const folder = (parsed.kind === "read" || parsed.kind === "write") && parsed.target.endsWith("/**");
+  return { kind: parsed.kind, text: folder ? parsed.target.slice(0, -2) : parsed.target, code: true };
+}
+
 /** A level's `default`, said. `allow` says nothing: it is what no rule changes. */
 export function defaultSentence(value: Effect, level: Level = "project", t: Translate = tl): string | null {
   if (value === "allow") return null;

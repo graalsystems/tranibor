@@ -92,7 +92,7 @@ describe("the Guardrails tab (OR-1204-01)", () => {
     const content = within(screen.getByTestId("guardrails-content"));
     expect(content.getByText("Prompt injection")).toBeTruthy();
     expect(content.getByText("Personal data")).toBeTruthy();
-    expect(within(screen.getByTestId("guardrails-limits")).getByText("tool calls per run")).toBeTruthy();
+    expect(within(screen.getByTestId("guardrails-limits")).getByText("Tool calls per run")).toBeTruthy();
     const href = (testid: string, name: string) =>
       within(screen.getByTestId(testid)).getByRole("link", { name }).getAttribute("href");
     expect(href("where-ceiling", "Open the policy ceiling")).toBe("/admin#policy-ceiling");
