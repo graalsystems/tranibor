@@ -239,7 +239,9 @@ def test_the_release_checks_the_api_image_for_no_former_directory() -> None:
     """The release's own check of the API image ran on the tag only, and asked for the link #2546 removed:
     v0.34.0's API images failed it and nothing after them was published. It reads no former directory."""
     steps = _jobs(RELEASE)["images"]["steps"]
-    check = next(step for step in steps if step.get("name") == "the API image carries the CLI binaries, intact")
+    check = next(
+        step for step in steps if step.get("name") == "the API image carries the CLI binaries, intact"
+    )
     assert "/opt/choregos" not in check["run"]
     assert "sha256sum -c SHA256SUMS" in check["run"]
 
