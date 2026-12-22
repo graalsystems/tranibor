@@ -1557,6 +1557,15 @@ video in a player — and a download. An Office file (docx, xlsx, pptx) is shown
 the console from the file's content, without running any of it. Fonts, charts and effects can differ
 from the application's rendering, and the page says so; the download is the exact file. A revision the API
 refuses to serve is said, not shown.
+A pptx plays like a slide show: one slide at a time at the deck's ratio, *Previous* and *Next* with an
+`n / total` counter, and a strip of thumbnails to click (the current one marked; in a long deck only the
+thumbnails near the current slide, or scrolled to, are drawn). With the player focused, ← → , Page Up /
+Page Down, Home / End and Space move. **Present** shows the current slide full screen on black (a click or
+the same keys move, Escape leaves). **Presenter view** shows the current slide large, the next one small,
+the slide's speaker notes (read from its notes page) and an elapsed-time timer with a reset; *Open the
+audience window* opens a second browser window with the current slide alone, kept in step, to move to the
+projector (F there for full screen). It closes with the presenter view; a browser that blocks pop-ups is
+said so.
 A step's declared `inputs:` reach its agent as files too: the runner writes each one in
 `.tranibor/inputs/<name>.<ext>` (`deck.pptx`, `profiles.json`, `spec_markdown.md`) after checking
 its digest, and lists them in `.tranibor/task.md`. A large report no longer has to fit in the

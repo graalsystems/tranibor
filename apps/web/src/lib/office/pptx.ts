@@ -3,7 +3,7 @@
  * A presentation as positioned boxes: what the slide, its layout and its master draw, with the theme's
  * colours and the inheritance of placeholders. A preview, not PowerPoint: charts and effects are not drawn.
  */
-import { attribute, child, children, isOn, numberOf, part, Pictures, type Relationships, relationIdOf, relationshipsOf } from "./xml";
+import { attribute, child, children, descendants, isOn, numberOf, part, Pictures, type Relationships, relationIdOf, relationshipsOf } from "./xml";
 import type { Zip } from "./zip";
 
 export const MAX_SLIDES = 100;
@@ -38,7 +38,13 @@ export type SlideShape = {
   table?: SlideCell[][];
   chart?: boolean;
 };
-export type Slide = { background?: string; backgroundImage?: string; shapes: SlideShape[] };
+export type Slide = {
+  background?: string;
+  backgroundImage?: string;
+  shapes: SlideShape[];
+  /** The speaker notes, as plain paragraphs: the text of the body placeholder of the slide's notes page. */
+  notes: string[];
+};
 export type Presentation = { kind: "pptx"; width: number; height: number; slides: Slide[]; urls: string[]; truncated: boolean };
 
 type Theme = { colors: Map<string, string>; major?: string; minor?: string };
@@ -347,6 +353,28 @@ class SlideReader {
 
 const IDENTITY: Frame = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
 
+/**
+ * The speaker notes of a slide: the notes page its relationships name, and on it the body placeholder,
+ * as plain text paragraphs. The slide image and the page number of the notes page are not notes.
+ */
+async function readNotes(zip: Zip, slide: Part): Promise<string[]> {
+  const path = target(slide, /notesSlides\/[^/]+\.xml$/);
+  if (!path) return [];
+  const root = await part(zip, path);
+  const notes: string[] = [];
+  for (const shape of descendants(child(root, "cSld", "spTree"), "sp")) {
+    if (attribute(placeholderOf(shape), "type") !== "body") continue;
+    for (const paragraph of children(child(shape, "txBody"), "p")) {
+      const text = children(paragraph)
+        .map((run) => (run.localName === "br" ? "\n" : run.localName === "r" || run.localName === "fld" ? (child(run, "t")?.textContent ?? "") : ""))
+        .join("")
+        .trim();
+      if (text) notes.push(text);
+    }
+  }
+  return notes;
+}
+
 export async function readPresentation(zip: Zip): Promise<Presentation> {
   const path = "ppt/presentation.xml";
   const [root, relations] = await Promise.all([part(zip, path), relationshipsOf(zip, path)]);
@@ -372,6 +400,7 @@ export async function readPresentation(zip: Zip): Promise<Presentation> {
         ...(await reader.tree(layout, IDENTITY, tree(layout), true)),
         ...(await reader.tree(slide, IDENTITY, tree(slide), false)),
       ],
+      notes: await readNotes(zip, slide),
     });
   }
   return {

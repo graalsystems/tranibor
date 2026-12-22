@@ -32,11 +32,15 @@ def deck() -> None:
     title = presentation.slides.add_slide(presentation.slide_layouts[0])
     title.shapes.title.text = "Quarterly business review"
     title.placeholders[1].text = "Prepared for the directors"
+    notes = title.notes_slide.notes_text_frame
+    notes.text = "Welcome everyone"
+    notes.add_paragraph().text = "Introduce the agenda"
     content = presentation.slides.add_slide(presentation.slide_layouts[1])
     content.shapes.title.text = "What changed"
     body = content.placeholders[1].text_frame
     body.text = "Revenue is up"
     body.add_paragraph().text = "Costs are flat"
+    content.notes_slide.notes_text_frame.text = "Stress the revenue line"
     box = content.shapes.add_shape(MSO_SHAPE.OVAL, Inches(7), Inches(5), Inches(2), Inches(1))
     box.fill.solid()
     box.fill.fore_color.rgb = RGBColor(0xE5, 0x00, 0x7D)

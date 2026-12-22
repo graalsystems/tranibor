@@ -472,6 +472,32 @@ export const partsB: Record<keyof typeof english, string> = {
     "Ce fichier ne peut pas être affiché dans la page : {reason}.", // lang: fr-ok
   "partsB.officeView.note":
     "Un aperçu : polices, graphiques et effets peuvent différer. Téléchargez le fichier pour le résultat exact.", // lang: fr-ok
+  "partsB.officeView.player": "Présentation", // lang: fr-ok
+  "partsB.officeView.previous": "Diapositive précédente", // lang: fr-ok
+  "partsB.officeView.next": "Diapositive suivante", // lang: fr-ok
+  "partsB.officeView.thumbnails": "Diapositives", // lang: fr-ok
+  "partsB.officeView.present": "Présenter", // lang: fr-ok
+  "partsB.officeView.presentLabel":
+    "Présenter en plein écran à partir de cette diapositive", // lang: fr-ok
+  "partsB.officeView.show": "Diaporama", // lang: fr-ok
+  "partsB.officeView.leaveShow": "Quitter le diaporama (Échap)", // lang: fr-ok
+  "partsB.officeView.presenterView": "Mode présentateur", // lang: fr-ok
+  "partsB.officeView.leavePresenter": "Quitter le mode présentateur (Échap)", // lang: fr-ok
+  "partsB.officeView.currentSlide": "Diapositive en cours", // lang: fr-ok
+  "partsB.officeView.upNext": "Suivante", // lang: fr-ok
+  "partsB.officeView.end": "Fin de la présentation", // lang: fr-ok
+  "partsB.officeView.notes": "Notes du présentateur", // lang: fr-ok
+  "partsB.officeView.noNotes": "Aucune note pour cette diapositive", // lang: fr-ok
+  "partsB.officeView.elapsed": "Temps écoulé", // lang: fr-ok
+  "partsB.officeView.resetTimer": "Remettre le chronomètre à zéro", // lang: fr-ok
+  "partsB.officeView.audience": "Ouvrir la fenêtre du public", // lang: fr-ok
+  "partsB.officeView.audienceTitle": "Diaporama : public", // lang: fr-ok
+  "partsB.officeView.audienceOpen":
+    "Fenêtre du public ouverte : placez-la sur le projecteur, appuyez sur F pour le plein écran.", // lang: fr-ok
+  "partsB.officeView.popupBlocked":
+    "Le navigateur a bloqué la fenêtre : autorisez les fenêtres surgissantes pour ce site.", // lang: fr-ok
+  "partsB.officeView.noSlide":
+    "Cette présentation ne contient aucune diapositive.", // lang: fr-ok
   "partsB.orgConnectors.noAccess": "Aucun accès", // lang: fr-ok
   "partsB.orgConnectors.couldNotRead": "Lecture impossible", // lang: fr-ok
   "partsB.orgConnectors.title":

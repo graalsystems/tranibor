@@ -11243,3 +11243,16 @@ stories:
     acceptance:
       - "A gateway that lists models named under a provider's route prefix, or the literal wildcard, is read as serving that provider; one that lists nothing under the prefix is not"
       - "The deployment-gateway sync, by hand and scheduled, creates, updates and marks missing no name under a provider's route prefix, in open and curated mode; a provider's sync still creates its entries disabled"
+  - id: S61-20
+    title: "feat(web): a pptx is played slide by slide, full screen and in presenter mode"
+    stream: S61
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: []
+    acceptance:
+      - "A pptx shows one slide at a time with previous, next, an n / total counter, the slide-show keys and clickable thumbnails, the current one marked"
+      - "A deck of 50 slides or more draws only the thumbnails near the current slide or scrolled to"
+      - "Present opens the current slide full screen on black through the Fullscreen API; a click and the same keys move, Escape leaves"
+      - "The presenter view shows the current slide, the next one, the speaker notes read from the slide's notes page, a timer with a reset, and opens the audience view in a second window"
+    notes: "ADR 0129 §12; the owner asked for a player instead of the stacked slides."

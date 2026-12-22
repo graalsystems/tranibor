@@ -1,7 +1,7 @@
 import { deflateRawSync } from "node:zlib";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import OfficeView from "@/components/office-view";
 import { viewerOf } from "@/lib/artifacts";
@@ -97,8 +97,8 @@ describe("a presentation (ADR 0129)", () => {
 
   it("does not clip text that overflows its box, as PowerPoint does not", async () => {
     render(<OfficeView type="pptx" blob={new Blob([fixture("deck.pptx")])} fallback={null} />);
-    const slides = await screen.findAllByTestId("office-slide");
-    const label = within(slides[3]!).getByText("MAIN TOPIC").closest("div")!;
+    fireEvent.keyDown(await screen.findByTestId("office-pptx"), { key: "End" });
+    const label = within(screen.getByTestId("office-slide")).getByText("MAIN TOPIC").closest("div")!;
     expect(label.style.overflow).toBe("visible");
     expect(label.style.whiteSpace).toBe("nowrap");
   });
@@ -112,11 +112,53 @@ describe("a presentation (ADR 0129)", () => {
     expect(table[0]![1]!.fill?.toLowerCase()).toBe("#0f766e");
   });
 
-  it("is drawn as slides, positioned against the slide", async () => {
+  it("is drawn one slide at a time, with a thumbnail of each (S61-20)", async () => {
     render(<OfficeView type="pptx" blob={new Blob([fixture("deck.pptx")])} fallback={null} />);
-    expect(await screen.findAllByTestId("office-slide")).toHaveLength(4);
-    expect(screen.getByTestId("office-pptx")).toHaveTextContent("Quarterly business review");
+    expect(await screen.findAllByTestId("office-slide")).toHaveLength(1);
+    expect(screen.getAllByTestId("office-thumbnail")).toHaveLength(4);
+    expect(screen.getByTestId("office-slide")).toHaveTextContent("Quarterly business review");
+    expect(screen.getByTestId("office-slide")).not.toHaveTextContent("What changed");
     expect(screen.getByTestId("office-note")).toHaveTextContent("preview");
+  });
+});
+
+const NS = 'xmlns:p="p" xmlns:a="a" xmlns:r="r"';
+const SLIDE = `<p:sld ${NS}><p:cSld><p:spTree/></p:cSld></p:sld>`;
+const placeholder = (type: string, body: string) =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="2" name="x"/><p:cNvSpPr/><p:nvPr><p:ph type="${type}"/></p:nvPr></p:nvSpPr>${body}</p:sp>`;
+const NOTES = `<p:notes ${NS}><p:cSld><p:spTree>
+  ${placeholder("sldImg", "")}
+  ${placeholder("body", "<p:txBody><a:p><a:r><a:t>Open with the </a:t></a:r><a:r><a:t>numbers</a:t></a:r><a:br/><a:r><a:t>then pause</a:t></a:r></a:p><a:p/><a:p><a:fld><a:t>Ask for questions</a:t></a:fld></a:p></p:txBody>")}
+  ${placeholder("sldNum", "<p:txBody><a:p><a:r><a:t>7</a:t></a:r></a:p></p:txBody>")}
+</p:spTree></p:cSld></p:notes>`;
+const REL = (id: string, target: string) => `<Relationship Id="${id}" Target="${target}"/>`;
+const RELATIONS = (...items: string[]) => `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items.join("")}</Relationships>`;
+
+describe("a presentation's speaker notes (S61-20)", () => {
+  it("are read as paragraphs from the notes page each slide links to", async () => {
+    const deck = (await readOffice("pptx", fixture("deck.pptx"))) as Presentation;
+    expect(deck.slides.map((slide) => slide.notes)).toEqual([
+      ["Welcome everyone", "Introduce the agenda"],
+      ["Stress the revenue line"],
+      [],
+      [],
+    ]);
+  });
+
+  it("follow each slide's relationships, not the file names, and keep only the body's text", async () => {
+    // The deck lists slide2 first; slide2's notes page is notesSlide7; slide1 has none.
+    const file = zipOf({
+      "ppt/presentation.xml": `<p:presentation ${NS}><p:sldIdLst><p:sldId id="256" r:id="rId2"/><p:sldId id="257" r:id="rId1"/></p:sldIdLst></p:presentation>`,
+      "ppt/_rels/presentation.xml.rels": RELATIONS(REL("rId1", "slides/slide1.xml"), REL("rId2", "slides/slide2.xml")),
+      "ppt/slides/slide1.xml": SLIDE,
+      "ppt/slides/slide2.xml": SLIDE,
+      "ppt/slides/_rels/slide2.xml.rels": RELATIONS(REL("rId3", "../notesSlides/notesSlide7.xml")),
+      "ppt/notesSlides/notesSlide7.xml": NOTES,
+      "ppt/notesSlides/notesSlide1.xml": NOTES.replace("Ask for questions", "Not this slide's"),
+    });
+    const deck = (await readOffice("pptx", file)) as Presentation;
+    expect(deck.slides[0]!.notes).toEqual(["Open with the numbers\nthen pause", "Ask for questions"]);
+    expect(deck.slides[1]!.notes).toEqual([]);
   });
 });
 
