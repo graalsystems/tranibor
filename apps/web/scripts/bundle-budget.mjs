@@ -217,7 +217,8 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // adds about 4 kB (4524 kB on bfd14a401, whose budget was 4520). No new dependency.
 // 2026-12-22 (S90-24): 4690 -> 4760 kB. The agent's Contents tab becomes a read-only explorer (a file tree, a code
 // viewer with tabs, the "What it is" pane, a quick-open, their messages in both languages): +67 kB measured before the
-// S106 stack (4583 kB against 4516 kB on main, CI of #3552), about 4689 kB on top of the S106 stack, re-measured on main at d4f2399be. About 45 kB of it are the grammars the
+// S106 stack (4583 kB against 4516 kB on main, CI of #3552), 4689 kB on top of it (4621 kB on main, CI of #3619). About
+// 45 kB of it are the grammars the
 // viewer loads when a file opens, lazy chunks this total still counts: CodeMirror's stream modes (Python, JSON,
 // JavaScript, TypeScript, TOML, shell, Dockerfile) and a Markdown mode of its own, chosen over the Lezer grammars, which
 // measured 180 kB (Python 40, JavaScript 80, Markdown 36). One new dependency, `@codemirror/legacy-modes`.
