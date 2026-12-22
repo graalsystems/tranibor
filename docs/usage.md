@@ -2062,19 +2062,30 @@ Runs, Access, Guardrails**:
   (**Current**: what a run loads unless a project pins another), its message, author and date, and
   which projects pin which version; a picker reads another version, with a banner ("You are reading
   v1 — v3 is current") offering **Compare** and **Restore**. No field can be typed in until **Edit**.
-- **Contents** (`?tab=contents`, `&version=N` for another version, S90-23) shows everything the version is
-  made of **as text**, read-only, each block copyable: the **instructions** whole, never folded, with the
-  output language; for each **skill** it binds, its files (raw, or the skill's preview) at the version the
-  agent pins, else at the skill's current version, which it says, and a skill you cannot read says so
-  without hiding the rest; under **Code and tools**, a code agent's image, command and whether the image is
-  pinned by digest (another runtime's line, or the backend), the tool sources it names, and for each MCP
-  server what it runs (a connector's kind, type, plugin server, address and sign-in mode; a plugin
-  profile's declaring plugin and implementations), the tools the version grants and the tools the server
-  offers; each **eval case** with its input and what the output must and must not contain; and the
-  **whole spec as YAML**. A spec holds no secret value (a credential, a connector, an image is named,
-  never written; a hosted agent's `env` is non-secret by contract), so the YAML shows exactly what the
-  Definition tab and `GET …/agents/{slug}` already show. It is the template, **not what a run was sent**:
-  no rendered prompt is stored. A remote agent's tab shows its pinned card and its spec.
+- **Contents** (`?tab=contents`, `&version=N` for another version, `&file=<path>` for a file; S90-24) shows the
+  version's **raw content as files**, read-only, as an editor's explorer does. On the left, a tree whose
+  folders fold (arrow keys, Home, End, Enter): `agent.yaml`, the whole spec; `instructions.md`, the
+  instructions as written; `source/…`, every file of a hosted agent's zip (ADR 0080 §9, a Python, Node or
+  .NET agent); `skills/<slug>/…`, the files of each bound skill at the version the agent pins, else at the
+  skill's current one; a remote agent has `agent.yaml` and its pinned `card.json`. On the right, the opened
+  file with line numbers and its language's colours (Python, YAML, Markdown, JSON, JavaScript, TypeScript,
+  TOML, shell, Dockerfile; anything else as plain text), a **Copy** and a **Download**, a tab for each file
+  you opened (closing the shown one shows its neighbour), and a status line with the language, the line
+  count, the size and the version. **Go to file** (or **Ctrl+P** / **Cmd+P** while the focus is in the
+  explorer) opens a quick-open: type part of a path, arrows to move, Enter to open, Escape to close. A pane
+  on the right, **What it is**, folds and the browser remembers it folded: the agent's kind and runtime, a
+  hosted agent's entry point, protocols and port, its source zip (digest, file count, size) and the
+  dependency file it declares, with each line of a `requirements.txt` and those not pinned by `==`, the
+  image the platform built, the **names** of its environment variables (never their values), and, for a
+  Python file of the zip, which of the Python files open in a tab import it. The entry point's file opens
+  first for a zip agent, else `instructions.md`, else `agent.yaml`. A zip's file is read when it is opened, through
+  `GET …/agents/{slug}/versions/{n}/source/{path}`, for whoever may read the agent; a binary file, or one
+  over 1 MiB, is named with its size and not shown. An image-sourced hosted agent or a `code` agent shows a
+  note in place of `source/` naming its image: its files are inside the image and the console cannot read
+  them. A skill you cannot read is a note in the tree, and the rest still shows. A spec holds no secret
+  value (a credential, a connector, an image is named, never written; a hosted agent's `env` is non-secret
+  by contract), but a zip holds whatever its author put in it: whoever may read the agent reads its source.
+  This is what the agent is made of, **not what a run was sent**: no rendered prompt is stored.
 - **Edit** (`?tab=definition&edit=1`) opens the builder on the shown version. A third side tab,
   **Changes (n)**, lists what differs from the version you started from, field by field. **What changed
   and why** is required to **Publish**; **Discard** asks before dropping changes. If someone published

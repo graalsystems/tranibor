@@ -1137,37 +1137,55 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.agentPage.tab.runs": "Exécutions", // lang: fr-ok
   "agents.agentPage.tab.access": "Accès", // lang: fr-ok
   "agents.agentPage.tab.contents": "Contenu", // lang: fr-ok
-  "agents.contents.intro": "Tout ce dont cette version est faite, tel qu'écrit : ses consignes, les fichiers de ses compétences, ce que son code et ses outils exécutent, ses cas d'évaluation et sa définition entière. En lecture seule. C'est le modèle, pas ce qu'une exécution a reçu : aucun prompt n'est conservé.", // lang: fr-ok
-  "agents.contents.copyInstructions": "Copier les consignes", // lang: fr-ok
-  "agents.contents.copySource": "Copier le YAML", // lang: fr-ok
-  "agents.contents.noSkill": "Cette version ne lie aucune compétence.", // lang: fr-ok
-  "agents.contents.skillPinned": "v{version}, la version que cet agent épingle", // lang: fr-ok
-  "agents.contents.skillUnpinned": "v{version}, la version courante de la compétence : cet agent n'en épingle aucune", // lang: fr-ok
+  "agents.contents.intro": "Le contenu brut de cette version, en fichiers : sa définition (agent.yaml), ses consignes, son code source quand la plateforme le détient, et les fichiers des compétences qu'elle lie. En lecture seule. C'est ce dont l'agent est fait, pas ce qu'une exécution a reçu : aucun prompt n'est conservé.", // lang: fr-ok
+  "agents.contents.files": "Fichiers de la v{version}", // lang: fr-ok
+  "agents.contents.readingTree": "Lecture de la source et des compétences…", // lang: fr-ok
+  "agents.contents.reading": "Lecture du fichier…", // lang: fr-ok
+  "agents.contents.noFile": "Cette version n'a pas ce fichier.", // lang: fr-ok
+  "agents.contents.copyFile": "Copier le fichier", // lang: fr-ok
+  "agents.contents.download": "Télécharger le fichier", // lang: fr-ok
+  "agents.contents.plainText": "Texte brut", // lang: fr-ok
+  "agents.contents.binary": "Un fichier binaire ({size}) : il n'est pas affiché.", // lang: fr-ok
+  "agents.contents.tooLarge": "{size} : plus que le 1 Mio qu'affiche la console.", // lang: fr-ok
+  "agents.contents.fileUnreadable": "Ce fichier ne peut pas être lu ({reason}).", // lang: fr-ok
+  "agents.contents.imageNote": "Cette version exécute l'image {image}. Ses fichiers sont dans l'image et ne se lisent pas depuis la console.", // lang: fr-ok
+  "agents.contents.codeNote": "Cette version exécute l'image {image} de l'opérateur avec la commande {command}. Ses fichiers sont dans l'image et ne se lisent pas depuis la console.", // lang: fr-ok
+  "agents.contents.sourceUnreadable": "Le zip source de cette version ne peut pas être lu ({reason}).", // lang: fr-ok
   "agents.contents.skillUnreadable": "Vous ne pouvez pas lire cette compétence ({reason}).", // lang: fr-ok
-  "agents.contents.code": "Code et outils", // lang: fr-ok
-  "agents.contents.noServer": "Cette version ne nomme aucun serveur MCP : ceux de son projet s'appliquent.", // lang: fr-ok
-  "agents.contents.connectorType": "Nature et type", // lang: fr-ok
-  "agents.contents.pluginServer": "Exécute", // lang: fr-ok
-  "agents.contents.pluginServerValue": "le serveur {server} du plugin {plugin} {version}", // lang: fr-ok
-  "agents.contents.address": "Adresse", // lang: fr-ok
-  "agents.contents.signIn": "Connexion", // lang: fr-ok
-  "agents.contents.granted": "Outils que cette version accorde", // lang: fr-ok
-  "agents.contents.offered": "Outils qu'il offre", // lang: fr-ok
-  "agents.contents.noOperation": "Aucun découvert pour l'instant", // lang: fr-ok
-  "agents.contents.connectorUnreadable": "Vous ne pouvez pas lire ce connecteur ({reason}).", // lang: fr-ok
-  "agents.contents.profile": "Profil de plugin", // lang: fr-ok
-  "agents.contents.profileDeclaredBy": "Déclaré par le plugin {plugin}", // lang: fr-ok
-  "agents.contents.profileUnknown": "Aucun plugin installé ne déclare ce profil.", // lang: fr-ok
-  "agents.contents.implementedBy": "Implémenté par", // lang: fr-ok
-  "agents.contents.live": "Essai réel", // lang: fr-ok
-  "agents.contents.input": "Entrée", // lang: fr-ok
-  "agents.contents.mustContain": "Doit contenir", // lang: fr-ok
-  "agents.contents.mustNotContain": "Ne doit pas contenir", // lang: fr-ok
-  "agents.contents.expectStatus": "Statut attendu", // lang: fr-ok
-  "agents.contents.maxCost": "Plafond de dépense (USD)", // lang: fr-ok
-  "agents.contents.source": "Définition en YAML", // lang: fr-ok
-  "agents.contents.sourceNote": "La spec entière de la v{version}, telle que stockée. Une spec ne contient aucune valeur secrète : un identifiant, un connecteur ou une image hébergée est nommé, jamais écrit, et les variables d'un agent hébergé sont non secrètes par contrat.", // lang: fr-ok
-  "agents.contents.remoteNote": "Un agent distant s'exécute ailleurs : ce qui existe ici est la carte à laquelle il a été épinglé, et sa définition ci-dessous.", // lang: fr-ok
+  "agents.contents.explorer": "Explorateur", // lang: fr-ok
+  "agents.contents.goToFile": "Aller au fichier", // lang: fr-ok
+  "agents.contents.openFiles": "Fichiers ouverts", // lang: fr-ok
+  "agents.contents.closeTab": "Fermer {name}", // lang: fr-ok
+  "agents.contents.quickOpen": "Aller à un fichier", // lang: fr-ok
+  "agents.contents.quickOpenField": "Nom ou chemin du fichier", // lang: fr-ok
+  "agents.contents.quickOpenPlaceholder": "Tapez une partie du chemin d'un fichier", // lang: fr-ok
+  "agents.contents.quickOpenNone": "Aucun fichier ne correspond.", // lang: fr-ok
+  "agents.contents.facts.title": "Ce que c'est", // lang: fr-ok
+  "agents.contents.facts.show": "Afficher ce que c'est", // lang: fr-ok
+  "agents.contents.facts.hide": "Masquer ce que c'est", // lang: fr-ok
+  "agents.contents.facts.kind": "Nature", // lang: fr-ok
+  "agents.contents.facts.kind.prompt": "Agent à prompt", // lang: fr-ok
+  "agents.contents.facts.kind.voice": "Agent vocal", // lang: fr-ok
+  "agents.contents.facts.kind.code": "Agent de code (une image de l'opérateur)", // lang: fr-ok
+  "agents.contents.facts.kind.hostedZip": "Agent hébergé, construit depuis un zip source", // lang: fr-ok
+  "agents.contents.facts.kind.hostedImage": "Agent hébergé, depuis une image", // lang: fr-ok
+  "agents.contents.facts.kind.remote": "Agent distant (A2A)", // lang: fr-ok
+  "agents.contents.facts.kind.backend": "Agent de code d'un backend", // lang: fr-ok
+  "agents.contents.facts.runtime": "Environnement d'exécution", // lang: fr-ok
+  "agents.contents.facts.image": "Image du conteneur", // lang: fr-ok
+  "agents.contents.facts.entryPoint": "Point d'entrée", // lang: fr-ok
+  "agents.contents.facts.protocols": "Protocoles et port", // lang: fr-ok
+  "agents.contents.facts.port": "sur le port {port}", // lang: fr-ok
+  "agents.contents.facts.source": "Zip source", // lang: fr-ok
+  "agents.contents.facts.sourceSize": "{files} fichiers, {size}", // lang: fr-ok
+  "agents.contents.facts.dependencies": "Dépendances", // lang: fr-ok
+  "agents.contents.facts.unpinned": "non épinglée", // lang: fr-ok
+  "agents.contents.facts.built": "Image construite", // lang: fr-ok
+  "agents.contents.facts.env": "Variables d'environnement (noms seulement)", // lang: fr-ok
+  "agents.contents.facts.noEnv": "Aucune", // lang: fr-ok
+  "agents.contents.facts.importedBy": "Importé par", // lang: fr-ok
+  "agents.contents.facts.importedByNone": "Aucun des fichiers ouverts", // lang: fr-ok
+  "agents.contents.facts.importedByScope": "Parmi les fichiers Python ouverts dans un onglet.", // lang: fr-ok
   "agents.agentPage.reading": "Lecture de l'agent…", // lang: fr-ok
   "agents.agentPage.internal": "Interne", // lang: fr-ok
   "agents.agentPage.ownedBy": "Appartient à {owner}", // lang: fr-ok

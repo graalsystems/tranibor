@@ -2640,6 +2640,16 @@ export type HostedSource = {
   dependencies?: string | null;
 };
 
+/** One file of a hosted zip version's source, as the console's Contents tab shows it (S90-24). */
+export type AgentSourceFile = {
+  path: string;
+  size_bytes: number;
+  /** the file as UTF-8 text; null when it is binary or larger than 1 MiB */
+  text?: string | null;
+  /** why `text` is null */
+  unreadable?: "binary" | "too_large" | null;
+};
+
 /** The build of a zip source (ADR 0080), at publication, keyed by its inputs: the same inputs never build twice. */
 export type HostedBuild = {
   status: "pending" | "building" | "ready" | "failed";
@@ -11386,6 +11396,7 @@ export interface Operations {
   getAgentReleaseReadiness: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}/readiness"; body: never; response: AgentReleaseReadiness };
   getAgentSession: { method: "GET"; path: "/orgs/{org}/agent-sessions/{session_id}"; body: never; response: AgentSession };
   getAgentSessionInput: { method: "GET"; path: "/internal/agent-sessions/{id}/input"; body: never; response: StageInput };
+  getAgentSourceFile: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}/source/{path}"; body: never; response: AgentSourceFile };
   getAgentTrialConversation: { method: "GET"; path: "/orgs/{org}/agent-trials/{conversation}"; body: never; response: AgentTrialConversation };
   getAgentVersion: { method: "GET"; path: "/orgs/{org}/agents/{slug}/versions/{version}"; body: never; response: AgentVersion };
   getArtifact: { method: "GET"; path: "/artifacts/{id}"; body: never; response: ArtifactHeadDetail | SharedArtifactDetail };

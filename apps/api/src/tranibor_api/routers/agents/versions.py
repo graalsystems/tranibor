@@ -10,6 +10,7 @@ from fastapi import Query, status
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_adapters.storage import ObjectStoreError
 
 from ...audit import record
 from ...db.models import (
@@ -18,9 +19,11 @@ from ...db.models import (
     Organization,
 )
 from ...deps import Db, Me
-from ...errors import ApiError, conflict, not_found, unprocessable
+from ...errors import ApiError, conflict, not_found, unprocessable, upstream
+from ...object_store import object_store
 from ...rbac import Permission
 from ...schemas import (
+    AgentSourceFile,
     AgentSpec,
     AgentVersionDto,
     AgentVersionPublish,
@@ -53,6 +56,7 @@ from ...services.agents import (
 from ...services.egress import egress_gate_for_remote_agent
 from ...services.hosted_builds import builds_for
 from ...services.hosted_images import pin_hosted_runtime
+from ...services.hosted_sources import FileNotInSource, SourceRefused, read_source_file
 from ...services.memory_access import check_bindings_at_publish
 from ...services.network import check_agent_network
 from ...services.remote_agents import pin_remote_runtime
@@ -260,6 +264,43 @@ async def get_version(org: str, slug: Slug, version: int, session: Db, principal
         agent,
         await agent_pins(session, principal, org, agent),
         await builds_for(session, agent.org_id, [db_row.spec]),
+    )
+
+
+@router.get(
+    "/orgs/{org}/agents/{slug}/versions/{version}/source/{path:path}",
+    response_model=AgentSourceFile,
+    operation_id="getAgentSourceFile",
+)
+async def get_source_file(
+    org: str, slug: Slug, version: int, path: str, session: Db, principal: Me
+) -> AgentSourceFile:
+    """One file of the source zip a hosted version names, as text (S90-24): the Contents tab's explorer.
+
+    For whoever may read the agent, as `getAgentVersion`: the digest is the version's own, never the
+    caller's, so a member reads the code of an agent they can see and of no other. A version whose source is
+    an image, or that is not hosted, has no file to read (404); so has a path that is not one of the zip's
+    files. A binary file, or one over 1 MiB, comes back with `unreadable` and no text. Not audited, as the
+    version it belongs to is read unaudited."""
+    organisation, agent, _ = await load_visible_agent(session, principal, org, slug)
+    of_version = AgentVersion.agent_id == agent.id, AgentVersion.version == version
+    stored = (await session.execute(select(AgentVersion.spec).where(*of_version))).scalar_one_or_none()
+    if stored is None:
+        raise not_found("Agent version", f"{slug}@{version}")
+    runtime = stored.get("runtime") or {}
+    source = (runtime.get("source") or {}) if runtime.get("kind") == "hosted" else {}
+    if source.get("type") != "zip" or not isinstance(source.get("sha256"), str):
+        raise not_found("Source of agent version", f"{slug}@{version}")
+    try:
+        file = await read_source_file(object_store(), organisation.id, source["sha256"], path)
+    except FileNotInSource as exc:
+        raise not_found("Source file", f"{slug}@{version}:{path}") from exc
+    except SourceRefused as exc:
+        raise not_found("Hosted source", source["sha256"]) from exc
+    except ObjectStoreError as exc:
+        raise upstream("object-store", str(exc)) from exc
+    return AgentSourceFile(
+        path=file.path, size_bytes=file.size_bytes, text=file.text, unreadable=file.unreadable
     )
 
 

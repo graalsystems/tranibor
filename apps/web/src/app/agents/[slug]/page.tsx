@@ -115,7 +115,7 @@ const AGENT_TABS: ReadonlyArray<{
 }> = [
   { id: "overview", label: "agents.agentPage.tab.overview" },
   { id: "definition", label: "agents.agentPage.tab.definition" },
-  // Everything a version is made of, as text (S90-23): instructions, skill files, code, evals, the spec.
+  // A version's raw content as files, read as in an editor (S90-24): spec, instructions, source, skills.
   { id: "contents", label: "agents.agentPage.tab.contents" },
   { id: "history", label: "agents.history.title" },
   { id: "forks", label: "agents.social.forks" },
@@ -252,7 +252,12 @@ export default function AgentPage({
       )}
       {onglet === "definition" && <Definition org={org} agent={a} />}
       {onglet === "contents" && (
-        <AgentContents org={org} agent={a} version={askedVersion(search)} />
+        <AgentContents
+          org={org}
+          agent={a}
+          version={askedVersion(search)}
+          file={search.get("file")}
+        />
       )}
       {onglet === "forks" && <ForksPanel org={org} agent={a} />}
       {onglet === "history" && (

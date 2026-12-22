@@ -294,6 +294,7 @@ export type {
   HostedRuntime,
   HostedSource,
   HostedZipSource,
+  AgentSourceFile,
   PromptRuntime,
   VoiceRuntime,
   RemoteAgentDiscovery,

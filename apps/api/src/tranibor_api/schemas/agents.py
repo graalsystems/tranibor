@@ -389,6 +389,17 @@ class HostedSourceDto(Dto):
     dependencies: str | None = None
 
 
+class AgentSourceFile(Dto):
+    """One file of a hosted zip version's source, as text (S90-24): what the console's Contents tab shows."""
+
+    path: str
+    size_bytes: int
+    #: The file as UTF-8 text; null when it is binary or larger than the cap (1 MiB).
+    text: str | None = None
+    #: Why `text` is null: `binary` (not UTF-8 text) or `too_large`.
+    unreadable: Literal["binary", "too_large"] | None = None
+
+
 #: The runner's loopback listeners (model, MCP, egress): a hosted container cannot take them.
 LOOPBACK_PORTS = frozenset({4001, 4002, 4003})
 #: What a version's `env` cannot set: the platform's, the model SDKs' and the proxy variables. The former

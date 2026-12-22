@@ -11339,3 +11339,34 @@ stories:
       - "Present opens the current slide full screen on black through the Fullscreen API; a click and the same keys move, Escape leaves"
       - "The presenter view shows the current slide, the next one, the speaker notes read from the slide's notes page, a timer with a reset, and opens the audience view in a second window"
     notes: "ADR 0129 §12; the owner asked for a player instead of the stacked slides."
+  - id: S90-24
+    title: "contract(api), feat(api, web): an agent's Contents tab is a read-only explorer of its raw files, source code included"
+    stream: S90
+    sprint: 5
+    priority: 3
+    size: M
+    depends_on: [S90-23]
+    acceptance:
+      - "The Contents tab shows the version shown (`?version=`) as a file tree and the opened file read-only in a code viewer with line numbers and syntax highlighting by extension (Python, YAML, Markdown, JSON, JS/TS, TOML, shell, Dockerfile, plain text otherwise), a copy, a download and a status line"
+      - "The tree holds `agent.yaml` (the spec), `instructions.md` (when the spec has instructions), `source/` (every file of a hosted zip) and `skills/<slug>/` (each bound skill's files at the pinned, else the current version); a remote agent holds `agent.yaml` and `card.json`"
+      - "`GET /orgs/{org}/agents/{slug}/versions/{version}/source/{path}` (`getAgentSourceFile`) returns one file of the zip the version names, for whoever may read the agent; a path that is not one of the zip's files is a 404; a binary file or one over 1 MiB comes back with `unreadable` and no text"
+      - "The file is in the address (`&file=<path>`); the entry point's file opens by default for a zip agent, else `instructions.md`, else `agent.yaml`"
+      - "An image-sourced hosted agent or a `code` agent shows a note naming its image in place of `source/`; a skill the reader cannot read is a note and the tree still shows"
+      - "The tree is a WAI-ARIA tree that the keyboard moves through (up, down, left, right, Home, End, Enter); the language grammars are loaded when a file opens"
+      - "Each file opened has a tab above the viewer; closing the shown tab shows its neighbour; the status line names the language, the line count, the size and the version"
+      - "A foldable \"What it is\" pane (folded state remembered by the browser, a button with `aria-expanded`) gives the kind, runtime, entry point, protocols and port, the source zip's digest, file count and size, the dependency file with the lines of a `requirements.txt` (pinned or not), the built image, the environment variables' names only, and which open Python files import the one shown"
+      - "Ctrl+P or Cmd+P while the focus is in the explorer, or a visible button, opens a quick-open that filters the paths as a subsequence; arrows move, Enter opens, Escape closes and gives the focus back; nothing is bound on the window"
+    notes: "Asked by the owner on 2026-12-22, reworking S90-23: see the agent's raw content as in VS Code, a Python agent's source above all. S90-23's stacked summary duplicated the Definition tab and never showed source code."
+  - id: S90-25
+    title: "feat(web): the Contents tab compares two versions of an agent, file by file"
+    stream: S90
+    sprint: 6
+    priority: 1
+    size: M
+    depends_on: [S90-24]
+    acceptance:
+      - "The Contents tab can compare two versions of the agent: the tree marks each file modified (M), added (A) or deleted (D) between them, and an unchanged file is not marked"
+      - "A modified file opens side by side, the older version on the left, with its changed lines marked; an added or deleted file opens on its one side"
+      - "The two versions are in the address; a zip file is read through `getAgentSourceFile` on each side, a skill's file at the version each side binds"
+      - "A file one side cannot read (binary, over 1 MiB, an unreadable skill) is said so, never compared as garbage"
+    notes: "Layout D of the mock-ups reviewed by the owner on 2026-12-22; left out of S90-24 (layouts A, B and C) by the owner's choice."

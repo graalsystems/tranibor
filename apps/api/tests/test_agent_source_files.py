@@ -1,0 +1,169 @@
+"""One file of a hosted zip version's source, as text (S90-24): what the agent's Contents tab opens.
+
+The zip is the one the version names, read for whoever may read the agent; a path is one of the zip's files
+or nothing; a binary file or one over 1 MiB comes back named, with no text."""
+
+from __future__ import annotations
+
+import io
+import zipfile
+from collections.abc import Iterator
+
+import pytest
+from httpx import AsyncClient
+from tranibor_adapters.fakes.storage import FakeObjectStore
+
+from .agent_scopes_kit import ADMIN, add_member, as_user
+
+ORG = "/api/v1/orgs/northwind"
+MAIN = "from pkg.tools import answer\n\n\ndef main():\n    print(answer('hello'))\n"
+TOOLS = "def answer(text):\n    return text.upper()\n"
+#: A PNG's header: a NUL byte, never text.
+BINARY = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+BIG = "x = 1\n" * (1024 * 1024 // 6 + 1)
+
+
+def _zip(files: dict[str, bytes | str]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in files.items():
+            archive.writestr(name, content)
+    return buffer.getvalue()
+
+
+SOURCE = _zip(
+    {
+        "main.py": MAIN,
+        "pkg/tools.py": TOOLS,
+        "pkg/logo.png": BINARY,
+        "pkg/big.py": BIG,
+        "latin1.txt": "caf\xe9".encode("latin-1"),
+        "requirements.txt": "httpx==0.28.1\n",
+    }
+)
+
+
+@pytest.fixture
+def store() -> Iterator[FakeObjectStore]:
+    from tranibor_api.object_store import use_object_store
+
+    fake = FakeObjectStore()
+    use_object_store(fake)
+    yield fake
+    use_object_store(None)
+
+
+async def _hosted_agent(client: AsyncClient, slug: str = "triager", scope: str = "org") -> str:
+    uploaded = await client.post(
+        f"{ORG}/hosted-sources", content=SOURCE, headers={"content-type": "application/zip"}
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    sha256 = str(uploaded.json()["sha256"])
+    source = {"type": "zip", "sha256": sha256, "runtime": "python_3_13", "entry_point": ["python", "main.py"]}
+    spec = {"instructions": "Triage.", "runtime": {"kind": "hosted", "source": source}}
+    created = await client.post(
+        f"{ORG}/agents", json={"slug": slug, "display_name": slug, "scope": scope, "spec": spec}
+    )
+    assert created.status_code == 201, created.text
+    return sha256
+
+
+def _file(slug: str, path: str, version: int = 1) -> str:
+    return f"{ORG}/agents/{slug}/versions/{version}/source/{path}"
+
+
+async def test_a_file_of_the_zip_is_read_as_its_raw_text(
+    client: AsyncClient, admin: str, store: FakeObjectStore
+) -> None:
+    await _hosted_agent(client)
+
+    main = await client.get(_file("triager", "main.py"))
+    nested = await client.get(_file("triager", "pkg/tools.py"))
+
+    assert main.status_code == 200, main.text
+    assert main.json() == {"path": "main.py", "size_bytes": len(MAIN), "text": MAIN, "unreadable": None}
+    assert nested.json()["text"] == TOOLS, "a file in a folder is reached by its path, `/` unescaped"
+
+
+async def test_a_binary_or_oversize_file_is_named_and_never_sent(
+    client: AsyncClient, admin: str, store: FakeObjectStore
+) -> None:
+    await _hosted_agent(client)
+
+    png = (await client.get(_file("triager", "pkg/logo.png"))).json()
+    latin1 = (await client.get(_file("triager", "latin1.txt"))).json()
+    big = (await client.get(_file("triager", "pkg/big.py"))).json()
+
+    assert png == {"path": "pkg/logo.png", "size_bytes": len(BINARY), "text": None, "unreadable": "binary"}
+    assert latin1["unreadable"] == "binary" and latin1["text"] is None, "not UTF-8: no garbage"
+    assert big == {"path": "pkg/big.py", "size_bytes": len(BIG), "text": None, "unreadable": "too_large"}
+
+
+#: `./main.py` and `pkg/../main.py` never reach the route: the client resolves a URL's dot segments first,
+#: so the reader's own test below holds them.
+@pytest.mark.parametrize("path", ["%2e%2e/main.py", "..%2fmain.py", "pkg", "pkg/", "nope.py"])
+async def test_a_path_that_is_not_one_of_the_zip_s_files_is_a_404(
+    client: AsyncClient, admin: str, store: FakeObjectStore, path: str
+) -> None:
+    await _hosted_agent(client)
+
+    response = await client.get(_file("triager", path))
+
+    assert response.status_code == 404, (path, response.text)
+    assert "text" not in response.json()
+
+
+@pytest.mark.parametrize("path", ["../main.py", "/main.py", "pkg/../main.py", "./main.py", "pkg", "a\\b"])
+async def test_the_reader_refuses_any_path_the_archive_check_would_not_have_named(
+    store: FakeObjectStore, path: str
+) -> None:
+    from tranibor_api.services.hosted_sources import FileNotInSource, read_source_file, store_source
+
+    archive = await store_source(store, "org-1", SOURCE)
+
+    with pytest.raises(FileNotInSource):
+        await read_source_file(store, "org-1", archive.sha256, path)
+    read = await read_source_file(store, "org-1", archive.sha256, "pkg/tools.py")
+    assert read.text == TOOLS
+
+
+async def test_only_the_zip_the_version_names_is_read(
+    client: AsyncClient, admin: str, store: FakeObjectStore
+) -> None:
+    sha256 = await _hosted_agent(client)
+    prompt = await client.post(
+        f"{ORG}/agents", json={"slug": "writer", "display_name": "Writer", "spec": {"instructions": "Write."}}
+    )
+    assert prompt.status_code == 201, prompt.text
+
+    not_hosted = await client.get(_file("writer", "main.py"))
+    no_version = await client.get(_file("triager", "main.py", version=9))
+    store.objects.clear()
+    gone = await client.get(_file("triager", "main.py"))
+
+    assert not_hosted.status_code == 404 and "Source of agent version" in not_hosted.text
+    assert no_version.status_code == 404
+    assert gone.status_code == 404 and sha256 in gone.text, "an unknown digest is a 404, never a 500"
+
+
+async def test_the_source_is_read_with_the_agent_s_own_visibility(
+    client: AsyncClient, admin: str, store: FakeObjectStore
+) -> None:
+    from tranibor_api.db.models import Organization
+    from tranibor_api.db.session import session_scope
+
+    await _hosted_agent(client, "shared")
+    await _hosted_agent(client, "mine", scope="personal")
+    await add_member(client, "other@northwind.dev", "contributor")
+    await as_user(client, "other@northwind.dev")
+
+    shared = await client.get(_file("shared", "main.py"))
+    mine = await client.get(_file("mine", "main.py"))
+    await as_user(client, ADMIN)
+    async with session_scope(orgs="*") as session:
+        session.add(Organization(slug="other", name="Other"))
+    stranger = await client.get("/api/v1/orgs/other/agents/shared/versions/1/source/main.py")
+
+    assert shared.status_code == 200 and shared.json()["text"] == MAIN, "a member who may read the agent"
+    assert mine.status_code == 404, "someone else's personal agent: the same 404 as an absent one"
+    assert stranger.status_code == 403, "not a member of the organisation: the 403 of every agent route"

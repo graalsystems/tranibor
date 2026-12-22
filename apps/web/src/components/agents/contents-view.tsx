@@ -1,454 +1,417 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { Download, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
-import { CopyButton } from "@/components/ask/message-actions";
+import { useRef, useState } from "react";
+import { CopyButton, IconAction } from "@/components/ask/message-actions";
+import { a2aOf } from "@/components/remote/remote-definition";
+import { CodeViewer } from "@/components/code-viewer";
+import { Badge, Card, Field, Select } from "@/components/ui";
 import {
-  RemoteDefinition,
-  a2aOf,
-} from "@/components/remote/remote-definition";
-import { SkillPreview, SkillRaw } from "@/components/skills/skill-contents";
-import {
-  Badge,
-  Card,
-  Field,
-  Select,
-  Tabs,
-  tabClasses,
-} from "@/components/ui";
-import {
-  currentVersion,
-  sortedVersions,
-  versionOf,
-} from "@/lib/agent-versions";
+  agentFiles,
+  defaultFile,
+  languageOf,
+  zipDigest,
+  type AgentFile,
+  type AgentFileNote,
+  type CodeLanguage,
+  type SkillListing,
+} from "@/lib/agent-files";
+import { currentVersion, sortedVersions, versionOf } from "@/lib/agent-versions";
 import { ApiError, api } from "@/lib/api";
+import { humanSize } from "@/lib/artifacts";
 import { useMessages } from "@/lib/i18n";
-import { languageLine } from "@/lib/language";
-import { toolsLabel } from "@/lib/mcp-tools";
-import { orgConnectorHref } from "@/lib/connector-link";
-import { skillHref } from "@/lib/skill-slug";
-import type {
-  Agent,
-  AgentEvalCase,
-  AgentSpec,
-  PluginProfile,
-} from "@/lib/types";
-import { toYaml } from "@/lib/yaml-dump";
-import { CodeRuntimeRow } from "./definition-view";
-import { RuntimeRow } from "./runtime-row";
-import { toolSources } from "./spec-summary";
+import type { Agent, AgentSpec } from "@/lib/types";
+import { AgentFacts } from "./agent-facts";
+import { AgentFileTree } from "./agent-file-tree";
+import { QuickOpen } from "./quick-open";
 
 /**
- * The Contents tab of an agent (S90-23): everything one version is made of, as text a person reads and
- * copies, read-only. Its instructions whole, the files of the skills it binds (through the skill's own
- * viewer, at the version it pins), what its code and its MCP servers run and the tools each offers, its
- * eval cases, and its whole spec as YAML. Never what a run was sent: no prompt is stored (ADR 0015,
- * ADR 0141 §5), so this shows the template, not a rendering.
+ * The Contents tab of an agent (S90-24, reworking S90-23): one version's raw content as files, read as in an
+ * editor. A tree on the left (`agent.yaml`, `instructions.md`, a hosted zip's `source/`, each bound skill's
+ * `skills/<slug>/`, a remote agent's `card.json`); the file on the right, read-only, with line numbers and
+ * its language's colours, a copy and a download. The version and the file are in the address
+ * (`&version=N&file=<path>`). Never what a run was sent: no prompt is stored (ADR 0015, ADR 0141 §5).
  */
 
-type MCPServer = NonNullable<AgentSpec["mcp_servers"]>[number];
+const LANGUAGE_NAMES: Record<Exclude<CodeLanguage, "text">, string> = {
+  python: "Python",
+  yaml: "YAML",
+  markdown: "Markdown",
+  json: "JSON",
+  javascript: "JavaScript",
+  typescript: "TypeScript",
+  toml: "TOML",
+  shell: "Shell",
+  dockerfile: "Dockerfile",
+};
 
-const here = (slug: string, query: string) => `/agents/${slug}?${query}`;
+function reasonOf(error: unknown): string {
+  if (error instanceof ApiError)
+    return error.status === 404 || error.status === 403 ? `HTTP ${error.status}` : error.message;
+  return String(error);
+}
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+/** One file of a zip version, read once and shared by its tab, its viewer and the "imported by" fact. */
+const sourceKey = (org: string, slug: string, version: number, path: string) =>
+  ["agent-source-file", org, slug, version, path] as const;
+
+function contentsHref(slug: string, version: number | null, file: string | null): string {
+  const query = new URLSearchParams({ tab: "contents" });
+  if (version !== null) query.set("version", String(version));
+  if (file !== null) query.set("file", file);
+  return `/agents/${slug}?${query.toString()}`;
+}
+
+/** The files of each skill the version binds, at the version it pins, else at the skill's current one. */
+function useSkillListings(org: string, spec: AgentSpec): { listings: SkillListing[]; loading: boolean } {
+  const skills = spec.skills ?? [];
+  const metas = useQueries({
+    queries: skills.map((s) => ({
+      queryKey: ["skill", org, s.slug],
+      queryFn: () => api.skill(org, s.slug),
+      enabled: s.version == null,
+      retry: false,
+    })),
+  });
+  const numbers = skills.map((s, n) => s.version ?? metas[n]?.data?.latest_version ?? null);
+  const versions = useQueries({
+    queries: skills.map((s, n) => ({
+      queryKey: ["skill-version", org, s.slug, numbers[n]],
+      queryFn: () => api.skillVersion(org, s.slug, numbers[n] ?? 1),
+      enabled: numbers[n] !== null,
+      retry: false,
+    })),
+  });
+  const listings: SkillListing[] = [];
+  let loading = false;
+  skills.forEach((s, n) => {
+    const error = metas[n]?.error ?? versions[n]?.error;
+    const files = versions[n]?.data?.files;
+    if (error) listings.push({ slug: s.slug, error: reasonOf(error) });
+    else if (versions[n]?.data) listings.push({ slug: s.slug, files: files ?? {} });
+    else loading = true;
+  });
+  return { listings, loading };
+}
+
+function Message({ children, testId }: { children: string; testId: string }) {
   return (
-    <>
-      <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="min-w-0 text-sm">{children}</dd>
-    </>
+    <p className="p-4 text-sm text-ink-muted" data-testid={testId}>
+      {children}
+    </p>
   );
 }
 
-/** A block of text as written, with its copy button. */
-function TextBlock({
-  text,
-  label,
-  copy,
-  testId,
-}: {
-  text: string;
-  label: string;
-  copy: string;
-  testId: string;
-}) {
+function noteText(note: AgentFileNote, t: ReturnType<typeof useMessages>["t"]): string {
+  switch (note.kind) {
+    case "image":
+      return t("agents.contents.imageNote", { image: note.image });
+    case "code":
+      return t("agents.contents.codeNote", { image: note.image, command: note.command });
+    case "sourceUnreadable":
+      return t("agents.contents.sourceUnreadable", { reason: note.reason });
+    case "skillUnreadable":
+      return t("agents.contents.skillUnreadable", { reason: note.reason });
+  }
+}
+
+/** The file's text with its actions and its status line, or the sentence that stands for it. */
+function Opened({ path, text, size, version }: { path: string; text: string; size?: number; version: number }) {
+  const { t } = useMessages();
+  const language = languageOf(path);
+  const lines = text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+  const bytes = size ?? new TextEncoder().encode(text).length;
+  function download() {
+    const link = window.document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+    link.download = path.slice(path.lastIndexOf("/") + 1);
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
   return (
-    <div className="relative">
-      <div className="absolute right-1 top-1">
-        <CopyButton text={text} label={copy} />
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1.5">
+        <span className="break-all font-mono text-xs text-ink" data-testid="contents-path">
+          {path}
+        </span>
+        <span className="flex shrink-0 items-center gap-1">
+          <CopyButton text={text} label={t("agents.contents.copyFile")} />
+          <IconAction label={t("agents.contents.download")} onClick={download}>
+            <Download aria-hidden className="size-4" />
+          </IconAction>
+        </span>
       </div>
-      <pre
-        aria-label={label}
-        data-testid={testId}
-        data-verbatim
-        className="max-h-[70vh] overflow-auto whitespace-pre-wrap break-words rounded bg-surface-muted p-3 pr-10 font-mono text-xs"
+      <div className="min-h-0 flex-1">
+        <CodeViewer key={path} value={text} language={language} label={path} />
+      </div>
+      <p
+        className="flex flex-wrap gap-x-3 border-t border-line bg-surface-muted px-3 py-1 text-xs text-ink-muted"
+        data-testid="contents-status"
       >
-        {text}
-      </pre>
+        <span>{language === "text" ? t("agents.contents.plainText") : LANGUAGE_NAMES[language]}</span>
+        <span>
+          {lines === 1 ? t("agents.definition.linesOne") : t("agents.definition.linesMany", { count: lines })}
+        </span>
+        <span>{humanSize(bytes)}</span>
+        <span>v{version}</span>
+      </p>
     </div>
   );
 }
 
-function reasonOf(error: unknown): string {
-  if (error instanceof ApiError)
-    return error.status === 404 || error.status === 403
-      ? `HTTP ${error.status}`
-      : error.message;
-  return String(error);
-}
-
-/** One skill the version binds: its files at the version it pins, else at the skill's current one. */
-function SkillContents({
+/** A file of the hosted zip, read when it is opened. */
+function SourceFile({
   org,
   slug,
-  pinned,
+  version,
+  file,
 }: {
   org: string;
   slug: string;
-  pinned: number | null;
+  version: number;
+  file: Extract<AgentFile, { kind: "source" }>;
 }) {
   const { t } = useMessages();
-  const skill = useQuery({
-    queryKey: ["skill", org, slug],
-    queryFn: () => api.skill(org, slug),
-    enabled: pinned === null,
+  const read = useQuery({
+    queryKey: sourceKey(org, slug, version, file.sourcePath),
+    queryFn: () => api.agentSourceFile(org, slug, version, file.sourcePath),
     retry: false,
+    staleTime: Infinity,
   });
-  const number = pinned ?? skill.data?.latest_version ?? null;
-  const version = useQuery({
-    queryKey: ["skill-version", org, slug, number],
-    queryFn: () => api.skillVersion(org, slug, number ?? 1),
-    enabled: number !== null,
-    retry: false,
-  });
-  const [mode, setMode] = useState<"raw" | "preview">("raw");
-  const [picked, setPicked] = useState<string | null>(null);
-  const error = skill.error ?? version.error;
-  return (
-    <section
-      className="space-y-2 border-t border-line pt-3 first:border-t-0 first:pt-0"
-      aria-label={slug}
-      data-testid={`contents-skill-${slug}`}
-    >
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-sm">
-          <Link href={skillHref(slug)} className="font-mono underline">
-            {slug}
-          </Link>{" "}
-          {number !== null && (
-            <span className="text-xs text-ink-muted" data-testid="skill-version-note">
-              {pinned !== null
-                ? t("agents.contents.skillPinned", { version: number })
-                : t("agents.contents.skillUnpinned", { version: number })}
-            </span>
-          )}
-        </p>
-        {version.data && (
-          <Tabs aria-label={t("agents.skill.mode")} className="gap-4">
-            {(["raw", "preview"] as const).map((each) => (
-              <button
-                key={each}
-                type="button"
-                aria-pressed={mode === each}
-                className={tabClasses(mode === each)}
-                onClick={() => setMode(each)}
-              >
-                {t(each === "preview" ? "agents.skill.preview" : "agents.skill.raw")}
-              </button>
-            ))}
-          </Tabs>
-        )}
-      </div>
-      {error ? (
-        <p className="text-sm text-ink-muted" data-testid="skill-unreadable">
-          {t("agents.contents.skillUnreadable", { reason: reasonOf(error) })}
-        </p>
-      ) : !version.data ? (
-        <p className="text-sm text-ink-muted">{t("agents.skill.readingFiles")}</p>
-      ) : mode === "raw" ? (
-        <SkillRaw
-          files={version.data.files ?? {}}
-          selected={picked}
-          onSelect={setPicked}
-        />
-      ) : (
-        <SkillPreview
-          files={version.data.files ?? {}}
-          onOpen={(path) => {
-            setPicked(path);
-            setMode("raw");
-          }}
-        />
-      )}
-    </section>
-  );
+  if (read.error)
+    return (
+      <Message testId="contents-file-unreadable">
+        {t("agents.contents.fileUnreadable", { reason: reasonOf(read.error) })}
+      </Message>
+    );
+  if (!read.data) return <Message testId="contents-reading">{t("agents.contents.reading")}</Message>;
+  if (read.data.unreadable === "too_large")
+    return (
+      <Message testId="contents-too-large">
+        {t("agents.contents.tooLarge", { size: humanSize(read.data.size_bytes) })}
+      </Message>
+    );
+  if (read.data.unreadable === "binary" || read.data.text == null)
+    return (
+      <Message testId="contents-binary">
+        {t("agents.contents.binary", { size: humanSize(read.data.size_bytes) })}
+      </Message>
+    );
+  return <Opened path={file.path} text={read.data.text} size={read.data.size_bytes} version={version} />;
 }
 
-function ToolNames({ names }: { names: string[] }) {
-  const { t } = useMessages();
-  return names.length === 0 ? (
-    <span className="text-ink-muted">{t("agents.contents.noOperation")}</span>
-  ) : (
-    <span className="font-mono text-xs">{names.join(", ")}</span>
-  );
-}
-
-/** An MCP server the version names as a connector: what the platform reaches and what it offers. */
-function ConnectorContents({ org, server }: { org: string; server: MCPServer }) {
-  const { t } = useMessages();
-  const name = server.connector!;
-  const connector = useQuery({
-    queryKey: ["org-connector", org, name],
-    queryFn: () => api.orgConnector(org, name),
-    retry: false,
-  });
-  const c = connector.data;
-  return (
-    <li className="space-y-1" data-testid={`contents-server-${name}`}>
-      <Link href={orgConnectorHref(name)} className="font-mono text-sm underline">
-        {name}
-      </Link>
-      {connector.error ? (
-        <p className="text-sm text-ink-muted" data-testid="connector-unreadable">
-          {t("agents.contents.connectorUnreadable", {
-            reason: reasonOf(connector.error),
-          })}
-        </p>
-      ) : (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-          {c && (
-            <Row label={t("agents.contents.connectorType")}>
-              <span className="font-mono text-xs">
-                {c.kind} · {c.type}
-              </span>
-            </Row>
-          )}
-          {c?.server && (
-            <Row label={t("agents.contents.pluginServer")}>
-              <span data-testid="connector-plugin-server">
-                {t("agents.contents.pluginServerValue", {
-                  server: c.server.server,
-                  plugin: c.server.plugin,
-                  version: c.server.version,
-                })}
-              </span>
-            </Row>
-          )}
-          {c?.url && (
-            <Row label={t("agents.contents.address")}>
-              <span className="break-all font-mono text-xs" data-testid="connector-url">
-                {c.url}
-              </span>
-            </Row>
-          )}
-          {c?.auth_mode && (
-            <Row label={t("agents.contents.signIn")}>
-              <span className="font-mono text-xs">{c.auth_mode}</span>
-            </Row>
-          )}
-          <Row label={t("agents.contents.granted")}>
-            <span className="font-mono text-xs">{toolsLabel(server.tools)}</span>
-          </Row>
-          {c && (
-            <Row label={t("agents.contents.offered")}>
-              <span data-testid="connector-operations">
-                <ToolNames
-                  names={(c.operations ?? []).map((o) => `${o.name} (${o.access})`)}
-                />
-              </span>
-            </Row>
-          )}
-        </dl>
-      )}
-    </li>
-  );
-}
-
-/** An MCP server the version names by a plugin's profile (ADR 0224): who declares it, who implements it. */
-function ProfileContents({
-  server,
-  profiles,
-}: {
-  server: MCPServer;
-  profiles: PluginProfile[] | undefined;
-}) {
-  const { t } = useMessages();
-  const name = server.profile!;
-  const profile = profiles?.find((p) => p.profile === name);
-  return (
-    <li className="space-y-1" data-testid={`contents-profile-${name}`}>
-      <p className="font-mono text-sm">{name}</p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        {profiles && !profile && (
-          <Row label={t("agents.contents.profile")}>
-            <span className="text-ink-muted">{t("agents.contents.profileUnknown")}</span>
-          </Row>
-        )}
-        {profile && (
-          <>
-            <Row label={t("agents.contents.profile")}>
-              {t("agents.contents.profileDeclaredBy", { plugin: profile.plugin })}
-              {profile.description && (
-                <span className="block text-xs text-ink-muted">{profile.description}</span>
-              )}
-            </Row>
-            <Row label={t("agents.contents.implementedBy")}>
-              <ul data-testid="profile-implementations">
-                {profile.implementations.map((i) => (
-                  <li key={`${i.plugin}/${i.server}`} className="font-mono text-xs">
-                    {i.plugin}/{i.server}
-                    {i.instances.length > 0 &&
-                      ` (${i.instances.map((x) => x.name).join(", ")})`}
-                  </li>
-                ))}
-              </ul>
-            </Row>
-          </>
-        )}
-        <Row label={t("agents.contents.granted")}>
-          <span className="font-mono text-xs">{toolsLabel(server.tools)}</span>
-        </Row>
-        {profile && (
-          <Row label={t("agents.contents.offered")}>
-            <ToolNames names={profile.tools.map((x) => `${x.name} (${x.access})`)} />
-          </Row>
-        )}
-      </dl>
-    </li>
-  );
-}
-
-/** What the version's code runs, and what each tool source and MCP server it names is. */
-function CodeAndTools({
+function FilePane({
   org,
-  spec,
+  slug,
+  version,
+  file,
+  loading,
 }: {
   org: string;
-  spec: AgentSpec;
+  slug: string;
+  version: number;
+  file: AgentFile | undefined;
+  loading: boolean;
 }) {
   const { t } = useMessages();
-  const servers = spec.mcp_servers ?? [];
-  const anyProfile = servers.some((s) => s.connector === undefined && s.profile);
-  const profiles = useQuery({
-    queryKey: ["plugin-profiles", org],
-    queryFn: () => api.pluginProfiles(org),
-    enabled: anyProfile,
-    retry: false,
-  });
-  const runtime = spec.runtime;
-  return (
-    <Card title={t("agents.contents.code")} data-testid="contents-code">
-      <div className="space-y-4">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-          {runtime?.kind === "code" ? (
-            <Row label={t("agents.definition.runtime")}>
-              <CodeRuntimeRow runtime={runtime} />
-            </Row>
-          ) : runtime?.kind === "prompt" ||
-            runtime?.kind === "voice" ||
-            runtime?.kind === "hosted" ? (
-            <Row label={t("agents.definition.runtime")}>
-              <RuntimeRow runtime={runtime} />
-            </Row>
-          ) : (
-            <Row label={t("agents.definition.backend")}>
-              <span className="font-mono">
-                {spec.backend ?? t("agents.definition.theProjects")}
-              </span>
-            </Row>
-          )}
-          {toolSources(spec, t).map((source) => (
-            <Row key={source.id} label={source.label}>
-              {source.named === null ? (
-                <span className="text-ink-muted">{t("agents.inherited")}</span>
-              ) : source.named.length === 0 ? (
-                t("agents.definition.closed")
-              ) : (
-                <span className="font-mono text-xs">{source.named.join(", ")}</span>
-              )}
-            </Row>
-          ))}
-        </dl>
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold text-ink">
-            {t("agents.composition.mcpServers")}
-          </h3>
-          {servers.length === 0 ? (
-            <p className="text-sm text-ink-muted">{t("agents.contents.noServer")}</p>
-          ) : (
-            <ul className="space-y-3">
-              {servers.map((s) =>
-                s.connector !== undefined ? (
-                  <ConnectorContents key={`c:${s.connector}`} org={org} server={s} />
-                ) : (
-                  <ProfileContents
-                    key={`p:${s.profile}`}
-                    server={s}
-                    profiles={profiles.data?.items}
-                  />
-                ),
-              )}
-            </ul>
-          )}
-        </div>
-      </div>
-    </Card>
-  );
+  if (!file)
+    return <Message testId="contents-reading">{t(loading ? "agents.contents.reading" : "agents.contents.noFile")}</Message>;
+  switch (file.kind) {
+    case "text":
+      return <Opened path={file.path} text={file.text} version={version} />;
+    case "source":
+      return <SourceFile org={org} slug={slug} version={version} file={file} />;
+    case "binary":
+      return <Message testId="contents-binary">{t("agents.contents.binary", { size: file.label })}</Message>;
+    case "note":
+      return <Message testId={`contents-note-${file.note.kind}`}>{noteText(file.note, t)}</Message>;
+  }
 }
 
-function List({ values }: { values: string[] }) {
-  return (
-    <ul className="list-disc pl-5">
-      {values.map((v, n) => (
-        <li key={n} className="font-mono text-xs" data-verbatim>
-          {v}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/** One eval case: its input as written and what the output must and must not hold. */
-function EvalCase({ c }: { c: AgentEvalCase }) {
+/**
+ * The tree, the open files' tabs, the file shown and the "What it is" pane of one version. Keyed by the version:
+ * another version starts with no tab open. Ctrl+P (Cmd+P) opens the quick-open while the focus is inside it,
+ * never for the rest of the console.
+ */
+function Explorer({
+  org,
+  agent,
+  version,
+  spec,
+  remote,
+  file,
+  asked,
+}: {
+  org: string;
+  agent: Agent;
+  version: number;
+  spec: AgentSpec;
+  remote: boolean;
+  file: string | null;
+  asked: number | null;
+}) {
   const { t } = useMessages();
+  const router = useRouter();
+  const sha256 = remote ? null : zipDigest(spec);
+  const source = useQuery({
+    queryKey: ["hosted-source", org, sha256],
+    queryFn: () => api.hostedSource(org, sha256 ?? ""),
+    enabled: sha256 !== null,
+    retry: false,
+    staleTime: Infinity,
+  });
+  const skills = useSkillListings(org, remote ? {} : spec);
+  const files = agentFiles({
+    spec,
+    remote,
+    source: source.error ? { error: reasonOf(source.error) } : { files: source.data?.files },
+    skills: skills.listings,
+  });
+  const loading = (sha256 !== null && source.isPending) || skills.loading;
+  const byPath = new Map(files.map((f) => [f.path, f]));
+  // The address names a file not read yet (its zip, its skill): it is waited for, not replaced.
+  const selected = file !== null && (byPath.has(file) || loading) ? file : defaultFile(spec, files);
+  const [opened, setOpened] = useState<string[]>([]);
+  const tabs = opened.includes(selected) ? opened : [...opened, selected];
+  const [quickOpen, setQuickOpen] = useState(false);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const show = (path: string) => {
+    setOpened(tabs.includes(path) ? tabs : [...tabs, path]);
+    router.replace(contentsHref(agent.slug, asked, path));
+  };
+  const close = (path: string) => {
+    const at = tabs.indexOf(path);
+    const rest = tabs.filter((p) => p !== path);
+    setOpened(rest);
+    if (path === selected) {
+      const next = rest[at] ?? rest[at - 1] ?? defaultFile(spec, files);
+      router.replace(contentsHref(agent.slug, asked, next));
+    }
+  };
+  // The texts of the zip's Python files open in a tab, from the queries that read them: "imported by".
+  const pythonTabs = tabs.flatMap((path) => {
+    const entry = byPath.get(path);
+    return entry?.kind === "source" && entry.sourcePath.endsWith(".py") ? [entry.sourcePath] : [];
+  });
+  const texts = useQueries({
+    queries: pythonTabs.map((path) => ({
+      queryKey: sourceKey(org, agent.slug, version, path),
+      queryFn: () => api.agentSourceFile(org, agent.slug, version, path),
+      retry: false,
+      staleTime: Infinity,
+    })),
+  });
+  const openTexts = new Map<string, string>();
+  pythonTabs.forEach((path, n) => {
+    const text = texts[n]?.data?.text;
+    if (text) openTexts.set(path, text);
+  });
+  const openQuick = () => {
+    returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setQuickOpen(true);
+  };
+  const closeQuick = () => {
+    setQuickOpen(false);
+    returnFocus.current?.focus();
+  };
+  const label = t("agents.contents.files", { version });
   return (
-    <li className="space-y-1.5 border-t border-line pt-3 first:border-t-0 first:pt-0" data-testid="contents-eval">
-      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-        <span data-verbatim>{c.name}</span>
-        {c.live && <Badge tone="accent">{t("agents.contents.live")}</Badge>}
-      </p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-        {c.input && (
-          <Row label={t("agents.contents.input")}>
-            <pre className="whitespace-pre-wrap break-words rounded bg-surface-muted p-2 font-mono text-xs" data-verbatim>
-              {toYaml(c.input)}
-            </pre>
-          </Row>
+    // The quick-open's shortcut is heard here, where the focus is in the explorer, and nowhere else in the console:
+    // the keys go to the tree, the tabs and the viewer, which are interactive themselves.
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div
+      className="relative flex min-h-[32rem] flex-col overflow-hidden rounded border border-line bg-surface md:flex-row"
+      data-testid="contents-explorer"
+      onKeyDown={(event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "p") {
+          event.preventDefault();
+          openQuick();
+        }
+      }}
+    >
+      {quickOpen && (
+        <QuickOpen
+          paths={files.map((f) => f.path)}
+          onPick={(path) => {
+            setQuickOpen(false);
+            show(path);
+          }}
+          onClose={closeQuick}
+        />
+      )}
+      <nav
+        aria-label={label}
+        className="max-h-[70vh] shrink-0 overflow-auto border-b border-line bg-surface-muted md:w-64 md:border-b-0 md:border-r"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-line px-2 py-1">
+          <span className="text-xs font-semibold text-ink">{t("agents.contents.explorer")}</span>
+          <button
+            type="button"
+            className="rounded px-1.5 py-0.5 text-xs text-ink-muted hover:bg-surface hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
+            onClick={openQuick}
+            aria-keyshortcuts="Control+P Meta+P"
+          >
+            {t("agents.contents.goToFile")} <kbd className="font-mono">Ctrl+P</kbd>
+          </button>
+        </div>
+        <AgentFileTree
+          paths={files.map((f) => f.path)}
+          notes={new Set(files.filter((f) => f.kind === "note").map((f) => f.path))}
+          selected={selected}
+          onSelect={show}
+          label={label}
+        />
+        {loading && (
+          <p className="px-3 py-1 text-xs text-ink-muted" data-testid="contents-tree-loading">
+            {t("agents.contents.readingTree")}
+          </p>
         )}
-        {(c.must_contain ?? []).length > 0 && (
-          <Row label={t("agents.contents.mustContain")}>
-            <List values={c.must_contain ?? []} />
-          </Row>
-        )}
-        {(c.must_not_contain ?? []).length > 0 && (
-          <Row label={t("agents.contents.mustNotContain")}>
-            <List values={c.must_not_contain ?? []} />
-          </Row>
-        )}
-        {c.expect_status && (
-          <Row label={t("agents.contents.expectStatus")}>
-            <span className="font-mono text-xs">{c.expect_status}</span>
-          </Row>
-        )}
-        {c.max_cost_usd != null && (
-          <Row label={t("agents.contents.maxCost")}>
-            <span className="font-mono text-xs">{c.max_cost_usd}</span>
-          </Row>
-        )}
-      </dl>
-    </li>
+      </nav>
+      <section className="flex h-[70vh] min-w-0 flex-1 flex-col" aria-label={selected}>
+        <nav aria-label={t("agents.contents.openFiles")} className="flex overflow-x-auto border-b border-line bg-surface-muted" data-testid="contents-tabs">
+          {tabs.map((path) => (
+            <span
+              key={path}
+              className={`flex shrink-0 items-center border-r border-line text-xs ${path === selected ? "bg-surface text-ink" : "text-ink-muted"}`}
+            >
+              <button
+                type="button"
+                aria-current={path === selected ? "page" : undefined}
+                title={path}
+                className="px-2 py-1 font-mono hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
+                onClick={() => show(path)}
+              >
+                {path.slice(path.lastIndexOf("/") + 1)}
+              </button>
+              <button
+                type="button"
+                aria-label={t("agents.contents.closeTab", { name: path })}
+                className="px-1 py-1 hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
+                onClick={() => close(path)}
+              >
+                <X aria-hidden className="size-3" />
+              </button>
+            </span>
+          ))}
+        </nav>
+        <div className="min-h-0 flex-1">
+          <FilePane org={org} slug={agent.slug} version={version} file={byPath.get(selected)} loading={loading} />
+        </div>
+      </section>
+      <AgentFacts
+        org={org}
+        slug={agent.slug}
+        version={version}
+        spec={spec}
+        remote={remote}
+        source={source.data}
+        selected={selected}
+        openTexts={openTexts}
+      />
+    </div>
   );
 }
 
@@ -456,10 +419,12 @@ export function AgentContents({
   org,
   agent,
   version,
+  file,
 }: {
   org: string;
   agent: Agent;
   version: number | null;
+  file: string | null;
 }) {
   const { t } = useMessages();
   const router = useRouter();
@@ -468,15 +433,10 @@ export function AgentContents({
     (version != null ? versionOf(agent, version) : undefined) ??
     versionOf(agent, current) ??
     sortedVersions(agent)[0];
-  if (!shown)
-    return <p className="text-sm text-ink-muted">{t("agents.history.noVersion")}</p>;
+  if (!shown) return <p className="text-sm text-ink-muted">{t("agents.history.noVersion")}</p>;
   const spec: AgentSpec = shown.spec ?? {};
   const remote = agent.kind === "remote" && a2aOf(spec) !== undefined;
-  const instructions = spec.instructions ?? "";
-  const lines = instructions === "" ? 0 : instructions.split("\n").length;
-  const skills = spec.skills ?? [];
-  const evals = spec.evals ?? [];
-  const yaml = toYaml(spec);
+  const asked = version != null && shown.version === version ? version : null;
   return (
     <div className="space-y-4" data-testid="agent-contents">
       <Card>
@@ -502,12 +462,7 @@ export function AgentContents({
                   value={shown.version}
                   onChange={(e) => {
                     const n = Number(e.target.value);
-                    router.push(
-                      here(
-                        agent.slug,
-                        n === current ? "tab=contents" : `tab=contents&version=${n}`,
-                      ),
-                    );
+                    router.push(contentsHref(agent.slug, n === current ? null : n, null));
                   }}
                 >
                   {sortedVersions(agent).map((v) => (
@@ -521,95 +476,16 @@ export function AgentContents({
           )}
         </div>
       </Card>
-
-      {remote ? (
-        <>
-          <p className="text-sm text-ink-muted" data-testid="contents-remote">
-            {t("agents.contents.remoteNote")}
-          </p>
-          <RemoteDefinition spec={spec} version={shown.version} />
-        </>
-      ) : (
-        <>
-          <Card
-            title={t("agents.definition.instructions")}
-            action={
-              <span className="text-xs text-ink-muted">
-                {lines === 0
-                  ? t("agents.summary.none")
-                  : lines === 1
-                    ? t("agents.definition.linesOne")
-                    : t("agents.definition.linesMany", { count: lines })}
-              </span>
-            }
-            data-testid="contents-instructions"
-          >
-            <div className="space-y-2">
-              {instructions === "" ? (
-                <p className="text-sm text-ink-muted">
-                  {t("agents.definition.noInstructions")}
-                </p>
-              ) : (
-                <TextBlock
-                  text={instructions}
-                  label={t("agents.definition.instructions")}
-                  copy={t("agents.contents.copyInstructions")}
-                  testId="contents-instructions-text"
-                />
-              )}
-              <p className="text-xs text-ink-muted">
-                {t("agents.definition.outputLanguage")}{" "}
-                <span data-testid="contents-language">{languageLine(spec)}</span>
-              </p>
-            </div>
-          </Card>
-
-          <Card title={t("agents.composition.skills")} data-testid="contents-skills">
-            {skills.length === 0 ? (
-              <p className="text-sm text-ink-muted">{t("agents.contents.noSkill")}</p>
-            ) : (
-              <div className="space-y-3">
-                {skills.map((s) => (
-                  <SkillContents
-                    key={s.slug}
-                    org={org}
-                    slug={s.slug}
-                    pinned={s.version ?? null}
-                  />
-                ))}
-              </div>
-            )}
-          </Card>
-
-          <CodeAndTools org={org} spec={spec} />
-
-          <Card title={t("agents.definition.evalSuite")} data-testid="contents-evals">
-            {evals.length === 0 ? (
-              <p className="text-sm text-ink-muted">{t("agents.definition.noCase")}</p>
-            ) : (
-              <ul className="space-y-3">
-                {evals.map((c) => (
-                  <EvalCase key={c.name} c={c} />
-                ))}
-              </ul>
-            )}
-          </Card>
-        </>
-      )}
-
-      <Card title={t("agents.contents.source")} data-testid="contents-source">
-        <div className="space-y-2">
-          <p className="text-xs text-ink-muted">
-            {t("agents.contents.sourceNote", { version: shown.version })}
-          </p>
-          <TextBlock
-            text={yaml}
-            label={t("agents.contents.source")}
-            copy={t("agents.contents.copySource")}
-            testId="contents-source-text"
-          />
-        </div>
-      </Card>
+      <Explorer
+        key={shown.version}
+        org={org}
+        agent={agent}
+        version={shown.version}
+        spec={spec}
+        remote={remote}
+        file={file}
+        asked={asked}
+      />
     </div>
   );
 }

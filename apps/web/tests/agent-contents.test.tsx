@@ -1,3 +1,4 @@
+import { EditorView } from "@codemirror/view";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Suspense, type ReactNode } from "react";
@@ -8,17 +9,35 @@ import type { Agent, AgentSpec } from "@/lib/types";
 import { toYaml } from "@/lib/yaml-dump";
 
 /**
- * The Contents tab of an agent (S90-23): everything one version is made of, as text, read-only — its
- * instructions whole, its skills' files through the skill version API, what its code and MCP servers
- * run, its eval cases, and its spec as YAML.
+ * The Contents tab of an agent (S90-24, reworking S90-23): one version's raw content as files, as an editor
+ * shows them — a tree on the left (`agent.yaml`, `instructions.md`, a hosted zip's `source/`, the bound
+ * skills' `skills/<slug>/`), the file on the right in a read-only CodeMirror with its language's colours.
  */
-const query = vi.hoisted(() => ({ current: new URLSearchParams() }));
+/** The address the page reads; a change through the router re-renders its readers, as Next's does. */
+const query = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  return {
+    current: new URLSearchParams(),
+    listeners,
+    move(href: string) {
+      this.current = new URLSearchParams(href.split("?")[1]);
+      listeners.forEach((listener) => listener());
+    },
+  };
+});
 const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => nav,
-  usePathname: () => "/agents/architect",
-  useSearchParams: () => query.current,
-}));
+vi.mock("next/navigation", async () => {
+  const { useSyncExternalStore } = await import("react");
+  const subscribe = (listener: () => void) => {
+    query.listeners.add(listener);
+    return () => query.listeners.delete(listener);
+  };
+  return {
+    useRouter: () => nav,
+    usePathname: () => "/agents/triager",
+    useSearchParams: () => useSyncExternalStore(subscribe, () => query.current),
+  };
+});
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme", me: { email: "lea@acme.dev", memberships: [] } }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
@@ -35,42 +54,37 @@ vi.mock("@/lib/api", async (importOriginal) => {
       skillVersion: vi.fn(),
       orgConnector: vi.fn(),
       pluginProfiles: vi.fn(),
+      hostedSource: vi.fn(),
+      agentSourceFile: vi.fn(),
       agentImages: vi.fn().mockResolvedValue([{ name: "triager", digest_pinned: false }]),
       modelCatalogue: vi.fn().mockResolvedValue({ entries: [], tiers: {} }),
     },
   };
 });
 
-const INSTRUCTIONS = Array.from({ length: 20 }, (_, n) => `Instruction line ${n + 1} for {{ ticket.title }}`).join("\n");
+const SHA = `sha256:${"a".repeat(64)}`;
+const MAIN = "from triager.rules import route\n\n\ndef main():\n    print(route('hello'))\n";
+const REQUIREMENTS = "# the agent's dependencies\nhttpx==0.28.1\nrich\n";
+const INSTRUCTIONS = "# Triage\n\nRead {{ ticket.title }}, then say which **queue**:\n\n- `billing`\n- `ops`";
 
 const SPEC: AgentSpec = {
   instructions: INSTRUCTIONS,
-  model: "profile:standard",
-  language: "fr",
-  skills: [
-    { slug: "madr-4", version: 2 },
-    { slug: "house-style" },
-  ],
-  mcp_servers: [
-    { connector: "jira", tools: ["search_issues"] },
-    { profile: "itsm/incidents@1", tools: ["get_incident"] },
-  ],
-  evals: [
-    {
-      name: "writes a title",
-      input: { title: "Pick a queue", body: "We need a queue.\nKafka or SQS?" },
-      must_contain: ["# Pick a queue"],
-      must_not_contain: ["TODO"],
-      expect_status: "done",
-    },
-  ],
+  skills: [{ slug: "madr-4", version: 2 }, { slug: "house-style" }],
+  runtime: {
+    kind: "hosted",
+    source: { type: "zip", sha256: SHA, runtime: "python_3_13", entry_point: ["python", "main.py"] },
+    protocols: ["responses"],
+    port: 8088,
+    env: { LOG_LEVEL: "debug", QUEUE_NAMES: "billing,ops" },
+    build: { status: "ready", key: `sha256:${"c".repeat(64)}`, image: `harbor.example.com/agents/triager@sha256:${"d".repeat(64)}` },
+  } as AgentSpec["runtime"],
 };
 
-const architect = (spec: AgentSpec = SPEC, over: Partial<Agent> = {}): Agent => ({
-  slug: "architect",
+const triager = (spec: AgentSpec = SPEC, over: Partial<Agent> = {}): Agent => ({
+  slug: "triager",
   kind: "internal",
-  display_name: "Architect",
-  description: "Writes ADRs.",
+  display_name: "Triager",
+  description: "Routes tickets.",
   tags: [],
   status: "active",
   lifecycle: "active",
@@ -95,43 +109,46 @@ async function open(node: ReactNode) {
     );
   });
 }
-const page = () => <AgentPage params={Promise.resolve({ slug: "architect" })} />;
+const page = () => <AgentPage params={Promise.resolve({ slug: "triager" })} />;
+
+/** The text of the file the viewer shows, as CodeMirror holds it. */
+function shownText(): string {
+  const editor = screen.getByTestId("code-viewer").querySelector<HTMLElement>(".cm-editor");
+  return EditorView.findFromDOM(editor!)!.state.doc.toString();
+}
+
+const item = (path: string) =>
+  within(screen.getByTestId("agent-file-tree")).getAllByRole("treeitem").find((i) => i.dataset.path === path);
+const paths = () =>
+  within(screen.getByTestId("agent-file-tree"))
+    .getAllByRole("treeitem")
+    .map((i) => i.dataset.path);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.localStorage.clear();
+  // The router moves the address the page reads, as Next's does: a click re-renders on the new file.
+  nav.replace.mockImplementation((href: string) => query.move(href));
   query.current = new URLSearchParams("tab=contents");
-  vi.mocked(api.agent).mockResolvedValue(architect());
+  vi.mocked(api.agent).mockResolvedValue(triager());
   vi.mocked(api.skill).mockImplementation(async (_org, slug) => ({ slug, status: "active", latest_version: 5 }));
   vi.mocked(api.skillVersion).mockImplementation(async (_org, slug, version) => ({
     version,
     digest: "sha256:abc",
     files: { "SKILL.md": `---\nname: ${slug}\n---\nThe body of ${slug} v${version}.`, "templates/adr.md": "# {title}" },
   }));
-  vi.mocked(api.orgConnector).mockResolvedValue({
-    name: "jira",
-    kind: "tracker",
-    type: "plugin-server",
-    status: "ok",
-    url: "http://jira-mcp.plugins.svc:8080/mcp",
-    auth_mode: "platform",
-    server: { plugin: "atlassian", version: "1.4.0", server: "jira", config_schema: {}, secret_fields: ["api_token"] },
-    operations: [
-      { name: "search_issues", access: "read", policy: "allowed" },
-      { name: "create_issue", access: "write", policy: "approval" },
-    ],
+  vi.mocked(api.hostedSource).mockResolvedValue({
+    sha256: SHA,
+    size_bytes: 900,
+    files: ["main.py", "requirements.txt", "triager/__init__.py", "triager/rules.py", "triager/logo.png", "triager/big.json"],
+    dependencies: "requirements.txt",
   });
-  vi.mocked(api.pluginProfiles).mockResolvedValue({
-    items: [
-      {
-        name: "incidents",
-        plugin: "itsm",
-        profile: "itsm/incidents@1",
-        version: 1,
-        description: "Read and file incidents.",
-        tools: [{ name: "get_incident", access: "read" }],
-        implementations: [{ plugin: "servicenow", server: "now", instances: [{ name: "now-prod", server: "now", default: true, state: "ready", status: "ok", last_error: null }] }],
-      },
-    ],
+  vi.mocked(api.agentSourceFile).mockImplementation(async (_org, _slug, _version, path) => {
+    if (path === "triager/logo.png") return { path, size_bytes: 2048, text: null, unreadable: "binary" };
+    if (path === "triager/big.json") return { path, size_bytes: 3 * 1024 * 1024, text: null, unreadable: "too_large" };
+    if (path === "main.py") return { path, size_bytes: MAIN.length, text: MAIN, unreadable: null };
+    if (path === "requirements.txt") return { path, size_bytes: 40, text: REQUIREMENTS, unreadable: null };
+    return { path, size_bytes: 12, text: `# ${path}\n`, unreadable: null };
   });
 });
 
@@ -139,131 +156,314 @@ describe("the Contents tab", () => {
   it("is a tab of the agent's page, after Definition, named in the address", async () => {
     query.current = new URLSearchParams();
     await open(page());
-    const tabs = await screen.findByRole("navigation", { name: /Sections of Architect/ });
+    const tabs = await screen.findByRole("navigation", { name: /Sections of Triager/ });
     const names = within(tabs).getAllByRole("link").map((l) => l.textContent);
     expect(names.slice(0, 3)).toEqual(["Overview", "Definition", "Contents"]);
-    expect(within(tabs).getByRole("link", { name: "Contents" })).toHaveAttribute("href", "/agents/architect?tab=contents");
     expect(screen.queryByTestId("agent-contents")).toBeNull();
   });
 
-  it("shows the whole instructions, never folded, with a copy button and the output language", async () => {
+  it("lists the agent as files: its spec, its instructions, its zip under source/, its skills under skills/", async () => {
     await open(page());
-    const text = await screen.findByTestId("contents-instructions-text");
-    expect(text.textContent).toBe(INSTRUCTIONS);
-    const card = screen.getByTestId("contents-instructions");
-    expect(within(card).queryByRole("button", { name: /Show all|lines$/ })).toBeNull();
-    expect(within(card).getByRole("button", { name: "Copy the instructions" })).toBeInTheDocument();
-    expect(within(card).getByText("20 lines")).toBeInTheDocument();
-    expect(screen.getByTestId("contents-language").textContent).toMatch(/French/);
-  });
-
-  it("shows a skill's files at the version the agent pins, through the skill version API", async () => {
-    await open(page());
-    const skill = await screen.findByTestId("contents-skill-madr-4");
-    await waitFor(() => expect(within(skill).getByTestId("file-tree")).toBeInTheDocument());
+    await waitFor(() => expect(item("skills/house-style/SKILL.md")).toBeDefined());
+    expect(paths()).toEqual([
+      "skills",
+      "skills/house-style",
+      "skills/house-style/templates",
+      "skills/house-style/templates/adr.md",
+      "skills/house-style/SKILL.md",
+      "skills/madr-4",
+      "skills/madr-4/templates",
+      "skills/madr-4/templates/adr.md",
+      "skills/madr-4/SKILL.md",
+      "source",
+      "source/triager",
+      "source/triager/__init__.py",
+      "source/triager/big.json",
+      "source/triager/logo.png",
+      "source/triager/rules.py",
+      "source/main.py",
+      "source/requirements.txt",
+      "agent.yaml",
+      "instructions.md",
+    ]);
+    expect(screen.getByRole("tree", { name: "Files of v2" })).toBeInTheDocument();
+    // A pinned skill at its pin, an unpinned one at the skill's current version.
     expect(api.skillVersion).toHaveBeenCalledWith("acme", "madr-4", 2);
-    expect(within(skill).getByTestId("skill-version-note").textContent).toBe("v2, the version this agent pins");
-    // The raw view shows SKILL.md as written; another file opens from the tree.
-    expect(within(skill).getByLabelText("SKILL.md").textContent).toContain("The body of madr-4 v2.");
-    fireEvent.click(within(skill).getByRole("button", { name: "adr.md" }));
-    expect(within(skill).getByLabelText("templates/adr.md").textContent).toBe("# {title}");
+    expect(api.skillVersion).toHaveBeenCalledWith("acme", "house-style", 5);
+    expect(api.hostedSource).toHaveBeenCalledWith("acme", SHA);
   });
 
-  it("shows an unpinned skill at its current version, and says so", async () => {
+  it("opens the entry point by default, fetched through the source route, raw and highlighted as Python", async () => {
     await open(page());
-    const skill = await screen.findByTestId("contents-skill-house-style");
-    await waitFor(() => expect(api.skillVersion).toHaveBeenCalledWith("acme", "house-style", 5));
-    expect(api.skill).toHaveBeenCalledWith("acme", "house-style");
-    await waitFor(() =>
-      expect(within(skill).getByTestId("skill-version-note").textContent).toBe(
-        "v5, the skill's current version: this agent pins none",
-      ),
+    await waitFor(() => expect(screen.getByTestId("contents-path").textContent).toBe("source/main.py"));
+    expect(api.agentSourceFile).toHaveBeenCalledWith("acme", "triager", 2, "main.py");
+    expect(shownText()).toBe(MAIN);
+    expect(item("source/main.py")).toHaveAttribute("aria-selected", "true");
+    const viewer = screen.getByTestId("code-viewer");
+    await waitFor(() => expect(viewer).toHaveAttribute("data-language", "python"));
+    await waitFor(() => {
+      const keywords = [...viewer.querySelectorAll(".tok-keyword")].map((k) => k.textContent);
+      expect(keywords).toEqual(expect.arrayContaining(["from", "import", "def"]));
+    });
+    expect(viewer.querySelector(".cm-lineNumbers")).not.toBeNull();
+    expect(viewer.querySelector(".cm-content")).toHaveAttribute("aria-readonly", "true");
+    expect(EditorView.findFromDOM(viewer.querySelector<HTMLElement>(".cm-editor")!)!.state.readOnly).toBe(true);
+    expect(screen.getByTestId("contents-status").textContent).toContain("Python");
+    expect(screen.getByTestId("contents-status").textContent).toContain("5 lines");
+    expect(screen.getByRole("button", { name: "Copy the file" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download the file" })).toBeInTheDocument();
+  });
+
+  it("selecting a file puts it in the address, and &file= opens it", async () => {
+    await open(page());
+    await waitFor(() => expect(item("source/triager/rules.py")).toBeDefined());
+    fireEvent.click(item("source/triager/rules.py")!);
+    expect(nav.replace).toHaveBeenCalledWith("/agents/triager?tab=contents&file=source%2Ftriager%2Frules.py");
+
+    query.current = new URLSearchParams("tab=contents&file=source/triager/rules.py");
+    await open(page());
+    await waitFor(() => expect(screen.getByTestId("contents-path").textContent).toBe("source/triager/rules.py"));
+    expect(api.agentSourceFile).toHaveBeenCalledWith("acme", "triager", 2, "triager/rules.py");
+    expect(shownText()).toBe("# triager/rules.py\n");
+  });
+
+  it("shows agent.yaml as the writer's YAML and instructions.md raw", async () => {
+    query.current = new URLSearchParams("tab=contents&file=agent.yaml");
+    await open(page());
+    await waitFor(() => expect(screen.getByTestId("contents-path").textContent).toBe("agent.yaml"));
+    expect(shownText()).toBe(toYaml(SPEC));
+    await waitFor(() => expect(screen.getByTestId("code-viewer")).toHaveAttribute("data-language", "yaml"));
+
+    query.current = new URLSearchParams("tab=contents&file=instructions.md");
+    await open(page());
+    await waitFor(() => expect(shownText()).toBe(INSTRUCTIONS));
+    await waitFor(() => expect(screen.getByTestId("code-viewer")).toHaveAttribute("data-language", "markdown"));
+    const viewer = screen.getByTestId("code-viewer");
+    await waitFor(() => expect(viewer.querySelector(".tok-heading")?.textContent).toBe("# Triage"));
+    expect([...viewer.querySelectorAll(".tok-string")].map((n) => n.textContent)).toEqual(["`billing`", "`ops`"]);
+    expect(viewer.querySelector(".tok-strong")?.textContent).toBe("**queue**");
+  });
+
+  it("names a binary or oversize file of the source and never shows it", async () => {
+    query.current = new URLSearchParams("tab=contents&file=source/triager/logo.png");
+    await open(page());
+    expect((await screen.findByTestId("contents-binary")).textContent).toBe("A binary file (2.0 KiB): it is not shown.");
+    expect(screen.queryByTestId("code-viewer")).toBeNull();
+
+    query.current = new URLSearchParams("tab=contents&file=source/triager/big.json");
+    await open(page());
+    expect((await screen.findByTestId("contents-too-large")).textContent).toBe(
+      "3.0 MiB: larger than the 1 MiB the console shows.",
     );
   });
 
-  it("says a skill the reader cannot read is unreadable, and the rest of the tab still shows", async () => {
+  it("an image-sourced agent shows a note in place of source/, and opens its instructions", async () => {
+    const spec: AgentSpec = {
+      instructions: "Answer.",
+      runtime: {
+        kind: "hosted",
+        source: { type: "image", ref: "registry.example.com/triager:1", digest: `sha256:${"b".repeat(64)}` },
+      } as AgentSpec["runtime"],
+    };
+    vi.mocked(api.agent).mockResolvedValue(triager(spec));
+    await open(page());
+    await waitFor(() => expect(screen.getByTestId("contents-path").textContent).toBe("instructions.md"));
+    expect(paths()).toEqual(["agent.yaml", "instructions.md", "source"]);
+    expect(api.hostedSource).not.toHaveBeenCalled();
+    fireEvent.click(item("source")!);
+    query.current = new URLSearchParams("tab=contents&file=source");
+    await open(page());
+    expect((await screen.findByTestId("contents-note-image")).textContent).toBe(
+      `This version runs the image registry.example.com/triager:1@sha256:${"b".repeat(64)}. Its files are inside the image and cannot be read from the console.`,
+    );
+  });
+
+  it("a code agent's source is a note naming its image and command", async () => {
+    vi.mocked(api.agent).mockResolvedValue(
+      triager({ runtime: { kind: "code", image: "triager", command: ["python", "-m", "triager"] } }),
+    );
+    query.current = new URLSearchParams("tab=contents&file=source");
+    await open(page());
+    expect((await screen.findByTestId("contents-note-code")).textContent).toContain(
+      "the operator's image triager with the command python -m triager",
+    );
+  });
+
+  it("a skill the reader cannot read is a note in the tree, and the rest of the tree shows", async () => {
     vi.mocked(api.skillVersion).mockImplementation(async (_org, slug, version) => {
       if (slug === "madr-4") throw new ApiError(404, { title: "Not found" });
       return { version, digest: "sha256:abc", files: { "SKILL.md": "ok" } };
     });
+    query.current = new URLSearchParams("tab=contents&file=skills/madr-4");
     await open(page());
-    const skill = await screen.findByTestId("contents-skill-madr-4");
-    expect((await within(skill).findByTestId("skill-unreadable")).textContent).toBe("You cannot read this skill (HTTP 404).");
-    expect(screen.getByTestId("contents-source-text")).toBeInTheDocument();
-    expect(screen.getByTestId("contents-instructions-text")).toBeInTheDocument();
-  });
-
-  it("says what each MCP server runs and the tools it offers, by connector and by plugin profile", async () => {
-    await open(page());
-    const jira = await screen.findByTestId("contents-server-jira");
-    await waitFor(() => expect(within(jira).getByTestId("connector-url").textContent).toBe("http://jira-mcp.plugins.svc:8080/mcp"));
-    expect(within(jira).getByTestId("connector-plugin-server").textContent).toBe("the server jira of the plugin atlassian 1.4.0");
-    expect(within(jira).getByTestId("connector-operations").textContent).toBe("search_issues (read), create_issue (write)");
-    expect(jira.textContent).toContain("search_issues");
-    const profile = screen.getByTestId("contents-profile-itsm/incidents@1");
-    await waitFor(() => expect(within(profile).getByTestId("profile-implementations").textContent).toBe("servicenow/now (now-prod)"));
-    expect(profile.textContent).toContain("Declared by the plugin itsm");
-    expect(profile.textContent).toContain("get_incident (read)");
-  });
-
-  it("shows a code agent's image, command and whether its image is pinned by digest", async () => {
-    vi.mocked(api.agent).mockResolvedValue(
-      architect({ runtime: { kind: "code", image: "triager", command: ["python", "-m", "triager"] }, model: "profile:standard" }),
+    expect((await screen.findByTestId("contents-note-skillUnreadable")).textContent).toBe(
+      "You cannot read this skill (HTTP 404).",
     );
-    await open(page());
-    const code = await screen.findByTestId("contents-code");
-    const runtime = within(code).getByTestId("runtime-code");
-    expect(runtime.textContent).toContain("Code · triager");
-    expect(runtime.textContent).toContain("python -m triager");
-    await waitFor(() => expect(within(code).getByTestId("image-pinned").textContent).toBe("not pinned by digest"));
+    expect(paths()).toContain("skills/house-style/SKILL.md");
+    expect(paths()).toContain("source/main.py");
   });
 
-  it("shows each eval case's input and what the output must and must not hold", async () => {
+  it("moves through the tree with the keyboard: down, up, left to fold, Enter to open", async () => {
+    query.current = new URLSearchParams("tab=contents&file=agent.yaml");
     await open(page());
-    const item = await screen.findByTestId("contents-eval");
-    expect(item.textContent).toContain("writes a title");
-    expect(item.textContent).toContain("title: Pick a queue");
-    expect(item.textContent).toContain("We need a queue.");
-    expect(item.textContent).toContain("# Pick a queue");
-    expect(item.textContent).toContain("TODO");
-    expect(item.textContent).toContain("done");
-  });
-
-  it("shows the whole spec as YAML, copyable, the instructions as a literal block", async () => {
-    await open(page());
-    const source = await screen.findByTestId("contents-source-text");
-    expect(source.textContent).toBe(toYaml(SPEC));
-    expect(source.textContent).toContain("instructions: |-\n  Instruction line 1 for {{ ticket.title }}\n");
-    expect(source.textContent).toContain("    version: 2\n");
-    expect(screen.getByRole("button", { name: "Copy the YAML" })).toBeInTheDocument();
+    await waitFor(() => expect(item("source/main.py")).toBeDefined());
+    const spec = item("agent.yaml")!;
+    expect(spec).toHaveAttribute("tabindex", "0");
+    fireEvent.keyDown(spec, { key: "ArrowDown" });
+    expect(item("instructions.md")).toHaveFocus();
+    fireEvent.keyDown(item("instructions.md")!, { key: "ArrowUp" });
+    fireEvent.keyDown(item("agent.yaml")!, { key: "ArrowUp" });
+    expect(item("source/requirements.txt")).toHaveFocus();
+    fireEvent.keyDown(item("source/requirements.txt")!, { key: "Enter" });
+    expect(nav.replace).toHaveBeenCalledWith("/agents/triager?tab=contents&file=source%2Frequirements.txt");
+    fireEvent.keyDown(item("source/requirements.txt")!, { key: "ArrowLeft" });
+    expect(item("source")).toHaveFocus();
+    expect(item("source")).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(item("source")!, { key: "ArrowLeft" });
+    expect(item("source")).toHaveAttribute("aria-expanded", "false");
+    expect(item("source/main.py")).toBeUndefined();
   });
 
   it("reads the version ?version= names, and its picker moves between versions", async () => {
     query.current = new URLSearchParams("tab=contents&version=1");
     await open(page());
-    expect((await screen.findByTestId("contents-instructions-text")).textContent).toBe("The first instructions.");
-    expect(screen.getByTestId("contents-source-text").textContent).toBe("instructions: The first instructions.\n");
+    await waitFor(() => expect(screen.getByTestId("contents-path").textContent).toBe("instructions.md"));
+    expect(shownText()).toBe("The first instructions.");
+    expect(paths()).toEqual(["agent.yaml", "instructions.md"]);
+    fireEvent.click(item("agent.yaml")!);
+    expect(nav.replace).toHaveBeenCalledWith("/agents/triager?tab=contents&version=1&file=agent.yaml");
     fireEvent.change(screen.getByLabelText("Version"), { target: { value: "2" } });
-    expect(nav.push).toHaveBeenCalledWith("/agents/architect?tab=contents");
+    expect(nav.push).toHaveBeenCalledWith("/agents/triager?tab=contents");
   });
 
-  it("shows a remote agent's card and its definition, and nothing a remote agent cannot have", async () => {
+  it("a remote agent is its spec and its pinned card", async () => {
+    const card = { url: "https://a2a.example.com/a2a", digest: "sha256:card", protocol_version: "0.3" };
     const spec: AgentSpec = {
       runtime: {
         kind: "a2a",
         card_url: "https://a2a.example.com/.well-known/agent.json",
         credential: "rovo",
-        pinned_card: { url: "https://a2a.example.com/a2a", digest: "sha256:card", protocol_version: "0.3" },
+        pinned_card: card,
       } as AgentSpec["runtime"],
     };
-    vi.mocked(api.agent).mockResolvedValue(architect(spec, { kind: "remote", latest_version: 1, versions: [{ version: 1, spec, checksum: "sha256:1", pinned_by: [] }] }));
+    vi.mocked(api.agent).mockResolvedValue(
+      triager(spec, { kind: "remote", latest_version: 1, versions: [{ version: 1, spec, checksum: "sha256:1", pinned_by: [] }] }),
+    );
+    query.current = new URLSearchParams("tab=contents&file=card.json");
     await open(page());
-    expect(await screen.findByTestId("remote-definition")).toBeInTheDocument();
-    expect(screen.getByTestId("contents-remote")).toBeInTheDocument();
-    expect(screen.queryByTestId("contents-instructions")).toBeNull();
-    expect(screen.queryByTestId("contents-skills")).toBeNull();
-    const source = screen.getByTestId("contents-source-text").textContent!;
-    expect(source).toContain("credential: rovo");
-    expect(source).toContain("card_url: https://a2a.example.com/.well-known/agent.json");
+    await waitFor(() => expect(screen.getByTestId("contents-path").textContent).toBe("card.json"));
+    expect(paths()).toEqual(["agent.yaml", "card.json"]);
+    expect(JSON.parse(shownText())).toEqual(card);
+    await waitFor(() => expect(screen.getByTestId("code-viewer")).toHaveAttribute("data-language", "json"));
+  });
+
+  it("keeps a tab for each file opened, and closing the shown one shows its neighbour", async () => {
+    await open(page());
+    await waitFor(() => expect(item("source/triager/rules.py")).toBeDefined());
+    fireEvent.click(item("source/triager/rules.py")!);
+    fireEvent.click(item("agent.yaml")!);
+    const tabs = screen.getByRole("navigation", { name: "Open files" });
+    await waitFor(() =>
+      expect(within(tabs).getAllByRole("button", { name: /^(?!Close)/ }).map((b) => b.textContent)).toEqual([
+        "main.py",
+        "rules.py",
+        "agent.yaml",
+      ]),
+    );
+    expect(within(tabs).getByRole("button", { name: "agent.yaml" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByTestId("contents-status").textContent).toContain("v2");
+    fireEvent.click(within(tabs).getByRole("button", { name: "Close agent.yaml" }));
+    expect(nav.replace).toHaveBeenLastCalledWith("/agents/triager?tab=contents&file=source%2Ftriager%2Frules.py");
+    await waitFor(() => expect(screen.getByTestId("contents-path").textContent).toBe("source/triager/rules.py"));
+    expect(within(tabs).queryByRole("button", { name: "agent.yaml" })).toBeNull();
+  });
+
+  it("says what the version is: kind, runtime, entry point, port, its zip, its pinned dependencies, its image, its variables' names", async () => {
+    await open(page());
+    const facts = await screen.findByRole("complementary", { name: "What it is" });
+    expect(within(facts).getByTestId("facts-kind").textContent).toContain("Hosted agent, built from a source zip");
+    expect(facts.textContent).toContain("python_3_13");
+    expect(within(facts).getByTestId("facts-entry-point").textContent).toContain("python main.py");
+    expect(within(facts).getByTestId("facts-protocols").textContent).toContain("responses · port 8088");
+    await waitFor(() => expect(within(facts).getByTestId("facts-source").textContent).toContain("6 files, 900 B"));
+    expect(within(facts).getByTestId("facts-built").textContent).toBe(
+      `Built imageharbor.example.com/agents/triager@sha256:${"d".repeat(64)}`,
+    );
+    // The dependencies are read through the source route: each requirement, an unpinned one said so.
+    const requirements = await within(facts).findByTestId("facts-requirements");
+    expect([...requirements.querySelectorAll("li")].map((l) => l.textContent)).toEqual(["httpx==0.28.1", "richnot pinned"]);
+    expect(api.agentSourceFile).toHaveBeenCalledWith("acme", "triager", 2, "requirements.txt");
+    // A variable's name, never its value.
+    const env = within(facts).getByTestId("facts-env");
+    expect(env.textContent).toContain("LOG_LEVEL");
+    expect(env.textContent).toContain("QUEUE_NAMES");
+    expect(facts.textContent).not.toContain("billing,ops");
+    expect(facts.textContent).not.toContain("debug");
+  });
+
+  it("names the open Python files that import the one shown", async () => {
+    await open(page());
+    await waitFor(() => expect(item("source/triager/rules.py")).toBeDefined());
+    fireEvent.click(item("source/triager/rules.py")!);
+    const facts = screen.getByRole("complementary", { name: "What it is" });
+    await waitFor(() => expect(within(facts).getByTestId("facts-imported-by").textContent).toContain("source/main.py"));
+    fireEvent.click(item("source/main.py")!);
+    await waitFor(() => expect(within(facts).getByTestId("facts-imported-by").textContent).toContain("None of the open files"));
+  });
+
+  it("folds the What it is pane, and this browser remembers it folded", async () => {
+    await open(page());
+    const facts = await screen.findByRole("complementary", { name: "What it is" });
+    const hide = within(facts).getByRole("button", { name: "Hide what it is" });
+    expect(hide).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(hide);
+    const show = within(facts).getByRole("button", { name: "Show what it is" });
+    expect(show).toHaveAttribute("aria-expanded", "false");
+    expect(within(facts).queryByTestId("facts-kind")).not.toBeVisible();
+    expect(window.localStorage.getItem("tranibor.agent-contents.facts-folded")).toBe("1");
+
+    await open(page());
+    const again = await screen.findByRole("complementary", { name: "What it is" });
+    expect(within(again).getByRole("button", { name: "Show what it is" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("Ctrl+P inside the explorer opens a quick-open that filters the paths, moves with the arrows and opens with Enter", async () => {
+    await open(page());
+    await waitFor(() => expect(item("source/triager/rules.py")).toBeDefined());
+    // Bound to the explorer, not to the whole console.
+    fireEvent.keyDown(document.body, { key: "p", ctrlKey: true });
+    expect(screen.queryByTestId("quick-open")).toBeNull();
+    fireEvent.keyDown(item("agent.yaml")!, { key: "p", ctrlKey: true });
+    const dialog = screen.getByRole("dialog", { name: "Go to a file" });
+    const field = within(dialog).getByRole("combobox", { name: "File name or path" });
+    expect(field).toHaveFocus();
+    fireEvent.change(field, { target: { value: "rul" } });
+    const options = within(dialog).getAllByRole("option").map((o) => o.textContent);
+    expect(options[0]).toBe("rules.py source/triager");
+    fireEvent.change(field, { target: { value: "py" } });
+    const first = within(dialog).getAllByRole("option")[0]!.textContent;
+    fireEvent.keyDown(field, { key: "ArrowDown" });
+    expect(within(dialog).getAllByRole("option")[1]).toHaveAttribute("aria-selected", "true");
+    const second = within(dialog).getAllByRole("option")[1]!;
+    const picked = second.textContent!.split(" ");
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(first).not.toBe(second.textContent);
+    expect(nav.replace).toHaveBeenLastCalledWith(
+      `/agents/triager?tab=contents&file=${encodeURIComponent(`${picked[1]}/${picked[0]}`)}`,
+    );
+    expect(screen.queryByTestId("quick-open")).toBeNull();
+  });
+
+  it("the quick-open has a button, Cmd+P opens it too, and Escape closes it and gives the focus back", async () => {
+    await open(page());
+    await waitFor(() => expect(item("agent.yaml")).toBeDefined());
+    fireEvent.click(screen.getByRole("button", { name: /Go to file/ }));
+    expect(screen.getByTestId("quick-open")).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "File name or path" }), { key: "Escape" });
+    expect(screen.queryByTestId("quick-open")).toBeNull();
+    item("agent.yaml")!.focus();
+    fireEvent.keyDown(item("agent.yaml")!, { key: "P", metaKey: true });
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "File name or path" }), { key: "Escape" });
+    expect(item("agent.yaml")).toHaveFocus();
   });
 });

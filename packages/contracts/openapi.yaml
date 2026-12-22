@@ -7823,6 +7823,26 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentVersion" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/agents/{slug}/versions/{version}/source/{path}:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: slug, in: path, required: true, schema: { type: string } }
+      - { name: version, in: path, required: true, schema: { type: integer } }
+      - { name: path, in: path, required: true, description: "a file of the zip, as its file list names it (`src/agent.py`); its `/` are not escaped", schema: { type: string } }
+    get:
+      tags: [agents]
+      operationId: getAgentSourceFile
+      summary: One file of a hosted zip version's source, as text (S90-24)
+      description: >-
+        For whoever may read the agent, as `getAgentVersion` (a member who may not see it gets the same 404):
+        the zip is the one the version's `runtime.source.sha256` names, never one the caller names. A version
+        whose source is an image, or that is not hosted, has no file to read (404), nor has a path that is not
+        one of the zip's files (`..`, an absolute path, a folder). A file that is not UTF-8 text, or larger than
+        1 MiB, comes back with `unreadable` and no `text`. Read-only, not audited.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentSourceFile" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /orgs/{org}/agents/{slug}/releases:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -13284,6 +13304,15 @@ components:
         size_bytes: { type: integer, minimum: 1 }
         files: { type: array, maxItems: 2000, items: { type: string } }
         dependencies: { type: [string, "null"], pattern: "^(requirements\\.txt|pyproject\\.toml|package-lock\\.json|[^/]+\\.csproj)$", description: "the file at the root that declares the dependencies `remote_build` installs: `requirements.txt` or `pyproject.toml` (Python), `package-lock.json` beside its `package.json` (Node), the one `*.csproj` (.NET); null when there is none" }
+    AgentSourceFile:
+      type: object
+      description: "One file of a hosted zip version's source, as the console's Contents tab shows it (S90-24)."
+      required: [path, size_bytes]
+      properties:
+        path: { type: string }
+        size_bytes: { type: integer, minimum: 0 }
+        text: { type: [string, "null"], description: "the file as UTF-8 text; null when it is binary or larger than 1 MiB" }
+        unreadable: { type: [string, "null"], enum: [binary, too_large, null], description: "why `text` is null" }
     HostedBuild:
       type: object
       description: "The build of a zip source (ADR 0080), at publication, keyed by its inputs: the same inputs never build twice."

@@ -29,7 +29,7 @@ import re
 import stat
 import zipfile
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from tranibor_adapters.storage import ObjectNotFoundError, ObjectStore, ObjectStoreError
 
@@ -70,10 +70,16 @@ NODE_DEPENDENCIES = ("package.json", "package-lock.json")
 #: Where a `bundled` Python zip keeps its dependencies: `pip install --target site-packages`.
 BUNDLED_PACKAGES = "site-packages"
 _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
+#: The largest file of a source the console is sent as text (S90-24); a bigger one is named with its size.
+MAX_TEXT_BYTES = 1024 * 1024
 
 
 class SourceRefused(ValueError):  # noqa: N818 - a refusal with its reason, answered as 422
     pass
+
+
+class FileNotInSource(LookupError):  # noqa: N818 - answered as 404
+    """The path is not one of the files of the archive."""
 
 
 @dataclass(frozen=True)
@@ -398,3 +404,66 @@ async def pin_zip_runtime(store: ObjectStore, org_id: str, spec: AgentSpec) -> A
     except ObjectStoreError as exc:
         raise upstream("object-store", f"the hosted source cannot be read: {exc}") from exc
     return spec.model_copy(update={"runtime": runtime.model_copy(update={"build": build})})
+
+
+@dataclass(frozen=True)
+class SourceFile:
+    """One file of a stored zip as the console shows it (S90-24): its text, or why there is none."""
+
+    path: str
+    size_bytes: int
+    text: str | None
+    unreadable: Literal["binary", "too_large"] | None
+
+
+def _text_of(data: bytes) -> str | None:
+    """UTF-8 text with no NUL byte, else None: a binary file is named, never sent as garbage."""
+    if b"\0" in data:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+async def read_source_file(store: ObjectStore, org_id: str, sha256: str, path: str) -> SourceFile:
+    """One file of a stored zip, as text.
+
+    The zip was checked whole when it was stored (`store_source`); here its bytes must still hash to its
+    name, so they are those bytes, and `path` must be one of its files, compared with the names the check
+    normalised: a traversal, an absolute path or a directory is no file of it (`FileNotInSource`). A file
+    over `MAX_TEXT_BYTES` (read from its header, then counted while it is read) or that is not UTF-8 text
+    comes back with no text and the reason. `SourceRefused` when no zip of that digest is stored or its
+    bytes changed."""
+    if not _DIGEST.match(sha256):
+        raise SourceRefused(f"`{sha256}` is not a sha256 digest")
+    try:
+        data = await store.get(storage_key(org_id, sha256))
+    except ObjectNotFoundError as exc:
+        raise SourceRefused(f"no source `{sha256}` in this organisation") from exc
+    if "sha256:" + hashlib.sha256(data).hexdigest() != sha256:
+        raise SourceRefused(f"the stored source `{sha256}` no longer hashes to its name: refused")
+    try:
+        wanted = _safe_path(path)
+    except SourceRefused as exc:
+        raise FileNotInSource(path) from exc
+    if wanted != path:
+        raise FileNotInSource(path)
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        for info in archive.infolist():
+            if info.is_dir() or _safe_path(info.filename) != wanted:
+                continue
+            if info.file_size > MAX_TEXT_BYTES:
+                return SourceFile(path=wanted, size_bytes=info.file_size, text=None, unreadable="too_large")
+            with archive.open(info) as entry:
+                content = entry.read(MAX_TEXT_BYTES + 1)
+            if len(content) > MAX_TEXT_BYTES:
+                return SourceFile(path=wanted, size_bytes=info.file_size, text=None, unreadable="too_large")
+            text = _text_of(content)
+            return SourceFile(
+                path=wanted,
+                size_bytes=len(content),
+                text=text,
+                unreadable=None if text is not None else "binary",
+            )
+    raise FileNotInSource(path)
