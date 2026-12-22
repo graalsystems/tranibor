@@ -547,3 +547,95 @@ async def test_a_tenant_members_token_is_refreshed_and_exchanged_at_the_tenants_
     ]
     assert all(f["client_id"] == "acme-client" and f["client_secret"] == "acme-secret" for f in idp.requests)
     assert idp.requests[0]["refresh_token"] == "acme-refresh"
+
+
+# ───────────────────────── an account the SCIM push created ─────────────────────────
+
+
+async def _instance_sign_in(client: AsyncClient, userinfo: dict[str, Any]) -> Response:
+    """A whole sign-in through the instance's provider, which answers `userinfo`."""
+    with respx.mock(assert_all_called=False) as mock:
+        _mock_discovery(mock)
+        mock.post(f"{INSTANCE}/token").mock(
+            return_value=Response(200, json={"access_token": "instance-access"})
+        )
+        mock.get(f"{INSTANCE}/userinfo").mock(return_value=Response(200, json=userinfo))
+        start = await client.get("/api/v1/auth/login", params={"login_hint": "carol@elsewhere.example"})
+        assert start.headers["location"].startswith(f"{INSTANCE}/authorize?")
+        state = _query(start)["state"][0]
+        return await client.get("/api/v1/auth/callback", params={"code": "the-code", "state": state})
+
+
+async def _placeholder(email: str) -> None:
+    from tranibor_api.db.models import User
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        session.add(User(email=email, display_name="Pushed", oidc_sub=f"scim|{email}"))
+
+
+async def _subject_and_audit(email: str) -> tuple[str | None, list[str]]:
+    from sqlalchemy import select
+    from tranibor_api.db.models import AuditLog, User
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        user = (await session.execute(select(User).where(User.email == email))).scalar_one()
+        actions = [
+            row.action
+            for row in (
+                await session.execute(select(AuditLog).where(AuditLog.target_id == user.id))
+            ).scalars()
+        ]
+    return user.oidc_sub, actions
+
+
+async def test_a_tenant_provider_links_an_account_the_scim_push_created_in_its_domain_and_audits_it(
+    client: AsyncClient, directory: Directory
+) -> None:
+    await _placeholder("bob@acme.example")
+    done, _ = await _acme_sign_in(client, {"sub": "u-1", "email": "bob@acme.example"})
+    assert done.status_code == 307, done.text
+    sub, actions = await _subject_and_audit("bob@acme.example")
+    assert sub is not None and sub.startswith("tenant:") and sub.endswith(":u-1")
+    assert "user.link" in actions
+
+
+async def test_a_tenant_provider_cannot_link_an_account_the_scim_push_created_in_another_tenant(
+    client: AsyncClient, directory: Directory
+) -> None:
+    await _placeholder("eve@globex.example")
+    done, _ = await _acme_sign_in(client, {"sub": "u-2", "email": "eve@globex.example"})
+    assert done.status_code == 401
+    assert "does not belong to organisation 'acme'" in done.text
+    sub, actions = await _subject_and_audit("eve@globex.example")
+    assert sub == "scim|eve@globex.example"
+    assert "user.link" not in actions
+
+
+async def test_the_instance_provider_cannot_link_an_account_the_scim_push_created_for_a_tenant_with_its_own(
+    client: AsyncClient, directory: Directory
+) -> None:
+    """Acme's members sign in through Acme's provider: the instance's cannot take their placeholder."""
+    await _placeholder("bob@acme.example")
+    done = await _instance_sign_in(
+        client, {"sub": "instance-bob", "email": "bob@acme.example", "email_verified": True}
+    )
+    assert done.status_code == 401, done.text
+    assert "its organisation's own provider" in done.text
+    sub, actions = await _subject_and_audit("bob@acme.example")
+    assert sub == "scim|bob@acme.example"
+    assert "user.link" not in actions
+
+
+async def test_the_instance_provider_links_an_account_the_scim_push_created_in_a_domain_no_tenant_owns(
+    client: AsyncClient, directory: Directory
+) -> None:
+    await _placeholder("carol@elsewhere.example")
+    done = await _instance_sign_in(
+        client, {"sub": "instance-carol", "email": "carol@elsewhere.example", "email_verified": True}
+    )
+    assert done.status_code == 307, done.text
+    sub, actions = await _subject_and_audit("carol@elsewhere.example")
+    assert sub == "instance-carol"
+    assert "user.link" in actions

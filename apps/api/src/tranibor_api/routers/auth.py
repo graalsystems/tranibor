@@ -715,18 +715,9 @@ async def _ensure_oidc_user(
             if moved is None:  # with `exact`, the window moves it or refuses: never nothing
                 raise unauthorized(BOUND_ELSEWHERE)
             return moved
-        if bound_elsewhere:
-            await record(
-                session,
-                None,
-                "user.relink",
-                org_id=tenant_org_id,
-                target_type="user",
-                target_id=by_email.id,
-                previous_sub=by_email.oidc_sub,
-                previous_issuer=by_email.oidc_issuer,
-                issuer=issued_by,
-            )
+        await _audit_link_by_address(
+            session, by_email, email=email, issuer=issued_by, tenant_org_id=tenant_org_id
+        )
         by_email.oidc_sub = sub
         by_email.oidc_issuer = issued_by
         by_email.last_login_at = utcnow()
@@ -752,6 +743,54 @@ async def _ensure_oidc_user(
 
 
 BOUND_ELSEWHERE = "this e-mail belongs to another identity at the provider"
+
+
+async def _audit_link_by_address(
+    session: Any, account: User, *, email: str, issuer: str, tenant_org_id: str | None
+) -> None:
+    """Before `account`, found by its address, takes the provider's subject.
+
+    - Bound to a real subject (a tenant's provider re-linking a member of its domain, ADR 0108): audited
+      `user.relink`.
+    - Held under a placeholder subject (`PLACEHOLDER_PREFIXES`, such as the `scim|` one an identity
+      provider's SCIM push gives): refused when the instance's provider signs in an address whose domain a
+      tenant's own provider holds (that organisation's members sign in through it; a tenant's provider was
+      already confined to its own domains by `_tenant_user`), audited `user.link` otherwise.
+    - No subject at all: linked as ever (ADR 0100), the sign-in's own `auth.login` is its record.
+    """
+    if not placeholder(account.oidc_sub):
+        await record(
+            session,
+            None,
+            "user.relink",
+            org_id=tenant_org_id,
+            target_type="user",
+            target_id=account.id,
+            previous_sub=account.oidc_sub,
+            previous_issuer=account.oidc_issuer,
+            issuer=issuer,
+        )
+        return
+    if not account.oidc_sub:
+        return
+    if tenant_org_id is None:
+        domain = email_domain(email)
+        if domain and await resolve(session, SignInHint(email_domain=domain)) is not None:
+            logger.warning("oidc.placeholder_link_refused", reason="tenant_provider", user=account.id)
+            raise unauthorized(
+                f"the address domain {domain!r} signs in through its organisation's own provider: "
+                "the instance's provider does not link this account"
+            )
+    await record(
+        session,
+        None,
+        "user.link",
+        org_id=tenant_org_id,
+        target_type="user",
+        target_id=account.id,
+        previous_sub=account.oidc_sub,
+        issuer=issuer,
+    )
 
 
 def _of_another_issuer(account: User, issuer: str) -> bool:

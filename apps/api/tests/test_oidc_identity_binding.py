@@ -13,7 +13,7 @@ import respx
 from httpx import AsyncClient, Response
 from sqlalchemy import select
 from tranibor_api.config import reset_settings_cache
-from tranibor_api.db.models import User
+from tranibor_api.db.models import AuditLog, User
 from tranibor_api.db.session import session_scope
 from tranibor_api.routers.auth import forget_discovery
 
@@ -284,6 +284,48 @@ async def test_an_account_an_identity_providers_scim_push_created_is_linked_at_i
     (laura,) = await _users()
     assert laura.oidc_sub == "kc-laura"
     assert laura.oidc_issuer == ISSUER
+    async with session_scope(orgs="*") as session:
+        links = list(
+            (await session.execute(select(AuditLog).where(AuditLog.action == "user.link"))).scalars()
+        )
+    (link,) = links
+    assert link.target_id == laura.id
+    assert link.payload["previous_sub"] == "scim|laura@northwind.dev"
+    assert link.payload["issuer"] == ISSUER
+
+
+async def test_a_scim_placeholder_is_not_taken_by_a_sign_in_with_another_address(
+    client: AsyncClient, org: str
+) -> None:
+    """Only the account whose address is the provider's is linked: another person's sign-in gets their own."""
+    async with session_scope(orgs="*") as session:
+        session.add(
+            User(email="laura@northwind.dev", display_name="Laura", oidc_sub="scim|laura@northwind.dev")
+        )
+    response = await _sign_in(client, {"sub": "kc-eve", "email": "eve@northwind.dev", "email_verified": True})
+    assert response.status_code in (302, 303, 307), response.text
+    by_email = {user.email: user for user in await _users()}
+    assert by_email["laura@northwind.dev"].oidc_sub == "scim|laura@northwind.dev"
+    assert by_email["eve@northwind.dev"].oidc_sub == "kc-eve"
+
+
+async def test_a_real_subject_is_never_rewritten_by_an_address_even_beside_scim_accounts(
+    client: AsyncClient, org: str
+) -> None:
+    """An account bound to a real subject keeps it: the 401 stays, whatever the placeholders around it."""
+    async with session_scope(orgs="*") as session:
+        session.add(User(email="victim@northwind.dev", display_name="Victim", oidc_sub="kc-victim"))
+        session.add(
+            User(email="laura@northwind.dev", display_name="Laura", oidc_sub="scim|laura@northwind.dev")
+        )
+    response = await _sign_in(
+        client, {"sub": "attacker-sub", "email": "victim@northwind.dev", "email_verified": True}
+    )
+    assert response.status_code == 401, response.text
+    assert "belongs to another identity" in response.text
+    by_email = {user.email: user for user in await _users()}
+    assert by_email["victim@northwind.dev"].oidc_sub == "kc-victim"
+    assert by_email["laura@northwind.dev"].oidc_sub == "scim|laura@northwind.dev"
 
 
 async def test_a_scim_placeholder_does_not_link_an_address_the_provider_calls_unverified(
