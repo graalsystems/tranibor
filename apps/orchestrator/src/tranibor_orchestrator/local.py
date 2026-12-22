@@ -417,6 +417,8 @@ async def _gates(
             "project_id": project_id,
             "work_item_id": work_item_id,
             "run_id": run_id,
+            # As the interpreter does: a bare `outputs_present` checks what the transition declares (#3515).
+            "expected_outputs": list(transition.outputs),
             "gates": [{"name": g.name, "params": g.params} for g in transition.gates],
         }
     )

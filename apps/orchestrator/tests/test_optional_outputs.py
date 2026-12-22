@@ -150,9 +150,9 @@ async def test_the_local_engine_routes_the_same(setup: Fixture, answer: dict[str
     async with session_scope() as session:
         project = await session.get(Project, setup.project_id)
         assert project is not None
-        # Without `outputs_present`: the local mode hands the gate no declared outputs (a finding of its own).
-        ungated = TRIAGE.replace("    gates: [outputs_present]\n", "")
-        definition = await publish_workflow(session, SYSTEM, project, ungated)
+        # With the bare `outputs_present`: the local mode hands it the declared outputs, as the interpreter
+        # does (#3515; before, it failed here and the step was sent back).
+        definition = await publish_workflow(session, SYSTEM, project, TRIAGE)
         item = await session.get(WorkItem, setup.work_item_id)
         assert item is not None
         item.workflow_def_id = definition.id
