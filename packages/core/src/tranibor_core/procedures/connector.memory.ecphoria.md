@@ -22,6 +22,9 @@ fields:
   memory): a slow memory never blocks a stage, it gives an empty context pack. Ecphoria embeds the query
   through the model gateway before it searches, so a read takes about a second; a timeout under that
   leaves every run without memory. Writes are governed: the orchestrator writes, the agent proposes.
+- A stage reads the kinds of its role first (`plan`: decisions and conventions; `review`: incidents,
+  hotspots and decisions); a memory that holds none of them is read again without that filter, so a
+  memory of findings and ticket summaries still feeds every stage.
 
 ## At Ecphoria
 

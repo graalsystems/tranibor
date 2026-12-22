@@ -64,21 +64,26 @@ async def _context_pack(
         )
         # An adapter that can say why a read failed is asked that way; any other still fails by raising.
         ask = getattr(adapter, "checked_context_pack", None) or adapter.context_pack
-        try:
+        kinds = kinds_by_role.get(plan.role)
+
+        async def ask_for(wanted: list[str] | None) -> ContextPack:
             # The adapter is typed Any (a plugin's or the bundle's): what it answers is a ContextPack.
             return cast(
                 ContextPack,
-                await asyncio.wait_for(
-                    ask(
-                        memory.namespace,
-                        query,
-                        list(item.allowed_paths or []),
-                        budget_tokens,
-                        kinds_by_role.get(plan.role),
-                    ),
-                    timeout=timeout,
-                ),
+                await ask(memory.namespace, query, list(item.allowed_paths or []), budget_tokens, wanted),
             )
+
+        async def ask_by_kind() -> ContextPack:
+            pack = await ask_for(kinds)
+            if kinds and not pack.memories and not pack.incidents:
+                # A role's kinds say what it reads first, not all it may read: a memory that holds none of
+                # them (an operator's held only findings, ticket summaries and run lessons, so every `plan`
+                # stage read nothing) is asked again without them, within the same bound.
+                return await ask_for(None)
+            return pack
+
+        try:
+            return await asyncio.wait_for(ask_by_kind(), timeout=timeout)
         except Exception as failure:
             if reads is not None:
                 reads.failures.append(_why(failure, timeout))
