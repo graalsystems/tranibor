@@ -97,13 +97,15 @@ RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,sourc
 # source, not taken as its binary: every published hubble up to v1.20.2 links a Go stdlib with
 # CVE-2026-56857 (CRITICAL, fixed in Go 1.26.9 and 1.27.2) that the image's Trivy gate refuses.
 # The tag is checked against its commit, the build is offline (`-mod=vendor`, the dependencies are
-# in the tag), and the Go image is pinned by digest. v1.19.4 and not v1.17.0: the latter carried
-# three CRITICAL CVEs (cilium, grpc, Go stdlib) that the same gate refused (#490). Any bump
-# re-checks the `observe` flags the connector uses. Cross-compiled on the build platform: Go needs
-# no emulation for arm64.
+# in the tag), and the Go image is pinned by digest. v1.20.6 and not v1.19.4: the latter vendors
+# grpc-gateway/v2 v2.27.1, CVE-2026-37236 (CRITICAL, fixed in v2.29.0), which stopped the 0.34.1
+# release at the same gate; v1.20.6 vendors v2.29.0 and asks for the Go 1.27.5 pinned here. Not
+# v1.17.0 either: it carried three CRITICAL CVEs (cilium, grpc, Go stdlib) (#490). Any bump re-checks
+# the `observe` flags the connector uses (v1.20.6: the twelve of `netops/hubble.py` all defined).
+# Cross-compiled on the build platform: Go needs no emulation for arm64.
 FROM --platform=${BUILDPLATFORM:-linux/amd64} golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS hubble
-ARG HUBBLE_VERSION=v1.19.4
-ARG HUBBLE_COMMIT=39037bdd6cb6acb02a241dde33b5ffcf0e8471e2
+ARG HUBBLE_VERSION=v1.20.6
+ARG HUBBLE_COMMIT=f88b0fec7fc6900fc10c2d1d0a63f51093110791
 ARG TARGETARCH
 WORKDIR /src
 RUN --mount=type=bind,from=build-ca,target=/mnt/build-ca --mount=type=bind,source=docker/build-ca.sh,target=/mnt/build-ca.sh \
