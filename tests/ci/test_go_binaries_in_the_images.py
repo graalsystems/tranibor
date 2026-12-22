@@ -2,7 +2,7 @@
 
 CVE-2026-56857 (CRITICAL, fixed in Go 1.26.9 and 1.27.2) stopped the 0.21.0 release at the images
 job's Trivy gate, in binaries copied from upstream releases, each measured with `go version`:
-`cosign` v3.1.3 and `hubble` v1.19.4 in the API image (Go 1.26.4), `buildctl` v0.33.1 in the worker
+`cosign` v3.1.3 and `hubble` v1.20.6 in the API image (Go 1.26.4), `buildctl` v0.33.1 in the worker
 (Go 1.26.8), `trivy` 0.74.0 and `gitleaks` v8.30.1 in the runner (Go 1.26.6, 1.24.13). `cosign`
 v3.1.4 (Go 1.27.3), `buildctl` v0.34.1 (Go 1.26.10) and `trivy` 0.76.1 (Go 1.27.3) carry the fix.
 No published `hubble` (v1.20.2: Go 1.27.1) nor `gitleaks` (v8.30.1 is the latest) does, so the
