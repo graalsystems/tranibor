@@ -154,3 +154,44 @@ async def test_an_agent_on_an_unpriced_model_is_refused_with_the_sentence(
     assert "vendor/blank" in refused.text and "administrator must set a price" in refused.text
     paid = await client.post("/api/v1/orgs/northwind/agents", json={**create, "spec": SPEC})
     assert paid.status_code == 201, paid.text
+
+
+async def test_a_model_added_by_hand_that_the_gateway_prices_is_usable_without_a_sync(
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
+) -> None:
+    """S106-09 left an entry added by hand without its facts until a sync, so unpriced and refused, though
+    the gateway priced it (the nightly e2e, `platform/decide`). The add reads them for that model."""
+    gateway.models = _models()
+    added = await client.post(BASE, json={"model_name": "vendor/paid", "usages": ["agent"]})
+    assert added.status_code == 201, added.text
+    assert added.json()["gateway"]["input_cost_per_1k"] == 0.001
+    usable = await _usable(client)
+    assert usable["vendor/paid"]["priced_by"] == "gateway"
+
+
+async def test_a_model_added_by_hand_that_the_gateway_does_not_list_stays_unpriced(
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
+) -> None:
+    gateway.models = _models()
+    added = await client.post(BASE, json={"model_name": "vendor/private-route", "usages": ["agent"]})
+    assert added.status_code == 201, added.text
+    assert "vendor/private-route" not in await _usable(client)
+
+
+async def test_a_gateway_that_does_not_answer_never_refuses_the_add(
+    client: AsyncClient,
+    admin: str,
+    gateway: Scripted,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def down() -> list[GatewayModel]:
+        raise ConnectionError("the gateway is down")
+
+    monkeypatch.setattr(gateway, "list_models", down)
+    added = await client.post(BASE, json={"model_name": "vendor/paid", "usages": ["agent"]})
+    assert added.status_code == 201, added.text
+    assert "vendor/paid" not in await _usable(client), "unpriced, with the policy's sentence, until a price"
