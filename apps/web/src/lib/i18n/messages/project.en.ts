@@ -788,6 +788,8 @@ export const project = {
   "project.readiness.toCheck": ", {count} to check",
   "project.readiness.sectionLabel": "{section}, readiness",
   "project.readiness.fix": "Fix",
+  "project.readiness.showReady": "Show the ready items ({count})",
+  "project.readiness.hideReady": "Hide the ready items ({count})",
   "project.connectorForm.implementation": "Implementation",
   "project.connectorForm.secrets": "Secrets — typed once, never shown again",
   "project.connectorForm.fromProject": "The project's repositories. They are declared once, in its general settings.",

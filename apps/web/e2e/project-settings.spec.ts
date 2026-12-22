@@ -84,10 +84,33 @@ test("the readiness panel lists what is left, and declaring a destination and a 
   await groups.getByRole("link", { name: "Overview" }).click();
   await expect(panel.getByTestId("readiness-item-repository-checks")).toHaveAttribute("data-state", "done");
   await expect(panel.getByTestId("readiness-item-notifications")).toHaveAttribute("data-state", "done");
+  // Something is still to do (Argo CD): what is left comes first, the items just done join the ready ones, open.
+  const ready = panel.getByTestId("readiness-ready-items");
+  await expect(ready).toHaveAttribute("open", "");
+  await expect(ready.getByTestId("readiness-item-notifications")).toBeVisible();
+  await expect(ready.getByTestId("readiness-item-gitops-provider")).toHaveCount(0);
+  await expect(panel.getByTestId("readiness-item-gitops-provider")).toBeVisible();
   // What the first save wrote is still there after the second one: no section drops another's keys.
   await groups.getByRole("link", { name: "General" }).click();
   await expect(page.getByTestId("section-general").getByLabel("Test command")).toHaveValue("pytest -q");
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-readiness-after-fix.png`, fullPage: true });
+});
+
+test("a project with everything ready reads one line, and its ready items open on demand and stay open", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/p/billing-api/settings");
+  const panel = page.getByTestId("readiness-panel");
+  await expect(panel.getByText("Ready to run")).toBeVisible();
+  const ready = panel.getByTestId("readiness-ready-items");
+  await expect(ready).not.toHaveAttribute("open");
+  await expect(ready.getByTestId("readiness-item-provisioned")).toBeHidden();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-readiness-folded.png`, fullPage: true });
+  await ready.getByText(/Show the ready items/).click();
+  await expect(ready.getByTestId("readiness-item-provisioned")).toBeVisible();
+  await page.reload();
+  await expect(ready).toHaveAttribute("open", "");
+  await ready.getByText(/Hide the ready items/).click();
+  await expect(ready.getByTestId("readiness-item-provisioned")).toBeHidden();
 });
 
 test("a readiness fix link opens the group that holds its section", async ({ page }) => {

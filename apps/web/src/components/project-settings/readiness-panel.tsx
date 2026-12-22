@@ -8,6 +8,7 @@ import Link from "next/link";
 import { Badge, Card, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useSession } from "@/lib/session";
+import { useStoredChoice } from "@/lib/stored-choice";
 import type { ReadinessItem } from "@/lib/types";
 import { translate, useMessages, type MessageKey } from "@/lib/i18n";
 
@@ -38,7 +39,11 @@ const STATE = {
     tone: "text-warn",
     words: "project.readiness.check",
   },
-  todo: { Icon: Circle, tone: "text-danger-text", words: "project.readiness.todo" },
+  todo: {
+    Icon: Circle,
+    tone: "text-danger-text",
+    words: "project.readiness.todo",
+  },
   not_needed: {
     Icon: CircleCheck,
     tone: "text-ink-muted",
@@ -87,7 +92,101 @@ export function groupReadiness(items: ReadinessItem[]): {
   })).filter((group) => group.items.length > 0);
 }
 
-/** What the project still lacks to run, as the API computes it, with the link that fixes each item. */
+/**
+ * The name the viewer's choice to show a project's ready items is kept under, in this browser: one per
+ * project, since a young project and a seasoned one do not call for the same view.
+ */
+export function readyItemsChoice(
+  org: string | null | undefined,
+  slug: string,
+): string {
+  return `readiness.ready-items.${org ?? ""}/${slug}`;
+}
+
+type Viewer = { orgAdmin: boolean; projectOwner: boolean };
+
+/** The items of some sections, each item with its state and, when it is not done, its fix or whom to ask. */
+function ReadinessGroups({
+  groups,
+  slug,
+  viewer,
+  testIdPrefix,
+}: {
+  groups: ReturnType<typeof groupReadiness>;
+  slug: string;
+  viewer: Viewer;
+  testIdPrefix: string;
+}) {
+  const { t } = useMessages();
+  return groups.map((group) => (
+    <section
+      key={group.id}
+      aria-label={t("project.readiness.sectionLabel", {
+        section: t(group.label),
+      })}
+      data-testid={`${testIdPrefix}${group.id}`}
+    >
+      <h3 className="mb-1 text-xs font-semibold text-ink-muted">
+        {t(group.label)}
+      </h3>
+      <ul className="divide-y divide-line">
+        {group.items.map((item) => {
+          const { Icon, tone, words } = STATE[item.state];
+          const who =
+            item.state === "done" ? null : askWho(item.fix.by, viewer, t);
+          return (
+            <li
+              key={item.id}
+              className="flex items-start gap-3 py-2 text-sm"
+              data-testid={`readiness-item-${item.id}`}
+              data-state={item.state}
+            >
+              <Icon aria-hidden className={`mt-0.5 size-4 shrink-0 ${tone}`} />
+              <span className="min-w-0 flex-1">
+                <span
+                  className={
+                    item.state === "done" ? "text-ink-muted" : "font-medium"
+                  }
+                >
+                  {item.title}
+                </span>
+                <span className="sr-only">{` (${t(words)})`}</span>
+                <span className="block text-xs text-ink-muted">
+                  {item.detail}
+                </span>
+              </span>
+              {item.state !== "done" && (
+                <span className="shrink-0 text-right text-xs">
+                  {who ? (
+                    <span className="text-ink-muted">{who}</span>
+                  ) : (
+                    item.fix.href && (
+                      <Link
+                        href={localHref(item.fix.href, slug)}
+                        data-testid={`fix-${item.id}`}
+                      >
+                        {t("project.readiness.fix")}
+                      </Link>
+                    )
+                  )}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ));
+}
+
+/**
+ * What the project still lacks to run, as the API computes it, with the link that fixes each item.
+ *
+ * What is to do or to check always shows, first. What is ready folds away once the project has nothing
+ * left to do: a young project reads the whole list, a seasoned one reads one line and what needs a
+ * look. A regression is never hidden, since an item that leaves `done` leaves the fold with it. The
+ * viewer may open or close the ready items; the choice is kept per project and wins over the default.
+ */
 export function ReadinessPanel({ slug }: { slug: string }) {
   const { me, org } = useSession();
   const { t } = useMessages();
@@ -95,11 +194,15 @@ export function ReadinessPanel({ slug }: { slug: string }) {
     queryKey: ["readiness", slug],
     queryFn: () => api.projectReadiness(slug),
   });
+  const [readyShown, setReadyShown] = useStoredChoice(
+    readyItemsChoice(org, slug),
+    (readiness.data?.summary.todo ?? 0) > 0,
+  );
   if (readiness.error) return <ErrorNote>{String(readiness.error)}</ErrorNote>;
   const data = readiness.data;
   if (!data) return null;
   const memberships = (me?.memberships ?? []).filter((m) => m.org === org);
-  const viewer = {
+  const viewer: Viewer = {
     orgAdmin: memberships.some(
       (m) => !m.project_slug && m.role === "org_admin",
     ),
@@ -108,7 +211,9 @@ export function ReadinessPanel({ slug }: { slug: string }) {
     ),
   };
   const { done, check, todo } = data.summary;
-  const groups = groupReadiness(data.items);
+  const open = groupReadiness(data.items.filter((i) => i.state !== "done"));
+  const ready = groupReadiness(data.items.filter((i) => i.state === "done"));
+  const readyCount = ready.reduce((n, group) => n + group.items.length, 0);
   return (
     <Card
       title={t("project.readiness.title")}
@@ -133,70 +238,40 @@ export function ReadinessPanel({ slug }: { slug: string }) {
       data-testid="readiness-panel"
     >
       <div className="space-y-4">
-        {groups.map((group) => (
-          <section
-            key={group.id}
-            aria-label={t("project.readiness.sectionLabel", {
-              section: t(group.label),
-            })}
-            data-testid={`readiness-${group.id}`}
+        <ReadinessGroups
+          groups={open}
+          slug={slug}
+          viewer={viewer}
+          testIdPrefix="readiness-"
+        />
+        {readyCount > 0 && (
+          <details
+            open={readyShown}
+            onToggle={(event) => {
+              // Also fired when `open` changes from here: only a change by the viewer is a choice.
+              if (event.currentTarget.open !== readyShown)
+                setReadyShown(event.currentTarget.open);
+            }}
+            data-testid="readiness-ready-items"
           >
-            <h3 className="mb-1 text-xs font-semibold text-ink-muted">
-              {t(group.label)}
-            </h3>
-            <ul className="divide-y divide-line">
-              {group.items.map((item) => {
-                const { Icon, tone, words } = STATE[item.state];
-                const who =
-                  item.state === "done" ? null : askWho(item.fix.by, viewer, t);
-                return (
-                  <li
-                    key={item.id}
-                    className="flex items-start gap-3 py-2 text-sm"
-                    data-testid={`readiness-item-${item.id}`}
-                    data-state={item.state}
-                  >
-                    <Icon
-                      aria-hidden
-                      className={`mt-0.5 size-4 shrink-0 ${tone}`}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={
-                          item.state === "done"
-                            ? "text-ink-muted"
-                            : "font-medium"
-                        }
-                      >
-                        {item.title}
-                      </span>
-                      <span className="sr-only">{` (${t(words)})`}</span>
-                      <span className="block text-xs text-ink-muted">
-                        {item.detail}
-                      </span>
-                    </span>
-                    {item.state !== "done" && (
-                      <span className="shrink-0 text-right text-xs">
-                        {who ? (
-                          <span className="text-ink-muted">{who}</span>
-                        ) : (
-                          item.fix.href && (
-                            <Link
-                              href={localHref(item.fix.href, slug)}
-                              data-testid={`fix-${item.id}`}
-                            >
-                              {t("project.readiness.fix")}
-                            </Link>
-                          )
-                        )}
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ))}
+            <summary className="cursor-pointer text-xs text-ink-muted hover:text-ink">
+              {t(
+                readyShown
+                  ? "project.readiness.hideReady"
+                  : "project.readiness.showReady",
+                { count: readyCount },
+              )}
+            </summary>
+            <div className="mt-2 space-y-4">
+              <ReadinessGroups
+                groups={ready}
+                slug={slug}
+                viewer={viewer}
+                testIdPrefix="readiness-ready-"
+              />
+            </div>
+          </details>
+        )}
       </div>
     </Card>
   );

@@ -805,6 +805,8 @@ export const project: Record<keyof typeof english, string> = {
   "project.readiness.toCheck": ", {count} à vérifier", // lang: fr-ok
   "project.readiness.sectionLabel": "{section}, état de préparation", // lang: fr-ok
   "project.readiness.fix": "Corriger", // lang: fr-ok
+  "project.readiness.showReady": "Afficher les points prêts ({count})", // lang: fr-ok
+  "project.readiness.hideReady": "Masquer les points prêts ({count})", // lang: fr-ok
   "project.connectorForm.implementation": "Implémentation", // lang: fr-ok
   "project.connectorForm.secrets":
     "Secrets — saisis une fois, jamais réaffichés", // lang: fr-ok
