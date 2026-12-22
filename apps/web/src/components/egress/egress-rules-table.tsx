@@ -9,7 +9,7 @@ import {
   type DataColumn,
 } from "@/components/data-table";
 import { Badge, type Tone } from "@/components/ui";
-import { familyLabel, hostLabel, readOrigin } from "@/lib/egress";
+import { boundsLine, familyLabel, hostLabel, readOrigin } from "@/lib/egress";
 import { relative } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import type { EgressRule } from "@/lib/types";
@@ -69,7 +69,7 @@ export function RuleOrigin({ origin }: { origin?: string }) {
  * The organisation's hosts as the console's list (OR-1204-16, ADR 0265): searched on the host, the
  * families, the origin, the reason and who decided; paged; a row opens the rule's page; ticked allowed
  * hosts are revoked together after a confirmation; Create opens `/admin/egress/new`. The status has a
- * column only when a rule is closed.
+ * column only when a rule is closed, by a decision or by the organisation's own bounds.
  */
 export function EgressRulesTable({
   rules,
@@ -85,7 +85,9 @@ export function EgressRulesTable({
   const allowed = (rows: EgressRule[]) =>
     rows.filter((r) => r.status === "allowed");
   // Every host allowed is the usual list: a column saying so on each row says nothing.
-  const mixed = rules.some((rule) => rule.status !== "allowed");
+  const mixed = rules.some(
+    (rule) => rule.status !== "allowed" || rule.refused_by_bounds,
+  );
   const columns: DataColumn<EgressRule>[] = [
     {
       key: "host",
@@ -115,12 +117,21 @@ export function EgressRulesTable({
           {
             key: "status",
             header: t("admin.egress.status"),
-            cell: (rule: EgressRule) => (
-              <Badge tone={statusTone(rule.status)}>
-                {statusLabel(rule.status)}
-              </Badge>
-            ),
-            sortValue: (rule: EgressRule) => rule.status,
+            cell: (rule: EgressRule) => {
+              // Allowed here, refused by the settings: every call is refused, so the badge says that.
+              const bounds = boundsLine(rule);
+              return bounds ? (
+                <span title={bounds}>
+                  <Badge tone="danger">{t("admin.egress.closedByBounds")}</Badge>
+                </span>
+              ) : (
+                <Badge tone={statusTone(rule.status)}>
+                  {statusLabel(rule.status)}
+                </Badge>
+              );
+            },
+            sortValue: (rule: EgressRule) =>
+              rule.refused_by_bounds ? "" : rule.status,
           },
         ]
       : []),

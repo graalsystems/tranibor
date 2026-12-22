@@ -20,6 +20,7 @@ from tranibor_core.egress import (
     AllowedRule,
     EgressPolicy,
     Mode,
+    NetworkBounds,
     Verdict,
     ceiling_from,
     default_mode,
@@ -106,17 +107,13 @@ async def load_policy(
         (allowed if row.status == "allowed" else requested).append(to_rule(row))
     # The organisation's network bounds (ADR 0070, amended) ride in the same policy: every guarded
     # call, redirects included, is refused when the ceiling denies its host, whatever the mode.
-    from .definitions import ceiling_of as policy_ceiling_of
-    from .platform_network import bounds_of
-
-    org_ceiling = policy_ceiling_of(organisation)
     return EgressPolicy(
         org=organisation.slug,
         rules=tuple(allowed),
         requested=tuple(requested),
         ceiling=ceiling_of(settings),
         mode=mode_of(settings),
-        bounds=bounds_of(org_ceiling.network if org_ceiling else None),
+        bounds=organisation_bounds(organisation),
     )
 
 
@@ -336,11 +333,8 @@ def check_opening(organisation: Organization, hosts: Iterable[str]) -> None:
     always wins, so the rule would open nothing, and the administrator must change the ceiling's
     network access first. Called by every path that makes a rule `allowed`."""
     from ..errors import unprocessable
-    from .definitions import ceiling_of as policy_ceiling_of
-    from .platform_network import bounds_of
 
-    org_ceiling = policy_ceiling_of(organisation)
-    bounds = bounds_of(org_ceiling.network if org_ceiling else None)
+    bounds = organisation_bounds(organisation)
     refused = [(h, why) for h in hosts if (why := bounds.refusal(h)) is not None]
     if refused:
         raise unprocessable(
@@ -367,6 +361,35 @@ def refuse_runners_for_the_gateway(organisation: Organization, host: str, famili
             "workers only, never for runs (ADR 0105)",
             [{"loc": ["body", "used_by"], "msg": "runners"}],
         )
+
+
+async def widen_request(
+    session: AsyncSession,
+    principal: Principal,
+    row: OrgEgressRule,
+    ports: Iterable[int],
+    used_by: Iterable[str],
+) -> None:
+    """A second request for a host that waits joins the first. When it asks for more, it is audited with
+    who asked for it: the row keeps the first person's name."""
+    before = {"ports": list(row.ports or []), "used_by": list(row.used_by or [])}
+    _merge(row, ports, used_by)
+    after = {"ports": list(row.ports), "used_by": list(row.used_by)}
+    if after == before:
+        return
+    await session.flush()
+    await record(
+        session,
+        principal,
+        "egress.request.widen",
+        org_id=row.org_id,
+        target_type="egress_rule",
+        target_id=row.id,
+        host=row.host,
+        before=before,
+        after=after,
+        origin=row.origin,
+    )
 
 
 def _merge(row: OrgEgressRule, ports: Iterable[int], used_by: Iterable[str]) -> None:
@@ -585,8 +608,20 @@ async def revoke_rules_of_origin(
     return revoked
 
 
-def rule_dto(row: OrgEgressRule) -> EgressRule:
-    return EgressRule.model_validate(row)
+def rule_dto(row: OrgEgressRule, bounds: NetworkBounds | None = None) -> EgressRule:
+    """`bounds`: say whether the organisation's network bounds refuse the host (the overview does)."""
+    dto = EgressRule.model_validate(row)
+    if bounds is not None and row.status in LIVE:
+        dto.refused_by_bounds = bounds.refusal(row.host)
+    return dto
+
+
+def organisation_bounds(organisation: Organization) -> NetworkBounds:
+    from .definitions import ceiling_of as policy_ceiling_of
+    from .platform_network import bounds_of
+
+    org_ceiling = policy_ceiling_of(organisation)
+    return bounds_of(org_ceiling.network if org_ceiling else None)
 
 
 def skill_import_targets(repo_url: str) -> list[Target]:

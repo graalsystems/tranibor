@@ -17,7 +17,7 @@ function wrap(node: React.ReactNode) {
 const NOW = new Date().toISOString();
 const ROWS: NetworkActivity = {
   rows: [
-    { host: "api.stripe.com", layer: "proxy", decision: "denied", reason: "not_allowed", count: 14, runs: 3, projects: ["billing-api"], agents: [], last_at: NOW },
+    { host: "api.stripe.com", layer: "proxy", decision: "denied", reason: "not_allowed", count: 14, runs: 3, projects: ["billing-api"], agents: ["architect"], last_at: NOW },
     { host: "vendor.example.com", layer: "broker", decision: "rate_limited", reason: "per_host_per_minute:60", count: 6, runs: 2, projects: ["billing-api"], agents: [], last_at: NOW },
     { host: "github.com", layer: "proxy", decision: "allowed", reason: "allowed:github.com", count: 412, runs: 38, projects: ["billing-api", "checkout-web"], agents: [], last_at: NOW },
   ],
@@ -26,7 +26,10 @@ const ROWS: NetworkActivity = {
 describe("network activity (ADR 0070)", () => {
   beforeEach(() => {
     vi.mocked(api.networkActivity).mockReset();
-    vi.mocked(api.networkActivity).mockResolvedValue(ROWS);
+    // The API filters: the page shows what it is given.
+    vi.mocked(api.networkActivity).mockImplementation((_org, params) =>
+      Promise.resolve({ rows: ROWS.rows.filter((r) => params?.refused !== "true" || r.decision !== "allowed") }),
+    );
   });
 
   it("shows the refusals first: host, where, decision, reason, counts", async () => {
@@ -35,9 +38,11 @@ describe("network activity (ADR 0070)", () => {
     expect(within(table).getByText("api.stripe.com")).toBeInTheDocument();
     expect(within(table).getByText("Egress proxy")).toBeInTheDocument();
     expect(within(table).getByText("Refused")).toBeInTheDocument();
-    expect(within(table).getByText("not_allowed")).toBeInTheDocument();
+    expect(within(table).getByText("No list opens it")).toHaveAttribute("title", "not_allowed");
+    expect(within(table).getByText("by architect")).toBeInTheDocument();
     expect(within(table).getByText("Tool broker")).toBeInTheDocument();
     expect(within(table).getByText("Slowed down")).toBeInTheDocument();
+    expect(within(table).getByText("More than 60 calls a minute to this host")).toHaveAttribute("title", "per_host_per_minute:60");
     expect(within(table).queryByText("github.com"), "allowed traffic is hidden by default").toBeNull();
   });
 
@@ -69,8 +74,18 @@ describe("network activity (ADR 0070)", () => {
     expect(new Date(first).getTime() - new Date(second).getTime()).toBeGreaterThan(5 * 24 * 3_600_000);
   });
 
+  it("asks the API for the refusals, and says when the period holds more than it shows", async () => {
+    vi.mocked(api.networkActivity).mockResolvedValue({ rows: ROWS.rows.slice(0, 2), has_more: true });
+    wrap(<NetworkActivityCard org="acme" />);
+    expect(await screen.findByText("Only the 2 most recent are shown.")).toBeInTheDocument();
+    expect(vi.mocked(api.networkActivity).mock.calls[0]![1]).toMatchObject({ refused: "true" });
+    fireEvent.click(screen.getByLabelText("Refused only"));
+    await waitFor(() => expect(api.networkActivity).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.networkActivity).mock.calls[1]![1]).not.toHaveProperty("refused");
+  });
+
   it("says so when nothing was refused", async () => {
-    vi.mocked(api.networkActivity).mockResolvedValue({ rows: [ROWS.rows[2]!] });
+    vi.mocked(api.networkActivity).mockResolvedValue({ rows: [] });
     wrap(<NetworkActivityCard org="acme" />);
     expect(await screen.findByText("Nothing was refused in this period.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).toBeNull();

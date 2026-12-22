@@ -87,6 +87,20 @@ export class EgressRequested extends Error {
   }
 }
 
+/** What an approval says it read: the API refuses it when the request was widened since. */
+export function seenIn(rule: EgressRule): { ports: number[]; used_by: Family[] } {
+  return { ports: rule.ports, used_by: rule.used_by };
+}
+
+/** Why the organisation's own bounds refuse a listed host, in words; `null` when they do not. */
+export function boundsLine(rule: EgressRule): string | null {
+  const why = rule.refused_by_bounds;
+  if (!why) return null;
+  return why.startsWith("denied:")
+    ? tl("admin.egress.boundsDenied", { pattern: why.slice("denied:".length) })
+    : tl("admin.egress.boundsNotAllowed");
+}
+
 /** `*.x.y` covers `a.x.y`, never `x.y`; anything else is exact (the server's own rule). */
 export function hostMatches(pattern: string, host: string): boolean {
   if (pattern.startsWith("*.")) return host.endsWith(pattern.slice(1)) && host.length > pattern.length - 1;

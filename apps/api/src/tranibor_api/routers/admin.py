@@ -574,6 +574,10 @@ async def get_audit_entry(id: str, session: Db, principal: Me) -> AuditEntryDeta
     return await entry_detail(session, principal, id)
 
 
+#: The most recent decisions one reading of the network activity groups.
+NETWORK_DECISIONS_READ = 20_000
+
+
 @router.get("/orgs/{org}/network-activity", response_model=NetworkActivity, operation_id="getNetworkActivity")
 async def get_network_activity(
     org: str,
@@ -581,11 +585,14 @@ async def get_network_activity(
     principal: Me,
     since: Annotated[datetime | None, Query()] = None,
     decision: Annotated[Literal["allowed", "denied", "rate_limited", "unreachable"] | None, Query()] = None,
+    refused: Annotated[bool, Query()] = False,
     project: Annotated[str | None, Query()] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> NetworkActivity:
     """Which hosts the organisation's runs reached or were refused, by host, layer, decision and
-    reason (ADR 0070). Reading it takes `audit:read` (the organisation's administrators and owners)."""
+    reason (ADR 0070). `refused` keeps what did not go through, before the rows are cut: filtered after,
+    a refusal older than the hosts reached since was never shown. Reading it takes `audit:read` (the
+    organisation's administrators and owners)."""
     from ..rbac import Permission
 
     if not principal.can(Permission.AUDIT_READ, org):
@@ -601,14 +608,17 @@ async def get_network_activity(
         .join(Project, Project.id == NetworkDecision.project_id)
         .where(NetworkDecision.org_id == organisation.id, NetworkDecision.last_at >= floor)
         .order_by(NetworkDecision.last_at.desc())
-        .limit(20_000)
+        .limit(NETWORK_DECISIONS_READ)
     )
     if decision:
         query = query.where(NetworkDecision.decision == decision)
+    if refused:
+        query = query.where(NetworkDecision.decision != "allowed")
     if project:
         query = query.where(Project.slug == project)
     groups: dict[tuple[str, str, str, str], dict[str, Any]] = {}
-    for row, slug in (await session.execute(query)).all():
+    read = (await session.execute(query)).all()
+    for row, slug in read:
         key = (row.host, row.layer, row.decision, row.reason)
         group = groups.setdefault(
             key, {"count": 0, "runs": set(), "projects": set(), "agents": set(), "last_at": row.last_at}
@@ -634,5 +644,6 @@ async def get_network_activity(
                 last_at=g["last_at"],
             )
             for (host, layer, decided, reason), g in ranked
-        ]
+        ],
+        has_more=len(groups) > limit or len(read) == NETWORK_DECISIONS_READ,
     )

@@ -4928,7 +4928,10 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   }
   if (method === "GET" && /^\/projects\/[^/]+\/network$/.test(bare)) return mockProjectNetwork() as T;
   if (method === "PUT" && /^\/projects\/[^/]+\/policy$/.test(bare)) mockPolicyYaml = (body as { yaml: string }).yaml;
-  if (method === "GET" && /^\/orgs\/[^/]+\/network-activity$/.test(bare)) return structuredClone(mockNetworkActivity) as T;
+  if (method === "GET" && /^\/orgs\/[^/]+\/network-activity$/.test(bare)) {
+    const refused = new URLSearchParams(path.split("?")[1] ?? "").get("refused") === "true";
+    return { rows: structuredClone(mockNetworkActivity.rows.filter((r) => !refused || r.decision !== "allowed")), has_more: false } as T;
+  }
   // The release channels of the agents (S40-02): production, testing, the checks, the history.
   if (typeof window !== "undefined") (window as unknown as { __mockAgents?: Agent[] }).__mockAgents = agents;
   const channels = agentReleasesApi(method, path.split("?")[0] ?? path, path.split("?")[1] ?? "", body, agents, me.email);

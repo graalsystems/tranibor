@@ -129,7 +129,9 @@ configures one): Tranibor cannot apply it. **Administration → Network** has th
 tabs. **Hosts** (`/admin/egress`) lists the hosts Tranibor calls: the requests that wait and what the platform must
 still open come first, when there are some, and the deployment's mode and ceiling are one folded line below.
 **Activity** (`/admin/egress/activity`, `org_admin`) is the network activity; a host refused to an agent because no list
-opens it links to opening it. **Settings** (`/admin/egress/settings`) holds what its agents may reach (the ceiling's
+opens it links to opening it, with the agents that asked. A request says the ports and who will call the host before it is
+approved, and an approval is refused when somebody widened the request since it was read. A host that the settings
+refuse is shown closed, whatever was decided on it. **Settings** (`/admin/egress/settings`) holds what its agents may reach (the ceiling's
 `network` section) and, for an `org_admin`, the outbound proxy: each is a line that says what is set and opens on its
 form. The hosts are a searchable, paged list
 (OR-1204-16): **Add a host** opens `/admin/egress/new`, where an administrator opens one host or several at once

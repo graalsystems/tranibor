@@ -21,7 +21,13 @@ import {
   ReadState,
 } from "@/components/ui";
 import { api } from "@/lib/api";
-import { egressNewHref, familyLabel, parsePorts } from "@/lib/egress";
+import {
+  boundsLine,
+  egressNewHref,
+  familyLabel,
+  parsePorts,
+  seenIn,
+} from "@/lib/egress";
 import { relative } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -97,6 +103,7 @@ function RuleView({
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const refresh = () => client.invalidateQueries({ queryKey: ["egress", org] });
+  const bounds = boundsLine(rule);
   const editable = rule.status === "allowed" && canDecide;
 
   async function save(event: FormEvent) {
@@ -129,12 +136,12 @@ function RuleView({
     setProblems([]);
     try {
       await (approve
-        ? api.approveOrgEgressRequest(org, rule.id)
+        ? api.approveOrgEgressRequest(org, rule.id, seenIn(rule))
         : api.refuseOrgEgressRequest(org, rule.id));
-      await refresh();
     } catch (cause) {
       setProblems([cause instanceof Error ? cause.message : String(cause)]);
     }
+    await refresh();
   }
 
   return (
@@ -143,6 +150,14 @@ function RuleView({
       action={<Badge tone={statusTone(rule.status)}>{statusLabel(rule.status)}</Badge>}
     >
       <div className="space-y-4" data-testid="egress-rule">
+        {bounds && (
+          <Alert tone="warn">
+            {bounds}{" "}
+            <Link href="/admin/egress/settings">
+              {t("admin.egress.tabSettings")}
+            </Link>
+          </Alert>
+        )}
         <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
           <dt className="text-ink-muted">{t("admin.egress.origin")}</dt>
           <dd>

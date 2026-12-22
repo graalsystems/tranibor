@@ -122,7 +122,34 @@ describe("/admin/egress (S39-22)", () => {
     expect(api.revokeOrgEgressRule).toHaveBeenCalledWith("acme", "r1");
     expect(api.revokeOrgEgressRule).toHaveBeenCalledWith("acme", "r2");
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(api.approveOrgEgressRequest).toHaveBeenCalledWith("acme", "q1"));
+    await waitFor(() => expect(api.approveOrgEgressRequest).toHaveBeenCalledWith("acme", "q1", { ports: [443], used_by: ["api", "workers"] }));
+  });
+
+  it("says what an approval opens before the button, and shows the request again when it is refused", async () => {
+    const wider = overview(true);
+    wider.requests = [{ ...wider.requests[0]!, ports: [22, 443], used_by: ["api", "runners"] }];
+    vi.mocked(api.orgEgress).mockResolvedValueOnce(overview(true)).mockResolvedValue(wider);
+    vi.mocked(api.approveOrgEgressRequest).mockRejectedValueOnce(new Error("the request was widened since you read it"));
+    await view();
+    expect(await screen.findByTestId("egress-opens")).toHaveTextContent("port 443, called by the API, the workers");
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(await screen.findByText(/widened since you read it/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("egress-opens")).toHaveTextContent("ports 22, 443, called by the API, agent pods"));
+  });
+
+  it("does not call allowed a host the organisation's own settings refuse", async () => {
+    const bounded = overview(true);
+    bounded.rules[1]!.refused_by_bounds = "denied:example.test";
+    vi.mocked(api.orgEgress).mockResolvedValue(bounded);
+    await view();
+    const table = await screen.findByTestId("egress-rules");
+    const row = within(table).getByText("mcp.example.test").closest("tr")!;
+    expect(within(row).getByText("closed by the settings").closest("[title]")).toHaveAttribute("title", expect.stringContaining("deny example.test"));
+    expect(screen.getByText("1 allowed")).toBeInTheDocument();
+    cleanup();
+    await view(<EgressRulePage params={Promise.resolve({ id: "r2" })} />);
+    expect(await screen.findByText(/deny example\.test, so every call to this host is refused/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/admin/egress/settings");
   });
 
   it("without the right to decide, the page only reads", async () => {

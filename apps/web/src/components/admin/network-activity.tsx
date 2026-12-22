@@ -57,6 +57,30 @@ function opensIt(row: NetworkActivityRow): boolean {
   );
 }
 
+/** The reason in words; one this console does not know is shown as written, and the API's word is the title. */
+function reasonOf(
+  row: NetworkActivityRow,
+  t: (key: MessageKey, values?: Record<string, string>) => string,
+): string {
+  if (row.reason === "not_allowed")
+    return t("admin.networkActivity.reason.notAllowed");
+  if (row.reason.startsWith("denied:"))
+    return t("admin.networkActivity.reason.denied", {
+      pattern: row.reason.slice("denied:".length),
+    });
+  if (row.reason.startsWith("per_host_per_minute:"))
+    return t("admin.networkActivity.reason.perHost", {
+      count: row.reason.slice("per_host_per_minute:".length),
+    });
+  if (row.reason === "port_not_allowed")
+    return t("admin.networkActivity.reason.port");
+  if (row.reason === "private_address")
+    return t("admin.networkActivity.reason.privateAddress");
+  // `allowed:<host>` and `unreachable` say the decision again.
+  if (row.decision === "allowed" || row.reason === row.decision) return "—";
+  return row.reason || "—";
+}
+
 /**
  * What reached the network and what was refused, per host (ADR 0070): the egress proxy, the runner,
  * the tool broker. Refusals first by default — that is what an administrator opens it for.
@@ -67,16 +91,17 @@ export function NetworkActivityCard({ org }: { org: string }) {
   const [since, setSince] = useState("24h");
   const hours = since === "7d" ? 24 * 7 : 24;
   const activity = useQuery({
-    queryKey: ["network-activity", org, since],
+    queryKey: ["network-activity", org, since, refusedOnly],
     queryFn: () =>
       api.networkActivity(org, {
         since: new Date(Date.now() - hours * 3_600_000).toISOString(),
+        // Asked of the API, not filtered here: it returns the most recent hosts, and a refusal
+        // older than those was cut before this page could show it.
+        ...(refusedOnly ? { refused: "true" } : {}),
       }),
     retry: false,
   });
-  const rows = (activity.data?.rows ?? []).filter(
-    (row) => !refusedOnly || row.decision !== "allowed",
-  );
+  const rows = activity.data?.rows ?? [];
   return (
     <Card title={t("admin.networkActivity.title")}>
       <div className="space-y-3 text-sm">
@@ -115,6 +140,11 @@ export function NetworkActivityCard({ org }: { org: string }) {
               : t("admin.networkActivity.none")}
           </Empty>
         )}
+        {activity.data?.has_more && (
+          <p role="status" className="text-xs text-ink-muted">
+            {t("admin.networkActivity.cut", { count: rows.length })}
+          </p>
+        )}
         {rows.length > 0 && (
           <div className="overflow-x-auto">
             <Table>
@@ -146,7 +176,7 @@ export function NetworkActivityCard({ org }: { org: string }) {
                               usedBy: ["runners"],
                               reason: `refused to the agents of ${someOf(row.projects)}`,
                             })}
-                            className="whitespace-nowrap underline"
+                            className="ml-2 whitespace-nowrap underline"
                           >
                             {t("admin.networkActivity.open")}
                           </Link>
@@ -164,7 +194,7 @@ export function NetworkActivityCard({ org }: { org: string }) {
                       </Badge>
                     </TD>
                     <TD className="text-xs text-ink-muted">
-                      {row.reason || "—"}
+                      <span title={row.reason}>{reasonOf(row, t)}</span>
                     </TD>
                     <TD align="right">{row.count}</TD>
                     <TD align="right">{row.runs}</TD>
@@ -173,6 +203,16 @@ export function NetworkActivityCard({ org }: { org: string }) {
                       title={row.projects.join(", ") || undefined}
                     >
                       {someOf(row.projects) || "—"}
+                      {row.agents.length > 0 && (
+                        <span
+                          className="block text-ink-muted"
+                          title={row.agents.join(", ")}
+                        >
+                          {t("admin.networkActivity.agents", {
+                            names: someOf(row.agents),
+                          })}
+                        </span>
+                      )}
                     </TD>
                     <TD className="text-xs">{relative(row.last_at)}</TD>
                   </TR>
