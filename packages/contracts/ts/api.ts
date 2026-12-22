@@ -4819,12 +4819,20 @@ export type KnowledgeHealthItem = {
   id: string;
   /** a document's file name, or a source's name */
   name: string;
+  /** why it failed: the document's conversion or indexing, or the source's last sync */
+  error?: string | null;
+  /** where to open the original, for a document synced from a source */
+  source_url?: string | null;
+  /** converting again cannot repair it: the file itself must change (a PDF that holds no text) */
+  needs_new_file?: boolean;
 };
 
 export type KnowledgeHealthLine = {
-  /** failed, converting, warnings, no_outline, deprecated, draft, stale, near_duplicates, unsigned, sources_failing, sources_overdue, not_in_eval, … */
+  /** failed, index_failed, converting, warnings, no_outline, deprecated, draft, stale, near_duplicates, unsigned, sources_failing, sources_overdue, conflicts_open, not_in_eval (absent without an eval set), … */
   key: string;
   label: string;
+  /** `blocking`: content not served, or a source no longer followed; `improve`: served, could be served better; `info`: a fact, nothing is wrong */
+  level: "blocking" | "improve" | "info";
   count: number;
   items?: Array<KnowledgeHealthItem>;
   /** what the line does not see, when it is an approximation */
@@ -5197,6 +5205,8 @@ export type KnowledgeDocument = {
   /** `index_failed`: converted, but the search index refused it (`error` says why, for example the embedding model is not enabled for the usage `embed`); it is not searchable until a reindex */
   status: "pending" | "converting" | "ready" | "failed" | "index_failed";
   error?: string | null;
+  /** converting again cannot repair this failure: the file itself must change (a PDF that holds no text) */
+  needs_new_file?: boolean;
   /** what the conversion left out of a ready document, one sentence each (a spreadsheet read up to its row cap: `Sheet "Q3": 1200 more rows not shown`); empty when nothing was cut */
   warnings?: Array<string>;
   created_by?: string | null;
@@ -5349,6 +5359,12 @@ export type KnowledgeBase = {
   sources_count?: number;
   /** the latest sync across the base's sources (the most recent `last_synced_at` of one of them); null when none has synced */
   last_synced_at?: string | null;
+  /** how many of its sources failed their last sync; a listing carries it too */
+  sources_failing?: number;
+  /** how many of its sources are late for their next sync (by the health report's rule); a listing carries it too */
+  sources_overdue?: number;
+  /** how many conflicts of its register wait for a person; a listing carries it too */
+  conflicts_open?: number;
   /** the project this base was created from (S39-14): its owners curate it, never widen it; null for an organisation's base */
   owner_project?: string | null;
   /** people read it only through a grant; a run is served it only on behalf of a person who may read it (S42-11, ADR 0097) */

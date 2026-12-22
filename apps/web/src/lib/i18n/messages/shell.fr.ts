@@ -662,6 +662,10 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.state": "État", // lang: fr-ok
   "shell.knowledge.stateActive": "En service", // lang: fr-ok
   "shell.knowledge.stateArchived": "Archivée", // lang: fr-ok
+  "shell.knowledge.health": "Santé", // lang: fr-ok
+  "shell.knowledge.quality": "Qualité de recherche", // lang: fr-ok
+  "shell.knowledge.filterAttention": "À traiter ({count})", // lang: fr-ok
+  "shell.knowledge.noneToFix": "Aucune base n'est à traiter.", // lang: fr-ok
   "shell.knowledge.created": "Créée", // lang: fr-ok
   "shell.knowledge.updated": "Modifiée", // lang: fr-ok
   "shell.knowledge.syncNow": "Synchroniser", // lang: fr-ok

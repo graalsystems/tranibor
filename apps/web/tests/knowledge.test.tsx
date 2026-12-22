@@ -69,6 +69,7 @@ describe("what the knowledge pages say", () => {
     expect(scopeLabel({ scope: "org", projects: [], groups: [] })).toBe("whole organisation");
     expect(scopeLabel({ scope: "groups", projects: [], groups: ["auditors"] })).toBe("groups: auditors");
     expect(statusSummary({ failed: 1, ready: 3 })).toBe("3 ready · 1 failed");
+    expect(statusSummary({ ready: 3, index_failed: 2 })).toBe("3 ready · 2 not indexed");
     expect(statusSummary({})).toBe("no document");
     expect(stillConverting({ documents_by_status: { ready: 2 } })).toBe(false);
     expect(stillConverting({ documents_by_status: { converting: 1 } })).toBe(true);
@@ -97,6 +98,54 @@ describe("the knowledge page (S33-01)", () => {
     expect(screen.getByRole("link", { name: "Create" })).toHaveAttribute("href", "/knowledge/new");
     // No creation form folds into the list any more (ADR 0265 §4).
     expect(screen.queryByPlaceholderText("architecture-framework")).toBeNull();
+  });
+
+  it("says each base's health and search quality, worst first, and keeps the ones that need a person (S88-23)", async () => {
+    const row = (slug: string, extra: Partial<KnowledgeBase>): KnowledgeBase => ({
+      ...base,
+      slug,
+      name: slug,
+      documents: null,
+      sources: null,
+      documents_by_status: { ready: 10 },
+      eval_set: [],
+      eval_result: null,
+      ...extra,
+    });
+    const asked = [{ question: "q", expected: ["a.md"] }];
+    vi.mocked(api.knowledgeBases).mockResolvedValue([
+      row("calm", { eval_set: asked, eval_result: { recall: 0.9 } }),
+      row("broken", { documents_by_status: { ready: 10, failed: 4, index_failed: 1 } }),
+      row("cut-off", { sources_failing: 1, sources_overdue: 2 }),
+      row("disputed", { conflicts_open: 3 }),
+      row("blind", { eval_set: asked, eval_result: { recall: 0 } }),
+      row("gone", { status: "archived" }),
+      row("bare", { documents_by_status: {} }),
+    ]);
+    wrap(<KnowledgePage />);
+    const health = async (slug: string) => (await screen.findByTestId(`health-of-${slug}`)).textContent;
+    expect(await health("calm")).toBe("Ready");
+    expect(await health("broken")).toBe("Needs attention5 documents failed");
+    expect(await health("cut-off")).toBe("Needs attention1 source failing · 2 sources late");
+    expect(await health("disputed")).toBe("To settle3 conflicts");
+    expect(await health("gone")).toBe("Archived");
+    expect(await health("bare")).toBe("Empty");
+    // Ready, and yet its search finds nothing: the second measure is what says so.
+    expect(await health("blind")).toBe("Ready");
+    expect(screen.getByTestId("quality-of-blind")).toHaveTextContent("0 %");
+    expect(screen.getByTestId("quality-of-calm")).toHaveTextContent("90 %");
+    expect(screen.getByTestId("quality-of-broken")).toHaveTextContent("not measured");
+    fireEvent.click(screen.getByRole("button", { name: "Health" }));
+    const order = screen.getAllByTestId(/^health-of-/).map((cell) => cell.dataset.testid);
+    expect(order.slice(0, 3).sort()).toEqual(["health-of-broken", "health-of-cut-off", "health-of-disputed"]);
+    expect(order[2]).toBe("health-of-disputed");
+    expect(order.at(-1)).toBe("health-of-gone");
+    fireEvent.click(screen.getByRole("button", { name: "Needs attention (3)" }));
+    expect(screen.getAllByTestId(/^health-of-/)).toHaveLength(3);
+    expect(window.location.search).toBe("?health=attention");
+    fireEvent.click(screen.getByRole("button", { name: "Needs attention (3)" }));
+    expect(screen.getAllByTestId(/^health-of-/)).toHaveLength(7);
+    expect(window.location.search).toBe("");
   });
 
   it("a base serving many projects links three at most, then to its own page for the rest", async () => {

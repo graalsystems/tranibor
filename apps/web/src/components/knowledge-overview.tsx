@@ -20,11 +20,16 @@ import {
   baseHealth,
   indexLine,
   readersLabel,
+  searchQuality,
   servedRunsLabel,
   servingMode,
   type BaseHealth,
   type HealthTone,
 } from "@/lib/knowledge";
+import type {
+  KnowledgeLinks,
+  KnowledgePlace,
+} from "@/components/knowledge-health";
 import type { KnowledgeBase } from "@/lib/types";
 
 /** A banner's surface by tone: the console's status tokens, so dark mode follows. */
@@ -106,6 +111,119 @@ export function KnowledgeStatusBanner({ base }: { base: KnowledgeBase }) {
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * Four measures at the top of the overview (S88-23), each one a link to what it measures: the documents ready, the
+ * sources that sync, whether questions find their documents, the conflicts. Never one figure for all
+ * (ADR 0346 §1), and never green: a tile takes a colour only when something is to be done. What was not
+ * measured says so rather than showing a zero.
+ */
+export function KnowledgeIndicators({
+  base,
+  links,
+}: {
+  base: KnowledgeBase;
+  links: KnowledgeLinks;
+}) {
+  const { t } = useMessages();
+  const counts = base.documents_by_status ?? {};
+  const total = base.document_count ?? 0;
+  const failed = (counts.failed ?? 0) + (counts.index_failed ?? 0);
+  const working = (counts.pending ?? 0) + (counts.converting ?? 0);
+  const sources = base.sources_count ?? 0;
+  const failing = base.sources_failing ?? 0;
+  const overdue = base.sources_overdue ?? 0;
+  const quality = searchQuality(base);
+  const open = base.conflicts_open ?? 0;
+  const audited = Boolean(base.audit) || open > 0;
+  const tiles: {
+    key: string;
+    label: string;
+    value: string;
+    detail: string;
+    tone?: HealthTone;
+    place: KnowledgePlace;
+  }[] = [
+    {
+      key: "documents",
+      label: t("partsA.knowledgeIndicators.documents"),
+      value: total ? `${counts.ready ?? 0} / ${total}` : "0",
+      detail: failed
+        ? t("partsA.knowledgeIndicators.failed", { count: failed })
+        : working
+          ? t("partsA.knowledgeIndicators.working", { count: working })
+          : t("partsA.knowledgeIndicators.noFailure"),
+      tone: failed ? "danger" : undefined,
+      place: failed ? "failed" : "documents",
+    },
+    {
+      key: "sources",
+      label: t("partsA.knowledgeIndicators.sources"),
+      value: sources ? `${sources - failing} / ${sources}` : "—",
+      detail: !sources
+        ? t("partsA.knowledgeIndicators.noSource")
+        : failing || overdue
+          ? t("partsA.knowledgeIndicators.sourcesWrong", { failing, overdue })
+          : t("partsA.knowledgeIndicators.sourcesFine"),
+      tone: failing || overdue ? "danger" : undefined,
+      place: "sources",
+    },
+    {
+      key: "search",
+      label: t("partsA.knowledgeIndicators.search"),
+      value: quality.label,
+      detail: quality.title,
+      tone: quality.tone,
+      place: "search",
+    },
+    {
+      key: "conflicts",
+      label: t("partsA.knowledgeIndicators.conflicts"),
+      value: audited
+        ? String(open)
+        : t("partsA.knowledgeIndicators.neverAudited"),
+      detail: audited
+        ? t("partsA.knowledgeIndicators.conflictsOpen")
+        : t("partsA.knowledgeIndicators.auditHelp"),
+      tone: open ? "warn" : undefined,
+      place: "conflicts",
+    },
+  ];
+  return (
+    <ul
+      aria-label={t("partsA.knowledgeIndicators.label")}
+      className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+      data-testid="knowledge-indicators"
+    >
+      {tiles.map((tile) => (
+        <li key={tile.key} className="flex">
+          <Link
+            href={links.place(tile.place)}
+            data-testid={`indicator-${tile.key}`}
+            data-tone={tile.tone}
+            className={cn(
+              "flex w-full flex-col items-start justify-start gap-0.5 rounded-md border px-4 py-3 text-left no-underline hover:border-line-strong",
+              tile.tone ? SURFACE[tile.tone] : "border-line bg-surface",
+            )}
+          >
+            <span className="block text-xs font-medium text-ink-muted">
+              {tile.label}
+            </span>
+            <span
+              className={cn(
+                "block text-lg font-semibold tabular-nums first-letter:uppercase",
+                tile.tone ? INK[tile.tone] : "text-ink",
+              )}
+            >
+              {tile.value}
+            </span>
+            <span className="block text-xs text-ink-muted">{tile.detail}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

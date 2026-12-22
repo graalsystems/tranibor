@@ -156,6 +156,7 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.knowledge.status.pending": "{n} en attente", // lang: fr-ok
   "lib.knowledge.status.converting": "{n} en conversion", // lang: fr-ok
   "lib.knowledge.status.failed": "{n} en échec", // lang: fr-ok
+  "lib.knowledge.status.indexFailed": "{n} hors index", // lang: fr-ok
   "lib.knowledge.noDocument": "aucun document", // lang: fr-ok
   "lib.knowledge.searchMode.hybrid":
     "hybride — plein texte et embeddings (pgvector)", // lang: fr-ok
@@ -262,6 +263,23 @@ export const lib: Record<keyof typeof english, string> = {
     "{n} source n'a pas pu être synchronisée ({names})", // lang: fr-ok
   "lib.knowledge.health.brokenSources.many":
     "{n} sources n'ont pas pu être synchronisées ({names})", // lang: fr-ok
+  "lib.knowledge.health.overdueSources.one": "{n} source en retard", // lang: fr-ok
+  "lib.knowledge.health.overdueSources.many": "{n} sources en retard", // lang: fr-ok
+  "lib.knowledge.health.short.failed.one": "{n} document en échec", // lang: fr-ok
+  "lib.knowledge.health.short.failed.many": "{n} documents en échec", // lang: fr-ok
+  "lib.knowledge.health.short.sourcesFailing.one": "{n} source en panne", // lang: fr-ok
+  "lib.knowledge.health.short.sourcesFailing.many": "{n} sources en panne", // lang: fr-ok
+  "lib.knowledge.health.short.disputed.one": "{n} conflit", // lang: fr-ok
+  "lib.knowledge.health.short.disputed.many": "{n} conflits", // lang: fr-ok
+  "lib.knowledge.health.disputedTitle": "À trancher", // lang: fr-ok
+  "lib.knowledge.health.disputed.one": "{n} conflit entre deux passages attend une personne", // lang: fr-ok
+  "lib.knowledge.health.disputed.many": "{n} conflits entre des passages attendent une personne", // lang: fr-ok
+  "lib.knowledge.quality.notMeasured": "non mesurée", // lang: fr-ok
+  "lib.knowledge.quality.external": "L'index externe est interrogé selon ses propres règles : aucune évaluation ne s'y lance d'ici.", // lang: fr-ok
+  "lib.knowledge.quality.noQuestion": "Aucune question d'évaluation ne dit quel document devrait répondre.", // lang: fr-ok
+  "lib.knowledge.quality.neverRun": "Les questions d'évaluation n'ont jamais été lancées.", // lang: fr-ok
+  "lib.knowledge.quality.measured.one": "Part des documents attendus retrouvés dans les 5 premiers résultats, sur {n} question.", // lang: fr-ok
+  "lib.knowledge.quality.measured.many": "Part des documents attendus retrouvés dans les 5 premiers résultats, sur {n} questions.", // lang: fr-ok
   "lib.knowledge.health.attentionTitle": "À traiter", // lang: fr-ok
   "lib.knowledge.health.attentionDetail":
     "{what}. {served} Les raisons sont indiquées ci-dessous.", // lang: fr-ok

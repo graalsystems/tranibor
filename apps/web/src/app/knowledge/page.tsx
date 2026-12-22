@@ -10,13 +10,17 @@ import {
   type BulkAction,
   type DataColumn,
 } from "@/components/data-table";
-import { Badge, Card, ErrorNote, buttonClasses } from "@/components/ui";
+import {
+  AttentionFilter,
+  healthColumns,
+} from "@/components/knowledge-health-columns";
+import { Card, ErrorNote, buttonClasses } from "@/components/ui";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { api } from "@/lib/api";
 import { relative, shortDate } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
-import { statusSummary, usedByLabel } from "@/lib/knowledge";
+import { healthBadge, statusSummary, usedByLabel } from "@/lib/knowledge";
 import type { KnowledgeBase } from "@/lib/types";
 
 const FILTERS = [
@@ -32,6 +36,14 @@ function filterFromUrl(): Filter {
   if (typeof window === "undefined") return "all";
   const wanted = new URLSearchParams(window.location.search).get("scope");
   return FILTERS.some((f) => f.id === wanted) ? (wanted as Filter) : "all";
+}
+
+/** Whether `?health=attention` asks for the bases that need a person only. */
+function attentionFromUrl(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    new URLSearchParams(window.location.search).get("health") === "attention"
+  );
 }
 
 /** What the server says the caller may do; a row without the answer is left to the server to refuse. */
@@ -77,6 +89,7 @@ export default function KnowledgePage() {
   const { t } = useMessages();
   const client = useQueryClient();
   const [filter, setFilter] = useState<Filter>(filterFromUrl);
+  const [attention, setAttention] = useState(attentionFromUrl);
   const [archiving, setArchiving] = useState<KnowledgeBase[] | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   // The whole list: the table searches, sorts and pages what it was given (ADR 0265 §6).
@@ -92,14 +105,25 @@ export default function KnowledgePage() {
     (projects.data?.items ?? []).map((p) => [p.slug, p.name]),
   );
   const all = bases.data ?? [];
-  const shown =
+  const scoped =
     filter === "all" ? all : all.filter((base) => base.scope === filter);
+  const shown = attention
+    ? scoped.filter((base) => healthBadge(base).attention)
+    : scoped;
 
   function pick(next: Filter) {
     setFilter(next);
     const url = new URL(window.location.href);
     if (next === "all") url.searchParams.delete("scope");
     else url.searchParams.set("scope", next);
+    window.history.replaceState(null, "", url);
+  }
+
+  function keepAttention(next: boolean) {
+    setAttention(next);
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set("health", "attention");
+    else url.searchParams.delete("health");
     window.history.replaceState(null, "", url);
   }
 
@@ -133,7 +157,9 @@ export default function KnowledgePage() {
           ),
         ),
       disabled: (rows) =>
-        rows.some((base) => base.status !== "archived" || !may(base, "archive")),
+        rows.some(
+          (base) => base.status !== "archived" || !may(base, "archive"),
+        ),
     },
     {
       key: "archive",
@@ -145,7 +171,9 @@ export default function KnowledgePage() {
         setArchiving(rows);
       },
       disabled: (rows) =>
-        rows.some((base) => base.status === "archived" || !may(base, "archive")),
+        rows.some(
+          (base) => base.status === "archived" || !may(base, "archive"),
+        ),
     },
   ];
 
@@ -163,6 +191,7 @@ export default function KnowledgePage() {
       ),
       sortValue: (base) => base.name,
     },
+    ...healthColumns(t),
     {
       key: "usedBy",
       header: t("shell.knowledge.usedBy"),
@@ -214,20 +243,6 @@ export default function KnowledgePage() {
           </span>
         ),
       sortValue: (base) => base.last_synced_at,
-    },
-    {
-      key: "state",
-      header: t("shell.knowledge.state"),
-      cell: (base) => (
-        <Badge tone={base.status === "active" ? "ok" : "neutral"}>
-          {base.status === "active"
-            ? t("shell.knowledge.stateActive")
-            : base.status === "archived"
-              ? t("shell.knowledge.stateArchived")
-              : base.status}
-        </Badge>
-      ),
-      sortValue: (base) => base.status,
     },
     {
       key: "created",
@@ -336,7 +351,9 @@ export default function KnowledgePage() {
               caption={t("shell.knowledge.bases")}
               initialSort={{ key: "name", direction: "asc" }}
               empty={
-                filter === "all" ? (
+                attention && scoped.length > 0 ? (
+                  t("shell.knowledge.noneToFix")
+                ) : filter === "all" ? (
                   <>
                     <strong>{t("shell.knowledge.none")}</strong>{" "}
                     {t("shell.knowledge.noneBody")}
@@ -365,6 +382,11 @@ export default function KnowledgePage() {
                       {t(f.label)}
                     </button>
                   ))}
+                  <AttentionFilter
+                    bases={scoped}
+                    pressed={attention}
+                    onChange={keepAttention}
+                  />
                 </div>
               }
             />

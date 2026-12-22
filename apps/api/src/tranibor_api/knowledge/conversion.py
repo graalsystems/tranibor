@@ -58,6 +58,15 @@ def _lower_priority() -> None:
         os.nice(CONVERTER_NICE)
 
 
+#: Why a scanned document fails: no text to read. Converting the same bytes again answers the same (S88-22).
+NO_TEXT = "the document holds no text (a scanned PDF needs OCR, not supported)"
+
+
+def needs_new_file(status: str, error: str | None) -> bool:
+    """Whether only another file repairs a failed document: a retry reads the same bytes and fails alike."""
+    return status == "failed" and error == NO_TEXT
+
+
 class ConversionError(RuntimeError):
     """The converter could not produce markdown; the message is what the console shows."""
 
@@ -138,7 +147,7 @@ def _checked_answer(stdout: bytes, max_bytes: int) -> dict[str, Any]:
             f"the converted text exceeds {max_bytes // (1024 * 1024)} MiB: split the document"
         )
     if not markdown.strip():
-        raise ConversionError("the document holds no text (a scanned PDF needs OCR, not supported)")
+        raise ConversionError(NO_TEXT)
     warnings = [str(w)[:300] for w in (result.get("warnings") or [])][:50]
     return {"markdown": markdown, "title": result.get("title"), "warnings": warnings}
 

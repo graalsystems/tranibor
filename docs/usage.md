@@ -3145,6 +3145,15 @@ curl -X POST $API/orgs/acme/knowledge/architecture/documents -F file=@zoning-pri
 50 by default), `?cursor=` (the `meta.next_cursor` of the page before), `?q=` (a part of the slug or the name) and
 `?scope=org|projects|groups`. `GET /orgs/{org}/skills` pages the same way (`?q=` on the slug or the description).
 
+**Whether a base is in good shape** (S88-22, S88-23). The list shows two measures: its **health** (ready, needs
+attention, to settle, empty, archived, with what is wrong counted) and its **search quality** (the last eval's
+recall@5, or *not measured*); *Needs attention* keeps the bases that wait for a person. A base's page opens on
+four measures, each a link to what it measures: documents ready, sources in sync, search quality, conflicts.
+There is no overall score, by design ([ADR 0346](adr/0346-a-knowledge-base-is-audited-its-health-by-mechanisms-its-conflicts-by-a-model-and-a-person.md)).
+`GET /orgs/{org}/knowledge/{slug}/health` gives the report behind them: each line has a `level` (`blocking`,
+`improve`, `info`) and names what it counts; a failure says its `error`, its `source_url`, and `needs_new_file`
+when converting it again cannot succeed: a PDF that holds no text must be replaced by one that does.
+
 **Ceilings, language and the way out** (S93-04). A base holds at most `TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS`
 documents (5000 by default; it was 500): the upload that would pass it is a 409 and a source's sync keeps
 the documents it has and says why it stopped. A Confluence source keeps at most

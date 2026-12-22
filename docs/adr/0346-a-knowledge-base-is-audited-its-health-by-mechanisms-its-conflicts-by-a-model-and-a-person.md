@@ -59,7 +59,13 @@ Two facts bound the answer:
    `next_sync_at`); the eval set's size, age, last result, and the documents no case expects; near
    duplicates (point 2); the open conflicts (point 7). Each line says what it counts and links to the
    documents. **There is no overall score**: an average hides the dimension that is broken, and the
-   platform would be vouching for a number half made of a model's judgements.
+   platform would be vouching for a number half made of a model's judgements. Each line has a **level**
+   (added 2026-12-22, S88-22): `blocking` (content not served, or a source no longer followed), `improve`
+   (served, could be served better) or `info` (a fact, nothing is wrong), so that a hundred documents not
+   compared yet do not weigh as much as five nobody can read. A level orders the lines; it is not a score.
+   Lists of bases and the base's page show measures side by side (documents ready, sources in sync, the
+   eval's recall, open conflicts), never one figure, and say *not measured* or *never audited* instead of
+   zero.
 2. **Near duplicates are found by a mechanism.** Each converted document gets a MinHash signature (256
    permutations over word 5-shingles of its markdown, accents and case aside, its OKF header removed),
    written when the document is converted and stored on the document; candidates are found by

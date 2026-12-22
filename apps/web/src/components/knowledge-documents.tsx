@@ -2,6 +2,7 @@
 "use client";
 
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
   Badge,
@@ -62,11 +63,20 @@ const countOf = (counts: Record<string, number>, key: Filter): number =>
         (counts.failed ?? 0) + (counts.index_failed ?? 0)
       : (counts[key] ?? 0);
 
+/** Keeps the address in step with what is shown (S88-23), so that it can be sent to someone. */
+function toAddress(name: "status" | "document", value: string | null) {
+  const url = new URL(window.location.href);
+  if (value === null) url.searchParams.delete(name);
+  else url.searchParams.set(name, value);
+  window.history.replaceState(null, "", url);
+}
+
 /**
  * A built-in base's documents, the Documents tab of its page: where each conversion stands (upload, retry,
  * delete), found by name and filtered by status on the server a page at a time (ADR 0206), the base
  * downloaded as an OKF bundle (ADR 0174). A document opens in a drawer beside the list, so reading one
- * never sends the reader to the bottom of the page.
+ * never sends the reader to the bottom of the page. The address says both (S88-23): `?status=failed` filters
+ * the list, `?document=<id>` opens one, and a document that could not be read says why there.
  */
 export function KnowledgeDocuments({
   org,
@@ -80,7 +90,30 @@ export function KnowledgeDocuments({
   onChange: () => Promise<unknown>;
 }) {
   const { t } = useMessages();
-  const [shown, setShown] = useState<string | null>(null);
+  const asked = useSearchParams();
+  const askedDocument = asked?.get("document") ?? null;
+  const askedFilter: Filter =
+    FILTERS.find((f) => f.key === asked?.get("status"))?.key ?? "all";
+  const [shown, setShown] = useState(askedDocument);
+  const [filter, setFilter] = useState<Filter>(askedFilter);
+  // A link followed while this tab is open, or the browser's Back, changes the address under the list.
+  const [followed, setFollowed] = useState({ askedDocument, askedFilter });
+  if (
+    followed.askedDocument !== askedDocument ||
+    followed.askedFilter !== askedFilter
+  ) {
+    setFollowed({ askedDocument, askedFilter });
+    setShown(askedDocument);
+    setFilter(askedFilter);
+  }
+  function open(id: string | null) {
+    setShown(id);
+    toAddress("document", id);
+  }
+  function choose(next: Filter) {
+    setFilter(next);
+    toAddress("status", next === "all" ? null : next);
+  }
   const document = useQuery({
     queryKey: ["knowledge-document", org, slug, shown],
     queryFn: () => api.knowledgeDocument(org, slug, shown ?? ""),
@@ -89,7 +122,6 @@ export function KnowledgeDocuments({
   const file = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>("all");
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
   useEffect(() => {
@@ -268,7 +300,7 @@ export function KnowledgeDocuments({
                     key={f.key}
                     type="button"
                     aria-pressed={active === f.key}
-                    onClick={() => setFilter(f.key)}
+                    onClick={() => choose(f.key)}
                     className={cn(
                       "inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-0.5 text-xs font-medium",
                       active === f.key
@@ -333,7 +365,7 @@ export function KnowledgeDocuments({
                               <button
                                 type="button"
                                 className="text-left font-medium hover:underline"
-                                onClick={() => setShown(doc.id)}
+                                onClick={() => open(doc.id)}
                               >
                                 {doc.title}
                               </button>
@@ -357,7 +389,9 @@ export function KnowledgeDocuments({
                               </p>
                               {doc.error && (
                                 <p className="mt-1 text-xs text-failed-ink">
-                                  {doc.error}
+                                  {doc.needs_new_file
+                                    ? t("partsA.knowledgeHealth.needsNewFile")
+                                    : doc.error}
                                 </p>
                               )}
                               {(doc.warnings ?? []).length > 0 && (
@@ -394,7 +428,7 @@ export function KnowledgeDocuments({
                             </td>
                             <td className="py-2">
                               <div className="flex justify-end gap-2">
-                                {doc.status === "failed" && can.edit && (
+                                {doc.status === "failed" && can.edit && !doc.needs_new_file && (
                                   <button
                                     type="button"
                                     className={buttonClasses("secondary", "sm")}
@@ -483,7 +517,7 @@ export function KnowledgeDocuments({
       </Card>
       <Drawer
         open={shown !== null}
-        onClose={() => setShown(null)}
+        onClose={() => open(null)}
         title={document.data?.title ?? t("partsA.knowledgeBase.document")}
       >
         <div data-testid="knowledge-document-viewer">
@@ -512,11 +546,35 @@ export function KnowledgeDocuments({
               </pre>
             </>
           ) : (
-            <p className="text-sm text-ink-muted">
-              {t("partsA.knowledgeBase.notConverted", {
-                status: document.data.status,
-              })}
-            </p>
+            <div
+              className="space-y-2 text-sm"
+              data-testid="knowledge-document-unread"
+            >
+              <p className="text-ink-muted">
+                {t("partsA.knowledgeBase.notConverted", {
+                  status:
+                    documentStatus(document.data.status)?.label ??
+                    document.data.status,
+                })}
+              </p>
+              {document.data.error && (
+                <p className="text-failed-ink">
+                  {document.data.needs_new_file
+                    ? t("partsA.knowledgeHealth.needsNewFile")
+                    : document.data.error}
+                </p>
+              )}
+              {document.data.source_url && (
+                <a
+                  href={document.data.source_url}
+                  className="underline"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {t("partsA.knowledgeBase.atSource")}
+                </a>
+              )}
+            </div>
           )}
         </div>
       </Drawer>

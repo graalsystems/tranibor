@@ -10,14 +10,19 @@ import {
   type BulkAction,
   type DataColumn,
 } from "@/components/data-table";
+import {
+  AttentionFilter,
+  healthColumns,
+} from "@/components/knowledge-health-columns";
 import { rich } from "@/components/project/rich";
-import { Badge, Card, ErrorNote, buttonClasses } from "@/components/ui";
+import { Card, ErrorNote, buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
 import { onEach, type BulkOutcome } from "@/lib/bulk";
 import { relative, shortDate } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import {
   alsoServedToProject,
+  healthBadge,
   managesKnowledgeOf,
   ownedByProject,
   servedToProject,
@@ -83,14 +88,18 @@ export default function ProjectKnowledgePage({
   });
   const canCreate = managesKnowledgeOf(me?.memberships ?? [], org, slug);
   const [filter, setFilter] = useState<Filter>("all");
+  const [attention, setAttention] = useState(false);
   const [outcome, setOutcome] = useState<BulkOutcome | null>(null);
   const name = project.data?.name ?? slug;
 
   const served = (bases.data ?? []).filter((b) => servedToProject(b, slug));
-  const shown =
+  const sourced =
     filter === "all"
       ? served
       : served.filter((b) => sourceOf(b, slug) === filter);
+  const shown = attention
+    ? sourced.filter((b) => healthBadge(b).attention)
+    : sourced;
   const notOwn = (rows: KnowledgeBase[]) =>
     rows.some((b) => !ownedByProject(b, slug));
 
@@ -155,6 +164,7 @@ export default function ProjectKnowledgePage({
       ),
       sortValue: (base) => base.name,
     },
+    ...healthColumns(t),
     {
       key: "source",
       header: t("project.knowledgePage.source"),
@@ -175,20 +185,6 @@ export default function ProjectKnowledgePage({
       cell: (base) => statusSummary(base.documents_by_status),
       sortValue: (base) => base.document_count ?? 0,
       className: "text-xs",
-    },
-    {
-      key: "state",
-      header: t("shell.knowledge.state"),
-      cell: (base) => (
-        <Badge tone={base.status === "active" ? "ok" : "neutral"}>
-          {base.status === "active"
-            ? t("shell.knowledge.stateActive")
-            : base.status === "archived"
-              ? t("shell.knowledge.stateArchived")
-              : base.status}
-        </Badge>
-      ),
-      sortValue: (base) => base.status,
     },
     {
       key: "updated",
@@ -250,7 +246,9 @@ export default function ProjectKnowledgePage({
               caption={t("project.knowledgePage.served")}
               initialSort={{ key: "name", direction: "asc" }}
               empty={
-                filter === "all" ? (
+                attention && sourced.length > 0 ? (
+                  t("shell.knowledge.noneToFix")
+                ) : filter === "all" ? (
                   <>
                     <strong>{t("project.knowledgePage.noOwnTitle")}</strong>{" "}
                     {canCreate
@@ -281,6 +279,11 @@ export default function ProjectKnowledgePage({
                       {t(FILTER_LABEL[f])}
                     </button>
                   ))}
+                  <AttentionFilter
+                    bases={sourced}
+                    pressed={attention}
+                    onChange={setAttention}
+                  />
                 </div>
               }
             />

@@ -719,13 +719,34 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.knowledgeHealth.title":
     "Santé", // lang: fr-ok
   "partsA.knowledgeHealth.intro":
-    "Ce que la plateforme peut prouver sur cette base, lu dans ses documents et ses sources sans modèle. Il n'y a pas de note globale, à dessein : chaque ligne est un fait à corriger.", // lang: fr-ok
+    "Ce que la plateforme peut prouver sur cette base, lu dans ses documents et ses sources sans modèle. Il n'y a pas de note globale, à dessein ; les lignes sont groupées selon ce qu'elles demandent.", // lang: fr-ok
   "partsA.knowledgeHealth.more":
     "… et {count} de plus", // lang: fr-ok
   "partsA.knowledgeHealth.clean":
     "Rien à corriger parmi les {count} contrôles.", // lang: fr-ok
   "partsA.knowledgeHealth.cleanList":
     "Sans défaut : {lines}.", // lang: fr-ok
+  "partsA.knowledgeHealth.level.blocking": "À corriger : non servi, ou plus suivi", // lang: fr-ok
+  "partsA.knowledgeHealth.level.improve": "À améliorer", // lang: fr-ok
+  "partsA.knowledgeHealth.level.info": "Pour information", // lang: fr-ok
+  "partsA.knowledgeHealth.needsNewFile": "Ce fichier ne contient aucun texte à lire (un scan, ou un texte vectorisé). Le convertir à nouveau n'y change rien : remplacez-le par une version dont le texte se sélectionne.", // lang: fr-ok
+  "partsA.knowledgeHealth.goDocuments": "Les voir dans les documents", // lang: fr-ok
+  "partsA.knowledgeHealth.goSources": "Aller aux sources", // lang: fr-ok
+  "partsA.knowledgeHealth.line.index_failed": "Documents convertis mais refusés par l'index de recherche", // lang: fr-ok
+  "partsA.knowledgeIndicators.label": "La base en quatre mesures", // lang: fr-ok
+  "partsA.knowledgeIndicators.documents": "Documents prêts", // lang: fr-ok
+  "partsA.knowledgeIndicators.failed": "{count} en échec", // lang: fr-ok
+  "partsA.knowledgeIndicators.working": "{count} en cours de conversion", // lang: fr-ok
+  "partsA.knowledgeIndicators.noFailure": "aucun échec", // lang: fr-ok
+  "partsA.knowledgeIndicators.sources": "Sources synchronisées", // lang: fr-ok
+  "partsA.knowledgeIndicators.noSource": "aucune source : documents téléversés", // lang: fr-ok
+  "partsA.knowledgeIndicators.sourcesWrong": "{failing} en panne, {overdue} en retard", // lang: fr-ok
+  "partsA.knowledgeIndicators.sourcesFine": "aucune erreur, aucun retard", // lang: fr-ok
+  "partsA.knowledgeIndicators.search": "Qualité de recherche", // lang: fr-ok
+  "partsA.knowledgeIndicators.conflicts": "Conflits", // lang: fr-ok
+  "partsA.knowledgeIndicators.neverAudited": "jamais auditée", // lang: fr-ok
+  "partsA.knowledgeIndicators.auditHelp": "Un audit compare les passages entre eux.", // lang: fr-ok
+  "partsA.knowledgeIndicators.conflictsOpen": "en attente d'une personne", // lang: fr-ok
   "partsA.knowledgeHealth.eval":
     "Évaluation : {line}", // lang: fr-ok
   "partsA.knowledgeHealth.eval.none":

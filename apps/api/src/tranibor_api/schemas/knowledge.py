@@ -177,6 +177,8 @@ class KnowledgeDocumentDto(Dto):
     source: str
     status: DocumentStatus
     error: str | None = None
+    #: converting again cannot repair this failure: the file itself must change (S88-22)
+    needs_new_file: bool = False
     #: what a ready conversion left out (S42-09e): a spreadsheet cut at its row cap, sheet by sheet
     warnings: list[str] = Field(default_factory=list)
     created_by: str | None = None
@@ -245,6 +247,11 @@ class KnowledgeBaseDto(Dto):
     #: a listing carries both, read for its whole page in one query
     sources_count: int = 0
     last_synced_at: datetime | None = None
+    #: the sources whose last sync failed, those whose next sync is overdue, and the open conflicts: what a
+    #: listing needs to say a base's state (S88-22)
+    sources_failing: int = 0
+    sources_overdue: int = 0
+    conflicts_open: int = 0
     #: the last distillation into a principles skill (S33-05)
     distillation: dict[str, Any] | None = None
     #: the last audit (S88-09): pairs, verdicts, dropped, conflicts, spend, status
@@ -283,6 +290,12 @@ class KnowledgeHealthItem(Dto):
     id: str
     #: a document's file name, or a source's name
     name: str
+    #: why it failed: the document's conversion or indexing, or the source's last sync (S88-22)
+    error: str | None = None
+    #: where to open the original, for a document synced from a source
+    source_url: str | None = None
+    #: converting again cannot repair it: the file itself must change (a PDF that holds no text)
+    needs_new_file: bool = False
 
 
 class KnowledgeHealthLine(Dto):
@@ -290,6 +303,8 @@ class KnowledgeHealthLine(Dto):
 
     key: str
     label: str
+    #: `blocking`: not served, or no longer followed; `improve`: served, could be better; `info`: a fact
+    level: Literal["blocking", "improve", "info"]
     count: int
     #: at most 50; `count` is always whole
     items: list[KnowledgeHealthItem] = Field(default_factory=list)

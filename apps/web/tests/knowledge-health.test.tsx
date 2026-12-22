@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { KnowledgeHealthCard, evalLine, lineLabel, lineNote } from "@/components/knowledge-health";
+import { KnowledgeHealthCard, documentsOf, evalLine, lineLabel, lineNote } from "@/components/knowledge-health";
 import { api } from "@/lib/api";
 import { LOCALE_KEY, loadCatalogue, translate, type MessageKey } from "@/lib/i18n";
 import type { KnowledgeBase, KnowledgeHealth } from "@/lib/types";
@@ -21,17 +21,20 @@ const report = (extra: Partial<KnowledgeHealth> = {}): KnowledgeHealth => ({
   chunks: 0,
   eval: { questions: 2, ran_at: "2026-11-01T00:00:00Z", recall: 0.5, hit_at_1: 0.25, outdated: true },
   lines: [
-    { key: "failed", label: "Documents whose conversion failed", count: 52, items: [{ id: "1", name: "broken.pdf" }] },
-    { key: "stale", label: "Documents past their `stale_after` and still served", count: 0, items: [] },
+    { key: "failed", level: "blocking", label: "Documents whose conversion failed", count: 52, items: [{ id: "1", name: "broken.pdf" }] },
+    { key: "stale", level: "improve", label: "Documents past their `stale_after` and still served", count: 0, items: [] },
   ],
   ...extra,
 });
+
+const links = { document: (id: string) => `/kb?document=${id}`, place: (place: string) => `/kb?place=${place}` };
+const onConvert = vi.fn();
 
 function mount(onIndexed = vi.fn(), canEdit = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <KnowledgeHealthCard org="northwind" slug="ops" base={base} canEdit={canEdit} why="Only curators" onIndexed={onIndexed} />
+      <KnowledgeHealthCard org="northwind" slug="ops" base={base} canEdit={canEdit} why="Only curators" onIndexed={onIndexed} links={links} onConvert={onConvert} />
     </QueryClientProvider>,
   );
   return onIndexed;
@@ -57,7 +60,7 @@ describe("the health card", () => {
   });
 
   it("says when nothing is to fix", async () => {
-    vi.mocked(api.getKnowledgeHealth).mockResolvedValue(report({ lines: [{ key: "failed", label: "x", count: 0, items: [] }] }));
+    vi.mocked(api.getKnowledgeHealth).mockResolvedValue(report({ lines: [{ key: "failed", level: "blocking", label: "x", count: 0, items: [] }] }));
     mount();
     expect(await screen.findByTestId("health-clean")).toHaveTextContent("Nothing to fix among the 1 checks.");
   });
@@ -73,6 +76,81 @@ describe("the health card", () => {
     vi.mocked(api.getKnowledgeHealth).mockResolvedValue(report());
     mount(vi.fn(), false);
     expect(await screen.findByLabelText("index this base")).toBeDisabled();
+  });
+});
+
+describe("a line leads to what it counts (S88-23)", () => {
+  const scan = {
+    id: "d-scan",
+    name: "tone-of-voice.pdf",
+    error: "the document holds no text (a scanned PDF needs OCR, not supported)",
+    source_url: "https://files.example/tone-of-voice.pdf",
+    needs_new_file: true,
+  };
+  const slow = { id: "d-slow", name: "slow.pdf", error: "took longer than 60 s", needs_new_file: false };
+  const failed = { key: "failed", level: "blocking" as const, label: "Failed", count: 2, items: [scan, slow] };
+
+  it("a failure says why, opens the document and its original, and offers a retry only where one can work", async () => {
+    vi.mocked(api.getKnowledgeHealth).mockResolvedValue(report({ lines: [failed] }));
+    mount();
+    // A short blocking line is open from the start.
+    const first = await screen.findByTestId("health-item-d-scan");
+    expect(first).toHaveTextContent("Converting it again changes nothing");
+    expect(within(first).queryByRole("button", { name: "Convert again" })).toBeNull();
+    expect(within(first).getByRole("link", { name: "at the source" })).toHaveAttribute("href", scan.source_url);
+    expect(within(first).getByRole("link", { name: "tone-of-voice.pdf" })).toHaveAttribute("href", "/kb?document=d-scan");
+    const second = screen.getByTestId("health-item-d-slow");
+    expect(second).toHaveTextContent("took longer than 60 s");
+    fireEvent.click(within(second).getByRole("button", { name: "Convert again" }));
+    expect(onConvert).toHaveBeenCalledWith("d-slow");
+    expect(screen.getByRole("link", { name: "Show them in the documents" })).toHaveAttribute("href", "/kb?place=failed");
+  });
+
+  it("a reader is offered no retry", async () => {
+    vi.mocked(api.getKnowledgeHealth).mockResolvedValue(report({ lines: [failed] }));
+    mount(vi.fn(), false);
+    await screen.findByTestId("health-item-d-slow");
+    expect(screen.queryByRole("button", { name: "Convert again" })).toBeNull();
+  });
+
+  it("groups the lines by what they ask, and shows a level it does not know rather than lose it", async () => {
+    vi.mocked(api.getKnowledgeHealth).mockResolvedValue(
+      report({
+        lines: [
+          { key: "unsigned", level: "info", label: "Unsigned", count: 100, items: [] },
+          failed,
+          { key: "from_a_later_api", level: "later" as never, label: "Something new", count: 1, items: [] },
+        ],
+      }),
+    );
+    mount();
+    expect(await screen.findByTestId("health-level-blocking")).toHaveTextContent("Documents whose conversion failed");
+    expect(screen.getByTestId("health-level-info")).toHaveTextContent("100");
+    expect(screen.getByTestId("health-level-improve")).toHaveTextContent("Something new");
+    const groups = screen.getAllByTestId(/^health-level-/).map((group) => group.dataset.testid);
+    expect(groups).toEqual(["health-level-blocking", "health-level-improve", "health-level-info"]);
+  });
+
+  it("a source goes to the sources, and a pair of near duplicates leads to either document", async () => {
+    vi.mocked(api.getKnowledgeHealth).mockResolvedValue(
+      report({
+        lines: [
+          { key: "sources_failing", level: "blocking", label: "x", count: 1, items: [{ id: "s-1", name: "Handbook", error: "403" }] },
+          { key: "near_duplicates", level: "improve", label: "x", count: 1, items: [{ id: "d-1|d-2", name: "v1.md ≈ v2.md (0.91)" }] },
+        ],
+      }),
+    );
+    mount();
+    const source = await screen.findByTestId("health-item-s-1");
+    expect(within(source).queryByRole("link")).toBeNull();
+    expect(source).toHaveTextContent("403");
+    expect(screen.getByRole("link", { name: "Go to the sources" })).toHaveAttribute("href", "/kb?place=sources");
+    fireEvent.click(screen.getByText(/near duplicates/));
+    expect(screen.getByRole("link", { name: "v2.md (0.91)" })).toHaveAttribute("href", "/kb?document=d-2");
+  });
+
+  it("a name that only looks like a pair stays one document", () => {
+    expect(documentsOf(failed, { id: "d-9", name: "a ≈ b.pdf" })).toEqual([{ id: "d-9", name: "a ≈ b.pdf" }]);
   });
 });
 
@@ -95,6 +173,7 @@ describe("the eval sentence", () => {
 describe("a line in the reader's language", () => {
   const twins = {
     key: "near_duplicates",
+    level: "improve" as const,
     label: "Pairs of documents that are near duplicates (often two versions of one document)",
     count: 1,
     note: "Estimated from MinHash signatures, reported at a similarity of 70% or more.",
@@ -105,7 +184,7 @@ describe("a line in the reader's language", () => {
     expect(lineLabel(twins, fr)).toBe("Paires de documents quasi identiques (souvent deux versions d'un même document)"); // lang: fr-ok
     expect(lineNote(twins, fr)).toBe("Estimé à partir des signatures MinHash, signalé à partir d'une similarité de 70 %."); // lang: fr-ok
     expect(lineNote(twins, en)).toBe("Estimated from MinHash signatures, reported at a similarity of 70 % or more.");
-    const later = { key: "from_a_later_api", label: "Something new", count: 2, note: "Its own note." };
+    const later = { key: "from_a_later_api", level: "info" as const, label: "Something new", count: 2, note: "Its own note." };
     expect(lineLabel(later, fr)).toBe("Something new");
     expect(lineNote(later, fr)).toBe("Its own note.");
   });

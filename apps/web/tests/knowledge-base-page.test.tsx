@@ -11,7 +11,8 @@ import {
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import KnowledgeBasePage from "@/app/knowledge/[slug]/page";
-import { DOCUMENTS_PAGE } from "@/components/knowledge-base-view";
+import { DOCUMENTS_PAGE, linksOf } from "@/components/knowledge-base-view";
+import { KnowledgeDocuments } from "@/components/knowledge-documents";
 import { api } from "@/lib/api";
 import {
   SERVING_MODES,
@@ -103,8 +104,12 @@ const base: KnowledgeBase = {
   used_by: [],
 };
 
-async function show(value: KnowledgeBase, tab?: string) {
-  query.current = new URLSearchParams(tab ? { tab } : {});
+async function show(
+  value: KnowledgeBase,
+  tab?: string,
+  search: string = tab ? `tab=${tab}` : "",
+) {
+  query.current = new URLSearchParams(search);
   vi.mocked(api.knowledgeBase).mockResolvedValue(value);
   vi.mocked(api.knowledgeDocuments).mockImplementation(
     documentsServer(value.documents ?? []),
@@ -134,8 +139,13 @@ beforeEach(() => {
   });
   vi.mocked(api.projects).mockResolvedValue({ items: [] } as never);
   vi.mocked(api.getKnowledgeHealth).mockResolvedValue({
-    computed_at: "2026-12-01T00:00:00Z", documents: 0, ready: 0, indexed: false, chunks: 0,
-    eval: { questions: 0 }, lines: [],
+    computed_at: "2026-12-01T00:00:00Z",
+    documents: 0,
+    ready: 0,
+    indexed: false,
+    chunks: 0,
+    eval: { questions: 0 },
+    lines: [],
   });
 });
 
@@ -222,6 +232,170 @@ describe("whether the base can be used now", () => {
       "aria-valuenow",
       "1",
     );
+  });
+
+  it("reads the same from a listing, which counts its sources without naming them (S88-23)", () => {
+    const listed = { ...base, sources: undefined };
+    expect(baseHealth({ ...listed, sources_failing: 2 })).toMatchObject({
+      state: "attention",
+      tone: "danger",
+    });
+    expect(baseHealth({ ...listed, sources_failing: 2 }).detail).toMatch(
+      /^2 sources failing\./,
+    );
+    expect(baseHealth({ ...listed, sources_overdue: 1 }).detail).toMatch(
+      /^1 source late\./,
+    );
+    expect(baseHealth({ ...listed, conflicts_open: 1 })).toMatchObject({
+      state: "attention",
+      tone: "warn",
+      title: "To settle",
+    });
+    expect(baseHealth({ ...listed, conflicts_open: 0 })).toMatchObject({
+      state: "ready",
+    });
+  });
+
+  it("four measures at the top of the overview lead to what they measure, and none is a score (S88-23)", async () => {
+    vi.mocked(api.getKnowledgeHealth).mockResolvedValue({
+      computed_at: "2026-12-22T00:00:00Z",
+      documents: 2,
+      ready: 1,
+      indexed: true,
+      chunks: 3,
+      eval: { questions: 0 },
+      lines: [],
+    });
+    await show({
+      ...base,
+      document_count: 2,
+      documents_by_status: { ready: 1, failed: 1 },
+      documents: [
+        doc("a", "ready"),
+        doc("b", "failed", {
+          error: "the document holds no text",
+          needs_new_file: true,
+        }),
+      ],
+      sources_count: 3,
+      sources_failing: 1,
+      sources_overdue: 1,
+      eval_set: [],
+      eval_result: null,
+      audit: null,
+    });
+    const tile = (key: string) => screen.getByTestId(`indicator-${key}`);
+    expect(tile("documents")).toHaveTextContent("Documents ready1 / 21 failed");
+    expect(tile("sources")).toHaveTextContent("2 / 31 failing, 1 late");
+    expect(tile("search")).toHaveTextContent("not measured");
+    // Never audited is not "no contradiction".
+    expect(tile("conflicts")).toHaveTextContent("never audited");
+    expect(tile("documents")).toHaveAttribute("data-tone", "danger");
+    expect(tile("search")).not.toHaveAttribute("data-tone");
+    const page = "/knowledge/handbook";
+    expect(tile("documents")).toHaveAttribute(
+      "href",
+      `${page}?tab=documents&status=failed`,
+    );
+    expect(tile("sources")).toHaveAttribute("href", `${page}?tab=sources`);
+    expect(tile("conflicts")).toHaveAttribute("href", `${page}?tab=quality`);
+    // Served as files: no index tab, its eval is in the quality tab.
+    expect(tile("search")).toHaveAttribute("href", `${page}?tab=quality`);
+    expect(
+      linksOf({ ...base, serving_mode: "index" }, page).place("search"),
+    ).toBe(`${page}?tab=index`);
+  });
+
+  it("the measures are on the overview alone, and an external base has none (S88-23)", async () => {
+    await show(base, "documents");
+    expect(screen.queryByTestId("knowledge-indicators")).toBeNull();
+    cleanup();
+    await show({ ...base, index_backend: "external" });
+    expect(screen.queryByTestId("knowledge-indicators")).toBeNull();
+  });
+
+  it("the address filters the documents and opens the one it names, which says why it cannot be read (S88-23)", async () => {
+    const failed = doc("b", "failed", {
+      error: "took longer than 60 s",
+      source_url: "https://files.example/b.pdf",
+    });
+    const scan = doc("c", "failed", {
+      error: "the document holds no text",
+      needs_new_file: true,
+    });
+    const read = vi
+      .spyOn(api, "knowledgeDocument")
+      .mockImplementation(async (_org, _slug, id) =>
+        id === "c" ? scan : failed,
+      );
+    const value = {
+      ...base,
+      document_count: 3,
+      documents_by_status: { ready: 1, failed: 2 },
+      documents: [doc("a", "ready"), failed, scan],
+    };
+    const at = "tab=documents&status=failed&document=b";
+    window.history.replaceState(null, "", `/knowledge/handbook?${at}`);
+    await show(value, undefined, at);
+    const unread = await screen.findByTestId("knowledge-document-unread");
+    expect(unread).toHaveTextContent("took longer than 60 s");
+    expect(within(unread).getByRole("link")).toHaveAttribute(
+      "href",
+      "https://files.example/b.pdf",
+    );
+    expect(vi.mocked(api.knowledgeDocuments)).toHaveBeenLastCalledWith(
+      "northwind",
+      base.slug,
+      expect.objectContaining({ status: ["failed", "index_failed"] }),
+    );
+    // Closing it keeps the filter in the address, and only the failure a retry can repair offers one.
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(window.location.search).toBe("?tab=documents&status=failed");
+    const documents = await screen.findByTestId("knowledge-documents");
+    expect(documents).toHaveTextContent("Converting it again changes nothing");
+    expect(
+      screen.getAllByRole("button", { name: "Convert again" }),
+    ).toHaveLength(1);
+    fireEvent.click(
+      within(screen.getByTestId("knowledge-document-filter")).getByRole(
+        "button",
+        { name: /Ready/ },
+      ),
+    );
+    expect(window.location.search).toBe("?tab=documents&status=ready");
+    read.mockRestore();
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("an address that changes under the open tab changes the list, as the browser's Back does (S88-23)", async () => {
+    const failed = doc("b", "failed", { error: "took longer than 60 s" });
+    const page = (search: string) => {
+      query.current = new URLSearchParams(search);
+      return (
+        <QueryClientProvider client={client}>
+          <KnowledgeDocuments
+            org="northwind"
+            slug="handbook"
+            base={{
+              ...base,
+              documents_by_status: { ready: 1, failed: 1 },
+            }}
+            onChange={async () => undefined}
+          />
+        </QueryClientProvider>
+      );
+    };
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    vi.mocked(api.knowledgeDocuments).mockImplementation(
+      documentsServer([doc("a", "ready"), failed]),
+    );
+    const view = render(page("tab=documents"));
+    expect(await screen.findByText("Document a")).toBeInTheDocument();
+    view.rerender(page("tab=documents&status=failed"));
+    expect(await screen.findByText("Document b")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Document a")).toBeNull());
   });
 
   it("a failed document turns the banner red", async () => {

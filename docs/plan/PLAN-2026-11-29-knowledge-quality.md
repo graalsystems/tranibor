@@ -101,6 +101,8 @@ fail the whole sync if two rows ever shared a digest; results have no source div
 | S88-12 | 4 | M | The detector measured with a real model; the register's precision shown | S88-09 |
 | S88-13 | 5 | M | A disputed hit says so, in a search and a conversation's read | S88-12 |
 | S88-14 | 5 | S | An audit after each sync, on the changed chunks only | S88-12 |
+| S88-22 | 6 | M | A health line has a level and says why; a list carries what a base's state is read from | S88-03, S88-08 |
+| S88-23 | 6 | M | A base's health is seen from the list, measured at the top of its page, and leads to what it counts | S88-10, S88-22 |
 
 ```
 wave 0  00 plan · 01 ADR
@@ -113,6 +115,7 @@ wave 3  09 the audit (04, 05, 07, 08)
 wave 4  11 conflicts tab (09, 10) · 12 measured (09)
         ── D3 again: 0.8 or stop at the register ──
 wave 5  13 disputed hits (12) · 14 audit after sync (12)
+wave 6  22 levels and reasons (03, 08) · 23 seen from the list and actionable (10, 22)
 ```
 
 Waves 1 and 2 deliver value whatever the probe says: a distilled skill stops erasing contradictions and
@@ -342,6 +345,32 @@ minus S88-08, and ADR 0346 is amended to keep its health half only.
   the changed chunks' pairs only, under the base's budget.
 - **Accepted when**: a sync that changed one document starts an audit judging only its pairs, and a sync
   that changed nothing starts none; red with the trigger removed.
+
+### S88-22 · feat(api): a health line has a level and says why, and a list carries a base's state
+
+Added 2026-12-22 from the first production use. Five documents of a real base had failed: the health card
+named them as plain text, and the reason (a PDF with no text) and the original's address were only in the
+documents table. Every base also showed as many "to fix" lines as it had documents, for facts nobody has
+to act on.
+
+- Each line has a `level` (`blocking`, `improve`, `info`); an item carries its `error`, its `source_url` and
+  `needs_new_file`, true when converting the same bytes again cannot succeed.
+- Documents the index refused (`index_failed`) get their own line: the report left them out of every count.
+  `not_in_eval` is absent when the base has no eval set: the eval part already says so.
+- A base carries `sources_failing`, `sources_overdue` and `conflicts_open`, in a listing too, read in one
+  query each for the page and by the report's own rules.
+- **Accepted when**: each is tested on a base built with that state, the listing's queries are counted, and
+  the contract and its types agree.
+
+### S88-23 · feat(web): a base's health is seen from the list, and leads to what it counts
+
+- The registry and a project's knowledge page show a Health column (in place of the state) and a Search
+  quality column, sorted worst first, with a filter on the bases that need attention.
+- The base's page opens on four measures, first in its overview tab, each a link to the tab that shows what
+  it measures. No score, no green, and *not measured* or *never audited* instead of a zero.
+- The health card groups its lines by level; a document opens, a failure says why, links to its original and
+  offers a retry only where one can work. The filter and the open document are in the address.
+- **Accepted when**: vitest covers each of these, in English and in French for the texts.
 
 ## 4. What every story must keep true
 

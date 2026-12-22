@@ -13,8 +13,12 @@ import { KnowledgeDistill } from "@/components/knowledge-distill";
 import { KnowledgeConflictsCard } from "@/components/knowledge-conflicts";
 import { KnowledgeDocuments } from "@/components/knowledge-documents";
 import { KnowledgeExternal } from "@/components/knowledge-external";
-import { KnowledgeHealthCard } from "@/components/knowledge-health";
 import {
+  KnowledgeHealthCard,
+  type KnowledgeLinks,
+} from "@/components/knowledge-health";
+import {
+  KnowledgeIndicators,
   KnowledgeServing,
   KnowledgeStatusBanner,
   KnowledgeUsedBy,
@@ -98,12 +102,29 @@ function countOf(base: KnowledgeBase, tab: KnowledgeTab): number | null {
   return null;
 }
 
+/** Where a tile or a health line leads: a tab of the page, the documents filtered or one of them open. */
+export function linksOf(base: KnowledgeBase, pathname: string): KnowledgeLinks {
+  return {
+    document: (id) =>
+      `${pathname}?tab=documents&document=${encodeURIComponent(id)}`,
+    place: (place) => {
+      if (place === "failed" || place === "working")
+        return `${pathname}?tab=documents&status=${place}`;
+      if (place === "conflicts") return `${pathname}?tab=quality`;
+      // A base served as files has no index tab: its eval is a sentence of the health card.
+      if (place === "search")
+        return `${pathname}?tab=${base.serving_mode === "index" ? "index" : "quality"}`;
+      return `${pathname}?tab=${place}`;
+    },
+  };
+}
+
 /**
  * One knowledge base, in tabs (owner request, 2026-12-22: "a heavy one-page, and above all very long").
  * Above the tabs, always: the name, the description and the Edit button of whoever may edit it
  * (`KnowledgeProperties`), and whether the base can be used now (a status banner). Then one section at a
- * time, its name in the address so a link opens it: the overview (who uses it, how runs read it, the
- * principles skill), the documents, the sources, the quality (health and conflicts), the index (an `index`
+ * time, its name in the address so a link opens it: the overview (four measures that lead to what they
+ * measure, S88-23, who uses it, how runs read it, the principles skill), the documents, the sources, the quality (health and conflicts), the index (an `index`
  * base only) and the access. An unknown or unavailable tab opens the overview. Shown by the
  * organisation's registry (`/knowledge/<kb>`) and inside a project (`/p/<p>/knowledge/<kb>`, S39-14):
  * `back` says where the crumb leads, `headingLevel` keeps one h1 per page (a project's layout already
@@ -161,6 +182,7 @@ export function KnowledgeBaseView({
   // The server's sentence for what this person may not do: shown where the gesture would be.
   const why = data.cannot_reason ?? undefined;
   const offered = tabsOf(data);
+  const links = linksOf(data, pathname);
   const tab: KnowledgeTab = offered.includes(requested as KnowledgeTab)
     ? (requested as KnowledgeTab)
     : "overview";
@@ -232,67 +254,70 @@ export function KnowledgeBaseView({
             />
           </>
         ) : (
-          <div className="grid gap-6 lg:grid-cols-2">
-            <KnowledgeUsedBy base={data} />
-            <KnowledgeServing
-              base={data}
-              canEdit={can.edit}
-              why={why}
-              onChange={(mode) =>
-                void act(() =>
-                  api.updateKnowledgeBase(org, slug, { serving_mode: mode }),
-                )
-              }
-            >
-              <div
-                className="space-y-1 border-t border-line pt-3"
-                data-testid="knowledge-distillation"
+          <>
+            <KnowledgeIndicators base={data} links={links} />
+            <div className="grid gap-6 lg:grid-cols-2">
+              <KnowledgeUsedBy base={data} />
+              <KnowledgeServing
+                base={data}
+                canEdit={can.edit}
+                why={why}
+                onChange={(mode) =>
+                  void act(() =>
+                    api.updateKnowledgeBase(org, slug, { serving_mode: mode }),
+                  )
+                }
               >
-                <p className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-medium text-ink-muted">
-                    {t("partsA.knowledgeBase.principlesSkill")}
-                  </span>
-                  <span>{distillationLabel(data.distillation)}</span>
-                  {data.distillation?.skill ? (
-                    <Link
-                      href={skillHref(String(data.distillation.skill))}
-                      className="underline"
-                    >
-                      {t("partsA.knowledgeBase.review")}
-                    </Link>
-                  ) : null}
-                </p>
-                <p className="text-xs text-ink-muted">
-                  {t("partsA.knowledgeBase.principlesHelp")}
-                </p>
-                {/* The run and the estimate are cards: each takes a line of its own under the buttons. */}
-                <div className="flex flex-wrap items-center gap-2 [&>div]:basis-full [&>section]:basis-full">
-                  {can.distill ? (
-                    <KnowledgeDistill
-                      org={org}
-                      slug={slug}
-                      onStarted={refresh}
-                      distillation={data.distillation}
-                    />
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className={buttonClasses("secondary", "sm")}
-                        disabled
-                        title={why}
+                <div
+                  className="space-y-1 border-t border-line pt-3"
+                  data-testid="knowledge-distillation"
+                >
+                  <p className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-medium text-ink-muted">
+                      {t("partsA.knowledgeBase.principlesSkill")}
+                    </span>
+                    <span>{distillationLabel(data.distillation)}</span>
+                    {data.distillation?.skill ? (
+                      <Link
+                        href={skillHref(String(data.distillation.skill))}
+                        className="underline"
                       >
-                        {t("partsA.knowledge.distill")}
-                      </button>
-                      {why && (
-                        <span className="text-xs text-ink-muted">{why}</span>
-                      )}
+                        {t("partsA.knowledgeBase.review")}
+                      </Link>
+                    ) : null}
+                  </p>
+                  <p className="text-xs text-ink-muted">
+                    {t("partsA.knowledgeBase.principlesHelp")}
+                  </p>
+                  {/* The run and the estimate are cards: each takes a line of its own under the buttons. */}
+                  <div className="flex flex-wrap items-center gap-2 [&>div]:basis-full [&>section]:basis-full">
+                    {can.distill ? (
+                      <KnowledgeDistill
+                        org={org}
+                        slug={slug}
+                        onStarted={refresh}
+                        distillation={data.distillation}
+                      />
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          className={buttonClasses("secondary", "sm")}
+                          disabled
+                          title={why}
+                        >
+                          {t("partsA.knowledge.distill")}
+                        </button>
+                        {why && (
+                          <span className="text-xs text-ink-muted">{why}</span>
+                        )}
                     </>
                   )}
                 </div>
               </div>
             </KnowledgeServing>
           </div>
+          </>
         ))}
       {tab === "documents" && (
         <KnowledgeDocuments
@@ -321,6 +346,10 @@ export function KnowledgeBaseView({
             why={why}
             onIndexed={(indexed) =>
               void act(() => api.updateKnowledgeBase(org, slug, { indexed }))
+            }
+            links={links}
+            onConvert={(id) =>
+              void act(() => api.convertKnowledgeDocument(org, slug, id))
             }
           />
           <KnowledgeConflictsCard

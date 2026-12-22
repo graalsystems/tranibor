@@ -449,6 +449,7 @@ export type {
   KnowledgePermissions,
   KnowledgeSearchResult,
   KnowledgeHealth,
+  KnowledgeHealthItem,
   KnowledgeConflict,
   KnowledgeAuditEstimate,
   KnowledgeConflictPage,

@@ -696,13 +696,34 @@ export const partsA = {
   "partsA.knowledgeHealth.title":
     "Health",
   "partsA.knowledgeHealth.intro":
-    "What the platform can prove about this base, read from its documents and sources with no model. There is no overall score, by design; each line is a fact to fix.",
+    "What the platform can prove about this base, read from its documents and sources with no model. There is no overall score, by design; the lines are grouped by what they ask of you.",
   "partsA.knowledgeHealth.more":
     "… and {count} more",
   "partsA.knowledgeHealth.clean":
     "Nothing to fix among the {count} checks.",
   "partsA.knowledgeHealth.cleanList":
     "Clean: {lines}.",
+  "partsA.knowledgeHealth.level.blocking": "To fix: not served, or no longer followed",
+  "partsA.knowledgeHealth.level.improve": "Could be better",
+  "partsA.knowledgeHealth.level.info": "For information",
+  "partsA.knowledgeHealth.needsNewFile": "This file holds no text to read (a scan, or text turned into shapes). Converting it again changes nothing: replace it with a version whose text can be selected.",
+  "partsA.knowledgeHealth.goDocuments": "Show them in the documents",
+  "partsA.knowledgeHealth.goSources": "Go to the sources",
+  "partsA.knowledgeHealth.line.index_failed": "Documents converted but refused by the search index",
+  "partsA.knowledgeIndicators.label": "The base in four measures",
+  "partsA.knowledgeIndicators.documents": "Documents ready",
+  "partsA.knowledgeIndicators.failed": "{count} failed",
+  "partsA.knowledgeIndicators.working": "{count} still converting",
+  "partsA.knowledgeIndicators.noFailure": "no failure",
+  "partsA.knowledgeIndicators.sources": "Sources in sync",
+  "partsA.knowledgeIndicators.noSource": "no source: documents are uploaded",
+  "partsA.knowledgeIndicators.sourcesWrong": "{failing} failing, {overdue} late",
+  "partsA.knowledgeIndicators.sourcesFine": "no error, none late",
+  "partsA.knowledgeIndicators.search": "Search quality",
+  "partsA.knowledgeIndicators.conflicts": "Conflicts",
+  "partsA.knowledgeIndicators.neverAudited": "never audited",
+  "partsA.knowledgeIndicators.auditHelp": "An audit compares the passages with each other.",
+  "partsA.knowledgeIndicators.conflictsOpen": "waiting for a person",
   "partsA.knowledgeHealth.eval":
     "Eval: {line}",
   "partsA.knowledgeHealth.eval.none":

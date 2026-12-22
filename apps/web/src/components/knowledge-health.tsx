@@ -3,21 +3,25 @@
 
 /**
  * A knowledge base's health (S88-03, S88-10, ADR 0346 §1): what the platform can prove is wrong, one line
- * per defect with the documents it counts. No score and no "good" colour: a line at zero is folded away,
- * a line above zero is shown as a fact to fix.
+ * per defect with the documents it counts. No score and no "good" colour: a line at zero is folded away.
+ * The lines above zero come in three groups (S88-23): what blocks, what could be better, what is only a
+ * fact. Each one leads to what it counts: a document opens, a failure says why, where its original is and
+ * whether converting again can repair it; a group of documents opens the filtered list, a source its tab.
  */
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
-import { Card, ErrorNote } from "@/components/ui";
+import { Card, ErrorNote, buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages, type MessageKey } from "@/lib/i18n";
-import type { KnowledgeBase, KnowledgeHealth, KnowledgeHealthLine } from "@/lib/types";
+import type { KnowledgeBase, KnowledgeHealth, KnowledgeHealthItem, KnowledgeHealthLine } from "@/lib/types";
 
 type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 /** The lines the console knows by their code: a code it does not know yet reads in the API's English. */
 const LINES: ReadonlySet<string> = new Set([
   "failed",
+  "index_failed",
   "converting",
   "warnings",
   "no_outline",
@@ -49,6 +53,41 @@ export function lineNote(line: KnowledgeHealthLine, t: Translate): string | null
     : t("partsA.knowledgeHealth.note.near_duplicates", { threshold: `${threshold} %` });
 }
 
+/** Where a line or a tile leads on the base's page: the documents (all, or those in one state), or another tab. */
+export type KnowledgePlace = "documents" | "failed" | "working" | "sources" | "conflicts" | "search";
+
+/** The addresses of the base's page, organisation-wide or inside a project: one per place, one per document. */
+export interface KnowledgeLinks {
+  place: (place: KnowledgePlace) => string;
+  document: (id: string) => string;
+}
+
+/** The lines that lead somewhere as a whole; the others open their documents one by one. The conflicts are the card below. */
+const PLACES: Readonly<Record<string, KnowledgePlace>> = {
+  failed: "failed",
+  index_failed: "failed",
+  converting: "working",
+  sources_failing: "sources",
+  sources_overdue: "sources",
+};
+/** The lines whose items are not documents: a source's or a conflict's id opens no document. */
+const NOT_DOCUMENTS: ReadonlySet<string> = new Set(["sources_failing", "sources_overdue", "conflicts_open"]);
+/** Up to this many items, a blocking line is open from the start. */
+const OPEN_UP_TO = 10;
+
+/** The documents an item stands for: one, or the two of a near-duplicate pair (`a|b`, `a ≈ b (0.86)`). */
+export function documentsOf(line: KnowledgeHealthLine, item: KnowledgeHealthItem): { id: string; name: string }[] {
+  if (NOT_DOCUMENTS.has(line.key)) return [];
+  const [first, second] = item.id.split("|");
+  const [nameA, nameB] = item.name.split(" ≈ ");
+  return first && second && nameA && nameB
+    ? [
+        { id: first, name: nameA },
+        { id: second, name: nameB },
+      ]
+    : [{ id: item.id, name: item.name }];
+}
+
 /** The eval's part of the report, in one sentence. */
 export function evalLine(evaluation: KnowledgeHealth["eval"], t: Translate): string {
   if (!evaluation.questions) return t("partsA.knowledgeHealth.eval.none");
@@ -68,31 +107,92 @@ export function evalLine(evaluation: KnowledgeHealth["eval"], t: Translate): str
   return evaluation.outdated ? `${scores} ${t("partsA.knowledgeHealth.eval.outdated")}` : scores;
 }
 
-function Line({ line }: { line: KnowledgeHealthLine }) {
+interface Gestures {
+  links: KnowledgeLinks;
+  /** Converts a failed document again; absent for who may not edit. */
+  onConvert?: (id: string) => void;
+}
+
+function Item({ line, item, links, onConvert }: { line: KnowledgeHealthLine; item: KnowledgeHealthItem } & Gestures) {
   const { t } = useMessages();
-  const [open, setOpen] = useState(false);
+  const documents = documentsOf(line, item);
+  return (
+    <li className="flex flex-wrap items-baseline gap-x-3 gap-y-1" data-testid={`health-item-${item.id}`}>
+      <span className="font-mono">
+        {documents.length === 0
+          ? item.name
+          : documents.map((document, n) => (
+              <span key={document.id}>
+                {n > 0 && " ≈ "}
+                <Link href={links.document(document.id)} className="underline hover:text-ink">
+                  {document.name}
+                </Link>
+              </span>
+            ))}
+      </span>
+      {item.source_url && (
+        <a href={item.source_url} className="underline" target="_blank" rel="noreferrer">
+          {t("partsA.knowledgeBase.atSource")}
+        </a>
+      )}
+      {line.key === "failed" && onConvert && !item.needs_new_file && (
+        <button type="button" className={buttonClasses("secondary", "sm")} onClick={() => onConvert(item.id)}>
+          {t("partsA.knowledgeBase.convertAgain")}
+        </button>
+      )}
+      {(item.error || item.needs_new_file) && (
+        <span className="basis-full text-failed-ink">
+          {item.needs_new_file ? t("partsA.knowledgeHealth.needsNewFile") : item.error}
+        </span>
+      )}
+    </li>
+  );
+}
+
+function Line({ line, links, onConvert }: { line: KnowledgeHealthLine } & Gestures) {
+  const { t } = useMessages();
   const items = line.items ?? [];
+  const [open, setOpen] = useState(line.level === "blocking" && line.count <= OPEN_UP_TO);
   const note = lineNote(line, t);
+  const place = PLACES[line.key];
   return (
     <li data-testid={`health-${line.key}`} className="rounded border border-line px-3 py-2">
-      <button type="button" className="flex w-full items-baseline justify-between gap-3 text-left" onClick={() => setOpen(!open)}>
+      <button
+        type="button"
+        aria-expanded={open}
+        className="flex w-full items-baseline justify-between gap-3 text-left"
+        onClick={() => setOpen(!open)}
+      >
         <span>{lineLabel(line, t)}</span>
         <span className="font-mono text-sm">{line.count}</span>
       </button>
       {open && (
-        <ul className="mt-2 space-y-0.5 text-xs text-ink-muted">
+        <ul className="mt-2 space-y-1.5 text-xs text-ink-muted">
           {items.map((item) => (
-            <li key={item.id} className="font-mono">
-              {item.name}
-            </li>
+            <Item key={item.id} line={line} item={item} links={links} onConvert={onConvert} />
           ))}
           {line.count > items.length && <li>{t("partsA.knowledgeHealth.more", { count: line.count - items.length })}</li>}
         </ul>
+      )}
+      {open && place && (
+        <Link href={links.place(place)} className="mt-2 inline-block text-xs underline">
+          {t(place === "sources" ? "partsA.knowledgeHealth.goSources" : "partsA.knowledgeHealth.goDocuments")}
+        </Link>
       )}
       {note && <p className="mt-1 text-xs text-ink-muted">{note}</p>}
     </li>
   );
 }
+
+const LEVELS = [
+  { level: "blocking", title: "partsA.knowledgeHealth.level.blocking" },
+  { level: "improve", title: "partsA.knowledgeHealth.level.improve" },
+  { level: "info", title: "partsA.knowledgeHealth.level.info" },
+] as const satisfies readonly { level: KnowledgeHealthLine["level"]; title: MessageKey }[];
+
+/** A line's group; a level this console does not know yet is shown rather than lost. */
+const levelOf = (line: KnowledgeHealthLine): KnowledgeHealthLine["level"] =>
+  LEVELS.some(({ level }) => level === line.level) ? line.level : "improve";
 
 export function KnowledgeHealthCard({
   org,
@@ -101,6 +201,8 @@ export function KnowledgeHealthCard({
   canEdit,
   why,
   onIndexed,
+  links,
+  onConvert,
 }: {
   org: string;
   slug: string;
@@ -108,10 +210,11 @@ export function KnowledgeHealthCard({
   canEdit: boolean;
   why?: string;
   onIndexed: (indexed: boolean) => void;
-}) {
+} & Gestures) {
   const { t } = useMessages();
   const health = useQuery({
-    queryKey: ["knowledge-health", org, slug, base.updated_at, base.document_count],
+    // A conversion that ends moves a document from one line to another without touching the base's row.
+    queryKey: ["knowledge-health", org, slug, base.updated_at, base.documents_by_status],
     queryFn: () => api.getKnowledgeHealth(org, slug),
   });
   const lines = health.data?.lines ?? [];
@@ -125,11 +228,19 @@ export function KnowledgeHealthCard({
         {health.data && (
           <>
             {found.length ? (
-              <ul className="space-y-1.5">
-                {found.map((line) => (
-                  <Line key={line.key} line={line} />
-                ))}
-              </ul>
+              LEVELS.map(({ level, title }) => {
+                const lines = found.filter((line) => levelOf(line) === level);
+                return lines.length ? (
+                  <section key={level} className="space-y-1.5" data-testid={`health-level-${level}`}>
+                    <h3 className="text-xs font-medium text-ink-muted">{t(title)}</h3>
+                    <ul className="space-y-1.5">
+                      {lines.map((line) => (
+                        <Line key={line.key} line={line} links={links} onConvert={canEdit ? onConvert : undefined} />
+                      ))}
+                    </ul>
+                  </section>
+                ) : null;
+              })
             ) : (
               <p data-testid="health-clean">{t("partsA.knowledgeHealth.clean", { count: clean.length })}</p>
             )}

@@ -29,6 +29,7 @@ from ...knowledge.access import (
     visible_to,
 )
 from ...knowledge.backends.configure import check_external, config_dict
+from ...knowledge.conflicts import open_counts
 from ...knowledge.conversion import conversions
 from ...knowledge.index import is_indexed, refill_language, reindex_base
 from ...knowledge.serving import files_of
@@ -44,6 +45,7 @@ from ...schemas.knowledge import (
 from ...services import data_classes
 from ...services.organisations import organisation_by_slug
 from ._common import (
+    SourceSync,
     _base,
     _declared_index,
     _dto,
@@ -101,12 +103,20 @@ async def list_knowledge_bases(
         descending=False,
         keep=readable,
     )
-    # The sources count and the latest sync of the whole page: one aggregate query, not one per base.
-    sync = await _source_sync(session, [base.id for base in bases])
+    # The sources and the open conflicts of the whole page: one query each, not one per base.
+    ids = [base.id for base in bases]
+    sync = await _source_sync(session, ids)
+    disputed = await open_counts(session, ids)
     return KnowledgeBasePage(
         items=[
             await _dto(
-                session, principal, org, base, grants=grants[base.id], sync=sync.get(base.id, (0, None))
+                session,
+                principal,
+                org,
+                base,
+                grants=grants[base.id],
+                sync=sync.get(base.id, SourceSync()),
+                conflicts_open=disputed.get(base.id, 0),
             )
             for base in bases
         ],

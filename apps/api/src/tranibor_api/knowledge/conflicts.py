@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import undefer
 
@@ -162,6 +162,18 @@ async def counts(session: AsyncSession, base_id: str) -> dict[str, int]:
     ).tuples():
         found[str(state)] = found.get(str(state), 0) + 1
     return found
+
+
+async def open_counts(session: AsyncSession, base_ids: list[str]) -> dict[str, int]:
+    """The open conflicts of several bases, in one query (S88-22); a base without any is absent."""
+    if not base_ids:
+        return {}
+    rows = await session.execute(
+        select(KnowledgeConflict.knowledge_base_id, func.count())
+        .where(KnowledgeConflict.knowledge_base_id.in_(base_ids), KnowledgeConflict.state == "open")
+        .group_by(KnowledgeConflict.knowledge_base_id)
+    )
+    return {str(base_id): int(count) for base_id, count in rows.tuples()}
 
 
 def precision(found: dict[str, int]) -> float | None:

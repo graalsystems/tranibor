@@ -2803,6 +2803,7 @@ export const knowledgeBase: KnowledgeBase = {
   status: "active",
   document_count: 2,
   documents_by_status: { ready: 2 },
+  sources_count: 1,
   created_by: "lea@northwind.dev",
   created_at: iso(60 * 24 * 5),
   restricted: false,
@@ -2912,9 +2913,9 @@ const knowledgeHealth: KnowledgeHealth = {
   chunks: 318,
   eval: { questions: 24, ran_at: now.toISOString(), recall: 0.83, hit_at_1: 0.71, section_recall: 0.78, outdated: false },
   lines: [
-    { key: "draft", label: "Drafts", count: 1, items: [{ id: "d-draft", name: "rollback-checklist.md" }] },
-    { key: "stale", label: "Not reviewed for a year", count: 2, items: [{ id: "d-old-1", name: "on-call.md" }, { id: "d-old-2", name: "escalation.md" }] },
-    { key: "near_duplicates", label: "Near duplicates", count: 1, items: [{ id: "d-dup", name: "deploy-v2.md" }], note: "passages at least 70% alike" },
+    { key: "draft", level: "info", label: "Drafts", count: 1, items: [{ id: "d-draft", name: "rollback-checklist.md" }] },
+    { key: "stale", level: "improve", label: "Not reviewed for a year", count: 2, items: [{ id: "d-old-1", name: "on-call.md" }, { id: "d-old-2", name: "escalation.md" }] },
+    { key: "near_duplicates", level: "improve", label: "Near duplicates", count: 1, items: [{ id: "d-dup", name: "deploy-v2.md" }], note: "passages at least 70% alike" },
   ],
 };
 

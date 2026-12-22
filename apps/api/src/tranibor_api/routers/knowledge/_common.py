@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 from weakref import WeakKeyDictionary
@@ -36,6 +37,9 @@ from ...knowledge.access import (
 )
 from ...knowledge.backends import router as backends
 from ...knowledge.backends.configure import check_external, config_dict
+from ...knowledge.conflicts import open_counts
+from ...knowledge.conversion import needs_new_file
+from ...knowledge.health import failing, overdue
 from ...knowledge.index import is_indexed
 from ...schemas.knowledge import (
     KnowledgeBaseCreate,
@@ -184,6 +188,7 @@ def _document_dto(
         source=document.source,
         status=document.status,
         error=document.error,
+        needs_new_file=needs_new_file(document.status, document.error),
         warnings=list(document.warnings or []),
         created_by=document.created_by,
         created_at=document.created_at,
@@ -205,6 +210,7 @@ async def _dto(
     with_documents: bool = False,
     grants: list[KnowledgeGrant] | None = None,
     sync: SourceSync | None = None,
+    conflicts_open: int | None = None,
 ) -> KnowledgeBaseDto:
     held = grants if grants is not None else await _load_grants(session, base)
     allowed = {action: decide(principal, org, base, action, held) for action in KnowledgeAction}
@@ -240,9 +246,10 @@ async def _dto(
                 )
             ).tuples()
         ]
-    sources_count, last_synced_at = (
-        sync if sync is not None else (await _source_sync(session, [base.id])).get(base.id, (0, None))
-    )
+    if sync is None:
+        sync = (await _source_sync(session, [base.id])).get(base.id, SourceSync())
+    if conflicts_open is None:
+        conflicts_open = (await open_counts(session, [base.id])).get(base.id, 0)
     return KnowledgeBaseDto(
         slug=base.slug,
         name=base.name,
@@ -271,8 +278,11 @@ async def _dto(
         sources=[await _source_dto(session, source) for source in await _sources(session, base)]
         if with_documents
         else None,
-        sources_count=sources_count,
-        last_synced_at=last_synced_at,
+        sources_count=sync.count,
+        last_synced_at=sync.last_synced_at,
+        sources_failing=sync.failing,
+        sources_overdue=sync.overdue,
+        conflicts_open=conflicts_open,
         distillation=base.distillation,
         audit=base.audit,
         audit_after_sync=base.audit_after_sync,
@@ -330,20 +340,43 @@ async def _used_by(
     ]
 
 
-#: a base's sources: how many, and the latest sync across them (None when none has synced)
-SourceSync = tuple[int, datetime | None]
+@dataclass
+class SourceSync:
+    """A base's sources, summed: how many, the latest sync across them, and how many need a person."""
+
+    count: int = 0
+    #: None when none has synced
+    last_synced_at: datetime | None = None
+    failing: int = 0
+    overdue: int = 0
 
 
 async def _source_sync(session: AsyncSession, base_ids: list[str]) -> dict[str, SourceSync]:
-    """Each base's sources count and latest sync, in one query; a base without a source is absent."""
+    """Each base's sources summed, in one query; a base without a source is absent. Lateness is read by
+    the health report's own rule (`health.overdue`), so the list and the report never disagree."""
     if not base_ids:
         return {}
+    now = utcnow()
     rows = await session.execute(
-        select(KnowledgeSource.knowledge_base_id, func.count(), func.max(KnowledgeSource.last_synced_at))
-        .where(KnowledgeSource.knowledge_base_id.in_(base_ids))
-        .group_by(KnowledgeSource.knowledge_base_id)
+        select(
+            KnowledgeSource.knowledge_base_id,
+            KnowledgeSource.status,
+            KnowledgeSource.last_error,
+            KnowledgeSource.refresh_mode,
+            KnowledgeSource.interval_minutes,
+            KnowledgeSource.next_sync_at,
+            KnowledgeSource.last_synced_at,
+        ).where(KnowledgeSource.knowledge_base_id.in_(base_ids))
     )
-    return {str(base_id): (int(count), latest) for base_id, count, latest in rows.tuples()}
+    found: dict[str, SourceSync] = {}
+    for row in rows:
+        sync = found.setdefault(str(row.knowledge_base_id), SourceSync())
+        sync.count += 1
+        sync.failing += failing(row)
+        sync.overdue += overdue(row, now)
+        if row.last_synced_at is not None:
+            sync.last_synced_at = max(sync.last_synced_at or row.last_synced_at, row.last_synced_at)
+    return found
 
 
 async def _sources(session: AsyncSession, base: KnowledgeBase) -> list[KnowledgeSource]:

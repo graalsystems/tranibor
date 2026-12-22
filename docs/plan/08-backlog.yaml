@@ -10641,6 +10641,27 @@ stories:
     depends_on: [S88-12]
     acceptance:
       - "A sync that changed one document starts an audit of its pairs only, a sync that changed nothing starts none; red with the trigger removed"
+  - id: S88-22
+    title: "contract(api), feat(api): a health line has a level and says why, and a list carries a base's state"
+    stream: S88
+    sprint: 6
+    priority: 1
+    size: M
+    depends_on: [S88-03, S88-08]
+    acceptance:
+      - "Each line has a level; a failure carries its reason, its original's address and whether only a new file repairs it; an index_failed document has its line"
+      - "A listing carries sources_failing, sources_overdue and conflicts_open, one query each for the page, by the report's own rules"
+  - id: S88-23
+    title: "feat(web): a base's health is seen from the list, measured at the top of its page, and leads to what it counts"
+    stream: S88
+    sprint: 6
+    priority: 2
+    size: M
+    depends_on: [S88-10, S88-22]
+    acceptance:
+      - "Both lists show health and search quality, worst first, and filter the bases that need attention"
+      - "Four measures at the top of the overview lead to what they measure; none is a score, and what was not measured says so"
+      - "A failed document opens from the health card with its reason and its original; a retry is offered only where one can work"
   - id: S104-00
     title: "docs(adr, plan): a code session opens a person's coding CLI on a project, under a key of its own, and hands a work item back"
     stream: S104

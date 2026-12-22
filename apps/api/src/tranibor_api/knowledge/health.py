@@ -12,13 +12,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal, Protocol
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db.models import KnowledgeBase, KnowledgeChunk, KnowledgeDocument, KnowledgeSource
 from . import conflicts, okf
+from .conversion import needs_new_file
 from .index import is_indexed
 from .minhash import THRESHOLD, near_duplicates
 
@@ -29,21 +30,42 @@ LATE_INTERVALS = 2
 #: A `cron` source is overdue when its next sync is this late: a cron has no interval to measure.
 CRON_LATE = timedelta(days=1)
 
+#: What a line asks of a curator (S88-22). `blocking`: content the base should serve and does not, or a source
+#: it no longer follows. `improve`: served, and could be served better. `info`: a fact, nothing is wrong.
+Level = Literal["blocking", "improve", "info"]
+
 
 @dataclass
 class Line:
     key: str
     label: str
+    level: Level
     count: int = 0
-    #: `{"id", "name"}` of what it counts: documents, or sources for the source lines
-    items: list[dict[str, str]] = field(default_factory=list)
+    #: `{"id", "name"}` of what it counts: documents, or sources for the source lines; a failure adds its
+    #: `error`, a document its `source_url`, and `needs_new_file` when converting again cannot repair it
+    items: list[dict[str, Any]] = field(default_factory=list)
     #: one sentence of what the line does not see, when it is an approximation
     note: str | None = None
 
-    def add(self, item_id: str, name: str) -> None:
+    def add(self, item_id: str, name: str, **facts: Any) -> None:
         self.count += 1
         if len(self.items) < NAMED:
-            self.items.append({"id": item_id, "name": name})
+            self.items.append({"id": item_id, "name": name, **facts})
+
+
+class Synced(Protocol):
+    """What a source's state is read from: a `KnowledgeSource`, or the same columns of a listing's row."""
+
+    @property
+    def status(self) -> str: ...
+    @property
+    def last_error(self) -> str | None: ...
+    @property
+    def refresh_mode(self) -> str: ...
+    @property
+    def interval_minutes(self) -> int: ...
+    @property
+    def next_sync_at(self) -> datetime | None: ...
 
 
 def _aware(moment: datetime | None) -> datetime | None:
@@ -53,7 +75,12 @@ def _aware(moment: datetime | None) -> datetime | None:
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
 
-def overdue(source: KnowledgeSource, now: datetime) -> bool:
+def failing(source: Synced) -> bool:
+    """Whether a source's last sync failed, whole or in part."""
+    return source.status == "failed" or bool(source.last_error)
+
+
+def overdue(source: Synced, now: datetime) -> bool:
     """Whether a source's next sync is late enough to say so: `manual` never is."""
     if source.refresh_mode == "manual":
         return False
@@ -74,11 +101,13 @@ async def _near_duplicates(session: AsyncSession, base: KnowledgeBase) -> tuple[
     twins = Line(
         "near_duplicates",
         "Pairs of documents that are near duplicates (often two versions of one document)",
+        "improve",
         note=f"Estimated from MinHash signatures, reported at a similarity of {THRESHOLD:.0%} or more.",
     )
     unsigned = Line(
         "unsigned",
         "Documents not compared for near duplicates yet (converted before; reindex or convert again)",
+        "info",
     )
     names: dict[str, str] = {}
     signed: list[tuple[str, list[int]]] = []
@@ -107,8 +136,8 @@ async def _near_duplicates(session: AsyncSession, base: KnowledgeBase) -> tuple[
 
 
 async def _source_lines(session: AsyncSession, base: KnowledgeBase, now: datetime) -> tuple[Line, Line]:
-    failing = Line("sources_failing", "Sources whose last sync failed")
-    late = Line("sources_overdue", "Sources whose next sync is overdue")
+    broken = Line("sources_failing", "Sources whose last sync failed", "blocking")
+    late = Line("sources_overdue", "Sources whose next sync is overdue", "blocking")
     for source in (
         await session.execute(
             select(KnowledgeSource)
@@ -116,28 +145,30 @@ async def _source_lines(session: AsyncSession, base: KnowledgeBase, now: datetim
             .order_by(KnowledgeSource.name, KnowledgeSource.id)
         )
     ).scalars():
-        if source.status == "failed" or source.last_error:
-            failing.add(source.id, source.name)
+        if failing(source):
+            broken.add(source.id, source.name, error=source.last_error)
         if overdue(source, now):
             late.add(source.id, source.name)
-    return failing, late
+    return broken, late
 
 
 async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> dict[str, Any]:
     """The lines of the report, in the order a curator fixes them."""
-    failed = Line("failed", "Documents whose conversion failed")
-    waiting = Line("converting", "Documents not converted yet")
-    warned = Line("warnings", "Documents converted with a part left out")
+    failed = Line("failed", "Documents whose conversion failed", "blocking")
+    refused = Line("index_failed", "Documents converted but refused by the search index", "blocking")
+    waiting = Line("converting", "Documents not converted yet", "info")
+    warned = Line("warnings", "Documents converted with a part left out", "improve")
     flat = Line(
         "no_outline",
         "Documents with no heading",
+        "improve",
         note="Read in the database as a line starting with `#`; a heading inside a fenced block counts.",
     )
     deprecated = Line(
-        "deprecated", "Documents that declare themselves deprecated (neither served nor searched)"
+        "deprecated", "Documents that declare themselves deprecated (neither served nor searched)", "info"
     )
-    draft = Line("draft", "Documents that declare themselves drafts (still served)")
-    stale = Line("stale", "Documents past their `stale_after` and still served")
+    draft = Line("draft", "Documents that declare themselves drafts (still served)", "info")
+    stale = Line("stale", "Documents past their `stale_after` and still served", "improve")
     has_heading = or_(KnowledgeDocument.markdown.like("#%"), KnowledgeDocument.markdown.contains("\n#"))
     rows = (
         await session.execute(
@@ -147,6 +178,8 @@ async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> d
                 KnowledgeDocument.title,
                 KnowledgeDocument.status,
                 KnowledgeDocument.warnings,
+                KnowledgeDocument.error,
+                KnowledgeDocument.source_url,
                 func.substr(KnowledgeDocument.markdown, 1, okf.HEAD_CHARS),
                 has_heading,
             )
@@ -155,9 +188,14 @@ async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> d
         )
     ).tuples()
     ready: list[tuple[str, str, str]] = []
-    for doc_id, filename, title, status, warnings, head, headed in rows:
+    for doc_id, filename, title, status, warnings, error, url, head, headed in rows:
         if status == "failed":
-            failed.add(doc_id, filename)
+            failed.add(
+                doc_id, filename, error=error, source_url=url, needs_new_file=needs_new_file(status, error)
+            )
+            continue
+        if status == "index_failed":
+            refused.add(doc_id, filename, error=error, source_url=url)
             continue
         if status in ("pending", "converting"):
             waiting.add(doc_id, filename)
@@ -166,35 +204,38 @@ async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> d
             continue
         ready.append((doc_id, filename, title))
         if warnings:
-            warned.add(doc_id, filename)
+            warned.add(doc_id, filename, source_url=url)
         lifecycle = okf.lifecycle(head or "", now)
         if lifecycle is not None and lifecycle["status"] == "deprecated":
-            deprecated.add(doc_id, filename)
+            deprecated.add(doc_id, filename, source_url=url)
             continue
         if not headed:
-            flat.add(doc_id, filename)
+            flat.add(doc_id, filename, source_url=url)
         if lifecycle is not None and lifecycle["status"] == "draft":
-            draft.add(doc_id, filename)
+            draft.add(doc_id, filename, source_url=url)
         if lifecycle is not None and lifecycle["stale"]:
-            stale.add(doc_id, filename)
+            stale.add(doc_id, filename, source_url=url)
 
-    failing, late = await _source_lines(session, base, now)
+    broken, late = await _source_lines(session, base, now)
 
     expected: set[str] = set()
     for case in base.eval_set or []:
         expected |= {str(name).strip().lower() for name in case.get("expected") or []}
-    unasked = Line("not_in_eval", "Ready documents no question of the eval set expects")
+    unasked = Line("not_in_eval", "Ready documents no question of the eval set expects", "info")
     for doc_id, filename, title in ready:
         if filename.lower() not in expected and title.lower() not in expected:
             unasked.add(doc_id, filename)
 
     twins, unsigned = await _near_duplicates(session, base)
-    disputed = Line("conflicts_open", "Open conflicts between passages (see the conflicts register)")
+    disputed = Line(
+        "conflicts_open", "Open conflicts between passages (see the conflicts register)", "improve"
+    )
     for conflict in await conflicts.listed(session, base.id, "open", limit=NAMED):
         disputed.items.append({"id": conflict.id, "name": f"{conflict.filename_a} ≠ {conflict.filename_b}"})
     disputed.count = (await conflicts.counts(session, base.id))["open"]
     lines = [
         failed,
+        refused,
         waiting,
         warned,
         flat,
@@ -204,9 +245,10 @@ async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> d
         twins,
         unsigned,
         disputed,
-        failing,
+        broken,
         late,
-        unasked,
+        # Without an eval set nothing expects any document: the eval part says so, once.
+        *([unasked] if base.eval_set else []),
     ]
     result = base.eval_result or {}
     chunks = (
@@ -218,7 +260,7 @@ async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> d
     ).scalar_one()
     return {
         "computed_at": now,
-        "documents": len(ready) + failed.count + waiting.count,
+        "documents": len(ready) + failed.count + refused.count + waiting.count,
         "ready": len(ready),
         "indexed": is_indexed(base),
         "chunks": int(chunks),
@@ -235,6 +277,7 @@ async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> d
             {
                 "key": line.key,
                 "label": line.label,
+                "level": line.level,
                 "count": line.count,
                 "items": line.items,
                 "note": line.note,

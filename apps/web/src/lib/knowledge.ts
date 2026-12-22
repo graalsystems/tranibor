@@ -106,6 +106,121 @@ export function usedByLabel(
   return tl("lib.knowledge.usedByAll");
 }
 
+/** What a list says of a base's health (S88-23): a few words, the banner's sentence as its title. */
+export interface HealthBadge {
+  tone: HealthTone;
+  label: string;
+  /** What is wrong, each counted: `5 documents failed`. */
+  wrong: string[];
+  title: string;
+  /** Something waits for a person: what the "To fix" filter keeps. */
+  attention: boolean;
+  /** The order of a sort: what needs a person first, then work running, ready, empty, archived. */
+  rank: number;
+}
+const HEALTH_RANK: Record<BaseHealth["state"], number> = {
+  attention: 1,
+  converting: 2,
+  ready: 3,
+  empty: 4,
+  archived: 5,
+};
+
+/** The state of a base in a list, read as its banner reads it, with what is wrong counted in a few words. */
+export function healthBadge(base: KnowledgeBase): HealthBadge {
+  const health = baseHealth(base);
+  const counts = base.documents_by_status ?? {};
+  const failed = (counts.failed ?? 0) + (counts.index_failed ?? 0);
+  const failing = base.sources_failing ?? 0;
+  const overdue = base.sources_overdue ?? 0;
+  const disputed = base.conflicts_open ?? 0;
+  const wrong =
+    health.state === "attention"
+      ? [
+          failed
+            ? counted(
+                failed,
+                "lib.knowledge.health.short.failed.one",
+                "lib.knowledge.health.short.failed.many",
+              )
+            : "",
+          failing
+            ? counted(
+                failing,
+                "lib.knowledge.health.short.sourcesFailing.one",
+                "lib.knowledge.health.short.sourcesFailing.many",
+              )
+            : "",
+          overdue
+            ? counted(
+                overdue,
+                "lib.knowledge.health.overdueSources.one",
+                "lib.knowledge.health.overdueSources.many",
+              )
+            : "",
+          disputed
+            ? counted(
+                disputed,
+                "lib.knowledge.health.short.disputed.one",
+                "lib.knowledge.health.short.disputed.many",
+              )
+            : "",
+        ].filter(Boolean)
+      : [];
+  return {
+    tone: health.tone,
+    label: health.title,
+    wrong,
+    title: health.detail,
+    attention: health.state === "attention",
+    // A failure comes before a conflict, which stops nobody from being served.
+    rank: health.tone === "danger" ? 0 : HEALTH_RANK[health.state],
+  };
+}
+
+/** Below this share of expected documents found, a base's search misses more than it finds. */
+const RECALL_POOR = 0.5;
+/** Below this share, its search is worth a look. */
+const RECALL_FAIR = 0.8;
+
+/** What the last eval says of a base's search (recall@5), or that nothing was measured (S88-23). */
+export function searchQuality(
+  base: Pick<KnowledgeBase, "eval_set" | "eval_result" | "index_backend">,
+): { tone?: HealthTone; label: string; title: string; recall: number | null } {
+  if (base.index_backend === "external") {
+    return {
+      label: "—",
+      title: tl("lib.knowledge.quality.external"),
+      recall: null,
+    };
+  }
+  const questions = (base.eval_set ?? []).length;
+  const recall = base.eval_result?.recall;
+  if (!questions || typeof recall !== "number") {
+    return {
+      label: tl("lib.knowledge.quality.notMeasured"),
+      title: tl(
+        questions
+          ? "lib.knowledge.quality.neverRun"
+          : "lib.knowledge.quality.noQuestion",
+      ),
+      recall: null,
+    };
+  }
+  const tone: HealthTone | undefined =
+    recall < RECALL_POOR ? "danger" : recall < RECALL_FAIR ? "warn" : undefined;
+  return {
+    ...(tone ? { tone } : {}),
+    label: recallLabel(recall),
+    title: counted(
+      questions,
+      "lib.knowledge.quality.measured.one",
+      "lib.knowledge.quality.measured.many",
+    ),
+    recall,
+  };
+}
+
 /** `{"ready": 3, "failed": 1}` → `3 ready · 1 failed`. */
 export function statusSummary(
   counts: Record<string, number> | undefined,
@@ -123,6 +238,12 @@ export function statusSummary(
       "lib.knowledge.status.converting",
     ],
     ["failed", "lib.knowledge.status.failed", "lib.knowledge.status.failed"],
+    // Converted, but the search index refused it (#3370): in no other count.
+    [
+      "index_failed",
+      "lib.knowledge.status.indexFailed",
+      "lib.knowledge.status.indexFailed",
+    ],
   ];
   const parts = order
     .filter(([s]) => (counts ?? {})[s])
@@ -881,7 +1002,16 @@ export function baseHealth(
     KnowledgeBase,
     "status" | "documents_by_status" | "sources" | "serving_mode"
   > &
-    Partial<Pick<KnowledgeBase, "index_backend" | "index">>,
+    Partial<
+      Pick<
+        KnowledgeBase,
+        | "index_backend"
+        | "index"
+        | "sources_failing"
+        | "sources_overdue"
+        | "conflicts_open"
+      >
+    >,
 ): BaseHealth {
   const counts = base.documents_by_status ?? {};
   const ready = counts.ready ?? 0;
@@ -896,6 +1026,11 @@ export function baseHealth(
   const broken = sources.filter(
     (s) => s.status === "failed" || Boolean(s.last_error),
   );
+  // A listing carries no source, only how many failed (S88-22): the state is the same, without the names.
+  const brokenCount = base.sources
+    ? broken.length
+    : (base.sources_failing ?? 0);
+  const overdue = base.sources_overdue ?? 0;
   const syncing = sources.filter((s) => s.status === "syncing");
   const served = ready
     ? counted(
@@ -930,7 +1065,7 @@ export function baseHealth(
       detail: tl("lib.knowledge.health.externalDetail"),
     };
   }
-  if (failed || unindexed || broken.length || embeddingRefusal) {
+  if (failed || unindexed || brokenCount || overdue || embeddingRefusal) {
     const what = [
       embeddingRefusal
         ? tl("lib.knowledge.health.embeddingRefused", {
@@ -959,6 +1094,19 @@ export function baseHealth(
             {
               names: broken.map((s) => s.name).join(", "),
             },
+          )
+        : brokenCount
+          ? counted(
+              brokenCount,
+              "lib.knowledge.health.short.sourcesFailing.one",
+              "lib.knowledge.health.short.sourcesFailing.many",
+            )
+          : "",
+      overdue
+        ? counted(
+            overdue,
+            "lib.knowledge.health.overdueSources.one",
+            "lib.knowledge.health.overdueSources.many",
           )
         : "",
     ].filter(Boolean);
@@ -992,6 +1140,23 @@ export function baseHealth(
       tone: "neutral",
       title: tl("lib.knowledge.health.emptyTitle"),
       detail: tl("lib.knowledge.health.emptyDetail"),
+    };
+  }
+  const disputed = base.conflicts_open ?? 0;
+  if (disputed) {
+    // Served and searched, but two passages cannot both hold: a person decides (ADR 0346 §7).
+    return {
+      state: "attention",
+      tone: "warn",
+      title: tl("lib.knowledge.health.disputedTitle"),
+      detail: tl("lib.knowledge.health.attentionDetail", {
+        what: counted(
+          disputed,
+          "lib.knowledge.health.disputed.one",
+          "lib.knowledge.health.disputed.many",
+        ),
+        served,
+      }),
     };
   }
   const how = tl(
