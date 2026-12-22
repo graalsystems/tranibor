@@ -2884,7 +2884,11 @@ whatever the operator's `offline` directory holds: it takes the operator's copy 
 `ask`, else the one in the image's own plugin directory (`TRANIBOR_PLUGINS_BUNDLED`),
 under the same checks (`plugins.lock`, content digest, `core` range). Only `ask` is read from there: no other
 bundled plugin becomes installable, and an `offline` directory built from your own plugin list needs no
-`ask` in it. `TRANIBOR_ASK_INSTALL_STOPPED=true` still installs it stopped.
+`ask` in it. `TRANIBOR_ASK_INSTALL_STOPPED=true` still installs it stopped. **It also follows the core**
+(ADR 0352, S63-159): at every start-up an `ask` still as the platform installed it is upgraded to the newer
+version the deployment supplies, within the same major version, keeping its audience, overrides, stopped state
+and bindings. An administrator who wants to stay on a version sends `hold: true` with the upgrade (`POST /orgs/{org}/plugins/ask/upgrade`; `hold: false` releases it); an uninstalled one is
+not brought back; a downgrade never happens.
 
 **Default plugins.** Once started, the API installs each `defaultPlugins` entry in every organisation,
 in the background (a slow registry never holds the readiness probe), and in each organisation created

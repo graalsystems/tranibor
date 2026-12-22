@@ -1707,6 +1707,8 @@ with the reason.
 The house assistant `ask` is the one plugin that does not depend on your `offline` directory: the core ships it
 in the image (its plugin directory, `TRANIBOR_PLUGINS_BUNDLED` to point elsewhere) and installs it in every organisation from
 there when your directory does not carry it (your copy wins when it does). The same lock and digest checks apply.
+Unlike other plugins, an `ask` left as the platform installed it is upgraded to the version you supply at the next
+start (same major version, never a downgrade); an administrator holds a version with `hold: true` on `POST /plugins/ask/upgrade` (ADR 0352).
 
 ### What a fetch checks
 

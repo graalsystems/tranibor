@@ -6464,6 +6464,8 @@ export type PluginUpgrade = {
   version?: string;
   /** install first the plugins the new version requires that the organisation lacks (S102-20) */
   with_required?: boolean;
+  /** the house assistant `ask` only (ADR 0352): true keeps the core from moving the version the organisation is on, false releases the hold; absent leaves it unchanged */
+  hold?: boolean;
 };
 
 /** An agent whose new revision is saved and not in production, its conversation suites refusing it (ADR 0140). */

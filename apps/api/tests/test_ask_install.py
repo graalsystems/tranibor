@@ -331,3 +331,140 @@ async def test_uninstalling_an_assistant_clears_the_default_that_named_it(
     removed = await client.delete(f"{ORG}/assistants/investment-assistant")
     assert removed.status_code == 204, removed.text
     assert (await client.get(f"{ORG}/assistant-defaults")).json()["project"] is None
+
+
+# ───────────────────────── the house assistant follows the core (S63-159, ADR 0352) ─────────────────────────
+
+
+def _older_ask(root: Path, version: str) -> None:
+    """A copy of the bundled `ask` that says it is `version`: what an organisation installed long ago."""
+    shutil.copytree(ASK, root / "ask" / version)
+    manifest = root / "ask" / version / "plugin.yaml"
+    text = manifest.read_text(encoding="utf-8")
+    shipped = _shipped()
+    assert f"version: {shipped}" in text
+    manifest.write_text(text.replace(f"version: {shipped}", f"version: {version}", 1), encoding="utf-8")
+
+
+def _shipped() -> str:
+    import yaml
+
+    return str(yaml.safe_load((ASK / "plugin.yaml").read_text(encoding="utf-8"))["metadata"]["version"])
+
+
+async def _plugin_row() -> Any:
+    from sqlalchemy import select
+    from tranibor_api.db.models import OrgPlugin
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        found = (await session.execute(select(OrgPlugin).where(OrgPlugin.name == "ask"))).scalar_one()
+        return found.version, found.installed_by
+
+
+@pytest.fixture
+def old_install(offline: Path) -> Path:
+    """The organisation first met the core when it shipped `ask` 0.3.0 only."""
+    shutil.rmtree(offline / "ask" / "0.1.0")
+    _older_ask(offline, "0.3.0")
+    return offline
+
+
+async def _ship_current(root: Path) -> None:
+    shutil.copytree(ASK, root / "ask" / "current")
+
+
+async def test_an_ask_older_than_the_core_ships_is_upgraded_keeping_what_the_organisation_set(
+    client: AsyncClient, admin: str, org: str, old_install: Path
+) -> None:
+    assert await _reconcile() == [("northwind", "installed")]
+    assert (await _plugin_row())[0] == "0.3.0"
+    overrides = {"budget": {"per_user_month_usd": 3}}
+    patched = await client.patch(f"{ORG}/assistants/ask", json={"policy_overrides": overrides})
+    assert patched.status_code == 200, patched.text
+    stopped = await client.post(f"{ORG}/assistants/ask/stop", json={"reason": "not yet"})
+    assert stopped.status_code == 200, stopped.text
+    assert await _reconcile() == [("northwind", "decided")], "nothing newer is shipped yet"
+
+    await _ship_current(old_install)
+    assert await _reconcile() == [("northwind", "upgraded")]
+    assert (await _plugin_row())[0] == _shipped()
+    house = (await client.get(f"{ORG}/assistants/ask")).json()
+    assert house["policy_overrides"] == overrides, "the organisation's overrides survive"
+    assert house["stopped"] is not None, "a stopped Ask stays stopped"
+    assert house["audience_groups"] == ["@members"]
+    assert await _reconcile() == [("northwind", "decided")], "a second pass changes nothing"
+    audit = await _audit_actions()
+    assert audit.count("assistant.house_upgraded") == 1
+
+
+async def _audit_actions() -> list[str]:
+    from sqlalchemy import select
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        return [a for (a,) in (await session.execute(select(AuditLog.action))).all()]
+
+
+async def test_an_ask_an_administrator_upgraded_without_a_hold_is_still_followed(
+    client: AsyncClient, admin: str, org: str, old_install: Path
+) -> None:
+    """Production's shape: default, `offline`, `installed_by` a person. A routine upgrade is no hold."""
+    await _reconcile()
+    _older_ask(old_install, "0.3.5")
+    moved = await client.post(f"{ORG}/plugins/ask/upgrade", json={"version": "0.3.5"})
+    assert moved.status_code == 200, moved.text
+    assert (await _plugin_row()) == ("0.3.5", ADMIN), "installed by a person"
+    await _ship_current(old_install)
+    assert await _reconcile() == [("northwind", "upgraded")]
+    assert (await _plugin_row())[0] == _shipped()
+
+
+async def test_a_held_ask_is_never_moved_until_the_hold_is_released(
+    client: AsyncClient, admin: str, org: str, old_install: Path
+) -> None:
+    await _reconcile()
+    _older_ask(old_install, "0.3.5")
+    held = await client.post(f"{ORG}/plugins/ask/upgrade", json={"version": "0.3.5", "hold": True})
+    assert held.status_code == 200, held.text
+    assert (await _settings())["ask"]["held_version"] == "0.3.5"
+    await _ship_current(old_install)
+    assert await _reconcile() == [("northwind", "decided")]
+    assert (await _plugin_row())[0] == "0.3.5", "a held Ask is never moved"
+    released = await client.post(f"{ORG}/plugins/ask/upgrade", json={"version": "0.3.5", "hold": False})
+    assert released.status_code == 200, released.text
+    assert "held_version" not in (await _settings())["ask"]
+    assert await _reconcile() == [("northwind", "upgraded")]
+    assert (await _plugin_row())[0] == _shipped()
+
+
+async def test_a_hold_is_for_ask_alone(client: AsyncClient, admin: str, org: str, offline: Path) -> None:
+    await _investment(client, ["investors"])
+    refused = await client.post(f"{ORG}/plugins/investment-assistant/upgrade", json={"hold": True})
+    assert refused.status_code == 422, refused.text
+
+
+async def test_a_newer_ask_is_never_downgraded_and_a_new_major_is_left_to_an_administrator(
+    client: AsyncClient, admin: str, org: str, offline: Path
+) -> None:
+    await _reconcile()
+    assert (await _plugin_row())[0] == _shipped()
+    shutil.rmtree(offline / "ask" / "0.1.0")
+    _older_ask(offline, "0.2.0")
+    assert await _reconcile() == [("northwind", "decided")], "the supply is older: no downgrade"
+    assert (await _plugin_row())[0] == _shipped()
+    shutil.rmtree(offline / "ask" / "0.2.0")
+    _older_ask(offline, "1.0.0")
+    assert await _reconcile() == [("northwind", "decided")], "another major is an administrator's gesture"
+    assert (await _plugin_row())[0] == _shipped()
+
+
+async def test_an_uninstalled_ask_is_not_brought_back_by_a_newer_one(
+    client: AsyncClient, admin: str, org: str, old_install: Path
+) -> None:
+    await _reconcile()
+    assert (await client.delete(f"{ORG}/assistants/ask")).status_code == 204
+    await _ship_current(old_install)
+    assert await _reconcile() == [("northwind", "decided")]
+    assert await _ask(client) is None

@@ -69,6 +69,9 @@ class PluginInstall(Dto):
 class PluginUpgrade(Dto):
     version: str | None = Field(default=None, min_length=1, max_length=128)
     with_required: bool = False
+    #: The house assistant `ask` only (ADR 0352): `true` holds the version the organisation is on after this
+    #: upgrade, so the core no longer moves it; `false` releases the hold. Absent: no change to the hold.
+    hold: bool | None = None
 
 
 class PluginHeldAgent(Dto):

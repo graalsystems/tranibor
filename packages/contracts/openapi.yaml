@@ -17042,6 +17042,7 @@ components:
       properties:
         version: { type: string, minLength: 1, maxLength: 128, description: "an exact version or a range; absent, the newest admissible" }
         with_required: { type: boolean, default: false, description: "install first the plugins the new version requires that the organisation lacks (S102-20)" }
+        hold: { type: boolean, description: "the house assistant `ask` only (ADR 0352): true keeps the core from moving the version the organisation is on, false releases the hold; absent leaves it unchanged" }
     PluginHeldAgent:
       type: object
       additionalProperties: false

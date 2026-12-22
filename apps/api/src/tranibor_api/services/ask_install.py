@@ -20,8 +20,16 @@ organisation that exists, and when an organisation is created. It is idempotent 
   (`TRANIBOR_ASK_INSTALL_STOPPED=true`, `Settings.ask_install_stopped`) it is installed STOPPED:
   an administrator starts it when the organisation decides to;
 - **an administrator's decision is final**: the first pass writes a marker (`settings.ask`), and once it is
-  there nothing is touched again. A stop stays a stop, an uninstall stays an uninstall, through every restart
-  and every upgrade of the platform;
+  there the assistant is never installed again. A stop stays a stop, an uninstall stays an uninstall, through
+  every restart and every upgrade of the platform;
+- **the house assistant follows the core** (ADR 0352, S63-159, amending the ADR 0040 rule for `ask` alone): an
+  `ask` that is the default install from `offline` and that no administrator HELD
+  (`settings.ask.held_version`, set and released by `hold` on `POST /plugins/ask/upgrade`; who installed or
+  upgraded it is irrelevant) is moved at
+  every reconcile to the version the deployment supplies, when that is newer and of the same major. Same gate,
+  same upgrade path as an administrator's (`plugin_installer.upgrade`), so its audience, overrides, started or
+  stopped state and bindings stay; audited `assistant.house_upgraded`. Never a downgrade, never a held one,
+  never an uninstalled one; a failure is logged and retried at the next start;
 - an organisation where the plugin cannot be obtained (no offline directory, a refused signature) is logged
   and retried at the next start: no marker is written.
 """
@@ -39,6 +47,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from tranibor_core import utcnow
 from tranibor_core.plugins import Plugin, PluginError
 from tranibor_core.plugins.sources import SourceError
+from tranibor_core.plugins.versions import Version, VersionError
 
 from ..audit import record
 from ..config import Settings, get_settings
@@ -69,6 +78,7 @@ STOPPED_REASON = "this deployment installs the house assistant stopped"
 INSTALLED = "installed"
 DECIDED = "decided"  # the marker is there: an administrator's choice, left alone
 UNAVAILABLE = "unavailable"
+UPGRADED = "upgraded"  # the marker is there and the installation was moved to the version the core ships
 
 
 def _lock_number(org_id: str) -> int:
@@ -130,14 +140,75 @@ async def _ensure_plugin(session: AsyncSession, org_id: str, settings: Settings)
     return True
 
 
+def _held(row: Any, marker: dict[str, Any]) -> bool:
+    """The platform does not own this installation: it is not the default install from `offline`, or an
+    administrator held its version (`settings.ask.held_version`, ADR 0352). Who installed or upgraded it
+    says nothing: a routine upgrade by an administrator is not a decision to stay on a version."""
+    return not row.is_default or row.source != OFFLINE or bool(marker.get("held_version"))
+
+
+async def set_hold(session: AsyncSession, org_id: str, version: str | None, principal: Any) -> None:
+    """An administrator holds the version `ask` is on (`version`), or releases the hold (`None`)."""
+    organisation = (await session.execute(select(Organization).where(Organization.id == org_id))).scalar_one()
+    marker = dict((organisation.settings or {}).get(MARKER) or {})
+    if version is None:
+        marker.pop("held_version", None)
+    else:
+        marker["held_version"] = version
+    organisation.settings = {**(organisation.settings or {}), MARKER: marker}
+    flag_modified(organisation, "settings")
+    await record(session, principal, "assistant.house_held" if version else "assistant.house_released",
+                 org_id=org_id, target_type="assistant", target_id=ASSISTANT,
+                 **({"version": version} if version else {}))  # fmt: skip
+
+
+def _follows(current: str, supplied: str) -> bool:
+    """`supplied` is newer than `current` within the same major version (a new major is its author's declared
+    break: an administrator's gesture). Not a downgrade, not a version that cannot be read."""
+    try:
+        have, want = Version.parse(current), Version.parse(supplied)
+    except VersionError:
+        return False
+    return want.major == have.major and have < want
+
+
+async def _follow(session: AsyncSession, org_id: str, settings: Settings, marker: dict[str, Any]) -> str:
+    """`UPGRADED` when the platform's own `ask` moved to the version the deployment supplies."""
+    row = await installer.installed_row(session, org_id, PLUGIN)
+    if row is None or _held(row, marker):
+        return DECIDED
+    houses = [i for i in await assistants.installations(session, org_id) if i.plugin == PLUGIN]
+    if not houses:
+        return DECIDED  # the assistant was uninstalled: the plugin stays where it was
+    try:
+        async with _obtain(settings) as plugin:
+            if plugin is None or plugin.digest == row.digest or not _follows(row.version, plugin.version):
+                return DECIDED
+            if assess_plugin(plugin).needs_second_approval:
+                log.warning("ask.upgrade.needs_approval", org=org_id)
+                return DECIDED
+            previous = row.version
+            async with session.begin_nested():
+                await installer.upgrade(session, org_id, row, plugin, settings, SYSTEM)
+                for installation in houses:
+                    await record(session, SYSTEM, "assistant.house_upgraded", org_id=org_id,
+                                 target_type="assistant", target_id=installation.slug,
+                                 previous_version=previous, version=plugin.version)  # fmt: skip
+            return UPGRADED
+    except (SourceError, PluginError, PluginNotFoundError, PluginVersionUnsupportedError, ApiError) as exc:
+        log.error("ask.upgrade.failed", org=org_id, detail=str(getattr(exc, "detail", "") or exc))
+        return DECIDED
+
+
 async def reconcile_org(session: AsyncSession, org_id: str, settings: Settings | None = None) -> str:
-    """Installs the house assistant in this organisation once; `INSTALLED`, `DECIDED` or `UNAVAILABLE`."""
+    """Installs the house assistant in this organisation once, and keeps the platform's own copy at the
+    version the core ships; `INSTALLED`, `UPGRADED`, `DECIDED` or `UNAVAILABLE`."""
     settings = settings or get_settings()
     if not settings.is_sqlite:
         await session.execute(text("SELECT pg_advisory_xact_lock(:n)"), {"n": _lock_number(org_id)})
     organisation = (await session.execute(select(Organization).where(Organization.id == org_id))).scalar_one()
     if MARKER in (organisation.settings or {}):
-        return DECIDED
+        return await _follow(session, org_id, settings, dict(organisation.settings[MARKER] or {}))
     if not await _ensure_plugin(session, org_id, settings):
         return UNAVAILABLE
     stopped = settings.ask_install_stopped
@@ -189,6 +260,8 @@ __all__ = [
     "MARKER",
     "PLUGIN",
     "UNAVAILABLE",
+    "UPGRADED",
     "reconcile_all",
     "reconcile_org",
+    "set_hold",
 ]

@@ -242,6 +242,8 @@ async def upgrade_plugin(
     org: str, name: Name, session: Db, principal: Me, settings: Config, body: PluginUpgrade | None = None
 ) -> PluginUpgradeResult | JSONResponse:
     _may_install(principal, org)
+    if body is not None and body.hold is not None and name != "ask":
+        raise unprocessable("`hold` applies to the house assistant `ask` only")
     org_id = await installer.org_id_of(session, org)
     row = await installer.installed_one(session, org_id, name)
     supply = plugin_supply(settings)
@@ -275,6 +277,10 @@ async def upgrade_plugin(
             await approvals.settle(session, org_id, name, principal)
     except SUPPLY_ERRORS as error:
         raise _supply_error(error) from error
+    if body is not None and body.hold is not None:
+        from ..services import ask_install
+
+        await ask_install.set_hold(session, org_id, row.version if body.hold else None, principal)
     return PluginUpgradeResult(
         plugin=await installer.to_dto(row, supply),
         previous_version=previous,
