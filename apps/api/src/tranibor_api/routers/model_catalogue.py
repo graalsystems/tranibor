@@ -294,6 +294,30 @@ async def sync_catalogue(
     )
 
 
+#: How long an entry added by hand waits for the gateway's facts before it is added without them.
+LISTED_FACTS_TIMEOUT_S = 10.0
+
+
+async def _listed_facts(session: AsyncSession, org_id: str, model_name: str) -> dict[str, Any]:
+    """What the gateway states of `model_name` when it lists it, its prices among them, read once as the
+    entry is added: a model the gateway prices is usable at once rather than after a sync (S106-09: an
+    unknown price is not a free one). `{}` when the gateway cannot list, does not answer in time or lists
+    no such model (a wildcard route, a private deployment): the entry is then unpriced until a price is
+    set, and the policy's sentence says so. A failure here never refuses the add."""
+    import asyncio
+
+    try:
+        gateway = await org_gateway(session, org_id)
+        if "list_models" not in gateway.capabilities:
+            return {}
+        models = await asyncio.wait_for(gateway.list_models(), timeout=LISTED_FACTS_TIMEOUT_S)
+    except Exception as error:  # another service: the add goes on without its facts
+        log.warning("model_add_facts_unread", model=model_name, error=type(error).__name__)
+        return {}
+    listed = next((m for m in models if m.model_name == model_name), None)
+    return service.facts_of(listed) if listed is not None else {}
+
+
 @router.post(
     "/orgs/{org}/models",
     response_model=ModelCatalogueEntry,
@@ -303,13 +327,18 @@ async def sync_catalogue(
 async def add_entry(
     org: str, body: ModelCatalogueEntryCreate, session: Db, principal: Me
 ) -> ModelCatalogueEntry:
-    """A model the gateway routes but does not list (a wildcard route, a private deployment)."""
+    """A model added by hand: one the gateway routes but does not list (a wildcard route, a private
+    deployment), or one it lists that the administrator adds before a sync. The gateway's facts are read
+    for it at once, when it lists it (`_listed_facts`)."""
     _manage(principal, org)
     organisation = await organisation_by_slug(session, org)
     if any(r.model_name == body.model_name for r in await _rows(session, organisation)):
         raise conflict(f"`{body.model_name}` is already in the catalogue")
     if body.provider_name is not None:
         await _check_provider(session, organisation, body.provider_name)
+    facts = (
+        await _listed_facts(session, organisation.id, body.model_name) if body.provider_name is None else {}
+    )
     row = ModelCatalogueRow(
         org_id=organisation.id,
         model_name=body.model_name,
@@ -325,7 +354,7 @@ async def add_entry(
         cache_write_5m_multiplier=body.cache_multipliers.write_5m if body.cache_multipliers else None,
         cache_write_1h_multiplier=body.cache_multipliers.write_1h if body.cache_multipliers else None,
         max_usd_per_minute=body.max_usd_per_minute,
-        gateway_facts={},
+        gateway_facts=facts,
         notes=body.notes,
         updated_by=principal.email,
     )
