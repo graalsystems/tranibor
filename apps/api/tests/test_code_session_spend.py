@@ -343,3 +343,34 @@ async def test_the_stream_follows_a_code_session_with_or_without_a_work_item(
         assert found is not None and found[0] == "activity.upsert" and found[1].id == shown["id"]
         other = ActivityReader(principal, organisation.id, "northwind", ActivityFilters(kind="run"))
         assert await entry_of_event(session, other, event) is None
+
+
+async def test_a_session_shorter_than_a_beat_waits_for_the_spend_the_gateway_writes_late(
+    client: AsyncClient, project: dict[str, Any], served: FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 2026-12-22: 14 s of opencode, no beat, LiteLLM wrote its 0.12 USD after the close read: nothing booked.
+    from tranibor_api.services import code_sessions
+
+    monkeypatch.setattr(code_sessions, "READBACK_STEP_S", 0.01)
+    await turn_on(client)
+    shown = (await open_session(client, project)).json()["session"]
+    await age(shown["id"], opened_at=timedelta(seconds=30))
+    spend_some(served, shown["model"])
+    served.spend_delay_reads = 3  # no beat read it, and the first reads at the end answer nothing
+    served.spend_reads.clear()
+    assert (await client.post(f"{ME}/{shown['id']}/close", json=CLOSE)).status_code == 200
+    (line,) = await ledger_of(shown["id"])
+    assert line.tokens_in == 10_000, "the spend of a short session is waited for, not booked as nothing"
+
+
+async def test_a_session_closed_at_once_is_read_once_without_waiting(
+    client: AsyncClient, project: dict[str, Any], served: FakeGateway, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tranibor_api.services import code_sessions
+
+    monkeypatch.setattr(code_sessions, "READBACK_TIMEOUT_S", 30.0)
+    await turn_on(client)
+    shown = (await open_session(client, project)).json()["session"]
+    served.spend_reads.clear()
+    assert (await client.post(f"{ME}/{shown['id']}/close", json=CLOSE)).status_code == 200
+    assert len(served.spend_reads) == 1, "a session that never ran its tool does not hold its close"

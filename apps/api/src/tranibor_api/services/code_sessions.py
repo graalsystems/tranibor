@@ -25,7 +25,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Sequence
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, Final
 
 from sqlalchemy import or_, select
@@ -259,6 +259,10 @@ LIVE_SPEND_TTL_S: Final = 60.0
 #: spend logs, ADR 0289): read again every step until it shows, or the timeout is out.
 READBACK_STEP_S: Final = 1.5
 READBACK_TIMEOUT_S: Final = 20.0
+#: A session open at least this long had its tool running: its spend is waited for at the end even when no
+#: beat saw it (a session shorter than a beat, 14 s of opencode on 2026-12-22, booked nothing while LiteLLM
+#: held 0.12 USD under its key). One opened and closed at once (a worktree refused) is read once.
+RAN_AFTER_S: Final = 5.0
 #: The last read of a session's spend by a beat: `(monotonic time, spend or None)`, per session.
 _LIVE: dict[str, tuple[float, Spend | None]] = {}
 
@@ -279,6 +283,12 @@ async def _read_back(gateway: Any, key_id: str, *, expects: bool) -> Spend:
     return spend
 
 
+def _ran(row: CodeSession) -> bool:
+    """Whether the session lasted long enough for its tool to have called the gateway (`RAN_AFTER_S`)."""
+    opened = row.opened_at if row.opened_at.tzinfo else row.opened_at.replace(tzinfo=UTC)
+    return (utcnow() - opened).total_seconds() >= RAN_AFTER_S
+
+
 async def book_code_session_spend(session: AsyncSession, row: CodeSession) -> None:
     """Read the session's key spend back from the gateway and book it in the ledger, once (`spend_collected`).
 
@@ -297,7 +307,7 @@ async def book_code_session_spend(session: AsyncSession, row: CodeSession) -> No
 
     gateway = await session_gateway(session, row.org_id, row.model, settling=True)
     measured = _measured(gateway)
-    spend = await _read_back(gateway, row.gateway_key_id, expects=bool(row.spent_usd))
+    spend = await _read_back(gateway, row.gateway_key_id, expects=bool(row.spent_usd) or _ran(row))
     spend, _priced = await priced_spend(
         session, row.org_id, [row.model or "", *spend.models_used], spend, measured=measured
     )
