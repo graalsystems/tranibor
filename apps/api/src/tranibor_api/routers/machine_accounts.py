@@ -18,7 +18,7 @@ from tranibor_contracts import Role
 from tranibor_core import utcnow
 
 from ..audit import record
-from ..db.models import ApiToken, MachineAccount, Membership, User
+from ..db.models import ApiToken, MachineAccount, Membership, Organization, User
 from ..db.session import in_platform_scope
 from ..deps import Db, Pagination, ProjectCtx
 from ..errors import conflict, forbidden, not_found
@@ -33,6 +33,7 @@ from ..schemas import (
     MachineTokenCreate,
 )
 from ..security import generate_api_token
+from ..services.memberships import after_membership_ended
 
 router = APIRouter(tags=["projects"])
 
@@ -197,10 +198,17 @@ async def remove_machine_account(ctx: ProjectCtx, slug: Slug, session: Db) -> Re
             await session.execute(select(ApiToken).where(ApiToken.user_id == account.user_id))
         ).scalars():
             await session.delete(token)
-    for membership in (
-        await session.execute(select(Membership).where(Membership.user_id == account.user_id))
-    ).scalars():
+    organisation = await session.get(Organization, ctx.project.org_id)
+    for membership in list(
+        (await session.execute(select(Membership).where(Membership.user_id == account.user_id))).scalars()
+    ):
         await session.delete(membership)
+        # What any ending takes with it (`services.memberships`): for a machine account, the work items and
+        # grants it may hold; it has no space and answers for no agent.
+        if organisation is not None:
+            await after_membership_ended(
+                session, ctx.principal, organisation, account.user_id, project_id=membership.project_id
+            )
     account.removed_at = utcnow()
     await record(
         session,

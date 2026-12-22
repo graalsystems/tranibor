@@ -231,3 +231,25 @@ async def test_the_migration_creates_the_missing_spaces_and_replays_to_nothing(
         connection = await session.connection()
         assert await connection.run_sync(migration.upgrade_rows) == 0
     assert await _spaces() == after
+
+
+async def test_space_of_creates_a_missing_space_and_says_so(client: AsyncClient, admin: str) -> None:
+    """A membership written without `after_membership_started` (an extension, a replica of the previous
+    release): the member still gets their space, and the log names the organisation and the person."""
+    import structlog.testing
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.spaces import space_of
+
+    user = await _member_without_space("late@northwind.dev")
+    organisation = await _organisation()
+    assert user.id not in await _spaces()
+    with structlog.testing.capture_logs() as logs:
+        async with session_scope(orgs="*") as session:
+            space = await space_of(session, organisation, user)
+    assert (await _spaces())[user.id] == space.slug
+    (said,) = [entry for entry in logs if entry["event"] == "spaces.created_on_read"]
+    assert said["org"] == "northwind" and said["user"] == user.id
+    with structlog.testing.capture_logs() as again:
+        async with session_scope(orgs="*") as session:
+            await space_of(session, organisation, user)
+    assert not [entry for entry in again if entry["event"] == "spaces.created_on_read"]
