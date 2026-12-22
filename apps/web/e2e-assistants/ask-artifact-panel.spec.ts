@@ -72,10 +72,11 @@ for (const width of [1280, 1440, 1920]) {
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     await expect(page.getByRole("button", { name: "Preview Northwind, version 2" })).toBeFocused();
-    // A click in the discussion closes it.
+    // A click in the discussion closes it. At 1280 and 1440 px the panel lies over the right of the composer (S91-36):
+    // the press lands on the field's left end, which stays in sight.
     await page.getByRole("button", { name: "Preview Northwind, version 2" }).click();
     await expect(panel).toBeVisible();
-    await page.getByTestId("composer").getByLabel("Message").click();
+    await page.getByTestId("composer").getByLabel("Message").click({ position: { x: 16, y: 12 } });
     await expect(panel).toBeHidden();
   });
 }
