@@ -1322,8 +1322,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.space.tab.memory": "Mémoire", // lang: fr-ok
   "shell.space.tab.connections": "Connexions", // lang: fr-ok
   "shell.space.tab.spend": "Dépenses", // lang: fr-ok
-  "shell.space.frozenTitle": "Lecture seule", // lang: fr-ok
-  "shell.space.frozenBody": "Votre appartenance à cette organisation a pris fin : plus rien ne tourne dans votre espace et rien ne peut y être modifié. Son contenu est effacé après la durée de conservation de l'organisation.", // lang: fr-ok
+  "shell.space.leaving": "Si votre appartenance à cette organisation prend fin, votre espace est gelé : plus rien n'y tourne et vous ne pouvez plus l'ouvrir. L'organisation l'efface après sa durée de conservation, sauf si vous revenez avant. Téléchargez ce que vous voulez garder tant que vous êtes membre.", // lang: fr-ok
   "shell.space.monthNoCap": "Ce mois-ci {spent}", // lang: fr-ok
   "shell.space.monthOfCap": "Ce mois-ci {spent} / {cap}", // lang: fr-ok
   "shell.space.monthMeter": "Dépenses du mois par rapport au plafond mensuel", // lang: fr-ok

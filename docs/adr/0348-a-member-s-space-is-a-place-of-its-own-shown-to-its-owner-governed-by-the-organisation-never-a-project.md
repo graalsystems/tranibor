@@ -128,7 +128,8 @@ most; it must be a feature of its own, not a side effect of the features that st
     by default) and then erased (discussions, work items and runs, outputs, files, memory); its ledger lines stay, as
     a project's do under ADR 0313. A person who comes back within the window finds their space unfrozen and what ran
     in their name still paused. Deleting a user goes through this path instead of the foreign key's cascade. A merge
-    keeps ADR 0325's rule.
+    keeps ADR 0325's rule. A person who left no longer opens their space, nor reads or exports it: their space's
+    overview says so while they are a member (S105-13), and the organisation's retention is the only window.
 
 11. **A discussion about a project is paid by its person and counted for the project.** A discussion stays in its
     owner's space and under their cap; its ledger lines carry the project it is about (ADR 0230's `scope_ref`), so a
@@ -221,5 +222,6 @@ organisation's space policy and the connector flag (point 6); S105-06 what an ad
 and the gauges (point 7); S105-07 the list of what runs in a person's name, over REST and MCP (point 8); S105-08
 held runs, a single open run, the stale sweep (point 9); S105-09 the frozen space and its erasure (point 10);
 S105-10 the console's *My space* (points 1, 12 and the page above); S105-11 discussions counted for their project
-(point 11); S105-12 the documentation's *My space* page; S105-14 a governed action its owner could never decide, refused when proposed (point 4); S105-17 a personal agent read by its owner and, audited, by an administrator; a promotion asked for and decided (point 13); S105-18 the console's request and its review (point 13). The frame is
+(point 11); S105-12 the documentation's *My space* page; S105-13 what leaving does, said on the overview
+(point 10); S105-14 a governed action its owner could never decide, refused when proposed (point 4); S105-17 a personal agent read by its owner and, audited, by an administrator; a promotion asked for and decided (point 13); S105-18 the console's request and its review (point 13). The frame is
 [the plan of 2026-12-21](../plan/PLAN-2026-12-21-my-space.md).
