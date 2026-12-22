@@ -1069,7 +1069,10 @@ async def _control(
 ) -> None:
     """pause, resume or stop, signalled to the interpreter. A stop whose interpreter already ended without
     closing the work item closes it here, as one never started is (`stop_orphaned`): the only other way
-    out was to start it again, agents and all."""
+    out was to start it again, agents and all. One that has ended is refused as such: the generic 409 told
+    the person to send `mark_agent_ready` first, which starts a new pass of an ended work item."""
+    if item.closed_at is not None:
+        raise conflict(f"the work item has ended: there is nothing left to {body.action}")
     try:
         action = cast(ControlAction, body.action)
         await apply_control(session, principal, project, item, org_slug, action, body.reason, None)

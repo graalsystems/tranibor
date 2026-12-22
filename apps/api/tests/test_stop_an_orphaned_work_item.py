@@ -80,3 +80,23 @@ async def test_pausing_it_is_still_a_409(client: AsyncClient, project: dict[str,
 
     assert refused.status_code == 409, refused.text
     assert refused.json()["errors"][0]["code"] == "interpreter_not_running"
+
+
+async def test_a_control_on_an_ended_work_item_says_it_has_ended(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """Not « send mark_agent_ready, then stop again »: on an ended work item that starts a new pass, agents
+    and all (learning, 2026-12-22: twenty findings stopped on 17/12 answered so)."""
+    item_id = await _orphan(client, project)
+    stopped = await client.post(
+        f"/api/v1/work-items/{item_id}/actions", json={"action": "stop", "reason": "first"}
+    )
+    assert stopped.status_code == 202, stopped.text
+
+    for action in ("stop", "pause", "resume"):
+        again = await client.post(
+            f"/api/v1/work-items/{item_id}/actions", json={"action": action, "reason": "x"}
+        )
+        assert again.status_code == 409, again.text
+        assert "has ended" in again.text, again.text
+        assert "mark_agent_ready" not in again.text, again.text
