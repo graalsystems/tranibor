@@ -192,6 +192,15 @@ export function codeSessionsApi(method: string, path: string, body: unknown): un
       query,
     );
   }
+  // A person's own sessions (the demo's person reads them all: the fixtures carry no signed-in user).
+  if (method === "GET" && route === "/me/code-sessions") {
+    const query = new URLSearchParams(search);
+    const status = query.get("status");
+    return pageOf(
+      sessions.filter((s) => !status || s.status === status),
+      query,
+    );
+  }
   const revoke = /^\/orgs\/[^/]+\/code-sessions\/([^/]+)\/revoke$/.exec(route);
   if (method === "POST" && revoke) {
     const found = sessions.find((s) => s.id === decodeURIComponent(revoke[1]!));

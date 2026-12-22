@@ -50,6 +50,7 @@ const PAGES = [
   "/admin/x/scim",
   "/admin/x/ee-apparence",
   "/integrations",
+  "/code",
   "/inbox",
   "/p/billing-api/inbox",
   "/p/billing-api/actions",

@@ -118,6 +118,9 @@ describe("the shell in French (ADR 0241)", () => {
     const kept = new Set([
       "shell.nav.agents",
       "shell.nav.ask",
+      "shell.nav.code",
+      "shell.code.title",
+      "shell.code.col.item",
       "shell.nav.assistants",
       "shell.nav.groupOrganisation",
       "shell.nav.workflows",

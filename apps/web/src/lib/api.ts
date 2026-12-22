@@ -1089,6 +1089,14 @@ export const api = {
     request<CodeSessionPage>(
       `/orgs/${encodeURIComponent(org)}/code-sessions${query(compact({ project: params.project, person: params.person, status: params.status, cursor: params.cursor, limit: params.limit?.toString() }))}`,
     ),
+  /** The caller's own code sessions in an organisation, newest first, one page at a time (ADR 0344, ADR 0206). Never a key or a token. */
+  listMyCodeSessions: (
+    org: string,
+    params: { status?: CodeSessionStatus; cursor?: string; limit?: number } = {},
+  ) =>
+    request<CodeSessionPage>(
+      `/me/code-sessions${query(compact({ org, status: params.status, cursor: params.cursor, limit: params.limit?.toString() }))}`,
+    ),
   /** Ends someone's code session at once (an organisation administrator or a maintainer of its project); a reason is required. */
   revokeCodeSession: (org: string, sessionId: string, reason: string) =>
     request<CodeSessionDto>(

@@ -162,7 +162,7 @@ describe("the sidebar as tiles with one accent (S91-09, ADR 0259)", () => {
     expect(panel!.className).toContain("rounded-panel");
     const rows = barre.querySelectorAll("[data-nav-row]");
     // One row per entry of the navigation: an entry added on main must not break the shape test.
-    expect(rows).toHaveLength(ENTRIES);
+    expect(rows).toHaveLength(ENTRIES - 1); // less Code: hidden until the organisation opens code sessions (S104-23)
     for (const row of rows) {
       const tile = row.querySelector("[data-nav-tile]");
       expect(tile?.className).toContain("size-[26px]");
@@ -206,7 +206,7 @@ describe("the sidebar as tiles with one accent (S91-09, ADR 0259)", () => {
     const barre = mount("/skills");
     fireEvent.click(within(barre).getByRole("button", { name: /Collapse sidebar/ }));
     expect(document.documentElement.dataset.sidebar).toBe("rail");
-    expect(barre.querySelectorAll("[data-nav-tile]")).toHaveLength(ENTRIES);
+    expect(barre.querySelectorAll("[data-nav-tile]")).toHaveLength(ENTRIES - 1);
     const skills = within(barre).getByRole("link", { name: "Skills" });
     expect(skills).toHaveAttribute("title", "Skills");
     expect(skills.querySelector("[data-nav-tile]")!.className).toContain("bg-primary");

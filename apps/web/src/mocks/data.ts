@@ -4119,11 +4119,13 @@ function mcpGatewayApi(method: string, bare: string, body: unknown): unknown {
 }
 
 /** The demo organisation, kept for the time of the page: the Organisation card on /admin renames it (S40-24). */
-const mockOrg: { slug: string; name: string; role: string; currency: string } = {
+const mockOrg: { slug: string; name: string; role: string; currency: string; code_sessions: "on" | "off" } = {
   slug: "acme",
   name: "Northwind",
   role: "org_admin",
   currency: "EUR",
+  // The demo's organisation has opened code sessions (ADR 0344), so that the door Code and its card show (S104-23).
+  code_sessions: "on",
 };
 
 /** The demo project's policy, kept for the time of the page: the network card and the Policy editor write it (S41-22). */

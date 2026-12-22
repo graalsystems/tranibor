@@ -213,7 +213,9 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-22 (S91-33, S91-34, S91-36, OR-1222-knowledge-page, merged in a row): 4640 -> 4675 kB. The product owner's
 // console findings of the day (the spaces' tabs, a plugin field's help, the shared side panel, a knowledge base's page
 // in tabs with its edit form) measure 4651 kB together on main at 755b85c86. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4675);
+// 2026-12-22 (S104-23): 4675 -> 4690 kB. The door Code (its page, its card on a work item, its messages in both languages)
+// adds about 4 kB (4524 kB on bfd14a401, whose budget was 4520). No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4690);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

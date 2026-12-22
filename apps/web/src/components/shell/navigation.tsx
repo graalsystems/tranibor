@@ -60,6 +60,7 @@ import { cn } from "@/lib/cn";
 import type { Hue } from "@/lib/workflow-hue";
 import type { BreadcrumbStep } from "@/components/ui";
 import { shortId } from "@/lib/audit";
+import { useCodeSessionsSetting } from "@/lib/code-sessions";
 import { useSession } from "@/lib/session";
 import type { AdminSection } from "@/lib/types";
 import { translate, useMessages, type MessageKey } from "@/lib/i18n";
@@ -94,6 +95,9 @@ export const NAV: {
     key: "shell.nav.ask",
     icone: MessageSquareText,
   },
+  // The door Code beside Ask (S104-23, ADR 0344): the person's own coding CLI on a project. Shown only while the
+  // organisation's `code_sessions` is `on` (`orgGroups`).
+  { href: "/code", label: "Code", key: "shell.nav.code", icone: Terminal },
   // What the person kept of what Ask wrote for them (S95-04, ADR 0295 §6): beside the discussions.
   {
     href: "/artifacts",
@@ -222,6 +226,7 @@ export const GROUPS: {
     entrees: [
       "/",
       "/ask",
+      "/code",
       "/artifacts",
       "/projects",
       "/assistants",
@@ -287,20 +292,26 @@ export interface NavGroup {
   entries: NavEntry[];
 }
 
-export function orgGroups(t: Translate = english): NavGroup[] {
+export function orgGroups(
+  t: Translate = english,
+  options: { code?: boolean } = {},
+): NavGroup[] {
   return GROUPS.map((group) => ({
     title: t(group.key),
     hue: group.hue,
-    entries: group.entrees.map((href) => {
-      const navEntry = NAV.find((n) => n.href === href)!;
-      return {
-        href,
-        label: t(navEntry.key),
-        icon: navEntry.icone,
-        counts: href === "/inbox",
-        active: (pathname: string) => isActiveEntry(href, pathname),
-      };
-    }),
+    // Code is an entry only where the organisation opened code sessions (S104-23).
+    entries: group.entrees
+      .filter((href) => href !== "/code" || options.code)
+      .map((href) => {
+        const navEntry = NAV.find((n) => n.href === href)!;
+        return {
+          href,
+          label: t(navEntry.key),
+          icon: navEntry.icone,
+          counts: href === "/inbox",
+          active: (pathname: string) => isActiveEntry(href, pathname),
+        };
+      }),
   }));
 }
 
@@ -639,7 +650,8 @@ export function orgSection(
     };
   }
   // Spend and Integrations are listed by the administration: their header wears its hue.
-  for (const group of scope === "admin" ? adminGroups([], {}, t) : orgGroups(t)) {
+  // The header of /code wears its entry's icon whatever the setting: the page itself says when it is off (S104-23).
+  for (const group of scope === "admin" ? adminGroups([], {}, t) : orgGroups(t, { code: true })) {
     const entry = group.entries.find((e) => e.active(pathname));
     if (entry) return { entry, hue: group.hue };
   }
@@ -666,6 +678,7 @@ export function useNavGroups(
   const scope = scopeOf(pathname);
   const { org, me } = useSession();
   const { t } = useMessages();
+  const codeSessions = useCodeSessionsSetting();
   const sections = useAdminSections(org, {
     retry: false,
     enabled: scope.kind === "admin",
@@ -679,7 +692,7 @@ export function useNavGroups(
             { outposts: canManageOutposts(me?.memberships ?? [], org) },
             t,
           )
-        : orgGroups(t);
+        : orgGroups(t, { code: codeSessions.on });
   return { scope, groups };
 }
 

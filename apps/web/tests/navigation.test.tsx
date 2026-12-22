@@ -99,8 +99,10 @@ describe("la navigation (S21-03, S24-03)", () => {
     expect(menu).toHaveAttribute("aria-expanded", "true");
     const panel = navigation.querySelector<HTMLElement>("#menu-principal");
     expect(panel).not.toBeNull();
+    // Code is an entry only where the organisation opened code sessions (S104-23): NAV, less Code, plus « sign in ».
     // The six entries are there, in their groups, and the current page's one is marked.
-    expect(panel?.querySelectorAll("a")).toHaveLength(GROUPS.flatMap((group) => group.entrees).length + 1); // + "sign in" (the entries, not the folded pages: S91-33)
+    // + "sign in", less Code while the organisation has not opened code sessions (S104-23); the folded pages are not entries (S91-33)
+    expect(panel?.querySelectorAll("a")).toHaveLength(GROUPS.flatMap((group) => group.entrees).length);
     expect(panel?.querySelector('a[aria-current="page"]')?.textContent).toBe("Projects");
     expect(within(panel!).getByRole("list", { name: "Library" })).toBeInTheDocument();
     // The theme choice is there too: below 1280 px, the header no longer shows it elsewhere.

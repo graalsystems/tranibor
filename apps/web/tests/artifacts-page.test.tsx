@@ -116,7 +116,9 @@ describe("the Artifacts page", () => {
     const entry = NAV.find((each) => each.href === "/artifacts")!;
     expect(entry.label).toBe("Artifacts");
     const work = GROUPS.find((group) => group.titre === "Work")!.entrees;
-    expect(work.indexOf("/artifacts")).toBe(work.indexOf("/ask") + 1);
+    // Code (S104-23) sits right after Ask, Artifacts right after Code.
+    expect(work.indexOf("/code")).toBe(work.indexOf("/ask") + 1);
+    expect(work.indexOf("/artifacts")).toBe(work.indexOf("/code") + 1);
     expect(orgSection("/artifacts")?.entry.label).toBe("Artifacts");
   });
 

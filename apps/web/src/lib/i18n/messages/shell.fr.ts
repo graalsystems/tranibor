@@ -7,6 +7,38 @@ import type { shell as english } from "./shell.en";
 export const shell: Record<keyof typeof english, string> = {
   "shell.nav.home": "Accueil", // lang: fr-ok
   "shell.nav.ask": "Ask", // lang: fr-ok
+  "shell.nav.code": "Code", // lang: fr-ok
+  "shell.code.title": "Code", // lang: fr-ok
+  "shell.code.description": // lang: fr-ok
+    "Une session de code, c'est votre propre CLI de code (Claude Code ou opencode) sur un projet, avec la clé plafonnée de l'organisation ou votre propre compte d'IA, et vue par la plateforme.",
+  "shell.code.start": "Pour commencer", // lang: fr-ok
+  "shell.code.step.install": "Installer le CLI", // lang: fr-ok
+  "shell.code.step.login": "Se connecter", // lang: fr-ok
+  "shell.code.step.project": "Ouvrir une session sur un projet", // lang: fr-ok
+  "shell.code.step.item": "Ou reprendre un work item", // lang: fr-ok
+  "shell.code.copy": "Copier : {what}", // lang: fr-ok
+  "shell.code.mine": "Vos sessions", // lang: fr-ok
+  "shell.code.reading": "Lecture de vos sessions de code…", // lang: fr-ok
+  "shell.code.none": "Vous n'avez pas encore ouvert de session de code.", // lang: fr-ok
+  "shell.code.col.status": "Statut", // lang: fr-ok
+  "shell.code.col.project": "Projet", // lang: fr-ok
+  "shell.code.col.item": "Work item", // lang: fr-ok
+  "shell.code.col.tool": "Outil", // lang: fr-ok
+  "shell.code.col.credential": "Identifiants", // lang: fr-ok
+  "shell.code.col.duration": "Durée", // lang: fr-ok
+  "shell.code.col.spent": "Dépensé", // lang: fr-ok
+  "shell.code.sessions": "Vos sessions de code", // lang: fr-ok
+  "shell.code.status.open": "Ouverte", // lang: fr-ok
+  "shell.code.status.closed": "Fermée", // lang: fr-ok
+  "shell.code.status.expired": "Expirée", // lang: fr-ok
+  "shell.code.status.revoked": "Révoquée", // lang: fr-ok
+  "shell.code.status.failed": "En échec", // lang: fr-ok
+  "shell.code.off.title": "Les sessions de code ne sont pas ouvertes dans cette organisation", // lang: fr-ok
+  "shell.code.off.admin": "L'organisation n'a pas ouvert les sessions de code. Activez-les dans {link}.", // lang: fr-ok
+  "shell.code.off.member": "L'organisation n'a pas ouvert les sessions de code. Un administrateur les active dans Administration > Sessions de code.", // lang: fr-ok
+  "shell.code.local.title": "Travailler dessus en local", // lang: fr-ok
+  "shell.code.local.body": "Reprenez ce work item dans votre propre CLI de code : la plateforme le met en pause et vous le rend quand vous avez fini.", // lang: fr-ok
+  "shell.code.local.copy": "Copier la commande", // lang: fr-ok
   "shell.nav.artifacts": "Artefacts", // lang: fr-ok
   "shell.nav.projects": "Projets", // lang: fr-ok
   "shell.nav.agents": "Agents", // lang: fr-ok

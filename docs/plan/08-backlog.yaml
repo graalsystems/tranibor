@@ -10896,6 +10896,17 @@ stories:
     acceptance:
       - "A page lists, field by field, what a hosted session records (including the refused-host counts), what it never records, and what the operator does before turning the place on"
     notes: "ADR 0349 point 7."
+  - id: S104-23
+    title: "feat(web): the door Code beside Ask, a person's code sessions and how to take a work item over"
+    stream: S104
+    sprint: 4
+    priority: 3
+    size: S
+    depends_on: [S104-08, S104-13]
+    acceptance:
+      - "The console has an entry Code right after Ask, shown only while the organisation's code_sessions is on, and a page /code that says what a code session is, gives the three commands to copy (install, login, open a session on a project or a work item) and lists the person's own sessions"
+      - "A work item's page offers 'Work on it locally' with the copyable `tranibor code --item KEY` (the key quoted when it has a # or a /), while code sessions are on and the item can still move"
+    notes: "The owner asked to open the door Code beside Ask (ADR 0344). The contract is unchanged: GET /me/code-sessions already exists."
   - id: S105-00
     title: "docs(adr, plan): a member's space is a place of its own, shown to its owner, governed by the organisation, never a project"
     stream: S105

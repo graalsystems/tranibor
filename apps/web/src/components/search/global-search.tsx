@@ -28,6 +28,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
+import { useCodeSessionsSetting } from "@/lib/code-sessions";
 import { adminGroups, orgGroups } from "@/components/shell/navigation";
 import { Input } from "@/components/ui";
 import { focusOfPath } from "@/lib/ask-focus";
@@ -181,16 +182,17 @@ export function GlobalSearchDialog({ onClose }: { onClose: () => void }) {
     return () => restore.current?.focus();
   }, []);
 
+  const codeSessions = useCodeSessionsSetting();
   const memberships = useMemo(() => me?.memberships ?? [], [me]);
   const admin = memberships.some((m) => m.org === org && !m.project_slug && m.role === "org_admin");
   const pages = useMemo(() => {
-    const groups = [...orgGroups(t), ...(admin ? adminGroups([], { outposts: canManageOutposts(memberships, org) }, t) : [])];
+    const groups = [...orgGroups(t, { code: codeSessions.on }), ...(admin ? adminGroups([], { outposts: canManageOutposts(memberships, org) }, t) : [])];
     const byHref = new Map<string, { href: string; title: string; detail: string }>();
     for (const group of groups)
       for (const entry of group.entries)
         if (!byHref.has(entry.href)) byHref.set(entry.href, { href: entry.href, title: entry.label, detail: group.title });
     return [...byHref.values()];
-  }, [t, admin, memberships, org]);
+  }, [t, admin, memberships, org, codeSessions.on]);
 
   const sections: Section[] = useMemo(() => {
     if (!typed) return [];
