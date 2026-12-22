@@ -49,7 +49,10 @@ there (D10), with full-text search built in and `pgvector` one extension away.
    headings of a Word document, one `#` title per slide, a table per sheet, tables as tables.
    Docling converts PDFs better (layout, headings, OCR) at the cost of a much heavier image; a PDF
    here yields its text without its headings, and a scanned PDF fails ("needs OCR"). Images are not
-   described.
+   described. *Amended by ADR 0354 (2026-12-22):* a PDF page without a text layer is read by OCR in a base
+   that turns it on (the local Tesseract model, or a gateway vision model under the base's data class and
+   budget), its text marked as read by OCR in the document and in every citation; elsewhere it is named in a
+   warning, and a PDF of scans fails until OCR is turned on.
 5. **Two serving modes, chosen per base**:
    - `files`: the converted markdown is mounted **read-only** in the run's workspace under
      `.choregos/knowledge/<slug>/`, with an `INDEX.md`; the prompt says where it is. The agent greps.

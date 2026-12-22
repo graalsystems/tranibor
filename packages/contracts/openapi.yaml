@@ -15551,7 +15551,7 @@ components:
       additionalProperties: false
       properties:
         enabled: { type: [boolean, "null"] }
-        model: { type: [string, "null"], maxLength: 200, description: "the OCR model; null: the organisation's default (`local/tesseract`). Any other is refused until gateway vision models read pages (ADR 0354, S88-29)" }
+        model: { type: [string, "null"], maxLength: 200, description: "the OCR model; null: the organisation's default (`local/tesseract`). Another is a catalogue model enabled for `ocr` that reads images and that the base's data class admits; choosing it needs `agent:manage` (ADR 0354)" }
         max_pages_per_document: { type: [integer, "null"], minimum: 1, maximum: 2000 }
         max_usd_per_month: { type: [number, "null"], minimum: 0 }
     KnowledgeOcr:
