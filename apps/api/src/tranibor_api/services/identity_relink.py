@@ -26,11 +26,22 @@ from ..config import Settings
 from ..db.models import User
 from ..db.session import in_platform_scope
 
-#: Subjects the instance provider never gives (ADR 0100): the development sign-in's and a tenant's own
-#: provider's, which re-links its members itself (ADR 0108).
-RESERVED_PREFIXES = ("dev|", "tenant:")
+#: Subjects that bind an account to no provider yet: the development sign-in's, and the one an identity
+#: provider's SCIM push gives an account it creates before the person ever signs in (`scim|<e-mail>`, the
+#: enterprise edition). The first sign-in through the instance's provider links such an account by its
+#: address, as one with no subject at all (ADR 0100).
+PLACEHOLDER_PREFIXES = ("dev|", "scim|")
+
+#: Subjects the instance provider never gives (ADR 0100): the placeholders, and a tenant's own provider's,
+#: which re-links its members itself (ADR 0108).
+RESERVED_PREFIXES = (*PLACEHOLDER_PREFIXES, "tenant:")
 
 WindowState = Literal["open", "closed", "none"]
+
+
+def placeholder(sub: str | None) -> bool:
+    """Whether `sub` binds its account to no provider: none, or a placeholder (`PLACEHOLDER_PREFIXES`)."""
+    return not sub or str(sub).startswith(PLACEHOLDER_PREFIXES)
 
 
 def normalised_issuer(issuer: str) -> str:
@@ -84,7 +95,7 @@ async def relink_plan(
     current = unbound = not_concerned = 0
     elsewhere: list[User] = []
     for user in users:
-        if not user.oidc_sub or str(user.oidc_sub).startswith("dev|"):
+        if placeholder(user.oidc_sub):
             if user.is_service:
                 not_concerned += 1
             else:

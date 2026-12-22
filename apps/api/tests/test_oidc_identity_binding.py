@@ -265,3 +265,51 @@ async def test_a_provider_without_a_name_leaves_the_name_alone(client: AsyncClie
     assert response.status_code == 307, response.text
     (user,) = await _users()
     assert user.display_name == "Jo Martin"
+
+
+async def test_an_account_an_identity_providers_scim_push_created_is_linked_at_its_first_sign_in(
+    client: AsyncClient, org: str
+) -> None:
+    """The enterprise edition's SCIM push creates an account under the placeholder subject `scim|<e-mail>`
+    before the person ever signs in: their first sign-in links it, as an account with no subject. On
+    2026-12-22, 201 such accounts in production had been refused "belongs to another identity"."""
+    async with session_scope(orgs="*") as session:
+        session.add(
+            User(email="laura@northwind.dev", display_name="Laura", oidc_sub="scim|laura@northwind.dev")
+        )
+    response = await _sign_in(
+        client, {"sub": "kc-laura", "email": "laura@northwind.dev", "email_verified": True}
+    )
+    assert response.status_code in (302, 303, 307), response.text
+    (laura,) = await _users()
+    assert laura.oidc_sub == "kc-laura"
+    assert laura.oidc_issuer == ISSUER
+
+
+async def test_a_scim_placeholder_does_not_link_an_address_the_provider_calls_unverified(
+    client: AsyncClient, org: str
+) -> None:
+    async with session_scope(orgs="*") as session:
+        session.add(
+            User(email="laura@northwind.dev", display_name="Laura", oidc_sub="scim|laura@northwind.dev")
+        )
+    response = await _sign_in(
+        client, {"sub": "attacker-sub", "email": "laura@northwind.dev", "email_verified": False}
+    )
+    assert response.status_code == 401, response.text
+    (laura,) = await _users()
+    assert laura.oidc_sub == "scim|laura@northwind.dev"
+
+
+async def test_a_provider_that_gives_a_scim_placeholder_subject_is_refused(
+    client: AsyncClient, org: str
+) -> None:
+    async with session_scope(orgs="*") as session:
+        session.add(
+            User(email="laura@northwind.dev", display_name="Laura", oidc_sub="scim|laura@northwind.dev")
+        )
+    response = await _sign_in(
+        client, {"sub": "scim|laura@northwind.dev", "email": "laura@northwind.dev", "email_verified": True}
+    )
+    assert response.status_code == 401, response.text
+    assert "reserved" in response.text

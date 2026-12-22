@@ -66,6 +66,7 @@ from .avatars import avatar_url
 from .budgets import start_of_month
 from .human_assignee import StepAssignee, assignee_of_the_request, sla_passed
 from .human_groups import groups_for_org
+from .identity_relink import placeholder
 from .org_groups import SCIM, table_groups_by_user
 from .organisations import organisation_by_slug
 from .personal_spaces import STANDARD
@@ -214,8 +215,7 @@ async def _origin(
     """`identity_provider`: the person signed in through one (a subject is bound, or a sign-in gave them their
     role); `provisioned`: an identity provider pushed them into a group of the organisation (SCIM) before any
     such sign-in; `manual`: an administrator invited them (or a development sign-in)."""
-    sub = user.oidc_sub or ""
-    if (sub and not sub.startswith("dev|")) or any(m.source == "idp" for m, _ in memberships):
+    if not placeholder(user.oidc_sub) or any(m.source == "idp" for m, _ in memberships):
         return "identity_provider"
     pushed = await session.execute(
         select(OrgGroupMember.id)

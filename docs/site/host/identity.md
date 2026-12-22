@@ -108,6 +108,7 @@ account carries it. The whole procedure:
 | sign-in answers `401` | the ID token's issuer, audience or nonce does not match the sign-in |
 | a person signs in with no role | no `tranibor:<org>:…` group, or an unprefixed group without `defaultOrg` |
 | an existing account is not linked | the provider says `email_verified: false` |
+| a person the SCIM push created cannot sign in, `401` "belongs to another identity" | an instance older than 0.34.3: its sign-in did not take the push's `scim|` subject for a placeholder |
 | after a change of provider, `401` "belongs to another identity" | no re-link window is open, the provider does not assert `email_verified: true`, or the account already moved to another identity of the new provider |
 | after a change of provider, `401` "several accounts carry this address" | two accounts differ only by letter case: resolve them, then sign in again |
 | `401 invalid_token` at the MCP door with OAuth | a wrong audience or issuer, or keys the provider no longer publishes |
