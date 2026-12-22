@@ -14,6 +14,15 @@ Family = Literal["api", "workers", "runners"]
 RuleStatus = Literal["requested", "allowed", "refused", "revoked"]
 
 
+class EgressUse(Dto):
+    """What names a host today: a connector, or a knowledge base's source."""
+
+    kind: Literal["connector", "knowledge_source"]
+    name: str
+    #: the connector's name, or the knowledge base's slug: the page to open
+    ref: str
+
+
 class EgressRule(Dto):
     id: str
     host: str
@@ -32,6 +41,11 @@ class EgressRule(Dto):
     #: `denied:<pattern>` or `not_allowed`. A deny added after the host was opened closes it, and the
     #: list said "allowed". Read by the overview; `None` elsewhere.
     refused_by_bounds: str | None = None
+    #: What names this host today, for whoever decides: what stops when it is revoked. Read by the
+    #: overview; empty elsewhere.
+    uses: list[EgressUse] = Field(default_factory=list[EgressUse])
+    #: opened for a connector or a knowledge source, and no connector nor source names it any more
+    unused: bool = False
 
 
 class EgressTarget(Dto):

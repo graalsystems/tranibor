@@ -34,6 +34,7 @@ from ..schemas.egress import (
 )
 from ..services import egress as service
 from ..services.egress import Target
+from ..services.egress_uses import uses_of_rules
 from ..services.organisations import organisation_by_slug
 
 router = APIRouter(tags=["egress"])
@@ -79,27 +80,34 @@ async def _rule(session: AsyncSession, organisation: Organization, rule_id: str)
 
 @router.get("/orgs/{org}/egress", response_model=EgressOverview, operation_id="getOrgEgress")
 async def get_org_egress(org: str, session: Db, principal: Me, settings: Config) -> EgressOverview:
-    """The rules (live and decided), the pending requests, the deployment's ceiling and its mode."""
+    """The rules (live and decided), the pending requests, the deployment's ceiling and its mode. Whoever
+    decides also reads what names each host today, so that a host is not closed blind."""
     _read(principal, org)
     organisation = await organisation_by_slug(session, org)
-    rows = (
-        await session.execute(
-            select(OrgEgressRule)
-            .where(OrgEgressRule.org_id == organisation.id)
-            .order_by(OrgEgressRule.host, OrgEgressRule.created_at)
-        )
-    ).scalars()
+    rows = list(
+        (
+            await session.execute(
+                select(OrgEgressRule)
+                .where(OrgEgressRule.org_id == organisation.id)
+                .order_by(OrgEgressRule.host, OrgEgressRule.created_at)
+            )
+        ).scalars()
+    )
+    can_decide = principal.can(Permission.TOOLS_GRANT, org)
+    uses = await uses_of_rules(session, organisation, rows) if can_decide else {}
     bounds = service.organisation_bounds(organisation)
     rules: list[EgressRule] = []
     requests: list[EgressRule] = []
     for row in rows:
-        (requests if row.status == "requested" else rules).append(service.rule_dto(row, bounds))
+        dto = service.rule_dto(row, bounds)
+        dto.uses, dto.unused = uses.get(row.id, ([], False))
+        (requests if row.status == "requested" else rules).append(dto)
     return EgressOverview(
         mode=service.mode_of(settings),
         ceiling={family: list(patterns) for family, patterns in service.ceiling_of(settings).items()},
         rules=rules,
         requests=requests,
-        can_decide=principal.can(Permission.TOOLS_GRANT, org),
+        can_decide=can_decide,
     )
 
 

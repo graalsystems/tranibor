@@ -9365,6 +9365,18 @@ export type EgressRule = {
   decision_note?: string | null;
   /** why the organisation's own network bounds (ADR 0070) refuse this host whatever its status: `denied:<pattern>` or `not_allowed`; set by `getOrgEgress` only */
   refused_by_bounds?: string | null;
+  /** what names this host today, for whoever decides (`tools:grant`); set by `getOrgEgress` only */
+  uses?: Array<EgressUse>;
+  /** opened for a connector or a knowledge source, and none names it any more; set by `getOrgEgress` only */
+  unused?: boolean;
+};
+
+/** What names an opened host today. */
+export type EgressUse = {
+  kind: "connector" | "knowledge_source";
+  name: string;
+  /** the connector's name, or the knowledge base's slug */
+  ref: string;
 };
 
 /** A host to check — a `url` (its host and port are read) or a `host` and `port`. */

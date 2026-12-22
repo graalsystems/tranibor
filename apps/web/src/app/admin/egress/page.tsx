@@ -75,6 +75,7 @@ export default function EgressPage() {
     if (refused.length > 0) throw new Error(refused.join(" — "));
   }
   const outside = data ? outsideCeiling(data) : [];
+  const unused = data ? data.rules.filter((r) => r.unused).length : 0;
   async function showChanges() {
     setError(null);
     try {
@@ -214,6 +215,7 @@ export default function EgressPage() {
                 ).length,
                 t,
               )}
+              {unused > 0 && ` · ${t("admin.egress.unusedCount", { count: unused })}`}
             </span>
           }
         >

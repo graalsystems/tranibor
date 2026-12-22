@@ -103,6 +103,7 @@ export type {
   EgressOverview,
   EgressRequestCreate,
   EgressRule,
+  EgressUse,
   EgressRuleCreate,
   EgressRuleUpdate,
   EgressVerdict,

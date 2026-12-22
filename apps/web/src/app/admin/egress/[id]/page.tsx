@@ -34,7 +34,9 @@ import { useSession } from "@/lib/session";
 import type { EgressRule } from "@/lib/types";
 import {
   RuleOrigin,
+  RuleUses,
   statusTone,
+  stopsWith,
   useStatusLabel,
 } from "@/components/egress/egress-rules-table";
 
@@ -163,6 +165,18 @@ function RuleView({
           <dd>
             <RuleOrigin origin={rule.origin} />
           </dd>
+          {(rule.unused || !!rule.uses?.length) && (
+            <>
+              <dt className="text-ink-muted">{t("admin.egress.usedBy")}</dt>
+              <dd>
+                {rule.unused ? (
+                  <span className="text-warn">{t("admin.egress.unusedWhy")}</span>
+                ) : (
+                  <RuleUses uses={rule.uses ?? []} max={20} />
+                )}
+              </dd>
+            </>
+          )}
           {rule.requested_by && (
             <>
               <dt className="text-ink-muted">{t("admin.egress.requestedBy")}</dt>
@@ -233,7 +247,7 @@ function RuleView({
         {editable && (
           <ConfirmedGesture
             tonDuBouton="danger"
-            question={t("admin.egress.revokeConfirmOne", { host: rule.host })}
+            question={t("admin.egress.revokeConfirmOne", { host: rule.host }) + stopsWith([rule], t)}
             confirmer={t("admin.egress.revoke")}
             action={async () => {
               await api.revokeOrgEgressRule(org, rule.id);

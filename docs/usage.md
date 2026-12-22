@@ -131,7 +131,12 @@ still open come first, when there are some, and the deployment's mode and ceilin
 **Activity** (`/admin/egress/activity`, `org_admin`) is the network activity; a host refused to an agent because no list
 opens it links to opening it, with the agents that asked. A request says the ports and who will call the host before it is
 approved, and an approval is refused when somebody widened the request since it was read. A host that the settings
-refuse is shown closed, whatever was decided on it. **Settings** (`/admin/egress/settings`) holds what its agents may reach (the ceiling's
+refuse is shown closed, whatever was decided on it. For whoever decides, the list says **what uses each host today**, read from the
+connectors and the knowledge sources as they are configured now, not from what asked for it the day it was opened; a
+revocation says what stops before it is confirmed. A host opened for a connector or a source and that none names any more
+says **No known use**: a connector that moved or was deleted leaves its old host open. Nothing is said of a host opened by
+hand, for an import, a remote agent or the agents' runs, whose callers are not all known; a member's own base counts as a
+use and is not named. **Settings** (`/admin/egress/settings`) holds what its agents may reach (the ceiling's
 `network` section) and, for an `org_admin`, the outbound proxy: each is a line that says what is set and opens on its
 form. The hosts are a searchable, paged list
 (OR-1204-16): **Add a host** opens `/admin/egress/new`, where an administrator opens one host or several at once
