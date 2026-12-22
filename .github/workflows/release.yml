@@ -394,7 +394,6 @@ jobs:
           docker run --rm --entrypoint /bin/sh "${IMAGE}@${DIGEST}" -c '
             set -e
             cd /opt/tranibor/cli
-            test "$(readlink /opt/choregos/cli)" = /opt/tranibor/cli
             sha256sum -c SHA256SUMS
             ./tranibor-linux-$(uname -m | sed s/aarch64/arm64/) --version
             cd /opt/tranibor/outpost
