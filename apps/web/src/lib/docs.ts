@@ -85,6 +85,7 @@ export const DOCS_BY_ROUTE: ReadonlyArray<readonly [string, DocSlug]> = [
   ["/p/*/integrations/rest", "integrate/rest"],
   ["/costs", "use/budgets-and-policies"],
   ["/admin", "host"],
+  ["/admin/members", "use/projects-and-members"],
 ];
 
 /** A base URL the console may put in an `href`: an `http(s)` address, else the public site. */

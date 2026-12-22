@@ -150,6 +150,10 @@ a group that nobody has ever carried at sign-in. Groups are managed in your iden
 Tranibor; when your provider withdraws a role it granted, Tranibor removes it at the person's next
 sign-in.
 
+A group can also [give a role on the organisation](../host/identity.md), `tranibor:<org>:viewers` for
+instance. The provider then decides: at each sign-in its role replaces the one chosen on the person's page,
+and somebody removed there becomes a member again. Change the group at the provider instead.
+
 ## Linked accounts
 
 A linked account tells Tranibor which account on a code forge belongs to a person. It does two things, once it

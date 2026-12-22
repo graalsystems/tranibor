@@ -77,6 +77,7 @@ const PAGES = [
   "/admin/outposts",
   "/admin/outposts/factory-floor",
   "/admin/members",
+  "/admin/members/u3",
   "/admin/audit",
   "/admin/audit/01a25b4d-a11c-7614-b87a-69fc671160de",
   "/admin/platform",

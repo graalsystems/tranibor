@@ -39,6 +39,7 @@ const PAGES = [
   "/library/plugins/servicenow",
   "/library/plugins/hello",
   "/admin/members",
+  "/admin/members/u3",
   "/admin/data-classes",
   "/admin/outposts",
   "/admin/outposts/factory-floor",

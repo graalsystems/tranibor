@@ -148,20 +148,19 @@ describe("a member's profile", () => {
     expect(within(header).getByText("lea@acme.dev")).toBeTruthy();
     expect(within(header).getByTestId("profile-status").textContent).toBe("Active");
     expect(within(header).getByText("Identity provider sign-in")).toBeTruthy();
-    expect(within(header).getByTestId("profile-sessions").textContent).toBe("Open sessions: 2");
+    expect(within(header).getByTestId("profile-sessions").textContent).toMatch(/^Open sessions: 2 \(last activity .+\)$/);
     // The photo is the one served on this origin.
     expect(within(header).getByTestId("avatar-photo").getAttribute("src")).toBe("/api/v1/users/u2/avatar?v=3f2a");
 
     const groups = screen.getAllByTestId("profile-group");
-    // Each source is named once; the sign-in's groups are counted, and listed on demand.
-    expect(screen.getAllByTestId("group-source").map((s) => s.textContent)).toEqual(["Internal", "Identity provider (SCIM)"]);
-    const signIn = screen.getByRole("button", { name: "Received at sign-in: 1" });
-    expect(signIn.getAttribute("aria-expanded")).toBe("false");
-    expect(groups[2]!.closest("ul")!.hidden).toBe(true);
-    fireEvent.click(signIn);
-    expect(signIn.getAttribute("aria-expanded")).toBe("true");
-    expect(groups[2]!.closest("ul")!.hidden).toBe(false);
+    // Each source is named once; a short list needs no click.
+    expect(screen.getAllByTestId("group-source").map((s) => s.textContent)).toEqual([
+      "Internal",
+      "Identity provider (SCIM)",
+      "Identity provider (sign-in)",
+    ]);
     expect(groups[2]!.textContent).toBe("release-captains");
+    expect(screen.queryByRole("button", { name: /Received at sign-in/ })).toBeNull();
     expect(within(groups[0]!).getByRole("link", { name: "Platform team" }).getAttribute("href")).toBe("/admin/groups/platform-team");
     expect(within(groups[2]!).queryByRole("link")).toBeNull();
     expect(screen.getByRole("link", { name: "Billing API" }).getAttribute("href")).toBe("/p/billing-api");
@@ -179,7 +178,9 @@ describe("a member's profile", () => {
     expect(within(administration).getByTestId("profile-tokens").textContent).toBe("API tokens: 3");
     // Folded: its summary says what it holds.
     expect(administration.querySelector("details")!.open).toBe(false);
-    expect(within(administration).getByText("member.add")).toBeTruthy();
+    const entry = administration.querySelector('a[href="/admin/audit/a-1"]')!;
+    expect(entry.getAttribute("title")).toBe("member.add");
+    expect(entry.textContent).not.toBe("member.add");
     expect(within(administration).getByText("Target")).toBeTruthy();
     // An administrator declares linked accounts here.
     const linked = screen.getByTestId("profile-linked-accounts");
@@ -213,6 +214,37 @@ describe("a member's profile", () => {
     wrap({ canManage: true });
     expect((await screen.findByTestId("profile-status")).textContent).toBe("No longer in the organisation");
     expect(screen.queryByTestId("profile-linked-accounts")).toBeNull();
+  });
+
+  it("counts the sign-in's groups when they are many, and lists them on demand", async () => {
+    const many = ["a", "b", "c", "viewers"].map((slug) => ({ slug, name: slug, source: "identity_provider" as const }));
+    vi.mocked(api.memberProfile).mockResolvedValue({ ...FULL, groups: many });
+    wrap({ canManage: true });
+    const toggle = await screen.findByRole("button", { name: "Received at sign-in: 4" });
+    const panel = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.hidden).toBe(true);
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(panel.hidden).toBe(false);
+    expect(within(panel).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["a", "b", "c", "viewers"]);
+  });
+
+  it("says before a role change or a removal that the identity provider may undo it, and only then", async () => {
+    vi.mocked(api.memberProfile).mockResolvedValue(FULL);
+    wrap({ canManage: true });
+    const role = await screen.findByLabelText("Role of lea@acme.dev");
+    expect(screen.queryByText(/at the next sign-in/)).toBeNull();
+    fireEvent.change(role, { target: { value: "approver" } });
+    expect(screen.getByText(/that role replaces this one at the next sign-in/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "More actions for Léa Martin" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove from the organisation" }));
+    expect(screen.getByText(/they are a member again at the next sign-in/)).toBeTruthy();
+    cleanup();
+    vi.mocked(api.memberProfile).mockResolvedValue({ ...FULL, groups: FULL.groups.slice(0, 2) });
+    wrap({ canManage: true });
+    fireEvent.change(await screen.findByLabelText("Role of lea@acme.dev"), { target: { value: "approver" } });
+    expect(screen.queryByText(/at the next sign-in/)).toBeNull();
   });
 
   it("says in one sentence that nothing happens, rather than in three empty cards (OR-1222-member-page)", async () => {

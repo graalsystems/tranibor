@@ -29,6 +29,7 @@ import {
   TR,
 } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
+import { actionLabel } from "@/lib/audit";
 import { cn } from "@/lib/cn";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { relative, shortDate, usd } from "@/lib/format";
@@ -59,14 +60,26 @@ export function fullName(
     : profile.display_name.trim() || profile.email;
 }
 
+/** Up to this many, the sign-in's groups are listed; past it they are counted, and listed on demand. */
+const SIGN_IN_GROUPS_SHOWN = 3;
+
+/**
+ * The provider sends groups at each sign-in, and one that gives a role is authoritative (ADR 0100): it
+ * replaces a role chosen here, and brings back a person removed here. The profile does not say which group
+ * gives one, so the confirmation warns whenever the sign-in carried any.
+ */
+function followsProvider(profile: MemberProfile): boolean {
+  return profile.groups.some((g) => g.source === "identity_provider");
+}
+
 /**
  * One member's profile (S66-42, ADR 0162), from one read. Every member of the organisation sees the card:
  * who the person is, their roles and their groups. An administrator, and the person themself, also see the
  * account, the sessions and the work; an administrator alone sees the audit log.
  *
- * One column, read top to bottom (OR-1222-member-page): who the person is, what they may do, what they are doing. What
- * is long or seldom used is folded or opened on demand: the groups of the sign-in, the form that declares an
- * account, the audit log; the removal is in the header's menu.
+ * One column, read top to bottom (OR-1222-member-page): who the person is, what they may do, what they are
+ * doing. What is long or seldom used is folded or opened on demand: a long list of sign-in groups, the form
+ * that declares an account, the audit log; the removal is in the header's menu.
  */
 export function MemberProfileView({
   org,
@@ -209,12 +222,19 @@ function ProfileHeader({
       {removing && (
         <Confirmation
           question={
-            isSelf
-              ? t("partsB.memberProfile.removeSelfQuestion", { org: p.org })
-              : t("partsB.memberProfile.removeQuestion", {
-                  email: p.email,
-                  org: p.org,
-                })
+            <>
+              {isSelf
+                ? t("partsB.memberProfile.removeSelfQuestion", { org: p.org })
+                : t("partsB.memberProfile.removeQuestion", {
+                    email: p.email,
+                    org: p.org,
+                  })}
+              {followsProvider(p) && (
+                <span className="mt-1 block text-ink-muted">
+                  {t("partsB.memberProfile.providerBringsBack", { org: p.org })}
+                </span>
+              )}
+            </>
           }
           confirmer={t("partsB.memberProfile.remove")}
           action={async () => {
@@ -276,19 +296,20 @@ function AccountFacts({ profile: p }: { profile: MemberProfile }) {
           : t("partsB.memberProfile.neverSignedIn")}
       </li>
       {p.sessions && (
-        <li
-          data-testid="profile-sessions"
-          title={
-            p.sessions.last_activity_at
-              ? t("partsB.memberProfile.lastActivity", {
-                  when: relative(p.sessions.last_activity_at),
-                })
-              : undefined
-          }
-        >
+        <li data-testid="profile-sessions">
           {t("partsB.memberProfile.openSessionsCount", {
             n: p.sessions.open,
           })}
+          {p.sessions.last_activity_at && (
+            <>
+              {" "}
+              (
+              {t("partsB.memberProfile.lastActivity", {
+                when: relative(p.sessions.last_activity_at),
+              })}
+              )
+            </>
+          )}
         </li>
       )}
     </ul>
@@ -341,6 +362,7 @@ function AccessCard({
               email={p.email}
               role={p.org_role ? neutralRole(p.org_role) : null}
               isSelf={isSelf}
+              followsProvider={followsProvider(p)}
             />
           ) : p.org_role ? (
             <span title={p.org_role}>{roleLabel(p.org_role, t)}</span>
@@ -400,7 +422,7 @@ function AccessCard({
 
 /**
  * The person's groups, by where they come from, each source named once. Those the sign-in carried have no
- * page of their own and can be many: they are counted, and listed on demand.
+ * page of their own and can be many: past a few, they are counted, and listed on demand.
  */
 function Groups({ groups }: { groups: MemberProfile["groups"] }) {
   const { t } = useMessages();
@@ -434,7 +456,13 @@ function Groups({ groups }: { groups: MemberProfile["groups"] }) {
           </div>
         );
       })}
-      {signIn.length > 0 && (
+      {signIn.length > 0 && signIn.length <= SIGN_IN_GROUPS_SHOWN && (
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <SignInGroups groups={signIn} />
+          <SourceBadge source="identity_provider" />
+        </div>
+      )}
+      {signIn.length > SIGN_IN_GROUPS_SHOWN && (
         <div>
           <button
             type="button"
@@ -453,29 +481,37 @@ function Groups({ groups }: { groups: MemberProfile["groups"] }) {
             />
             {t("partsB.memberProfile.signInGroups", { n: signIn.length })}
           </button>
-          <ul
+          <div
             id={id}
             hidden={!open}
-            aria-label={t("admin.groupSource.identityProvider")}
-            className={cn(
-              "mt-1.5 flex-wrap gap-x-4 gap-y-1 rounded-md bg-surface-muted px-3 py-2",
-              open && "flex",
-            )}
+            className="mt-1.5 rounded-md bg-surface-muted px-3 py-2"
           >
-            {signIn.map((g) => (
-              <li
-                key={g.slug}
-                className="font-mono text-xs break-all"
-                data-testid="profile-group"
-                data-verbatim
-              >
-                {g.name}
-              </li>
-            ))}
-          </ul>
+            <SignInGroups groups={signIn} />
+          </div>
         </div>
       )}
     </div>
+  );
+}
+
+function SignInGroups({ groups }: { groups: MemberProfile["groups"] }) {
+  const { t } = useMessages();
+  return (
+    <ul
+      aria-label={t("admin.groupSource.identityProvider")}
+      className="flex flex-wrap gap-x-4 gap-y-1"
+    >
+      {groups.map((g) => (
+        <li
+          key={g.slug}
+          className="font-mono text-xs break-all"
+          data-testid="profile-group"
+          data-verbatim
+        >
+          {g.name}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -523,7 +559,8 @@ function Section({
 }) {
   return (
     <section className={cn("min-w-0 space-y-2", className)}>
-      <h3 className="text-xs font-medium text-ink-muted">{title}</h3>
+      {/* The text font: a theme's title font is drawn for large sizes, and is not legible at this one. */}
+      <h3 className="font-sans text-xs font-medium text-ink-muted">{title}</h3>
       {children}
     </section>
   );
@@ -705,7 +742,11 @@ function AuditLog({
     <div data-testid="profile-administration">
       <Disclosure
         className="raised"
-        title={t("partsB.memberProfile.auditLog")}
+        title={
+          <h2 className="font-sans font-semibold">
+            {t("partsB.memberProfile.auditLog")}
+          </h2>
+        }
         summary={
           <>
             {t("partsB.memberProfile.auditCount", {
@@ -736,8 +777,13 @@ function AuditLog({
             <TBody>
               {administration.audit.map((entry) => (
                 <TR key={entry.id} data-testid="profile-audit">
-                  <TD className="font-mono text-xs" data-verbatim>
-                    {entry.action}
+                  <TD>
+                    <Link
+                      href={`/admin/audit/${encodeURIComponent(entry.id)}`}
+                      title={entry.action}
+                    >
+                      {actionLabel(t, entry.action)}
+                    </Link>
                   </TD>
                   <TD className="text-ink-muted">
                     {entry.actor_id === userId

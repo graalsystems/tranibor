@@ -190,6 +190,15 @@ describe("a member's linked accounts, for an administrator", () => {
     expect(api.memberLinkedAccounts).toHaveBeenLastCalledWith("acme", "u2", expect.objectContaining({ cursor: "c1" }));
   });
 
+  it("keeps the confirmation open when an unlink is refused, and says why", async () => {
+    vi.mocked(api.memberLinkedAccounts).mockResolvedValue({ items: [VERIFIED], meta: { has_more: false, next_cursor: null } });
+    vi.mocked(api.deleteMemberLinkedAccount).mockRejectedValue(new ApiError(403, { title: "Forbidden", detail: "not allowed here" }));
+    wrap(<MemberLinkedAccounts org="acme" userId="u2" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Unlink" }));
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Unlink" }));
+    expect(await within(screen.getByTestId("confirmation")).findByText("not allowed here")).toBeTruthy();
+  });
+
   it("shows the conflict when the account belongs to another member", async () => {
     vi.mocked(api.memberLinkedAccounts).mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } });
     vi.mocked(api.declareMemberLinkedAccount).mockRejectedValue(

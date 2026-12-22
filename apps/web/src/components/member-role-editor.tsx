@@ -21,12 +21,15 @@ export function MemberRoleEditor({
   email,
   role,
   isSelf,
+  followsProvider,
 }: {
   org: string;
   userId: string;
   email: string;
   role: Role | null;
   isSelf: boolean;
+  /** The person's sign-ins carry groups, one of which may set this role again: said before it changes. */
+  followsProvider: boolean;
 }) {
   const { t } = useMessages();
   const client = useQueryClient();
@@ -68,12 +71,22 @@ export function MemberRoleEditor({
           <Confirmation
             ton={isSelf && lowering ? "danger" : "primary"}
             question={
-              isSelf && lowering && role
-                ? t("partsB.membersTable.lowerSelf", {
-                    role: label(chosen),
-                    current: label(role),
-                  })
-                : t("partsB.membersTable.make", { email, role: label(chosen) })
+              <>
+                {isSelf && lowering && role
+                  ? t("partsB.membersTable.lowerSelf", {
+                      role: label(chosen),
+                      current: label(role),
+                    })
+                  : t("partsB.membersTable.make", {
+                      email,
+                      role: label(chosen),
+                    })}
+                {followsProvider && (
+                  <span className="mt-1 block text-ink-muted">
+                    {t("partsB.memberProfile.providerSetsRole", { org })}
+                  </span>
+                )}
+              </>
             }
             confirmer={
               isSelf

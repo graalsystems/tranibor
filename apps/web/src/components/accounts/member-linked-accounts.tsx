@@ -115,7 +115,6 @@ export function MemberLinkedAccounts({
   });
   const rows = accounts.data?.pages.flatMap((page) => page.items) ?? [];
   const [declaring, setDeclaring] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const opener = useRef<HTMLSpanElement>(null);
   // Closing the form gives the focus back to the button that opened it.
   const restoreFocus = useRef(false);
@@ -131,14 +130,10 @@ export function MemberLinkedAccounts({
     setDeclaring(false);
   }
 
+  // A refusal is shown by the confirmation, which stays open.
   async function remove(id: string) {
-    setError(null);
-    try {
-      await api.deleteMemberLinkedAccount(org, userId, id);
-      await refresh();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("admin.ask.refused"));
-    }
+    await api.deleteMemberLinkedAccount(org, userId, id);
+    await refresh();
   }
 
   return (
@@ -181,7 +176,6 @@ export function MemberLinkedAccounts({
           onCancel={close}
         />
       )}
-      {error && <ErrorNote>{error}</ErrorNote>}
     </div>
   );
 }
