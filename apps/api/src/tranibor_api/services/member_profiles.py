@@ -7,8 +7,9 @@ One read, shaped by who reads it:
   job title, department, e-mail, photo, status, organisation and project roles, groups. The members list
   already tells them the address and the roles; the card adds what the identity provider says of the person;
 - **an administrator** (`member:manage` in the organisation) **and the person themself** read the full
-  profile: how the account came, the last sign-in, the open sessions, and their work in the organisation's
-  team projects the caller reads (a personal space is never shown, ADR 0134);
+  profile: how the account came, the role their identity provider sets at each sign-in, the last sign-in,
+  the open sessions, and their work in the organisation's team projects the caller reads (a personal space
+  is never shown, ADR 0134);
 - **an administrator only** reads the `administration` section (the API tokens count, never a token; the
   organisation's recent audit events where the person is the actor or the target), and the profile of a
   former member the organisation's audit log knows.
@@ -28,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role, wire
 from tranibor_core import utcnow
 
+from ..config import get_settings
 from ..db.models import (
     ApiToken,
     AuditLog,
@@ -45,6 +47,7 @@ from ..db.models import (
 )
 from ..db.session import in_platform_scope, session_scope
 from ..errors import forbidden, not_found
+from ..group_roles import role_at_sign_in
 from ..rbac import Permission, Principal
 from ..schemas.member_profiles import (
     AccountOrigin,
@@ -146,6 +149,9 @@ async def member_profile(
     )
     if full and status == "active":
         profile.origin = await _origin(session, organisation.id, user, memberships)
+        profile.provider_role = await role_at_sign_in(
+            session, user, organisation, get_settings().oidc_default_org
+        )
         profile.last_login_at = user.last_login_at
         profile.sessions = await _sessions(session, user.id)
     if full:

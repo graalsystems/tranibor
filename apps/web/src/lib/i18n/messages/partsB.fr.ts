@@ -141,10 +141,12 @@ export const partsB: Record<keyof typeof english, string> = {
     "Retirer {email} de {org} ? Son rôle dans l'organisation disparaît ; ses rôles de projet restent jusqu'à ce qu'ils soient retirés projet par projet.", // lang: fr-ok
   "partsB.memberProfile.removeSelfQuestion":
     "Vous retirer de {org} ? Vous perdez immédiatement votre rôle dans l'organisation.", // lang: fr-ok
+  "partsB.memberProfile.providerRole":
+    "Fixé par le fournisseur d'identité à chaque connexion : {role}", // lang: fr-ok
   "partsB.memberProfile.providerSetsRole":
-    "Son fournisseur d'identité transmet des groupes à chaque connexion. Si l'un d'eux donne un rôle dans {org}, ce rôle remplacera celui-ci à la prochaine connexion : changez-le chez le fournisseur.", // lang: fr-ok
+    "Son fournisseur d'identité lui donne le rôle {role} à chaque connexion, et ce rôle remplacera celui-ci à la prochaine : changez-le chez le fournisseur.", // lang: fr-ok
   "partsB.memberProfile.providerBringsBack":
-    "Son fournisseur d'identité transmet des groupes à chaque connexion. Si l'un d'eux donne un rôle dans {org}, cette personne redeviendra membre à la prochaine connexion : retirez-lui d'abord ce groupe chez le fournisseur.", // lang: fr-ok
+    "Son fournisseur d'identité lui donne le rôle {role} dans {org} à chaque connexion : cette personne redeviendra membre à la prochaine. Retirez-lui d'abord ce groupe chez le fournisseur.", // lang: fr-ok
   "partsB.markdownView.source": "Source {n}", // lang: fr-ok
   "partsB.markdownView.copyCode": "Copier le code", // lang: fr-ok
   "partsB.markdownView.codeCopied": "Copié", // lang: fr-ok

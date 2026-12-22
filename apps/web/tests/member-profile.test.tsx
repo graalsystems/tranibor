@@ -230,21 +230,26 @@ describe("a member's profile", () => {
     expect(within(panel).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["a", "b", "c", "viewers"]);
   });
 
-  it("says before a role change or a removal that the identity provider may undo it, and only then", async () => {
-    vi.mocked(api.memberProfile).mockResolvedValue(FULL);
+  it("says which role the identity provider sets, and that it undoes a role change or a removal (OR-1222-provider-role)", async () => {
+    vi.mocked(api.memberProfile).mockResolvedValue({ ...FULL, provider_role: "viewer" });
     wrap({ canManage: true });
     const role = await screen.findByLabelText("Role of lea@acme.dev");
-    expect(screen.queryByText(/at the next sign-in/)).toBeNull();
+    expect(screen.getByTestId("profile-provider-role").textContent).toBe("Set by the identity provider at each sign-in: Viewer");
+    expect(screen.queryByText(/Their identity provider/)).toBeNull();
     fireEvent.change(role, { target: { value: "approver" } });
-    expect(screen.getByText(/that role replaces this one at the next sign-in/)).toBeTruthy();
+    expect(screen.getByText(/gives them the role Viewer at each sign-in, and it replaces this one/)).toBeTruthy();
+    // The role the provider itself sets is not undone.
+    fireEvent.change(role, { target: { value: "viewer" } });
+    expect(screen.queryByText(/Their identity provider/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "More actions for Léa Martin" }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Remove from the organisation" }));
-    expect(screen.getByText(/they are a member again at the next sign-in/)).toBeTruthy();
+    expect(screen.getByText(/gives them the role Viewer in acme at each sign-in: they are a member again/)).toBeTruthy();
     cleanup();
-    vi.mocked(api.memberProfile).mockResolvedValue({ ...FULL, groups: FULL.groups.slice(0, 2) });
+    // Groups that give no role here undo nothing: nothing is said.
+    vi.mocked(api.memberProfile).mockResolvedValue({ ...FULL, provider_role: null });
     wrap({ canManage: true });
     fireEvent.change(await screen.findByLabelText("Role of lea@acme.dev"), { target: { value: "approver" } });
-    expect(screen.queryByText(/at the next sign-in/)).toBeNull();
+    expect(screen.queryByText(/identity provider at each|Their identity provider/)).toBeNull();
   });
 
   it("says in one sentence that nothing happens, rather than in three empty cards (OR-1222-member-page)", async () => {

@@ -3710,6 +3710,7 @@ function mockMemberProfile(org: string, userId: string): MemberProfile {
     email,
     avatar_url: self ? (me.avatar_url ?? null) : null,
     org_role: rows.find((m) => !m.project_slug)?.role ?? null,
+    provider_role: userId === "u3" ? "viewer" : null,
     project_roles: rows
       .filter((m) => m.project_slug)
       .map((m) => ({
@@ -3720,6 +3721,7 @@ function mockMemberProfile(org: string, userId: string): MemberProfile {
     groups: [
       { slug: "platform-team", name: "Platform team", source: "internal" },
       { slug: "release-captains", name: "release-captains", source: "identity_provider" },
+      ...(userId === "u3" ? [{ slug: "viewers", name: "viewers", source: "identity_provider" as const }] : []),
     ],
     origin: self ? "identity_provider" : "manual",
     last_login_at: iso(90),

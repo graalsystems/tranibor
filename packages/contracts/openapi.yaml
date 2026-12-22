@@ -11380,6 +11380,7 @@ components:
         email: { type: string }
         avatar_url: { type: [string, "null"] }
         org_role: { oneOf: [{ $ref: "#/components/schemas/Role" }, { type: "null" }], description: "null: project roles only, or a former member" }
+        provider_role: { oneOf: [{ $ref: "#/components/schemas/Role" }, { type: "null" }], description: "the role the identity provider's groups, as of the last sign-in, give in the organisation: each sign-in sets `org_role` to it, and makes a removed person a member again (ADR 0100); null: none of them gives one, or the basic view" }
         project_roles: { type: array, items: { $ref: "#/components/schemas/MemberProjectRole" } }
         groups: { type: array, items: { $ref: "#/components/schemas/MemberGroup" } }
         origin: { type: [string, "null"], enum: [identity_provider, provisioned, manual, null], description: "how the account came; full view only" }

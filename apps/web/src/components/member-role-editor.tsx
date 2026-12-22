@@ -21,15 +21,15 @@ export function MemberRoleEditor({
   email,
   role,
   isSelf,
-  followsProvider,
+  providerRole,
 }: {
   org: string;
   userId: string;
   email: string;
   role: Role | null;
   isSelf: boolean;
-  /** The person's sign-ins carry groups, one of which may set this role again: said before it changes. */
-  followsProvider: boolean;
+  /** The role their identity provider sets at each sign-in, `null` when it sets none: said before it changes. */
+  providerRole: Role | null;
 }) {
   const { t } = useMessages();
   const client = useQueryClient();
@@ -81,9 +81,11 @@ export function MemberRoleEditor({
                       email,
                       role: label(chosen),
                     })}
-                {followsProvider && (
+                {providerRole && providerRole !== chosen && (
                   <span className="mt-1 block text-ink-muted">
-                    {t("partsB.memberProfile.providerSetsRole", { org })}
+                    {t("partsB.memberProfile.providerSetsRole", {
+                      role: label(providerRole),
+                    })}
                   </span>
                 )}
               </>

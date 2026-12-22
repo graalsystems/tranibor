@@ -97,6 +97,8 @@ class MemberProfileDto(Dto):
     email: str
     avatar_url: str | None = None
     org_role: Role | None = None
+    #: The role the identity provider's groups give here, applied at each sign-in; full view only.
+    provider_role: Role | None = None
     project_roles: list[MemberProjectRole]
     groups: list[MemberGroup]
     origin: AccountOrigin | None = None

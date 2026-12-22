@@ -64,15 +64,6 @@ export function fullName(
 const SIGN_IN_GROUPS_SHOWN = 3;
 
 /**
- * The provider sends groups at each sign-in, and one that gives a role is authoritative (ADR 0100): it
- * replaces a role chosen here, and brings back a person removed here. The profile does not say which group
- * gives one, so the confirmation warns whenever the sign-in carried any.
- */
-function followsProvider(profile: MemberProfile): boolean {
-  return profile.groups.some((g) => g.source === "identity_provider");
-}
-
-/**
  * One member's profile (S66-42, ADR 0162), from one read. Every member of the organisation sees the card:
  * who the person is, their roles and their groups. An administrator, and the person themself, also see the
  * account, the sessions and the work; an administrator alone sees the audit log.
@@ -229,9 +220,12 @@ function ProfileHeader({
                     email: p.email,
                     org: p.org,
                   })}
-              {followsProvider(p) && (
+              {p.provider_role && (
                 <span className="mt-1 block text-ink-muted">
-                  {t("partsB.memberProfile.providerBringsBack", { org: p.org })}
+                  {t("partsB.memberProfile.providerBringsBack", {
+                    org: p.org,
+                    role: roleLabel(p.provider_role, t),
+                  })}
                 </span>
               )}
             </>
@@ -362,12 +356,22 @@ function AccessCard({
               email={p.email}
               role={p.org_role ? neutralRole(p.org_role) : null}
               isSelf={isSelf}
-              followsProvider={followsProvider(p)}
+              providerRole={p.provider_role ?? null}
             />
           ) : p.org_role ? (
             <span title={p.org_role}>{roleLabel(p.org_role, t)}</span>
           ) : (
             none
+          )}
+          {p.provider_role && (
+            <p
+              className="mt-1 text-xs text-ink-muted"
+              data-testid="profile-provider-role"
+            >
+              {t("partsB.memberProfile.providerRole", {
+                role: roleLabel(p.provider_role, t),
+              })}
+            </p>
           )}
         </Row>
         <Row label={t("partsB.memberProfile.projects")}>

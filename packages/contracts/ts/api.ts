@@ -555,6 +555,8 @@ export type MemberProfile = {
   avatar_url?: string | null;
   /** null: project roles only, or a former member */
   org_role?: Role | null;
+  /** the role the identity provider's groups, as of the last sign-in, give in the organisation: each sign-in sets `org_role` to it, and makes a removed person a member again (ADR 0100); null: none of them gives one, or the basic view */
+  provider_role?: Role | null;
   project_roles: Array<MemberProjectRole>;
   groups: Array<MemberGroup>;
   /** how the account came; full view only */

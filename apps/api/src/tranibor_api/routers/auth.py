@@ -52,7 +52,7 @@ from ..audit import record
 from ..browser_sessions import end_session, open_session
 from ..config import Settings, get_settings
 from ..db.models import ApiToken, Membership, Organization, User, UserSession
-from ..db.org_aliases import current_slugs, organisation_by_slug_or_alias
+from ..db.org_aliases import organisation_by_slug_or_alias
 from ..deps import Config, Db, Me, Pagination, PlatformDb, current_principal, resolve_project
 from ..doors import (
     LOOPBACK,
@@ -63,13 +63,17 @@ from ..doors import (
     read_session_cookie,
     set_session_cookie,
 )
-from ..edition import group_mapper
 from ..errors import ApiError, forbidden, not_found, unauthorized, unprocessable
+from ..group_roles import (  # noqa: F401 - the mapping's names stay importable from here for the extensions
+    GROUP_ROLES,
+    mapped_roles,
+    roles_from_groups,
+)
 from ..keyset import keyset_page
 from ..logging import get_logger
 from ..owner_sign_in import on_the_loopback_door, owner_key_configured, take_owner_ticket
 from ..passkeys import relying_party
-from ..rbac import Permission, rank_of
+from ..rbac import Permission
 from ..schemas import ApiTokenCreate, ApiTokenCreated, ApiTokenPage, MeDto, MembershipDto
 from ..schemas.identity import AuthMethodsDto, OwnerTicketExchangeDto, SignInMethod
 from ..security import generate_api_token, read_session, sign_session
@@ -87,16 +91,6 @@ logger = get_logger("choregos.auth")
 #: Cookie that carries the PKCE `code_verifier` and the nonce between `/login` and `/callback`.
 OIDC_COOKIE = "tranibor_oidc"
 OIDC_HANDSHAKE_S = 600
-
-#: The role groups an identity provider sends, bare or as `tranibor:<org>:<group>` (ADR 0181 C1 named
-#: `approvers` and `contributors`; their former names left on 2026-11-23).
-GROUP_ROLES: dict[str, Role] = {
-    "org-admins": Role.ORG_ADMIN,
-    "product-owners": Role.PROJECT_OWNER,
-    "approvers": Role.APPROVER,
-    "contributors": Role.CONTRIBUTOR,
-    "viewers": Role.VIEWER,
-}
 
 
 @router.get("/me", response_model=MeDto, operation_id="getMe")
@@ -858,27 +852,6 @@ async def _relink_in_window(
     return account
 
 
-def roles_from_groups(groups: list[str], default_org: str) -> dict[str, Role]:
-    """`tranibor:<org>:<group>` (or the former prefix, which the chart's embedded identity provider still
-    sends, `wire.GROUP_PREFIXES`) → role on that org. A bare group only counts for `default_org`.
-
-    When several groups target the same organisation, the highest wins.
-    """
-    roles: dict[str, Role] = {}
-    for group in groups:
-        if group.startswith(wire.GROUP_PREFIXES):
-            parts = group.split(":", 2)
-            org, name = (parts[1], parts[2]) if len(parts) == 3 else ("", "")
-        else:
-            org, name = default_org, group
-        role = GROUP_ROLES.get(name)
-        if not org or role is None:
-            continue
-        if org not in roles or rank_of(role) > rank_of(roles[org]):
-            roles[org] = role
-    return roles
-
-
 async def _map_groups_to_roles(
     session: Any,
     user: User,
@@ -908,20 +881,8 @@ async def _map_groups_to_roles(
         # (ADR 0052). Replaced at each sign-in — a group withdrawn at the IdP is withdrawn here at the
         # next one. A development sign-in (`ecraser=False`) leaves them as they are.
         user.groups = sorted({str(g) for g in groups})
-    # The core's mapper, or the one an extension declared (enterprise edition: a prefix per
-    # organisation, SAML/SCIM groups). The indirection fits on one line and avoids forking
-    # this file — that is all the C3 seam asked for, and nothing more.
     default_org = only_org.slug if only_org is not None else settings.oidc_default_org
-    roles = group_mapper(roles_from_groups)(groups, default_org)
-    # A group that names a FORMER slug (`tranibor:<old>:<group>`, or `TRANIBOR_OIDC_DEFAULT_ORG` left at
-    # the old slug) grants its role on the renamed organisation (ADR 0090). When a current slug and an
-    # alias of the same organisation both appear, the higher role wins, as for two groups of one slug.
-    resolu: dict[str, Role] = {}
-    for name, role in roles.items():
-        actuel = (await current_slugs(session, [name]))[name]
-        if actuel not in resolu or rank_of(role) > rank_of(resolu[actuel]):
-            resolu[actuel] = Role(role)
-    roles = resolu
+    roles = await mapped_roles(session, groups, default_org)
     if only_org is not None:
         roles = {slug: role for slug, role in roles.items() if slug == only_org.slug}
     orgs = (

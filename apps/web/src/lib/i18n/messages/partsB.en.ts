@@ -130,10 +130,12 @@ export const partsB = {
     "Remove {email} from {org}? Their organisation role goes; their project roles stay until they are removed on each project.",
   "partsB.memberProfile.removeSelfQuestion":
     "Remove yourself from {org}? You lose your organisation role at once.",
+  "partsB.memberProfile.providerRole":
+    "Set by the identity provider at each sign-in: {role}",
   "partsB.memberProfile.providerSetsRole":
-    "Their identity provider sends groups at each sign-in. If one of them gives a role in {org}, that role replaces this one at the next sign-in: change it at the provider.",
+    "Their identity provider gives them the role {role} at each sign-in, and it replaces this one at the next: change it at the provider.",
   "partsB.memberProfile.providerBringsBack":
-    "Their identity provider sends groups at each sign-in. If one of them gives a role in {org}, they are a member again at the next sign-in: withdraw that group at the provider first.",
+    "Their identity provider gives them the role {role} in {org} at each sign-in: they are a member again at the next one. Withdraw that group at the provider first.",
   "partsB.markdownView.source": "Source {n}",
   "partsB.markdownView.copyCode": "Copy code",
   "partsB.markdownView.codeCopied": "Copied",

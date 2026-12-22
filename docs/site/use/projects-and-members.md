@@ -152,7 +152,8 @@ sign-in.
 
 A group can also [give a role on the organisation](../host/identity.md), `tranibor:<org>:viewers` for
 instance. The provider then decides: at each sign-in its role replaces the one chosen on the person's page,
-and somebody removed there becomes a member again. Change the group at the provider instead.
+and somebody removed there becomes a member again. The page shows that role under the one in force. Change the
+group at the provider instead.
 
 ## Linked accounts
 
