@@ -787,7 +787,7 @@ async def test_a_governed_proposal_after_a_restricted_read_is_marked_for_the_con
     source: Any,  # noqa: F811
     idp: FakeIdentityProvider,  # noqa: F811
 ) -> None:
-    from tranibor_api.db.models import Action, AssistantToolBinding
+    from tranibor_api.db.models import Action, Agent, AssistantToolBinding
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.conversation_web import MARKED_SUMMARY
 
@@ -798,6 +798,9 @@ async def test_a_governed_proposal_after_a_restricted_read_is_marked_for_the_con
         binding = (await session.execute(select(AssistantToolBinding))).scalar_one()
         binding.identity = "service"
     await _agent(client, mcp_servers=NEEDS)
+    async with session_scope(orgs="*") as session:
+        for agent in (await session.execute(select(Agent))).scalars():
+            agent.owner_id = None  # an approver may decide it: the owner of the agent does not
     upstream.model.call(WRITE, ARGUMENTS).say("Proposed; it needs an approval.")
     conversation = await _open("northwind", admin, installation_id=ids["installation"])
     await taint(conversation)
@@ -811,6 +814,39 @@ async def test_a_governed_proposal_after_a_restricted_read_is_marked_for_the_con
         assert action is not None and (action.justification or "").endswith(MARKED_SUMMARY), (
             "the approver, who never sees the conversation card, is told too"
         )
+
+
+async def test_a_governed_write_its_owner_could_never_decide_is_not_proposed_and_the_assistant_is_told(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+    source: Any,  # noqa: F811
+    idp: FakeIdentityProvider,  # noqa: F811
+) -> None:
+    """The person's own assistant proposes in their space: under the separation of duties the owner of the
+    agent does not decide, and nobody else reads the space (ADR 0348 §4, S105-13). Refused when proposed,
+    said to the assistant, and the turn goes on."""
+    from tranibor_api.db.models import Action, Agent, AssistantToolBinding
+    from tranibor_api.db.session import session_scope
+
+    ids = await _ready(client, approval="console")
+    async with session_scope(orgs="*") as session:
+        binding = (await session.execute(select(AssistantToolBinding))).scalar_one()
+        binding.identity = "service"
+    await _agent(client, mcp_servers=NEEDS)
+    async with session_scope(orgs="*") as session:
+        owners = {agent.owner_id for agent in (await session.execute(select(Agent))).scalars()}
+    assert None not in owners, "the person's own assistant"
+    upstream.model.call(WRITE, ARGUMENTS).say("It could not be proposed.")
+    conversation = await _open("northwind", admin, installation_id=ids["installation"])
+    assert (await _say(client, conversation, "Order two laptops.")).status_code == 200
+    (_, last) = upstream.model.requests[-1]
+    told = [m["content"] for m in last["messages"] if m["role"] == "tool"]
+    assert any("action not proposed" in t and "only its owner decides" in t for t in told), told
+    assert _writes(source) == []
+    async with session_scope(orgs="*") as session:
+        assert (await session.execute(select(Action))).scalars().all() == []
 
 
 async def _set_action(action_id: str, **fields: Any) -> None:

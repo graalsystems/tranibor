@@ -42,6 +42,9 @@ from ..schemas.spaces import SpaceState
 #: The kind of a space's row, and of a team's project (`db.models.projects.PROJECT_KINDS`). Read here only.
 PERSONAL: Final = "personal"
 STANDARD: Final = "standard"
+#: The code of a governed action refused when it is proposed in a space whose owner could never decide it
+#: (`actions.refuse_what_nobody_could_decide`).
+UNDECIDABLE_IN_SPACE: Final = "undecidable_in_space"
 #: The slugs of spaces; a team project's slug may not start with it.
 PERSONAL_PREFIX: Final = "personal-"
 #: The label a gauge gives every space: a space's slug names a person (`label`).
@@ -74,6 +77,10 @@ class Capabilities:
     hand_over: bool
     #: Who ran what is weighed against who approves it (the personal runner's rule, ADR 0248 §9).
     separation_of_duties: bool
+    #: Someone other than one person decides its governed actions: a rule that asks for another person, or
+    #: for a rank above a project owner's, can be met. In a space its owner alone decides (ADR 0348 §4), so an
+    #: action whose rule they can never meet is refused when it is proposed (`actions.propose`).
+    others_decide: bool
 
 
 TEAM_PROJECT: Final = Capabilities(
@@ -87,6 +94,7 @@ TEAM_PROJECT: Final = Capabilities(
     project_grants=True,
     hand_over=True,
     separation_of_duties=True,
+    others_decide=True,
 )
 SPACE: Final = Capabilities(
     members=False,
@@ -99,6 +107,7 @@ SPACE: Final = Capabilities(
     project_grants=False,
     hand_over=False,
     separation_of_duties=False,
+    others_decide=False,
 )
 
 

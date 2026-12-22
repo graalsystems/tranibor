@@ -33,6 +33,7 @@ CAPABILITIES = (
     "project_grants",
     "hand_over",
     "separation_of_duties",
+    "others_decide",
 )
 #: The routes of the project frame that serve a space as well: its work items (the list and a new one), the
 #: live events a page of one of them listens to, the definition of the workflow it runs, its governed actions,
