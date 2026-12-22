@@ -74,7 +74,11 @@ async def app(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[A
 
         monkeypatch.setattr(db_session, "session_scope", as_platform)
     else:
-        os.environ["TRANIBOR_DATABASE_URL"] = f"sqlite+aiosqlite:///{tmp_path}/test.db"
+        # SQLite has one writer at a time, and the driver gives up on a lock after 5 s by default. On a loaded
+        # runner a request's write can be held longer than that, and an outpost's poll then failed with
+        # `database is locked` (#3647, three times on 2026-12-22). PostgreSQL has no such lock: the wait is
+        # the test database's, not the product's, so the test database waits longer.
+        os.environ["TRANIBOR_DATABASE_URL"] = f"sqlite+aiosqlite:///{tmp_path}/test.db?timeout=30"
     reset_settings_cache()
     # A GitHub App a previous test registered lives in this process's cache, not in the new database.
     forget_stored_github_app()
