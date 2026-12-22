@@ -376,6 +376,13 @@ html[data-wall] body {
 .tranibor-side-panel.raised {
   box-shadow: -16px 0 32px -16px rgb(0 0 0 / 0.35), var(--tranibor-shadow-raised);
 }
+/* Ask's artifact panel stops above the discussion's box (S91-36 follow-up): Send, the model and the field stay in reach.
+   On a phone it covers the page, as every panel does. */
+@media (min-width: 640px) {
+  .tranibor-side-panel.ask-over-composer {
+    bottom: var(--ask-composer-room, 0px);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .tranibor-side-panel {
     animation: none;

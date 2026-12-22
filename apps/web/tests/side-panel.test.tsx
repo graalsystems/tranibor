@@ -237,6 +237,10 @@ describe("SidePanel (S91-36: over the page, closed by a press elsewhere)", () =>
     expect(sheet).toMatch(/@media \(min-width: 640px\)\s*{\s*\.tranibor-side-panel\s*{\s*animation-name: tranibor-side-panel-in;/);
   });
 
+  it("lets Ask's artifact panel stop above the discussion's box from 640 px up", () => {
+    expect(css()).toMatch(/@media \(min-width: 640px\)\s*{\s*\.tranibor-side-panel\.ask-over-composer\s*{\s*bottom: var\(--ask-composer-room, 0px\);/);
+  });
+
   it("is not animated under reduced motion", () => {
     expect(css()).toMatch(/prefers-reduced-motion: reduce\)\s*{\s*\.tranibor-side-panel\s*{\s*animation: none/);
   });

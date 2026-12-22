@@ -125,6 +125,9 @@ describe("the artifacts an answer wrote", () => {
     expect(opened.parentElement).toBe(document.body);
     expect(opened.style.getPropertyValue("--side-panel-width")).toBe("560px");
     expect(document.documentElement.getAttribute("style")).toBeNull();
+    // It stops above the discussion's box: the room is measured on the panel, from the box's top to the window's bottom.
+    expect(opened).toHaveClass("ask-over-composer");
+    expect(opened.style.getPropertyValue("--ask-composer-room")).toMatch(/^\d+px$/);
     expect(screen.getByLabelText("Message")).toBeEnabled();
     expect(screen.getByRole("button", { name: "Plan, version 1, shown in the preview" })).toBe(card);
     fireEvent.keyDown(document, { key: "Escape" });
