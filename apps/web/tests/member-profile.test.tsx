@@ -148,16 +148,20 @@ describe("a member's profile", () => {
     expect(within(header).getByText("lea@acme.dev")).toBeTruthy();
     expect(within(header).getByTestId("profile-status").textContent).toBe("Active");
     expect(within(header).getByText("Identity provider sign-in")).toBeTruthy();
-    expect(within(header).getByTestId("profile-sessions").textContent).toBe("2");
+    expect(within(header).getByTestId("profile-sessions").textContent).toBe("Open sessions: 2");
     // The photo is the one served on this origin.
     expect(within(header).getByTestId("avatar-photo").getAttribute("src")).toBe("/api/v1/users/u2/avatar?v=3f2a");
 
     const groups = screen.getAllByTestId("profile-group");
-    expect(groups.map((g) => within(g).getByTestId("group-source").textContent)).toEqual([
-      "Internal",
-      "Identity provider (SCIM)",
-      "Identity provider (sign-in)",
-    ]);
+    // Each source is named once; the sign-in's groups are counted, and listed on demand.
+    expect(screen.getAllByTestId("group-source").map((s) => s.textContent)).toEqual(["Internal", "Identity provider (SCIM)"]);
+    const signIn = screen.getByRole("button", { name: "Received at sign-in: 1" });
+    expect(signIn.getAttribute("aria-expanded")).toBe("false");
+    expect(groups[2]!.closest("ul")!.hidden).toBe(true);
+    fireEvent.click(signIn);
+    expect(signIn.getAttribute("aria-expanded")).toBe("true");
+    expect(groups[2]!.closest("ul")!.hidden).toBe(false);
+    expect(groups[2]!.textContent).toBe("release-captains");
     expect(within(groups[0]!).getByRole("link", { name: "Platform team" }).getAttribute("href")).toBe("/admin/groups/platform-team");
     expect(within(groups[2]!).queryByRole("link")).toBeNull();
     expect(screen.getByRole("link", { name: "Billing API" }).getAttribute("href")).toBe("/p/billing-api");
@@ -172,12 +176,14 @@ describe("a member's profile", () => {
     expect(screen.getByTestId("profile-spend").textContent).toContain("US$12.40");
 
     const administration = screen.getByTestId("profile-administration");
-    expect(within(administration).getByTestId("profile-tokens").textContent).toBe("3");
+    expect(within(administration).getByTestId("profile-tokens").textContent).toBe("API tokens: 3");
+    // Folded: its summary says what it holds.
+    expect(administration.querySelector("details")!.open).toBe(false);
     expect(within(administration).getByText("member.add")).toBeTruthy();
     expect(within(administration).getByText("Target")).toBeTruthy();
     // An administrator declares linked accounts here.
     const linked = screen.getByTestId("profile-linked-accounts");
-    expect(await within(linked).findByRole("button", { name: "Declare" })).toBeTruthy();
+    expect(await within(linked).findByRole("button", { name: "Declare an account" })).toBeTruthy();
   });
 
   it("shows another member the card alone: no account, work, linked accounts or administration", async () => {
@@ -197,7 +203,7 @@ describe("a member's profile", () => {
     vi.mocked(api.memberProfile).mockResolvedValue({ ...FULL, administration: null });
     wrap({ isSelf: true });
     const linked = await screen.findByTestId("profile-linked-accounts");
-    expect(within(linked).queryByRole("button", { name: "Declare" })).toBeNull();
+    expect(within(linked).queryByRole("button")).toBeNull();
     expect(within(linked).getByRole("link", { name: "My account" }).getAttribute("href")).toBe("/account#linked-accounts");
     expect(screen.queryByTestId("profile-administration")).toBeNull();
   });
@@ -207,6 +213,17 @@ describe("a member's profile", () => {
     wrap({ canManage: true });
     expect((await screen.findByTestId("profile-status")).textContent).toBe("No longer in the organisation");
     expect(screen.queryByTestId("profile-linked-accounts")).toBeNull();
+  });
+
+  it("says in one sentence that nothing happens, rather than in three empty cards (OR-1222-member-page)", async () => {
+    vi.mocked(api.memberProfile).mockResolvedValue({
+      ...FULL,
+      work: { pending_requests: [], decisions: [], runs: [], spend_month_usd: 0 },
+    });
+    wrap({ canManage: true });
+    const work = await screen.findByTestId("profile-work");
+    expect(within(work).getByText("Nothing waiting, no decision, no run.")).toBeTruthy();
+    expect(within(work).getAllByRole("heading")).toHaveLength(1);
   });
 
   it("says when the person is not a member", async () => {
@@ -243,10 +260,18 @@ describe("what moved from the members' list to the member's page (OR-1204-15)", 
     vi.mocked(api.memberProfile).mockResolvedValue(FULL);
     vi.mocked(api.removeMember).mockResolvedValue(undefined);
     wrap({ canManage: true });
-    const access = await screen.findByTestId("profile-access");
-    fireEvent.click(within(access).getByRole("button", { name: "Remove from the organisation" }));
-    const confirm = within(access).getAllByRole("button", { name: "Remove from the organisation" }).at(-1)!;
-    fireEvent.click(confirm);
+    const header = await screen.findByTestId("profile-header");
+    const more = within(header).getByRole("button", { name: "More actions for Léa Martin" });
+    // Not next to the role: in the header's menu, then confirmed. Cancelling removes nobody.
+    expect(within(screen.getByTestId("profile-access")).queryByRole("button", { name: /Remove/ })).toBeNull();
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove from the organisation" }));
+    fireEvent.click(within(header).getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(more);
+    expect(api.removeMember).not.toHaveBeenCalled();
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Remove from the organisation" }));
+    fireEvent.click(within(header).getByRole("button", { name: "Remove from the organisation" }));
     await waitFor(() => expect(api.removeMember).toHaveBeenCalledWith("acme", "u2", null));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/admin/members"));
   });
@@ -257,16 +282,13 @@ describe("what moved from the members' list to the member's page (OR-1204-15)", 
     const access = await screen.findByTestId("profile-access");
     expect(within(access).getByText("Contributor")).toBeTruthy();
     expect(within(access).queryByRole("combobox")).toBeNull();
-    expect(within(access).queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: /More actions/ })).toBeNull();
   });
 
-  it("says a person who never signed in is invited, and what linked accounts are for", async () => {
+  it("says a person who never signed in is invited", async () => {
     vi.mocked(api.memberProfile).mockResolvedValue({ ...FULL, last_login_at: null });
     wrap({ canManage: true });
     expect((await screen.findByTestId("profile-status")).textContent).toBe("Invited");
-    const linked = screen.getByTestId("profile-linked-accounts");
-    expect(within(linked).getByText("Linked accounts")).toBeTruthy();
-    expect(within(linked).getByTestId("linked-accounts-purpose").textContent).toContain("GitHub");
   });
 });
 

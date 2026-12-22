@@ -2,12 +2,8 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
-import {
-  Confirmation,
-  ConfirmedGesture,
-} from "@/components/confirmed-gesture";
+import { Confirmation } from "@/components/confirmed-gesture";
 import { ROLE_LABEL_KEYS, ROLES, rank, type Role } from "@/components/members";
 import { Select } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -15,9 +11,9 @@ import { useMessages } from "@/lib/i18n";
 
 /**
  * A member's organisation role, as an administrator changes it from the member's page (OR-1204-15): the
- * list of the organisation's roles, the change applied once confirmed (S23-07), and the removal from the
- * organisation. Both moved here from the members' list, which is read-only (ADR 0265). The API refuses to
- * remove or lower the last administrator (409): the confirmation shows its answer.
+ * list of the organisation's roles, the change applied once confirmed (S23-07). It moved here from the
+ * members' list, which is read-only (ADR 0265). The API refuses to lower the last administrator (409): the
+ * confirmation shows its answer. The removal is in the page's own menu, away from this list (OR-1222-member-page).
  */
 export function MemberRoleEditor({
   org,
@@ -34,7 +30,6 @@ export function MemberRoleEditor({
 }) {
   const { t } = useMessages();
   const client = useQueryClient();
-  const router = useRouter();
   const label = (r: Role) => t(ROLE_LABEL_KEYS[r]);
   const [chosen, setChosen] = useState<Role | null>(null);
   const [said, setSaid] = useState<string | null>(null);
@@ -49,45 +44,25 @@ export function MemberRoleEditor({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Select
-          aria-label={t("partsB.membersTable.roleOf", { email })}
-          value={chosen ?? role ?? ""}
-          onChange={(event) => {
-            const next = event.target.value as Role;
-            setSaid(null);
-            setChosen(next === role ? null : next);
-          }}
-          className="w-auto"
-        >
-          {role == null && chosen == null && (
-            <option value="">{t("partsB.membersTable.projectRolesOnly")}</option>
-          )}
-          {ROLES.map((r) => (
-            <option key={r} value={r}>
-              {label(r)}
-            </option>
-          ))}
-        </Select>
-        {role != null && (
-          <ConfirmedGesture
-            tonDuBouton="danger"
-            question={
-              isSelf
-                ? t("partsB.memberProfile.removeSelfQuestion", { org })
-                : t("partsB.memberProfile.removeQuestion", { email, org })
-            }
-            confirmer={t("partsB.memberProfile.remove")}
-            action={async () => {
-              await api.removeMember(org, userId, null);
-              await client.invalidateQueries({ queryKey: ["members", org] });
-              router.push("/admin/members");
-            }}
-          >
-            {t("partsB.memberProfile.remove")}
-          </ConfirmedGesture>
+      <Select
+        aria-label={t("partsB.membersTable.roleOf", { email })}
+        value={chosen ?? role ?? ""}
+        onChange={(event) => {
+          const next = event.target.value as Role;
+          setSaid(null);
+          setChosen(next === role ? null : next);
+        }}
+        className="w-auto"
+      >
+        {role == null && chosen == null && (
+          <option value="">{t("partsB.membersTable.projectRolesOnly")}</option>
         )}
-      </div>
+        {ROLES.map((r) => (
+          <option key={r} value={r}>
+            {label(r)}
+          </option>
+        ))}
+      </Select>
       {chosen != null && (
         <div className="max-w-sm">
           <Confirmation

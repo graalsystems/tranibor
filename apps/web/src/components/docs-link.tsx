@@ -49,14 +49,16 @@ export function useDocsPageUrl(page: string | null | undefined): string | null {
   return docsPageUrl(useContext(DocsBase), page);
 }
 
-/** A link to one page of the documentation, in a new tab, saying so to a screen reader. */
+/** A link to one page of the documentation (`anchor`: a heading of it), in a new tab, saying so to a screen reader. */
 export function DocsLink({
   slug,
+  anchor,
   children,
   className,
   testId,
 }: {
   slug: DocSlug;
+  anchor?: string;
   children?: ReactNode;
   className?: string;
   testId?: string;
@@ -65,7 +67,7 @@ export function DocsLink({
   const { t } = useMessages();
   return (
     <a
-      href={href}
+      href={anchor ? `${href}#${anchor}` : href}
       target="_blank"
       rel="noreferrer"
       data-testid={testId}

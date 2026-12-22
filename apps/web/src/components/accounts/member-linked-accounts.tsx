@@ -2,41 +2,48 @@
 "use client";
 
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { egressFlag, useEgressGuard } from "@/components/egress/egress-provider";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { DocsLink } from "@/components/docs-link";
+import {
+  egressFlag,
+  useEgressGuard,
+} from "@/components/egress/egress-provider";
 import { Button, ErrorNote, Input, Select } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { EgressCancelled } from "@/lib/egress";
 import { useMessages, type MessageKey } from "@/lib/i18n";
-import {
-  DEFAULT_INSTANCES,
-  PROVIDER_LABELS,
-  type ForgeProvider,
-} from "./forge";
+import { DEFAULT_INSTANCES, type ForgeProvider } from "./forge";
 import { LinkedAccountList } from "./linked-account-list";
 
-const PROVIDERS = Object.keys(PROVIDER_LABELS) as ForgeProvider[];
-
 /**
- * What a linked account is for, said where it is managed (OR-1204-17): which forges, what the platform
- * does with the link today, and why a declaration may not reach a forge that hides its profiles.
+ * Where the account lives, as one choice: the two public forges, whose address is known, and the
+ * self-hosted ones, whose address is typed.
  */
-export function LinkedAccountsPurpose() {
-  const { t } = useMessages();
-  return (
-    <div
-      className="mb-3 space-y-1 text-xs text-ink-muted"
-      data-testid="linked-accounts-purpose"
-    >
-      <p>{t("admin.accounts.purpose")}</p>
-      <p>{t("admin.accounts.providers")}</p>
-      <p>{t("admin.accounts.privateForges")}</p>
-    </div>
-  );
-}
+const FORGES = {
+  "github.com": { provider: "github", selfHosted: false },
+  "gitlab.com": { provider: "gitlab", selfHosted: false },
+  "github-enterprise": { provider: "github", selfHosted: true },
+  "gitlab-self-managed": { provider: "gitlab", selfHosted: true },
+  forgejo: { provider: "forgejo", selfHosted: true },
+} as const satisfies Record<
+  string,
+  { provider: ForgeProvider; selfHosted: boolean }
+>;
+type Forge = keyof typeof FORGES;
+
+/** Product names, the same in every language, but for the one that needs a word. */
+const FORGE_LABELS: Record<Exclude<Forge, "gitlab-self-managed">, string> = {
+  "github.com": "github.com",
+  "gitlab.com": "gitlab.com",
+  "github-enterprise": "GitHub Enterprise Server",
+  forgejo: "Forgejo",
+};
+
+/** What a self-hosted forge's address looks like, until one is typed. */
+const EXAMPLE_INSTANCE = "https://forge.example";
+
 const EMPTY = {
-  other: false,
-  provider: "github" as ForgeProvider,
+  forge: "github.com" as Forge,
   baseUrl: "",
   login: "",
   userId: "",
@@ -81,9 +88,9 @@ export function forgeRefusal(
 
 /**
  * A member's linked forge accounts, as an organisation administrator manages them (ADR 0161): the list with
- * its Verified and Declared badges, and the form that declares one by login — stored NOT verified. The
- * platform reads the numeric id from the forge (ADR 0245): GitHub at github.com unless "Another instance"
- * names another forge or instance.
+ * its Verified and Declared badges, and a button that opens the form declaring one by login — stored NOT
+ * verified. What a link is for, and the forges that hide their profiles, are explained in the documentation
+ * the form links to, and in the refusals themselves (OR-1222-member-page).
  * `readOnly`: the list alone, for the member reading their own profile (they link from My account).
  */
 export function MemberLinkedAccounts({
@@ -97,7 +104,6 @@ export function MemberLinkedAccounts({
 }) {
   const client = useQueryClient();
   const { t } = useMessages();
-  const guard = useEgressGuard();
   const key = ["member-linked-accounts", org, userId];
   const accounts = useInfiniteQuery({
     queryKey: key,
@@ -108,77 +114,40 @@ export function MemberLinkedAccounts({
       last.meta.has_more ? (last.meta.next_cursor ?? undefined) : undefined,
   });
   const rows = accounts.data?.pages.flatMap((page) => page.items) ?? [];
-  const [draft, setDraft] = useState(EMPTY);
+  const [declaring, setDeclaring] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Without "Another instance", GitHub at github.com: the API's defaults, so nothing else is sent.
-  const provider: ForgeProvider = draft.other ? draft.provider : "github";
-  const baseUrl = draft.other ? draft.baseUrl.trim() : "";
-  const needsInstance = !DEFAULT_INSTANCES[provider];
-  // The numeric user id is offered under "Another instance" only: an instance that hides its profiles from
-  // the platform is declared by id, and the forge is not asked (#2709). github.com profiles are public.
-  const forgeUserId = draft.other ? draft.userId.trim() : "";
-  const badUserId = forgeUserId !== "" && !USER_ID.test(forgeUserId);
+  const opener = useRef<HTMLSpanElement>(null);
+  // Closing the form gives the focus back to the button that opened it.
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (declaring || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    opener.current?.querySelector("button")?.focus();
+  }, [declaring]);
 
-  async function act(gesture: () => Promise<unknown>, reset = false) {
+  const refresh = () => client.invalidateQueries({ queryKey: key });
+  function close() {
+    restoreFocus.current = true;
+    setDeclaring(false);
+  }
+
+  async function remove(id: string) {
     setError(null);
     try {
-      await gesture();
-      if (reset) setDraft(EMPTY);
-      await client.invalidateQueries({ queryKey: key });
+      await api.deleteMemberLinkedAccount(org, userId, id);
+      await refresh();
     } catch (cause) {
-      // Closing the network modal without choosing is not a failure to report.
-      if (cause instanceof EgressCancelled) return;
-      setError(
-        forgeRefusal(cause, t) ??
-          (cause instanceof Error ? cause.message : t("admin.ask.refused")),
-      );
+      setError(cause instanceof Error ? cause.message : t("admin.ask.refused"));
     }
   }
 
-  // The forge's profile is read under the organisation's egress allowlist: a host not open yet opens the
-  // network modal — "open it and retry" for an administrator, who to ask for anyone else (OR-1204-17).
-  const declare = () =>
-    act(
-      () =>
-        guard(
-          (allow) =>
-            api.declareMemberLinkedAccount(org, userId, {
-              provider,
-              base_url: baseUrl || null,
-              login: draft.login.trim(),
-              ...(forgeUserId ? { external_id: forgeUserId } : {}),
-              ...egressFlag(allow),
-            }),
-          {
-            gesture: t("admin.accounts.declareGesture", {
-              login: draft.login.trim(),
-            }),
-            origin: `forge-lookup:${baseUrl || DEFAULT_INSTANCES[provider] || ""}`,
-            reason: t("admin.accounts.declareReason", {
-              login: draft.login.trim(),
-            }),
-          },
-        ),
-      true,
-    );
-
   return (
-    <div className="space-y-2 text-sm">
+    <div className="space-y-3 text-sm">
       <LinkedAccountList
         accounts={rows}
         label={t("admin.accounts.ofMember")}
-        onRemove={
-          readOnly
-            ? undefined
-            : (account) =>
-                act(() =>
-                  api.deleteMemberLinkedAccount(org, userId, account.id),
-                )
-        }
+        onRemove={readOnly ? undefined : (account) => remove(account.id)}
       />
-      {accounts.isSuccess && rows.length === 0 && (
-        <p className="text-xs text-ink-muted">{t("admin.accounts.none")}</p>
-      )}
       {accounts.hasNextPage && (
         <Button
           size="sm"
@@ -188,117 +157,207 @@ export function MemberLinkedAccounts({
           {t("admin.accounts.more")}
         </Button>
       )}
-      {!readOnly && (
-        <>
-          <div className="flex flex-wrap items-end gap-2">
-            <label className="flex min-w-0 flex-col gap-1">
-              <span className="text-xs text-ink-muted">
-                {t("admin.accounts.login")}
-              </span>
-              <Input
-                value={draft.login}
-                placeholder="octocat"
-                onChange={(event) =>
-                  setDraft({ ...draft, login: event.target.value })
-                }
-                className="w-auto"
-              />
-            </label>
-            {draft.other && (
-              <>
-                <label className="flex min-w-0 flex-col gap-1">
-                  <span className="text-xs text-ink-muted">
-                    {t("admin.accounts.forge")}
-                  </span>
-                  <Select
-                    value={draft.provider}
-                    onChange={(event) =>
-                      setDraft({
-                        ...draft,
-                        provider: event.target.value as ForgeProvider,
-                      })
-                    }
-                    className="w-auto"
-                  >
-                    {PROVIDERS.map((option) => (
-                      <option key={option} value={option}>
-                        {PROVIDER_LABELS[option]}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-                <label className="flex min-w-0 flex-col gap-1">
-                  <span className="text-xs text-ink-muted">
-                    {t("admin.accounts.instance")}
-                  </span>
-                  <Input
-                    value={draft.baseUrl}
-                    placeholder={
-                      DEFAULT_INSTANCES[draft.provider] ??
-                      "https://forge.example"
-                    }
-                    onChange={(event) =>
-                      setDraft({ ...draft, baseUrl: event.target.value })
-                    }
-                    className="w-auto"
-                  />
-                </label>
-                <label className="flex min-w-0 flex-col gap-1">
-                  <span className="text-xs text-ink-muted">
-                    {t("admin.accounts.userId")}
-                  </span>
-                  <Input
-                    value={draft.userId}
-                    inputMode="numeric"
-                    placeholder="583231"
-                    aria-invalid={badUserId || undefined}
-                    onChange={(event) =>
-                      setDraft({ ...draft, userId: event.target.value })
-                    }
-                    className="w-32"
-                  />
-                </label>
-              </>
-            )}
-            <Button
-              size="sm"
-              tone="primary"
-              disabled={
-                !draft.login.trim() || (needsInstance && !baseUrl) || badUserId
-              }
-              onClick={() => void declare()}
-            >
-              {t("admin.accounts.declare")}
+      <div className="flex flex-wrap items-center justify-between gap-2 empty:hidden">
+        {accounts.isSuccess && rows.length === 0 && (
+          <span className="text-ink-muted">{t("admin.accounts.none")}</span>
+        )}
+        {!readOnly && !declaring && (
+          <span ref={opener} className="inline-flex">
+            <Button size="sm" onClick={() => setDeclaring(true)}>
+              {t("admin.accounts.declareAnAccount")}
             </Button>
-          </div>
-          <label className="flex items-center gap-2 text-xs text-ink-muted">
-            <input
-              type="checkbox"
-              checked={draft.other}
-              onChange={(event) =>
-                setDraft({ ...draft, other: event.target.checked })
-              }
-            />
-            {t("admin.accounts.anotherInstance")}
-          </label>
-          {draft.other && (
-            <p
-              className="text-xs text-ink-muted"
-              data-testid="linked-accounts-user-id-where"
-            >
-              {t("admin.accounts.userIdHint")}{" "}
-              {t(USER_ID_WHERE[provider], {
-                instance: baseUrl || DEFAULT_INSTANCES[provider] || "https://forge.example",
-              })}
-            </p>
-          )}
-          {badUserId && <ErrorNote>{t("admin.accounts.userIdInvalid")}</ErrorNote>}
-          <p className="text-xs text-ink-muted">
-            {t("admin.accounts.declareNote")}
-          </p>
-        </>
+          </span>
+        )}
+      </div>
+      {accounts.error && <ErrorNote>{accounts.error.message}</ErrorNote>}
+      {declaring && (
+        <DeclareForm
+          org={org}
+          userId={userId}
+          onDeclared={async () => {
+            close();
+            await refresh();
+          }}
+          onCancel={close}
+        />
       )}
       {error && <ErrorNote>{error}</ErrorNote>}
     </div>
+  );
+}
+
+function DeclareForm({
+  org,
+  userId,
+  onDeclared,
+  onCancel,
+}: {
+  org: string;
+  userId: string;
+  onDeclared: () => Promise<unknown>;
+  onCancel: () => void;
+}) {
+  const { t } = useMessages();
+  const guard = useEgressGuard();
+  const form = useRef<HTMLFormElement>(null);
+  const [draft, setDraft] = useState(EMPTY);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [lookupRefused, setLookupRefused] = useState(false);
+  const { provider, selfHosted } = FORGES[draft.forge];
+  const login = draft.login.trim();
+  // A public forge's address is the API's default, so nothing is sent for it.
+  const baseUrl = selfHosted ? draft.baseUrl.trim() : "";
+  const instance = selfHosted
+    ? baseUrl || EXAMPLE_INSTANCE
+    : (DEFAULT_INSTANCES[provider] ?? "");
+  // The numeric user id is asked where a lookup may not answer: an instance that may hide its profiles
+  // (#2709), or any forge that has just refused one.
+  const asksUserId = selfHosted || lookupRefused;
+  const forgeUserId = asksUserId ? draft.userId.trim() : "";
+  const badUserId = forgeUserId !== "" && !USER_ID.test(forgeUserId);
+  const blocked = busy || !login || (selfHosted && !baseUrl) || badUserId;
+
+  useEffect(() => {
+    form.current?.querySelector<HTMLElement>("select, input")?.focus();
+  }, []);
+
+  // The forge's profile is read under the organisation's egress allowlist: a host not open yet opens the
+  // network modal — "open it and retry" for an administrator, who to ask for anyone else (OR-1204-17).
+  async function declare() {
+    setError(null);
+    setBusy(true);
+    try {
+      await guard(
+        (allow) =>
+          api.declareMemberLinkedAccount(org, userId, {
+            provider,
+            base_url: baseUrl || null,
+            login,
+            ...(forgeUserId ? { external_id: forgeUserId } : {}),
+            ...egressFlag(allow),
+          }),
+        {
+          gesture: t("admin.accounts.declareGesture", { login }),
+          origin: `forge-lookup:${instance}`,
+          reason: t("admin.accounts.declareReason", { login }),
+        },
+      );
+      await onDeclared();
+    } catch (cause) {
+      // Closing the network modal without choosing is not a failure to report.
+      if (!(cause instanceof EgressCancelled)) {
+        if (cause instanceof ApiError && cause.status === 422)
+          setLookupRefused(true);
+        setError(
+          forgeRefusal(cause, t) ??
+            (cause instanceof Error ? cause.message : t("admin.ask.refused")),
+        );
+      }
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      ref={form}
+      aria-label={t("admin.accounts.declareAnAccount")}
+      data-testid="declare-account"
+      className="space-y-3 rounded-md border border-line bg-surface-muted p-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!blocked) void declare();
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={t("admin.accounts.forge")}>
+          <Select
+            value={draft.forge}
+            onChange={(event) => {
+              setError(null);
+              setLookupRefused(false);
+              setDraft({ ...draft, forge: event.target.value as Forge });
+            }}
+          >
+            {(Object.keys(FORGES) as Forge[]).map((forge) => (
+              <option key={forge} value={forge}>
+                {forge === "gitlab-self-managed"
+                  ? t("admin.accounts.gitlabSelfManaged")
+                  : FORGE_LABELS[forge]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t("admin.accounts.login")}>
+          <Input
+            value={draft.login}
+            placeholder="octocat"
+            onChange={(event) =>
+              setDraft({ ...draft, login: event.target.value })
+            }
+          />
+        </Field>
+        {selfHosted && (
+          <Field label={t("admin.accounts.instance")}>
+            <Input
+              value={draft.baseUrl}
+              placeholder={EXAMPLE_INSTANCE}
+              onChange={(event) =>
+                setDraft({ ...draft, baseUrl: event.target.value })
+              }
+            />
+          </Field>
+        )}
+        {asksUserId && (
+          <Field label={t("admin.accounts.userId")}>
+            <Input
+              value={draft.userId}
+              inputMode="numeric"
+              placeholder="583231"
+              aria-invalid={badUserId || undefined}
+              onChange={(event) =>
+                setDraft({ ...draft, userId: event.target.value })
+              }
+            />
+          </Field>
+        )}
+      </div>
+      {asksUserId && (
+        <p
+          className="text-xs text-ink-muted"
+          data-testid="linked-accounts-user-id-where"
+        >
+          {t("admin.accounts.userIdHint")}{" "}
+          {draft.forge === "github.com"
+            ? t("admin.accounts.userIdWhere.githubCom")
+            : t(USER_ID_WHERE[provider], {
+                instance,
+              })}
+        </p>
+      )}
+      {badUserId && <ErrorNote>{t("admin.accounts.userIdInvalid")}</ErrorNote>}
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <p className="text-xs text-ink-muted">
+        {t("admin.accounts.declareNote")}{" "}
+        <DocsLink slug="use/projects-and-members" anchor="linked-accounts" />
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" tone="primary" type="submit" disabled={blocked}>
+          {t("admin.accounts.declare")}
+        </Button>
+        <Button size="sm" type="button" onClick={onCancel} disabled={busy}>
+          {t("partsA.common.cancel")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="flex min-w-0 flex-col gap-1">
+      <span className="text-xs text-ink-muted">{label}</span>
+      {children}
+    </label>
   );
 }

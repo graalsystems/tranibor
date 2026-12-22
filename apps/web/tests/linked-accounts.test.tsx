@@ -1,10 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  LinkedAccountsPurpose,
-  MemberLinkedAccounts,
-} from "@/components/accounts/member-linked-accounts";
+import { MemberLinkedAccounts } from "@/components/accounts/member-linked-accounts";
 import { EgressProvider } from "@/components/egress/egress-provider";
 import { MyLinkedAccountsCard, navigation } from "@/components/accounts/my-linked-accounts";
 import { api, ApiError } from "@/lib/api";
@@ -64,6 +61,11 @@ function wrap(node: React.ReactNode) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>,
   );
+}
+
+/** The form is closed until an administrator asks for it. */
+async function openForm() {
+  fireEvent.click(await screen.findByRole("button", { name: "Declare an account" }));
 }
 
 describe("my linked accounts", () => {
@@ -130,8 +132,9 @@ describe("a member's linked accounts, for an administrator", () => {
     vi.mocked(api.declareMemberLinkedAccount).mockResolvedValue(DECLARED);
     wrap(<MemberLinkedAccounts org="acme" userId="u2" />);
     expect(await screen.findByText("Verified")).toBeTruthy();
-    expect(screen.queryByLabelText("User id")).toBeNull();
-    expect(screen.queryByLabelText("Forge")).toBeNull();
+    await openForm();
+    expect((screen.getByLabelText("Forge") as HTMLSelectElement).value).toBe("github.com");
+    expect(screen.queryByLabelText("User id (optional)")).toBeNull();
     expect(screen.queryByLabelText("Instance")).toBeNull();
     const declare = screen.getByRole("button", { name: "Declare" }) as HTMLButtonElement;
     expect(declare.disabled).toBe(true);
@@ -146,11 +149,13 @@ describe("a member's linked accounts, for an administrator", () => {
     );
   });
 
-  it("names another forge and instance only as an option", async () => {
+  it("asks a self-hosted forge for its address, and forgets it when github.com is chosen again", async () => {
     vi.mocked(api.memberLinkedAccounts).mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } });
-    vi.mocked(api.declareMemberLinkedAccount).mockResolvedValue(DECLARED);
+    vi.mocked(api.declareMemberLinkedAccount)
+      .mockRejectedValueOnce(new ApiError(409, { title: "Conflict", detail: "already linked" }))
+      .mockResolvedValue(DECLARED);
     wrap(<MemberLinkedAccounts org="acme" userId="u2" />);
-    fireEvent.click(await screen.findByLabelText(/Another instance/));
+    await openForm();
     fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "forgejo" } });
     fireEvent.change(screen.getByLabelText("Login"), { target: { value: "octo" } });
     const declare = screen.getByRole("button", { name: "Declare" }) as HTMLButtonElement;
@@ -164,13 +169,12 @@ describe("a member's linked accounts, for an administrator", () => {
         login: "octo",
       }),
     );
-    // Unticked, the form is back to github.com whatever was typed under the option.
-    vi.mocked(api.declareMemberLinkedAccount).mockClear();
-    fireEvent.click(screen.getByLabelText(/Another instance/));
-    fireEvent.change(screen.getByLabelText("Login"), { target: { value: "octo" } });
+    // Back to github.com, the address typed for the other forge is not sent.
+    expect(await screen.findByText("already linked")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "github.com" } });
     fireEvent.click(screen.getByRole("button", { name: "Declare" }));
     await waitFor(() =>
-      expect(api.declareMemberLinkedAccount).toHaveBeenCalledWith("acme", "u2", { provider: "github", base_url: null, login: "octo" }),
+      expect(api.declareMemberLinkedAccount).toHaveBeenLastCalledWith("acme", "u2", { provider: "github", base_url: null, login: "octo" }),
     );
   });
 
@@ -192,7 +196,8 @@ describe("a member's linked accounts, for an administrator", () => {
       new ApiError(409, { title: "Conflict", detail: "this github user id is already linked to another member" }),
     );
     wrap(<MemberLinkedAccounts org="acme" userId="u2" />);
-    fireEvent.change(await screen.findByLabelText("Login"), { target: { value: "mallory" } });
+    await openForm();
+    fireEvent.change(screen.getByLabelText("Login"), { target: { value: "mallory" } });
     fireEvent.click(screen.getByRole("button", { name: "Declare" }));
     expect(await screen.findByText("this github user id is already linked to another member")).toBeTruthy();
     expect(api.declareMemberLinkedAccount).toHaveBeenCalledWith("acme", "u2", {
@@ -213,8 +218,13 @@ describe("a forge that hides its profiles or sits behind a proxy (#2709)", () =>
     vi.mocked(api.memberLinkedAccounts).mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } });
     vi.mocked(api.declareMemberLinkedAccount).mockResolvedValue(DECLARED);
     wrap(<MemberLinkedAccounts org="acme" userId="u2" />);
-    fireEvent.click(await screen.findByLabelText(/Another instance/));
-    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab" } });
+    await openForm();
+    // github.com needs no address and no user id.
+    expect(screen.queryByLabelText("Instance")).toBeNull();
+    expect(screen.queryByLabelText("User id (optional)")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab-self-managed" } });
+    // Until its address is typed, the hint does not send the reader to the public forge.
+    expect(screen.getByTestId("linked-accounts-user-id-where").textContent).not.toContain("gitlab.com");
     fireEvent.change(screen.getByLabelText("Instance"), { target: { value: "https://gitlab.acme.example" } });
     expect(screen.getByTestId("linked-accounts-user-id-where").textContent).toContain(
       "https://gitlab.acme.example/api/v4/users?username=<login>",
@@ -265,9 +275,12 @@ describe("a forge that hides its profiles or sits behind a proxy (#2709)", () =>
         }),
       );
     wrap(<MemberLinkedAccounts org="acme" userId="u2" />);
-    fireEvent.change(await screen.findByLabelText("Login"), { target: { value: "devon" } });
+    await openForm();
+    fireEvent.change(screen.getByLabelText("Login"), { target: { value: "devon" } });
     fireEvent.click(screen.getByRole("button", { name: "Declare" }));
     expect(await screen.findByText(/hides its profiles from anonymous readers/)).toBeTruthy();
+    // The way out the refusal names is offered at once, github.com included.
+    expect(screen.getByLabelText("User id (optional)")).toBeTruthy();
     expect(screen.queryByText("english detail")).toBeNull();
     fireEvent.change(screen.getByLabelText("Login"), { target: { value: "devon" } });
     fireEvent.click(screen.getByRole("button", { name: "Declare" }));
@@ -305,7 +318,8 @@ describe("a forge the organisation's network keeps closed (OR-1204-17)", () => {
         <MemberLinkedAccounts org="acme" userId="u2" />
       </EgressProvider>,
     );
-    fireEvent.change(await screen.findByLabelText("Login"), { target: { value: "octocat" } });
+    await openForm();
+    fireEvent.change(screen.getByLabelText("Login"), { target: { value: "octocat" } });
     fireEvent.click(screen.getByRole("button", { name: "Declare" }));
     const modal = await screen.findByTestId("egress-modal");
     expect(within(modal).getByText("api.github.com")).toBeTruthy();
@@ -327,7 +341,8 @@ describe("a forge the organisation's network keeps closed (OR-1204-17)", () => {
         <MemberLinkedAccounts org="acme" userId="u2" />
       </EgressProvider>,
     );
-    fireEvent.change(await screen.findByLabelText("Login"), { target: { value: "octocat" } });
+    await openForm();
+    fireEvent.change(screen.getByLabelText("Login"), { target: { value: "octocat" } });
     fireEvent.click(screen.getByRole("button", { name: "Declare" }));
     const modal = await screen.findByTestId("egress-modal");
     expect(within(modal).getByTestId("egress-approvers").textContent).toContain("augustin@acme.dev");
@@ -341,14 +356,34 @@ describe("a forge the organisation's network keeps closed (OR-1204-17)", () => {
     expect(api.declareMemberLinkedAccount).toHaveBeenCalledTimes(1);
   });
 
-  it("says what linked accounts are for and which forges they support", () => {
-    render(<LinkedAccountsPurpose />);
-    const purpose = screen.getByTestId("linked-accounts-purpose");
-    expect(purpose.textContent).toContain("/tranibor pause");
-    expect(purpose.textContent).toContain("GitHub Enterprise Server");
-    expect(purpose.textContent).toContain("GitLab");
-    expect(purpose.textContent).toContain("Forgejo");
-    expect(purpose.textContent).toContain("private mode");
+  it("keeps the form closed until asked, explains itself by a link, and gives the focus back on Cancel", async () => {
+    vi.mocked(api.memberLinkedAccounts).mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } });
+    wrap(<MemberLinkedAccounts org="acme" userId="u2" />);
+    expect(await screen.findByText("No linked account.")).toBeTruthy();
+    expect(screen.queryByLabelText("Login")).toBeNull();
+    await openForm();
+    expect(document.activeElement).toBe(screen.getByLabelText("Forge"));
+    const more = within(screen.getByTestId("declare-account")).getByRole("link", { name: /Learn more/ });
+    expect(more.getAttribute("href")).toMatch(/\/use\/projects-and-members#linked-accounts$/);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("declare-account")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Declare an account" }));
+  });
+
+  it("closes the form once the account is declared, and sends gitlab.com without an address", async () => {
+    vi.mocked(api.memberLinkedAccounts).mockResolvedValue({ items: [], meta: { has_more: false, next_cursor: null } });
+    vi.mocked(api.declareMemberLinkedAccount).mockResolvedValue(DECLARED);
+    wrap(<MemberLinkedAccounts org="acme" userId="u2" />);
+    await openForm();
+    fireEvent.change(screen.getByLabelText("Forge"), { target: { value: "gitlab.com" } });
+    fireEvent.change(screen.getByLabelText("Login"), { target: { value: "devon" } });
+    fireEvent.click(screen.getByRole("button", { name: "Declare" }));
+    await waitFor(() => expect(screen.queryByTestId("declare-account")).toBeNull());
+    expect(api.declareMemberLinkedAccount).toHaveBeenCalledWith("acme", "u2", {
+      provider: "gitlab",
+      base_url: null,
+      login: "devon",
+    });
   });
 });
 

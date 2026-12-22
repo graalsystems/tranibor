@@ -1,29 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import {
-  BriefcaseBusiness,
-  Clock3,
-  Inbox,
-  KeyRound,
-  Link2,
-  Play,
-  ScrollText,
-  ShieldCheck,
-} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ChevronRight, Ellipsis } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/accounts/avatar";
-import {
-  LinkedAccountsPurpose,
-  MemberLinkedAccounts,
-} from "@/components/accounts/member-linked-accounts";
+import { MemberLinkedAccounts } from "@/components/accounts/member-linked-accounts";
+import { Confirmation } from "@/components/confirmed-gesture";
 import { SourceBadge } from "@/components/groups/source-badge";
 import { MemberRoleEditor } from "@/components/member-role-editor";
 import { neutralRole, roleLabel } from "@/components/members";
+import { Menu } from "@/components/menu";
 import {
   Badge,
   Card,
+  Disclosure,
   Empty,
   ErrorNote,
   ReadState,
@@ -36,6 +29,7 @@ import {
   TR,
 } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { relative, shortDate, usd } from "@/lib/format";
 import type { MemberProfile } from "@/lib/types";
@@ -68,7 +62,11 @@ export function fullName(
 /**
  * One member's profile (S66-42, ADR 0162), from one read. Every member of the organisation sees the card:
  * who the person is, their roles and their groups. An administrator, and the person themself, also see the
- * account, the sessions and the work; an administrator alone sees the administration section.
+ * account, the sessions and the work; an administrator alone sees the audit log.
+ *
+ * One column, read top to bottom (OR-1222-member-page): who the person is, what they may do, what they are doing. What
+ * is long or seldom used is folded or opened on demand: the groups of the sign-in, the form that declares an
+ * account, the audit log; the removal is in the header's menu.
  */
 export function MemberProfileView({
   org,
@@ -106,86 +104,62 @@ export function MemberProfileView({
     );
   const p = profile.data;
 
+  const manages = canManage && p.status === "active";
+
   return (
     <div className="space-y-4" data-testid="member-profile">
-      <ProfileHeader profile={p} />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <AccessCard
-          profile={p}
-          canManage={canManage && p.status === "active"}
-          isSelf={isSelf}
-        />
-        {(canManage || isSelf) && p.status === "active" && (
-          <Card
-            title={t("partsB.memberProfile.linkedAccounts")}
-            icon={Link2}
-            data-testid="profile-linked-accounts"
-          >
-            <LinkedAccountsPurpose />
-            <MemberLinkedAccounts
-              org={org}
-              userId={p.user_id}
-              readOnly={!canManage}
-            />
-            {!canManage && (
-              <p className="mt-2 text-xs text-ink-muted">
-                {t("partsB.memberProfile.linkFromBefore")}{" "}
-                <Link href="/account#linked-accounts">
-                  {t("partsB.memberProfile.linkFromLink")}
-                </Link>
-                .
-              </p>
-            )}
-          </Card>
-        )}
-      </div>
-      {p.work && <WorkCards work={p.work} />}
+      <ProfileHeader
+        profile={p}
+        canRemove={manages && p.org_role != null}
+        isSelf={isSelf}
+      />
+      <AccessCard profile={p} canManage={manages} isSelf={isSelf} />
+      {p.work && <ActivityCard work={p.work} />}
       {p.administration && (
-        <AdministrationCard
-          administration={p.administration}
-          userId={p.user_id}
-        />
+        <AuditLog administration={p.administration} userId={p.user_id} />
       )}
     </div>
   );
 }
 
-function ProfileHeader({ profile: p }: { profile: MemberProfile }) {
+function ProfileHeader({
+  profile: p,
+  canRemove,
+  isSelf,
+}: {
+  profile: MemberProfile;
+  /** An administrator, on an active member: the menu holds the removal from the organisation. */
+  canRemove: boolean;
+  isSelf: boolean;
+}) {
   const { t } = useMessages();
+  const client = useQueryClient();
+  const router = useRouter();
   const name = fullName(p);
   const role = [p.job_title, p.department].filter(Boolean).join(" · ");
+  const menu = useRef<HTMLDivElement>(null);
+  const [removing, setRemoving] = useState(false);
+  // Cancelling gives the focus back to the menu's button.
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (removing || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    menu.current?.querySelector("button")?.focus();
+  }, [removing]);
+
   return (
-    <Card padding="lg" data-testid="profile-header">
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+    <header className="space-y-3" data-testid="profile-header">
+      <div className="flex items-start gap-4 sm:items-center">
         <Avatar name={name} url={p.avatar_url} size="lg" />
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <h2
-              className="truncate text-xl font-semibold tracking-tight text-ink"
+              className="min-w-0 text-xl font-semibold tracking-tight break-words text-ink"
               data-verbatim
             >
               {name}
             </h2>
-            {p.status === "active" &&
-            p.view === "full" &&
-            !p.last_login_at ? (
-              // Never signed in: the invitation is not used yet (OR-1204-14, as on the members' list).
-              <Badge
-                tone="neutral"
-                data-testid="profile-status"
-                title={t("partsB.membersList.invitedTitle")}
-              >
-                {t("partsB.membersList.invited")}
-              </Badge>
-            ) : p.status === "active" ? (
-              <Badge tone="ok" data-testid="profile-status">
-                {t("partsB.memberProfile.active")}
-              </Badge>
-            ) : (
-              <Badge tone="neutral" data-testid="profile-status">
-                {t("partsB.memberProfile.gone")}
-              </Badge>
-            )}
+            <StatusBadge profile={p} />
           </div>
           {name !== p.display_name && p.display_name && (
             <p className="text-sm text-ink-muted">
@@ -195,79 +169,149 @@ function ProfileHeader({ profile: p }: { profile: MemberProfile }) {
               </span>
             </p>
           )}
-          {role && (
-            <p
-              className="text-sm text-ink"
+          <p className="flex flex-wrap gap-x-3 text-sm">
+            {role && (
+              <span
+                className="text-ink"
+                data-verbatim
+                data-testid="profile-job"
+              >
+                {role}
+              </span>
+            )}
+            <a
+              href={`mailto:${p.email}`}
+              className="min-w-0 break-words"
               data-verbatim
-              data-testid="profile-job"
             >
-              {role}
-            </p>
-          )}
-          <p className="truncate text-sm text-ink-muted">
-            <a href={`mailto:${p.email}`} data-verbatim>
               {p.email}
             </a>
           </p>
+          {p.view === "full" && <AccountFacts profile={p} />}
         </div>
+        {canRemove && (
+          <div ref={menu} className="shrink-0">
+            <Menu
+              label={t("partsB.memberProfile.moreActions", { name })}
+              icon={Ellipsis}
+              items={[
+                {
+                  key: "remove",
+                  label: t("partsB.memberProfile.remove"),
+                  danger: true,
+                  onSelect: () => setRemoving(true),
+                },
+              ]}
+            />
+          </div>
+        )}
       </div>
-      {p.view === "full" && (
-        <dl
-          className="mt-6 grid gap-4 border-t border-line pt-4 text-sm sm:grid-cols-3"
-          data-testid="profile-account"
-        >
-          <Fact label={t("partsB.memberProfile.account")} icon={ShieldCheck}>
-            {p.origin ? t(ORIGIN_LABELS[p.origin]) : "—"}
-          </Fact>
-          <Fact label={t("partsB.memberProfile.lastSignIn")} icon={Clock3}>
-            {p.last_login_at ? (
-              <span title={shortDate(p.last_login_at)}>
-                {relative(p.last_login_at)}
-              </span>
-            ) : (
-              t("partsB.memberProfile.neverSignedIn")
-            )}
-          </Fact>
-          <Fact label={t("partsB.memberProfile.openSessions")} icon={KeyRound}>
-            {p.sessions ? (
-              <>
-                <span data-testid="profile-sessions">{p.sessions.open}</span>
-                {p.sessions.last_activity_at && (
-                  <span className="text-ink-muted">
-                    {" "}
-                    ·{" "}
-                    {t("partsB.memberProfile.lastActivity", {
-                      when: relative(p.sessions.last_activity_at),
-                    })}
-                  </span>
-                )}
-              </>
-            ) : (
-              "—"
-            )}
-          </Fact>
-        </dl>
+      {removing && (
+        <Confirmation
+          question={
+            isSelf
+              ? t("partsB.memberProfile.removeSelfQuestion", { org: p.org })
+              : t("partsB.memberProfile.removeQuestion", {
+                  email: p.email,
+                  org: p.org,
+                })
+          }
+          confirmer={t("partsB.memberProfile.remove")}
+          action={async () => {
+            await api.removeMember(p.org, p.user_id, null);
+            await client.invalidateQueries({ queryKey: ["members", p.org] });
+            router.push("/admin/members");
+          }}
+          onAnnuler={() => {
+            restoreFocus.current = true;
+            setRemoving(false);
+          }}
+        />
       )}
-    </Card>
+    </header>
   );
 }
 
-function Fact({
+function StatusBadge({ profile: p }: { profile: MemberProfile }) {
+  const { t } = useMessages();
+  if (p.status !== "active")
+    return (
+      <Badge tone="neutral" data-testid="profile-status">
+        {t("partsB.memberProfile.gone")}
+      </Badge>
+    );
+  if (p.view === "full" && !p.last_login_at)
+    // Never signed in: the invitation is not used yet (OR-1204-14, as on the members' list).
+    return (
+      <Badge
+        tone="neutral"
+        data-testid="profile-status"
+        title={t("partsB.membersList.invitedTitle")}
+      >
+        {t("partsB.membersList.invited")}
+      </Badge>
+    );
+  return (
+    <Badge tone="ok" data-testid="profile-status">
+      {t("partsB.memberProfile.active")}
+    </Badge>
+  );
+}
+
+/** How the account came, the last sign-in and the open sessions, on one line. */
+function AccountFacts({ profile: p }: { profile: MemberProfile }) {
+  const { t } = useMessages();
+  return (
+    <ul
+      aria-label={t("partsB.memberProfile.account")}
+      className="flex flex-wrap gap-x-3 text-xs text-ink-muted"
+      data-testid="profile-account"
+    >
+      {p.origin && <li>{t(ORIGIN_LABELS[p.origin])}</li>}
+      <li title={p.last_login_at ? shortDate(p.last_login_at) : undefined}>
+        {p.last_login_at
+          ? t("partsB.memberProfile.lastSignInWhen", {
+              when: relative(p.last_login_at),
+            })
+          : t("partsB.memberProfile.neverSignedIn")}
+      </li>
+      {p.sessions && (
+        <li
+          data-testid="profile-sessions"
+          title={
+            p.sessions.last_activity_at
+              ? t("partsB.memberProfile.lastActivity", {
+                  when: relative(p.sessions.last_activity_at),
+                })
+              : undefined
+          }
+        >
+          {t("partsB.memberProfile.openSessionsCount", {
+            n: p.sessions.open,
+          })}
+        </li>
+      )}
+    </ul>
+  );
+}
+
+/** One thing the person has, on one line: its name, then its value. */
+function Row({
   label,
-  icon: Icon,
   children,
+  ...props
 }: {
   label: string;
-  icon: typeof Clock3;
-  children: React.ReactNode;
+  children: ReactNode;
+  "data-testid"?: string;
 }) {
   return (
-    <div className="flex items-start gap-2.5">
-      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-ink-muted" />
-      <div className="min-w-0">
-        <dt className="text-xs text-ink-muted">{label}</dt>
-        <dd className="text-ink">{children}</dd>
-      </div>
+    <div
+      className="grid gap-x-6 gap-y-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[11rem_minmax(0,1fr)] sm:items-baseline"
+      {...props}
+    >
+      <dt className="text-ink-muted">{label}</dt>
+      <dd className="min-w-0">{children}</dd>
     </div>
   );
 }
@@ -278,20 +322,18 @@ function AccessCard({
   isSelf,
 }: {
   profile: MemberProfile;
-  /** An administrator, on an active member: the role changes and the removal are here (OR-1204-15). */
+  /** An administrator, on an active member: the role changes and the accounts are declared here (OR-1204-15). */
   canManage: boolean;
   isSelf: boolean;
 }) {
   const { t } = useMessages();
+  const none = (
+    <span className="text-ink-muted">{t("partsB.memberProfile.none")}</span>
+  );
   return (
-    <Card
-      title={t("partsB.memberProfile.access")}
-      icon={ShieldCheck}
-      data-testid="profile-access"
-    >
-      <dl className="grid grid-cols-[max-content_1fr] items-start gap-x-6 gap-y-3 text-sm">
-        <dt className="text-ink-muted">{t("partsB.memberProfile.orgRole")}</dt>
-        <dd>
+    <Card title={t("partsB.memberProfile.access")} data-testid="profile-access">
+      <dl className="divide-y divide-line text-sm">
+        <Row label={t("partsB.memberProfile.orgRole")}>
           {canManage ? (
             <MemberRoleEditor
               org={p.org}
@@ -303,17 +345,12 @@ function AccessCard({
           ) : p.org_role ? (
             <span title={p.org_role}>{roleLabel(p.org_role, t)}</span>
           ) : (
-            <span className="text-ink-muted">
-              {t("partsB.memberProfile.none")}
-            </span>
+            none
           )}
-        </dd>
-        <dt className="text-ink-muted">{t("partsB.memberProfile.projects")}</dt>
-        <dd>
+        </Row>
+        <Row label={t("partsB.memberProfile.projects")}>
           {p.project_roles.length === 0 ? (
-            <span className="text-ink-muted">
-              {t("partsB.memberProfile.none")}
-            </span>
+            none
           ) : (
             <ul
               aria-label={t("partsB.memberProfile.projectRoles")}
@@ -331,68 +368,172 @@ function AccessCard({
               ))}
             </ul>
           )}
-        </dd>
-        <dt className="text-ink-muted">{t("partsB.memberProfile.groups")}</dt>
-        <dd>
-          {p.groups.length === 0 ? (
-            <span className="text-ink-muted">
-              {t("partsB.memberProfile.none")}
-            </span>
-          ) : (
-            <ul
-              aria-label={t("partsB.memberProfile.groups")}
-              className="space-y-1.5"
-            >
-              {p.groups.map((g) => (
-                <li
-                  key={`${g.source}:${g.slug}`}
-                  className="flex flex-wrap items-center gap-2"
-                  data-testid="profile-group"
-                >
-                  {g.source === "identity_provider" ? (
-                    <span className="font-mono text-xs" data-verbatim>
-                      {g.name}
-                    </span>
-                  ) : (
-                    <Link
-                      href={`/admin/groups/${encodeURIComponent(g.slug)}`}
-                      data-verbatim
-                    >
-                      {g.name}
-                    </Link>
-                  )}
-                  <SourceBadge source={g.source} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </dd>
+        </Row>
+        <Row label={t("partsB.memberProfile.groups")}>
+          {p.groups.length === 0 ? none : <Groups groups={p.groups} />}
+        </Row>
+        {(canManage || isSelf) && p.status === "active" && (
+          <Row
+            label={t("partsB.memberProfile.linkedAccounts")}
+            data-testid="profile-linked-accounts"
+          >
+            <MemberLinkedAccounts
+              org={p.org}
+              userId={p.user_id}
+              readOnly={!canManage}
+            />
+            {!canManage && (
+              <p className="mt-2 text-xs text-ink-muted">
+                {t("partsB.memberProfile.linkFromBefore")}{" "}
+                <Link href="/account#linked-accounts">
+                  {t("partsB.memberProfile.linkFromLink")}
+                </Link>
+                .
+              </p>
+            )}
+          </Row>
+        )}
       </dl>
     </Card>
   );
 }
 
-function WorkCards({ work }: { work: NonNullable<MemberProfile["work"]> }) {
+/**
+ * The person's groups, by where they come from, each source named once. Those the sign-in carried have no
+ * page of their own and can be many: they are counted, and listed on demand.
+ */
+function Groups({ groups }: { groups: MemberProfile["groups"] }) {
+  const { t } = useMessages();
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const signIn = groups.filter((g) => g.source === "identity_provider");
+  return (
+    <div className="space-y-1.5">
+      {(["internal", "scim"] as const).map((source) => {
+        const held = groups.filter((g) => g.source === source);
+        if (held.length === 0) return null;
+        return (
+          <div
+            key={source}
+            className="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+            data-testid="profile-groups"
+          >
+            <ul className="flex flex-wrap gap-x-3 gap-y-1">
+              {held.map((g) => (
+                <li key={g.slug} data-testid="profile-group">
+                  <Link
+                    href={`/admin/groups/${encodeURIComponent(g.slug)}`}
+                    data-verbatim
+                  >
+                    {g.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <SourceBadge source={source} />
+          </div>
+        );
+      })}
+      {signIn.length > 0 && (
+        <div>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={id}
+            onClick={() => setOpen(!open)}
+            className="inline-flex cursor-pointer items-center gap-1 text-ink-muted hover:text-ink pointer-coarse:min-h-11"
+          >
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                "size-4 transition-transform duration-200",
+                open && "rotate-90",
+              )}
+              strokeWidth={1.75}
+            />
+            {t("partsB.memberProfile.signInGroups", { n: signIn.length })}
+          </button>
+          <ul
+            id={id}
+            hidden={!open}
+            aria-label={t("admin.groupSource.identityProvider")}
+            className={cn(
+              "mt-1.5 flex-wrap gap-x-4 gap-y-1 rounded-md bg-surface-muted px-3 py-2",
+              open && "flex",
+            )}
+          >
+            {signIn.map((g) => (
+              <li
+                key={g.slug}
+                className="font-mono text-xs break-all"
+                data-testid="profile-group"
+                data-verbatim
+              >
+                {g.name}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** What the person is doing: one sentence when there is nothing, else what waits, was decided and was run. */
+function ActivityCard({ work }: { work: NonNullable<MemberProfile["work"]> }) {
+  const { t } = useMessages();
+  const idle =
+    work.pending_requests.length === 0 &&
+    work.decisions.length === 0 &&
+    work.runs.length === 0;
+  return (
+    <Card
+      title={t("partsB.memberProfile.activity")}
+      data-testid="profile-work"
+      action={
+        work.spend_month_usd != null ? (
+          <span className="text-xs text-ink-muted" data-testid="profile-spend">
+            {t("partsB.memberProfile.spendThisMonth")}{" "}
+            <span className="font-medium text-ink">
+              {usd(work.spend_month_usd)}
+            </span>
+          </span>
+        ) : undefined
+      }
+    >
+      {idle ? (
+        <p className="text-sm text-ink-muted">
+          {t("partsB.memberProfile.noActivity")}
+        </p>
+      ) : (
+        <WorkSections work={work} />
+      )}
+    </Card>
+  );
+}
+
+function Section({
+  title,
+  className,
+  children,
+}: {
+  title: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={cn("min-w-0 space-y-2", className)}>
+      <h3 className="text-xs font-medium text-ink-muted">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function WorkSections({ work }: { work: NonNullable<MemberProfile["work"]> }) {
   const { t } = useMessages();
   return (
-    <div className="grid gap-4 lg:grid-cols-2" data-testid="profile-work">
-      <Card
-        title={t("partsB.memberProfile.waitingOnThem")}
-        icon={Inbox}
-        action={
-          work.spend_month_usd != null ? (
-            <span
-              className="text-xs text-ink-muted"
-              data-testid="profile-spend"
-            >
-              {t("partsB.memberProfile.spendThisMonth")}{" "}
-              <span className="font-medium text-ink">
-                {usd(work.spend_month_usd)}
-              </span>
-            </span>
-          ) : undefined
-        }
-      >
+    <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
+      <Section title={t("partsB.memberProfile.waitingOnThem")}>
         {work.pending_requests.length === 0 ? (
           <p className="text-sm text-ink-muted">
             {t("partsB.memberProfile.nothingWaits")}
@@ -439,11 +580,8 @@ function WorkCards({ work }: { work: NonNullable<MemberProfile["work"]> }) {
             ))}
           </ul>
         )}
-      </Card>
-      <Card
-        title={t("partsB.memberProfile.recentDecisions")}
-        icon={BriefcaseBusiness}
-      >
+      </Section>
+      <Section title={t("partsB.memberProfile.recentDecisions")}>
         {work.decisions.length === 0 ? (
           <p className="text-sm text-ink-muted">
             {t("partsB.memberProfile.noDecision")}
@@ -493,10 +631,9 @@ function WorkCards({ work }: { work: NonNullable<MemberProfile["work"]> }) {
             ))}
           </ul>
         )}
-      </Card>
-      <Card
+      </Section>
+      <Section
         title={t("partsB.memberProfile.runsStarted")}
-        icon={Play}
         className="lg:col-span-2"
       >
         {work.runs.length === 0 ? (
@@ -550,12 +687,13 @@ function WorkCards({ work }: { work: NonNullable<MemberProfile["work"]> }) {
             </TBody>
           </Table>
         )}
-      </Card>
+      </Section>
     </div>
   );
 }
 
-function AdministrationCard({
+/** The audit events that name the person, folded: its summary says how many there are. */
+function AuditLog({
   administration,
   userId,
 }: {
@@ -564,51 +702,57 @@ function AdministrationCard({
 }) {
   const { t } = useMessages();
   return (
-    <Card
-      title={t("partsB.memberProfile.administration")}
-      icon={ScrollText}
-      data-testid="profile-administration"
-      action={
-        <span className="text-xs text-ink-muted">
-          {t("partsB.memberProfile.apiTokens")}{" "}
-          <span className="font-medium text-ink" data-testid="profile-tokens">
-            {administration.api_tokens}
-          </span>
-        </span>
-      }
-    >
-      {administration.audit.length === 0 ? (
-        <p className="text-sm text-ink-muted">
-          {t("partsB.memberProfile.noAudit")}
-        </p>
-      ) : (
-        <Table aria-label={t("partsB.memberProfile.recentAudit")}>
-          <THead>
-            <TR>
-              <TH>{t("partsB.memberProfile.col.action")}</TH>
-              <TH>{t("partsB.memberProfile.col.part")}</TH>
-              <TH>{t("partsB.memberProfile.col.when")}</TH>
-            </TR>
-          </THead>
-          <TBody>
-            {administration.audit.map((entry) => (
-              <TR key={entry.id} data-testid="profile-audit">
-                <TD className="font-mono text-xs" data-verbatim>
-                  {entry.action}
-                </TD>
-                <TD className="text-ink-muted">
-                  {entry.actor_id === userId
-                    ? t("partsB.memberProfile.actor")
-                    : t("partsB.memberProfile.target")}
-                </TD>
-                <TD className="text-ink-muted" title={shortDate(entry.ts)}>
-                  {relative(entry.ts)}
-                </TD>
+    <div data-testid="profile-administration">
+      <Disclosure
+        className="raised"
+        title={t("partsB.memberProfile.auditLog")}
+        summary={
+          <>
+            {t("partsB.memberProfile.auditCount", {
+              n: administration.audit.length,
+            })}{" "}
+            ·{" "}
+            <span data-testid="profile-tokens">
+              {t("partsB.memberProfile.apiTokensCount", {
+                n: administration.api_tokens,
+              })}
+            </span>
+          </>
+        }
+      >
+        {administration.audit.length === 0 ? (
+          <p className="text-sm text-ink-muted">
+            {t("partsB.memberProfile.noAudit")}
+          </p>
+        ) : (
+          <Table aria-label={t("partsB.memberProfile.recentAudit")}>
+            <THead>
+              <TR>
+                <TH>{t("partsB.memberProfile.col.action")}</TH>
+                <TH>{t("partsB.memberProfile.col.part")}</TH>
+                <TH>{t("partsB.memberProfile.col.when")}</TH>
               </TR>
-            ))}
-          </TBody>
-        </Table>
-      )}
-    </Card>
+            </THead>
+            <TBody>
+              {administration.audit.map((entry) => (
+                <TR key={entry.id} data-testid="profile-audit">
+                  <TD className="font-mono text-xs" data-verbatim>
+                    {entry.action}
+                  </TD>
+                  <TD className="text-ink-muted">
+                    {entry.actor_id === userId
+                      ? t("partsB.memberProfile.actor")
+                      : t("partsB.memberProfile.target")}
+                  </TD>
+                  <TD className="text-ink-muted" title={shortDate(entry.ts)}>
+                    {relative(entry.ts)}
+                  </TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        )}
+      </Disclosure>
+    </div>
   );
 }

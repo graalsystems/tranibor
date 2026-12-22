@@ -14,6 +14,7 @@ page shows how to create one and who can do what in it.
 - Create a project, with or without a template, with or without a code repository.
 - Read the readiness list and fix what the project still lacks.
 - Invite people and give them a role on the organisation or on one project.
+- Link a person to their accounts on GitHub, GitLab or Forgejo.
 - Give an application its own account on a project.
 
 ## Before you start
@@ -148,6 +149,47 @@ human steps to groups (`maintainers`, `product-owners`). The readiness list warn
 a group that nobody has ever carried at sign-in. Groups are managed in your identity provider, not in
 Tranibor; when your provider withdraws a role it granted, Tranibor removes it at the person's next
 sign-in.
+
+## Linked accounts
+
+A linked account tells Tranibor which account on a code forge belongs to a person. It does two things, once it
+is **Verified**:
+
+- a `/tranibor pause`, `resume` or `stop` comment from that account, on an issue of github.com, GitHub
+  Enterprise Server or GitLab, runs with the person's rights;
+- a work item whose issue is assigned to that account is offered to the person.
+
+Supported forges: GitHub (github.com and GitHub Enterprise Server), GitLab (gitlab.com and self-managed) and
+Forgejo. Forgejo comments do not reach Tranibor yet, so a Forgejo link runs no comment command.
+
+### Link your own account
+
+Open **My account**, **Linked accounts**, and press **Link** next to the forge. You sign in there once, and the
+account is **Verified**. The forge is listed once an administrator has configured it under **Connectors**.
+
+### Declare someone else's account
+
+An organisation admin can record an account for somebody:
+
+1. Open **Admin › Members**, then the person.
+2. In **Linked accounts**, press **Declare an account**.
+3. Choose the **Forge**, type the **Login**, and press **Declare**. For a self-hosted forge, also type the
+   address of the **Instance**.
+
+Tranibor reads the account's numeric id on the forge; that id is the only thing it ever matches. The account is
+shown as **Declared**: it does neither of the two things above until the person links it from **My account**.
+
+### A forge that hides its profiles
+
+A GitHub Enterprise Server in private mode, or a GitLab that requires signing in, does not show a profile to
+Tranibor. There are three ways out:
+
+- type the account's numeric **User id** in the form: the forge is then not asked;
+- add a read-only `lookup_token` to that forge's **Member accounts** connector;
+- let the person link the account from **My account**.
+
+A forge behind an authenticating proxy (a single sign-on gateway in front of the forge) is not supported: only a
+declaration by user id works there.
 
 ## Give an application its own account
 

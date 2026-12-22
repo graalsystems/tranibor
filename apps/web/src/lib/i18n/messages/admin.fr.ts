@@ -190,23 +190,19 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.accounts.more": "Plus", // lang: fr-ok
   "admin.accounts.login": "Nom d'utilisateur", // lang: fr-ok
   "admin.accounts.forge": "Forge", // lang: fr-ok
+  "admin.accounts.gitlabSelfManaged": "GitLab auto-hébergé", // lang: fr-ok
   "admin.accounts.instance": "Instance", // lang: fr-ok
   "admin.accounts.declare": "Déclarer", // lang: fr-ok
-  "admin.accounts.anotherInstance":
-    "Une autre instance (GitLab, Forgejo, GitHub Enterprise)", // lang: fr-ok
+  "admin.accounts.declareAnAccount": "Déclarer un compte", // lang: fr-ok
   "admin.accounts.declareNote":
-    "Le compte est recherché sur github.com, sauf si une autre instance est indiquée ; la forge fournit son identifiant numérique, seul élément jamais comparé. Un compte déclaré apparaît comme non vérifié : le membre le prouve en le liant depuis Mon compte.", // lang: fr-ok
-  "admin.accounts.purpose":
-    "Un compte lié indique à la plateforme quel compte d'une forge de code appartient à cette personne. Un commentaire /tranibor pause, resume ou stop sur une issue (github.com, GitHub Enterprise Server ou GitLab) est exécuté avec les droits de cette personne, et un élément de travail dont l'issue est assignée à ce compte lui est proposé. Les deux exigent un lien vérifié, établi par la personne en se connectant à la forge depuis Mon compte : un lien déclaré ici est affiché, mais ne sert à aucun des deux.", // lang: fr-ok
-  "admin.accounts.providers":
-    "Forges prises en charge : GitHub (github.com et GitHub Enterprise Server), GitLab (gitlab.com et auto-hébergé) et Forgejo. Les commentaires Forgejo ne parviennent pas encore à la plateforme : un lien Forgejo n'exécute donc aucune commande de commentaire.", // lang: fr-ok
-  "admin.accounts.privateForges":
-    "Déclarer par nom d'utilisateur lit le profil sur la forge, sans jeton, sauf si le connecteur Comptes des membres de la forge porte un lookup_token en lecture seule. Une forge qui masque ses profils (GitHub Enterprise Server en mode privé, un GitLab qui exige une connexion) se déclare par l'identifiant numérique du compte sous Une autre instance, ou la personne lie le compte elle-même depuis Mon compte, en se connectant à la forge, une fois qu'un administrateur a configuré cette forge dans Connecteurs. Une forge derrière un proxy d'authentification (une passerelle d'authentification unique placée devant la forge) n'est pas prise en charge : seule une déclaration par identifiant y fonctionne.", // lang: fr-ok
+    "Un compte déclaré reste non vérifié tant que la personne ne l'a pas lié depuis Mon compte.", // lang: fr-ok
   "admin.accounts.userId": "Identifiant utilisateur (facultatif)", // lang: fr-ok
   "admin.accounts.userIdHint":
     "Si l'instance masque ses profils à la plateforme, saisissez l'identifiant numérique du compte : la forge n'est alors pas interrogée, et le nom d'utilisateur sert seulement à l'affichage.", // lang: fr-ok
   "admin.accounts.userIdWhere.github":
     "Sur GitHub Enterprise Server, c'est le champ « id » de {instance}/api/v3/users/<login>, lu en étant connecté.", // lang: fr-ok
+  "admin.accounts.userIdWhere.githubCom":
+    "Sur github.com, c'est le champ « id » de https://api.github.com/users/<login>.", // lang: fr-ok
   "admin.accounts.userIdWhere.gitlab":
     "Sur GitLab, c'est l'« User ID » de la page de profil du membre, ou le champ « id » de {instance}/api/v4/users?username=<login>, lu en étant connecté.", // lang: fr-ok
   "admin.accounts.userIdWhere.forgejo":
@@ -214,11 +210,11 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.accounts.userIdInvalid":
     "Un identifiant utilisateur est un nombre, par exemple 583231.", // lang: fr-ok
   "admin.accounts.refused.private":
-    "{instance} ne montre pas ce profil à la plateforme (elle masque ses profils aux lecteurs anonymes). Déclarez le compte par son identifiant numérique sous Une autre instance, ajoutez un lookup_token en lecture seule au connecteur Comptes des membres de cette forge, ou demandez au membre de le lier depuis Mon compte en se connectant à la forge.", // lang: fr-ok
+    "{instance} ne montre pas ce profil à la plateforme (elle masque ses profils aux lecteurs anonymes). Saisissez l'identifiant numérique du compte, ajoutez un lookup_token en lecture seule au connecteur Comptes des membres de cette forge, ou demandez au membre de le lier depuis Mon compte en se connectant à la forge.", // lang: fr-ok
   "admin.accounts.refused.privateToken":
-    "{instance} a refusé le jeton de recherche du connecteur {connector}. Vérifiez ce jeton (en lecture seule : read:user, ou read_user sur GitLab), ou déclarez le compte par son identifiant numérique sous Une autre instance.", // lang: fr-ok
+    "{instance} a refusé le jeton de recherche du connecteur {connector}. Vérifiez ce jeton (en lecture seule : read:user, ou read_user sur GitLab), ou saisissez l'identifiant numérique du compte.", // lang: fr-ok
   "admin.accounts.refused.proxy":
-    "{instance} a répondu par une page de connexion ou une redirection : elle se trouve derrière un proxy d'authentification que la plateforme ne peut pas traverser, si bien que ni la recherche ni la connexion du membre ne peuvent l'atteindre. Déclarez le compte par son identifiant numérique sous Une autre instance.", // lang: fr-ok
+    "{instance} a répondu par une page de connexion ou une redirection : elle se trouve derrière un proxy d'authentification que la plateforme ne peut pas traverser, si bien que ni la recherche ni la connexion du membre ne peuvent l'atteindre. Saisissez l'identifiant numérique du compte.", // lang: fr-ok
   "admin.accounts.refused.tokenUnusable":
     "Le jeton de recherche du connecteur {connector} est illisible : saisissez-le de nouveau dans Connecteurs.", // lang: fr-ok
   "admin.accounts.declareGesture": "Déclarer le compte de forge {login}", // lang: fr-ok

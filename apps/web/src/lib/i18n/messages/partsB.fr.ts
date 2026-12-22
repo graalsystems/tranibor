@@ -30,16 +30,21 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.memberProfile.gone": "N'est plus dans l'organisation", // lang: fr-ok
   "partsB.memberProfile.displayName": "Nom affiché", // lang: fr-ok
   "partsB.memberProfile.account": "Compte", // lang: fr-ok
-  "partsB.memberProfile.lastSignIn": "Dernière connexion", // lang: fr-ok
+  "partsB.memberProfile.lastSignInWhen": "Dernière connexion {when}", // lang: fr-ok
   "partsB.memberProfile.neverSignedIn": "Jamais connecté", // lang: fr-ok
-  "partsB.memberProfile.openSessions": "Sessions ouvertes", // lang: fr-ok
+  "partsB.memberProfile.openSessionsCount": "Sessions ouvertes : {n}", // lang: fr-ok
   "partsB.memberProfile.lastActivity": "dernière activité {when}", // lang: fr-ok
+  "partsB.memberProfile.moreActions": "Autres actions pour {name}", // lang: fr-ok
   "partsB.memberProfile.access": "Accès", // lang: fr-ok
   "partsB.memberProfile.orgRole": "Rôle dans l'organisation", // lang: fr-ok
   "partsB.memberProfile.none": "Aucun", // lang: fr-ok
   "partsB.memberProfile.projects": "Projets", // lang: fr-ok
   "partsB.memberProfile.projectRoles": "Rôles de projet", // lang: fr-ok
   "partsB.memberProfile.groups": "Groupes", // lang: fr-ok
+  "partsB.memberProfile.signInGroups": "Reçus à la connexion : {n}", // lang: fr-ok
+  "partsB.memberProfile.activity": "Activité", // lang: fr-ok
+  "partsB.memberProfile.noActivity":
+    "Rien en attente, aucune décision, aucune exécution.", // lang: fr-ok
   "partsB.memberProfile.waitingOnThem": "En attente de cette personne", // lang: fr-ok
   "partsB.memberProfile.spendThisMonth": "Dépense d'assistant ce mois-ci", // lang: fr-ok
   "partsB.memberProfile.nothingWaits": "Rien n'attend cette personne.", // lang: fr-ok
@@ -61,8 +66,9 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.memberProfile.col.status": "Statut", // lang: fr-ok
   "partsB.memberProfile.col.started": "Démarrée", // lang: fr-ok
   "partsB.memberProfile.col.cost": "Coût", // lang: fr-ok
-  "partsB.memberProfile.administration": "Administration", // lang: fr-ok
-  "partsB.memberProfile.apiTokens": "Jetons d'API", // lang: fr-ok
+  "partsB.memberProfile.auditLog": "Journal d'audit", // lang: fr-ok
+  "partsB.memberProfile.auditCount": "Événements récents : {n}", // lang: fr-ok
+  "partsB.memberProfile.apiTokensCount": "Jetons d'API : {n}", // lang: fr-ok
   "partsB.memberProfile.noAudit":
     "Aucun événement d'audit ne mentionne cette personne.", // lang: fr-ok
   "partsB.memberProfile.recentAudit": "Événements d'audit récents", // lang: fr-ok

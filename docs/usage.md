@@ -4734,13 +4734,13 @@ link).
 
 An administrator still declares a member's account on the member's page (**Administration**, **Members**, the
 member's row; `POST /orgs/{org}/members/{user_id}/linked-accounts`) by its **login** alone (ADR 0245): the account
-is looked up on github.com, or on the forge and instance named under **Another instance** (GitLab, Forgejo, GitHub
-Enterprise), and the platform records the numeric id the forge's public profile answers, read without a token
+is looked up on the **Forge** chosen in the form that **Declare an account** opens (github.com, gitlab.com, or a
+self-hosted GitHub Enterprise Server, GitLab or Forgejo with its **Instance** address), and the platform records the numeric id the forge's public profile answers, read without a token
 under the organisation's egress allowlist (an unknown login is refused). The forge's API host (`api.github.com`
 for github.com, the instance itself otherwise) must be open there: when it is not, the API answers the governed
 "add"'s 409 `egress_required` and the console opens the network panel, where an administrator opens the host and
 the declaration goes on (`allow_egress`), and anyone else sees who decides and files a request (OR-1204-17).
-What a link does, said on the card: once **verified**, a `/tranibor pause|resume|stop` comment from that account
+What a link does (the form links to the user documentation, which says it): once **verified**, a `/tranibor pause|resume|stop` comment from that account
 on github.com, a GitHub Enterprise Server or GitLab runs with the member's rights (see "Work items" above), and
 an issue assigned to it offers the work item to the member; a declared link does neither. Forgejo comments do not
 reach the platform, so a Forgejo link runs no comment command.
@@ -4748,7 +4748,8 @@ reach the platform, so a Forgejo link runs no comment command.
 A forge that hides its profiles from anonymous readers (GitHub Enterprise Server in private mode, a GitLab whose
 restricted visibility levels include Public) answers the lookup 401 or 403: the API answers 422 with the code
 `forge_private`, and the console says the three ways out (#2709). The administrator types the account's numeric
-**User id** next to the login (the form's optional field; `external_id` in the API), which reaches no forge: on
+**User id** next to the login (an optional field, shown for a self-hosted forge and after a refused lookup;
+`external_id` in the API), which reaches no forge: on
 GitHub and GitHub Enterprise Server it is the `id` of `<api>/users/<login>` (`https://api.github.com/users/<login>`,
 or `<instance>/api/v3/users/<login>` read while signed in), on GitLab the **User ID** of the profile page (or
 `<instance>/api/v4/users?username=<login>`), on Forgejo the `id` of `<instance>/api/v1/users/<login>`. Or the
@@ -4810,11 +4811,13 @@ Each member has a page (ADR 0162): **Administration**, **Members**, then the mem
 account**, **View my profile** (`GET /orgs/{org}/members/{user_id}/profile`). Every member of the
 organisation sees a colleague's card: their photo or initials, given and family name, job title, department,
 address, status, organisation and project roles, and groups with where each comes from (internal, SCIM, the
-identity provider). An organisation administrator, and the person themself, also see how the account came
+identity provider; the groups received at sign-in are counted, and listed on demand). An organisation
+administrator, and the person themself, also see how the account came
 (identity provider sign-in, provisioned, added by an administrator), the last sign-in, the open sessions, and
 their work in the team projects the reader sees: the human requests waiting on them (addressed to them, or to a
 group they are in), their recent decisions, the runs of the work items they started, and what their assistant
-conversations and tasks cost this month. An administrator alone sees their API tokens count and the audit
+conversations and tasks cost this month. The removal from the organisation is in the menu next to the
+person's name; the audit log is folded. An administrator alone sees their API tokens count and the audit
 events that name them, and the page of someone who left the organisation.
 
 The names, job title and department come from the identity provider at each sign-in: the claims `given_name`,
