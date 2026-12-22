@@ -50,6 +50,9 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.memberProfile.nothingWaits": "Rien n'attend cette personne.", // lang: fr-ok
   "partsB.memberProfile.requestsWaiting":
     "Demandes en attente de cette personne", // lang: fr-ok
+  "partsB.memberProfile.due": "Échéance {when}", // lang: fr-ok
+  "partsB.memberProfile.late": "En retard, échéance {when}", // lang: fr-ok
+  "partsB.memberProfile.showAllWaiting": "Tout afficher ({n})", // lang: fr-ok
   "partsB.memberProfile.toThem": "À cette personne", // lang: fr-ok
   "partsB.memberProfile.via": "Via le groupe", // lang: fr-ok
   "partsB.memberProfile.recentDecisions": "Décisions récentes", // lang: fr-ok

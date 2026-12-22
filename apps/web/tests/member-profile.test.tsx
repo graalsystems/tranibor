@@ -263,6 +263,30 @@ describe("a member's profile", () => {
     expect(within(work).getAllByRole("heading")).toHaveLength(1);
   });
 
+  it("says when a waiting request is due, and that it is late", async () => {
+    const [asked, other] = FULL.work!.pending_requests;
+    const hours = (n: number) => new Date(Date.now() + n * 3_600_000).toISOString();
+    vi.mocked(api.memberProfile).mockResolvedValue({
+      ...FULL,
+      work: { ...FULL.work!, pending_requests: [{ ...asked!, due_at: hours(-3) }, { ...other!, due_at: hours(3) }] },
+    });
+    wrap({ canManage: true });
+    const [late, due] = await screen.findAllByTestId("profile-pending");
+    expect(within(late!).getByText("Late, due 3 hours ago")).toBeTruthy();
+    expect(within(due!).getByText("Due in 3 hours")).toBeTruthy();
+  });
+
+  it("lists the first ten waiting requests, and the others on demand", async () => {
+    const asked = FULL.work!.pending_requests[0]!;
+    const many = Array.from({ length: 12 }, (_, n) => ({ ...asked, id: `w-${n}`, work_item_key: `BILL-${n}` }));
+    vi.mocked(api.memberProfile).mockResolvedValue({ ...FULL, work: { ...FULL.work!, pending_requests: many } });
+    wrap({ canManage: true });
+    expect(await screen.findAllByTestId("profile-pending")).toHaveLength(10);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 12" }));
+    expect(screen.getAllByTestId("profile-pending")).toHaveLength(12);
+    expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
+  });
+
   it("says when the person is not a member", async () => {
     vi.mocked(api.memberProfile).mockRejectedValue(new ApiError(404, { title: "Not Found", detail: "Member u2 not found" }));
     wrap();

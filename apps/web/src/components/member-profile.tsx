@@ -15,6 +15,7 @@ import { neutralRole, roleLabel } from "@/components/members";
 import { Menu } from "@/components/menu";
 import {
   Badge,
+  Button,
   Card,
   Disclosure,
   Empty,
@@ -32,7 +33,7 @@ import { api, ApiError } from "@/lib/api";
 import { actionLabel } from "@/lib/audit";
 import { cn } from "@/lib/cn";
 import { useMessages, type MessageKey } from "@/lib/i18n";
-import { relative, shortDate, usd } from "@/lib/format";
+import { isPast, relative, shortDate, usd } from "@/lib/format";
 import type { MemberProfile } from "@/lib/types";
 
 /** How the account came (ADR 0162). */
@@ -62,6 +63,9 @@ export function fullName(
 
 /** Up to this many, the sign-in's groups are listed; past it they are counted, and listed on demand. */
 const SIGN_IN_GROUPS_SHOWN = 3;
+
+/** Up to this many waiting requests are listed, the oldest first; the others on demand. */
+const WAITING_SHOWN = 10;
 
 /**
  * One member's profile (S66-42, ADR 0162), from one read. Every member of the organisation sees the card:
@@ -570,8 +574,36 @@ function Section({
   );
 }
 
+/** When a waiting request is due, and that it is late; when it was asked if it has no due date. */
+function AskedOrDue({
+  request: r,
+}: {
+  request: NonNullable<MemberProfile["work"]>["pending_requests"][number];
+}) {
+  const { t } = useMessages();
+  if (!r.due_at)
+    return (
+      <span title={shortDate(r.requested_at)}>{relative(r.requested_at)}</span>
+    );
+  const late = isPast(r.due_at);
+  return (
+    <span
+      title={shortDate(r.due_at)}
+      className={cn(late && "font-medium text-danger-text")}
+    >
+      {t(late ? "partsB.memberProfile.late" : "partsB.memberProfile.due", {
+        when: relative(r.due_at),
+      })}
+    </span>
+  );
+}
+
 function WorkSections({ work }: { work: NonNullable<MemberProfile["work"]> }) {
   const { t } = useMessages();
+  const [allWaiting, setAllWaiting] = useState(false);
+  const waiting = allWaiting
+    ? work.pending_requests
+    : work.pending_requests.slice(0, WAITING_SHOWN);
   return (
     <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
       <Section title={t("partsB.memberProfile.waitingOnThem")}>
@@ -584,7 +616,7 @@ function WorkSections({ work }: { work: NonNullable<MemberProfile["work"]> }) {
             aria-label={t("partsB.memberProfile.requestsWaiting")}
             className="divide-y divide-line text-sm"
           >
-            {work.pending_requests.map((r) => (
+            {waiting.map((r) => (
               <li
                 key={r.id}
                 className="flex flex-wrap items-center justify-between gap-2 py-2"
@@ -613,13 +645,18 @@ function WorkSections({ work }: { work: NonNullable<MemberProfile["work"]> }) {
                       <span data-verbatim>{r.group}</span>
                     </Badge>
                   )}
-                  <span title={shortDate(r.requested_at)}>
-                    {relative(r.requested_at)}
-                  </span>
+                  <AskedOrDue request={r} />
                 </span>
               </li>
             ))}
           </ul>
+        )}
+        {waiting.length < work.pending_requests.length && (
+          <Button size="sm" onClick={() => setAllWaiting(true)}>
+            {t("partsB.memberProfile.showAllWaiting", {
+              n: work.pending_requests.length,
+            })}
+          </Button>
         )}
       </Section>
       <Section title={t("partsB.memberProfile.recentDecisions")}>

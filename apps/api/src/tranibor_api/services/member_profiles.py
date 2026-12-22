@@ -64,18 +64,18 @@ from ..schemas.member_profiles import (
 from ..schemas.platform import AuditEntry
 from .avatars import avatar_url
 from .budgets import start_of_month
-from .human_assignee import StepAssignee, assignee_of_the_request, sla_passed
+from .human_assignee import StepAssignee, assignees_of_requests, sla_passed
 from .human_groups import groups_for_org
 from .identity_relink import placeholder
 from .org_groups import SCIM, table_groups_by_user
 from .organisations import organisation_by_slug
 from .personal_spaces import STANDARD
 
-#: How many of each list the page shows: the most recent first.
+#: How many decisions and runs the page shows: the most recent first.
 RECENT: Final = 10
 AUDIT_RECENT: Final = 20
-#: How many waiting requests of the organisation are examined for the person: the oldest beyond are not.
-PENDING_SCAN: Final = 500
+#: How many waiting requests are examined at once: their assignees are read together, never one by one.
+PENDING_SLICE: Final = 500
 #: The prefixes of an identity provider's group namespaced for an organisation (`tranibor:<org>:<group>`,
 #: or the former one the chart's embedded identity provider still sends, `wire.GROUP_PREFIXES`).
 _PREFIXES = wire.GROUP_PREFIXES
@@ -278,6 +278,8 @@ def _addressed(assignee: StepAssignee | None, email: str, groups: set[str], row:
 async def _pending(
     session: AsyncSession, organisation: Organization, user: User, projects: dict[str, Project]
 ) -> list[MemberPendingRequest]:
+    """The requests waiting on the person, the oldest first: every one, so that the most overdue is never the
+    one left out."""
     if not projects:
         return []
     rows = (
@@ -289,8 +291,7 @@ async def _pending(
                 HumanRequest.decided_at.is_(None),
                 WorkItem.closed_at.is_(None),
             )
-            .order_by(HumanRequest.requested_at.desc())
-            .limit(PENDING_SCAN)
+            .order_by(HumanRequest.requested_at, HumanRequest.id)
         )
     ).all()
     email = user.email.strip().lower()
@@ -298,25 +299,27 @@ async def _pending(
         (await table_groups_by_user(session, organisation.id)).get(user.id, set())
     )
     found: list[MemberPendingRequest] = []
-    for row, item in rows:
-        assignee = await assignee_of_the_request(session, item, row)
-        via = _addressed(assignee, email, groups, row)
-        if via is None or assignee is None:
-            continue
-        found.append(
-            MemberPendingRequest(
-                id=row.id,
-                work_item_id=item.id,
-                work_item_key=item.tracker_key,
-                work_item_title=item.title,
-                project_slug=projects[row.project_id].slug,
-                kind=row.kind,
-                requested_at=_aware(row.requested_at) or row.requested_at,
-                due_at=_aware(row.due_at),
-                via=via,
-                group=assignee.group if via == "group" else None,
+    for start in range(0, len(rows), PENDING_SLICE):
+        waiting = rows[start : start + PENDING_SLICE]
+        assignees = await assignees_of_requests(session, [(item, row) for row, item in waiting])
+        for (row, item), assignee in zip(waiting, assignees, strict=True):
+            via = _addressed(assignee, email, groups, row)
+            if via is None or assignee is None:
+                continue
+            found.append(
+                MemberPendingRequest(
+                    id=row.id,
+                    work_item_id=item.id,
+                    work_item_key=item.tracker_key,
+                    work_item_title=item.title,
+                    project_slug=projects[row.project_id].slug,
+                    kind=row.kind,
+                    requested_at=_aware(row.requested_at) or row.requested_at,
+                    due_at=_aware(row.due_at),
+                    via=via,
+                    group=assignee.group if via == "group" else None,
+                )
             )
-        )
     return found
 
 

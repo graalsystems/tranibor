@@ -57,6 +57,11 @@ export function relative(timestamp: string | null | undefined): string {
   return format.format(-Math.round(delta), "second");
 }
 
+/** Whether a moment is behind us: a due date that has passed. */
+export function isPast(timestamp: string, now: number = Date.now()): boolean {
+  return new Date(timestamp).getTime() < now;
+}
+
 export function shortDate(timestamp: string | null | undefined): string {
   if (!timestamp) return "—";
   return new Intl.DateTimeFormat(intlLocale(), { dateStyle: "short", timeStyle: "short" }).format(

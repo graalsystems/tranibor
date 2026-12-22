@@ -272,3 +272,81 @@ async def test_a_former_member_is_read_by_an_administrator_only(
 
     await login(client, "viewer@northwind.dev")
     assert (await _profile(client, dev)).status_code == 404
+
+
+WAITING = """apiVersion: tranibor/v1
+kind: Workflow
+metadata: {name: waiting, version: 1}
+actors:
+  approver: {type: human, user: dev@northwind.dev}
+states:
+  request: {display: Request, kind: wait}
+  done: {display: Done, terminal: true}
+transitions:
+  - {id: t-approve, from: request, to: done, by: approver}
+"""
+
+
+async def _waiting(project_id: str, prefix: str, count: int) -> None:
+    """`count` work items of the `waiting` workflow, one request each: `<prefix>-0` is the most recent."""
+    from tranibor_api.db.models import HumanRequest, WorkItem
+    from tranibor_api.db.session import session_scope
+
+    now = utcnow()
+    async with session_scope() as session:
+        for n in range(count):
+            item = WorkItem(
+                project_id=project_id, tracker_key=f"{prefix}-{n}", title=f"{prefix} {n}", state="request"
+            )
+            session.add(item)
+            await session.flush()
+            session.add(
+                HumanRequest(
+                    work_item_id=item.id,
+                    project_id=project_id,
+                    transition_id="t-approve",
+                    kind="approval",
+                    payload={},
+                    requested_at=now - timedelta(minutes=n),
+                )
+            )
+
+
+async def test_what_waits_on_a_person_is_read_at_once_the_oldest_first(
+    client: AsyncClient, admin: str, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Who each request is addressed to was read request by request (a thousand statements for five hundred
+    of them), and past a limit the oldest, so the most overdue, were left out."""
+    from sqlalchemy import event
+    from tranibor_api.db.session import get_engine
+    from tranibor_api.services import member_profiles
+
+    published = await client.put(f"/api/v1/projects/{project['id']}/workflow", json={"yaml": WAITING})
+    assert published.status_code == 200, published.text
+    person = await _member(client, "dev@northwind.dev")
+    engine = get_engine().sync_engine
+    statements: list[str] = []
+
+    def count(conn: Any, cursor: Any, statement: str, *rest: Any) -> None:
+        statements.append(statement)
+
+    async def read() -> tuple[int, list[str]]:
+        statements.clear()
+        event.listen(engine, "before_cursor_execute", count)
+        try:
+            body = (await _profile(client, person)).json()
+        finally:
+            event.remove(engine, "before_cursor_execute", count)
+        return len(statements), [r["work_item_key"] for r in body["work"]["pending_requests"]]
+
+    await _waiting(project["id"], "FEW", 3)
+    few, listed = await read()
+    assert listed == ["FEW-2", "FEW-1", "FEW-0"]
+    await _waiting(project["id"], "MANY", 40)
+    many, listed = await read()
+    assert len(listed) == 43
+    assert listed[0] == "MANY-39"
+    assert many == few, f"{many} statements for 43 waiting requests, {few} for 3: one is read per request"
+    # A list longer than a slice loses none, and keeps its order.
+    monkeypatch.setattr(member_profiles, "PENDING_SLICE", 10)
+    assert (await read())[1] == listed

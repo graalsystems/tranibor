@@ -3736,7 +3736,7 @@ function mockMemberProfile(org: string, userId: string): MemberProfile {
           project_slug: "billing-api",
           kind: "approval",
           requested_at: iso(55),
-          due_at: null,
+          due_at: iso(15),
           via: "group",
           group: "release-captains",
         },
