@@ -51,7 +51,8 @@ test("a reader sees the base but every gesture is disabled with the reason", asy
   await page.goto("/knowledge/security-policy");
   await expect(page.getByRole("button", { name: "Distill" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Edit details" })).toHaveCount(0);
-  await page.getByRole("link", { name: /^Documents/ }).click();
+  // The overview's measure "Documents ready" is a link too: the tab is the one in the tab bar.
+  await page.getByTestId("knowledge-tabs").getByRole("link", { name: /^Documents/ }).click();
   await expect(page).toHaveURL(/\?tab=documents$/);
   await expect(page.getByTestId("knowledge-read-only")).toContainText("viewer grant");
   await expect(page.getByLabel("Documents to upload")).toHaveCount(0);
