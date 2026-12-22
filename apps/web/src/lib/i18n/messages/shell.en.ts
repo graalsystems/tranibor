@@ -8,6 +8,7 @@ export const shell = {
   "shell.nav.agents": "Agents",
   "shell.nav.skills": "Skills",
   "shell.nav.knowledge": "Knowledge",
+  "shell.nav.knowledgeBases": "Knowledge bases",
   "shell.nav.memories": "Memories",
   "shell.nav.mcpServers": "MCP servers",
   "shell.nav.connectorTypes": "Connector types",
@@ -595,6 +596,7 @@ export const shell = {
   "shell.knowledge.filterGroup": "Group",
   "shell.knowledge.creationRefused": "Creation refused",
   "shell.knowledge.title": "Knowledge",
+  "shell.knowledge.tabs": "Knowledge",
   "shell.knowledge.eyebrow": "What agents read",
   "shell.knowledge.descBefore":
     "Documents you choose, converted to markdown. Agents read them, never write them: mounted as",

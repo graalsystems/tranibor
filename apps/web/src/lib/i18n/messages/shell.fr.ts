@@ -12,6 +12,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.agents": "Agents", // lang: fr-ok
   "shell.nav.skills": "Compétences", // lang: fr-ok
   "shell.nav.knowledge": "Connaissances", // lang: fr-ok
+  "shell.nav.knowledgeBases": "Bases de connaissance", // lang: fr-ok
   "shell.nav.memories": "Mémoires", // lang: fr-ok
   "shell.nav.mcpServers": "Serveurs MCP", // lang: fr-ok
   "shell.nav.connectorTypes": "Types de connecteurs", // lang: fr-ok
@@ -614,6 +615,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.knowledge.filterGroup": "Groupe", // lang: fr-ok
   "shell.knowledge.creationRefused": "Création refusée", // lang: fr-ok
   "shell.knowledge.title": "Connaissances", // lang: fr-ok
+  "shell.knowledge.tabs": "Connaissances", // lang: fr-ok
   "shell.knowledge.eyebrow": "Ce que lisent les agents", // lang: fr-ok
   "shell.knowledge.descBefore":
     "Des documents que vous choisissez, convertis en markdown. Les agents les lisent, sans jamais les écrire : montés comme", // lang: fr-ok

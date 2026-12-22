@@ -92,7 +92,7 @@ systems: **Name**, **Description**, **Kind**, **Version** (the one its server an
 discovery, else its plugin's), **Tools**, **Sign-in**, **Available to** and **Installed**. The search box
 finds a connector by a word of its name, type, description or version; a column header sorts. Tick rows
 to **Discover tools** of several MCP servers at once, or to **Uninstall** them after a confirmation (a
-plugin's server is removed with its plugin, in **Library › Plugins**). A row opens the connector's own
+plugin's server is removed with its plugin, in **Connectors › Plugins**). A row opens the connector's own
 page.
 
 1. Open **Connectors › Installed** and choose **Add a connector**.

@@ -210,7 +210,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-22 (S61-20): 4625 -> 4640 kB. The pptx player (full-screen show, presenter view, audience window, speaker
 // notes) and its messages in both languages add 11 kB: 4531 kB on main at 5eba95a17 (4520), about 4632 kB here. No
 // new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4640);
+// 2026-12-22 (S91-33, S91-34, S91-36, OR-1222-knowledge-page, merged in a row): 4640 -> 4675 kB. The product owner's
+// console findings of the day (the spaces' tabs, a plugin field's help, the shared side panel, a knowledge base's page
+// in tabs with its edit form) measure 4651 kB together on main at 755b85c86. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4675);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

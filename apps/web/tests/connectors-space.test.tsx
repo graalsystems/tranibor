@@ -9,13 +9,14 @@ vi.mock("next/navigation", () => ({ usePathname: () => where.path }));
 afterEach(() => setLocale("en"));
 
 describe("one Connectors space (2026-12-02)", () => {
-  it("shows three tabs and marks the one open", () => {
+  it("shows four tabs, the plugins last (S91-33), and marks the one open", () => {
     render(<ConnectorsLayout>page</ConnectorsLayout>);
     const tabs = screen.getByRole("navigation", { name: "Connectors" });
     expect(within(tabs).getAllByRole("link").map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
       ["Installed", "/connectors/installed"],
       ["MCP servers", "/connectors/mcp-servers"],
       ["Connector types", "/connectors/types"],
+      ["Plugins", "/library/plugins"],
     ]);
     expect(within(tabs).getByRole("link", { name: "MCP servers" })).toHaveAttribute("aria-current", "page");
     expect(within(tabs).getByRole("link", { name: "Installed" })).not.toHaveAttribute("aria-current");

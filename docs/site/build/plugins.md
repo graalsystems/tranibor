@@ -187,7 +187,7 @@ the zone is hosted at OVHcloud or GoDaddy. Such a trade ships as several plugins
 **To use them**, install the profile plugin, then one or more provider plugins. Each provider brings a
 server, so its install waits for a second administrator. In the organisation:
 
-- **Library › Plugins** shows each plugin's profiles and servers, and each server's **instances** with
+- **Connectors › Plugins** shows each plugin's profiles and servers, and each server's **instances** with
   their state (`unconfigured`, `starting`, `ready`, `failing`). A profile's page
   (`/library/plugins/profile?name=dns/dns@1`) lists the servers that implement it and their instances.
 - Each instance is an organisation connector: its page draws the form of the provider's settings, and the

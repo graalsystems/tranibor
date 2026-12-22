@@ -53,13 +53,14 @@ test("the bar folds into a rail, the fold is kept, and applies without the appli
   expect((await barre.boundingBox())?.width).toBe(52);
 });
 
-test("Integrations is in the Organisation group, not in the Library (S40-08)", async ({ page }) => {
+test("Integrations is in the administration's sections, not in the Library (S40-08, S91-33)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/projects");
   const navigation = page.getByRole("complementary", { name: "Sidebar" }).getByRole("navigation", { name: "Main navigation" });
-  const lien = navigation.getByRole("list", { name: "Organisation" }).getByRole("link", { name: "Integrations" });
-  await expect(lien).toHaveAttribute("href", "/integrations");
   await expect(navigation.getByRole("list", { name: "Library" }).getByRole("link", { name: "Integrations" })).toHaveCount(0);
+  await navigation.getByRole("link", { name: "Admin" }).click();
+  const lien = navigation.getByRole("list", { name: "Administration" }).getByRole("link", { name: "Integrations" });
+  await expect(lien).toHaveAttribute("href", "/integrations");
 });
 
 test("About opens a panel with the deployed version, from the sidebar and from the rail (S42-12)", async ({ page }) => {

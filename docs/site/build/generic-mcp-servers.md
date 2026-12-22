@@ -663,7 +663,7 @@ The installer runs the same check against the profile version the organisation i
 ## 8. Named instances and several providers
 
 Installing a provider plugin creates its server's **default instance**, named after the server. An
-administrator adds others in **Library › Plugins** (**Add instance**, a name, then the instance's
+administrator adds others in **Connectors › Plugins** (**Add instance**, a name, then the instance's
 connector page), or by API:
 
 ```shell

@@ -234,8 +234,8 @@ describe("the shell in French (ADR 0241)", () => {
         within(navigation).getByRole("link", { name: fr("shell.nav.inbox") }),
       ).toHaveAttribute("href", "/inbox");
       expect(
-        within(navigation).getByRole("link", { name: fr("shell.nav.spend") }),
-      ).toHaveAttribute("href", "/costs");
+        within(navigation).getByRole("link", { name: fr("shell.nav.admin") }),
+      ).toHaveAttribute("href", "/admin");
       expect(
         within(bar).getByRole("button", {
           name: new RegExp(fr("shell.sidebar.collapse")),

@@ -49,6 +49,11 @@ view show text. The product owner decided on **the real marks**.
    groups' titles stay muted. A label stays on one line and is cut with an ellipsis, never wrapped. The
    person's recent resources are **a section of their own** after the Work group, captioned like the groups,
    three at most, each icon on the tiles' axis; they no longer sit under Ask, inside the group.
+   *Amended again (S91-33, the product owner's choice the same day)*: the organisation's menu lists thirteen entries
+   instead of seventeen (Models included, S106-16). The memories are a tab of **Knowledge** and the plugins a tab of **Connectors** (each space's
+   entry stays current on them, and their headers keep their own icon); **Spend** and **Integrations** are sections
+   of the administration, listed after its overview, with their addresses unchanged (`/costs`, `/integrations`), and
+   the Organisation group keeps **Admin** alone.
 4. **One accent.** The accent is the theme's (`--tranibor-accent` and its roles in `theme.css`); no hex is written
    in a component. A served theme (ADR 0064) changes **colours only**: it recolours the panel, the tiles
    and the active fill through the same tokens, and can never move, resize or remove a tile. Light mode is

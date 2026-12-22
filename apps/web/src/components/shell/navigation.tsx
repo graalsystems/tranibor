@@ -170,7 +170,25 @@ export const NAV: {
   { href: "/admin", label: "Admin", key: "shell.nav.admin", icone: Settings },
 ];
 
+/**
+ * The pages that are a tab of another entry's space, not an entry of their own (S91-33, product owner's review of
+ * 2026-12-22: seventeen entries made the menu dense): the memories in Knowledge, the plugins in Connectors.
+ */
+export const FOLDED_INTO: Readonly<Record<string, string>> = {
+  "/memories": "/knowledge",
+  "/library/plugins": "/connectors",
+};
+
+/** The organisation's pages the administration lists among its sections (S91-33): what it spends, how its people plug in. */
+export const IN_ADMINISTRATION: readonly string[] = ["/costs", "/integrations"];
+
+function under(prefix: string, pathname: string): boolean {
+  return pathname === prefix || pathname.startsWith(`${prefix}/`);
+}
+
 export function isActiveEntry(href: string, pathname: string): boolean {
+  // A space's entry stays current on the pages folded into it.
+  if (Object.entries(FOLDED_INTO).some(([page, entry]) => entry === href && under(page, pathname))) return true;
   // The home is current on itself only: every address starts with `/`.
   if (href === "/") return pathname === "/";
   // Projects own the list (`/projects`; `/projects/new` has its own header) and everything inside a project (`/p/*`).
@@ -219,9 +237,7 @@ export const GROUPS: {
       "/agents",
       "/skills",
       "/knowledge",
-      "/memories",
       "/connectors",
-      "/library/plugins",
       "/library/models",
     ],
   },
@@ -229,7 +245,7 @@ export const GROUPS: {
     titre: "Organisation",
     key: "shell.nav.groupOrganisation",
     hue: GROUP_HUES.configure,
-    entrees: ["/integrations", "/costs", "/admin"],
+    entrees: ["/admin"],
   },
 ];
 
@@ -250,7 +266,7 @@ export function scopeOf(pathname: string): Scope {
   const project = /^\/p\/([^/]+)/.exec(pathname);
   if (project)
     return { kind: "project", slug: decodeURIComponent(project[1]!) };
-  if (pathname === "/admin" || pathname.startsWith("/admin/"))
+  if (under("/admin", pathname) || IN_ADMINISTRATION.some((page) => under(page, pathname)))
     return { kind: "admin" };
   return { kind: "org" };
 }
@@ -464,6 +480,9 @@ export function adminGroups(
       hue: GROUP_HUES.configure,
       entries: [
         page("/admin", t("shell.nav.overview"), LayoutDashboard),
+        // Two organisation pages with addresses of their own, listed here since S91-33.
+        pages("/costs", t("shell.nav.spend"), Wallet),
+        pages("/integrations", t("shell.nav.integrations"), Plug),
         pages("/admin/members", t("shell.nav.members"), Users),
         pages("/admin/groups", t("shell.nav.groups"), UsersRound),
         page("/admin/ask", t("shell.nav.ask"), MessageSquareText),
@@ -607,8 +626,20 @@ export function orgSection(
   pathname: string,
   t: Translate = english,
 ): { entry: NavEntry; hue?: Hue } | undefined {
-  if (scopeOf(pathname).kind === "project") return undefined;
-  for (const group of orgGroups(t)) {
+  const scope = scopeOf(pathname).kind;
+  if (scope === "project") return undefined;
+  // A page folded into a space keeps its own icon in its header, on the hue of the space's family (S91-33).
+  const folded = Object.keys(FOLDED_INTO).find((page) => under(page, pathname));
+  if (folded) {
+    const own = NAV.find((n) => n.href === folded)!;
+    const space = orgGroups(t).find((g) => g.entries.some((e) => e.href === FOLDED_INTO[folded]));
+    return {
+      entry: { href: folded, label: t(own.key), icon: own.icone, active: (path: string) => under(folded, path) },
+      hue: space?.hue,
+    };
+  }
+  // Spend and Integrations are listed by the administration: their header wears its hue.
+  for (const group of scope === "admin" ? adminGroups([], {}, t) : orgGroups(t)) {
     const entry = group.entries.find((e) => e.active(pathname));
     if (entry) return { entry, hue: group.hue };
   }

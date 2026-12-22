@@ -55,11 +55,14 @@ test("changing the period changes the total", async ({ page }) => {
   await expect(total).not.toHaveText(avant ?? "");
 });
 
-test("the Spend entry is in the navigation", async ({ page }) => {
+test("the Spend entry is in the administration's sections (S91-33)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/projects");
-  await page.getByRole("complementary", { name: "Sidebar" }).getByRole("link", { name: "Spend" }).click();
+  const barre = page.getByRole("complementary", { name: "Sidebar" });
+  await barre.getByRole("link", { name: "Admin" }).click();
+  await barre.getByRole("list", { name: "Administration" }).getByRole("link", { name: "Spend" }).click();
   await expect(page).toHaveURL(/\/costs$/);
+  await expect(barre.getByRole("link", { name: "Spend" })).toHaveAttribute("aria-current", "page");
 });
 
 test("the inbox shows the crossed budgets, and an acknowledgement removes them", async ({ page }) => {

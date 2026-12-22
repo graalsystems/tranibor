@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Sidebar } from "@/components/shell/sidebar";
-import { projectTrail, scopeOf } from "@/components/shell/navigation";
+import { GROUP_HUES, orgSection, projectTrail, scopeOf } from "@/components/shell/navigation";
 
 /**
  * The sidebar switches scope (S30-03, plan item 11): the organisation's pages at its level, a
@@ -92,8 +92,8 @@ describe("the sidebar switches scope", () => {
 
   it("at the organisation's level, lists the organisation's pages", () => {
     const bar = sidebar("/skills");
-    expect(labels(within(bar).getByRole("list", { name: "Library" }))).toEqual(["Agents", "Skills", "Knowledge", "Memories", "Connectors", "Plugins", "Models"]);
-    expect(labels(within(bar).getByRole("list", { name: "Organisation" }))).toEqual(["Integrations", "Spend", "Admin"]);
+    expect(labels(within(bar).getByRole("list", { name: "Library" }))).toEqual(["Agents", "Skills", "Knowledge", "Connectors", "Models"]);
+    expect(labels(within(bar).getByRole("list", { name: "Organisation" }))).toEqual(["Admin"]);
     expect(within(bar).queryByTestId("project-switcher")).toBeNull();
   });
 
@@ -102,6 +102,19 @@ describe("the sidebar switches scope", () => {
     const list = within(bar).getByRole("list", { name: "Administration" });
     expect(await within(list).findByRole("link", { name: "SCIM" })).toHaveAttribute("href", "/admin/x/scim");
     expect(within(list).getByRole("link", { name: "Members" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("Spend and Integrations open the administration's list, where they are the current section (S91-33)", () => {
+    for (const [path, name] of [["/costs", "Spend"], ["/integrations/codex", "Integrations"]] as const) {
+      document.body.innerHTML = "";
+      const bar = sidebar(path);
+      const list = within(bar).getByRole("list", { name: "Administration" });
+      expect(within(list).getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+      expect(bar.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+      expect(within(bar).queryByRole("list", { name: "Library" })).toBeNull();
+    }
+    expect(orgSection("/costs")?.entry.label).toBe("Spend");
+    expect(orgSection("/integrations")?.hue).toBe(GROUP_HUES.configure);
   });
 
   it("the trail of a project page: its section, then what is below it", () => {

@@ -78,7 +78,9 @@ test("the organisation's registry lists its memories, and an administrator creat
   await expect(page).toHaveURL(/\/memories$/);
   await expect(table).toContainText("lessons-two");
   const barre = page.getByRole("complementary", { name: "Sidebar" });
-  await expect(barre.getByRole("link", { name: "Memories" })).toHaveAttribute("aria-current", "page");
+  // The memories are a tab of the Knowledge space (S91-33): its entry stays current.
+  await expect(barre.getByRole("link", { name: "Knowledge" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "Knowledge" }).getByRole("link", { name: "Memories" })).toHaveAttribute("aria-current", "page");
 });
 
 test("an administrator decides what agents proposed to an organisation memory, and changes its reach", async ({ page }) => {

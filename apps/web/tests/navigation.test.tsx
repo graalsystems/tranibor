@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TopNav } from "@/app/top-nav";
-import { isActiveEntry, GROUPS, NAV, projectGroups } from "@/components/shell/navigation";
+import { FOLDED_INTO, IN_ADMINISTRATION, isActiveEntry, GROUPS, NAV, projectGroups } from "@/components/shell/navigation";
 import { ThemeProvider } from "@/lib/theme";
 
 const route = { current: "/" };
@@ -48,8 +48,10 @@ describe("la navigation (S21-03, S24-03)", () => {
 
   it("each entry is placed in a group, once; skills have their own", () => {
     expect(NAV.map((entry) => entry.label)).toContain("Skills");
-    const rangees = GROUPS.flatMap((group) => group.entrees);
+    // Every page of NAV is an entry, a tab of an entry's space, or a section of the administration (S91-33).
+    const rangees = [...GROUPS.flatMap((group) => group.entrees), ...Object.keys(FOLDED_INTO), ...IN_ADMINISTRATION];
     expect([...rangees].sort()).toEqual(NAV.map((entry) => entry.href).sort());
+    expect(new Set(rangees).size).toBe(rangees.length);
   });
 
   it("the group of what agents use reads Library, like the addresses of its pages (S55-17)", () => {
@@ -59,12 +61,21 @@ describe("la navigation (S21-03, S24-03)", () => {
   it("Integrations is not in the Library group and is named like the project's entry (S40-08)", () => {
     const library = GROUPS.find((group) => group.titre === "Library")!;
     expect(library.entrees).not.toContain("/integrations");
-    const organisation = GROUPS.find((group) => group.titre === "Organisation")!;
-    expect(organisation.entrees[0]).toBe("/integrations");
+    // Since S91-33 the administration lists it, beside Spend.
+    expect(IN_ADMINISTRATION).toContain("/integrations");
     const project = projectGroups("x")
       .flatMap((group) => group.entries)
       .find((entry) => entry.href.endsWith("/integrations"))!;
     expect(NAV.find((entry) => entry.href === "/integrations")!.label).toBe(project.label);
+  });
+
+  it("a page folded into a space keeps that space's entry current (S91-33)", () => {
+    expect(isActiveEntry("/knowledge", "/memories")).toBe(true);
+    expect(isActiveEntry("/knowledge", "/memories/security-lessons")).toBe(true);
+    expect(isActiveEntry("/connectors", "/library/plugins")).toBe(true);
+    expect(isActiveEntry("/connectors", "/library/plugins/northwind")).toBe(true);
+    expect(isActiveEntry("/knowledge", "/memoriesx")).toBe(false);
+    expect(isActiveEntry("/agents", "/memories")).toBe(false);
   });
 
   it("projects stay active inside a project, and a single entry is active at a time", () => {
@@ -89,7 +100,7 @@ describe("la navigation (S21-03, S24-03)", () => {
     const panel = navigation.querySelector<HTMLElement>("#menu-principal");
     expect(panel).not.toBeNull();
     // The six entries are there, in their groups, and the current page's one is marked.
-    expect(panel?.querySelectorAll("a")).toHaveLength(NAV.length + 1); // + « sign in »
+    expect(panel?.querySelectorAll("a")).toHaveLength(GROUPS.flatMap((group) => group.entrees).length + 1); // + "sign in" (the entries, not the folded pages: S91-33)
     expect(panel?.querySelector('a[aria-current="page"]')?.textContent).toBe("Projects");
     expect(within(panel!).getByRole("list", { name: "Library" })).toBeInTheDocument();
     // The theme choice is there too: below 1280 px, the header no longer shows it elsewhere.
