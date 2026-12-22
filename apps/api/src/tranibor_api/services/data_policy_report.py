@@ -20,7 +20,7 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import data_classes as rules_of
 from tranibor_core.data_classes import DATA_CLASSES, ModelFacts
@@ -36,6 +36,7 @@ from ..db.models import (
     Project,
     ProjectAgent,
 )
+from ..knowledge.access import PERSONAL as PERSONAL_BASE
 from ..logging import get_logger
 from ..schemas.agents import AgentOverrides, AgentSpec
 from . import data_classes as classes
@@ -45,6 +46,7 @@ from .agent_releases import served
 from .agents import effective
 from .data_reach import Reach, project_reach, reach_of
 from .model_catalogue import model_facts
+from .personal_spaces import PERSONAL_PREFIX, listed
 
 logger = get_logger(__name__)
 
@@ -187,7 +189,20 @@ async def _usage_rows(
     named = _usage_models(settings)
     named["route"] = (await _model_for(session, organisation.id, settings)).name
     bases = (
-        (await session.execute(select(KnowledgeBase).where(KnowledgeBase.org_id == organisation.id)))
+        (
+            await session.execute(
+                # A person's base, and a base made in a member's space, are that person's (ADRs 0237 and
+                # 0348 §3): the report neither names them nor counts them.
+                select(KnowledgeBase).where(
+                    KnowledgeBase.org_id == organisation.id,
+                    KnowledgeBase.kind != PERSONAL_BASE,
+                    or_(
+                        KnowledgeBase.owner_project.is_(None),
+                        not_(KnowledgeBase.owner_project.startswith(PERSONAL_PREFIX, autoescape=True)),
+                    ),
+                )
+            )
+        )
         .scalars()
         .all()
     )
@@ -245,7 +260,8 @@ async def report(session: AsyncSession, organisation: Organization) -> dict[str,
         (
             await session.execute(
                 select(Project)
-                .where(Project.org_id == organisation.id, Project.status != "archived")
+                # A member's space is theirs (ADR 0348 §3): its agents and pins are not the report's.
+                .where(Project.org_id == organisation.id, Project.status != "archived", listed())
                 .order_by(Project.slug)
             )
         )

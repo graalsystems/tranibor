@@ -215,3 +215,43 @@ async def test_the_catalogue_is_read_once_however_many_projects_there_are(
     reads = [len([s for s in seen if "FROM model_catalogue" in s]) for seen in (small, large)]
     assert reads[0] == reads[1], reads
     assert (len(large) - len(small)) / 4 <= 10, f"{len(small)} statements for 3 projects, {len(large)} for 7"
+
+
+async def test_a_members_space_and_their_own_base_are_never_in_the_report(
+    client: AsyncClient, three: Any
+) -> None:
+    """A member's space (opened on first use) and a person's base are that person's (ADRs 0348 §3 and 0237):
+    the administrator's report neither lists the space, its floor or its agents, nor names the base."""
+    from tranibor_api.db.models import KnowledgeBase, Organization, User
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.personal_spaces import PERSONAL_PREFIX, personal_space
+
+    added = await client.post(f"{ORG}/members", json={"email": "po@northwind.dev", "role": "project_owner"})
+    assert added.status_code in {200, 201}, added.text
+    async with session_scope(orgs="*") as session:
+        organisation = (
+            await session.execute(select(Organization).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        user = (await session.execute(select(User).where(User.email == "po@northwind.dev"))).scalar_one()
+        space = await personal_space(session, organisation, user)
+        space.config = {**space.config, "data_class": "secret"}
+        for slug, kind, owner in (("po-notes", "personal", None), ("po-space-base", "standard", space.slug)):
+            session.add(
+                KnowledgeBase(
+                    org_id=organisation.id,
+                    slug=slug,
+                    name=slug,
+                    kind=kind,
+                    owner_project=owner,
+                    restricted=True,
+                )
+            )
+    rows = (await client.get(REPORT)).json()["rows"]
+    assert rows, "the organisation's own projects are still reported"
+    assert not [r for r in rows if (r["project"] or "").startswith(PERSONAL_PREFIX)]
+    named = " ".join(f"{r['raised_by']} {r['message']}" for r in rows)
+    assert "po-notes" not in named and "po-space-base" not in named
+    # Nothing else raises the usages that read knowledge: they stay at the organisation's default.
+    for row in rows:
+        if row["subject_kind"] == "usage":
+            assert row["raised_by"] is None, row
