@@ -43,7 +43,7 @@ export function ConsoleShell({
       </a>
       {/* The shell of an operations console (S24-03): from 1280 px, the sidebar on the left (collapsible to a
           rail) and the page on the right; below that, a single column. */}
-      <div className="min-h-screen xl:grid xl:grid-cols-[240px_minmax(0,1fr)] xl:rail:grid-cols-[52px_minmax(0,1fr)]">
+      <div className="min-h-screen xl:grid xl:grid-cols-[256px_minmax(0,1fr)] xl:rail:grid-cols-[52px_minmax(0,1fr)]">
         <Sidebar />
         <div className="flex min-h-screen min-w-0 flex-col">
           {/* 48 px, border included: its rule continues the brand's, in the sidebar. */}

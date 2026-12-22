@@ -4,7 +4,8 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RecentResources } from "@/components/shell/recent-resources";
 import { KIND_ICONS } from "@/components/shell/recent-icons";
-import { NAV } from "@/components/shell/navigation";
+import { NAV_CAPTION } from "@/components/shell/nav-caption";
+import { NAV, NavigationList } from "@/components/shell/navigation";
 import { readRecents, recentsKey, recordRecent, STORED_MAX, type Recent } from "@/lib/recents";
 import { useRecordVisit } from "@/lib/use-recents";
 import nextConfig from "../next.config.mjs";
@@ -127,12 +128,12 @@ describe("the sidebar list", () => {
     expect(screen.queryByTestId("recent-resources")).toBeNull();
   });
 
-  it("lists five at most, newest first, each a link with its name, and updates on a new visit", () => {
+  it("lists three at most, newest first, each a link with its name, and updates on a new visit", () => {
     for (let n = 1; n <= 7; n += 1) recordRecent(scope, agent(n));
     render(<RecentResources pathname="/agents/a7" compact />);
     const list = screen.getByRole("list", { name: "Recent" });
     const links = within(list).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Agent 7", "Agent 6", "Agent 5", "Agent 4", "Agent 3"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Agent 7", "Agent 6", "Agent 5"]);
     expect(links[0]).toHaveAttribute("href", "/agents/a7");
     expect(links[0]).toHaveAttribute("aria-current", "page");
     expect(links[0]!.querySelector("svg")).not.toBeNull();
@@ -143,7 +144,7 @@ describe("the sidebar list", () => {
     );
   });
 
-  it("leaves out a project archived since it was opened, and still shows five", async () => {
+  it("leaves out a project archived since it was opened, and still shows three", async () => {
     for (let n = 1; n <= 5; n += 1) recordRecent(scope, agent(n));
     recordRecent(scope, { kind: "project", href: "/p/old", name: "Old" });
     recordRecent(scope, { kind: "project", href: "/p/live", name: "Live" });
@@ -156,7 +157,7 @@ describe("the sidebar list", () => {
       expect(within(screen.getByRole("list", { name: "Recent" })).queryByText("Old")).toBeNull(),
     );
     const links = within(screen.getByRole("list", { name: "Recent" })).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Live", "Agent 5", "Agent 4", "Agent 3", "Agent 2"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Live", "Agent 5", "Agent 4"]);
   });
 
   it("leaves out a visited project the list no longer holds (deleted)", async () => {
@@ -168,6 +169,28 @@ describe("the sidebar list", () => {
       expect(within(screen.getByRole("list", { name: "Recent" })).queryByText("Gone")).toBeNull(),
     );
     expect(within(screen.getByRole("list", { name: "Recent" })).getByText("Agent 1")).toBeInTheDocument();
+  });
+
+  it("is a section of its own after the Work group, captioned like the groups, not rows inside it", () => {
+    recordRecent(scope, agent(1));
+    render(<NavigationList pathname="/" aDecider={0} variante="barre" />);
+    const work = screen.getByRole("list", { name: "Work" });
+    // The work's entries stay together: no recent wedged under Ask (owner review of 2026-12-22).
+    expect(within(work).queryByText("Agent 1")).toBeNull();
+    const section = screen.getByTestId("recent-resources");
+    expect(work.parentElement!.nextElementSibling).toBe(section);
+    const caption = section.querySelector("p")!;
+    expect(caption.className).toBe(NAV_CAPTION);
+    expect(screen.getByText("Work").className).toContain(NAV_CAPTION);
+  });
+
+  it("puts the icon on the tiles' axis and cuts a long name on one line", () => {
+    recordRecent(scope, { ...agent(1), name: "A very long agent name that does not fit in the sidebar" });
+    render(<RecentResources pathname="/ask" compact />);
+    const link = within(screen.getByRole("list", { name: "Recent" })).getByRole("link");
+    expect(link.querySelector("svg")!.parentElement!.className).toContain("w-[26px]");
+    expect(link.querySelector("[data-verbatim]")!.className).toContain("truncate");
+    expect(link).toHaveAttribute("title", "A very long agent name that does not fit in the sidebar");
   });
 
   it("is hidden in the folded rail by its class", () => {

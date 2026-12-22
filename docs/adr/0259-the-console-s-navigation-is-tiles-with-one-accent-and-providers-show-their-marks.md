@@ -43,6 +43,12 @@ view show text. The product owner decided on **the real marks**.
    to the body ink in semibold, and its tile is **filled with the accent** with a white icon. A count (the
    inbox) is an accent pill with white text. Nothing else in the navigation is coloured: a hover is the
    raised surface, a focus is the accent ring (ADR 0043 §3).
+   *Amended (S91-33, product owner's review of 2026-12-22: "the menu is dense and hard to see")*: a row's
+   label at rest is in the **body ink**, not the muted ink: muted labels read as disabled. The current row
+   still differs by its semibold label, its raised surface and its filled tile; the tiles' icons and the
+   groups' titles stay muted. A label stays on one line and is cut with an ellipsis, never wrapped. The
+   person's recent resources are **a section of their own** after the Work group, captioned like the groups,
+   three at most, each icon on the tiles' axis; they no longer sit under Ask, inside the group.
 4. **One accent.** The accent is the theme's (`--tranibor-accent` and its roles in `theme.css`); no hex is written
    in a component. A served theme (ADR 0064) changes **colours only**: it recolours the panel, the tiles
    and the active fill through the same tokens, and can never move, resize or remove a tile. Light mode is

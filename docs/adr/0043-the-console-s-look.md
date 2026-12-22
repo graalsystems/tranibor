@@ -56,7 +56,7 @@ theme the person chooses.
    no shadows, light mode short cool ones on raised surfaces.
 7. **Amends ADR 0042**: a caption or a table header may be uppercased by CSS (`text-transform`);
    that is presentation, and the text in the document keeps the case ADR 0042 gives it.
-8. **The shell** (S24-03): from 1280 px, the navigation leaves the header for a 240 px left
+8. **The shell** (S24-03): from 1280 px, the navigation leaves the header for a 240 px (256 px since S91-33) left
    sidebar, darker than the page, grouped (work, catalogue, organisation) with Lucide icons (ISC).
    It folds into a 52 px rail of icons; the choice lives in the browser (`choregos.sidebar`) and
    the same head script applies it before the first paint (`data-sidebar`, never rendered by

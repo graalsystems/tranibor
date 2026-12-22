@@ -179,6 +179,18 @@ describe("the sidebar as tiles with one accent (S91-09, ADR 0259)", () => {
     expect(barre.innerHTML).not.toMatch(/cat-\d|text-cat|HUE/);
   });
 
+  it("an entry at rest is in the body ink, and its label stays on one line (owner review of 2026-12-22)", () => {
+    const barre = mount("/inbox");
+    const rest = within(barre).getByRole("link", { name: "Skills" });
+    expect(rest.className).toContain("text-ink");
+    // Muted labels read as disabled: only the captions stay muted.
+    expect(rest.className).not.toContain("text-ink-muted");
+    for (const row of barre.querySelectorAll("[data-nav-row]")) {
+      const label = [...row.children].find((child) => !child.hasAttribute("data-nav-tile"))!;
+      expect(label.className).toContain("truncate");
+    }
+  });
+
   it("the count is an accent pill", async () => {
     const barre = mount("/");
     const inbox = within(barre).getByRole("link", { name: /^Inbox/ });

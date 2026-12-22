@@ -33,8 +33,8 @@ export const REVISIT_QUIET_MS = 60_000;
 /** What is kept per person and organisation. */
 export const STORED_MAX = 20;
 
-/** What the sidebar lists. */
-export const SHOWN_MAX = 5;
+/** What the sidebar lists: three, so the navigation fits without scrolling (owner review of 2026-12-22). */
+export const SHOWN_MAX = 3;
 
 /** Fired in THIS tab after a write: `storage` only warns the others. */
 export const RECENTS_EVENT = "tranibor:recents";
