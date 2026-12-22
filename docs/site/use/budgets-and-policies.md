@@ -196,7 +196,7 @@ policy saved before the ceiling existed is not refused: what runs is brought dow
 **Settings › Guardrails** lists each field that was brought down.
 
 The ceiling's network section bounds the hosts every project and agent may reach, with a deny list that
-always wins. **Admin › Network** shows it with the hosts Tranibor itself calls.
+always wins. **Admin › Network › Settings** shows it, beside the hosts Tranibor itself calls.
 
 ## What can go wrong
 

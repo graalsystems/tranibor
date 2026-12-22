@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   Button,
-  Card,
+  Disclosure,
   ErrorNote,
   Field,
   Input,
@@ -13,7 +13,7 @@ import {
   Textarea,
 } from "@/components/ui";
 import { api } from "@/lib/api";
-import { useMessages } from "@/lib/i18n";
+import { useMessages, type MessageKey } from "@/lib/i18n";
 import { type CeilingNetwork, parseHosts } from "@/lib/network";
 import { richMessage } from "./rich-message";
 
@@ -31,6 +31,46 @@ const toNumber = (text: string): number | null => {
   const n = Number.parseInt(text, 10);
   return Number.isFinite(n) && n >= 1 ? n : null;
 };
+
+/** What is set, in one line: the widest set of hosts, then what else bounds a run. */
+function summaryOf(
+  network: CeilingNetwork,
+  t: (key: MessageKey, values?: Record<string, string | number>) => string,
+): string {
+  const mode = modeOf(network);
+  const allowed = network.allow_domains?.length ?? 0;
+  const denied = network.deny_domains?.length ?? 0;
+  const parts = [
+    mode === "nocap"
+      ? t("admin.networkCeiling.noCap")
+      : mode === "any"
+        ? t("admin.networkCeiling.any")
+        : t("admin.networkCeiling.summaryAllowed", { count: allowed }),
+  ];
+  if (denied > 0)
+    parts.push(t("admin.networkCeiling.summaryDenied", { count: denied }));
+  if (network.per_host_per_minute)
+    parts.push(
+      t("admin.networkCeiling.summaryPerHost", {
+        count: network.per_host_per_minute,
+      }),
+    );
+  if (network.per_run_per_minute)
+    parts.push(
+      t("admin.networkCeiling.summaryPerRun", {
+        count: network.per_run_per_minute,
+      }),
+    );
+  if (network.builtin_web_tools)
+    parts.push(
+      t(
+        network.builtin_web_tools === "deny"
+          ? "admin.networkCeiling.summaryToolsDenied"
+          : "admin.networkCeiling.summaryToolsAllowed",
+      ),
+    );
+  return parts.join(" · ");
+}
 
 /**
  * The organisation's network access (ADR 0070): the widest set of hosts a project or an agent may
@@ -123,7 +163,10 @@ export function NetworkCeilingCard({
 
   const readOnly = !canEdit;
   return (
-    <Card title={t("admin.networkCeiling.title")}>
+    <Disclosure
+      title={<h2 className="inline">{t("admin.networkCeiling.title")}</h2>}
+      summary={ceiling.data ? summaryOf(stored, t) : undefined}
+    >
       <div className="space-y-3 text-sm">
         <p className="text-ink-muted">
           {richMessage(t("admin.networkCeiling.intro", { org }), {
@@ -269,6 +312,6 @@ export function NetworkCeilingCard({
         )}
         {error && <ErrorNote>{error}</ErrorNote>}
       </div>
-    </Card>
+    </Disclosure>
   );
 }

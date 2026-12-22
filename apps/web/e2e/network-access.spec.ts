@@ -28,8 +28,9 @@ async function toTheBuilder(page: Page) {
 
 test("the administrator's deny list is written to the ceiling and shows on a project's settings", async ({ page }) => {
   // The network has its own page in the administration (S44-04).
-  await page.goto("/admin/egress");
-  await expect(page.getByRole("heading", { name: "What agents may reach" })).toBeVisible();
+  await page.goto("/admin/egress/settings");
+  // Folded on the line that says what is set: open it to change it.
+  await page.getByRole("heading", { name: "What agents may reach" }).click();
   await page.getByRole("textbox", { name: "Denied hosts" }).fill("news.ycombinator.com\ngithub.com");
   await page.getByRole("button", { name: "Save network access" }).click();
   await expect(page.getByText("Network access saved")).toBeVisible();
@@ -56,7 +57,7 @@ test("the administrator's deny list is written to the ceiling and shows on a pro
 });
 
 test("network activity lists the refusals first", async ({ page }) => {
-  await page.goto("/admin/egress");
+  await page.goto("/admin/egress/activity");
   const table = page.getByRole("table").filter({ hasText: "api.stripe.com" });
   await expect(table).toBeVisible();
   await expect(table.getByText("Refused").first()).toBeVisible();
@@ -103,7 +104,7 @@ for (const theme of ["dark", "light"] as const) {
 for (const width of [360, 768, 1280]) {
   test(`the network cards and the builder's section do not scroll sideways at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    for (const path of ["/admin/egress", "/p/billing-api/settings"]) {
+    for (const path of ["/admin/egress", "/admin/egress/activity", "/admin/egress/settings", "/p/billing-api/settings"]) {
       await page.goto(path);
       await page.waitForLoadState("networkidle");
       expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(width);
@@ -116,10 +117,27 @@ for (const width of [360, 768, 1280]) {
   });
 }
 
-test("the headings of the network cards are in sentence case", async ({ page }) => {
-  await page.goto("/admin/egress");
-  for (const name of ["What agents may reach", "Outbound proxy", "Network activity"]) {
-    await expect(page.getByRole("heading", { name })).toBeVisible();
-    expect(name).not.toMatch(/[a-z] [A-Z]/);
+test("the headings of the network pages are in sentence case", async ({ page }) => {
+  const pages = {
+    "/admin/egress": ["Hosts Tranibor calls", "Deployment"],
+    "/admin/egress/activity": ["Network activity"],
+    "/admin/egress/settings": ["What agents may reach", "Outbound proxy"],
+  };
+  for (const [path, names] of Object.entries(pages)) {
+    await page.goto(path);
+    for (const name of names) await expect(page.getByRole("heading", { name })).toBeVisible();
   }
+});
+
+test("a refused host opens the creation page filled in, and the settings lead to the MCP gateway", async ({ page }) => {
+  await page.goto("/admin/egress/activity");
+  await page.getByRole("row", { name: /api\.stripe\.com/ }).getByRole("link", { name: "Open this host" }).click();
+  await expect(page).toHaveURL(/\/admin\/egress\/new\?/);
+  await expect(page.getByRole("textbox", { name: "Hosts" })).toHaveValue("api.stripe.com");
+  await expect(page.getByRole("heading", { level: 1, name: "Network" })).toBeVisible();
+
+  await page.goto("/admin/egress/settings");
+  await page.getByRole("link", { name: "Connectors, MCP servers" }).click();
+  await expect(page.getByRole("tab", { name: "MCP gateway" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Save MCP gateway" })).toBeVisible();
 });

@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import EgressRulePage from "@/app/admin/egress/[id]/page";
 import NewEgressRulePage from "@/app/admin/egress/new/page";
+import NetworkActivityPage from "@/app/admin/egress/activity/page";
 import EgressPage from "@/app/admin/egress/page";
+import NetworkSettingsPage from "@/app/admin/egress/settings/page";
 import { api } from "@/lib/api";
 import type { EgressOverview } from "@/lib/types";
 
@@ -32,7 +34,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
       checkOrgEgress: vi.fn(),
       policyCeiling: vi.fn().mockResolvedValue({}),
       outboundProxy: vi.fn().mockResolvedValue({ proxy: null }),
-      networkActivity: vi.fn().mockResolvedValue({ items: [] }),
+      networkActivity: vi.fn().mockResolvedValue({ rows: [] }),
+      mcpGateway: vi.fn(),
     },
   };
 });
@@ -72,7 +75,9 @@ describe("/admin/egress (S39-22)", () => {
     expect((await screen.findByTestId("egress-deployment")).textContent).toContain("enforce");
     expect(screen.getByTestId("ceiling-api").textContent).toBe("api.github.com");
     expect(screen.getByTestId("ceiling-workers").textContent).toBe("not declared");
-    expect(screen.getByTestId("egress-rules").textContent).toContain("org-connector:vendor");
+    const origin = within(screen.getByTestId("egress-rules")).getByRole("link", { name: "Connector vendor" });
+    expect(origin).toHaveAttribute("href", "/connectors/installed/vendor");
+    expect(origin).toHaveAttribute("title", "org-connector:vendor");
     expect(screen.getByTestId("egress-pending").textContent).toContain("docs.example.test");
   });
 
@@ -129,22 +134,45 @@ describe("/admin/egress (S39-22)", () => {
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull();
   });
 
-  it("gathers the network in one page: what agents may reach, the hosts, the proxy and the activity (S44-04)", async () => {
+  it("opens on the hosts alone: no settings form, no activity, and nothing where nothing waits", async () => {
     memberships.list = [{ org: "acme", role: "org_admin", project_slug: null }];
-    vi.mocked(api.orgEgress).mockResolvedValue(overview(true));
+    const quiet = overview(true);
+    quiet.requests = [];
+    vi.mocked(api.orgEgress).mockResolvedValue(quiet);
     await view();
-    expect(await screen.findByRole("heading", { name: "What agents may reach" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Hosts Tranibor calls" })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "Outbound proxy" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Network activity" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Hosts Tranibor calls" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Requests" })).toBeNull();
+    for (const name of ["What agents may reach", "Outbound proxy", "Network activity", "MCP gateway"])
+      expect(screen.queryByRole("heading", { name })).toBeNull();
+    for (const read of [api.policyCeiling, api.outboundProxy, api.networkActivity, api.mcpGateway])
+      expect(read).not.toHaveBeenCalled();
+    const tabs = within(screen.getByTestId("network-tabs")).getAllByRole("link");
+    expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("href"), tab.getAttribute("aria-current")])).toEqual([
+      ["Hosts", "/admin/egress", "page"],
+      ["Activity", "/admin/egress/activity", null],
+      ["Settings", "/admin/egress/settings", null],
+    ]);
   });
 
-  it("shows a member what agents may reach, but not the proxy and the activity", async () => {
-    vi.mocked(api.orgEgress).mockResolvedValue(overview(false));
+  it("says a host's port once, and its status only when a rule is closed", async () => {
+    const ports = overview(true);
+    ports.rules = [
+      { ...ports.rules[0]!, host: "one.example.test", ports: [8080] },
+      { ...ports.rules[1]!, host: "two.example.test", ports: [80, 443] },
+    ];
+    vi.mocked(api.orgEgress).mockResolvedValue(ports);
     await view();
-    expect(await screen.findByRole("heading", { name: "What agents may reach" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Outbound proxy" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Network activity" })).toBeNull();
+    let table = await screen.findByTestId("egress-rules");
+    expect(within(table).getByRole("link", { name: "one.example.test:8080" })).toBeInTheDocument();
+    expect(within(table).getByRole("link", { name: /^two\.example\.test ?ports 80, 443$/ })).toBeInTheDocument();
+    expect(within(table).queryByRole("columnheader", { name: /Status/ })).toBeNull();
+    cleanup();
+
+    ports.rules[1]!.status = "revoked";
+    await view();
+    table = await screen.findByTestId("egress-rules");
+    expect(within(table).getByRole("columnheader", { name: /Status/ })).toBeInTheDocument();
+    expect(within(table).getByText("revoked")).toBeInTheDocument();
   });
 
   it("lists the hosts in a searchable, paged table whose Create button opens a page of its own (OR-1204-16)", async () => {
@@ -167,6 +195,60 @@ describe("/admin/egress (S39-22)", () => {
     fireEvent.change(within(table).getByRole("searchbox"), { target: { value: "jira" } });
     expect(within(table).getByText("host-07.example.test")).toBeInTheDocument();
     expect(within(table).getByText("1–1 of 1")).toBeInTheDocument();
+  });
+});
+
+describe("/admin/egress/settings", () => {
+  it("says what is set in one line each, folded, and where the MCP gateway went", async () => {
+    memberships.list = [{ org: "acme", role: "org_admin", project_slug: null }];
+    vi.mocked(api.policyCeiling).mockResolvedValue({
+      ceiling: { network: { allow_domains: null, deny_domains: ["evil.example"], per_host_per_minute: 60, builtin_web_tools: "deny" } },
+    } as never);
+    await view(<NetworkSettingsPage />);
+    const bounds = (await screen.findByRole("heading", { name: "What agents may reach" })).closest("details")!;
+    await waitFor(() =>
+      expect(bounds.querySelector("summary")).toHaveTextContent("No cap · denied hosts: 1 · 60/min per host · built-in web tools denied"),
+    );
+    expect(bounds.open).toBe(false);
+    const proxy = screen.getByRole("heading", { name: "Outbound proxy" }).closest("details")!;
+    await waitFor(() => expect(proxy.querySelector("summary")).toHaveTextContent("Not set"));
+    expect(proxy.open).toBe(false);
+    expect(screen.getByRole("link", { name: "Connectors, MCP servers" })).toHaveAttribute("href", "/connectors/mcp-servers?view=gateway");
+  });
+
+  it("shows a member what agents may reach, but not the proxy, the gateway nor the activity", async () => {
+    await view(<NetworkSettingsPage />);
+    expect(await screen.findByRole("heading", { name: "What agents may reach" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Outbound proxy" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Connectors, MCP servers" })).toBeNull();
+    expect(within(screen.getByTestId("network-tabs")).queryByRole("link", { name: "Activity" })).toBeNull();
+    expect(api.outboundProxy).not.toHaveBeenCalled();
+  });
+});
+
+describe("/admin/egress/activity", () => {
+  it("links to opening a host only where an opening answers the refusal", async () => {
+    memberships.list = [{ org: "acme", role: "org_admin", project_slug: null }];
+    const row = { count: 1, runs: 1, projects: ["billing"], agents: [], last_at: "2026-12-22T10:00:00Z", decision: "denied" as const };
+    vi.mocked(api.networkActivity).mockResolvedValue({
+      rows: [
+        { ...row, host: "opens.example.test", layer: "proxy", reason: "not_allowed" },
+        { ...row, host: "denied.example.test", layer: "proxy", reason: "denied:denied.example.test" },
+        { ...row, host: "bounds.example.test", layer: "broker", reason: "not_allowed" },
+      ],
+    } as never);
+    await view(<NetworkActivityPage />);
+    await screen.findByText("bounds.example.test");
+    const links = screen.getAllByRole("link", { name: "Open this host" });
+    expect(links).toHaveLength(1);
+    expect(links[0]!.closest("tr")).toHaveTextContent("opens.example.test");
+    const target = new URL(links[0]!.getAttribute("href")!, "http://x");
+    expect(target.pathname).toBe("/admin/egress/new");
+    expect(Object.fromEntries(target.searchParams)).toEqual({
+      host: "opens.example.test",
+      used_by: "runners",
+      reason: "refused to the agents of billing",
+    });
   });
 });
 

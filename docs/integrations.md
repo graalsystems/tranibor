@@ -940,7 +940,7 @@ servers. Any gateway product can be that gateway; none is required or recommende
 [Connect an MCP server through your organisation's MCP gateway](procedures/connector.mcp.mcp-gateway.md)).
 
 1. Register the server at the gateway, with its own credential or OAuth setup. Tranibor never holds it.
-2. **Administration → MCP gateway**: set the mode, the endpoint, the routing, the sign-in and its secret
+2. **Connectors → MCP servers**, tab **MCP gateway**: set the mode, the endpoint, the routing, the sign-in and its secret
    (sealed, write-only), then **Test the gateway**. Give the gateway the issuer and the JWKS URL the
    page shows. The issuer is stored with the first key, so renaming the organisation does not change it
    (ADR 0090; the former JWKS URL keeps resolving through `org_alias_middleware.py`).

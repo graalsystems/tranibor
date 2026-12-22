@@ -3,12 +3,14 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { CatalogueGrid } from "@/components/catalogue/catalogue-grid";
 import { McpCard } from "@/components/catalogue/mcp-card";
 import { McpDetailDrawer } from "@/components/catalogue/mcp-detail-drawer";
+import { McpGatewayCard } from "@/components/admin/mcp-gateway";
 import { DocsLink } from "@/components/docs-link";
+import { useOrgAdmin } from "@/components/egress/network-tabs";
 import {
   openOf,
   RequestForm,
@@ -87,11 +89,15 @@ const TOGGLES: { key: string; label: MessageKey }[] = [
   { key: OPERATOR_TOGGLE, label: "assistants.mcp.toggleOperator" },
 ];
 
+type View = "library" | "requests" | "gateway";
+
 /**
  * The library of well-known MCP servers (ADR 0065). An entry is an offer: installing one declares an ordinary
  * MCP connector — the secret by reference, its tools born closed — and only the organisation's administrator can.
  * The page opens on the hosted servers (a local process needs an operator to host it, a checkbox brings them
  * back), a short reviewed row of featured ones, then every card, compact: a click opens the detail drawer.
+ * The gateway the organisation's MCP traffic may go through (ADR 0105) is a view of this page, for its
+ * administrators: `?view=gateway` opens on it.
  */
 export default function McpCataloguePage() {
   const { t } = useMessages();
@@ -107,7 +113,7 @@ export default function McpCataloguePage() {
     retry: false,
   });
   const [filters, setFilters] = useState<CatalogueFilters>(NO_FILTERS);
-  const [view, setView] = useState<"library" | "requests">("library");
+  const [view, setView] = useState<View>("library");
   const [installing, setInstalling] = useState<McpCatalogueEntry | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [addingCustom, setAddingCustom] = useState(false);
@@ -176,11 +182,10 @@ export default function McpCataloguePage() {
   }
   // The inbox's Approve lands here with the request in the address: read once, answered once what it
   // needs has been read (adjusting state while rendering, not in an effect).
-  const [arrival, setArrival] = useState<string | null>(() =>
-    typeof window === "undefined"
-      ? null
-      : new URLSearchParams(window.location.search).get("request"),
-  );
+  // From the router, not `window.location`: a click inside the console mounts this page before the
+  // address bar changes, and the request was then never read.
+  const params = useSearchParams();
+  const [arrival, setArrival] = useState(() => params.get("request"));
   if (arrival && isAdmin && requests.data && catalogue.data) {
     setArrival(null);
     const request = waiting.find((r) => r.id === arrival);
@@ -189,6 +194,24 @@ export default function McpCataloguePage() {
       approve(request);
     }
   }
+  // `?view=gateway` opens on the gateway, once the session says the person administers the organisation.
+  const orgAdmin = useOrgAdmin();
+  const [asksGateway, setAsksGateway] = useState(
+    () => params.get("view") === "gateway",
+  );
+  if (asksGateway && orgAdmin && (requests.isSuccess || requests.isError)) {
+    setAsksGateway(false);
+    setView("gateway");
+  }
+  const tabs: [View, string][] = [
+    ["library", t("assistants.mcp.request.tabLibrary")],
+  ];
+  if (requests.isSuccess)
+    tabs.push([
+      "requests",
+      t("assistants.mcp.request.tabRequests", { count: waiting.length }),
+    ]);
+  if (orgAdmin) tabs.push(["gateway", t("admin.gateway.title")]);
   async function closeRequest(connector: string) {
     if (!approving) return;
     await api.approveMcpRequest(org, approving.id, { connector });
@@ -247,21 +270,13 @@ export default function McpCataloguePage() {
         </p>
       )}
       <ReadState lecture={catalogue} quoi={t("assistants.library.reading")} />
-      {requests.isSuccess && (
+      {tabs.length > 1 && (
         <div
           role="tablist"
           aria-label={t("assistants.mcp.request.tabs")}
           className="flex gap-6 border-b border-line"
         >
-          {(
-            [
-              ["library", t("assistants.mcp.request.tabLibrary")],
-              [
-                "requests",
-                t("assistants.mcp.request.tabRequests", { count: waiting.length }),
-              ],
-            ] as const
-          ).map(([id, label]) => (
+          {tabs.map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -284,7 +299,8 @@ export default function McpCataloguePage() {
           onApprove={approve}
         />
       )}
-      {catalogue.data && (view === "library" || !requests.isSuccess) && (
+      {view === "gateway" && <McpGatewayCard org={org} canEdit={orgAdmin} />}
+      {catalogue.data && view !== "gateway" && (view === "library" || !requests.isSuccess) && (
         <>
           <CatalogueFacets
             filters={filters}

@@ -4,7 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
-import { Button, Card, ErrorNote, Field, Input, Select } from "@/components/ui";
+import { Button, Disclosure, ErrorNote, Field, Input, Select } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
 import {
@@ -44,7 +44,20 @@ export function OutboundProxyCard({
   });
   if (!canEdit) return null;
   return (
-    <Card title={t("admin.proxy.title")}>
+    <Disclosure
+      title={<h2 className="inline">{t("admin.proxy.title")}</h2>}
+      summary={
+        !state.data
+          ? undefined
+          : !state.data.proxy
+            ? t("admin.proxy.summaryNone")
+            : state.data.proxy.enabled
+              ? state.data.proxy.endpoint
+              : t("admin.proxy.summaryOff", {
+                  endpoint: state.data.proxy.endpoint,
+                })
+      }
+    >
       {state.data ? (
         // Keyed by what is stored: a save, or a removal, resets the form to it and empties the password field.
         <ProxyForm
@@ -61,7 +74,7 @@ export function OutboundProxyCard({
       ) : (
         <p className="text-sm text-ink-muted">{t("admin.common.loading")}</p>
       )}
-    </Card>
+    </Disclosure>
   );
 }
 

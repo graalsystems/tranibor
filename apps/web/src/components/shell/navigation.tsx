@@ -505,7 +505,8 @@ export function adminGroups(
         page("/admin/models/providers", t("shell.nav.providers"), PlugZap),
         page("/admin/data-classes", t("shell.nav.dataClasses"), ShieldCheck),
         page("/admin/remote-agents", t("shell.nav.remoteAgents"), Bot),
-        page("/admin/egress", t("shell.nav.network"), Globe),
+        // Its tabs, a host's rule and the creation page are below it: the entry stays the current one there.
+        pages("/admin/egress", t("shell.nav.network"), Globe),
         ...(can.outposts
           ? [pages("/admin/outposts", t("shell.nav.outposts"), RadioTower)]
           : []),
@@ -567,7 +568,11 @@ export function adminTrail(
         label:
           below[0] === "new"
             ? t("admin.egress.newTitle")
-            : t("admin.egress.ruleTitle"),
+            : below[0] === "activity"
+              ? t("admin.egress.tabActivity")
+              : below[0] === "settings"
+                ? t("admin.egress.tabSettings")
+                : t("admin.egress.ruleTitle"),
       },
     ];
   // An audit entry is named by its id, shortened as the log shows it.

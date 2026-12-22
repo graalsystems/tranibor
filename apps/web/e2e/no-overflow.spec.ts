@@ -75,6 +75,8 @@ const PAGES = [
   "/library/plugins/servicenow",
   "/library/plugins/hello",
   "/admin/egress",
+  "/admin/egress/activity",
+  "/admin/egress/settings",
   "/admin/outposts",
   "/admin/outposts/factory-floor",
   "/admin/members",

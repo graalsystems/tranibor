@@ -84,8 +84,8 @@ describe("connectors through the MCP gateway (ADR 0105)", () => {
       await screen.findByText(/Set the organisation's MCP gateway first/),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Administration" }),
-    ).toHaveAttribute("href", "/admin");
+      screen.getByRole("link", { name: "Connectors, MCP servers" }),
+    ).toHaveAttribute("href", "/connectors/mcp-servers?view=gateway");
     expect(screen.getByRole("button", { name: "Declare" })).toBeDisabled();
   });
 

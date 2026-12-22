@@ -30,7 +30,7 @@ const { push, install, discover, enable, disable, overrides, orgConnector } = vi
   overrides: new Map<string, Record<string, unknown>>(),
 }));
 
-vi.mock("next/navigation", () => ({ usePathname: () => "/connectors/mcp-servers", useRouter: () => ({ push }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/connectors/mcp-servers", useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ push }) }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();

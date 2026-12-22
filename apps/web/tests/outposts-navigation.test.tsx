@@ -67,6 +67,18 @@ describe("Outposts in the administration", () => {
     expect(list.getAllByRole("link").filter((link) => link.getAttribute("aria-current") === "page")).toHaveLength(1);
   });
 
+  it.each([
+    ["activity", "Activity"],
+    ["settings", "Settings"],
+    ["new", "Open a host"],
+    ["01a29d63", "Rule"],
+  ])("Network stays the current entry, and names the page, on /admin/egress/%s", (below, label) => {
+    const list = administration(`/admin/egress/${below}`, ADMIN);
+    expect(list.getByRole("link", { name: "Network" })).toHaveAttribute("aria-current", "page");
+    const section = sectionOf(`/admin/egress/${below}`, adminGroups());
+    expect(adminTrail(`/admin/egress/${below}`, section)).toEqual([{ href: "/admin/egress", label: "Network" }, { label }]);
+  });
+
   it("the trail of a page below a section names the section, then the page as it is written", () => {
     const groups = adminGroups([], { outposts: true });
     const section = sectionOf("/admin/outposts/factory-floor", groups);

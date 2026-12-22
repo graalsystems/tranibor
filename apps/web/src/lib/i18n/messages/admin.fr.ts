@@ -271,6 +271,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.networkActivity.runs": "Exécutions", // lang: fr-ok
   "admin.networkActivity.projects": "Projets", // lang: fr-ok
   "admin.networkActivity.lastSeen": "Vu en dernier", // lang: fr-ok
+  "admin.networkActivity.open": "Ouvrir cet hôte", // lang: fr-ok
   "admin.common.onlyOrgAdmin":
     "Seul un administrateur de l'organisation modifie ce réglage.", // lang: fr-ok
   "admin.startWorkflows.option.person":
@@ -532,6 +533,12 @@ export const admin: Record<keyof typeof english, string> = {
     "Une adresse ou une page où les opérateurs d'un site peuvent vous joindre.", // lang: fr-ok
   "admin.networkCeiling.save": "Enregistrer l'accès réseau", // lang: fr-ok
   "admin.networkCeiling.saved": "Accès réseau enregistré", // lang: fr-ok
+  "admin.networkCeiling.summaryAllowed": "Hôtes autorisés : {count}", // lang: fr-ok
+  "admin.networkCeiling.summaryDenied": "hôtes interdits : {count}", // lang: fr-ok
+  "admin.networkCeiling.summaryPerHost": "{count}/min par hôte", // lang: fr-ok
+  "admin.networkCeiling.summaryPerRun": "{count}/min par exécution", // lang: fr-ok
+  "admin.networkCeiling.summaryToolsAllowed": "outils web intégrés autorisés", // lang: fr-ok
+  "admin.networkCeiling.summaryToolsDenied": "outils web intégrés interdits", // lang: fr-ok
   "admin.gatewayKeys.title": "Clés de passerelle", // lang: fr-ok
   "admin.gatewayKeys.filterKeys": "Filtrer les clés", // lang: fr-ok
   "admin.gatewayKeys.placeholder": "Clé, exécution ou projet", // lang: fr-ok
@@ -687,8 +694,10 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectorFields.timeoutRest":
     ". Il borne l'appel entier : l'attente qu'une instance le prenne, puis la réponse du serveur.", // lang: fr-ok
   "admin.proxy.title": "Proxy sortant", // lang: fr-ok
+  "admin.proxy.summaryNone": "Non configuré", // lang: fr-ok
+  "admin.proxy.summaryOff": "{endpoint}, désactivé", // lang: fr-ok
   "admin.proxy.intro":
-    "Un seul proxy pour la recherche et la lecture web de {org}. Lorsqu'il est activé pour un type de trafic, ce trafic passe par lui ou pas du tout : un proxy injoignable est une erreur, jamais un appel direct. La cible reste vérifiée par rapport à l'accès réseau ci-dessus. Les exécutions d'agents ne sont pas concernées.", // lang: fr-ok
+    "Un seul proxy pour la recherche et la lecture web de {org}. Lorsqu'il est activé pour un type de trafic, ce trafic passe par lui ou pas du tout : un proxy injoignable est une erreur, jamais un appel direct. La cible reste vérifiée par rapport à l'accès réseau de l'organisation. Les exécutions d'agents ne sont pas concernées.", // lang: fr-ok
   "admin.proxy.enabled": "Activé", // lang: fr-ok
   "admin.proxy.endpointHint": "hôte:port, sans schéma ni identifiants.", // lang: fr-ok
   "admin.proxy.scheme": "Schéma", // lang: fr-ok
@@ -779,8 +788,26 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.platform.couldNotSave": "Enregistrement impossible : {reason}", // lang: fr-ok
   "admin.egress.hostsTitle": "Hôtes appelés par Tranibor", // lang: fr-ok
   "admin.egress.hostsIntro":
-    "Les hôtes que Tranibor peut appeler pour {org} — un serveur MCP, un dépôt git, un site web. En ajouter un demande d'abord l'hôte ; un administrateur l'autorise, toute autre personne en fait la demande. Tranibor ne peut pas modifier la politique réseau du cluster : ce que la plateforme doit encore ouvrir est listé ci-dessous, jamais appliqué.", // lang: fr-ok
+    "Les hôtes que Tranibor peut appeler pour {org} : un serveur MCP, un dépôt git, un site web. Un administrateur les autorise, toute autre personne en fait la demande.", // lang: fr-ok
   "admin.egress.reading": "l'accès réseau", // lang: fr-ok
+  "admin.egress.tabs": "Pages du réseau", // lang: fr-ok
+  "admin.egress.tabHosts": "Hôtes", // lang: fr-ok
+  "admin.egress.tabActivity": "Activité", // lang: fr-ok
+  "admin.egress.tabSettings": "Réglages", // lang: fr-ok
+  "admin.egress.gatewayElsewhere": "La passerelle MCP de l'organisation se règle dans {link}.", // lang: fr-ok
+  "admin.egress.gatewayLink": "Connecteurs, Serveurs MCP", // lang: fr-ok
+  "admin.egress.origin.connector": "Connecteur {name}", // lang: fr-ok
+  "admin.egress.origin.mcpServer": "Serveur MCP {name}", // lang: fr-ok
+  "admin.egress.origin.mcpCustom": "Serveur MCP ajouté par son adresse", // lang: fr-ok
+  "admin.egress.origin.knowledgeSource": "Source de connaissances {name}", // lang: fr-ok
+  "admin.egress.origin.knowledge": "Base de connaissances", // lang: fr-ok
+  "admin.egress.origin.skill": "Compétences de {name}", // lang: fr-ok
+  "admin.egress.origin.agentImport": "Agents de {name}", // lang: fr-ok
+  "admin.egress.origin.modelProvider": "Fournisseur de modèles {name}", // lang: fr-ok
+  "admin.egress.origin.remoteAgent": "Agent distant {name}", // lang: fr-ok
+  "admin.egress.origin.linkedAccount": "Compte lié, {name}", // lang: fr-ok
+  "admin.egress.origin.manual": "Ajouté à la main", // lang: fr-ok
+  "admin.egress.origin.migration": "Ouvert par une mise à jour", // lang: fr-ok
   "admin.egress.deployment": "Déploiement", // lang: fr-ok
   "admin.egress.mode": "Mode", // lang: fr-ok
   "admin.egress.modeEnforce":
@@ -791,8 +818,6 @@ export const admin: Record<keyof typeof english, string> = {
     "Le plafond est ce que le réseau du cluster laisse passer, tel que l'opérateur le déclare. Une famille sans plafond n'est pas vérifiée ici : le cluster décide toujours.", // lang: fr-ok
   "admin.egress.requests": "Demandes", // lang: fr-ok
   "admin.egress.waiting": "{count} en attente", // lang: fr-ok
-  "admin.egress.noRequestTitle": "Aucune demande en attente", // lang: fr-ok
-  "admin.egress.noRequest": "Personne n'attend l'ouverture d'un hôte.", // lang: fr-ok
   "admin.egress.approve": "Approuver", // lang: fr-ok
   "admin.egress.refuse": "Refuser", // lang: fr-ok
   "admin.egress.adminDecides": "un administrateur décide", // lang: fr-ok

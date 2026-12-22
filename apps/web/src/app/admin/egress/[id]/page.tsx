@@ -27,6 +27,7 @@ import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { EgressRule } from "@/lib/types";
 import {
+  RuleOrigin,
   statusTone,
   useStatusLabel,
 } from "@/components/egress/egress-rules-table";
@@ -144,7 +145,9 @@ function RuleView({
       <div className="space-y-4" data-testid="egress-rule">
         <dl className="grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
           <dt className="text-ink-muted">{t("admin.egress.origin")}</dt>
-          <dd data-verbatim>{rule.origin}</dd>
+          <dd>
+            <RuleOrigin origin={rule.origin} />
+          </dd>
           {rule.requested_by && (
             <>
               <dt className="text-ink-muted">{t("admin.egress.requestedBy")}</dt>

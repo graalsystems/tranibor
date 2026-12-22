@@ -72,6 +72,8 @@ test("an administrator decides a request from the inbox", async ({ page }) => {
 test("the admin page lists the rules and what the platform must still open", async ({ page }) => {
   await page.goto("/admin/egress");
   await expect(page.getByTestId("egress-rules")).toContainText("api.github.com");
+  await page.getByRole("heading", { name: "Deployment" }).click();
+  await expect(page.getByTestId("ceiling-api")).toBeVisible();
   await expect(page.getByTestId("ceiling-api")).toContainText("github.com");
   await expect(page.getByTestId("egress-pending")).toContainText("mcp.pending.test");
 });

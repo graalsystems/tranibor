@@ -20,7 +20,7 @@ const { push, install, discover, gatewayRoutes } = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/connectors/mcp-servers",
+  usePathname: () => "/connectors/mcp-servers", useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ push }),
 }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "acme" }) }));

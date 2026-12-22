@@ -200,7 +200,7 @@ unchanged.
 
 In the console, signed in as an administrator:
 
-1. Administration, MCP gateway: endpoint `http://mcp-gateway:8091/{server}/mcp`, bearer token
+1. Connectors, MCP servers, tab MCP gateway: endpoint `http://mcp-gateway:8091/{server}/mcp`, bearer token
    `local-gateway-only`, allow the host `mcp-gateway`.
 2. Connectors: add a connector of type "MCP server through the organisation's MCP gateway", server
    `supplier` (also `mdm`, `shipping`, `access_control`), then Discover.

@@ -156,7 +156,7 @@ path or IP address. A deny always wins. `builtin_web_tools: deny` turns off the 
 tools. `prompt_injection: block` withholds a tool answer that looks like an injection (`warn` journals
 it). `tool_calls_per_run` caps the calls of one run, or of one turn of a conversation; a conversation also has a ceiling of its own, 20 times that cap, across all its turns.
 
-**What you should see:** in **Admin › Network**, card *Network activity*, each connection a run opened or was refused,
+**What you should see:** in **Admin › Network › Activity**, each connection a run opened or was refused,
 with the layer that decided.
 
 ## What can go wrong

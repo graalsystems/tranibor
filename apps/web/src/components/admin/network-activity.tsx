@@ -2,6 +2,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
 import {
   Badge,
@@ -18,8 +19,10 @@ import {
 } from "@/components/ui";
 import type { Tone } from "@/components/ui";
 import { api } from "@/lib/api";
+import { egressNewHref } from "@/lib/egress";
 import { relative, someOf } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
+import type { NetworkActivityRow } from "@/lib/types";
 
 const LAYERS: Record<string, MessageKey> = {
   proxy: "admin.networkActivity.layer.proxy",
@@ -42,6 +45,19 @@ const WORDS: Record<string, MessageKey> = {
 };
 
 /**
+ * Whether opening the host for the agents answers this refusal (ADR 0070, "Runners"): a run was told
+ * the host is on no list. A denied host stays denied whatever is opened, and the broker's
+ * `not_allowed` is the organisation's own bound, changed in the settings.
+ */
+function opensIt(row: NetworkActivityRow): boolean {
+  return (
+    row.decision === "denied" &&
+    row.reason === "not_allowed" &&
+    (row.layer === "proxy" || row.layer === "runner")
+  );
+}
+
+/**
  * What reached the network and what was refused, per host (ADR 0070): the egress proxy, the runner,
  * the tool broker. Refusals first by default — that is what an administrator opens it for.
  */
@@ -62,7 +78,7 @@ export function NetworkActivityCard({ org }: { org: string }) {
     (row) => !refusedOnly || row.decision !== "allowed",
   );
   return (
-    <Card title={t("admin.networkActivity.title")} className="lg:col-span-2">
+    <Card title={t("admin.networkActivity.title")}>
       <div className="space-y-3 text-sm">
         <div className="flex flex-wrap items-center gap-4">
           <label className="flex items-center gap-2">
@@ -119,7 +135,24 @@ export function NetworkActivityCard({ org }: { org: string }) {
                   <TR
                     key={`${row.host}|${row.layer}|${row.decision}|${row.reason}`}
                   >
-                    <TD className="font-mono text-xs">{row.host}</TD>
+                    <TD className="text-xs">
+                      <span className="font-mono">{row.host}</span>
+                      {opensIt(row) && (
+                        <>
+                          {" "}
+                          <Link
+                            href={egressNewHref({
+                              hosts: [row.host],
+                              usedBy: ["runners"],
+                              reason: `refused to the agents of ${someOf(row.projects)}`,
+                            })}
+                            className="whitespace-nowrap underline"
+                          >
+                            {t("admin.networkActivity.open")}
+                          </Link>
+                        </>
+                      )}
+                    </TD>
                     <TD>
                       {LAYERS[row.layer] ? t(LAYERS[row.layer]!) : row.layer}
                     </TD>

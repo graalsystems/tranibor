@@ -149,7 +149,7 @@ Tranibor calls an outside system from its own servers, and only the hosts your o
 When you add a connector, an MCP server or a knowledge source whose host is not open, a **network
 access** window lists each host and whether it is allowed. An organisation admin presses **Allow and
 continue**; anyone else presses **Ask an administrator**, and the request waits in the admins'
-**Inbox**. **Admin › Network** shows the organisation's network in one page.
+**Inbox**. **Admin › Network** shows the organisation's network: its hosts, its activity and its settings.
 
 ## How to connect a given system
 

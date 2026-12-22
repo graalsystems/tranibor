@@ -159,3 +159,55 @@ export function egressNewHref(prefill: { hosts?: string[]; reason?: string; used
   const text = query.toString();
   return text ? `/admin/egress/new?${text}` : "/admin/egress/new";
 }
+
+/** Where the organisation's MCP gateway is set: a view of the MCP servers page. */
+export const GATEWAY_HREF = "/connectors/mcp-servers?view=gateway";
+
+/** What a rule's origin is, in words, and the page of what asked for the host when there is one. */
+export interface OriginReading {
+  label: string;
+  href?: string;
+}
+
+/** The kinds of origin the platform writes, `<kind>:<name>`; the name is what the sentence says. */
+const NAMED_ORIGINS: Record<string, { key: MessageKey; href?: (name: string) => string }> = {
+  "org-connector": {
+    key: "admin.egress.origin.connector",
+    href: (name) => `/connectors/installed/${encodeURIComponent(name)}`,
+  },
+  "mcp-catalogue": { key: "admin.egress.origin.mcpServer" },
+  "mcp-server": { key: "admin.egress.origin.mcpServer" },
+  "knowledge-source": { key: "admin.egress.origin.knowledgeSource" },
+  "skill-import": { key: "admin.egress.origin.skill" },
+  "skill-catalogue": { key: "admin.egress.origin.skill" },
+  "agent-import": { key: "admin.egress.origin.agentImport" },
+  "model-provider": {
+    key: "admin.egress.origin.modelProvider",
+    href: () => "/admin/models/providers",
+  },
+  "remote-agent": {
+    key: "admin.egress.origin.remoteAgent",
+    href: () => "/admin/remote-agents",
+  },
+  "forge-lookup": { key: "admin.egress.origin.linkedAccount" },
+};
+
+const PLAIN_ORIGINS: Record<string, { key: MessageKey; href?: string }> = {
+  manual: { key: "admin.egress.origin.manual" },
+  migration: { key: "admin.egress.origin.migration" },
+  knowledge: { key: "admin.egress.origin.knowledge" },
+  "mcp-custom": { key: "admin.egress.origin.mcpCustom" },
+  "mcp-gateway": { key: "admin.gateway.title", href: GATEWAY_HREF },
+};
+
+/** `org-connector:jira` → "Connector jira", linked to it. An origin this console does not know is shown as written. */
+export function readOrigin(origin: string = "manual"): OriginReading {
+  const at = origin.indexOf(":");
+  const kind = at < 0 ? origin : origin.slice(0, at);
+  const name = at < 0 ? "" : origin.slice(at + 1);
+  const plain = Object.hasOwn(PLAIN_ORIGINS, kind) ? PLAIN_ORIGINS[kind] : undefined;
+  if (plain) return { label: tl(plain.key), href: plain.href };
+  const named = name && Object.hasOwn(NAMED_ORIGINS, kind) ? NAMED_ORIGINS[kind] : undefined;
+  if (named) return { label: tl(named.key, { name }), href: named.href?.(name) };
+  return { label: origin };
+}

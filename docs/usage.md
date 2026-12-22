@@ -125,10 +125,13 @@ presses *Allow and continue*: the hosts are opened and the connector created in 
 sees who the administrators are and presses *Ask an administrator*; the request waits in the
 administrators' inbox and the person retries once it is approved. When the cluster's network also
 needs a change, the modal shows it (a snippet to copy, and a prefilled issue when the deployment
-configures one): Tranibor cannot apply it. `/admin/egress` (**Administration → Network**) is the
-organisation's network in one page (S44-04): what its agents may reach (the ceiling's `network`
-section), the hosts Tranibor calls (rules, requests, the deployment's ceiling, what the platform must
-still open) and, for an `org_admin`, the outbound proxy and the network activity. The hosts are a searchable, paged list
+configures one): Tranibor cannot apply it. **Administration → Network** has three
+tabs. **Hosts** (`/admin/egress`) lists the hosts Tranibor calls: the requests that wait and what the platform must
+still open come first, when there are some, and the deployment's mode and ceiling are one folded line below.
+**Activity** (`/admin/egress/activity`, `org_admin`) is the network activity; a host refused to an agent because no list
+opens it links to opening it. **Settings** (`/admin/egress/settings`) holds what its agents may reach (the ceiling's
+`network` section) and, for an `org_admin`, the outbound proxy: each is a line that says what is set and opens on its
+form. The hosts are a searchable, paged list
 (OR-1204-16): **Add a host** opens `/admin/egress/new`, where an administrator opens one host or several at once
 (anyone else sends a request); a row opens the rule's page, where an allowed host's ports, families and reason
 change in place and the host is revoked; ticked hosts are revoked together after a confirmation. A link may fill
@@ -193,7 +196,7 @@ when the API cannot be asked, it is a 502 and nothing is sent. The client's toke
 - A self-hosted Firecrawl is not routed through the proxy (it is usually in-cluster).
 
 **An MCP gateway** ([ADR 0105](adr/0105-choregos-consumes-an-mcp-gateway-it-never-is-one.md)). An `org_admin`
-sets the one gateway the organisation's MCP traffic can go through, from **Administration → MCP gateway**
+sets the one gateway the organisation's MCP traffic can go through, from **Connectors → MCP servers**, tab **MCP gateway**
 (see *MCP gateway* in the console section below).
 
 **Secrets of a connector are typed once.** Each secret field of a connector (`client_secret` of
@@ -3799,7 +3802,7 @@ wall: see [security](security.md).
 
 **Where each network setting lives in the console.**
 
-- *The organisation's* — **Administration → Network**, card *What agents may reach* (an `org_admin` writes it, a member reads it):
+- *The organisation's* — **Administration → Network → Settings**, *What agents may reach* (an `org_admin` writes it, a member reads it):
   the allowed hosts (**No cap**, **Any public host**, or **Only these hosts**, one per line), the denied
   hosts, the requests per minute per host and per run, the built-in web tools (inherit, allow, deny) and
   the contact written into the User-Agent. It is the `network` section of the policy ceiling: saving
@@ -3821,7 +3824,7 @@ wall: see [security](security.md).
   host, and what the organisation's ceiling would refuse (a host outside or denied, a cap missing or above
   the ceiling's, web tools the ceiling switches off), are said before anything is sent; the server stays
   the judge (422).
-- *What happened* — **Administration → Network activity** (`org_admin`): per host, where it was seen
+- *What happened* — **Administration → Network → Activity** (`org_admin`): per host, where it was seen
   (egress proxy, runner, tool broker, platform), the decision, the reason, the counts and the projects;
   **Refused only** is on by default, the period is the last 24 hours or 7 days.
 
@@ -3862,7 +3865,7 @@ The gateway route hides the secret field and asks for the **Server name at the g
 default; letters, digits, dots, dashes and underscores); it sends the route and that name, never a secret. The
 result is a connector of type `mcp-gateway` with the config `{server}`. **Administration → Connectors** marks it
 *via gateway* with its server name, and declaring an `mcp-gateway` connector there is refused, with a link to
-**Administration**, while the organisation has no gateway or its mode is `off`.
+the gateway's tab, while the organisation has no gateway or its mode is `off`.
 
 **Outposts.** [ADR 0147](adr/0147-an-outpost-only-dials-out.md): an outpost is a place of the organisation that
 the platform cannot reach, a network behind a firewall for example. A program installed there

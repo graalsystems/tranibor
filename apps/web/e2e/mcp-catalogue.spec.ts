@@ -149,3 +149,12 @@ test("an administrator refuses a request from the Requests tab", async ({ page }
   await row.getByRole("button", { name: "Refuse" }).click();
   await expect(row).toContainText("Refused");
 });
+
+test("approving a request from the inbox lands on its install form", async ({ page }) => {
+  await page.goto("/inbox");
+  await page.getByTestId("entry-mcp:mr-1").click();
+  await page.getByRole("link", { name: "Approve" }).click();
+  await expect(page).toHaveURL(/\/connectors\/mcp-servers\?request=mr-1$/);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Requests \(\d+\)/ })).toHaveAttribute("aria-selected", "true");
+});

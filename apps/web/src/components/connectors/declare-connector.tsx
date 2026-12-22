@@ -10,6 +10,7 @@ import {
   egressFlag,
   useEgressGuard,
 } from "@/components/egress/egress-provider";
+import { GATEWAY_HREF } from "@/lib/egress";
 import { OutpostConnectorFields } from "@/components/outposts/connector-fields";
 import { RefusalNote } from "@/components/outposts/refusal";
 import { ProcedurePanel } from "@/components/procedures/procedure-panel";
@@ -280,8 +281,8 @@ export function DeclareInstance({ org }: { org: string }) {
             <ErrorNote>
               {richMessage(t("admin.connectors.gatewayFirst"), {
                 link: (
-                  <Link href="/admin" className="underline">
-                    {t("admin.layout.title")}
+                  <Link href={GATEWAY_HREF} className="underline">
+                    {t("admin.egress.gatewayLink")}
                   </Link>
                 ),
               })}

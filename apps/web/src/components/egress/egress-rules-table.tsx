@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import Link from "next/link";
 import { useCallback } from "react";
 import {
   DataTable,
@@ -8,7 +9,7 @@ import {
   type DataColumn,
 } from "@/components/data-table";
 import { Badge, type Tone } from "@/components/ui";
-import { familyLabel, hostLabel } from "@/lib/egress";
+import { familyLabel, hostLabel, readOrigin } from "@/lib/egress";
 import { relative } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import type { EgressRule } from "@/lib/types";
@@ -45,14 +46,30 @@ export function useStatusLabel(): (status: Status) => string {
   );
 }
 
+/** A single port is said with the host (`host:8080`, nothing for 443); several are listed beside it. */
 function hostCell(rule: EgressRule): string {
-  return hostLabel({ host: rule.host, port: rule.ports[0] ?? 443 });
+  return rule.ports.length > 1
+    ? rule.host
+    : hostLabel({ host: rule.host, port: rule.ports[0] ?? 443 });
+}
+
+/** Where a rule comes from, in words, linked to what asked for the host; the API's word is its title. */
+export function RuleOrigin({ origin }: { origin?: string }) {
+  const { label, href } = readOrigin(origin);
+  return href ? (
+    <Link href={href} title={origin} className="underline">
+      {label}
+    </Link>
+  ) : (
+    <span title={origin}>{label}</span>
+  );
 }
 
 /**
  * The organisation's hosts as the console's list (OR-1204-16, ADR 0265): searched on the host, the
  * families, the origin, the reason and who decided; paged; a row opens the rule's page; ticked allowed
- * hosts are revoked together after a confirmation; Create opens `/admin/egress/new`.
+ * hosts are revoked together after a confirmation; Create opens `/admin/egress/new`. The status has a
+ * column only when a rule is closed.
  */
 export function EgressRulesTable({
   rules,
@@ -67,6 +84,8 @@ export function EgressRulesTable({
   const statusLabel = useStatusLabel();
   const allowed = (rows: EgressRule[]) =>
     rows.filter((r) => r.status === "allowed");
+  // Every host allowed is the usual list: a column saying so on each row says nothing.
+  const mixed = rules.some((rule) => rule.status !== "allowed");
   const columns: DataColumn<EgressRule>[] = [
     {
       key: "host",
@@ -74,7 +93,7 @@ export function EgressRulesTable({
       cell: (rule) => (
         <span>
           <span data-verbatim>{hostCell(rule)}</span>
-          {rule.ports.length > 1 || (rule.ports[0] ?? 443) !== 443 ? (
+          {rule.ports.length > 1 ? (
             <span className="text-xs font-normal text-ink-muted">
               {" "}
               {t("admin.egress.ports", { ports: rule.ports.join(", ") })}
@@ -87,30 +106,38 @@ export function EgressRulesTable({
     {
       key: "used_by",
       header: t("admin.egress.calledBy"),
+      className: "lg:whitespace-nowrap",
       cell: (rule) => rule.used_by.map((f) => familyLabel(f)).join(", "),
       sortValue: (rule) => rule.used_by.join(","),
     },
-    {
-      key: "status",
-      header: t("admin.egress.status"),
-      cell: (rule) => (
-        <Badge tone={statusTone(rule.status)}>{statusLabel(rule.status)}</Badge>
-      ),
-      sortValue: (rule) => rule.status,
-    },
+    ...(mixed
+      ? [
+          {
+            key: "status",
+            header: t("admin.egress.status"),
+            cell: (rule: EgressRule) => (
+              <Badge tone={statusTone(rule.status)}>
+                {statusLabel(rule.status)}
+              </Badge>
+            ),
+            sortValue: (rule: EgressRule) => rule.status,
+          },
+        ]
+      : []),
     {
       key: "origin",
       header: t("admin.egress.origin"),
       cell: (rule) => (
-        <span className="text-xs" data-verbatim>
-          {rule.origin}
+        <span className="text-xs">
+          <RuleOrigin origin={rule.origin} />
         </span>
       ),
-      sortValue: (rule) => rule.origin,
+      sortValue: (rule) => readOrigin(rule.origin).label,
     },
     {
       key: "decided",
       header: t("admin.egress.decided"),
+      className: "lg:whitespace-nowrap",
       cell: (rule) => (
         <span className="text-xs">
           {rule.decided_by
@@ -152,6 +179,7 @@ export function EgressRulesTable({
             rule.status,
             statusLabel(rule.status),
             rule.origin,
+            readOrigin(rule.origin).label,
             rule.reason ?? "",
             rule.decided_by ?? "",
             rule.requested_by ?? "",
