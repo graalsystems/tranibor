@@ -12,7 +12,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
-from .test_idp_membership_revocation import EMAIL, _memberships, _seed, _sign_in, idp
+from .kits.idp_sign_in import EMAIL, idp, memberships, seed, sign_in
 
 __all__ = ["idp"]
 
@@ -43,9 +43,9 @@ async def _role(subject: str | None, groups: list[str], default_org: str = "nort
 async def test_the_role_announced_is_the_one_the_next_sign_in_sets(
     client: AsyncClient, org: str, idp: dict[str, Any]
 ) -> None:
-    await _seed("northwind", "org_admin", "manual", email="other@northwind.dev")
+    await seed("northwind", "org_admin", "manual", email="other@northwind.dev")
     groups = ["tranibor:northwind:org-admins"]
-    await _sign_in(client, idp, groups)
+    await sign_in(client, idp, groups)
     profile = f"/api/v1/orgs/northwind/members/{(await _user()).id}/profile"
     seen = (await client.get(profile)).json()
     assert (seen["org_role"], seen["provider_role"]) == ("org_admin", "org_admin")
@@ -60,15 +60,15 @@ async def test_the_role_announced_is_the_one_the_next_sign_in_sets(
         row.role = "viewer"
     seen = (await client.get(profile)).json()
     assert (seen["org_role"], seen["provider_role"]) == ("viewer", "org_admin")
-    await _sign_in(client, idp, groups)
-    assert await _memberships(client) == {("northwind", "org_admin")}
+    await sign_in(client, idp, groups)
+    assert await memberships(client) == {("northwind", "org_admin")}
 
 
 async def test_groups_that_give_no_role_announce_none(
     client: AsyncClient, org: str, idp: dict[str, Any]
 ) -> None:
-    await _seed("northwind", "contributor", "manual")
-    await _sign_in(client, idp, ["maintainers", "tranibor:other:org-admins"])
+    await seed("northwind", "contributor", "manual")
+    await sign_in(client, idp, ["maintainers", "tranibor:other:org-admins"])
     seen = (await client.get(f"/api/v1/orgs/northwind/members/{(await _user()).id}/profile")).json()
     assert seen["org_role"] == "contributor"
     assert seen["provider_role"] is None
