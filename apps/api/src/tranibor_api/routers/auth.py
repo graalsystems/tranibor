@@ -64,11 +64,13 @@ from ..doors import (
     set_session_cookie,
 )
 from ..errors import ApiError, forbidden, not_found, unauthorized, unprocessable
-from ..group_roles import (  # noqa: F401 - the mapping's names stay importable from here for the extensions
-    GROUP_ROLES,
-    mapped_roles,
-    roles_from_groups,
-)
+
+# The mapping's names stay importable from here, explicitly re-exported (`X as X`): the extensions import
+# `GROUP_ROLES` and `roles_from_groups` from this module, and a type checker run on them refuses a name
+# a module only imports (mypy `attr-defined`, "does not explicitly export").
+from ..group_roles import GROUP_ROLES as GROUP_ROLES  # noqa: PLC0414 - re-exported for the extensions
+from ..group_roles import mapped_roles
+from ..group_roles import roles_from_groups as roles_from_groups  # noqa: PLC0414 - re-exported
 from ..keyset import keyset_page
 from ..logging import get_logger
 from ..owner_sign_in import on_the_loopback_door, owner_key_configured, take_owner_ticket
