@@ -13386,6 +13386,7 @@ components:
         usage: { $ref: "#/components/schemas/AgentResponseUsage" }
         error: { oneOf: [{ $ref: "#/components/schemas/AgentResponseError" }, { type: "null" }] }
         model: { type: [string, "null"], description: "S63-87: the model the conversation called for this answer; null outside a conversation's turn." }
+        turn_usage: { oneOf: [{ $ref: "#/components/schemas/AgentTurnUsage" }, { type: "null" }], description: "S63-161: what the turn cost, on the answer of a turn that ended without a result once its spend is booked; null otherwise." }
         memory_updated: { type: array, items: { type: string }, description: "The memory spaces the turn wrote or proposed in (a conversation with an assistant)." }
         citations:
           type: array
@@ -13595,6 +13596,7 @@ components:
         cost_usd: { type: [number, "null"], description: "The turn's spend as the gateway booked it; null when it could not be read back." }
         credential: { type: [string, "null"], enum: [subscription, null], description: "`subscription`: the turn was answered on its person's own AI account, which no money is told for; null: on the organisation's gateway (ADR 0307)." }
         duration_s: { type: [number, "null"], description: "From the turn's start to its settlement, in seconds." }
+        without_result: { type: boolean, default: false, description: "S63-161: the turn ended with nothing to show (it failed, or completed with an empty answer) and was still paid for and counted in the spend." }
         context: { oneOf: [{ $ref: "#/components/schemas/ContextBreakdown" }, { type: "null" }], description: "S63-140: what filled the model's context at the last call of the turn that was measured (ADR 0141); null when none was." }
     AgentDecision:
       type: object

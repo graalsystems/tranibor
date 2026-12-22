@@ -5410,6 +5410,14 @@ stories:
     size: S
     depends_on: [S102-05, S63-153]
     notes: "Found on 2026-12-21: PostgreSQL's `jsonb` reorders an object's keys, so a form's fields and a table's columns were shown in the database's order. The platform stores `x-order` when it accepts a form and serves the form in that order."
+  - id: S63-161
+    title: "contract(api), feat(api,web): a turn that spent without a result says so, and is still counted"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-87, S63-150]
+    notes: "Found in production on 2026-12-21 (discussion 299b8cc8: 0.69 USD on a turn whose answer was empty). Decided: such a turn stays counted in the conversation's, the person's and the installation's spend. `turn.usage` gains `without_result`, and the answer's details say what the attempt cost."
   - id: S63-155
     title: "fix(api): a discussion idle past its deadline is resumed by the next message, not closed"
     stream: S63

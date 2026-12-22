@@ -161,6 +161,52 @@ async def test_a_streamed_turn_cut_twice_fails_and_names_why(
     assert (await _events(conversation)).count("prompt.output_cut") == 2
 
 
+async def _usage_rows(conversation_id: str) -> list[dict[str, Any]]:
+    from tranibor_api.db.models import AgentSessionEvent
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        rows = await session.execute(
+            select(AgentSessionEvent.payload)
+            .where(AgentSessionEvent.session_id == conversation_id, AgentSessionEvent.type == "turn.usage")
+            .order_by(AgentSessionEvent.seq)
+        )
+        return [dict(row) for row in rows.scalars()]
+
+
+async def test_a_turn_that_ended_without_a_result_says_so_and_is_still_counted(
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Upstream,  # noqa: F811
+) -> None:
+    """S63-161: the turn cut twice at the output limit produced nothing, and cost what the provider billed:
+    its `turn.usage` says `without_result`, and the conversation's spend and the ledger still count it. A
+    turn with an answer does not say it."""
+    await _agent(client)
+    upstream.model.call("lookup", '{"order": 4', cut=True).cut().say("never asked")
+    conversation = await _open("northwind", admin)
+    failed = await client.post(
+        f"{ME}/{conversation}/messages", json={"input": "Where?", "stream": True, "detach": True}
+    )
+    (usage,) = await _usage_rows(conversation)
+    name, event = _sse(failed.text)[-1]
+    assert name == "response.failed" and event["error"]["code"] == "output_cut", event
+    told = event["turn_usage"]  # the failure reaches the console WITH what it cost
+    assert told["without_result"] is True and told["cost_usd"] == usage["cost_usd"] > 0, told
+    assert usage["without_result"] is True, usage
+    assert usage["cost_usd"] and usage["cost_usd"] > 0, usage
+    assert (await _record(conversation)).cost_usd == pytest.approx(usage["cost_usd"]), "still counted"
+    assert [e for e in await _ledger() if e.kind != "tool"], "and still on the ledger"
+
+    upstream.model.say("Shipped.")
+    answered = await client.post(f"{ME}/{conversation}/messages", json={"input": "Again?", "stream": True})
+    assert _sse(answered.text)[-1][0] == "response.completed"
+    first, second = await _usage_rows(conversation)
+    assert first["without_result"] is True and second["without_result"] is False, (first, second)
+    assert (await _record(conversation)).cost_usd == pytest.approx(first["cost_usd"] + second["cost_usd"])
+
+
 async def test_a_streamed_turn_the_cap_refuses_is_409_before_the_stream(
     client: AsyncClient,
     admin: str,

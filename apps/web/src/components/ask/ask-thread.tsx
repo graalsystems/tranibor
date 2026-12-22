@@ -456,6 +456,7 @@ export function AskThread({
               <div key={index} role="note" aria-label={t("ask.note")} data-testid="stopped-turn" className="space-y-2 rounded-md border border-line bg-surface-muted px-3 py-2 text-xs text-ink-muted">
                 <StepList steps={m.steps ?? []} settled />
                 <p>{sayPhrase(t, m.phrase, m.content)}</p>
+                <AnswerDetails usage={m.usage} onRunner={conversation?.placement === "personal_runner"} />
                 {again && (
                   <Button size="sm" onClick={() => retry(messages[lastUser]!.content)}>
                     {t("ask.retry")}

@@ -110,6 +110,7 @@ export const en = {
   "ask.detailsTokensOut": "Tokens out",
   "ask.detailsTools": "Tools called",
   "ask.detailsCost": "Cost",
+  "ask.detailsWithoutResult": "This attempt cost {cost} and produced nothing.",
   "ask.detailsPaidBy": "Answered on",
   "ask.detailsMyAccount": "your own AI account",
   "ask.detailsDuration": "Duration",

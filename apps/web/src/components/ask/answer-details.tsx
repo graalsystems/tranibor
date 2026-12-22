@@ -81,6 +81,11 @@ export function AnswerDetails({ usage, onRunner = false }: { usage: Usage | null
             </div>
           ))}
         </dl>
+        {usage.without_result && usage.credential !== "subscription" && !onRunner && usage.cost_usd != null && (
+          <p className="text-ink-muted" data-testid="answer-without-result">
+            {t("ask.detailsWithoutResult", { cost: money.format(usage.cost_usd) })}
+          </p>
+        )}
         {usage.context && <AnswerContext context={usage.context} locale={locale} />}
       </div>
     </Popover>

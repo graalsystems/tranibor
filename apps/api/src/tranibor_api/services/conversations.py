@@ -378,7 +378,7 @@ async def _turn(
         took_cancel(current)
         current.uncancel()
     finally:
-        await _settle_turn(session, record, gateway, key.key_id, number, answer=answer, began=began)
+        booked = await _settle_turn(session, record, gateway, key.key_id, number, answer=answer, began=began)
         await _end_lease(session, record)
     if cancelled:
         await journal(session, record, "turn.cancelled", {"turn": number})
@@ -392,6 +392,7 @@ async def _turn(
         )
     assert answer is not None
     answer = answer.model_copy(update={"model": record.model})  # S63-87: what answered, for the client
+    answer = _with_its_cost(answer, booked)
     if first and (answer.status == "completed" or cancelled) and record.title is None:
         record.title = derive_title(text)  # the turn was cancelled before the title was written
     stamped = utcnow()
@@ -520,6 +521,7 @@ async def _runner_turn(
         tool_calls=answer.usage.tool_calls,
         credential="subscription",
         duration_s=round(time.monotonic() - began, 1),
+        without_result=_without_result(answer),
     )
     await journal(session, record, JOURNAL_USAGE, usage.model_dump(exclude={"context"}))
     stamped = utcnow()
@@ -570,32 +572,34 @@ async def _settle_turn(
     *,
     answer: AgentResponse | None = None,
     began: float | None = None,
-) -> None:
+) -> AgentTurnUsage | None:
     """The turn's key ends with the turn: its spend booked with `session_id`, the key revoked, and what the
     answer cost journaled as `turn.usage` (S63-87). A failure here is logged, not raised: the key still dies
     at its TTL, and the turn's answer is not lost.
 
     LiteLLM writes a call's spend a little after it (batched), so a read right after the turn may find
     nothing (ADR 0289). When the gateway already shows the turn's calls, the booking is made here; else a
-    task of its own waits for them off the request, and the answer does not."""
+    task of its own waits for them off the request, and the answer does not.
+
+    Returns the usage it journaled when it booked the turn here (S63-161: the answer of a turn without a
+    result carries it); `None` when the booking is left to the task, or failed."""
     try:
         spend = await _read_spend(gateway, key_id)
         if spend is not None and _written(spend, answer):
-            await _book_turn(session, record, gateway, key_id, number, spend, answer, began)
-            return
+            return await _book_turn(session, record, gateway, key_id, number, spend, answer, began)
         if get_settings().turn_spend_readback_timeout_s <= 0:
-            await _book_turn(session, record, gateway, key_id, number, spend, answer, began)
-            return
+            return await _book_turn(session, record, gateway, key_id, number, spend, answer, began)
     except Exception as failure:
         log.warning(
             "conversation.turn_not_settled", session_id=record.id, turn=number, error=type(failure).__name__
         )
-        return
+        return None
     held = asyncio.ensure_future(
         _settle_when_written(record.id, gateway, key_id, number, answer=answer, began=began, first=spend)
     )
     _SETTLING.add(held)  # a task nobody holds can be collected before it ends
     held.add_done_callback(_SETTLING.discard)
+    return None
 
 
 #: The settlements waiting for their gateway (a strong reference each, until it ends).
@@ -706,14 +710,14 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
     began: float | None,
     *,
     detached: bool = False,
-) -> None:
+) -> AgentTurnUsage | None:
     """One turn's ledger line, once: the gateway's spend when it shows the turn, else the loop's count
     marked `estimated`; then the key is revoked, and `turn.ended` and `turn.usage` are journaled."""
     from .costs import record_cost
     from .model_catalogue import listed_cost, priced_spend, provider_model_of
 
     if key_id in _BOOKED_KEYS or await _already_booked(session, record, number):
-        return  # a retry, or a second settlement: the turn is booked
+        return None  # a retry, or a second settlement: the turn is booked
     _BOOKED_KEYS.add(key_id)
     try:
         estimated = gateway_spend is None or not _written(gateway_spend, answer)
@@ -800,6 +804,7 @@ async def _book_turn(  # noqa: PLR0913 - the turn's settlement, field by field
             await provider_model_of(session, record.org_id, record.model) or usage.provider_model
         )
         await journal(session, record, JOURNAL_USAGE, usage.model_dump(exclude={"context"}))
+        return usage
     finally:
         _BOOKED_KEYS.discard(key_id)  # in flight no more: the journal's `turn.ended` says it is booked
 
@@ -822,7 +827,23 @@ def _usage_of(
         tool_calls=said.tool_calls if said else 0,
         cost_usd=round(float(spend.cost_usd), 6),
         duration_s=round(time.monotonic() - began, 1) if began is not None else None,
+        without_result=_without_result(answer),
     )
+
+
+def _with_its_cost(answer: AgentResponse, booked: AgentTurnUsage | None) -> AgentResponse:
+    """S63-161: the answer of a turn that ended without a result carries what the turn cost, when its spend
+    was booked before the answer went out, so the console can say it beside the reason."""
+    if booked is None or not booked.without_result:
+        return answer
+    return answer.model_copy(update={"turn_usage": booked})
+
+
+def _without_result(answer: AgentResponse | None) -> bool:
+    """S63-161: whether the turn left the person nothing to read: no answer at all, a failed one (cut at the
+    output limit, a model error, a refusal) or a completed one with an empty text. Its spend is booked all
+    the same: the provider bills it, and a failing loop must not escape the caps."""
+    return answer is None or answer.status == "failed" or not answer.output_text.strip()
 
 
 async def delete_conversation(

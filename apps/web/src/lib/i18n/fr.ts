@@ -111,6 +111,7 @@ export const fr: Messages = {
   "ask.detailsTokensOut": "Jetons en sortie", // lang: fr-ok
   "ask.detailsTools": "Outils appelés", // lang: fr-ok
   "ask.detailsCost": "Coût", // lang: fr-ok
+  "ask.detailsWithoutResult": "Cette tentative a coûté {cost} et n'a rien produit.", // lang: fr-ok
   "ask.detailsPaidBy": "Répondu sur", // lang: fr-ok
   "ask.detailsMyAccount": "votre propre compte IA", // lang: fr-ok
   "ask.detailsDuration": "Durée", // lang: fr-ok

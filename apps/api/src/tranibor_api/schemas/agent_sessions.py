@@ -84,6 +84,9 @@ class AgentTurnUsage(Dto):
     credential: Literal["subscription"] | None = None
     #: From the turn's start to its settlement, in seconds.
     duration_s: float | None = None
+    #: S63-161: the turn ended with nothing to show (it failed, or completed with an empty answer) and was
+    #: still paid for and counted in the spend; the console says so beside the cost.
+    without_result: bool = False
     #: What filled the context at the turn's last measured call (ADR 0141): read from the journal's
     #: `context.breakdown` rows, never written in `turn.usage`.
     context: ContextBreakdownDto | None = None
@@ -200,6 +203,9 @@ class AgentResponse(Dto):
     #: The numbered sources the turn read (S63-52): `[n]` in the text is `sources[n - 1]`. `citations` stays.
     sources: list[AgentSource] = Field(default_factory=list)
     reach: AgentReach = Field(default_factory=AgentReach)
+    #: S63-161: what the turn cost, on the answer of a turn that ended without a result (a failure, an empty
+    #: text) once its spend is booked; null otherwise, and when the gateway had not written the spend yet.
+    turn_usage: AgentTurnUsage | None = None
     #: What the loop summed from its calls' `usage`, cache keys included (ADR 0289): never on the wire, kept
     #: for the settlement of a turn whose gateway has not written its spend yet.
     _measured: dict[str, int] = PrivateAttr(default_factory=dict)

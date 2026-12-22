@@ -2714,6 +2714,8 @@ export type AgentResponse = {
   error?: AgentResponseError | null;
   /** S63-87: the model the conversation called for this answer; null outside a conversation's turn. */
   model?: string | null;
+  /** S63-161: what the turn cost, on the answer of a turn that ended without a result once its spend is booked; null otherwise. */
+  turn_usage?: AgentTurnUsage | null;
   /** The memory spaces the turn wrote or proposed in (a conversation with an assistant). */
   memory_updated?: Array<string>;
   /** What the turn's knowledge tools returned (ADR 0154 §4, G1): the same list the MCP door's answer carries for the same turn. Empty outside a conversation with an assistant. */
@@ -2960,6 +2962,8 @@ export type AgentTurnUsage = {
   credential?: "subscription" | null;
   /** From the turn's start to its settlement, in seconds. */
   duration_s?: number | null;
+  /** S63-161: the turn ended with nothing to show (it failed, or completed with an empty answer) and was still paid for and counted in the spend. */
+  without_result?: boolean;
   /** S63-140: what filled the model's context at the last call of the turn that was measured (ADR 0141); null when none was. */
   context?: ContextBreakdown | null;
 };

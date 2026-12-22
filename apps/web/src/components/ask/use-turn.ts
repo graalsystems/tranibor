@@ -92,7 +92,7 @@ export function useTurn(id: string): TurnView & {
   follow: () => Promise<void>;
 } {
   const client = useQueryClient();
-  const { t } = useMessages();
+  const { t, locale } = useMessages();
   const [view, setView] = useState<TurnView>(IDLE);
   const abort = useRef<AbortController | null>(null);
   const running = useRef(false);
@@ -116,9 +116,18 @@ export function useTurn(id: string): TurnView & {
         setView((v) => ({ ...v, text: acc.text }));
       },
       onDone: (answer) => {
+        const spent = answer.turn_usage;
+        // S63-161: a turn that spent and gave nothing says what it cost (no figure on a person's own account).
+        const cost =
+          spent?.without_result && spent.cost_usd != null && !spent.credential
+            ? t("ask.detailsWithoutResult", {
+                cost: new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 4 }).format(spent.cost_usd),
+              })
+            : null;
+        const why = answer.status === "failed" ? (answer.error?.code ? t(askErrorKey(answer.error.code)) : t("ask.failed")) : null;
         setView((v) => ({
           ...v,
-          error: answer.status === "failed" ? (answer.error?.code ? t(askErrorKey(answer.error.code)) : t("ask.failed")) : v.error,
+          error: why === null ? v.error : cost ? `${why} ${cost}` : why,
           reach: answer.reach ?? null,
           missing: connectLinksOf(acc.text || answer.output_text || "", answer.missing_accounts ?? []),
         }));
@@ -133,7 +142,7 @@ export function useTurn(id: string): TurnView & {
       onSource: (source) => setView((v) => ({ ...v, sources: withSource(v.sources, source) })),
       onProposal: () => void client.invalidateQueries({ queryKey: ["conversation-actions", id] }),
     }),
-    [client, id, t],
+    [client, id, t, locale],
   );
 
   const send = useCallback(

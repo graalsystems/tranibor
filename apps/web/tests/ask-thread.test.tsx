@@ -279,6 +279,38 @@ describe("the thread", () => {
     expect(context).not.toHaveTextContent("Skills");
   });
 
+  it("says what a turn cost when it produced nothing, in both languages (S63-161)", () => {
+    const usage = { model: "tranibor-standard", provider_model: "claude-sonnet", input_tokens: 439795, output_tokens: 51460, tool_calls: 3, cost_usd: 0.69, without_result: true, duration_s: 90 };
+    const empty = { ...said, messages: [said.messages[0], { ...said.messages[1], usage }] };
+    const view = wrap(<AskThread id="c1" conversation={empty as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details of this answer" }));
+    expect(screen.getByTestId("answer-without-result")).toHaveTextContent("This attempt cost $0.69 and produced nothing.");
+    view.unmount();
+    window.localStorage.setItem(LOCALE_KEY, "fr");
+    try {
+      const french = wrap(<AskThread id="c1" conversation={empty as never} />);
+      fireEvent.click(screen.getByRole("button", { name: "Détails de cette réponse" })); // lang: fr-ok
+      expect(screen.getByTestId("answer-without-result")).toHaveTextContent("Cette tentative a coûté"); // lang: fr-ok
+      french.unmount();
+    } finally {
+      window.localStorage.removeItem(LOCALE_KEY);
+    }
+    // An answer that gave a result says nothing of the sort.
+    const fine = { ...said, messages: [said.messages[0], { ...said.messages[1], usage: { ...usage, without_result: false } }] };
+    wrap(<AskThread id="c2" conversation={fine as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Details of this answer" }));
+    expect(screen.queryByTestId("answer-without-result")).toBeNull();
+  });
+
+  it("tells a failed turn's cost beside its reason (S63-161)", async () => {
+    mocks.streamTurn.mockImplementation(async (_i: string, _t: string, h: Record<string, (x: unknown) => void>) =>
+      h.onDone!({ status: "failed", error: { code: "output_cut", message: "cut" }, turn_usage: { without_result: true, cost_usd: 0.69 } }),
+    );
+    wrap(<AskThread id="c1" conversation={said as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("This attempt cost $0.69 and produced nothing.", { exact: false })).toBeInTheDocument();
+  });
+
   it("says an answer's details in French when the locale is French (S63-87)", () => {
     window.localStorage.setItem(LOCALE_KEY, "fr");
     try {

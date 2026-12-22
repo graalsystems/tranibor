@@ -203,6 +203,8 @@ export interface TurnHandlers {
     reach?: AgentReach;
     /** Why a failed answer failed: a stable `code` (`budget_exceeded`, `model_error`, `max_turns`...). */
     error?: { code?: string; message?: string };
+    /** S63-161: what a turn that ended without a result cost, when its spend was booked before the answer. */
+    turn_usage?: { without_result?: boolean; cost_usd?: number | null; credential?: string | null } | null;
   }) => void;
   /** `code` is the stable reason the server gave, when it gave one (see `lib/ask-errors.ts`). */
   onError: (message: string, code?: string) => void;
