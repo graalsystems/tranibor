@@ -36,9 +36,10 @@ The console shows the same text, with your deployment's own addresses filled in:
 - beside the forms that add a knowledge source or an external agent.
 
 The procedure opens in a side panel over the page, on the right. The first time you meet a procedure it opens by
-itself, without moving the focus out of the form; after that it stays one click away. A click anywhere outside the
-panel, Escape or **Close** closes it: read it, then fill the form, and reopen it from **How to set this up** when
-you need a value to copy.
+itself, without moving the focus out of the form; after that it stays one click away. On a screen at least 1024 px
+wide the form it explains stays beside it, every field in sight, and typing in the form leaves it open; a click
+elsewhere on the page, Escape or **Close** closes it. On a narrower screen it covers the form: read it, then fill the
+form, and reopen it from **How to set this up** when you need a value to copy.
 
 ## How these pages are made
 

@@ -14,7 +14,7 @@ import {
 } from "react";
 import { useDocsPageUrl } from "@/components/docs-link";
 import { MarkdownView } from "@/components/markdown-view";
-import { keepsSidePanel, SidePanel } from "@/components/side-panel";
+import { keepsSidePanel, SIDE_PANEL_KEEP, SidePanel } from "@/components/side-panel";
 import { buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
@@ -59,6 +59,52 @@ function subscribe(listener: () => void) {
  * `target` may be a list of candidates, looked up in order: the first that has a procedure wins (a plugin
  * server's connector asks its plugin's procedure before the generic MCP one, ADR 0215).
  */
+/** From this width up the form a procedure explains stays beside it; below, the panel lies over the page (S91-36). */
+export const BESIDE_FROM = 1024;
+/** The gap between the form's fields and the panel's edge. */
+const BESIDE_GAP = 16;
+
+/**
+ * A procedure is a guide to the form it was opened from: read while the form is filled in (S91-37, product owner's
+ * "do what you recommend", 2026-12-22). From `BESIDE_FROM` up, while the panel is open, that form (the launcher's own
+ * `<form>`, nothing else of the page) keeps its fields clear of the panel with a right padding, and a press inside it
+ * does not close the panel. Measured at 1280 px before: the panel covered the form's Type, client id and a field of its
+ * second column. The page itself keeps its layout; below `BESIDE_FROM` the panel lies over it and a press elsewhere
+ * closes it, as every panel does. With no form around the launcher, nothing changes.
+ */
+function useFormBesideGuide(launcher: { current: HTMLElement | null }, open: boolean) {
+  useEffect(() => {
+    const form = launcher.current?.closest("form");
+    if (!open || !form) return;
+    const before = form.style.paddingRight;
+    const kept = form.hasAttribute(SIDE_PANEL_KEEP);
+    let panel: HTMLElement | null = null;
+    const place = () => {
+      panel ??= document.querySelector<HTMLElement>('[data-testid="procedure-panel"]');
+      if (!panel || window.innerWidth < BESIDE_FROM) {
+        form.style.paddingRight = before;
+        if (!kept) form.removeAttribute(SIDE_PANEL_KEEP);
+        return;
+      }
+      form.setAttribute(SIDE_PANEL_KEEP, "");
+      form.style.paddingRight = before;
+      // `offsetWidth`, not the box: the panel slides in, and its box is shifted for 160 ms.
+      const covered = form.getBoundingClientRect().right - (window.innerWidth - panel.offsetWidth) + BESIDE_GAP;
+      if (covered > 0) form.style.paddingRight = `${Math.round(covered)}px`;
+    };
+    place();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
+    if (panel) observer?.observe(panel);
+    window.addEventListener("resize", place);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", place);
+      form.style.paddingRight = before;
+      if (!kept) form.removeAttribute(SIDE_PANEL_KEEP);
+    };
+  }, [launcher, open]);
+}
+
 export function ProcedurePanel({
   target,
   cardHost,
@@ -107,6 +153,8 @@ export function ProcedurePanel({
     setActive(key);
   }, [autoOpen, loadedId, key]);
   useEffect(() => () => setActiveIfMine(key), [key]);
+  const launcher = useRef<HTMLButtonElement>(null);
+  useFormBesideGuide(launcher, open && !inline && !!detail.data);
   if (!detail.data) return <>{fallback}</>;
   return (
     <>
@@ -115,6 +163,7 @@ export function ProcedurePanel({
         type="button"
         aria-expanded={open}
         data-testid="procedure-open"
+        ref={launcher}
         {...keepsSidePanel}
         onClick={() => setActive(open ? null : key, true)}
         className={buttonClasses("secondary", "sm")}
@@ -126,7 +175,8 @@ export function ProcedurePanel({
           <InlinePanel procedure={detail.data} onClose={closeActive} />
         ) : (
           // The console's side panel (S91-36): over the page, which never reflows; a press elsewhere, Escape or
-          // its button closes it. Opened by a first meeting, it leaves the focus in the form.
+          // its button closes it. Opened by a first meeting, it leaves the focus in the form. From 1024 px up the form
+          // it explains stays beside it (S91-37, `useFormBesideGuide`).
           <SidePanel
             open
             onClose={closeActive}

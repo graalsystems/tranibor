@@ -9,6 +9,12 @@
 > else, Escape or its Close button. Opened by itself on a first meeting, it still leaves the focus in the form;
 > but a press in the form now closes it, so the person reads the procedure, then fills the form, and reopens it
 > with "How to set this up" (its copy boxes included). The inline form inside a modal drawer is unchanged.
+>
+> **Amended (S91-37, 2026-12-22)**: from 1024 px up, the form a procedure explains (the launcher's own `<form>`)
+> keeps its fields beside the open panel with a right padding, and a press inside that form leaves the panel open. The
+> page does not move; only that form narrows. Measured at 1280 px before: the panel covered the Type, the client id and
+> a field of the form's second column. Below 1024 px, S91-36's rule stands. Proven by
+> `apps/web/tests/procedure-panel.test.tsx` and `apps/web/e2e/procedures.spec.ts` (1024, 1280 and 1440 px).
 
 - **Status**: accepted, 2026-10-16
 - **Concerns**: `choregos_core.procedures` (the files and the loader), the API (`GET /procedures`),
