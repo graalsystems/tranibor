@@ -268,12 +268,19 @@ async def get_version(org: str, slug: Slug, version: int, session: Db, principal
 
 
 @router.get(
-    "/orgs/{org}/agents/{slug}/versions/{version}/source/{path:path}",
+    "/orgs/{org}/agents/{slug}/versions/{version}/source",
     response_model=AgentSourceFile,
     operation_id="getAgentSourceFile",
 )
 async def get_source_file(
-    org: str, slug: Slug, version: int, path: str, session: Db, principal: Me
+    org: str,
+    slug: Slug,
+    version: int,
+    session: Db,
+    principal: Me,
+    path: str = Query(
+        min_length=1, max_length=1024, description="The file's path in the zip, `/`-separated."
+    ),
 ) -> AgentSourceFile:
     """One file of the source zip a hosted version names, as text (S90-24): the Contents tab's explorer.
 
@@ -281,7 +288,8 @@ async def get_source_file(
     caller's, so a member reads the code of an agent they can see and of no other. A version whose source is
     an image, or that is not hosted, has no file to read (404); so has a path that is not one of the zip's
     files. A binary file, or one over 1 MiB, comes back with `unreadable` and no text. Not audited, as the
-    version it belongs to is read unaudited."""
+    version it belongs to is read unaudited. The path is a query parameter, never a `{path:path}` segment:
+    a route that catches every sub-path is what ADR 0105's gateway guard refuses."""
     organisation, agent, _ = await load_visible_agent(session, principal, org, slug)
     of_version = AgentVersion.agent_id == agent.id, AgentVersion.version == version
     stored = (await session.execute(select(AgentVersion.spec).where(*of_version))).scalar_one_or_none()

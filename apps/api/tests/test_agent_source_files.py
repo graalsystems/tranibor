@@ -69,7 +69,8 @@ async def _hosted_agent(client: AsyncClient, slug: str = "triager", scope: str =
 
 
 def _file(slug: str, path: str, version: int = 1) -> str:
-    return f"{ORG}/agents/{slug}/versions/{version}/source/{path}"
+    """The path goes as written: an encoded one (`%2e%2e`) reaches the route decoded."""
+    return f"{ORG}/agents/{slug}/versions/{version}/source?path={path}"
 
 
 async def test_a_file_of_the_zip_is_read_as_its_raw_text(
@@ -82,7 +83,7 @@ async def test_a_file_of_the_zip_is_read_as_its_raw_text(
 
     assert main.status_code == 200, main.text
     assert main.json() == {"path": "main.py", "size_bytes": len(MAIN), "text": MAIN, "unreadable": None}
-    assert nested.json()["text"] == TOOLS, "a file in a folder is reached by its path, `/` unescaped"
+    assert nested.json()["text"] == TOOLS, "a file in a folder is reached by its path"
 
 
 async def test_a_binary_or_oversize_file_is_named_and_never_sent(
@@ -99,9 +100,20 @@ async def test_a_binary_or_oversize_file_is_named_and_never_sent(
     assert big == {"path": "pkg/big.py", "size_bytes": len(BIG), "text": None, "unreadable": "too_large"}
 
 
-#: `./main.py` and `pkg/../main.py` never reach the route: the client resolves a URL's dot segments first,
-#: so the reader's own test below holds them.
-@pytest.mark.parametrize("path", ["%2e%2e/main.py", "..%2fmain.py", "pkg", "pkg/", "nope.py"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "../main.py",
+        "./main.py",
+        "pkg/../main.py",
+        "/main.py",
+        "%2e%2e/main.py",
+        "..%2fmain.py",
+        "pkg",
+        "pkg/",
+        "nope.py",
+    ],
+)
 async def test_a_path_that_is_not_one_of_the_zip_s_files_is_a_404(
     client: AsyncClient, admin: str, store: FakeObjectStore, path: str
 ) -> None:
@@ -162,8 +174,82 @@ async def test_the_source_is_read_with_the_agent_s_own_visibility(
     await as_user(client, ADMIN)
     async with session_scope(orgs="*") as session:
         session.add(Organization(slug="other", name="Other"))
-    stranger = await client.get("/api/v1/orgs/other/agents/shared/versions/1/source/main.py")
+    stranger = await client.get("/api/v1/orgs/other/agents/shared/versions/1/source?path=main.py")
 
     assert shared.status_code == 200 and shared.json()["text"] == MAIN, "a member who may read the agent"
     assert mine.status_code == 404, "someone else's personal agent: the same 404 as an absent one"
     assert stranger.status_code == 403, "not a member of the organisation: the 403 of every agent route"
+
+
+#: Encoded the client keeps as is: a slash, a backslash, an absolute path, a drive, a NUL; and the prompt's
+#: own name, which is the spec's and never a file of the zip.
+@pytest.mark.parametrize(
+    "path",
+    [
+        "%2E%2E%2Fmain.py",
+        "pkg%2F..%2Fmain.py",
+        "pkg%5C..%5Cmain.py",
+        "..%5Cmain.py",
+        "%2Fmain.py",
+        "%2F%2Fmain.py",
+        "C:%2Fmain.py",
+        "main.py%00.txt",
+        "instructions.md",
+    ],
+)
+async def test_an_encoded_traversal_or_a_name_outside_the_zip_is_a_404_never_a_file(
+    client: AsyncClient, admin: str, store: FakeObjectStore, path: str
+) -> None:
+    await _hosted_agent(client)
+
+    response = await client.get(_file("triager", path))
+
+    assert response.status_code == 404, (path, response.text)
+    assert MAIN not in response.text
+
+
+async def test_a_symbolic_link_in_a_stored_zip_is_never_followed_nor_served(store: FakeObjectStore) -> None:
+    """The upload refuses a link (`read_source`); a zip stored by another way is still read as bytes, never
+    as a filesystem, and a link entry is no file of it."""
+    import hashlib
+    import stat
+
+    from tranibor_api.services.hosted_sources import FileNotInSource, read_source_file, storage_key
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr("main.py", MAIN)
+        link = zipfile.ZipInfo("link.py")
+        link.external_attr = (stat.S_IFLNK | 0o777) << 16
+        archive.writestr(link, "/etc/passwd")
+    data = buffer.getvalue()
+    sha256 = "sha256:" + hashlib.sha256(data).hexdigest()
+    await store.put(storage_key("org-1", sha256), data, "application/zip")
+
+    with pytest.raises(FileNotInSource):
+        await read_source_file(store, "org-1", sha256, "link.py")
+    assert (await read_source_file(store, "org-1", sha256, "main.py")).text == MAIN
+
+
+async def test_the_source_is_readable_exactly_by_whoever_reads_the_version(
+    client: AsyncClient, admin: str, store: FakeObjectStore
+) -> None:
+    """The source adds no reader: it follows `getAgentVersion` through `load_visible_agent`. A personal
+    agent is its owner's and the organisation's administrator's (agent_governance: see = U, A); another
+    member gets the same 404 for the version and for its source."""
+    await add_member(client, "owner@northwind.dev", "contributor")
+    await add_member(client, "peer@northwind.dev", "contributor")
+    await as_user(client, "owner@northwind.dev")
+    await _hosted_agent(client, "private", scope="personal")
+    reads: dict[str, tuple[int, int]] = {}
+    for who in ("owner@northwind.dev", ADMIN, "peer@northwind.dev"):
+        await as_user(client, who)
+        version = await client.get(f"{ORG}/agents/private/versions/1")
+        source = await client.get(_file("private", "main.py"))
+        reads[who] = (version.status_code, source.status_code)
+
+    assert reads == {
+        "owner@northwind.dev": (200, 200),
+        ADMIN: (200, 200),
+        "peer@northwind.dev": (404, 404),
+    }

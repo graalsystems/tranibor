@@ -1647,10 +1647,10 @@ export const api = {
   /** The files of a stored source zip, their list only (ADR 0080 §9): the Contents tab's `source/` folder. */
   hostedSource: (org: string, sha256: string) =>
     request<HostedSource>(`/orgs/${org}/hosted-sources/${sha256}`),
-  /** One file of a hosted zip version's source, as text, or why not (S90-24); its `/` stay unescaped. */
+  /** One file of a hosted zip version's source, as text, or why not (S90-24); the path is a query parameter. */
   agentSourceFile: (org: string, slug: string, version: number, path: string) =>
     request<AgentSourceFile>(
-      `/orgs/${org}/agents/${slug}/versions/${version}/source/${path.split("/").map(encodeURIComponent).join("/")}`,
+      `/orgs/${org}/agents/${slug}/versions/${version}/source?path=${encodeURIComponent(path)}`,
     ),
   skill: (org: string, slug: string) =>
     request<Skill>(`/orgs/${org}/skills/${slug}`),

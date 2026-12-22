@@ -11349,7 +11349,7 @@ stories:
     acceptance:
       - "The Contents tab shows the version shown (`?version=`) as a file tree and the opened file read-only in a code viewer with line numbers and syntax highlighting by extension (Python, YAML, Markdown, JSON, JS/TS, TOML, shell, Dockerfile, plain text otherwise), a copy, a download and a status line"
       - "The tree holds `agent.yaml` (the spec), `instructions.md` (when the spec has instructions), `source/` (every file of a hosted zip) and `skills/<slug>/` (each bound skill's files at the pinned, else the current version); a remote agent holds `agent.yaml` and `card.json`"
-      - "`GET /orgs/{org}/agents/{slug}/versions/{version}/source/{path}` (`getAgentSourceFile`) returns one file of the zip the version names, for whoever may read the agent; a path that is not one of the zip's files is a 404; a binary file or one over 1 MiB comes back with `unreadable` and no text"
+      - "`GET /orgs/{org}/agents/{slug}/versions/{version}/source?path=…` (`getAgentSourceFile`) returns one file of the zip the version names, for whoever may read the agent; a path that is not one of the zip's files is a 404; a binary file or one over 1 MiB comes back with `unreadable` and no text"
       - "The file is in the address (`&file=<path>`); the entry point's file opens by default for a zip agent, else `instructions.md`, else `agent.yaml`"
       - "An image-sourced hosted agent or a `code` agent shows a note naming its image in place of `source/`; a skill the reader cannot read is a note and the tree still shows"
       - "The tree is a WAI-ARIA tree that the keyboard moves through (up, down, left, right, Home, End, Enter); the language grammars are loaded when a file opens"

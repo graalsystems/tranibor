@@ -70,7 +70,7 @@
     "operation_id": "getAgentVersion"
   },
   {
-    "path": "/orgs/{org}/agents/{slug}/versions/{version}/source/{path:path}",
+    "path": "/orgs/{org}/agents/{slug}/versions/{version}/source",
     "methods": [
       "GET"
     ],

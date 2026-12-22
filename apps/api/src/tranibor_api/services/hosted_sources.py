@@ -431,10 +431,10 @@ async def read_source_file(store: ObjectStore, org_id: str, sha256: str, path: s
 
     The zip was checked whole when it was stored (`store_source`); here its bytes must still hash to its
     name, so they are those bytes, and `path` must be one of its files, compared with the names the check
-    normalised: a traversal, an absolute path or a directory is no file of it (`FileNotInSource`). A file
-    over `MAX_TEXT_BYTES` (read from its header, then counted while it is read) or that is not UTF-8 text
-    comes back with no text and the reason. `SourceRefused` when no zip of that digest is stored or its
-    bytes changed."""
+    normalised: a traversal, an absolute path, a directory or a symbolic link is no file of it
+    (`FileNotInSource`). A file over `MAX_TEXT_BYTES` (read from its header, then counted while it is
+    read) or that is not UTF-8 text comes back with no text and the reason. `SourceRefused` when no zip of
+    that digest is stored or its bytes changed."""
     if not _DIGEST.match(sha256):
         raise SourceRefused(f"`{sha256}` is not a sha256 digest")
     try:
@@ -453,6 +453,8 @@ async def read_source_file(store: ObjectStore, org_id: str, sha256: str, path: s
         for info in archive.infolist():
             if info.is_dir() or _safe_path(info.filename) != wanted:
                 continue
+            if stat.S_ISLNK(info.external_attr >> 16):
+                break  # a link is no file of a source: the upload refuses one, the reader never serves one
             if info.file_size > MAX_TEXT_BYTES:
                 return SourceFile(path=wanted, size_bytes=info.file_size, text=None, unreadable="too_large")
             with archive.open(info) as entry:

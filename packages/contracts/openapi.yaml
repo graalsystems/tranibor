@@ -7823,15 +7823,16 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentVersion" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
-  /orgs/{org}/agents/{slug}/versions/{version}/source/{path}:
+  /orgs/{org}/agents/{slug}/versions/{version}/source:
     parameters:
       - { $ref: "#/components/parameters/Org" }
       - { name: slug, in: path, required: true, schema: { type: string } }
       - { name: version, in: path, required: true, schema: { type: integer } }
-      - { name: path, in: path, required: true, description: "a file of the zip, as its file list names it (`src/agent.py`); its `/` are not escaped", schema: { type: string } }
     get:
       tags: [agents]
       operationId: getAgentSourceFile
+      parameters:
+        - { name: path, in: query, required: true, description: "a file of the zip, as its file list names it (`src/agent.py`); a query parameter, never a catch-all path segment (ADR 0105)", schema: { type: string, minLength: 1, maxLength: 1024 } }
       summary: One file of a hosted zip version's source, as text (S90-24)
       description: >-
         For whoever may read the agent, as `getAgentVersion` (a member who may not see it gets the same 404):
@@ -7843,6 +7844,7 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AgentSourceFile" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/agents/{slug}/releases:
     parameters:
       - { $ref: "#/components/parameters/Org" }

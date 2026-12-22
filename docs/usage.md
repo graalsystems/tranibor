@@ -2079,7 +2079,7 @@ Runs, Access, Guardrails**:
   image the platform built, the **names** of its environment variables (never their values), and, for a
   Python file of the zip, which of the Python files open in a tab import it. The entry point's file opens
   first for a zip agent, else `instructions.md`, else `agent.yaml`. A zip's file is read when it is opened, through
-  `GET …/agents/{slug}/versions/{n}/source/{path}`, for whoever may read the agent; a binary file, or one
+  `GET …/agents/{slug}/versions/{n}/source?path=…`, for whoever may read the agent; a binary file, or one
   over 1 MiB, is named with its size and not shown. An image-sourced hosted agent or a `code` agent shows a
   note in place of `source/` naming its image: its files are inside the image and the console cannot read
   them. A skill you cannot read is a note in the tree, and the rest still shows. A spec holds no secret
