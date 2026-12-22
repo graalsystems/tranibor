@@ -37,6 +37,7 @@ const PAGES = [
   "/p/billing-api/settings/danger",
   "/p/dev/settings",
   "/p/billing-api/items/w1",
+  "/code",
   "/admin/remote-agents",
   "/agents/new/remote",
   "/agents/rovo",

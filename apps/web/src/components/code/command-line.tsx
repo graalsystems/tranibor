@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { CopyButton } from "@/components/ask/message-actions";
+import { CopyButton, TipAlign } from "@/components/ask/message-actions";
 import { useMessages } from "@/lib/i18n";
 
 /** A command to copy: on its own line, the whole text in the DOM, a copy button named after what it copies. */
@@ -24,7 +24,10 @@ export function CommandLine({
       >
         <code>{command}</code>
       </pre>
-      <CopyButton text={command} label={t("shell.code.copy", { what })} />
+      {/* The button sits at the card's right edge: its tip opens leftward so the page never scrolls sideways. */}
+      <TipAlign.Provider value="end">
+        <CopyButton text={command} label={t("shell.code.copy", { what })} />
+      </TipAlign.Provider>
     </div>
   );
 }
