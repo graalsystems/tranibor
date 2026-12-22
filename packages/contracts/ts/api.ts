@@ -2900,7 +2900,7 @@ export type ConversationMessage = {
   images?: Array<string>;
   /** S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle. */
   usage?: AgentTurnUsage | null;
-  /** S63-110: on a `note` (keys `note.moved`, `note.moved_open`; params `key`, `state`) and on the notice a finished task posted (key `notice.task_ended`; params `task`, `link`), the sentence as a stable key and parameters, for the console's catalogue; `content` stays the English fallback. Null elsewhere. */
+  /** S63-110: on a `note` (keys `note.moved`, `note.moved_open`, params `key`, `state`; S63-148: `note.stopped`, param `turn`, a turn stopped before its answer, which also carries that turn's `steps`, `reach` and `usage`) and on the notice a finished task posted (key `notice.task_ended`, param `link`; S63-152: `notice.make_made`, param `files`, and `notice.make_failed`, no param), the sentence as a stable key and parameters, for the console's catalogue; `content` stays the English fallback. Null elsewhere. */
   phrase?: Phrase | null;
   /** When the message was written: a question, when the person sent it; an answer, when it was complete. Read from the conversation's journal; null when unknown (a conversation older than its journal, or text the journal no longer holds). */
   at?: string | null;
