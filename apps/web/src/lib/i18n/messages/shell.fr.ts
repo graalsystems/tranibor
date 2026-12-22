@@ -10,7 +10,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.code": "Code", // lang: fr-ok
   "shell.code.title": "Code", // lang: fr-ok
   "shell.code.description": // lang: fr-ok
-    "Une session de code, c'est votre propre CLI de code (Claude Code ou opencode) sur un projet, avec la clé plafonnée de l'organisation ou votre propre compte d'IA, et vue par la plateforme.",
+    "Une session de code, c'est votre propre CLI de code (Claude Code ou opencode) sur un projet, avec la clé plafonnée de l'organisation ou votre propre compte d'IA, et vue par la plateforme.", // lang: fr-ok
   "shell.code.start": "Pour commencer", // lang: fr-ok
   "shell.code.step.install": "Installer le CLI", // lang: fr-ok
   "shell.code.step.login": "Se connecter", // lang: fr-ok
