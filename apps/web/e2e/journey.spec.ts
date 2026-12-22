@@ -141,7 +141,8 @@ test("administration: members have a screen, my tokens are on my account", async
   // The list is read-only since OR-1204-14: a row opens the member's page, where the removal is.
   await page.getByRole("table", { name: /^Members of / }).getByRole("link", { name: "u3" }).click();
   await expect(page).toHaveURL(/\/admin\/members\/u3$/);
-  await expect(page.getByRole("button", { name: "Remove from the organisation" })).toBeVisible();
+  await page.getByRole("button", { name: /^More actions for / }).click();
+  await expect(page.getByRole("menuitem", { name: "Remove from the organisation" })).toBeVisible();
 });
 
 test("my account lists my roles by scope (S40-07)", async ({ page }) => {
