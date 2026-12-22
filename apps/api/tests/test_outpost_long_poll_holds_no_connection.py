@@ -122,26 +122,43 @@ async def _connections() -> int:
         await connection.close()
 
 
-async def test_a_hundred_waiting_polls_hold_no_pooled_connection(
+#: Three times the pool's bound (10 + 5): far more polls than connections, without a hundred looks queueing
+#: at once for fifteen connections. Under a saturated runner that queue outlasted both the pool's 10 s
+#: (polls failed with a pool timeout before ever waiting) and the 25 s a poll waits (the first ones ended
+#: before the last ones waited), and the test never saw them all waiting (main, 2026-12-22).
+POLLS = 45
+
+#: How long a poll's look may queue for a connection here. The property is what a poll holds while it
+#: WAITS; the look before is a short transaction that may queue, as it would behind a busy replica.
+LOOK_QUEUE_S = 60
+
+
+async def test_more_waiting_polls_than_the_pool_holds_hold_no_pooled_connection(
     client: AsyncClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from sqlalchemy.exc import TimeoutError as PoolTimeout
-    from tranibor_api.config import get_settings
+    from tranibor_api.config import get_settings, reset_settings_cache
+    from tranibor_api.db import session as db_session
     from tranibor_api.db.models import OutpostInstance
     from tranibor_api.db.session import get_engine
     from tranibor_api.outposts import rendezvous
 
     await kit.create(client, SLUG)
-    daemons = await daemon_kit.instances(100)
+    daemons = await daemon_kit.instances(POLLS)
     key = rendezvous.calls_key((await kit.outpost_row(SLUG)).id)
     monkeypatch.setattr(rendezvous, "LOOK_S", (60.0, 60.0))  # they look once, then only wait
+    # The same bounded pool, rebuilt with a longer queue for a connection (`pg_app` disposes it after).
+    monkeypatch.setenv("TRANIBOR_DB_POOL_TIMEOUT_S", str(LOOK_QUEUE_S))
+    reset_settings_cache()
+    await db_session.dispose_engine()
     settings = get_settings()
     bound = settings.db_pool_size + settings.db_max_overflow
+    assert bound < POLLS
     polls = [asyncio.create_task(daemon.poll(client, wait_s=25)) for daemon in daemons]
     try:
 
         async def all_wait() -> bool:
-            # The test reads through the pool the hundred polls take their slot through. While they look,
+            # The test reads through the pool the polls take their slot through. While they look,
             # a saturated runner kept it full past the pool's 10 s and the read itself timed out (#2905):
             # that is the observer waiting its turn, not a connection held. Asked again, under `_until`'s
             # deadline; what the polls hold once they wait is measured below.
@@ -149,21 +166,21 @@ async def test_a_hundred_waiting_polls_hold_no_pooled_connection(
                 rows = await kit.rows_of(SLUG, OutpostInstance)
             except PoolTimeout:
                 return False
-            return sum(1 for row in rows if row.poll_holder is not None) == 100
+            return sum(1 for row in rows if row.poll_holder is not None) == POLLS
 
         await _until(all_wait)
-        await _until(lambda: rendezvous.waiters().waiting(key) == 100)
+        await _until(lambda: rendezvous.waiters().waiting(key) == POLLS)
         pool = get_engine().pool
         await _until(lambda: pool.checkedout() == 0)  # type: ignore[attr-defined]
-        # A hundred polls wait, and for a while nothing changes: no connection is out of the pool, and
-        # the server sees none of the role's connections in a transaction.
+        # More polls than connections wait, and for a while nothing changes: no connection is out of the
+        # pool, and the server sees none of the role's connections in a transaction.
         for _ in range(10):
             assert pool.checkedout() == 0  # type: ignore[attr-defined]
             assert await _busy_connections() == []
             await asyncio.sleep(0.1)
         assert not [poll for poll in polls if poll.done()], "they are all still waiting"
-        # A hundred polls came through a pool that never grew past its bound.
-        assert await _connections() <= bound < 100
+        # They all came through a pool that never grew past its bound.
+        assert await _connections() <= bound < POLLS
     finally:
         for poll in polls:
             poll.cancel()
