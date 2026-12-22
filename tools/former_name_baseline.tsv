@@ -5,7 +5,7 @@
 7	.github/workflows/ci.yml
 2	.github/workflows/hosted-agent-examples.yml
 5	.github/workflows/nightly.yml
-5	.github/workflows/release.yml
+4	.github/workflows/release.yml
 4	.github/workflows/single-node-proof.yml
 3	.gitignore
 6	.gitleaks.toml

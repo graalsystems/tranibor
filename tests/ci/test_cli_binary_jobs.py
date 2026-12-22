@@ -14,6 +14,7 @@ import pathlib
 import re
 
 import yaml
+from tranibor_contracts.wire import FORMER_NAME
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RELEASE = ROOT / ".github" / "workflows" / "release.yml"
@@ -242,7 +243,7 @@ def test_the_release_checks_the_api_image_for_no_former_directory() -> None:
     check = next(
         step for step in steps if step.get("name") == "the API image carries the CLI binaries, intact"
     )
-    assert "/opt/choregos" not in check["run"]
+    assert f"/opt/{FORMER_NAME}" not in check["run"]
     assert "sha256sum -c SHA256SUMS" in check["run"]
 
 
