@@ -11,6 +11,10 @@ fits. A table longer than a chunk is cut by rows, and every piece repeats its he
 line (S88-17): rows of figures without their column names say nothing. Slide markers of a converted
 deck (`<!-- Slide number: 3 -->`) are dropped.
 
+A page of a PDF that OCR read sits between `<!-- tranibor:ocr page=N model=M version=V -->` and
+`<!-- /tranibor:ocr -->` (ADR 0354 §4): its text is cut into chunks of its own, which carry `read_by` (the
+page, the model and its version), so that a citation of it says it was read by OCR, not taken from the file.
+
 A fenced code block (a YAML or JSON file is stored as one, S51-05) is one paragraph: a `# comment`
 inside it is not a heading, a blank line inside it does not cut it, and a block longer than a chunk is
 cut by lines, each piece fenced again so that every chunk still reads as code.
@@ -20,9 +24,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
 _COMMENT = re.compile(r"^\s*<!--.*?-->\s*$")
+_OCR_OPEN = re.compile(r"^<!-- tranibor:ocr page=(\d+) model=(\S+) version=(\S+) -->$")
+_OCR_CLOSE = re.compile(r"^<!-- /tranibor:ocr -->$")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 #: The line under a markdown table's header: pipes, dashes, colons (`| --- | :---: |`).
 _TABLE_SEPARATOR = re.compile(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$")
@@ -36,6 +43,8 @@ class Chunk:
     heading_path: list[str]
     body: str
     text: str = field(default="")
+    #: the page OCR read this text from, and the model: `{"page", "model", "version"}` (ADR 0354 §4)
+    read_by: dict[str, Any] | None = None
 
 
 def _fence_opened(line: str) -> str | None:
@@ -151,13 +160,14 @@ def chunk(markdown: str, title: str, *, limit: int = MAX_CHARS, filename: str | 
     document's file name, unless its title already holds it, then its title and heading path) and its
     body."""
     named = f"{filename}: " if filename and filename not in title else ""
-    sections: list[tuple[list[str], list[str]]] = []
+    sections: list[tuple[list[str], list[str], dict[str, Any] | None]] = []
     path: list[tuple[int, str]] = []
     lines: list[str] = []
+    read_by: list[dict[str, Any] | None] = [None]
 
     def close() -> None:
         if any(line.strip() for line in lines):
-            sections.append(([name for _, name in path], list(lines)))
+            sections.append(([name for _, name in path], list(lines), read_by[0]))
         lines.clear()
 
     fence: str | None = None
@@ -170,6 +180,12 @@ def chunk(markdown: str, title: str, *, limit: int = MAX_CHARS, filename: str | 
         if (opened := _fence_opened(line)) is not None:
             fence = opened
             lines.append(line)
+            continue
+        if (ocr := _OCR_OPEN.match(line)) or _OCR_CLOSE.match(line):
+            close()
+            read_by[0] = (
+                {"page": int(ocr.group(1)), "model": ocr.group(2), "version": ocr.group(3)} if ocr else None
+            )
             continue
         if _COMMENT.match(line):
             continue
@@ -184,10 +200,16 @@ def chunk(markdown: str, title: str, *, limit: int = MAX_CHARS, filename: str | 
     close()
 
     chunks: list[Chunk] = []
-    for headings, body_lines in sections:
+    for headings, body_lines, by in sections:
         for body in _pack(_paragraphs(body_lines), limit):
             context = named + " > ".join([title, *[h for h in headings if h != title]])
             chunks.append(
-                Chunk(ordinal=len(chunks), heading_path=headings, body=body, text=f"{context}\n\n{body}")
+                Chunk(
+                    ordinal=len(chunks),
+                    heading_path=headings,
+                    body=body,
+                    text=f"{context}\n\n{body}",
+                    read_by=dict(by) if by else None,
+                )
             )
     return chunks

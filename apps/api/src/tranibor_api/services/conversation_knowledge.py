@@ -292,6 +292,11 @@ def _framed(body: str, *, n: int | None = None, **attributes: Any) -> str:
     return numbered(n, framed) if n is not None else framed
 
 
+def _read_by(read_by: dict[str, Any]) -> str:
+    """Where a passage read by OCR came from, said beside it (ADR 0354 §4)."""
+    return f"page {read_by.get('page')}, {read_by.get('model')} {read_by.get('version')}"
+
+
 def _number(
     base: str,
     document_id: str,
@@ -492,6 +497,8 @@ async def serve(
                     # stable, current page: a draft, or one past its `stale_after`.
                     **({"status": hit.status} if hit.status != "stable" else {}),
                     **({"stale": "past its stale_after"} if hit.stale else {}),
+                    # A page read by OCR (ADR 0354 §4): its text is a model's reading of the page.
+                    **({"read_by_ocr": _read_by(hit.read_by)} if hit.read_by else {}),
                     # An open conflict this passage is part of (S88-13): cite both and say they disagree.
                     **(
                         {"disputed_by": "; ".join(f"{d['filename']} § {d['section']}" for d in hit.disputed)}

@@ -88,6 +88,9 @@ class Hit:
     #: the open conflicts whose sentence this passage holds (S88-13): the other side's file, section and
     #: subject. Served only where the deployment turned it on (`knowledge_disputed_hits`, ADR 0346 §12).
     disputed: list[dict[str, str]] = field(default_factory=list)
+    #: a passage of a page OCR read: `{"page", "model", "version"}` (ADR 0354 §4). A citation of it says the
+    #: text was read by OCR, by which model, and not taken from the file.
+    read_by: dict[str, Any] | None = None
 
 
 @dataclass
@@ -226,6 +229,7 @@ async def index_in_session(session: AsyncSession, document_id: str, embedder: Em
             heading_path=c.heading_path,
             body=c.body,
             text=c.text,
+            read_by=c.read_by,
             embedding=vectors[i] if vectors is not None and mode == IN_PROCESS else None,
             embedding_model=getattr(embedder, "model", None) if vectors is not None else None,
         )
@@ -631,6 +635,7 @@ async def search(
                 status=status,
                 stale=out_of_date,
                 disputed=disputes.get(key, []),
+                read_by=dict(row.read_by) if row.read_by else None,
             )
         )
     return SearchResult(mode=mode, hits=hits, lexical_only=lexical_only)

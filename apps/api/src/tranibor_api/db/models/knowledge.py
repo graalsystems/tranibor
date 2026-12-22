@@ -291,3 +291,5 @@ class KnowledgeChunk(Base, PkMixin, TimestampMixin):
     text: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float] | None] = mapped_column(Json, nullable=True, deferred=True)
     embedding_model: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: a chunk of a page OCR read: `{"page", "model", "version"}` (ADR 0354 §4); none for text from the file
+    read_by: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)

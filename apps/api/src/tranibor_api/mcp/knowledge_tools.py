@@ -170,6 +170,8 @@ async def _search(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
             "excerpt": hit.excerpt,
             "source_url": hit.source_url,
             "score": hit.score,
+            # A page read by OCR (ADR 0354 §4): its text is the model's reading, not the file's own.
+            **({"read_by": hit.read_by} if hit.read_by else {}),
         }
         for hit in result.hits
     ]
@@ -207,6 +209,9 @@ async def _search(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
         }
         if found.source_url:
             attributes["source_url"] = found.source_url
+        if found.read_by:
+            by = found.read_by
+            attributes["read_by_ocr"] = f"page {by.get('page')}, {by.get('model')} {by.get('version')}"
         passages.append(_framed(found.excerpt, n=number, **attributes))
     return PASSAGES_ARE_DATA + "\n\n".join(passages) + notes, structured
 

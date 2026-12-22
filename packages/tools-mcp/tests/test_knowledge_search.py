@@ -155,3 +155,12 @@ async def test_a_disputed_hit_names_the_other_side_and_the_agent_is_told_to_cite
     text = answer["content"][0]["text"]
     assert "· **disputed** by `long.md` § Ops > Retention (Log retention)\n" in text
     assert "say that the sources disagree and cite both" in text
+
+
+async def test_a_passage_read_by_ocr_says_so_and_names_the_model() -> None:
+    """ADR 0354 §4: the text of a scanned page is a model's reading; the agent must be able to say so."""
+    read = {**HIT, "read_by": {"page": 3, "model": "local/tesseract", "version": "5.3.0"}}
+    answer = await McpServer(Client([read, HIT])).call("knowledge_search", {"query": "TLS"})  # type: ignore[arg-type]
+    first, second = answer["content"][0]["text"].split("\n\n[2]")[:2]
+    assert "**read by OCR** (page 3, `local/tesseract` 5.3.0)" in first
+    assert "**read by OCR**" not in second

@@ -4957,6 +4957,13 @@ export type KnowledgeBasePatch = {
   ocr?: KnowledgeOcrSetting | null;
 };
 
+/** The page a passage was read from by OCR, and the model and version that read it (ADR 0354 §4). */
+export type KnowledgeReadBy = {
+  page: number;
+  model: string;
+  version: string;
+};
+
 export type KnowledgeOcrSetting = {
   enabled?: boolean | null;
   /** the OCR model; null: the organisation's default (`local/tesseract`). Any other is refused until gateway vision models read pages (ADR 0354, S88-29) */
@@ -5692,6 +5699,8 @@ export type KnowledgeCitation = {
   disputed?: Array<{
     [key: string]: string;
   }>;
+  /** a passage of a page OCR read (ADR 0354 §4): its text is the model's reading, not the file's own */
+  read_by?: KnowledgeReadBy | null;
 };
 
 export type KnowledgeSearchResult = {
