@@ -355,7 +355,9 @@ async def _list_projects(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
     for project, org in await _visible_projects(ctx):
         sources = sources_of(project)
         if needle is not None:
-            haystack = [project.slug, project.name]
+            # S63-162: a person who asks about the projects "in acme" names the organisation, which
+            # is in no project's slug, name or repository: matched alone, it kept 3 projects of 36.
+            haystack = [_name(org, project), project.name]
             haystack += [f"{r['name']} {r['url']}" for r in sources]
             if not any(needle in text.lower() for text in haystack):
                 continue
@@ -377,7 +379,8 @@ async def _list_projects(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
         )
 
     if needle is not None:
-        title = f"{len(projects)} project(s) you can read matching `{needle}` (slug, name, repository):"
+        searched = "slug, name, organisation, repository"
+        title = f"{len(projects)} project(s) you can read matching `{needle}` ({searched}):"
     else:
         title = f"{len(projects)} project(s) you can read:"
     return _lines(title, [shown(p) for p in projects]), {"projects": projects}
@@ -1935,14 +1938,15 @@ def core_tools(ctx: Context) -> list[Tool]:
             "list_projects",
             "List projects",
             "List the Tranibor projects you can read, with their repositories and console links. `query` "
-            "keeps the projects whose slug, name or repository (name or URL) contains it, case-insensitive.",
+            "keeps the projects whose slug, name, organisation or repository (name or URL) contains it, "
+            "case-insensitive: the organisation's slug keeps all of its projects.",
             {
                 "type": "object",
                 "properties": {
                     "query": {
                         "type": "string",
                         "maxLength": 200,
-                        "description": "A word of a project's slug, name or repository URL.",
+                        "description": "A word of a project's slug, name, organisation or repository URL.",
                     }
                 },
                 "additionalProperties": False,

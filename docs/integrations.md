@@ -22,7 +22,7 @@ and `2025-03-26`.
 
 | Tool | What it does | Needs |
 | :-- | :-- | :-- |
-| `list_projects` | The projects you can read, with their repositories and console links; `query` matches a slug, name or repository | `mcp:read` |
+| `list_projects` | The projects you can read, with their repositories and console links; `query` matches a slug, name, organisation or repository | `mcp:read` |
 | `describe_workflow` | A project's workflow (its default, or `name`): states, transitions, and who performs each one | `mcp:read` |
 | `list_workflows` | A project's named workflows and the platform's templates; `query` searches workflow names across the projects you can read | `mcp:read` |
 | `search_work_items` | Work items by text, by state, or only those waiting for a person | `mcp:read` |

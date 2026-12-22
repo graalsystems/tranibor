@@ -5381,6 +5381,14 @@ stories:
     size: XS
     depends_on: [S102-02, S63-152]
     notes: "Found in production on 2026-12-21. Amends ADR 0295 §6: the make is a request its owner confirmed, so the file it made is listed on Artifacts; one `artifact.keep` audit row with `why: made`."
+  - id: S63-162
+    title: "fix(api): list_projects finds a project by its organisation"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: XS
+    depends_on: [S63-103]
+    notes: "Found on dev on 2026-12-22: asked how many projects it sees in the operator's organisation, Ask searched `query` for its slug and answered 3 of 36. `query` now also matches the project's `org:slug`."
   - id: S63-156
     title: "fix(core,api,contracts): a recipe's form keeps the order it was written in"
     stream: S63

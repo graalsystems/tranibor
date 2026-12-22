@@ -128,6 +128,39 @@ async def test_list_projects_finds_a_project_by_repository_url_and_shows_its_rep
     assert "0 project(s)" in none
 
 
+async def test_list_projects_by_the_organisations_name_keeps_all_of_its_projects(
+    client: AsyncClient, ready: dict[str, Any], upstream: Upstream
+) -> None:
+    """S63-162, found on dev on 2026-12-22: asked how many projects it sees in the operator's organisation,
+    Ask searched for that organisation's slug and answered 3 of 36, the slug being in no project's slug,
+    name or repository."""
+    await as_user(client, ADMIN)
+    created = await client.post(
+        "/api/v1/orgs/northwind/projects",
+        json={
+            "slug": "orbit",
+            "name": "Orbit",
+            "config": {
+                "slug": "orbit",
+                "org": "northwind",
+                "delivery": {"repo": {"url": "https://github.com/acme/orbit"}},
+            },
+        },
+    )
+    assert created.status_code == 201, created.text
+    conversation = await _talk(ADMIN)
+    upstream.model.call("platform_list_projects", {"query": "NorthWind"}).call(
+        "platform_list_projects", {"query": "northwind:orb"}
+    ).say("Done.")
+    assert (await _say(client, conversation, "How many projects in northwind?")).status_code == 200
+    by_organisation, by_name = _told(upstream)[:2]
+    assert "northwind:orbit" in by_organisation and "northwind:billing-api" in by_organisation
+    assert "2 project(s)" in by_organisation and "organisation" in by_organisation
+    assert "northwind:orbit" in by_name and "billing-api" not in by_name, (
+        "`org:slug` as list_projects names it"
+    )
+
+
 async def test_list_projects_finds_the_extra_repositories_too(
     client: AsyncClient, ready: dict[str, Any], upstream: Upstream
 ) -> None:
