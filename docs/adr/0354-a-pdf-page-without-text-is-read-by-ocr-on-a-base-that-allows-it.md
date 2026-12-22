@@ -213,6 +213,17 @@ citation (`contract-change`); S88-29 gateway vision models for `ocr`, under the 
 and the docs. Done when the two decks of `brand` are read and cited in production, and a mixed PDF names its unread
 pages.
 
+**As built (S88-25 to S88-27, 2026-12-22).** `platform/decide` turned out not to be declared by the platform:
+the gateway lists it and the catalogue copies it. There is no mechanism yet for an entry the gateway does not
+list, so `local/tesseract` is built into the OCR module (`knowledge/ocr`), its facts fixed in code (on the
+premises, nothing retained, free), and a base may name only it until S88-29 adds `ocr` to `USAGES` with the
+gateway vision models; the interface reads a PDF's pages (`OcrModel.read(pdf, pages, languages)`) rather than
+one rendered image, since the local model renders in its own child process. A page's mean confidence counts
+every word the fine pass saw, kept or dropped: measured after the drop, the damaged fax scored 73 and passed;
+counted whole it scores 52. The fine pass's fragments of a large title (`C | | | a`) give way to the coarse
+pass's line. The cache is per base (a personal base's pages stay where it is) and also keeps what each reading
+cost, so a base's spend of the month is a sum over its rows.
+
 ## Measurement of option C (Docling)
 
 Docling (CPU wheels of torch) on the same base image, 2 CPUs, OCR forced on every page:

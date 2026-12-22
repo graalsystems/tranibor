@@ -4953,6 +4953,50 @@ export type KnowledgeBasePatch = {
   language?: "simple" | "french" | "english" | "german" | "spanish" | "italian" | "dutch" | "portuguese" | null;
   /** the class of data it holds; `agent:manage` only; null clears it, and the organisation's default class applies. A restricted base is at least `secret`, whatever this says */
   data_class?: DataClass | null;
+  /** OCR of its pages without a text layer (ADR 0354); an absent field keeps its value. Turning it on, or naming another model, converts again the documents with pages to read */
+  ocr?: KnowledgeOcrSetting | null;
+};
+
+export type KnowledgeOcrSetting = {
+  enabled?: boolean | null;
+  /** the OCR model; null: the organisation's default (`local/tesseract`). Any other is refused until gateway vision models read pages (ADR 0354, S88-29) */
+  model?: string | null;
+  max_pages_per_document?: number | null;
+  max_usd_per_month?: number | null;
+};
+
+/** A base's OCR setting as it applies, its defaults filled in (ADR 0354 §5). */
+export type KnowledgeOcr = {
+  enabled: boolean;
+  model: string;
+  max_pages_per_document: number;
+  max_usd_per_month: number;
+  /** Tesseract's languages, from the base's search language; English always */
+  languages?: Array<string>;
+};
+
+/** What reading a base's backlog by OCR would take (ADR 0354 §5), asked before turning it on or changing its model. */
+export type KnowledgeOcrEstimate = {
+  model: string;
+  documents: number;
+  pages: number;
+  /** pages this model already read for the same file: read again for nothing */
+  pages_cached: number;
+  /** pages past the base's cap per document, which stay unread */
+  pages_over_cap: number;
+  cost_usd: number;
+};
+
+/** What OCR did for a PDF with pages without a text layer (ADR 0354 §4). */
+export type KnowledgeDocumentOcr = {
+  total_pages: number;
+  pages?: Array<{
+    page: number;
+    model: string;
+    version: string;
+  }>;
+  unread_pages?: Array<number>;
+  cost_usd?: number;
 };
 
 export type AskKnowledgeBase = {
@@ -5276,7 +5320,7 @@ export type KnowledgeDocument = {
   /** `index_failed`: converted, but the search index refused it (`error` says why, for example the embedding model is not enabled for the usage `embed`); it is not searchable until a reindex */
   status: "pending" | "converting" | "ready" | "failed" | "index_failed";
   error?: string | null;
-  /** converting again cannot repair this failure: the file itself must change (a PDF that holds no text) */
+  /** converting again cannot repair this failure: the file itself must change (a document that holds no text). A PDF of scans in a base without OCR is not one: turning OCR on reads it */
   needs_new_file?: boolean;
   /** what the conversion left out of a ready document, one sentence each (a spreadsheet read up to its row cap: `Sheet "Q3": 1200 more rows not shown`); empty when nothing was cut */
   warnings?: Array<string>;
@@ -5293,6 +5337,8 @@ export type KnowledgeDocument = {
   origin?: string;
   /** what the document's own Open Knowledge Format header declares (ADR 0174); null for a document with none, or not converted yet */
   okf?: KnowledgeDocumentOkf | null;
+  /** a PDF with pages without a text layer: the pages OCR read and with which model and version, those left unread (ADR 0354 §4); null for any other document */
+  ocr?: KnowledgeDocumentOcr | null;
 };
 
 /** The lifecycle a document's own OKF header declares (ADR 0174). `deprecated` keeps it out of runs, conversations and the index; `stale` is computed when read (now at or after `stale_after`) and changes nothing of how it is served. */
@@ -5390,6 +5436,8 @@ export type KnowledgeBase = {
   index_config?: KnowledgeIndexConfig;
   /** a built-in base's search language (S93-04) */
   language?: "simple" | "french" | "english" | "german" | "spanish" | "italian" | "dutch" | "portuguese";
+  /** OCR of its pages without a text layer (ADR 0354); null for an external base */
+  ocr?: KnowledgeOcr | null;
   /** Whether its documents are cut and embedded: always for `index`, by choice for `files` (S88-07) */
   indexed?: boolean;
   /** audit again after each sync that changed the base (S88-14) */
@@ -11432,6 +11480,7 @@ export interface Operations {
   eraseProject: { method: "POST"; path: "/projects/{id}/erase"; body: ProjectEraseRequest; response: ProjectErasure };
   estimateKnowledgeAudit: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/audit/estimate"; body: never; response: KnowledgeAuditEstimate };
   estimateKnowledgeDistillation: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/distill/estimate"; body: never; response: KnowledgeDistillEstimate };
+  estimateKnowledgeOcr: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/ocr/estimate"; body: never; response: KnowledgeOcrEstimate };
   exchangeDevicePairing: { method: "POST"; path: "/auth/device/session"; body: DevicePairingExchange; response: void };
   exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };
   exportArtifactRecords: { method: "GET"; path: "/artifacts/{id}/record-exports/{collection}"; body: never; response: void };

@@ -562,6 +562,10 @@ class Settings(BaseSettings):
     knowledge_xlsx_rows_per_sheet: int = 2000
     #: A conversion runs in a child process, killed past this delay.
     knowledge_conversion_timeout_s: float = 120.0
+    #: The OCR model a base reads its pages without text with, unless the base names another (ADR 0354).
+    knowledge_ocr_model: str = "local/tesseract"
+    #: How long the local OCR model may take per page, before the batch it is in is stopped.
+    knowledge_ocr_timeout_per_page_s: float = 30.0
     #: How long a connector's connection test may take, when it runs on save (S40-05).
     connector_test_timeout_s: float = 10.0
     #: How many conversions run at once in one API replica. One by default: the API pod has one CPU

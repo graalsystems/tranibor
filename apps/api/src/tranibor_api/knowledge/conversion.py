@@ -36,6 +36,7 @@ from ..db.session import ALL_ORGS, session_scope
 from ..logging import get_logger
 from . import okf
 from .formats import STRUCTURED
+from .pdf_pages import PageCensus, strip_marks, unread_warning
 
 logger = get_logger("choregos.knowledge")
 
@@ -58,17 +59,30 @@ def _lower_priority() -> None:
         os.nice(CONVERTER_NICE)
 
 
-#: Why a scanned document fails: no text to read. Converting the same bytes again answers the same (S88-22).
-NO_TEXT = "the document holds no text (a scanned PDF needs OCR, not supported)"
+#: Why a document without text fails: converting the same bytes again answers the same (S88-22).
+NO_TEXT = "the document holds no text"
+#: Why a PDF whose pages hold no text layer fails in a base without OCR: turning it on repairs it (ADR 0354).
+NO_TEXT_OCR_OFF = (
+    "the document holds no text layer: its pages are scans, or text drawn as shapes, which OCR reads once "
+    "it is turned on for this base"
+)
+
+
+#: Why a page without a text layer is not read outside a knowledge base.
+NO_OCR_HERE = "a scanned page, or text drawn as shapes, needs OCR, which only knowledge bases have"
 
 
 def needs_new_file(status: str, error: str | None) -> bool:
-    """Whether only another file repairs a failed document: a retry reads the same bytes and fails alike."""
+    """Whether only another file repairs a failed document: a retry reads the same bytes and fails alike. A
+    scanned PDF in a base without OCR is not one: turning OCR on reads it (ADR 0354 §8)."""
     return status == "failed" and error == NO_TEXT
 
 
 class ConversionError(RuntimeError):
     """The converter could not produce markdown; the message is what the console shows."""
+
+    #: a PDF's pages without a text layer, when that is why it failed (ADR 0354)
+    ocr: dict[str, Any] | None = None
 
 
 def title_of(markdown: str, declared: str | None, filename: str) -> str:
@@ -126,17 +140,26 @@ async def run_child(
 
 
 async def run_converter(
-    data: bytes, extension: str, *, timeout_s: float, max_bytes: int, rows_per_sheet: int | None = None
+    data: bytes,
+    extension: str,
+    *,
+    timeout_s: float,
+    max_bytes: int,
+    rows_per_sheet: int | None = None,
+    pages: bool = False,
 ) -> dict[str, Any]:
-    """Runs `knowledge.convert` in a child process; raises `ConversionError` on any failure."""
+    """Runs `knowledge.convert` in a child process; raises `ConversionError` on any failure.
+
+    With `pages`, a PDF's markdown keeps its page marks and its pages without a text layer (`pdf`), for the
+    caller to read them by OCR (ADR 0354); a PDF with no text but such pages is then not a failure here."""
     # The cap travels by argv: the child's environment is bare by design (`child_environment`).
     arguments = [extension, *([str(rows_per_sheet)] if rows_per_sheet else [])]
     stdout = await run_child("tranibor_api.knowledge.convert", arguments, data, timeout_s=timeout_s)
     # Up to `max_bytes` of JSON and UTF-8: decoded off the loop.
-    return await asyncio.to_thread(_checked_answer, stdout, max_bytes)
+    return await asyncio.to_thread(_checked_answer, stdout, max_bytes, pages)
 
 
-def _checked_answer(stdout: bytes, max_bytes: int) -> dict[str, Any]:
+def _checked_answer(stdout: bytes, max_bytes: int, pages: bool = False) -> dict[str, Any]:
     try:
         result = json.loads(stdout)
     except json.JSONDecodeError as exc:
@@ -146,10 +169,18 @@ def _checked_answer(stdout: bytes, max_bytes: int) -> dict[str, Any]:
         raise ConversionError(
             f"the converted text exceeds {max_bytes // (1024 * 1024)} MiB: split the document"
         )
-    if not markdown.strip():
-        raise ConversionError(NO_TEXT)
+    pdf = result.get("pdf") if isinstance(result.get("pdf"), dict) else None
     warnings = [str(w)[:300] for w in (result.get("warnings") or [])][:50]
-    return {"markdown": markdown, "title": result.get("title"), "warnings": warnings}
+    if pdf and not pages:
+        # Outside a knowledge base nothing reads a page by OCR: the pages are named, the marks go.
+        markdown = strip_marks(markdown) + "\n"
+        found = PageCensus(int(pdf.get("total") or 0), tuple(int(p) for p in pdf.get("without_text") or []))
+        warning = unread_warning(found, NO_OCR_HERE)
+        warnings += [warning] if warning and markdown.strip() else []
+        pdf = None
+    if not strip_marks(markdown) and not pdf:
+        raise ConversionError(NO_TEXT)
+    return {"markdown": markdown, "title": result.get("title"), "warnings": warnings, "pdf": pdf}
 
 
 async def _signature(markdown: str, document_id: str) -> list[int] | None:
@@ -213,6 +244,29 @@ async def fill_signatures(org: str, base_id: str) -> int:
     return signed
 
 
+async def _read_pages(
+    org: str, base_id: str, digest: str, data: bytes, result: dict[str, Any]
+) -> dict[str, Any] | None:
+    """Reads by OCR the pages of a PDF without a text layer, where the base allows, puts their text in place,
+    and names the pages left unread (ADR 0354); the document's `ocr` field, or `None` for any other file.
+    Raises `NO_TEXT_OCR_OFF` for a PDF of which nothing was read because the base has no OCR."""
+    pdf = result.pop("pdf", None)
+    if not pdf:
+        return None
+    from .ocr.pages import read_missing, splice, unread_warnings
+    from .pdf_pages import NEEDS_OCR
+
+    total = int(pdf.get("total") or 0)
+    outcome = await read_missing(org, base_id, digest, data, [int(p) for p in pdf.get("without_text") or []])
+    result["markdown"] = await asyncio.to_thread(splice, str(result["markdown"]), total, outcome)
+    if not result["markdown"].strip() and set(outcome.unread.values()) == {NEEDS_OCR}:
+        error = ConversionError(NO_TEXT_OCR_OFF)
+        error.ocr = outcome.summary(total)  # what turning OCR on would read (`ocr.pages.estimate`)
+        raise error
+    result["warnings"] = [*(result.get("warnings") or []), *unread_warnings(total, outcome.unread)][:50]
+    return outcome.summary(total)
+
+
 async def convert_document(org: str, document_id: str) -> str:
     """Claims one pending document, converts it, records the outcome; returns the final status.
 
@@ -237,6 +291,7 @@ async def convert_document(org: str, document_id: str) -> str:
         ).scalar_one()
         data, filename = document.content or b"", document.filename
         path = document.source_ref or filename
+        base_id, digest = document.knowledge_base_id, document.digest
     extension = PurePosixPath(filename.lower()).suffix
     try:
         result = await run_converter(
@@ -245,7 +300,9 @@ async def convert_document(org: str, document_id: str) -> str:
             timeout_s=settings.knowledge_conversion_timeout_s,
             max_bytes=settings.knowledge_max_markdown_mib * 1024 * 1024,
             rows_per_sheet=settings.knowledge_xlsx_rows_per_sheet,
+            pages=True,
         )
+        ocr = await _read_pages(org, base_id, digest, data, result)
         if extension in STRUCTURED:
             # A YAML or JSON file says nothing of where it lives: its path heads it (and titles it).
             result["markdown"] = f"# {heading_text(path)}\n\n{result['markdown']}"
@@ -257,11 +314,12 @@ async def convert_document(org: str, document_id: str) -> str:
                 "error": None,
                 "warnings": result.get("warnings") or [],
                 "converted_at": utcnow(),
+                "ocr": ocr,
             },
         )
         values["minhash"] = await _signature(str(result["markdown"]), document_id)
     except ConversionError as exc:
-        status, values = FAILED, {"error": str(exc), "markdown": None, "minhash": None}
+        status, values = FAILED, {"error": str(exc), "markdown": None, "minhash": None, "ocr": exc.ocr}
     async with session_scope(orgs=[org]) as session:
         await session.execute(
             update(KnowledgeDocument)

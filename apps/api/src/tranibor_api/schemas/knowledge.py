@@ -78,6 +78,54 @@ class ProjectKnowledgeBaseCreate(Dto):
     language: SearchLanguage = "simple"
 
 
+class KnowledgeOcrSetting(Dto):
+    """A base's OCR of the pages without a text layer (ADR 0354 §5); an absent field keeps its value."""
+
+    enabled: bool | None = None
+    #: the OCR model; `null`: the organisation's default (`local/tesseract`)
+    model: str | None = Field(default=None, max_length=200)
+    max_pages_per_document: int | None = Field(default=None, ge=1, le=2000)
+    max_usd_per_month: float | None = Field(default=None, ge=0)
+
+
+class KnowledgeOcr(Dto):
+    """A base's OCR setting as it applies, defaults filled in, and the languages it reads (ADR 0354)."""
+
+    enabled: bool = False
+    model: str
+    max_pages_per_document: int
+    max_usd_per_month: float
+    languages: list[str] = Field(default_factory=list)
+
+
+class KnowledgeOcrEstimate(Dto):
+    """What reading a base's backlog by OCR would take, before it is turned on or its model changed."""
+
+    model: str
+    #: the documents with pages to read, and those pages; `pages_cached`: already read by this model
+    documents: int
+    pages: int
+    pages_cached: int
+    #: pages past the base's cap per document, which would stay unread
+    pages_over_cap: int
+    cost_usd: float
+
+
+class KnowledgeOcrPageRead(Dto):
+    page: int
+    model: str
+    version: str
+
+
+class KnowledgeDocumentOcr(Dto):
+    """What OCR did for a PDF with pages without a text layer (ADR 0354 §4)."""
+
+    total_pages: int
+    pages: list[KnowledgeOcrPageRead] = Field(default_factory=list)
+    unread_pages: list[int] = Field(default_factory=list)
+    cost_usd: float = 0.0
+
+
 class KnowledgeBasePatch(Dto):
     #: a name of blanks is refused, as an empty one is
     name: str | None = Field(default=None, min_length=1, max_length=200)
@@ -103,6 +151,8 @@ class KnowledgeBasePatch(Dto):
     language: SearchLanguage | None = None
     #: the class of data it holds; `agent:manage` only; null (sent) clears it (ADR 0351)
     data_class: DataClassName | None = None
+    #: OCR of its pages without a text layer (ADR 0354); turning it on reads the backlog
+    ocr: KnowledgeOcrSetting | None = None
 
     @field_validator("name")
     @classmethod
@@ -193,6 +243,8 @@ class KnowledgeDocumentDto(Dto):
     origin: str = "local"
     #: what its own OKF header declares (ADR 0174); `None` without one
     okf: KnowledgeDocumentOkf | None = None
+    #: a PDF with pages without a text layer: which OCR read, with which model, which stayed unread
+    ocr: KnowledgeDocumentOcr | None = None
 
 
 class KnowledgeDocumentPage(Dto):
@@ -223,6 +275,8 @@ class KnowledgeBaseDto(Dto):
     index_connector: str | None = None
     index_config: KnowledgeIndexConfig | None = None
     language: SearchLanguage = "simple"
+    #: OCR of its pages without a text layer (ADR 0354); a built-in base only
+    ocr: KnowledgeOcr | None = None
     #: whether its documents are cut and embedded: always for `index`, by choice for `files` (S88-07)
     indexed: bool = False
     status: str

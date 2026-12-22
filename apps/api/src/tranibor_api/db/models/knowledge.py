@@ -86,6 +86,9 @@ class KnowledgeBase(Base, PkMixin, TimestampMixin):
     #: The class of data it holds, as the administrator set it (ADR 0351 §2); a `restricted` base is at least
     #: `secret` whatever this says. `NULL`: the organisation's default class applies.
     data_class: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: OCR of the pages without a text layer (ADR 0354 §5): `{enabled, model, max_pages_per_document,
+    #: max_usd_per_month}`. `NULL`: off.
+    ocr: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
 
 
 class KnowledgeGrant(Base, PkMixin, TimestampMixin):
@@ -140,6 +143,8 @@ class KnowledgeDocument(Base, PkMixin, TimestampMixin):
     #: what a `ready` conversion left out, one sentence each (S42-09e): a spreadsheet cut at its row cap
     warnings: Mapped[list[str]] = mapped_column(Json, default=list, server_default="[]")
     converted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: a PDF with pages without a text layer: which OCR read and with what, which stayed unread (ADR 0354 §4)
+    ocr: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
     #: its MinHash signature (128 integers) for near duplicates (S88-06, ADR 0346 §2); none before its
     #: next conversion, or when it has no words
     minhash: Mapped[list[int] | None] = mapped_column(Json, nullable=True, deferred=True)
