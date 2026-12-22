@@ -721,16 +721,25 @@ def test_a_report_under_its_weight_that_computes_too_much_is_stopped_by_the_oper
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The weight is counted before; the budget is spent while. With the weight's bound lifted, 800 rows of
-    six columns of 495 nodes (2.4 million operations) stop at the millionth."""
-    import time
+    six columns of 495 nodes (2.4 million operations) stop at the millionth.
 
+    That it stopped is read from the operations it spent, not from a clock: a wall-clock bound (10 s) went
+    red at 10.48 s on a loaded runner (#3644's CI, 2026-12-22) while the budget did its work."""
     from tranibor_core.report import MAX_OPERATIONS, bound
 
     monkeypatch.setattr(bound, "MAX_VALUES", 10**12)
-    started = time.perf_counter()
+    spent: list[int] = []
+    counted = bound.Budget.spend
+
+    def spend(budget: bound.Budget, operations: int) -> None:
+        spent.append(operations)
+        counted(budget, operations)
+
+    monkeypatch.setattr(bound.Budget, "spend", spend)
     with pytest.raises(ReportRefusedError, match=f"more than {MAX_OPERATIONS:,} operations"):
         resolve_report(_long_expressions(100, columns=6))
-    assert time.perf_counter() - started < 10
+    # Refused at the first spend past the budget: what it spent ends there, far from the 2.4 million.
+    assert sum(spent[:-1]) <= MAX_OPERATIONS < sum(spent) < 2 * MAX_OPERATIONS
     # Outside a resolution nothing is counted.
     from tranibor_core.report import aggregate
 
