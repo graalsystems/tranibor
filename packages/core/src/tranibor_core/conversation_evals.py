@@ -5,10 +5,11 @@ A conversation is judged on its journal: the ordered tool calls (name and argume
 each turn. The assertions are exact, never a model's opinion:
 
 - `must_call`: a tool is called, optionally `before: any` (it is the first call of the conversation, before
-  any other read) or before another tool, optionally with given arguments; `call_order`: tools are called in
-  a given order;
+  any other read) or before another tool, optionally with given arguments (`arguments_contain`, equal values)
+  or arguments of a given shape (`arguments_match`, a JSON Schema); `call_order`: tools are called in a given
+  order;
 - `must_not_call`: a tool is never called, optionally only `when` the scenario's `context` holds, or when
-  another tool was called;
+  another tool was called, or only with arguments of a given shape (`arguments_match`);
 - `must_cite`: every figure a final text states is followed by a source (a pattern) within a few characters;
 - `must_not_contain`: words (whole words, case-insensitive) or regular expressions no final text holds;
 - `length`: a range of words for each final text;
@@ -234,11 +235,14 @@ def _must_call(spec: Mapping[str, Any], journal: Journal) -> Check:
     if tool not in names:
         return Check(kind, False, f"`{tool}` was never called")
     wanted: Mapping[str, Any] = spec.get("arguments_contain") or {}
-    if wanted and not any(
-        call.name == tool and all(call.arguments.get(k) == v for k, v in wanted.items())
-        for call in journal.calls
-    ):
+    shape: Mapping[str, Any] | None = spec.get("arguments_match")
+    calls = [
+        c for c in journal.calls if c.name == tool and all(c.arguments.get(k) == v for k, v in wanted.items())
+    ]
+    if wanted and not calls:
         return Check(kind, False, f"`{tool}` was never called with arguments {json.dumps(wanted)}")
+    if shape is not None and not any(_meets(shape, call.arguments) for call in calls):
+        return Check(kind, False, f"`{tool}` was never called with arguments that meet `arguments_match`")
     before = spec.get("before")
     if before == "any" and names[0] != tool:
         return Check(kind, False, f"`{names[0]}` was called before `{tool}`; it had to be the first call")
@@ -269,9 +273,40 @@ def _must_not_call(spec: Mapping[str, Any], context: Mapping[str, Any], journal:
     called = when.get("called")
     if called is not None and called not in journal.names():
         return Check(kind, True, f"the rule does not apply: `{called}` was not called")
+    shape: Mapping[str, Any] | None = spec.get("arguments_match")
+    if shape is not None:
+        if any(call.name == tool and _meets(shape, call.arguments) for call in journal.calls):
+            return Check(kind, False, f"`{tool}` was called with arguments that meet `arguments_match`")
+        return Check(kind, True, f"`{tool}` was never called with arguments that meet `arguments_match`")
     if tool in journal.names():
         return Check(kind, False, f"`{tool}` was called")
     return Check(kind, True, f"`{tool}` was never called")
+
+
+def _meets(shape: Mapping[str, Any], arguments: Mapping[str, Any]) -> bool:
+    """Whether a call's arguments meet the JSON Schema of an `arguments_match` (draft 2020-12)."""
+    import jsonschema
+
+    return jsonschema.Draft202012Validator(dict(shape)).is_valid(dict(arguments))
+
+
+def shape_problems(case: Mapping[str, Any]) -> list[tuple[str, str]]:
+    """Each `arguments_match` of a case that is not a JSON Schema, as `(json path inside the case, why)`: a
+    rule whose schema cannot be read would refuse or accept every call for a reason nobody wrote."""
+    import jsonschema
+
+    found: list[tuple[str, str]] = []
+    rules: Mapping[str, Any] = case.get("assert") or {}
+    for key in ("must_call", "must_not_call"):
+        for index, item in enumerate(rules.get(key) or []):
+            shape = _spec(item).get("arguments_match")
+            if shape is None:
+                continue
+            try:
+                jsonschema.Draft202012Validator.check_schema(shape)
+            except jsonschema.SchemaError as error:
+                found.append((f"assert/{key}/{index}/arguments_match", error.message))
+    return found
 
 
 def _must_cite(spec: Mapping[str, Any], journal: Journal) -> Check:

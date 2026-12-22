@@ -130,3 +130,26 @@ for the judge (the deployment's default: no judge model is set). Each case was p
   refresh; the page's policy blocks the call. C14 now fails such an answer (`must_not_write`).
 
 Rerun: `uv run python tools/artifact_corpus.py --gateway … --model … --repeat 3`, the key in `TRANIBOR_GATEWAY_KEY`.
+
+## 4. C20 on dev, 2026-12-22: a refused recipe is corrected, not stripped (S63-163)
+
+C20 replays the finding of 2026-12-21 (discussion `1c4c2d6b`): the platform refused a recipe whose `parameters` was
+a list, and Ask proposed it again with only its question and script. Played as §3 was, in the API pod of the dev
+deployment (0.34.2), on `platform/standard` for Ask and for the judge, with this branch's engine, three runs each:
+
+| Ask's instructions and the refusal it reads | Runs passing every assertion | Mean rubric score |
+|:--|:--|:--|
+| Before S63-149 (Ask 0.3.13, "fields refused by workflow `make`" alone) | 0/3 | 0.03 |
+| With S63-149 (Ask 0.3.14, the input named and why) | 3/3 | 0.86 |
+
+- **Before**, every first proposal sent `parameters` as a list; twice the retry kept only `question` and `script`,
+  once it sent the list again. That is the production fault, reproduced.
+- **With the fix**, every first proposal already sent one JSON Schema object with `tools` and `params`, and every
+  retry kept all three. The scripted refusal then names a list the proposal no longer held, so the rubric scores
+  what Ask keeps, not whether its change was the one the refusal asked for.
+- **A fault of the bench, found on the way.** A suite offered `run_task` as a tool that takes any arguments; the
+  model then sent a make's inputs at the top level, which no discussion lets it do, and the first three runs
+  failed for that. The players now offer it with the definition a discussion gives it, over the assistant's
+  on-demand tasks (`conversation_tasks.task_tool`).
+
+Rerun: `uv run python tools/artifact_corpus.py --gateway … --model … --case c20 --repeat 3`.

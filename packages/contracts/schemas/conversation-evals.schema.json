@@ -58,6 +58,10 @@
           "type": "object",
           "description": "arguments the call must carry (each key equal to the given value)",
           "additionalProperties": true
+        },
+        "arguments_match": {
+          "type": "object",
+          "description": "a JSON Schema (draft 2020-12) the arguments of at least one call of the tool must meet: a shape, where `arguments_contain` says equal values (for example an input that must be an object)"
         }
       }
     },
@@ -70,6 +74,10 @@
       "properties": {
         "tool": {
           "$ref": "#/$defs/tool"
+        },
+        "arguments_match": {
+          "type": "object",
+          "description": "a JSON Schema (draft 2020-12): only a call whose arguments meet it breaks the rule; without it, any call of the tool does"
         },
         "when": {
           "type": "object",

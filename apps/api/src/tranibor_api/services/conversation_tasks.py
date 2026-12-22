@@ -21,6 +21,7 @@ earlier one becomes `replaced` and can no longer be confirmed), and its card nam
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 from sqlalchemy import select
@@ -127,17 +128,31 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
     if not record.installation_id or not record.user_id:
         return {}
     row = await session.get(AssistantInstallation, record.installation_id)
-    tasks = sorted(await _on_demand_tasks(session, row), key=lambda t: str(t["name"])) if row else []
+    tasks = await on_demand_tasks(session, row) if row else []
     if not tasks:
         return {}
-    names = [str(t["name"]) for t in tasks]
+    note = await _automations_note(session, record, [str(t["name"]) for t in tasks])
+    return {TOOL: task_tool(tasks, note)}
+
+
+async def on_demand_tasks(session: AsyncSession, row: AssistantInstallation) -> list[dict[str, Any]]:
+    """The installation's tasks a person may start from a discussion (an `on_demand` trigger)."""
+    return await _on_demand_tasks(session, row)
+
+
+def task_tool(tasks: Sequence[dict[str, Any]], note: str = "") -> LoopTool:
+    """The definition of `run_task` over the declared on-demand `tasks`, as a discussion offers it; `note` is
+    the organisation's sentence, if any (`AUTOMATIONS_OFF_NOTE`). Pure, so that a played suite offers the
+    model the same definition a discussion does (S63-163), not one that takes any arguments."""
+    ordered = sorted(tasks, key=lambda t: str(t["name"]))
+    names = [str(t["name"]) for t in ordered]
     description = (
         "Start one of the assistant's tasks for the person. It runs in the background; when it ends, its "
         "result comes back where the task says, never in this call. Tasks: "
-        + "; ".join(f"{t['name']} (its result comes back {comes_back(t)})" for t in tasks)
+        + "; ".join(f"{t['name']} (its result comes back {comes_back(t)})" for t in ordered)
         + ". To the person, say what the task does in plain words, never its name."
         + (MAKE_EDITS_NOTE if make_jobs.TASK in names else "")
-        + await _automations_note(session, record, names)
+        + note
     )
     parameters = {
         "type": "object",
@@ -153,7 +168,7 @@ async def offered(session: AsyncSession, record: AgentSessionRecord) -> dict[str
         "required": ["task"],
         "additionalProperties": False,
     }
-    return {TOOL: LoopTool(TOOL, description, parameters)}
+    return LoopTool(TOOL, description, parameters)
 
 
 #: How a `make` revises a script this discussion made (ADR 0341 §2, S102-17): by edits the platform applies.

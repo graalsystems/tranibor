@@ -75,3 +75,33 @@ def test_a_suite_names_the_task_tool_as_the_chat_does() -> None:
     from tranibor_core.plugins.assistants import TASK_TOOL
 
     assert TASK_TOOL == TOOL
+
+
+def test_a_suite_names_run_task_as_the_chat_does_and_plays_the_definition_a_discussion_gives_it() -> None:
+    """S63-163: offered as a tool that takes any arguments, `run_task` let the model send a make's inputs
+    at the top level, which no discussion would accept, and C20 measured that instead of what Ask does once
+    refused. Over the assistant's on-demand tasks, a suite gets the discussion's own definition (its `inputs`,
+    its task names); the corpus runner hands it Ask's tasks as the plugin ships them."""
+    import sys
+    from pathlib import Path
+
+    from tranibor_api.services.conversation_tasks import TOOL, task_tool
+    from tranibor_core.plugins.assistants import TASK_TOOL
+
+    assert TOOL == TASK_TOOL
+    root = Path(__file__).parents[3]
+    sys.path.insert(0, str(root / "tools"))
+    try:
+        import artifact_corpus
+    finally:
+        sys.path.remove(str(root / "tools"))
+    tasks = artifact_corpus.on_demand_tasks()
+    assert {t["name"] for t in tasks} >= {"make", "research"}
+    suite = {"cases": [{"name": "c", "turns": ["a recipe"], "assert": {"must_call": [TOOL]}}]}
+    (offered,) = suite_tools(suite, tasks)
+    assert offered == task_tool(tasks)
+    assert offered.parameters["properties"]["inputs"]["type"] == "object"
+    assert offered.parameters["additionalProperties"] is False, "a make's inputs go in `inputs`"
+    assert "script_edits" in offered.description, "the make's own note, as a discussion has it"
+    (generic,) = suite_tools(suite)
+    assert generic.parameters == {"type": "object", "additionalProperties": True}, "no tasks: no definition"

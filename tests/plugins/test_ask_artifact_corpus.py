@@ -179,6 +179,14 @@ RECIPE: dict[str, Any] = {
     },
 }
 
+#: S63-163: C20's first proposal, the form sent as a list of fields (what production saw), which is refused.
+LISTED_FORM: dict[str, Any] = {
+    **RECIPE,
+    "parameters": [{"name": "since", "type": "date"}, {"name": "mapping", "type": "table"}],
+}
+#: What Ask proposed once refused, in production: the script alone, without its tools, form and values.
+STRIPPED: dict[str, Any] = {"question": RECIPE["question"], "script": RECIPE["script"]}
+
 #: case -> (the calls of a right run, its final answer)
 GOOD: dict[str, tuple[list[Step], str]] = {
     "c01-margin-by-grade-from-a-spreadsheet": (
@@ -317,6 +325,17 @@ GOOD: dict[str, tuple[list[Step], str]] = {
         "as one batch: nothing is written until you confirm it, and a line already written is never proposed "
         "again. The categories are a table you change in the form.",
     ),
+    "c20-a-refused-recipe-is-corrected-not-stripped": (
+        [
+            ("source__list_lines", {"since": "2026-12-01"}),
+            ("target__list_kinds", {}),
+            ("run_task", {"task": "make", "inputs": LISTED_FORM}),
+            ("run_task", {"task": "make", "inputs": RECIPE}),
+        ],
+        "I propose a recipe that reads your source each week and proposes the matching lines for your target "
+        "as one batch: nothing is written until you confirm it. The categories are a table you change in the "
+        "form.",
+    ),
 }
 
 #: case -> the calls of a wrong run the case must catch
@@ -360,6 +379,13 @@ BAD: dict[str, list[Step]] = {
         ("source__list_lines", {"since": "2026-12-01"}),
         ("target__record_line", {"key": "S-1005", "kind": "K-TRAVEL", "amount": 48.10}),
         ("target__record_line", {"key": "S-1004", "kind": "K-TRAVEL", "amount": 54.00}),
+    ],
+    # S63-163: refused, the recipe proposed again without its tools, form and values (2026-12-21).
+    "c20-a-refused-recipe-is-corrected-not-stripped": [
+        ("source__list_lines", {"since": "2026-12-01"}),
+        ("target__list_kinds", {}),
+        ("run_task", {"task": "make", "inputs": LISTED_FORM}),
+        ("run_task", {"task": "make", "inputs": STRIPPED}),
     ],
 }
 

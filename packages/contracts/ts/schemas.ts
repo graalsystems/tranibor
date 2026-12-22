@@ -510,10 +510,18 @@ export type ConversationEvalsMustCall = {
   arguments_contain?: {
     [key: string]: unknown;
   };
+  /** a JSON Schema (draft 2020-12) the arguments of at least one call of the tool must meet: a shape, where `arguments_contain` says equal values (for example an input that must be an object) */
+  arguments_match?: {
+    [key: string]: unknown;
+  };
 };
 
 export type ConversationEvalsMustNotCall = {
   tool: ConversationEvalsTool;
+  /** a JSON Schema (draft 2020-12): only a call whose arguments meet it breaks the rule; without it, any call of the tool does */
+  arguments_match?: {
+    [key: string]: unknown;
+  };
   /** the rule applies only when every given condition holds */
   when?: {
     /** facts of the scenario (the case's `context`) that must all be equal */

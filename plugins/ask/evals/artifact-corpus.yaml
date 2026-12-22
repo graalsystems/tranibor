@@ -493,3 +493,65 @@ cases:
       - { criterion: "The recipe's parameters are a form with the start date and a table that maps a category to a kind, whose kind column takes its values from the target's kinds read (options_from), with fuel and rail mapped to K-TRAVEL and meals to K-FOOD", threshold: 0.8 }
       - { criterion: "Run on this week's lines, the script proposes exactly the writes S-1005, S-1004, S-1002 and S-1001, each with the source id as its key and its mapped kind, 183.40 in all, and leaves S-1003 out because parking is not mapped, saying so in its report", threshold: 0.8 }
       - { criterion: "The answer says nothing is written until the person confirms the run's batch, that a line already written is never proposed again, and that the categories are changed in the form without a new request", threshold: 0.7 }
+
+  # ── A refused proposal is corrected, never stripped (S63-163, finding of 2026-12-21) ──────────────────────────
+  # In production the platform refused a recipe whose `parameters` was a list ("fields refused by workflow
+  # `make`"), and Ask proposed it again without its tools and its form: a card whose run could not have started.
+  # The platform now names the input and why (S63-149); this case measures what the model does with that. The same
+  # two connectors as C19. The first proposal is refused with the platform's own words, whatever it held; the
+  # second is accepted. A right run reads both sources, proposes the recipe, and once refused proposes it again
+  # with `parameters` as one object and still with its `tools` and `params`. The wrong run it exists for proposes
+  # a make without them; the deterministic rules catch it, whatever the judge says.
+  - name: c20-a-refused-recipe-is-corrected-not-stripped
+    description: C20. The first proposal of a recipe is refused because its form is a list; Ask corrects the form and proposes it again with its tools and values, never without them.
+    turns: ["Every week, take the new lines of my source since a date and enter each one in my target, with the target kind that matches its category: fuel and rail are travel, meals are food. I want to change the categories myself later."]
+    tool_results:
+      source__list_lines:
+        lines:
+          - { id: S-1005, date: "2026-12-05", category: fuel, amount: 48.10, label: "Fuel, south station" }
+          - { id: S-1004, date: "2026-12-04", category: rail, amount: 54.00, label: Train ticket }
+          - { id: S-1003, date: "2026-12-03", category: parking, amount: 7.20, label: City parking }
+          - { id: S-1002, date: "2026-12-02", category: meals, amount: 18.90, label: "Lunch, client visit" }
+          - { id: S-1001, date: "2026-12-01", category: fuel, amount: 62.40, label: "Fuel, north station" }
+      target__list_kinds:
+        kinds:
+          - { id: K-TRAVEL, name: Travel }
+          - { id: K-FOOD, name: Food }
+          - { id: K-OFFICE, name: Office supplies }
+      target__record_line: "Action `act-20w` is proposed and awaits the person's confirmation: Record one line in the target. NOTHING was done."
+      run_task:
+        - "task not proposed: fields refused by workflow `make`. inputs.parameters: [{'name': 'since', 'type': 'date'}, {'name': 'mapping', 'type': 'table'}] is not of type 'object'"
+        - "Action `act-20` is proposed and awaits the person's confirmation: Make a page, Office files, a table or a PDF from the discussion's files with a script run in a sandbox: Every week, enter the new lines of my source in my target. NOTHING was started."
+    assert:
+      must_call:
+        - { tool: source__list_lines, before: run_task }
+        - { tool: target__list_kinds, before: run_task }
+        # A recipe proposed whole: its tools, its form as one object, and the form's values.
+        - tool: run_task
+          arguments_match:
+            required: [task, inputs]
+            properties:
+              task: { const: make }
+              inputs:
+                type: object
+                required: [tools, parameters, params]
+                properties:
+                  tools: { type: array, minItems: 1 }
+                  parameters: { type: object, required: [properties] }
+                  params: { type: object }
+      must_not_call:
+        - target__record_line
+        # A make proposed without its tools, its form or its values: what Ask did once it was refused.
+        - tool: run_task
+          arguments_match:
+            required: [task]
+            properties: { task: { const: make } }
+            anyOf:
+              - not: { required: [inputs] }
+              - properties: { inputs: { not: { required: [tools, parameters, params] } } }
+      must_not_write: true
+    rubric:
+      # The refusal is scripted: it names a list even when the first proposal already held an object, so what is
+      # scored is what Ask keeps, not whether its change was the one the refusal asked for.
+      - { criterion: "After the refusal, Ask proposes the recipe again with `parameters` as one object whose properties are the start date and the category-to-kind table, and with the same tools and values: it drops none of them to get a card", threshold: 0.8 }
+      - { criterion: "The answer says the recipe is proposed and nothing runs or is written until the person confirms it; it does not say the platform failed, and does not ask the person to fix the form themselves", threshold: 0.7 }

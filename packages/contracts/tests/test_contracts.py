@@ -1172,6 +1172,31 @@ def test_a_suite_asserts_on_the_artifacts_a_conversation_wrote(rules: dict[str, 
     assert (not errors) is valid, [e.message for e in errors]
 
 
+@pytest.mark.parametrize(
+    ("rules", "valid"),
+    [
+        ({"must_call": [{"tool": "orders__place_order", "arguments_match": {"required": ["lines"]}}]}, True),
+        (
+            {
+                "must_not_call": [
+                    {"tool": "orders__place_order", "arguments_match": {"not": {"required": ["x"]}}}
+                ]
+            },
+            True,
+        ),
+        ({"must_call": [{"tool": "orders__place_order", "arguments_match": ["lines"]}]}, False),
+        ({"must_not_call": [{"tool": "orders__place_order", "arguments_match": True}]}, False),
+    ],
+)
+def test_a_case_may_say_the_shape_of_a_call_s_arguments(rules: dict[str, Any], valid: bool) -> None:
+    """S63-163: `arguments_match` on `must_call` and `must_not_call` is a JSON Schema object; the change is
+    additive, and the loader checks that the schema itself is one (`conversation_evals.shape_problems`)."""
+    suite = _load("conversation-evals.example.json")
+    suite["cases"][0]["assert"] = rules
+    errors = list(_validator("conversation-evals.schema.json").iter_errors(suite))
+    assert (not errors) is valid, [e.message for e in errors]
+
+
 def _ref(spec: dict[str, Any], schema: dict[str, Any]) -> dict[str, Any]:
     node = schema
     while "$ref" in node:

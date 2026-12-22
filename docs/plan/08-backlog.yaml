@@ -5389,6 +5389,19 @@ stories:
     size: XS
     depends_on: [S63-103]
     notes: "Found on dev on 2026-12-22: asked how many projects it sees in the operator's organisation, Ask searched `query` for its slug and answered 3 of 36. `query` now also matches the project's `org:slug`."
+  - id: S63-163
+    title: "contract(schemas), test(plugin): a refused recipe is corrected, not stripped, measured on a real model (C20)"
+    stream: S63
+    sprint: 8
+    priority: 2
+    size: S
+    depends_on: [S63-149, S97-02]
+    acceptance:
+      - "A conversation case may say the shape of a call's arguments: `arguments_match`, a JSON Schema, on `must_call` (one call meets it) and `must_not_call` (only a call that meets it breaks the rule); a schema the loader cannot read is refused with its path"
+      - "A played suite offers `run_task` with the definition a discussion gives it, over the assistant's on-demand tasks, not as a tool that takes any arguments"
+      - "Ask's corpus has C20: the first proposal of a recipe is refused because its form is a list; the case fails when a make is proposed without its tools, form or values"
+      - "C20 played on dev: it fails with Ask's instructions and refusal of before S63-149 and passes with them after"
+    notes: "Asked on 2026-12-22, after S63-149 (#3508, #3561): nothing showed that a real model corrects its proposal from the refusal."
   - id: S63-156
     title: "fix(core,api,contracts): a recipe's form keeps the order it was written in"
     stream: S63

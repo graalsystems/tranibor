@@ -17,6 +17,7 @@ deployment opted out with `conversation_suites_require_model = false`.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Any
 
 import httpx
@@ -87,11 +88,13 @@ def gateway_complete(
 EVAL_CATALOGUE = "- project `apps`, workflow `dev-feature` (a feature, delivered as a pull request)"
 
 
-def suite_tools(suite: dict[str, Any]) -> list[LoopTool]:
+def suite_tools(suite: dict[str, Any], tasks: Sequence[dict[str, Any]] = ()) -> list[LoopTool]:
     """The tools a suite's cases name, offered to the model: `write_artifact`, `edit_artifact` and
     `write_records` with the definition the chat gives them (S97-02), so that a case measures the artifact Ask
-    would write, and `propose_application` with its own (S97-10) over one project of the case's; every other
-    tool answers from the case's `tool_results`.
+    would write, `propose_application` with its own (S97-10) over one project of the case's, and `run_task`
+    with the one a discussion gives it over the assistant's on-demand `tasks` (S63-163: offered as a tool that
+    takes any arguments, the model sent a make's inputs at the top level, which no discussion would let it);
+    every other tool answers from the case's `tool_results`.
 
     A case states no organisation, so it is played as one that turned `artifacts.records` on (S97-09j): the
     chat's definitions there (`conversation_documents.TOOLS`), where `write_artifact` teaches the records
@@ -99,7 +102,11 @@ def suite_tools(suite: dict[str, Any]) -> list[LoopTool]:
     from .conversation_applications import PROPOSE_APPLICATION, application_tool
 
     names = sorted({tool for case in suite.get("cases") or [] for _, tool in tools_named(case)})
+    from .conversation_tasks import TOOL, task_tool
+
     definitions = {**conversation_documents.TOOLS, PROPOSE_APPLICATION: application_tool(EVAL_CATALOGUE)}
+    if tasks:
+        definitions[TOOL] = task_tool(tasks)
     return loop_tools(names, definitions)
 
 
@@ -130,14 +137,17 @@ async def default_player(
         raise CannotPlayError("no model is configured: the gateway has no key, so the suite cannot be played")
     if await org_brings_its_gateway(session, agent.org_id):
         raise CannotPlayError("the organisation brings its own gateway, which the platform has no key for")
+    from .conversation_tasks import on_demand_tasks
+
     spec = await _spec_of(session, agent, version)
+    tasks = await on_demand_tasks(session, row)
     transport = _OVERRIDES.get("transport")
     complete = gateway_complete(settings.gateway_url, settings.gateway_master_key, transport=transport)
     model = player_model_of(spec, settings)
     return await play_suite(
         suite,
         instructions=spec.instructions,
-        tools=suite_tools(suite),
+        tools=suite_tools(suite, tasks),
         complete_for=lambda case: complete,
         judge=judge_with(complete, judge_model_of(settings)),
         model=model,

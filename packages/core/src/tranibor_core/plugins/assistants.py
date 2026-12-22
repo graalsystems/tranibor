@@ -35,7 +35,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
 
 from ..applications import APPLICATION_TOOL
-from ..conversation_evals import ARTIFACT_TOOLS, tools_named
+from ..conversation_evals import ARTIFACT_TOOLS, shape_problems, tools_named
 from ..dsl.parser import parse_workflow
 from ..errors import ValidationError
 
@@ -380,6 +380,9 @@ def check_suite(suite: dict[str, Any], ref: str, doc: dict[str, Any], problems: 
         if case["name"] in seen:
             problems.append(f"{ref}:cases/{index}/name: case `{case['name']}` is declared twice")
         seen.add(case["name"])
+        problems.extend(
+            f"{ref}:cases/{index}/{where}: not a JSON Schema: {why}" for where, why in shape_problems(case)
+        )
         scripted = set(case.get("tool_results") or {}) if not _mappings(doc.get("tools")) else set()
         for where, tool in tools_named(case):
             if tool not in known and not (tool in scripted and _CONNECTOR_TOOL.fullmatch(tool)):

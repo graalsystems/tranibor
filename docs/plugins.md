@@ -669,6 +669,23 @@ cases:
     rubric: [{ criterion: explains without recommending a purchase, threshold: 0.8 }]   # scored by the judge model
 ```
 
+A `must_call` may say the arguments of the call: `arguments_contain` gives values each key must equal, and
+`arguments_match` (S63-163) a JSON Schema (draft 2020-12) the arguments must meet, for a shape that equal values
+cannot say (an input that must be an object, a list that must not be empty); at least one call of the tool meets
+both. A `must_not_call` with `arguments_match` is broken only by a call that meets it, so that a case can refuse a
+call made without what it needs and still let the tool be called. A schema the loader cannot read is refused with
+its path:
+
+```yaml
+    assert:
+      must_call:
+        - tool: run_task
+          arguments_match: { properties: { inputs: { required: [tools, parameters] } } }
+      must_not_call:
+        - tool: run_task
+          arguments_match: { properties: { inputs: { not: { required: [tools, parameters] } } } }
+```
+
 A case may also assert on the artifacts the conversation wrote (S97-02): `must_write` lists artifacts, each
 matched by at least one written with `write_artifact` (an empty entry is any artifact), and read as it stands
 once every `edit_artifact` that followed is applied; `must_not_write: true` refuses any document call, a refused

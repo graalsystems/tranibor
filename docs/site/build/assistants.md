@@ -313,7 +313,9 @@ A case is a list of user `turns`, `tool_results` that stand for the sources (the
 `need__operation`), and two kinds of check.
 
 1. **Assertions** are exact and run first, on the journal of the conversation: `must_call` (with
-   `before: any` or a tool), `must_not_call` (which can carry a `when` on the context), `call_order`,
+   `before: any` or a tool, `arguments_contain` for values and `arguments_match` for a JSON Schema the
+   arguments meet), `must_not_call` (which can carry a `when` on the context, and an `arguments_match` that
+   only a matching call breaks), `call_order`,
    `must_cite` (a figure pattern and the source pattern that must follow), `must_not_contain` (text or
    `regex`) and `length`. A rule such as "never read the account before the quote" is a fact of the
    journal, not an opinion.

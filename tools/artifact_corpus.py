@@ -39,6 +39,7 @@ from tranibor_core.prompt_loop import Complete, LoopTool
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "plugins" / "ask" / "evals" / "artifact-corpus.yaml"
 AGENT = ROOT / "plugins" / "ask" / "agents" / "ask.yaml"
+ASSISTANT = ROOT / "plugins" / "ask" / "assistants" / "ask.yaml"
 KEY_VARIABLE = "TRANIBOR_GATEWAY_KEY"
 _SCORE = re.compile(r"^scored (\d+(?:\.\d+)?)")
 
@@ -89,6 +90,17 @@ def instructions() -> str:
     return str(doc["agent"]["spec"]["instructions"])
 
 
+def on_demand_tasks() -> list[dict[str, Any]]:
+    """Ask's tasks a person may start from a discussion, as the plugin ships them: `run_task` is offered over
+    these, with the definition a discussion gives it (S63-163)."""
+    doc = yaml.safe_load(ASSISTANT.read_text(encoding="utf-8"))
+    return [
+        task
+        for task in doc.get("tasks") or []
+        if any(trigger.get("kind") == "on_demand" for trigger in task.get("triggers") or [])
+    ]
+
+
 def layouts(journal: Journal) -> list[str]:
     return [artifact.layout for artifact in journal.artifacts().values()]
 
@@ -103,7 +115,7 @@ async def play(
 ) -> list[Outcome]:
     """Every case (or the ones whose name starts with `only`), played `repeat` times, checked and judged: a
     model is not deterministic, so a baseline counts the runs a case passes rather than trusting one."""
-    tools = suite_tools(suite)
+    tools = suite_tools(suite, on_demand_tasks())
     text = instructions()
     outcomes: list[Outcome] = []
     for run in range(1, repeat + 1):

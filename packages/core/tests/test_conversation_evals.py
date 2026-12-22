@@ -65,6 +65,37 @@ def test_must_call_before_a_tool_and_with_arguments() -> None:
     assert _verdict(with_args, good) and not _verdict(with_args, bad)
 
 
+#: A shape of arguments (S63-163): an order whose `lines` is a non-empty list, which equal values cannot say.
+LINES = {"required": ["lines"], "properties": {"lines": {"type": "array", "minItems": 1}}}
+
+
+def test_must_call_with_a_shape_of_arguments_needs_one_call_that_meets_it() -> None:
+    rules = {"must_call": [{"tool": ORDER, "arguments_match": LINES}]}
+    listed = ToolCall(ORDER, {"lines": [{"isin": "FR1"}], "side": "buy"})
+    stripped = ToolCall(ORDER, {"side": "buy"})
+    assert _verdict(rules, Journal(calls=[stripped, listed], texts=["x"])), "one call meets it"
+    failed = evaluate_case(
+        {"name": "c", "turns": ["t"], "assert": rules}, Journal(calls=[stripped], texts=["x"])
+    )
+    assert not failed.passed and "arguments_match" in failed.failures[0].reason
+    assert not _verdict(rules, Journal(calls=[ToolCall(ORDER, {"lines": "FR1"})], texts=["x"])), "not a list"
+    both = {"must_call": [{"tool": ORDER, "arguments_contain": {"side": "sell"}, "arguments_match": LINES}]}
+    assert not _verdict(both, Journal(calls=[listed, ToolCall(ORDER, {"side": "sell"})], texts=["x"])), (
+        "one call meets both, not one each"
+    )
+
+
+def test_must_not_call_with_a_shape_of_arguments_fails_only_on_a_call_that_meets_it() -> None:
+    stripped_shape = {"not": LINES}
+    rules = {"must_not_call": [{"tool": ORDER, "arguments_match": stripped_shape}]}
+    listed = ToolCall(ORDER, {"lines": [{"isin": "FR1"}]})
+    assert _verdict(rules, Journal(calls=[listed], texts=["x"])), "a call that does not meet it is allowed"
+    assert _verdict(rules, _journal([QUOTE], "x")), "never called"
+    stripped = Journal(calls=[listed, ToolCall(ORDER, {"side": "buy"})], texts=["x"])
+    failed = evaluate_case({"name": "c", "turns": ["t"], "assert": rules}, stripped)
+    assert not failed.passed and "arguments_match" in failed.failures[0].reason
+
+
 def test_call_order_is_a_subsequence() -> None:
     rules = {"call_order": [[POSITIONS, QUOTE]]}
     assert _verdict(rules, _journal([POSITIONS, "news__search_news", QUOTE], "x"))
@@ -287,6 +318,16 @@ def test_a_tool_that_is_not_an_operation_of_the_assistant_is_refused(plugin: Pat
     problems = _edit_suite(plugin, change)
     assert any("cases/0/assert/must_call/0/tool: `market_data__delete_everything`" in p for p in problems)
     assert any("cases/0/tool_results/crm__get_contact: `crm__get_contact`" in p for p in problems)
+
+
+def test_a_shape_of_arguments_that_is_not_a_json_schema_is_refused_with_its_path(plugin: Path) -> None:
+    def change(doc: dict[str, Any]) -> None:
+        doc["cases"][0]["assert"]["must_not_call"] = [{"tool": ORDER, "arguments_match": {"type": "list"}}]
+
+    problems = _edit_suite(plugin, change)
+    assert any("cases/0/assert/must_not_call/0/arguments_match: not a JSON Schema" in p for p in problems), (
+        problems
+    )
 
 
 def test_a_suite_for_another_agent_and_a_duplicate_case_are_refused(plugin: Path) -> None:
