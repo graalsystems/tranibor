@@ -433,6 +433,9 @@ export const shell = {
   "shell.aiAccounts.ask.help":
     "For the discussions whose model is a {subscription} one, in your personal space and where your choice above lets it serve. The platform masks what your organisation masks before it sends anything, and an answer takes a few seconds more to start. The other discussions, and a message with an image, use your organisation's models.",
   "shell.aiAccounts.check.do": "Check",
+  // The (i) beside the button: a name that does not contain the button's, so neither a screen reader's list of
+  // buttons nor a search by name confuses the two.
+  "shell.aiAccounts.check.helpLabel": "How the test works",
   "shell.aiAccounts.check.help":
     "Sends {subscription} one short message: it uses a very small part of your plan and may open your five-hour window.",
   "shell.aiAccounts.check.running": "Checking: {subscription} is asked for one word. It can take a minute.",

@@ -229,6 +229,14 @@ describe("SidePanel (S91-36: over the page, closed by a press elsewhere)", () =>
     expect(screen.getByRole("separator")).toHaveAttribute("aria-valuenow", String(SIDE_PANEL_MAX_WIDTH));
   });
 
+  it("does not hang past a phone's edge while it opens: it fades in below 640 px and slides only from there up", () => {
+    const sheet = css();
+    expect(sheet).toMatch(/\.tranibor-side-panel\s*{\s*animation: tranibor-side-panel-fade /);
+    const fade = /@keyframes tranibor-side-panel-fade\s*{([^@]*?)}\s*}/.exec(sheet)![1];
+    expect(fade).not.toMatch(/transform/);
+    expect(sheet).toMatch(/@media \(min-width: 640px\)\s*{\s*\.tranibor-side-panel\s*{\s*animation-name: tranibor-side-panel-in;/);
+  });
+
   it("is not animated under reduced motion", () => {
     expect(css()).toMatch(/prefers-reduced-motion: reduce\)\s*{\s*\.tranibor-side-panel\s*{\s*animation: none/);
   });

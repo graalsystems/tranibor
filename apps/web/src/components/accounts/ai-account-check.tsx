@@ -30,7 +30,7 @@ export function AiAccountCheck({
       <Button size="sm" disabled={busy || running} onClick={onCheck}>
         {t("shell.aiAccounts.check.do")}
       </Button>
-      <InfoTip label={t("shell.infoTip.about", { title: t("shell.aiAccounts.check.do") })}>
+      <InfoTip label={t("shell.aiAccounts.check.helpLabel")}>
         {t("shell.aiAccounts.check.help", { subscription })}
       </InfoTip>
       <p role="status" className="max-w-md text-xs text-ink-muted">

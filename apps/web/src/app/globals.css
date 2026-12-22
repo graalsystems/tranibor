@@ -355,8 +355,23 @@ html[data-wall] body {
     opacity: 1;
   }
 }
+/* Below 640 px the panel takes the whole width: a slide from 24 px to the right would hang it past the screen's edge
+   for 160 ms (e2e egress-modal and procedures at 390 px), so it only fades in there. */
+@keyframes tranibor-side-panel-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 .tranibor-side-panel {
-  animation: tranibor-side-panel-in 160ms ease-out;
+  animation: tranibor-side-panel-fade 160ms ease-out;
+}
+@media (min-width: 640px) {
+  .tranibor-side-panel {
+    animation-name: tranibor-side-panel-in;
+  }
 }
 .tranibor-side-panel.raised {
   box-shadow: -16px 0 32px -16px rgb(0 0 0 / 0.35), var(--tranibor-shadow-raised);

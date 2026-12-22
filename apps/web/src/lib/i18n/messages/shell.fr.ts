@@ -442,6 +442,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.aiAccounts.ask.help":
     "Pour les discussions dont le modèle est un modèle {subscription}, dans votre espace personnel et là où votre choix ci-dessus lui permet de servir. La plateforme masque ce que votre organisation masque avant tout envoi, et une réponse met quelques secondes de plus à commencer. Les autres discussions, et un message avec une image, utilisent les modèles de votre organisation.", // lang: fr-ok
   "shell.aiAccounts.check.do": "Vérifier", // lang: fr-ok
+  "shell.aiAccounts.check.helpLabel": "Comment se fait le test", // lang: fr-ok
   "shell.aiAccounts.check.help":
     "Envoie un court message à {subscription} : cela use une très petite part de votre forfait et peut ouvrir votre plage de cinq heures.", // lang: fr-ok
   "shell.aiAccounts.check.running": "Vérification : un mot est demandé à {subscription}. Cela peut prendre une minute.", // lang: fr-ok

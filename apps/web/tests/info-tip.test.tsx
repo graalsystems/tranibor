@@ -142,7 +142,7 @@ describe("my AI accounts", () => {
     for (const [label, explanation] of [
       ["About My AI accounts", /the platform does not mask secrets or personal data in them\./],
       ["About Token of your Claude subscription", /^Run `claude setup-token` on your machine and paste what it prints\.$/],
-      ["About Check", /^Sends Claude one short message:/],
+      ["How the test works", /^Sends Claude one short message:/],
       ["About Use it for", /^A run is yours in your personal space/],
       ["About Also answer my questions in Ask", /^For the discussions whose model is a Claude one/],
       ["About Keep for myself", /^Past it, your next runs and answers use the organisation's model/],
@@ -151,6 +151,8 @@ describe("my AI accounts", () => {
       expect(about).toHaveAccessibleDescription(explanation);
       expect(folded(document.getElementById(about.getAttribute("aria-describedby")!))).toBe(true);
     }
+    // The (i)'s name does not contain the button's: a search for "Check" finds the button alone (e2e my-ai-accounts).
+    expect(screen.getAllByRole("button", { name: /check/i })).toHaveLength(1);
     // The status next to Check says only what happened: nothing yet.
     const status = screen.getByRole("button", { name: "Check" }).parentElement!.querySelector("[role='status']")!;
     expect(status.textContent).toBe("");

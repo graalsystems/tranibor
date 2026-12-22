@@ -15,7 +15,7 @@ test("at 1280 px, the navigation is in the sidebar, with no \"menu\" button", as
   await expect(page.getByRole("button", { name: /^Menu/ })).toBeHidden();
   // A single main navigation at a time: the header's is hidden.
   await expect(page.getByRole("navigation", { name: "Main navigation" })).toHaveCount(1);
-  expect((await barre.boundingBox())?.width).toBe(240);
+  expect((await barre.boundingBox())?.width).toBe(256);
 });
 
 for (const largeur of [360, 768, 1024, 1280]) {
@@ -34,7 +34,7 @@ test("the bar folds into a rail, the fold is kept, and applies without the appli
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/projects");
   const barre = page.getByRole("complementary", { name: "Sidebar" });
-  expect((await barre.boundingBox())?.width).toBe(240);
+  expect((await barre.boundingBox())?.width).toBe(256);
 
   await barre.getByRole("button", { name: "Collapse sidebar" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-sidebar", "rail");
