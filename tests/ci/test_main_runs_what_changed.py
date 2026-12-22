@@ -9,6 +9,7 @@ unconditionally run in the full run: every three hours, on demand, and in the me
 from __future__ import annotations
 
 import pathlib
+import re
 from typing import Any
 
 import yaml
@@ -55,6 +56,20 @@ def test_every_job_that_ran_on_every_push_to_main_runs_in_the_full_run() -> None
     full = {name for name, job in jobs.items() if FULL in str(job.get("if", ""))}
     for name in ("web", "personal-install", "cli-binary", "cluster-proof", "hosted-images", "local-install"):
         assert name in full, name
+
+
+def test_every_job_its_paths_select_also_runs_in_the_full_run() -> None:
+    """On a manual run of a branch other than main, `dorny/paths-filter` compares with main: the version PR
+    of 0.34.0 had `vscode` and `desktop` skipped in its full run (2026-12-21), so a full run proved neither.
+    Every job a paths output selects runs in the full run too, except `images` (its own rule above)."""
+    jobs = _workflow()["jobs"]
+    by_paths_only = sorted(
+        name
+        for name, job in jobs.items()
+        if re.search(r"needs\.changes\.outputs\.[\w-]+ == 'true'", str(job.get("if", "")))
+        and FULL not in str(job.get("if", ""))
+    )
+    assert by_paths_only == ["images"]
 
 
 def test_a_push_to_main_is_never_cancelled_nor_collapsed() -> None:

@@ -30,7 +30,7 @@ def _filters() -> dict:  # type: ignore[type-arg]
 def test_the_job_runs_on_the_app_and_on_the_contract_it_is_written_against() -> None:
     assert set(_filters()["android"]) >= {"apps/android/**", "packages/contracts/openapi.yaml"}
     job = _workflow()["jobs"]["android"]
-    assert job["if"] == "needs.changes.outputs.android == 'true'"
+    assert job["if"] == "needs.changes.outputs.android == 'true' || needs.changes.outputs.full == 'true'"
     assert _workflow()["jobs"]["changes"]["outputs"]["android"] == "${{ steps.filter.outputs.android }}"
 
 

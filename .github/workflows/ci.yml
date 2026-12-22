@@ -466,7 +466,7 @@ jobs:
 
   python:
     needs: changes
-    if: needs.changes.outputs.python == 'true' || needs.changes.outputs.contracts == 'true'
+    if: needs.changes.outputs.python == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ${{ needs.changes.outputs.python-runner }}
     # A real PostgreSQL: RLS does not exist on SQLite, and it was "tested" for a
     # week without ever running (status review of 2026-09-24). `test_rls_postgres.py` only
@@ -533,7 +533,7 @@ jobs:
     # The two jobs now run side by side, each with its own service, and each pytest spreads over the
     # runner's cores (one database per worker, `conftest.py` at the root).
     needs: changes
-    if: needs.changes.outputs.python == 'true' || needs.changes.outputs.contracts == 'true'
+    if: needs.changes.outputs.python == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ${{ needs.changes.outputs.python-runner }}
     services:
       postgres:
@@ -587,7 +587,7 @@ jobs:
     # `core-without-plugins` job runs the core's whole suite in the same environment, less the files
     # `tests/core_alone/need_the_plugins.txt` lists (a ceiling: a file leaves it and none is added).
     needs: changes
-    if: needs.changes.outputs.python == 'true' || needs.changes.outputs.contracts == 'true'
+    if: needs.changes.outputs.python == 'true' || needs.changes.outputs.contracts == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ${{ needs.changes.outputs.light-runner }}
     timeout-minutes: 20
     env:
@@ -620,7 +620,7 @@ jobs:
 
   contracts:
     needs: changes
-    if: needs.changes.outputs.contracts == 'true'
+    if: needs.changes.outputs.contracts == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ${{ needs.changes.outputs.light-runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -677,7 +677,7 @@ jobs:
     # generated contract, the unit suite on the fakes with its coverage floor, then the VSIX the editor installs,
     # kept as a build artefact. Node 24 as the console's job; the bundle targets the editor's own runtime.
     needs: changes
-    if: needs.changes.outputs.vscode == 'true'
+    if: needs.changes.outputs.vscode == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ${{ needs.changes.outputs.light-runner }}
     timeout-minutes: 15
     defaults:
@@ -702,7 +702,7 @@ jobs:
     # keys exist only where a release is cut (docs/android.md). Temurin 17 and the pinned Gradle wrapper (its
     # checksum is in gradle-wrapper.properties); the runner's own Android SDK.
     needs: changes
-    if: needs.changes.outputs.android == 'true'
+    if: needs.changes.outputs.android == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -721,7 +721,7 @@ jobs:
 
   charts:
     needs: changes
-    if: needs.changes.outputs.charts == 'true'
+    if: needs.changes.outputs.charts == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ${{ needs.changes.outputs.light-runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -775,7 +775,7 @@ jobs:
 
   conformance-backends:
     needs: changes
-    if: needs.changes.outputs.python == 'true'
+    if: needs.changes.outputs.python == 'true' || needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1617,7 +1617,7 @@ jobs:
     # ships for (section 10). The library needs no WebView, so the tests run on a bare runner; the window shell
     # (`--features app`) is built by the release (S89-50) and driven by the end-to-end test (S89-49).
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.desktop == 'true' || needs.changes.outputs.full == 'true'
     strategy:
       fail-fast: false
       matrix:

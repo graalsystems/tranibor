@@ -29,7 +29,7 @@ def _filters() -> dict:
 def test_the_job_runs_on_the_extension_and_on_the_contract_it_is_typed_by() -> None:
     assert set(_filters()["vscode"]) >= {"apps/vscode/**", "packages/contracts/ts/**"}
     job = _workflow()["jobs"]["vscode"]
-    assert job["if"] == "needs.changes.outputs.vscode == 'true'"
+    assert job["if"] == "needs.changes.outputs.vscode == 'true' || needs.changes.outputs.full == 'true'"
     assert _workflow()["jobs"]["changes"]["outputs"]["vscode"] == "${{ steps.filter.outputs.vscode }}"
 
 
