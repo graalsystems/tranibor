@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Suspense } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import KnowledgeBasePage from "@/app/knowledge/[slug]/page";
@@ -9,6 +9,13 @@ import type { KnowledgeBase, KnowledgeGrant } from "@/lib/types";
 import { documentsServer } from "./page";
 import { offered, pick } from "./pick";
 
+// The page is in tabs (OR-1222-knowledge-page): the access card is on the Access tab, the default here.
+const query = vi.hoisted(() => ({ current: new URLSearchParams() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/knowledge/architecture",
+  useSearchParams: () => query.current,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -51,7 +58,8 @@ const base: KnowledgeBase = {
   grants: [{ subject_type: "group", subject: "architects", display: "architects", role: "editor" }],
 };
 
-function show(value: KnowledgeBase) {
+function show(value: KnowledgeBase, tab = "access") {
+  query.current = new URLSearchParams(tab === "overview" ? {} : { tab });
   vi.mocked(api.knowledgeBase).mockResolvedValue(value);
   vi.mocked(api.knowledgeDocuments).mockImplementation(documentsServer(value.documents ?? []));
   return act(async () => {
@@ -180,29 +188,44 @@ describe("the access card (S42-11)", () => {
   });
 
   it("an editor sees no grants table, only its role", async () => {
-    await show({ ...base, can: { ...ALL, share: false, widen: false, archive: false }, my_role: "editor", grants: null });
+    const editor: KnowledgeBase = { ...base, can: { ...ALL, share: false, widen: false, archive: false }, my_role: "editor", grants: null };
+    await show(editor);
     const card = await screen.findByTestId("knowledge-access");
     expect(card).toHaveTextContent("you: editor");
     expect(screen.queryByTestId("knowledge-grants")).toBeNull();
     expect(screen.queryByRole("button", { name: "Save access" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Distill" })).toBeEnabled();
-    expect(screen.getByLabelText("Documents to upload")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit details" })).toBeInTheDocument();
+    cleanup();
+    await show(editor, "overview");
+    expect(await screen.findByRole("button", { name: "Distill" })).toBeEnabled();
+    cleanup();
+    await show(editor, "documents");
+    expect(await screen.findByLabelText("Documents to upload")).toBeInTheDocument();
   });
 
   it("a reader changes nothing: gestures disabled with the server's sentence, no upload, no source form", async () => {
     const reason = "You read this knowledge base through a viewer grant: editors change it.";
-    await show({ ...base, can: NOTHING, my_role: "viewer", grants: null, cannot_reason: reason });
+    const reader: KnowledgeBase = { ...base, can: NOTHING, my_role: "viewer", grants: null, cannot_reason: reason };
+    await show(reader);
     await screen.findByTestId("knowledge-access");
-    await screen.findByTestId("knowledge-documents");
-    const distill = screen.getByRole("button", { name: "Distill" });
+    expect(screen.queryByRole("button", { name: "Edit details" })).toBeNull();
+    cleanup();
+    await show(reader, "overview");
+    const distill = await screen.findByRole("button", { name: "Distill" });
     expect(distill).toBeDisabled();
     expect(distill).toHaveAttribute("title", reason);
+    fireEvent.click(distill);
+    expect(api.distillKnowledgeBase).not.toHaveBeenCalled();
+    cleanup();
+    await show(reader, "documents");
+    await screen.findByTestId("knowledge-documents");
     for (const del of screen.getAllByRole("button", { name: "Delete" })) expect(del).toBeDisabled();
     expect(screen.queryByRole("button", { name: "Convert again" })).toBeNull();
     expect(screen.queryByLabelText("Documents to upload")).toBeNull();
     expect(screen.getByTestId("knowledge-read-only")).toHaveTextContent(reason);
+    cleanup();
+    await show(reader, "sources");
+    await screen.findByTestId("knowledge-tabs");
     expect(screen.queryByRole("button", { name: "add source" })).toBeNull();
-    fireEvent.click(distill);
-    expect(api.distillKnowledgeBase).not.toHaveBeenCalled();
   });
 });

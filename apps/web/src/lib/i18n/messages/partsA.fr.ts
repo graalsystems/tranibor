@@ -402,7 +402,7 @@ export const partsA: Record<keyof typeof english, string> = {
     "Vous pouvez lire cette base de connaissances, mais pas la modifier.", // lang: fr-ok
   "partsA.knowledgeBase.noDocument": "Aucun document pour l'instant", // lang: fr-ok
   "partsA.knowledgeBase.uploadOrAdd":
-    "Téléversez des fichiers ci-dessus, ou ajoutez une source ci-dessous.", // lang: fr-ok
+    "Téléversez des fichiers ci-dessus, ou ajoutez une source dans l'onglet Sources.", // lang: fr-ok
   "partsA.knowledgeBase.nobodyAdded": "Personne n'a encore ajouté de document.", // lang: fr-ok
   "partsA.knowledgeBase.searchByName": "Rechercher des documents par nom", // lang: fr-ok
   "partsA.knowledgeBase.searchPlaceholder": "Titre ou nom de fichier", // lang: fr-ok
@@ -423,6 +423,21 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.knowledgeBase.close": "Fermer", // lang: fr-ok
   "partsA.knowledgeBase.readingDocument": "lecture…", // lang: fr-ok
   "partsA.knowledgeBase.notConverted": "non converti ({status})", // lang: fr-ok
+  "partsA.knowledgeBase.sections": "Sections de {name}", // lang: fr-ok
+  "partsA.knowledgeBase.tab.overview": "Vue d'ensemble", // lang: fr-ok
+  "partsA.knowledgeBase.tab.documents": "Documents", // lang: fr-ok
+  "partsA.knowledgeBase.tab.sources": "Sources", // lang: fr-ok
+  "partsA.knowledgeBase.tab.quality": "Qualité", // lang: fr-ok
+  "partsA.knowledgeBase.tab.index": "Index", // lang: fr-ok
+  "partsA.knowledgeBase.tab.access": "Accès", // lang: fr-ok
+  "partsA.knowledgeProperties.edit": "Modifier les détails", // lang: fr-ok
+  "partsA.knowledgeProperties.name": "Nom", // lang: fr-ok
+  "partsA.knowledgeProperties.slugHint": "Son adresse, {slug}, ne change pas.", // lang: fr-ok
+  "partsA.knowledgeProperties.description": "Description", // lang: fr-ok
+  "partsA.knowledgeProperties.descriptionHint": "Ce que contient la base et quand s'en servir, en une phrase ou deux. Laissez vide pour aucune.", // lang: fr-ok
+  "partsA.knowledgeProperties.save": "Enregistrer", // lang: fr-ok
+  "partsA.knowledgeProperties.cancel": "Annuler", // lang: fr-ok
+  "partsA.knowledgeProperties.noDescription": "Aucune description.", // lang: fr-ok
   "partsA.knowledgeDistill.notPriced": "non tarifé", // lang: fr-ok
   "partsA.knowledgeDistill.stop": "Arrêter", // lang: fr-ok
   "partsA.knowledgeDistill.relaunch": "Relancer", // lang: fr-ok

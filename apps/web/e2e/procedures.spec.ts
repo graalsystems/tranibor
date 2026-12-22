@@ -38,7 +38,8 @@ test("choosing Entra ID shows what to grant, and what stays unproven", async ({ 
 });
 
 test("adding a Confluence source opens its procedure, and the connector's is one click away", async ({ page }) => {
-  await page.goto("/knowledge/architecture-framework");
+  // The sources have a tab of their own (OR-1222-knowledge-page).
+  await page.goto("/knowledge/architecture-framework?tab=sources");
   // The sources come first; the form opens from its button, on a kind the organisation can sync.
   await page.getByRole("button", { name: "Add a source" }).click();
   await page.getByLabel("source kind").selectOption("confluence");

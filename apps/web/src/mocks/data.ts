@@ -2893,10 +2893,14 @@ export const readOnlyKnowledgeBase: KnowledgeBase = {
 /** The grants written during the page's life, by base: the next read gives them back (S42-11). */
 const writtenGrants = new Map<string, Array<Record<string, unknown>>>();
 
-/** A base with the grants the page wrote since it loaded. */
+/** The name and description edited during the page's life, by base: the next read gives them back. */
+const editedProperties = new Map<string, Pick<KnowledgeBase, "name" | "description">>();
+
+/** A base with the grants and the properties the page wrote since it loaded. */
 function withWrittenGrants(base: KnowledgeBase): KnowledgeBase {
   const written = writtenGrants.get(base.slug);
-  return written ? ({ ...base, grants: written } as KnowledgeBase) : base;
+  const edited = { ...base, ...editedProperties.get(base.slug) };
+  return written ? ({ ...edited, grants: written } as KnowledgeBase) : edited;
 }
 
 /** A base's health report in demo mode (S88-03): a few lines worth acting on, and an eval that ran. */
@@ -4999,7 +5003,16 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (baseRoute && method === "PATCH") {
     const slug = decodeURIComponent(baseRoute[1] ?? "");
     const known = [...knowledgeBases, readOnlyKnowledgeBase].find((b) => b.slug === slug) ?? knowledgeBase;
-    return { ...known, ...(body as object) } as T;
+    const patch = body as Partial<KnowledgeBase>;
+    if (patch.name !== undefined || patch.description !== undefined) {
+      // Like the API: the name stays when absent, a null description removes it; the next read shows both.
+      const before = editedProperties.get(known.slug) ?? { name: known.name, description: known.description };
+      editedProperties.set(known.slug, {
+        name: patch.name ?? before.name,
+        description: patch.description === undefined ? before.description : patch.description,
+      });
+    }
+    return { ...withWrittenGrants(known), ...(body as object) } as T;
   }
   if (method === "POST" && /^\/orgs\/[^/]+\/knowledge$/.test(path)) {
     // The base created, as the body says it (its slug, scope and projects): the page opens it next.

@@ -13,9 +13,12 @@ import { pick } from "./pick";
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 const push = vi.hoisted(() => vi.fn());
+// A base's page is in tabs (OR-1222-knowledge-page): these tests read its Documents tab.
+const query = vi.hoisted(() => ({ current: new URLSearchParams("tab=documents") }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: vi.fn() }),
   usePathname: () => "/knowledge",
+  useSearchParams: () => query.current,
 }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();

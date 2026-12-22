@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { Suspense } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import KnowledgeBasePage from "@/app/knowledge/[slug]/page";
 import NewKnowledgeBasePage from "@/app/knowledge/new/page";
 import NewProjectKnowledgePage from "@/app/p/[slug]/knowledge/new/page";
@@ -32,9 +32,12 @@ import type {
 import { pageOf } from "./page";
 
 const push = vi.hoisted(() => vi.fn());
+// A base's page is in tabs (OR-1222-knowledge-page): the overview unless a test opens another.
+const query = vi.hoisted(() => ({ current: new URLSearchParams("") }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push, replace: vi.fn() }),
   usePathname: () => "/knowledge",
+  useSearchParams: () => query.current,
 }));
 vi.mock("@/lib/session", () => ({
   useSession: () => ({
@@ -547,6 +550,13 @@ describe("the page of an external base", () => {
 });
 
 describe("the search language of a built-in base", () => {
+  // The language is set where the index is read: the Index tab of an `index` base.
+  beforeEach(() => {
+    query.current = new URLSearchParams("tab=index");
+  });
+  afterEach(() => {
+    query.current = new URLSearchParams();
+  });
   it("is shown, editable, and says that changing it re-indexes in the background", async () => {
     vi.mocked(api.knowledgeBase).mockResolvedValue(builtin);
     vi.mocked(api.updateKnowledgeBase).mockResolvedValue({

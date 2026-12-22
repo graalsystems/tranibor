@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   act,
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -27,6 +28,13 @@ import type {
 } from "@/lib/types";
 import { documentsServer, pageOf } from "./page";
 
+// The page is in tabs (OR-1222-knowledge-page): a test opens the one it reads with `show(base, tab)`.
+const query = vi.hoisted(() => ({ current: new URLSearchParams() }));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/knowledge/handbook",
+  useSearchParams: () => query.current,
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+}));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 vi.mock("@/lib/api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/api")>();
@@ -95,7 +103,8 @@ const base: KnowledgeBase = {
   used_by: [],
 };
 
-async function show(value: KnowledgeBase) {
+async function show(value: KnowledgeBase, tab?: string) {
+  query.current = new URLSearchParams(tab ? { tab } : {});
   vi.mocked(api.knowledgeBase).mockResolvedValue(value);
   vi.mocked(api.knowledgeDocuments).mockImplementation(
     documentsServer(value.documents ?? []),
@@ -306,6 +315,9 @@ describe("who reads it", () => {
     expect(within(readers).getByText("Restricted").className).toContain(
       "text-waiting-ink",
     );
+    // Who reads it is said on the overview; the grants and the switch are on the Access tab.
+    cleanup();
+    await show({ ...base, restricted: true }, "access");
     expect(screen.getByTestId("knowledge-readable")).toHaveTextContent(
       "Only the people granted a role below",
     );
@@ -315,7 +327,7 @@ describe("who reads it", () => {
   });
 
   it("the grant editor shows each role as a badge with what it lets one do", async () => {
-    await show(base);
+    await show(base, "access");
     const legend = screen.getByTestId("knowledge-role-legend");
     expect(legend).toHaveTextContent("viewer");
     expect(legend).toHaveTextContent("editor");
@@ -388,7 +400,7 @@ describe("the documents", () => {
   };
 
   it("colours each status and counts them in filters", async () => {
-    await show(mixed);
+    await show(mixed, "documents");
     const table = await screen.findByTestId("knowledge-documents");
     expect(within(table).getByText("Failed").className).toContain(
       "text-failed-ink",
@@ -422,7 +434,7 @@ describe("the documents", () => {
   });
 
   it("deleting is said in the danger tone, and the main action of the card is the upload", async () => {
-    await show(mixed);
+    await show(mixed, "documents");
     await screen.findByTestId("knowledge-documents");
     expect(
       screen.getAllByRole("button", { name: "Delete" })[0]!.className,
@@ -452,7 +464,7 @@ describe("finding a document in a large base (ADR 0206)", () => {
     screen.getByTestId("knowledge-documents").querySelectorAll("tbody tr");
 
   it("shows one page, says how many are left, and reads the next one with More", async () => {
-    await show(many);
+    await show(many, "documents");
     await screen.findByTestId("knowledge-documents");
     expect(rows()).toHaveLength(DOCUMENTS_PAGE);
     expect(screen.getByTestId("knowledge-documents-shown")).toHaveTextContent(
@@ -471,7 +483,7 @@ describe("finding a document in a large base (ADR 0206)", () => {
   });
 
   it("finds a document by its file name, any case, though it is not on the first page", async () => {
-    await show(many);
+    await show(many, "documents");
     await screen.findByTestId("knowledge-documents");
     expect(screen.queryByRole("button", { name: "COS charter" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Search documents by name"), {
@@ -496,7 +508,7 @@ describe("finding a document in a large base (ADR 0206)", () => {
   });
 
   it("asks the server for the work still running when Converting is chosen", async () => {
-    await show(many);
+    await show(many, "documents");
     const filters = await screen.findByTestId("knowledge-document-filter");
     fireEvent.click(
       within(filters).getByRole("button", { name: /Converting\s*1/ }),
@@ -569,7 +581,7 @@ describe("the Open Knowledge Format (ADR 0174)", () => {
           },
         }),
       ],
-    });
+    }, "documents");
     expect(await screen.findByTestId("document-okf-b")).toHaveTextContent(
       "Withdrawn",
     );
@@ -597,7 +609,7 @@ describe("the Open Knowledge Format (ADR 0174)", () => {
         hide_from_ask: false,
       },
       my_role: "viewer",
-    });
+    }, "documents");
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /Download \(OKF\)/ }));
     });
@@ -617,7 +629,7 @@ describe("the Open Knowledge Format (ADR 0174)", () => {
       document_count: 0,
       documents_by_status: {},
       documents: [],
-    });
+    }, "documents");
     expect(
       screen.queryByRole("button", { name: /Download \(OKF\)/ }),
     ).toBeNull();
