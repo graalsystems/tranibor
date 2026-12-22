@@ -732,6 +732,8 @@ export const partsA = {
     "{count} question",
   "partsA.knowledgeHealth.eval.questions.many":
     "{count} questions",
+  "partsA.knowledgeHealth.eval.measuredNothing":
+    "{asked}, last run while the index held nothing: run it again.",
   "partsA.knowledgeHealth.eval.neverRun":
     "{asked}, never run.",
   "partsA.knowledgeHealth.eval.scores":
@@ -762,6 +764,8 @@ export const partsA = {
     "Documents not compared for near duplicates yet (converted before; reindex or convert again)",
   "partsA.knowledgeHealth.line.sources_failing":
     "Sources whose last sync failed",
+  "partsA.knowledgeHealth.line.left_out":
+    "Files of a source that the base does not hold, or holds in an old version",
   "partsA.knowledgeHealth.line.sources_overdue":
     "Sources whose next sync is overdue",
   "partsA.knowledgeHealth.line.not_in_eval":

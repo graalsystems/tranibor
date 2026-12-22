@@ -32,6 +32,7 @@ const LINES: ReadonlySet<string> = new Set([
   "unsigned",
   "sources_failing",
   "sources_overdue",
+  "left_out",
   "not_in_eval",
   "conflicts_open",
 ]);
@@ -69,9 +70,10 @@ const PLACES: Readonly<Record<string, KnowledgePlace>> = {
   converting: "working",
   sources_failing: "sources",
   sources_overdue: "sources",
+  left_out: "sources",
 };
-/** The lines whose items are not documents: a source's or a conflict's id opens no document. */
-const NOT_DOCUMENTS: ReadonlySet<string> = new Set(["sources_failing", "sources_overdue", "conflicts_open"]);
+/** The lines whose items are not documents: a source's, its file's or a conflict's id opens no document. */
+const NOT_DOCUMENTS: ReadonlySet<string> = new Set(["sources_failing", "sources_overdue", "left_out", "conflicts_open"]);
 /** Up to this many items, a blocking line is open from the start. */
 const OPEN_UP_TO = 10;
 
@@ -98,6 +100,8 @@ export function evalLine(evaluation: KnowledgeHealth["eval"], t: Translate): str
     { count: evaluation.questions },
   );
   if (!evaluation.ran_at) return t("partsA.knowledgeHealth.eval.neverRun", { asked });
+  // A run on an index that held no passage measured no search: no score is shown (S88-32).
+  if (evaluation.recall == null) return t("partsA.knowledgeHealth.eval.measuredNothing", { asked });
   const pct = (value: number | null | undefined) => (value == null ? "—" : `${Math.round(value * 100)} %`);
   const scores = t("partsA.knowledgeHealth.eval.scores", {
     asked,

@@ -3169,6 +3169,8 @@ There is no overall score, by design ([ADR 0346](adr/0346-a-knowledge-base-is-au
 `GET /orgs/{org}/knowledge/{slug}/health` gives the report behind them: each line has a `level` (`blocking`,
 `improve`, `info`) and names what it counts; a failure says its `error`, its `source_url`, and `needs_new_file`
 when converting it again cannot succeed: a PDF that holds no text must be replaced by one that does.
+Its `left_out` line names the files a source has and the base does not (too large, unreadable, refused), until
+they are read or leave the source.
 
 **Ceilings, language and the way out** (S93-04). A base holds at most `TRANIBOR_KNOWLEDGE_MAX_DOCUMENTS`
 documents (5000 by default; it was 500): the upload that would pass it is a 409 and a source's sync keeps

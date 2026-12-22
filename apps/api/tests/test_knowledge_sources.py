@@ -957,6 +957,61 @@ async def test_an_item_unreadable_once_is_fetched_at_the_next_sync(
     assert len(site.fetched) == fetched, "nothing is left to fetch again"
 
 
+async def test_a_file_left_out_is_still_said_after_a_sync_that_does_not_list_it(
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """S88-31: a file over the ceiling is in the summary of one pass; a delta does not list it again, so
+    the health report would forget that the base misses it."""
+    from tranibor_adapters.fakes.documents import fake_source
+    from tranibor_api.config import get_settings
+
+    async def said() -> list[tuple[str, str]]:
+        report = (await client.get(f"{BASE}/framework/health")).json()
+        (line,) = [line for line in report["lines"] if line["key"] == "left_out"]
+        assert line["level"] == "blocking" and line["count"] == len(line["items"])
+        return [(item["name"], item["error"]) for item in line["items"]]
+
+    source = await _sharepoint(client, monkeypatch, mode="files")
+    site = fake_source(source["id"])
+    monkeypatch.setattr(get_settings(), "knowledge_max_upload_mib", 1)
+    site.put("deck", "deck.md", b"# Deck\n" + b"x" * (1024 * 1024))
+    site.put("logo", "logo.png", b"png")
+    site.put("a", "a.md", b"# A\n\nshort\n")
+    first = await _sync(source["id"])
+    assert (first["added"], first["skipped"]) == (1, 2), first
+    ((name, reason),) = await said()  # an image is not a missing document
+    assert name == "deck.md" and "at most 1 MiB" in reason
+
+    quiet = await _sync(source["id"])
+    assert quiet["skipped"] == 0, "the delta no longer lists it"
+    assert [name for name, _ in await said()] == ["deck.md"]
+
+    site.put("deck", "deck.md", b"# Deck\n\nshorter\n")
+    assert (await _sync(source["id"]))["added"] == 1
+    assert await said() == []
+
+
+async def test_the_files_left_out_follow_the_source_and_stay_out_of_the_adapter() -> None:
+    from tranibor_adapters.documents.base import Changes, SourceItem
+    from tranibor_api.knowledge.sync import _with_left_out, adapter_cursor, left_out
+
+    before = [{"ref": "a", "name": "a.md", "reason": "too large", "url": None}]
+    cursor = {"clock": 4, "_left_out": before}
+    assert adapter_cursor(cursor) == {"clock": 4}
+    assert left_out(cursor) == before and left_out(None) == []
+    a = SourceItem(ref="a", name="a.md", version="5")
+
+    def kept(changes: Changes, applied: list[SourceItem]) -> list[str]:
+        return [e["ref"] for e in left_out(_with_left_out({"clock": 5}, before, [], changes, applied))]
+
+    assert kept(Changes(), []) == ["a"]
+    assert kept(Changes(items=[a]), [a]) == [], "read again"
+    assert kept(Changes(deleted=["a"]), []) == [], "deleted at the source"
+    assert kept(Changes(full=True), []) == [], "absent from a complete listing"
+    assert kept(Changes(full=True, unreadable=["x"]), []) == ["a"], "a listing with a hole proves nothing"
+    assert _with_left_out({"clock": 5}, [], [], Changes(), []) == {"clock": 5}
+
+
 async def test_the_retry_list_stays_out_of_the_adapter_and_follows_the_source() -> None:
     """S88-16: the adapter reads its own cursor; a pending item the source has since listed, deleted, or
     left out of a complete listing is not fetched from the old entry."""

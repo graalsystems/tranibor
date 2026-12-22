@@ -264,6 +264,7 @@ export const lib = {
   "lib.knowledge.quality.notMeasured": "not measured",
   "lib.knowledge.quality.external": "The external index is searched on its own terms: no eval runs on it here.",
   "lib.knowledge.quality.noQuestion": "No eval question says which document should answer.",
+  "lib.knowledge.quality.emptyIndex": "The eval last ran while the index held nothing: run it again.",
   "lib.knowledge.quality.neverRun": "The eval questions were never run.",
   "lib.knowledge.quality.measured.one": "Share of the expected documents found among the first 5 results, over {n} question.",
   "lib.knowledge.quality.measured.many": "Share of the expected documents found among the first 5 results, over {n} questions.",

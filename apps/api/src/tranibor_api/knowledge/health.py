@@ -22,6 +22,7 @@ from . import conflicts, okf
 from .conversion import needs_new_file
 from .index import is_indexed
 from .minhash import THRESHOLD, near_duplicates
+from .sync import left_out
 
 #: How many documents a line names; the count is always whole.
 NAMED = 50
@@ -135,9 +136,12 @@ async def _near_duplicates(session: AsyncSession, base: KnowledgeBase) -> tuple[
     return twins, unsigned
 
 
-async def _source_lines(session: AsyncSession, base: KnowledgeBase, now: datetime) -> tuple[Line, Line]:
+async def _source_lines(session: AsyncSession, base: KnowledgeBase, now: datetime) -> tuple[Line, Line, Line]:
     broken = Line("sources_failing", "Sources whose last sync failed", "blocking")
     late = Line("sources_overdue", "Sources whose next sync is overdue", "blocking")
+    missing = Line(
+        "left_out", "Files of a source that the base does not hold, or holds in an old version", "blocking"
+    )
     for source in (
         await session.execute(
             select(KnowledgeSource)
@@ -149,7 +153,14 @@ async def _source_lines(session: AsyncSession, base: KnowledgeBase, now: datetim
             broken.add(source.id, source.name, error=source.last_error)
         if overdue(source, now):
             late.add(source.id, source.name)
-    return broken, late
+        for entry in left_out(source.cursor):
+            missing.add(
+                f"{source.id}:{entry['ref']}",
+                str(entry["name"]),
+                error=entry.get("reason"),
+                source_url=entry.get("url"),
+            )
+    return broken, late, missing
 
 
 async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> dict[str, Any]:
@@ -216,7 +227,7 @@ async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> d
         if lifecycle is not None and lifecycle["stale"]:
             stale.add(doc_id, filename, source_url=url)
 
-    broken, late = await _source_lines(session, base, now)
+    broken, late, missing = await _source_lines(session, base, now)
 
     expected: set[str] = set()
     for case in base.eval_set or []:
@@ -247,10 +258,12 @@ async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> d
         disputed,
         broken,
         late,
+        missing,
         # Without an eval set nothing expects any document: the eval part says so, once.
         *([unasked] if base.eval_set else []),
     ]
     result = base.eval_result or {}
+    unmeasured = measured_nothing(result)
     chunks = (
         await session.execute(
             select(func.count())
@@ -267,11 +280,12 @@ async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> d
         "eval": {
             "questions": len(base.eval_set or []),
             "ran_at": result.get("ran_at"),
-            "recall": result.get("recall"),
-            "hit_at_1": result.get("hit_at_1"),
-            "section_recall": result.get("section_recall"),
+            "recall": None if unmeasured else result.get("recall"),
+            "hit_at_1": None if unmeasured else result.get("hit_at_1"),
+            "section_recall": None if unmeasured else result.get("section_recall"),
             # An eval older than the newest conversion measured another corpus.
-            "outdated": _outdated(result.get("ran_at"), await _newest_conversion(session, base)),
+            "outdated": unmeasured
+            or _outdated(result.get("ran_at"), await _newest_conversion(session, base)),
         },
         "lines": [
             {
@@ -285,6 +299,18 @@ async def report(session: AsyncSession, base: KnowledgeBase, now: datetime) -> d
             for line in lines
         ],
     }
+
+
+def measured_nothing(result: dict[str, Any]) -> bool:
+    """Whether an eval ran on an index that held no passage (S88-32): its recall of 0 measures no search.
+    A result older than its `passages` count is read by its answers: a hybrid search of an index that
+    holds one passage always returns it, so a run where no question got anything searched an empty one."""
+    if not result.get("ran_at"):
+        return False
+    if "passages" in result:
+        return not result["passages"]
+    cases = result.get("cases") or []
+    return result.get("mode") == "hybrid" and bool(cases) and not any(case.get("returned") for case in cases)
 
 
 async def _newest_conversion(session: AsyncSession, base: KnowledgeBase) -> datetime | None:

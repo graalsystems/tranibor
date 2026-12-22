@@ -103,6 +103,8 @@ fail the whole sync if two rows ever shared a digest; results have no source div
 | S88-14 | 5 | S | An audit after each sync, on the changed chunks only | S88-12 |
 | S88-22 | 6 | M | A health line has a level and says why; a list carries what a base's state is read from | S88-03, S88-08 |
 | S88-23 | 6 | M | A base's health is seen from the list, measured at the top of its page, and leads to what it counts | S88-10, S88-22 |
+| S88-31 | 6 | S | A file a source has and the base does not is still said after the next sync | S88-22 |
+| S88-32 | 6 | S | An eval run on an empty index is not a search quality of 0 % | S88-23 |
 
 ```
 wave 0  00 plan · 01 ADR
@@ -116,6 +118,7 @@ wave 4  11 conflicts tab (09, 10) · 12 measured (09)
         ── D3 again: 0.8 or stop at the register ──
 wave 5  13 disputed hits (12) · 14 audit after sync (12)
 wave 6  22 levels and reasons (03, 08) · 23 seen from the list and actionable (10, 22)
+        31 files left out stay said (22) · 32 an eval of an empty index is no score (23)
 ```
 
 Waves 1 and 2 deliver value whatever the probe says: a distilled skill stops erasing contradictions and
@@ -371,6 +374,24 @@ to act on.
 - The health card groups its lines by level; a document opens, a failure says why, links to its original and
   offers a retry only where one can work. The filter and the open document are in the address.
 - **Accepted when**: vitest covers each of these, in English and in French for the texts.
+
+### S88-31 · fix(api): a file a source has and the base does not is still said after the next sync
+
+Added 2026-12-22 from a reading of the production bases. A presentation over the upload ceiling was in the
+summary of the pass that met it; a delta lists a change once, so the next pass erased the only trace.
+
+- The files left out are kept with the source's cursor, with their reason, like the files to fetch again
+  (S88-16): too large, unreadable, refused, or over the base's document ceiling. A format the base never
+  converts and a second copy of the same bytes are not missing documents.
+- The health report has a `left_out` line, `blocking`, which leads to the sources.
+- **Accepted when**: the line stays after a delta that no longer lists the file, and goes once the file is
+  read, deleted, or absent from a complete listing.
+
+### S88-32 · fix(api, web): an eval run on an empty index is not a search quality of 0 %
+
+- A base whose search finds every answer showed 0 % for four days: its eval had run before its first
+  document was indexed. Such a run reads as *not measured*, and asks to be run again.
+- **Accepted when**: the list, the page and the report agree, and a full index's 0 % stays a 0 %.
 
 ## 4. What every story must keep true
 

@@ -6,7 +6,7 @@ import KnowledgeBasePage from "@/app/knowledge/[slug]/page";
 import KnowledgePage from "@/app/knowledge/page";
 import NewKnowledgeBasePage from "@/app/knowledge/new/page";
 import { api } from "@/lib/api";
-import { scopeLabel, statusSummary, stillConverting } from "@/lib/knowledge";
+import { searchQuality, scopeLabel, statusSummary, stillConverting } from "@/lib/knowledge";
 import { documentsServer } from "./page";
 import type { KnowledgeBase } from "@/lib/types";
 import { pick } from "./pick";
@@ -405,5 +405,27 @@ describe("the knowledge list is the console's table (OR-1204-24, ADR 0265)", () 
     fireEvent.click(await within(table).findByRole("checkbox", { name: "Select this row" }));
     expect(within(table).getByRole("button", { name: "Archive" })).toBeDisabled();
     expect(within(table).getByRole("button", { name: "Sync now" })).toBeDisabled();
+  });
+});
+
+describe("an eval that searched an empty index is no score (S88-32)", () => {
+  const asked = [{ question: "q", expected: ["a.md"] }];
+  const ran = { ran_at: "2026-12-18T18:56:28Z", recall: 0, mode: "hybrid" };
+  const quality = (eval_result: object) => searchQuality({ eval_set: asked, eval_result } as never);
+
+  it("says so instead of a red 0 %, whether the run counted its passages or not", () => {
+    for (const result of [
+      { ...ran, passages: 0 },
+      { ...ran, cases: [{ returned: [] }] },
+    ]) {
+      expect(quality(result)).toMatchObject({ label: "not measured", recall: null });
+      expect(quality(result).title).toMatch(/run it again/);
+      expect(quality(result).tone).toBeUndefined();
+    }
+  });
+
+  it("keeps the 0 % of a full index", () => {
+    expect(quality({ ...ran, passages: 4, cases: [{ returned: [] }] })).toMatchObject({ tone: "danger", recall: 0 });
+    expect(quality({ ...ran, cases: [{ returned: ["b.md"] }] })).toMatchObject({ tone: "danger", recall: 0 });
   });
 });

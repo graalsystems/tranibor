@@ -124,6 +124,7 @@ async def test_a_healthy_base_has_every_line_at_zero(client: AsyncClient, admin:
         "conflicts_open": 0,
         "sources_failing": 0,
         "sources_overdue": 0,
+        "left_out": 0,
         "not_in_eval": 1,
     }
     assert _line(health, "not_in_eval") == (1, ["b.md"])
@@ -185,7 +186,7 @@ async def test_a_line_says_whether_it_blocks_improves_or_informs(client: AsyncCl
     for line in (await _health(client))["lines"]:
         levels.setdefault(line["level"], set()).add(line["key"])
     assert levels == {
-        "blocking": {"failed", "index_failed", "sources_failing", "sources_overdue"},
+        "blocking": {"failed", "index_failed", "sources_failing", "sources_overdue", "left_out"},
         "improve": {"warnings", "no_outline", "stale", "near_duplicates", "conflicts_open"},
         "info": {"converting", "deprecated", "draft", "unsigned", "not_in_eval"},
     }
@@ -325,6 +326,39 @@ async def test_the_eval_part_says_when_its_last_run_measured_another_corpus(
         "section_recall": None,
         "outdated": True,
     }
+
+
+@pytest.mark.parametrize(
+    ("result", "nothing"),
+    [
+        # As recorded before `passages` was: a hybrid search of an index that holds a passage returns it.
+        ({"mode": "hybrid", "cases": [{"returned": []}, {"returned": []}]}, True),
+        ({"mode": "hybrid", "cases": [{"returned": []}, {"returned": ["b.md"]}]}, False),
+        # Word search alone may find nothing in a full index: that is a measure.
+        ({"mode": "full_text", "cases": [{"returned": []}]}, False),
+        ({"mode": "full_text", "passages": 0, "cases": [{"returned": []}]}, True),
+        ({"mode": "hybrid", "passages": 4, "cases": [{"returned": []}]}, False),
+    ],
+)
+async def test_an_eval_of_an_empty_index_is_not_a_score_of_zero(
+    client: AsyncClient, admin: str, result: dict[str, Any], nothing: bool
+) -> None:
+    """S88-32: an eval run before the first document was indexed kept a recall of 0 on a base whose search
+    finds every answer."""
+    from tranibor_api.db.models import KnowledgeBase
+    from tranibor_api.db.session import session_scope
+
+    base_id = await _create(client)
+    await _documents(base_id, {"filename": "a.md", "converted_at": datetime.now(UTC) - timedelta(hours=1)})
+    async with session_scope() as session:
+        base = await session.get(KnowledgeBase, base_id)
+        assert base is not None
+        base.eval_set = [{"question": "q", "expected": ["a.md"]}]
+        base.eval_result = {
+            "recall": 0.0, "hit_at_1": 0.0, "ran_at": datetime.now(UTC).isoformat(), **result
+        }  # fmt: skip
+    evaluation = (await _health(client))["eval"]
+    assert (evaluation["recall"], evaluation["outdated"]) == ((None, True) if nothing else (0.0, False))
 
 
 @contextmanager

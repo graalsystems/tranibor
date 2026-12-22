@@ -76,6 +76,11 @@ SOURCE_CONNECTOR_KIND: dict[str, str] = {"mcp": "mcp"}
 RETRY_KEY = "_retry"
 #: the most items a source keeps to fetch again
 RETRY_LIMIT = 200
+#: Where the cursor keeps the files the source has and the base does not, with the reason (S88-31): a delta
+#: lists a change once, so the next pass's summary no longer says that a file was left out.
+LEFT_OUT_KEY = "_left_out"
+#: How many it keeps at most.
+LEFT_OUT_LIMIT = 200
 
 
 class SourceUnavailableError(RuntimeError):
@@ -325,10 +330,10 @@ def _skip(summary: dict[str, Any], item: SourceItem, reason: str) -> None:
 
 
 def adapter_cursor(cursor: dict[str, Any] | None) -> dict[str, Any] | None:
-    """The cursor the adapter wrote, without the retry list the sync keeps beside it."""
+    """The cursor the adapter wrote, without the two lists the sync keeps beside it."""
     if not cursor:
         return cursor
-    rest = {key: value for key, value in cursor.items() if key != RETRY_KEY}
+    rest = {key: value for key, value in cursor.items() if key not in (RETRY_KEY, LEFT_OUT_KEY)}
     return rest or None
 
 
@@ -357,6 +362,30 @@ def _with_retry(cursor: dict[str, Any] | None, retry: list[SourceItem]) -> dict[
         for i in retry[:RETRY_LIMIT]
     ]
     return {**(cursor or {}), RETRY_KEY: entries}
+
+
+def left_out(cursor: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The files the base does not hold as the source has them: `ref`, `name`, `reason`, `url`."""
+    kept = (cursor or {}).get(LEFT_OUT_KEY) or []
+    return [entry for entry in kept if isinstance(entry, dict) and entry.get("ref") and entry.get("name")]
+
+
+def _with_left_out(
+    cursor: dict[str, Any] | None,
+    before: list[dict[str, Any]],
+    now: list[tuple[SourceItem, str]],
+    changes: Changes,
+    applied: list[SourceItem],
+) -> dict[str, Any] | None:
+    """The cursor to keep, with the files left out: those of this pass, then those of a previous one that
+    this pass neither read again, nor found deleted, nor missed in a complete listing."""
+    settled = {item.ref for item in applied} | set(changes.deleted)
+    complete = changes.full and not changes.unreadable
+    entries = [{"ref": i.ref, "name": i.name, "reason": reason, "url": i.url} for i, reason in now]
+    entries += [entry for entry in before if not complete and entry["ref"] not in settled]
+    if not entries:
+        return cursor
+    return {**(cursor or {}), LEFT_OUT_KEY: entries[:LEFT_OUT_LIMIT]}
 
 
 def _to_apply(changes: Changes, pending: list[SourceItem]) -> list[SourceItem]:
@@ -400,6 +429,13 @@ class _Pass:
     retry: list[SourceItem] = field(default_factory=list)
     #: the items whose bytes another document held when they were read
     held: list[_Held] = field(default_factory=list)
+    #: the files the base does not hold as the source has them, and why. A format the base never converts
+    #: and a second copy of the same bytes are not among them: nothing is missing.
+    left_out: list[tuple[SourceItem, str]] = field(default_factory=list)
+
+    def leave_out(self, item: SourceItem, reason: str) -> None:
+        _skip(self.summary, item, reason)
+        self.left_out.append((item, reason))
 
 
 async def _twin(session: Any, base: KnowledgeBase, digest: str) -> str | None:
@@ -468,21 +504,21 @@ async def _apply_item(
         summary["unchanged"] += 1
         return None
     if item.size is not None and item.size > cap:
-        _skip(summary, item, too_large(cap // (1024 * 1024), what="a file"))
+        run.leave_out(item, too_large(cap // (1024 * 1024), what="a file"))
         return None
     try:
         data = await adapter.fetch(item)
     except ItemUnreadableError as unreadable:
-        _skip(summary, item, f"unreadable: {unreadable}")
+        run.leave_out(item, f"unreadable: {unreadable}")
         run.retry.append(item)
         return None
     if len(data) > cap:
-        _skip(summary, item, too_large(cap // (1024 * 1024), what="a file"))
+        run.leave_out(item, too_large(cap // (1024 * 1024), what="a file"))
         return None
     try:
         accepted = accept(item.name, data)
     except DocumentRefusedError as refusal:
-        _skip(summary, item, str(refusal))
+        run.leave_out(item, str(refusal))
         return None
     digest = "sha256:" + hashlib.sha256(data).hexdigest()
     if existing is not None and existing.digest == digest:
@@ -640,11 +676,7 @@ async def sync_source(
             ).scalar_one()
             for item in items:
                 if item.ref not in known and count >= settings.knowledge_max_documents:
-                    _skip(
-                        summary,
-                        item,
-                        too_many_documents(None, count, settings.knowledge_max_documents),
-                    )
+                    run.leave_out(item, too_many_documents(None, count, settings.knowledge_max_documents))
                     continue
                 converted = await _apply_item(run, adapter, item, known.get(item.ref), cap)
                 if converted is not None:
@@ -673,7 +705,9 @@ async def sync_source(
                     dropped=len(run.retry) - RETRY_LIMIT,
                 )
             kept = changes.cursor if changes.cursor is not None else adapter_cursor(source.cursor)
-            source.cursor = _with_retry(kept, run.retry)
+            source.cursor = _with_left_out(
+                _with_retry(kept, run.retry), left_out(source.cursor), run.left_out, changes, items
+            )
         for document_id in to_convert:
             await convert_document(org, document_id)
         await _note_truncations(org, to_convert, summary)

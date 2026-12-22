@@ -755,6 +755,8 @@ export const partsA: Record<keyof typeof english, string> = {
     "{count} question", // lang: fr-ok
   "partsA.knowledgeHealth.eval.questions.many":
     "{count} questions", // lang: fr-ok
+  "partsA.knowledgeHealth.eval.measuredNothing":
+    "{asked}, lancé la dernière fois sur un index vide : relancez-le.", // lang: fr-ok
   "partsA.knowledgeHealth.eval.neverRun":
     "{asked}, jamais lancé.", // lang: fr-ok
   "partsA.knowledgeHealth.eval.scores":
@@ -785,6 +787,8 @@ export const partsA: Record<keyof typeof english, string> = {
     "Documents pas encore comparés aux autres (convertis avant ; réindexer ou reconvertir)", // lang: fr-ok
   "partsA.knowledgeHealth.line.sources_failing":
     "Sources dont la dernière synchronisation a échoué", // lang: fr-ok
+  "partsA.knowledgeHealth.line.left_out":
+    "Fichiers d'une source que la base n'a pas, ou dans une ancienne version", // lang: fr-ok
   "partsA.knowledgeHealth.line.sources_overdue":
     "Sources dont la prochaine synchronisation est en retard", // lang: fr-ok
   "partsA.knowledgeHealth.line.not_in_eval":

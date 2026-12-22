@@ -10718,6 +10718,24 @@ stories:
       - "Both lists show health and search quality, worst first, and filter the bases that need attention"
       - "Four measures at the top of the overview lead to what they measure; none is a score, and what was not measured says so"
       - "A failed document opens from the health card with its reason and its original; a retry is offered only where one can work"
+  - id: S88-31
+    title: "fix(api): a file a source has and the base does not is still said after the next sync"
+    stream: S88
+    sprint: 6
+    priority: 2
+    size: S
+    depends_on: [S88-22]
+    acceptance:
+      - "A file over the ceiling stays in the health report after a delta that no longer lists it, and leaves it once read, deleted, or absent from a complete listing"
+  - id: S88-32
+    title: "fix(api, web): an eval run on an empty index is not a search quality of 0 %"
+    stream: S88
+    sprint: 6
+    priority: 3
+    size: S
+    depends_on: [S88-23]
+    acceptance:
+      - "Such a run reads as not measured in the list, on the base's page and in the health report; a 0 % of a full index stays a 0 %"
   - id: S104-00
     title: "docs(adr, plan): a code session opens a person's coding CLI on a project, under a key of its own, and hands a work item back"
     stream: S104

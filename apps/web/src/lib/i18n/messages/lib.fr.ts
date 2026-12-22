@@ -277,6 +277,7 @@ export const lib: Record<keyof typeof english, string> = {
   "lib.knowledge.quality.notMeasured": "non mesurée", // lang: fr-ok
   "lib.knowledge.quality.external": "L'index externe est interrogé selon ses propres règles : aucune évaluation ne s'y lance d'ici.", // lang: fr-ok
   "lib.knowledge.quality.noQuestion": "Aucune question d'évaluation ne dit quel document devrait répondre.", // lang: fr-ok
+  "lib.knowledge.quality.emptyIndex": "La dernière évaluation a tourné alors que l'index était vide : relancez-la.", // lang: fr-ok
   "lib.knowledge.quality.neverRun": "Les questions d'évaluation n'ont jamais été lancées.", // lang: fr-ok
   "lib.knowledge.quality.measured.one": "Part des documents attendus retrouvés dans les 5 premiers résultats, sur {n} question.", // lang: fr-ok
   "lib.knowledge.quality.measured.many": "Part des documents attendus retrouvés dans les 5 premiers résultats, sur {n} questions.", // lang: fr-ok

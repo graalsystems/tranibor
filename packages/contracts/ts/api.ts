@@ -4844,7 +4844,7 @@ export type KnowledgeHealthItem = {
 };
 
 export type KnowledgeHealthLine = {
-  /** failed, index_failed, converting, warnings, no_outline, deprecated, draft, stale, near_duplicates, unsigned, sources_failing, sources_overdue, conflicts_open, not_in_eval (absent without an eval set), … */
+  /** failed, index_failed, converting, warnings, no_outline, deprecated, draft, stale, near_duplicates, unsigned, sources_failing, sources_overdue, left_out (files a source has and the base does not), conflicts_open, not_in_eval (absent without an eval set), … */
   key: string;
   label: string;
   /** `blocking`: content not served, or a source no longer followed; `improve`: served, could be served better; `info`: a fact, nothing is wrong */

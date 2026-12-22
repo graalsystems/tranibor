@@ -155,6 +155,12 @@ describe("a line leads to what it counts (S88-23)", () => {
 });
 
 describe("the eval sentence", () => {
+  it("shows no score for a run that searched an empty index (S88-32)", () => {
+    expect(evalLine({ questions: 3, ran_at: "2026-12-18T18:56:28Z", recall: null, outdated: true }, en)).toBe(
+      "3 questions, last run while the index held nothing: run it again.",
+    );
+  });
+
   it("says what was measured and when it no longer measures this corpus", () => {
     expect(evalLine(report().eval, en)).toBe("2 questions: recall@5 50 %, first hit 25 %. The documents changed since: run it again.");
     expect(evalLine({ questions: 0 }, en)).toMatch(/No eval set/);

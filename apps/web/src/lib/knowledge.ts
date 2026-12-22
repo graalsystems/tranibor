@@ -183,6 +183,21 @@ const RECALL_POOR = 0.5;
 /** Below this share, its search is worth a look. */
 const RECALL_FAIR = 0.8;
 
+/**
+ * Whether an eval ran on an index that held no passage, by the health report's own rule
+ * (`health.measured_nothing`, S88-32): its recall of 0 says nothing of the search.
+ */
+export function measuredNothing(result: KnowledgeBase["eval_result"]): boolean {
+  if (!result?.ran_at) return false;
+  if (typeof result.passages === "number") return result.passages === 0;
+  const cases = result.cases ?? [];
+  return (
+    result.mode === "hybrid" &&
+    cases.length > 0 &&
+    cases.every((one) => !(one.returned ?? []).length)
+  );
+}
+
 /** What the last eval says of a base's search (recall@5), or that nothing was measured (S88-23). */
 export function searchQuality(
   base: Pick<KnowledgeBase, "eval_set" | "eval_result" | "index_backend">,
@@ -196,6 +211,13 @@ export function searchQuality(
   }
   const questions = (base.eval_set ?? []).length;
   const recall = base.eval_result?.recall;
+  if (questions && measuredNothing(base.eval_result)) {
+    return {
+      label: tl("lib.knowledge.quality.notMeasured"),
+      title: tl("lib.knowledge.quality.emptyIndex"),
+      recall: null,
+    };
+  }
   if (!questions || typeof recall !== "number") {
     return {
       label: tl("lib.knowledge.quality.notMeasured"),
