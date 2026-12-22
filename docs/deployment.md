@@ -1492,8 +1492,9 @@ enterprise feature: an extension calls `tranibor_api.extensions.declare_theme_pr
 console's contrast budget on the effective colours). The colours are the graal design system's 101 roles
 (`primary`, `primary-text`, `surface-1`, `foreground`…, as `#rrggbb` or `oklch(L C H)`), the theme carries
 `schema_version: 1`, and it may `extends` a shipped theme (`graal`, `graal-night`); a theme written with the
-former `--tranibor-*` role names (no `schema_version`) is still read, renamed and served in the new names
-until 0.35.0 ([ADR 0299](adr/0299-the-console-s-look-comes-from-the-graal-design-system.md)). An invalid theme is replaced by the default
+former `--tranibor-*` role names is refused since 0.35.0
+([ADR 0299](adr/0299-the-console-s-look-comes-from-the-graal-design-system.md); see "Upgrading to 0.35.0" below).
+An invalid theme is replaced by the default
 (`X-Tranibor-Theme: fallback`, with the violations in the API log); an extension can check a theme
 itself with `tranibor_api.theme.validate_theme`. The radii a theme may set are `radius.control` (0 to 8 px),
 `radius.surface` (0 to 12 px) and `radius.pill` (0 to 999 px, on badges, chips, counters and bars; absent
@@ -4280,6 +4281,19 @@ container has ended. The job now carries the agent's container beside the runner
 | A deployment on `aca` under `container` | Each job has two containers: `runner` (0.5 vCPU, 1Gi, the run's secrets) and `agent` (the step's resources, `launcher --until-file /exchange/.runner-done`, no secret), sharing a `workspace` and an `exchange` `EmptyDir`. The runner writes its exit code to the done file and the launcher ends with it: a launcher that kept serving held the execution open until its timeout, then reported it `Failed`. | Run a runner image that carries `launcher --until-file` (the release after 0.29.4); an older image's launcher refuses the option and the run fails at once. |
 | The agent's uid on `aca` | The image's own `USER`, the same as the runner's (1000): Container Apps has no `securityContext`. What keeps the run's credentials from the agent is its own process namespace and a container given no secret; a file the runner leaves in `/workspace` or `/exchange` is writable by the agent, as on the other executors through the shared group. | Nothing; an agent image with its own `USER` gives it another uid. |
 | A deployment on `aca` under `process` | Unchanged: one container (in staging and prod only with `acceptUnisolatedAgent`). | Nothing; or switch to `container`. |
+
+## Upgrading to 0.35.0: a theme in the former role names is refused (ADR 0299 §6)
+
+| What | 0.35.0 | Before |
+|---|---|---|
+| A theme (a deployment's folder, a theme provider's answer, the enterprise edition's layers as the core receives them) whose colours use the former `--tranibor-*` names (`accent`, `ink`, `surface`…) | Refused: each former name is an error `legacy.renamed` naming it, the console gets the default theme (`X-Tranibor-Theme: fallback`), and the API log lists the violations | Read, renamed to the graal role and served, with a warning |
+| `tranibor_api.theme.LEGACY_ROLES`, `LEGACY_NAMES_UNTIL` | Gone (the table is private) | Public |
+
+Before upgrading: check that each theme you load has `schema_version: 1` and graal role names
+(`primary`, `foreground`, `surface-1`…). A theme in the former names is converted by
+`tranibor_api.theme.normalise_legacy(theme, "tranibor")` on 0.34.x, which returns it in the graal names. The
+enterprise edition renames the layers it stored under the former names itself (tranibor-ee, `anciens_noms.py`):
+nothing to do for them.
 
 ## Upgrading to 0.34.0: the chart reads only its own keys (ADR 0226, R6)
 

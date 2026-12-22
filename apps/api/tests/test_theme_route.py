@@ -58,12 +58,13 @@ async def test_a_provider_theme_is_served_and_matches_the_contract(client: Async
     assert seen[0][0] is not None and seen[0][1] is None
 
 
-async def test_a_theme_in_the_legacy_role_names_is_served_in_the_graal_names(client: AsyncClient) -> None:
-    """Until 0.34.0 a provider written for the former vocabulary still works: the route renames it."""
+async def test_a_theme_in_the_former_role_names_is_never_served(client: AsyncClient) -> None:
+    """Since 0.35.0 (ADR 0299 §6) a provider still written in the former vocabulary is refused: the console
+    gets the default theme and the header says so, instead of a renamed theme."""
     declare_theme_provider(lambda session, org: copy.deepcopy(LEGACY_SAMPLE_THEME))
     response = await client.get("/api/v1/theme")
-    assert response.headers["x-tranibor-theme"] == "provided"
-    assert response.json() == SAMPLE_THEME
+    assert response.headers["x-tranibor-theme"] == "fallback"
+    assert response.json()["id"] == "default"
     jsonschema.validate(response.json(), _schema())
 
 

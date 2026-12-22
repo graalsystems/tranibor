@@ -53,9 +53,11 @@ implementation generates and any other implementation must reproduce.
 5. **Defaults are generated from `@graalsystems/theme` (amends ADR 0064 §4).** `load_defaults()` reads
    `defaults.json`; `themable_roles()` reads `roles.json`. The console's own `theme.css` is no longer the
    source of what the API measures.
-6. **The former names are read until 0.35.0** (0.34.0 when this was decided; moved by one minor at the
-   0.34.0 release, 2026-12-21: 0.34.0 already closes the former product name's window, ADR 0226, and a
-   stored theme refused the same night would be a second breaking change nobody was told about)**.** A theme without `schema_version` is read with the
+6. **The former names were read until 0.35.0, and are refused since** (0.34.0 when this was decided; moved
+   by one minor at the 0.34.0 release, 2026-12-21: 0.34.0 already closed the former product name's window,
+   ADR 0226). Since 0.35.0 the API turns `legacy.renamed` and `legacy.conflict` into errors, so a theme in the
+   former names falls back to the default, and `LEGACY_ROLES` is private: the enterprise edition, which used
+   it to tell the vocabularies apart, keeps its own table for the layers it stored. Until 0.35.0: a theme without `schema_version` is read with the
    `--tranibor-*` vocabulary (`roles.json`, `legacy.tranibor`: 87 names): the API renames each token
    (`accent` to `primary`, `accent-strong` to `primary-text`, `ink` to `foreground`…), lower-cases colours,
    reports `legacy.renamed` / `legacy.conflict` as warnings and serves the theme in the new names with
