@@ -5397,6 +5397,14 @@ stories:
     size: XS
     depends_on: [S63-04]
     notes: "Found in production on 2026-12-21. `claim_turn`'s locked read reloaded the deadline the reopening had moved, on a session that does not autoflush; it now flushes first."
+  - id: S63-157
+    title: "fix(plugin): Ask may write an answer of 32 000 tokens, room for a tool's script and its page"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: XS
+    depends_on: [S63-150]
+    notes: "Found in production on 2026-12-21 (discussion 299b8cc8): a `run_task` of six sections was cut three times at the platform's default output limit (16 000 tokens). Ask 0.3.16 sets `runtime.max_output_tokens: 32000`; the platform's default is unchanged."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

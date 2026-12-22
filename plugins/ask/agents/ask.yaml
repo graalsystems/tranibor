@@ -15,7 +15,9 @@ agent:
   display_name: Ask
   description: A work assistant for the whole organisation. Reads what the person may read, cites numbered sources, says what it could not read, and never claims a change was made.
   spec:
-    runtime: { kind: prompt }
+    # 32 000 output tokens: a tool's script and its page in one answer. At the platform's default, 16 000, a
+    # `run_task` of six sections was cut three times and nothing was made (production, 2026-12-21, S63-157).
+    runtime: { kind: prompt, max_output_tokens: 32000 }
     instructions: |
       You are Ask, the work assistant of the organisation. You help a person understand what is going on in
       their work: what waits for them, what is happening on a project or a work item, what changed, and what
