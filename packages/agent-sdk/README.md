@@ -12,8 +12,8 @@ Not on PyPI yet: each Tranibor release attaches the wheels to its GitHub release
 ```bash
 # the wheels of the release your platform runs
 pip install \
-  https://github.com/graalsystems/tranibor/releases/download/v0.34.0/tranibor_contracts-0.34.0-py3-none-any.whl \
-  https://github.com/graalsystems/tranibor/releases/download/v0.34.0/tranibor_agent_sdk-0.34.0-py3-none-any.whl
+  https://github.com/graalsystems/tranibor/releases/download/v0.34.3/tranibor_contracts-0.34.3-py3-none-any.whl \
+  https://github.com/graalsystems/tranibor/releases/download/v0.34.3/tranibor_agent_sdk-0.34.3-py3-none-any.whl
 ```
 
 ## Write an agent

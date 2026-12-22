@@ -63,7 +63,7 @@ global:
   # before this setting existed. A value of `internalApiUrl` that names the Service's port 8000 must follow (or be emptied).
   internalApiPort: 8001
   imageRegistry: ghcr.io/graalsystems
-  imageTag: "0.34.0"
+  imageTag: "0.34.3"
   imagePullPolicy: IfNotPresent
   # Images are referenced by digest in staging and prod (Kyverno policy).
   imageDigest: ""

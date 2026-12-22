@@ -315,7 +315,7 @@ wheels = [
 
 [[package]]
 name = "choregos-workspace"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "." }
 dependencies = [
     { name = "tranibor-adapters" },
@@ -2210,7 +2210,7 @@ wheels = [
 
 [[package]]
 name = "tranibor-adapters"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "packages/adapters" }
 dependencies = [
     { name = "cryptography" },
@@ -2235,7 +2235,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-agent-sdk"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "packages/agent-sdk" }
 dependencies = [
     { name = "agent-client-protocol" },
@@ -2254,7 +2254,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-api"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "apps/api" }
 dependencies = [
     { name = "aiosqlite" },
@@ -2324,7 +2324,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-cli"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "packages/cli" }
 dependencies = [
     { name = "cryptography" },
@@ -2349,7 +2349,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-contracts"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "packages/contracts" }
 dependencies = [
     { name = "pydantic" },
@@ -2364,7 +2364,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-core"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "packages/core" }
 dependencies = [
     { name = "jinja2" },
@@ -2402,7 +2402,7 @@ provides-extras = ["telemetry", "temporal"]
 
 [[package]]
 name = "tranibor-investment-research"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "plugins/investment-research" }
 dependencies = [
     { name = "httpx" },
@@ -2417,7 +2417,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-make"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "packages/make" }
 dependencies = [
     { name = "openpyxl" },
@@ -2438,7 +2438,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-orchestrator"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "apps/orchestrator" }
 dependencies = [
     { name = "prometheus-client" },
@@ -2464,7 +2464,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-outpost"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "packages/outpost" }
 dependencies = [
     { name = "cryptography" },
@@ -2504,7 +2504,7 @@ provides-extras = ["keychain"]
 
 [[package]]
 name = "tranibor-playbooks"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "packages/playbooks" }
 dependencies = [
     { name = "jinja2" },
@@ -2521,7 +2521,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-procurement"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "plugins/procurement" }
 dependencies = [
     { name = "markitdown", extra = ["docx", "pdf", "pptx", "xlsx"] },
@@ -2536,7 +2536,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-render-check"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "packages/render-check" }
 dependencies = [
     { name = "playwright" },
@@ -2551,7 +2551,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-runner"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "packages/runner" }
 dependencies = [
     { name = "httpx" },
@@ -2584,7 +2584,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-sni-relay"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "packages/sni-relay" }
 dependencies = [
     { name = "cryptography" },
@@ -2609,7 +2609,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-software-delivery"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "plugins/software-delivery" }
 dependencies = [
     { name = "temporalio" },
@@ -2632,7 +2632,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-testkit"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "tests/testkit" }
 dependencies = [
     { name = "alembic" },
@@ -2655,7 +2655,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-tools-mcp"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "packages/tools-mcp" }
 dependencies = [
     { name = "fastapi" },
@@ -2682,7 +2682,7 @@ requires-dist = [
 
 [[package]]
 name = "tranibor-vault-transit"
-version = "0.34.0"
+version = "0.34.3"
 source = { editable = "plugins/vault-transit" }
 dependencies = [
     { name = "httpx" },

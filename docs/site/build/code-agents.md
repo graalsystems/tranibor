@@ -43,20 +43,20 @@ It is not on PyPI yet: install it from the release, or from the repository at th
 
 ## 1. Install it
 
-From the release's wheels (the quickest), here for an instance in 0.34.0:
+From the release's wheels (the quickest), here for an instance in 0.34.3:
 
 ```shell
 pip install \
-  https://github.com/graalsystems/tranibor/releases/download/v0.34.0/tranibor_contracts-0.34.0-py3-none-any.whl \
-  https://github.com/graalsystems/tranibor/releases/download/v0.34.0/tranibor_agent_sdk-0.34.0-py3-none-any.whl
+  https://github.com/graalsystems/tranibor/releases/download/v0.34.3/tranibor_contracts-0.34.3-py3-none-any.whl \
+  https://github.com/graalsystems/tranibor/releases/download/v0.34.3/tranibor_agent_sdk-0.34.3-py3-none-any.whl
 ```
 
 Or from the repository at the same tag (slower: pip clones the repository for each package):
 
 ```shell
 pip install \
-  "tranibor-contracts @ git+https://github.com/graalsystems/tranibor@v0.34.0#subdirectory=packages/contracts" \
-  "tranibor-agent-sdk @ git+https://github.com/graalsystems/tranibor@v0.34.0#subdirectory=packages/agent-sdk"
+  "tranibor-contracts @ git+https://github.com/graalsystems/tranibor@v0.34.3#subdirectory=packages/contracts" \
+  "tranibor-agent-sdk @ git+https://github.com/graalsystems/tranibor@v0.34.3#subdirectory=packages/agent-sdk"
 ```
 
 In a `pyproject.toml`, the same two references go in `dependencies`. Install both packages: the SDK
@@ -138,7 +138,7 @@ respects `max_turns`, and calls the model only with the run's key. Run them from
 repository at your instance's tag, against your image (step 5):
 
 ```shell
-git clone --branch v0.34.0 https://github.com/graalsystems/tranibor.git && cd tranibor
+git clone --branch v0.34.3 https://github.com/graalsystems/tranibor.git && cd tranibor
 make conformance-agent IMAGE=registry.example.com/agents/ticket-triager:1.0.0 \
   COMMAND='["/opt/agents/triager/bin/python", "-m", "ticket_triager"]'
 ```
@@ -154,7 +154,7 @@ only under `/workspace`, `/exchange` and `/tmp`.
 A project laid out as `pyproject.toml` and `src/ticket_triager/__main__.py` (the code above):
 
 ```text
-ARG TRANIBOR_VERSION=0.34.0
+ARG TRANIBOR_VERSION=0.34.3
 FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 FROM ghcr.io/graalsystems/tranibor-runner:${TRANIBOR_VERSION}
