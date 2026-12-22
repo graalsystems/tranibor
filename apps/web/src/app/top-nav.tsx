@@ -167,7 +167,7 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
         )}
       </div>
       <nav
-        className="ml-auto flex items-center gap-2 xl:hidden"
+        className="ml-auto flex shrink-0 items-center gap-2 xl:hidden"
         aria-label={t("shell.sidebar.mainNavigation")}
       >
         {/* Help stays in the bar below 1280 px too: the documentation is one tab stop away on a phone. */}

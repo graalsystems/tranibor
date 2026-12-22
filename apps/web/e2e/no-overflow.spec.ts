@@ -103,6 +103,32 @@ for (const width of [360, 768, 1024, 1280]) {
   });
 }
 
+// An organisation chooses its product's name, up to 40 characters: the bar cuts it rather than widen the page.
+for (const [width, locale] of [
+  [360, "en"],
+  [390, "en"],
+  [390, "fr"],
+] as const) {
+  test(`a long product name is cut in the header, at ${width} px in ${locale}`, async ({ page, context, baseURL }) => {
+    const url = baseURL ?? "http://127.0.0.1:3000";
+    await context.addCookies([
+      { name: "tranibor_org", value: "square-co", url },
+      { name: "tranibor.locale", value: locale, url },
+    ]);
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/projects");
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+    const name = page.getByRole("banner").getByTitle("Square Agentic Platform Company").locator("visible=true");
+    await expect(name).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    // Cut, not squeezed out: enough of it is left to tell which console this is.
+    expect(await name.evaluate((e) => e.clientWidth < e.scrollWidth && e.clientWidth >= 48)).toBe(true);
+    const menu = await page.getByRole("banner").locator("button[aria-controls=menu-principal]").boundingBox();
+    expect(menu!.x + menu!.width).toBeLessThanOrEqual(width);
+  });
+}
+
 test("below 1280 px, the navigation folds behind \"menu\", and opens from it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/projects");

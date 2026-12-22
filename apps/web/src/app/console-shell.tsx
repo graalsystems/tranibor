@@ -55,8 +55,8 @@ export function ConsoleShell({
               size="wide"
               className="flex h-full items-center gap-4 sm:gap-8"
             >
-              {/* From 1280 px, the brand sits at the top of the sidebar. */}
-              <Link href="/" className="no-underline xl:hidden">
+              {/* From 1280 px, the brand sits at the top of the sidebar. Below, a long name is cut before the bar widens. */}
+              <Link href="/" className="inline-flex min-w-0 no-underline xl:hidden">
                 <Wordmark />
               </Link>
               <TopNav demo={demo} />
