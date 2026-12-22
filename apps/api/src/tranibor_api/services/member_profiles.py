@@ -24,7 +24,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, Final
 
-from sqlalchemy import ColumnElement, and_, func, or_, select
+from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Role, wire
 from tranibor_core import utcnow
@@ -48,6 +48,7 @@ from ..db.models import (
 from ..db.session import in_platform_scope, session_scope
 from ..errors import forbidden, not_found
 from ..group_roles import role_at_sign_in
+from ..knowledge.marked import readable_ids
 from ..rbac import Permission, Principal
 from ..schemas.member_profiles import (
     AccountOrigin,
@@ -74,6 +75,8 @@ from .personal_spaces import STANDARD
 #: How many decisions and runs the page shows: the most recent first.
 RECENT: Final = 10
 AUDIT_RECENT: Final = 20
+#: How far back the decisions and runs the caller reads are looked for, past those they do not read.
+SCAN: Final = 500
 #: How many waiting requests are examined at once: their assignees are read together, never one by one.
 PENDING_SLICE: Final = 500
 #: The prefixes of an identity provider's group namespaced for an organisation (`tranibor:<org>:<group>`,
@@ -256,9 +259,9 @@ async def _work(
     projects = await _readable_projects(session, principal, organisation)
     email = user.email.strip().lower()
     return MemberWork(
-        pending_requests=await _pending(session, organisation, user, projects) if active else [],
-        decisions=await _decisions(session, email, projects),
-        runs=await _runs(session, email, projects),
+        pending_requests=await _pending(session, principal, organisation, user, projects) if active else [],
+        decisions=await _decisions(session, principal, organisation, email, projects),
+        runs=await _runs(session, principal, organisation, email, projects),
         spend_month_usd=await _spend_this_month(organisation.id, user.id),
     )
 
@@ -275,8 +278,28 @@ def _addressed(assignee: StepAssignee | None, email: str, groups: set[str], row:
     return None
 
 
+async def _recent_readable[Row: (HumanRequest, Run)](
+    session: AsyncSession, principal: Principal, organisation: Organization, query: Select[Row, WorkItem]
+) -> list[tuple[Row, WorkItem]]:
+    """The first `RECENT` rows `(row, work item)` of `query` whose work item's content the caller reads
+    (ADR 0114), as a project's own lists: a marked one leaves its place to the next."""
+    found: list[tuple[Row, WorkItem]] = []
+    size = 5 * RECENT
+    for start in range(0, SCAN, size):
+        rows = (await session.execute(query.offset(start).limit(size))).all()
+        seen = await readable_ids(session, principal, [item for _, item in rows], organisation.id)
+        found += [(row, item) for row, item in rows if item.id in seen]
+        if len(found) >= RECENT or len(rows) < size:
+            break
+    return found[:RECENT]
+
+
 async def _pending(
-    session: AsyncSession, organisation: Organization, user: User, projects: dict[str, Project]
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    user: User,
+    projects: dict[str, Project],
 ) -> list[MemberPendingRequest]:
     """The requests waiting on the person, the oldest first: every one, so that the most overdue is never the
     one left out."""
@@ -302,9 +325,11 @@ async def _pending(
     for start in range(0, len(rows), PENDING_SLICE):
         waiting = rows[start : start + PENDING_SLICE]
         assignees = await assignees_of_requests(session, [(item, row) for row, item in waiting])
+        # What waits on a marked work item is its content (ADR 0114): left out as in the inbox.
+        seen = await readable_ids(session, principal, [item for _, item in waiting], organisation.id)
         for (row, item), assignee in zip(waiting, assignees, strict=True):
             via = _addressed(assignee, email, groups, row)
-            if via is None or assignee is None:
+            if via is None or assignee is None or item.id not in seen:
                 continue
             found.append(
                 MemberPendingRequest(
@@ -323,22 +348,26 @@ async def _pending(
     return found
 
 
-async def _decisions(session: AsyncSession, email: str, projects: dict[str, Project]) -> list[MemberDecision]:
+async def _decisions(
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    email: str,
+    projects: dict[str, Project],
+) -> list[MemberDecision]:
     if not projects:
         return []
-    rows = (
-        await session.execute(
-            select(HumanRequest, WorkItem)
-            .join(WorkItem, WorkItem.id == HumanRequest.work_item_id)
-            .where(
-                HumanRequest.project_id.in_(list(projects)),
-                HumanRequest.decided_at.is_not(None),
-                func.lower(HumanRequest.decided_by) == email,
-            )
-            .order_by(HumanRequest.decided_at.desc())
-            .limit(RECENT)
+    query = (
+        select(HumanRequest, WorkItem)
+        .join(WorkItem, WorkItem.id == HumanRequest.work_item_id)
+        .where(
+            HumanRequest.project_id.in_(list(projects)),
+            HumanRequest.decided_at.is_not(None),
+            func.lower(HumanRequest.decided_by) == email,
         )
-    ).all()
+        .order_by(HumanRequest.decided_at.desc())
+    )
+    rows = await _recent_readable(session, principal, organisation, query)
     return [
         MemberDecision(
             request_id=row.id,
@@ -354,7 +383,13 @@ async def _decisions(session: AsyncSession, email: str, projects: dict[str, Proj
     ]
 
 
-async def _runs(session: AsyncSession, email: str, projects: dict[str, Project]) -> list[MemberRun]:
+async def _runs(
+    session: AsyncSession,
+    principal: Principal,
+    organisation: Organization,
+    email: str,
+    projects: dict[str, Project],
+) -> list[MemberRun]:
     """The runs of the work items the person started, through the console, the API or the MCP door, and
     those their own standing task or rule started while they were away (`subscriber:`, ADR 0273 §12): their
     work, on their subscription and budget, whatever it may read on their behalf (`services/initiator.py`).
@@ -362,15 +397,13 @@ async def _runs(session: AsyncSession, email: str, projects: dict[str, Project])
     if not projects:
         return []
     started = [f"person:{email}", f"mcp:{email}", f"subscriber:{email}"]
-    rows = (
-        await session.execute(
-            select(Run, WorkItem)
-            .join(WorkItem, WorkItem.id == Run.work_item_id)
-            .where(Run.project_id.in_(list(projects)), func.lower(Run.initiated_by).in_(started))
-            .order_by(Run.created_at.desc())
-            .limit(RECENT)
-        )
-    ).all()
+    query = (
+        select(Run, WorkItem)
+        .join(WorkItem, WorkItem.id == Run.work_item_id)
+        .where(Run.project_id.in_(list(projects)), func.lower(Run.initiated_by).in_(started))
+        .order_by(Run.created_at.desc())
+    )
+    rows = await _recent_readable(session, principal, organisation, query)
     return [
         MemberRun(
             id=run.id,

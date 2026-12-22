@@ -350,3 +350,57 @@ async def test_what_waits_on_a_person_is_read_at_once_the_oldest_first(
     # A list longer than a slice loses none, and keeps its order.
     monkeypatch.setattr(member_profiles, "PENDING_SLICE", 10)
     assert (await read())[1] == listed
+
+
+@pytest.mark.parametrize(
+    ("reader", "role", "reads"),
+    [
+        ("dev@northwind.dev", "contributor", False),
+        ("lead@northwind.dev", "project_owner", False),
+        ("chief@northwind.dev", "org_admin", True),
+    ],
+)
+async def test_a_marked_work_item_shows_only_to_who_reads_its_base(
+    client: AsyncClient, admin: str, project: dict[str, Any], reader: str, role: str, reads: bool
+) -> None:
+    """A work item whose runs read a restricted base (ADR 0114) is not told through the profile either: not
+    to the person it waits on, not to a project owner of the organisation, who manages members without
+    reading the base."""
+    from tranibor_api.db.models import HumanRequest, Run, WorkItem
+    from tranibor_api.db.session import session_scope
+
+    created = await client.post(f"{ORG}/knowledge", json={"slug": "hr", "name": "HR", "restricted": True})
+    assert created.status_code == 201, created.text
+    dev = "dev@northwind.dev"
+    person = await _member(client, dev)
+    if reader != dev:
+        await _member(client, reader, role)
+    now = utcnow()
+    async with session_scope() as session:
+        # The marked work item is the most recent of each list, the plain one the older.
+        for n, (key, marks) in enumerate((("HR-1", ["hr"]), ("PLAIN-1", []))):
+            item = WorkItem(
+                project_id=project["id"], tracker_key=key, title=key, state="x", restricted_knowledge=marks
+            )
+            session.add(item)
+            await session.flush()
+            asked = {"work_item_id": item.id, "project_id": project["id"], "kind": "approval"}
+            at = now - timedelta(minutes=n)
+            session.add(HumanRequest(**asked, requested_at=at, assignee={"user": dev}))
+            session.add(HumanRequest(**asked, requested_at=at, decided_at=at, decided_by=dev, decision={}))
+            session.add(
+                Run(
+                    id=f"{key}-build-1",
+                    work_item_id=item.id,
+                    project_id=project["id"],
+                    stage_role="build",
+                    status="succeeded",
+                    initiated_by=f"person:{dev}",
+                )
+            )
+    await login(client, reader)
+    body = (await _profile(client, person)).json()
+    assert body["view"] == "full"
+    expected = {"HR-1", "PLAIN-1"} if reads else {"PLAIN-1"}
+    for told in ("pending_requests", "decisions", "runs"):
+        assert {row["work_item_key"] for row in body["work"][told]} == expected, told
