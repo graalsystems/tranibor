@@ -358,12 +358,27 @@ for (const from of ["the start", "a press"] as const)
       expect(stopped).toBe(from === "a press" || browserName === "firefox");
     });
 
+/** What the focus is on, in the console's own document: neither the page's frame nor a field is "nowhere". */
+const focusedKind = (page: Page) =>
+  page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el || el === document.body) return "body";
+    if (el.tagName === "IFRAME") return "frame";
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el as HTMLElement).isContentEditable) return "field";
+    return el.tagName.toLowerCase();
+  });
+
 test("a page gets nothing of what is typed when the person is nowhere in the console", async ({ page }) => {
   await discussion(page, await write(listener({ from: "a press", busy: false })));
   await expect.poll(async () => (await told(page)) !== null).toBe(true);
   await press(page);
   const before = (await told(page))!.heard.length;
-  await page.getByText("A page, please.").click();
+  // Since S91-36 the preview lies over the discussion; the console's "nowhere" in sight with the page still running is
+  // the panel's own heading: neither the page nor a field.
+  await page.getByRole("dialog", { name: /Quarterly figures/ }).getByRole("heading", { level: 2 }).click();
+  expect(["frame", "field"]).not.toContain(await focusedKind(page));
+  // The preview stays open; the page itself may be stopped by then, when it takes the keyboard back.
+  await expect(page.getByRole("dialog", { name: /Quarterly figures/ })).toBeVisible();
   for (const key of "the merger is signed") {
     await Promise.race([page.keyboard.type(key).catch(() => undefined), new Promise((done) => setTimeout(done, 1_000))]);
     await page.waitForTimeout(40);
@@ -371,6 +386,24 @@ test("a page gets nothing of what is typed when the person is nowhere in the con
   const lost = (await told(page))!.heard.slice(before);
   record("the keyboard, from nowhere", { lost, stopped: await page.getByText("The page kept taking the keyboard").isVisible() });
   expect(lost.length).toBeLessThanOrEqual(3);
+});
+
+test("a page gets nothing at all of what is typed once a press in the discussion closed it", async ({ page }) => {
+  await discussion(page, await write(listener({ from: "a press", busy: false })));
+  await expect.poll(async () => (await told(page)) !== null).toBe(true);
+  await press(page);
+  const before = (await told(page))!.heard.length;
+  // The path most people take since S91-36: a press in the discussion, outside its box, closes the preview and its page.
+  await page.getByText("Here it is.").click({ position: { x: 4, y: 4 } });
+  await expect(page.getByTestId("page-frame")).toHaveCount(0);
+  expect(["frame", "field"]).not.toContain(await focusedKind(page));
+  for (const key of "the merger is signed") {
+    await Promise.race([page.keyboard.type(key).catch(() => undefined), new Promise((done) => setTimeout(done, 1_000))]);
+    await page.waitForTimeout(40);
+  }
+  const lost = (await told(page))!.heard.slice(before);
+  record("the keyboard, after the preview closed", { lost });
+  expect(lost).toBe("");
 });
 
 test("a page that asks for the keyboard once, as it opens, goes on running", async ({ page }) => {

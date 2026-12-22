@@ -10,14 +10,25 @@
 > its Close button. It is a non-modal `role="dialog"` named by its heading; the focus moves in when the person
 > opened it and returns to the opener on Escape or Close. What §10 says about opening by itself is kept: when an
 > answer has just written an artifact, on a screen at least 1024 px wide, the preview opens without taking the
-> focus. What changes: a press in the discussion (its box included) now closes the preview, so the person can no
-> longer type with the preview in view; they reopen it from the artifact's card. A panel holding unsaved input
+> focus. What changes: a press in the discussion now closes the preview, and the person reopens it from the
+> artifact's card (a press in its box no longer does since the amendment below). A panel holding unsaved input
 > is the one exception (coordinator's review of S91-36): once a field inside it took an `input` or `change`
 > event since it opened, or while the form says so through `dirty`, a press outside or on a modal drawer's
 > backdrop does not close it; its header says, in a polite live region, to close with Close or Escape, and the
 > focus stays where it was. Escape and Close still close it without asking: both are deliberate, and the hint
 > names them as the way to discard. The preview and the setup procedure pass `dirty={false}` (nothing in them
 > can be lost). Proven by `apps/web/tests/side-panel.test.tsx` and `apps/web/tests/ask-artifacts.test.tsx`.
+>
+> **Amended (#3663 and its follow-up, 2026-12-22)**: Ask's preview leaves the discussion's box in reach and open.
+> - It stops above the box from 640 px up (`--ask-composer-room`, measured on the panel; #3663). Measured before, at
+>   1280 px it covered the field, the effort, the model and Send. Below 640 px it still covers the page.
+> - A press in the box, its field and every button of it (`keepsSidePanel` on the composer), leaves the preview open:
+>   the person types with it in view, and a page running in it stays under
+>   [ADR 0301](0301-a-page-runs-in-a-frame-that-reaches-nothing-from-an-origin-of-its-own.md)'s keyboard protection.
+>   Until then the press in the box closed the preview and unmounted the page, so the protection was never reached and
+>   `apps/web/e2e-pages/hostile-page.spec.ts` went red on the three engines (main's full run of 2026-12-22 at ecc039dc4).
+> - A press elsewhere in the discussion still closes the preview, and the page with it: what is typed after reaches no
+>   page (`hostile-page.spec.ts`, "once a press in the discussion closed it").
 
 - **Status**: proposed, 2026-12-13 (product owner's request of the same day: "Ask cannot create a PPTX or any
   other document"; story S63-137, reworked as S95-03 before any release carried it; accepted when the owner

@@ -72,7 +72,6 @@ for (const width of [1280, 1440, 1920]) {
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     await expect(page.getByRole("button", { name: "Preview Northwind, version 2" })).toBeFocused();
-    // A click in the discussion closes it.
     await page.getByRole("button", { name: "Preview Northwind, version 2" }).click();
     await expect(panel).toBeVisible();
     // The panel stops above the box: Send, the model, the effort and the field are in reach at every width (at 1280 px a
@@ -83,7 +82,13 @@ for (const width of [1280, 1440, 1920]) {
       const top = await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('[data-testid="composer"]') !== null, [r.x + r.width / 2, r.y + r.height / 2]);
       expect(top, `${await control.evaluate((el) => el.getAttribute("aria-label") ?? el.tagName)} is in reach`).toBe(true);
     }
+    // Writing keeps it: the person types with the preview in view.
     await composer.getByLabel("Message").click();
+    await page.keyboard.type("and its board?");
+    await expect(panel).toBeVisible();
+    await expect(composer.getByLabel("Message")).toHaveValue("and its board?");
+    // A click elsewhere in the discussion closes it: the answer, on the left, which the panel does not cover.
+    await page.getByText("The page is ready: who they are, what they do.").click({ position: { x: 8, y: 6 } });
     await expect(panel).toBeHidden();
   });
 }

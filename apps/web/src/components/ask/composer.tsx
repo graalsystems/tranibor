@@ -3,6 +3,7 @@
 
 import { ArrowUp, FileText, Loader2, Paperclip, Square, X } from "lucide-react";
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { keepsSidePanel } from "@/components/side-panel";
 import { Textarea } from "@/components/ui";
 import { DISCUSSION_ACCEPT, fileErrorMessage, isImageName, type FileChip } from "@/lib/discussion-files";
 import { cn } from "@/lib/cn";
@@ -157,6 +158,10 @@ export function Composer({
     <form
       className={cn(sticky ? "sticky bottom-0 z-10 space-y-2 bg-gradient-to-t from-surface from-70% to-transparent pt-6 pb-3" : "space-y-2")}
       data-testid="composer"
+      // A press in the box, its field and its buttons alike, keeps an open side panel (an artifact's preview): the
+      // person writes with the preview in view, and a page running in it stays under its keyboard protection
+      // (ADR 0293 §10, ADR 0301; e2e-pages/hostile-page.spec.ts). A press anywhere else still closes it.
+      {...keepsSidePanel}
       onDragOver={
         files
           ? (event) => {

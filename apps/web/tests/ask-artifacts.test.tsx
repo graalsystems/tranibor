@@ -162,7 +162,7 @@ describe("the artifacts an answer wrote", () => {
     expect(screen.queryByRole("dialog", { name: /Preview/ })).not.toBeInTheDocument();
   });
 
-  it("close on a press in the discussion, even opened by themselves; a press on another card shows that one (S91-36)", async () => {
+  it("close on a press in the discussion but not in its box, even opened by themselves; a press on another card shows that one (S91-36)", async () => {
     mocks.conversation.mockResolvedValue(discussion(answer(written("a1")), answer(written("a2", 1, "Other"))));
     view();
     fireEvent.click(await screen.findByRole("button", { name: "Preview Plan, version 1" }));
@@ -172,8 +172,13 @@ describe("the artifacts an answer wrote", () => {
     fireEvent.pointerDown(other);
     fireEvent.click(other);
     expect(await panel("Preview of Other")).toBeInTheDocument();
-    // A press in the discussion's box closes it: the preview no longer sits beside the discussion.
+    // A press in the discussion's box, its field or one of its buttons, keeps it: the person writes with the preview in
+    // view, and a page running in it stays under its keyboard protection (e2e-pages/hostile-page.spec.ts).
     fireEvent.pointerDown(screen.getByLabelText("Message"));
+    for (const button of within(screen.getByTestId("composer")).getAllByRole("button")) fireEvent.pointerDown(button);
+    expect(screen.getByRole("dialog", { name: "Preview of Other" })).toBeInTheDocument();
+    // A press anywhere else in the page closes it.
+    fireEvent.pointerDown(document.body);
     expect(screen.queryByRole("dialog", { name: /Preview/ })).not.toBeInTheDocument();
   });
 
