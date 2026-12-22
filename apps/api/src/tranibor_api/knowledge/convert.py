@@ -9,7 +9,8 @@ MarkItDown (MIT) keeps what matters to an agent reading the corpus: headings of 
 one `#` title per slide. A workbook is read directly (`xlsx.py`, S42-09c): one table per sheet, cached
 values, a row cap, and the title its core properties declare (none: the parent titles it by its
 file). A PDF yields its text, and its bookmarks, when it has some, become its headings
-(`pdf_outline.py`); a PDF without bookmarks has no headings (ADR 0051). Structured text (YAML, JSON,
+(`pdf_outline.py`); a PDF without bookmarks has no headings (ADR 0051). A page of a PDF that holds no text
+layer is named in a warning, never dropped in silence (`pdf_pages.py`, ADR 0354). Structured text (YAML, JSON,
 TOML; S51-05) is not parsed at all: it is kept verbatim in a fenced code block, which the parent heads
 with the file's path.
 """
@@ -55,12 +56,20 @@ def convert(
     converter = MarkItDown(enable_plugins=False)
     result = converter.convert_stream(io.BytesIO(data), stream_info=StreamInfo(extension=extension))
     markdown = result.markdown or ""
+    left_out: list[str] = []
     if extension == ".pdf":
         from .pdf_outline import headed
+        from .pdf_pages import census, unread_warning
 
         markdown = headed(markdown, data)
+        # A page without a text layer is said, not lost (ADR 0354 §2); a PDF with no text at all still
+        # fails as `NO_TEXT` in the parent, which needs no warning beside it.
+        found = census(data) if markdown.strip() else None
+        warning = unread_warning(found) if found else None
+        if warning:
+            left_out.append(warning)
     markdown = _BLANKS.sub("\n\n", markdown).strip() + "\n"
-    return markdown, (result.title or None), []
+    return markdown, (result.title or None), left_out
 
 
 def to_markdown(data: bytes, extension: str, rows_per_sheet: int | None = None) -> tuple[str, str | None]:

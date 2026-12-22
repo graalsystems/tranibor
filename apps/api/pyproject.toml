@@ -31,6 +31,9 @@ dependencies = [
     "markitdown[docx,pdf,pptx,xlsx]==0.1.10",
     # Read directly for workbooks (`knowledge.xlsx`); the version MarkItDown already locked (MIT).
     "openpyxl==3.1.5",
+    # Read directly to find a PDF's pages without a text layer (`knowledge.pdf_pages`, ADR 0354); the version
+    # MarkItDown's PDF extra already locked, through pdfplumber (Apache-2.0 or BSD-3-Clause; PDFium, BSD-3-Clause).
+    "pypdfium2==5.14.0",
     # What `documents` writes a file with (ADR 0293), all MIT: python-pptx was already locked by MarkItDown.
     "markdown-it-py>=4.0",
     "python-docx>=1.1",

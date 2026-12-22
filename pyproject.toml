@@ -157,7 +157,7 @@ explicit_package_bases = true
 mypy_path = "packages/contracts/src:packages/core/src:packages/adapters/src:packages/runner/src:packages/tools-mcp/src:packages/playbooks/src:packages/cli/src:packages/agent-sdk/src:packages/outpost/src:packages/sni-relay/src:plugins/investment-research/src:plugins/software-delivery/src:plugins/vault-transit/src:examples/agents/plain/src:apps/api/src:apps/orchestrator/src:plugins/procurement/src:packages/render-check/src:packages/make/src"
 
 [[tool.mypy.overrides]]
-module = ["temporalio.*", "mcp.*", "kubernetes_asyncio.*", "slack_sdk.*", "authlib.*", "jsonschema_rs.*", "prometheus_client.*", "structlog.*", "asyncpg.*", "openpyxl.*", "lxml.*"]
+module = ["temporalio.*", "mcp.*", "kubernetes_asyncio.*", "slack_sdk.*", "authlib.*", "jsonschema_rs.*", "prometheus_client.*", "structlog.*", "asyncpg.*", "openpyxl.*", "lxml.*", "pypdfium2.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

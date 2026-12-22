@@ -152,6 +152,57 @@ def pdf(lines: list[str], bookmarks: list[tuple[int, str]] | None = None) -> byt
     return out.getvalue()
 
 
+def pdf_pages(pages: list[str | list[str]]) -> bytes:
+    """A PDF written by hand whose pages are, in order: a list of text lines (a text layer), `"shapes"`
+    (lines drawn as paths and no text, as a slide whose glyphs were turned into outlines), `"image"` (a page
+    image and no text, as a scan), `"captioned image"` (a page image with a two-word text layer) or
+    `"blank"` (nothing)."""
+    objects: dict[int, bytes] = {
+        1: b"<< /Type /Catalog /Pages 2 0 R >>",
+        3: b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        4: b"<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray "
+        b"/BitsPerComponent 8 /Length 4 >>\nstream\n\x00\xff\xff\x00\nendstream",
+    }
+    kids = []
+    for n, page in enumerate(pages):
+        page_number, content_number = 5 + 2 * n, 6 + 2 * n
+        if isinstance(page, list):
+            content = (
+                "BT /F1 12 Tf 72 720 Td 14 TL " + " ".join(_pdf_string(line) + " '" for line in page) + " ET"
+            )
+        elif page == "shapes":
+            content = "1 w 72 700 m 300 700 l S 72 680 m 72 600 l 120 600 l S"
+        elif page == "image":
+            content = "q 500 0 0 700 50 50 cm /Im1 Do Q"
+        elif page == "captioned image":
+            content = "q 500 0 0 700 50 50 cm /Im1 Do Q BT /F1 12 Tf 72 40 Td (Thank you) Tj ET"
+        else:
+            content = ""
+        objects[page_number] = (
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents "
+            + f"{content_number} 0 R".encode()
+            + b" /Resources << /Font << /F1 3 0 R >> /XObject << /Im1 4 0 R >> >> >>"
+        )
+        objects[content_number] = (
+            b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content.encode() + b"\nendstream"
+        )
+        kids.append(f"{page_number} 0 R")
+    objects[2] = f"<< /Type /Pages /Kids [{' '.join(kids)}] /Count {len(pages)} >>".encode()
+    out = io.BytesIO()
+    out.write(b"%PDF-1.4\n")
+    offsets = {}
+    for number in sorted(objects):
+        offsets[number] = out.tell()
+        out.write(f"{number} 0 obj\n".encode() + objects[number] + b"\nendobj\n")
+    xref = out.tell()
+    size = max(objects) + 1
+    out.write(f"xref\n0 {size}\n0000000000 65535 f \n".encode())
+    for number in range(1, size):
+        out.write(f"{offsets[number]:010d} 00000 n \n".encode())
+    out.write(f"trailer\n<< /Size {size} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode())
+    return out.getvalue()
+
+
 def broken_office() -> bytes:
     """A zip that claims to be an Office document and is not one: the converter fails on it."""
     out = io.BytesIO()
