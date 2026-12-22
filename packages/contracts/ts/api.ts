@@ -5004,6 +5004,14 @@ export type KnowledgeDocumentOcr = {
   }>;
   unread_pages?: Array<number>;
   cost_usd?: number;
+  /** The model this document is read with instead of the base's, kept until removed (ADR 0354 §3). */
+  model_override?: string | null;
+};
+
+/** What converting a document again changes (ADR 0354 §3). */
+export type KnowledgeDocumentConvert = {
+  /** Read its pages without text with this model instead of the base's; `null` goes back to the base's. A gateway model needs `agent:manage` (403), and is refused (422) when the catalogue, the `ocr` usage or the base's data class do not allow it. */
+  ocr_model?: string | null;
 };
 
 export type AskKnowledgeBase = {
@@ -6896,7 +6904,7 @@ export type ModelCatalogueEntry = {
   /** The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs through the organisation's gateway as before (ADR 0258 §5, amended). */
   provider_name?: string | null;
   allowed_roles: Array<string>;
-  usages: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide">;
+  usages: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide" | "ocr">;
   price_override?: PriceOverride | null;
   cache_multipliers?: CacheMultipliers | null;
   effective_cache_multipliers?: EffectiveCacheMultipliers;
@@ -6926,7 +6934,7 @@ export type ModelCatalogueEntryCreate = {
   /** the declared provider that serves a model added by hand (ADR 0258 §5); null: it runs through the organisation's gateway as before */
   provider_name?: string | null;
   allowed_roles?: Array<string>;
-  usages?: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide">;
+  usages?: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide" | "ocr">;
   price_override?: PriceOverride | null;
   cache_multipliers?: CacheMultipliers | null;
   max_usd_per_minute?: number | null;
@@ -6939,7 +6947,7 @@ export type ModelCataloguePatch = {
   display_name?: string | null;
   enabled?: boolean | null;
   allowed_roles?: Array<string> | null;
-  usages?: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide"> | null;
+  usages?: Array<"agent" | "embed" | "distill" | "eval" | "route" | "decide" | "ocr"> | null;
   price_override?: PriceOverride | null;
   cache_multipliers?: CacheMultipliers | null;
   clear_price_override?: boolean;
@@ -11369,7 +11377,7 @@ export interface Operations {
   confirmMyWriteBatch: { method: "POST"; path: "/me/write-batches/{batch_id}/confirm"; body: never; response: WriteBatch };
   connectCatalogueClient: { method: "POST"; path: "/orgs/{org}/agent-catalogue/{slug}/connect"; body: AgentCatalogueConnect; response: AgentCatalogueConnection };
   connectMyAccount: { method: "POST"; path: "/me/connected-accounts/{connector}/connect"; body: never; response: ConnectedAccountConnect };
-  convertKnowledgeDocument: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}/convert"; body: never; response: KnowledgeDocument };
+  convertKnowledgeDocument: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/documents/{document_id}/convert"; body: KnowledgeDocumentConvert; response: KnowledgeDocument };
   createAgent: { method: "POST"; path: "/orgs/{org}/agents"; body: AgentCreate; response: Agent };
   createAgentResponse: { method: "POST"; path: "/orgs/{org}/agents/{slug}/responses"; body: AgentResponseCreate; response: AgentResponse };
   createAutomationGrant: { method: "POST"; path: "/orgs/{org}/automation-grants"; body: AutomationGrantCreate; response: AutomationGrant };

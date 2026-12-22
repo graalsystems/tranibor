@@ -428,6 +428,10 @@ async def test_an_editor_cannot_archive_but_can_rename(
         assert (await editor.patch(f"{ORG}/fiches", json={"name": "Renamed"})).status_code == 200
         assert (await editor.patch(f"{ORG}/fiches", json={"serving_mode": "index"})).status_code == 200
         assert (await editor.patch(f"{ORG}/fiches", json={"status": "archived"})).status_code == 403
+        # The local OCR model is the editor's to turn on; a gateway one is paid, sends pages out (ADR 0354).
+        paid = {"ocr": {"enabled": True, "model": "openrouter/vision"}}
+        assert (await editor.patch(f"{ORG}/fiches", json=paid)).status_code == 403
+        assert (await editor.patch(f"{ORG}/fiches", json={"ocr": {"enabled": True}})).status_code == 200
 
 
 async def test_grants_put_is_idempotent_and_audited(

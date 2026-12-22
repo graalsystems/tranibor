@@ -318,7 +318,7 @@ class ModelMatrix(Dto):
 
 # ───────────── the organisation's model catalogue (S39-07b, ADR 0060) ─────────────
 
-Usage = Literal["agent", "embed", "distill", "eval", "route", "decide"]
+Usage = Literal["agent", "embed", "distill", "eval", "route", "decide", "ocr"]
 
 
 def _agent_usage() -> list[Usage]:

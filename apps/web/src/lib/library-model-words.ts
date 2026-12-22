@@ -31,6 +31,7 @@ const USAGE_LABEL: Record<string, MessageKey> = {
   distill: "partsB.libraryModels.usage.distill",
   eval: "partsB.libraryModels.usage.eval",
   decide: "partsB.libraryModels.usage.decide",
+  ocr: "partsB.libraryModels.usage.ocr",
 };
 
 /** What a model is enabled for, in words; a usage the console has no word for is shown as the API states it. */

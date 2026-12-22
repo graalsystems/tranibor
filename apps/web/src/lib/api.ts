@@ -136,6 +136,7 @@ import type {
   KnowledgeBaseCreate,
   ProjectKnowledgeBaseCreate,
   KnowledgeBasePatch,
+  KnowledgeDocumentConvert,
   KnowledgeOcrEstimate,
   KnowledgeDocument,
   KnowledgeDocumentPage,
@@ -1809,10 +1810,18 @@ export const api = {
     request<void>(`/orgs/${org}/knowledge/${slug}/documents/${id}`, {
       method: "DELETE",
     }),
-  convertKnowledgeDocument: (org: string, slug: string, id: string) =>
+  /** Converts again; `ocr_model` reads its pages without text with another model, `null` goes back to the base's (ADR 0354). */
+  convertKnowledgeDocument: (
+    org: string,
+    slug: string,
+    id: string,
+    body?: KnowledgeDocumentConvert,
+  ) =>
     request<KnowledgeDocument>(
       `/orgs/${org}/knowledge/${slug}/documents/${id}/convert`,
-      { method: "POST" },
+      body === undefined
+        ? { method: "POST" }
+        : { method: "POST", body: JSON.stringify(body) },
     ),
   /** From a repository at a pinned commit (ADR 0050): the preview resolves the branch, the import pins the SHA. */
   /** An agent from a repository or a file (ADR 0260): the preview pins a commit and writes nothing; the apply names it and the digest. */

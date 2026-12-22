@@ -33,11 +33,12 @@ from ...knowledge.conversion import PENDING, conversions
 from ...knowledge.formats import DocumentRefusedError, accept
 from ...schemas.knowledge import (
     DocumentStatus,
+    KnowledgeDocumentConvert,
     KnowledgeDocumentDto,
     KnowledgeDocumentPage,
 )
 from ...services import offered_knowledge
-from ._common import _base, _document_dto, _member, _require
+from ._common import _base, _document_dto, _member, _require, ocr_model_refusal
 from ._router import Slug, router
 
 #: What a multipart envelope adds around the file, at most, before the size cap refuses it.
@@ -266,15 +267,38 @@ async def delete_knowledge_document(
     operation_id="convertKnowledgeDocument",
 )
 async def convert_knowledge_document(
-    org: str, slug: Slug, document_id: str, session: Db, principal: Me
+    org: str,
+    slug: Slug,
+    document_id: str,
+    session: Db,
+    principal: Me,
+    body: KnowledgeDocumentConvert | None = None,
 ) -> KnowledgeDocumentDto:
-    """Converts a document again — after a failure, or a converter upgrade."""
+    """Converts a document again — after a failure, a converter upgrade, or to read its pages without text
+    with another OCR model (`ocr_model`, ADR 0354 §3)."""
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.EDIT)
     backends.require(base, "uploads")
     document = await _document(session, base, document_id)
     if document.status in {PENDING, "converting"}:
         raise conflict(f"document `{document_id}` is already being converted")
+    if body is not None and "ocr_model" in body.model_fields_set:
+        if body.ocr_model:
+            why = await ocr_model_refusal(session, principal, org, base, body.ocr_model)
+            if why:
+                raise unprocessable(why)
+        kept = {k: v for k, v in (document.ocr or {}).items() if k != "model_override"}
+        document.ocr = {**kept, "model_override": body.ocr_model} if body.ocr_model else (kept or None)
+        await record(
+            session,
+            principal,
+            "knowledge.document.ocr_model",
+            org_id=base.org_id,
+            target_type="knowledge_document",
+            target_id=document.id,
+            knowledge_base=base.slug,
+            model=body.ocr_model,
+        )
     document.status, document.error = PENDING, None
     await session.flush()
     dto = _document_dto(document)

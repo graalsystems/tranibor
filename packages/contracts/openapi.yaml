@@ -2116,7 +2116,7 @@ paths:
         policy, then filtered on `q` (name, display name or provider) and cut by position.
       parameters:
         - { name: role, in: query, required: false, schema: { type: string } }
-        - { name: usage, in: query, required: false, schema: { type: string, enum: [agent, embed, distill, eval, route, decide, any], default: agent }, description: "What the model is wanted for. `any`: every enabled, priced model the caller's role may use, whatever its usages, each with its `usages` (what a member's Library page lists)." }
+        - { name: usage, in: query, required: false, schema: { type: string, enum: [agent, embed, distill, eval, route, decide, ocr, any], default: agent }, description: "What the model is wanted for. `any`: every enabled, priced model the caller's role may use, whatever its usages, each with its `usages` (what a member's Library page lists)." }
         - { name: project, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "A project of the organisation the caller can read (404 otherwise): `allowed` and `refusal` of each model are answered for the data class that project reaches. Absent: the organisation's default class." }
         - { name: agent, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "An agent of the project (with `project`): `allowed` and `refusal` are answered for the data class that agent reaches. Absent: the project's." }
         - { name: q, in: query, schema: { type: string, maxLength: 200 } }
@@ -9430,10 +9430,15 @@ paths:
     post:
       tags: [knowledge]
       operationId: convertKnowledgeDocument
-      description: Converts the document again (after a failure, or a converter upgrade). `agent:manage`, or `project:write` on the owning project (`owner_project`).
+      description: Converts the document again (after a failure, a converter upgrade, or to read its pages without text with another OCR model, `ocr_model`). `agent:manage`, or `project:write` on the owning project (`owner_project`). Choosing the model is audited as `knowledge.document.ocr_model`.
+      requestBody:
+        required: false
+        content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeDocumentConvert" } } }
       responses:
         "202": { description: Accepted for conversion, content: { application/json: { schema: { $ref: "#/components/schemas/KnowledgeDocument" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /orgs/{org}/skills/{slug}/versions/{version}/approve:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -15587,6 +15592,18 @@ components:
               version: { type: string }
         unread_pages: { type: array, items: { type: integer } }
         cost_usd: { type: number }
+        model_override:
+          type: [string, "null"]
+          description: The model this document is read with instead of the base's, kept until removed (ADR 0354 §3).
+    KnowledgeDocumentConvert:
+      type: object
+      description: What converting a document again changes (ADR 0354 §3).
+      properties:
+        ocr_model:
+          type: [string, "null"]
+          minLength: 1
+          maxLength: 200
+          description: Read its pages without text with this model instead of the base's; `null` goes back to the base's. A gateway model needs `agent:manage` (403), and is refused (422) when the catalogue, the `ocr` usage or the base's data class do not allow it.
     AskKnowledgeBase:
       type: object
       required: [slug, name, scope, serving_mode, restricted, hidden_from_ask, groups, projects, grants, searched_by_ask]
@@ -17498,7 +17515,7 @@ components:
         enabled: { type: boolean }
         provider_name: { type: [string, "null"], description: "The declared provider that serves the model (ADR 0258 §5), distinct from its vendor (`provider`); null on an entry that has none yet, which runs through the organisation's gateway as before (ADR 0258 §5, amended)." }
         allowed_roles: { type: array, items: { type: string } }
-        usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide] } }
+        usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide, ocr] } }
         price_override: { oneOf: [{ $ref: "#/components/schemas/PriceOverride" }, { type: "null" }] }
         cache_multipliers: { oneOf: [{ $ref: "#/components/schemas/CacheMultipliers" }, { type: "null" }] }
         effective_cache_multipliers: { $ref: "#/components/schemas/EffectiveCacheMultipliers" }
@@ -17523,7 +17540,7 @@ components:
         enabled: { type: boolean, default: true }
         provider_name: { type: [string, "null"], description: "the declared provider that serves a model added by hand (ADR 0258 §5); null: it runs through the organisation's gateway as before" }
         allowed_roles: { type: array, items: { type: string } }
-        usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide] }, default: [agent] }
+        usages: { type: array, items: { type: string, enum: [agent, embed, distill, eval, route, decide, ocr] }, default: [agent] }
         price_override: { oneOf: [{ $ref: "#/components/schemas/PriceOverride" }, { type: "null" }] }
         cache_multipliers: { oneOf: [{ $ref: "#/components/schemas/CacheMultipliers" }, { type: "null" }] }
         max_usd_per_minute: { type: [number, "null"], exclusiveMinimum: 0 }
@@ -17536,7 +17553,7 @@ components:
         display_name: { type: [string, "null"], maxLength: 200 }
         enabled: { type: [boolean, "null"] }
         allowed_roles: { type: [array, "null"], items: { type: string } }
-        usages: { type: [array, "null"], items: { type: string, enum: [agent, embed, distill, eval, route, decide] } }
+        usages: { type: [array, "null"], items: { type: string, enum: [agent, embed, distill, eval, route, decide, ocr] } }
         price_override: { oneOf: [{ $ref: "#/components/schemas/PriceOverride" }, { type: "null" }] }
         cache_multipliers: { oneOf: [{ $ref: "#/components/schemas/CacheMultipliers" }, { type: "null" }] }
         clear_price_override: { type: boolean, default: false }

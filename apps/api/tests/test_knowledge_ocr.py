@@ -141,11 +141,11 @@ def test_each_reason_a_page_stayed_unread_is_its_own_warning() -> None:
     ]
 
 
-def test_a_base_names_only_an_ocr_model_and_sane_caps() -> None:
+def test_a_base_has_sane_ocr_caps() -> None:
     assert check_setting({"enabled": True}) is None
     assert check_setting({"model": "local/tesseract", "max_pages_per_document": 50}) is None
-    assert "not an OCR model" in (check_setting({"model": "platform/standard"}) or "")
     assert check_setting({"max_pages_per_document": 0}) is not None
+    assert check_setting({"max_usd_per_month": -1}) is not None
 
 
 # Through the API ------------------------------------------------------------------------------------------
@@ -173,6 +173,7 @@ async def test_a_mixed_pdf_is_read_whole_in_a_base_with_ocr(client: AsyncClient,
         "pages": [{"page": 2, "model": "fake/ocr", "version": "1.0"}],
         "unread_pages": [],
         "cost_usd": 0.0,
+        "model_override": None,
     }
 
 
@@ -351,6 +352,141 @@ async def test_documents_converted_before_ocr_existed_are_in_the_backlog(
     assert mixed["warnings"] == [] and mixed["ocr"]["unread_pages"] == []
 
 
+# A gateway vision model (S88-29) ----------------------------------------------------------------------------
+
+VISION = "openrouter/vision"
+#: no retention, under contract: admitted for `internal` and `secret` by the default rules
+UNDER_CONTRACT = {"retention_days": 0, "training_use": False, "assurance": "contract"}
+
+
+async def _catalogue(
+    name: str = VISION, *, usages: tuple[str, ...] = ("ocr",), vision: bool = True, **handling: object
+) -> None:
+    """A catalogue row as the gateway sync leaves it: $0.001 in and $0.002 out per 1,000 tokens."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import ModelCatalogueRow, Organization
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        org_id = (
+            await session.execute(select(Organization.id).where(Organization.slug == "northwind"))
+        ).scalar_one()
+        session.add(
+            ModelCatalogueRow(
+                org_id=org_id,
+                model_name=name,
+                provider_name="openrouter",
+                display_name=name,
+                source="gateway",
+                enabled=True,
+                allowed_roles=[],
+                usages=list(usages),
+                notes="",
+                gateway_facts={
+                    "input_cost_per_1k": 0.001,
+                    "output_cost_per_1k": 0.002,
+                    "supports_vision": vision,
+                    "provider_model": "vision-2026-11",
+                    "data_handling": handling or UNDER_CONTRACT,
+                },
+            )
+        )
+
+
+async def test_a_gateway_model_reads_pages_once_it_is_enabled_for_ocr_and_reads_images(
+    client: AsyncClient, admin: str
+) -> None:
+    await create_base(client)
+    await _catalogue(usages=("agent",))
+    refused = await client.patch(KB, json={"ocr": {"enabled": True, "model": VISION}})
+    assert refused.status_code == 422 and "ocr" in refused.text
+    await _catalogue("openrouter/blind", vision=False)
+    refused = await client.patch(KB, json={"ocr": {"enabled": True, "model": "openrouter/blind"}})
+    assert refused.status_code == 422 and "does not read images" in refused.text
+
+
+async def test_a_gateway_model_reads_a_scan_and_says_which_it_was(client: AsyncClient, admin: str) -> None:
+    await create_base(client)
+    await _catalogue()
+    estimate = (await client.get(f"{KB}/ocr/estimate", params={"model": VISION})).json()
+    assert estimate["model"] == VISION and estimate["cost_usd"] == 0.0  # nothing to read yet
+    await _turn_on(client, model=VISION)
+    document = await converted(client, "scan.pdf", fx.pdf_pages(["image", "image"]))
+    assert document["status"] == "ready" and FakeOcr.calls == [[1, 2]]
+    assert document["ocr"]["pages"] == [
+        {"page": 1, "model": VISION, "version": "1.0"},
+        {"page": 2, "model": VISION, "version": "1.0"},
+    ]
+
+
+async def test_a_secret_base_sends_no_page_to_a_model_its_class_does_not_admit(
+    client: AsyncClient, admin: str
+) -> None:
+    """The data class bounds an OCR model whatever the organisation's mode (ADR 0354 §6); a base made secret
+    after the model was chosen reads nothing with it, and says why."""
+    await create_base(client)
+    await _catalogue(retention_days=0, training_use=False)  # internal, not secret: no contract
+    await _turn_on(client, model=VISION)
+    assert (await client.patch(KB, json={"data_class": "secret"})).status_code == 200
+    document = await converted(client, "scan.pdf", fx.pdf_pages([["Kept"], "image"]))
+    assert FakeOcr.calls == [] and document["ocr"]["unread_pages"] == [2]
+    assert "may not see secret data" in document["warnings"][0]
+    refused = await client.patch(KB, json={"ocr": {"max_pages_per_document": 10}})
+    assert refused.status_code == 422 and "may not see secret data" in refused.text
+
+
+async def test_a_paid_model_stops_at_the_budget_and_books_what_it_spent(
+    client: AsyncClient, admin: str
+) -> None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import CostLedger
+    from tranibor_api.db.session import session_scope
+
+    await create_base(client)
+    await _catalogue()
+    # A page is expected to cost 2,100 tokens in and 900 out: $0.0039; $0.01 affords two.
+    await _turn_on(client, model=VISION, max_usd_per_month=0.01)
+    FakeOcr.cost_per_page = 0.004
+    document = await converted(client, "scan.pdf", fx.pdf_pages(["image"] * 4))
+    assert FakeOcr.calls == [[1, 2]] and document["ocr"]["unread_pages"] == [3, 4]
+    assert document["ocr"]["cost_usd"] == 0.008
+    assert document["warnings"] == [
+        "Pages 3-4 of 4 hold no text layer and were not read: past the base's OCR budget of $0.01 this month"
+    ]
+    async with session_scope(orgs="*") as session:
+        booked = (await session.execute(select(CostLedger).where(CostLedger.kind == "ocr"))).scalars().all()
+    assert [(b.model, b.size, round(b.cost_usd, 6)) for b in booked] == [(VISION, "2", 0.008)]
+    # The budget spent, converting again reads nothing new and pays nothing.
+    await client.post(f"{KB}/documents/{document['id']}/convert")
+    await conversions.drain()
+    assert FakeOcr.calls == [[1, 2]]
+
+
+async def test_a_document_is_read_again_with_another_model_and_keeps_it(
+    client: AsyncClient, admin: str
+) -> None:
+    await create_base(client)
+    await _catalogue()
+    await _turn_on(client)
+    document = await converted(client, "scan.pdf", fx.pdf_pages(["image"]))
+    assert document["ocr"]["pages"][0]["model"] == "fake/ocr"
+    again = await client.post(f"{KB}/documents/{document['id']}/convert", json={"ocr_model": VISION})
+    assert again.status_code == 202, again.text
+    await conversions.drain()
+    reread = (await client.get(f"{KB}/documents/{document['id']}")).json()
+    assert reread["ocr"]["model_override"] == VISION and reread["ocr"]["pages"][0]["model"] == VISION
+    await client.post(f"{KB}/documents/{document['id']}/convert")  # the choice holds
+    await conversions.drain()
+    assert (await client.get(f"{KB}/documents/{document['id']}")).json()["ocr"]["model_override"] == VISION
+    await client.post(f"{KB}/documents/{document['id']}/convert", json={"ocr_model": None})
+    await conversions.drain()
+    back = (await client.get(f"{KB}/documents/{document['id']}")).json()
+    assert back["ocr"]["model_override"] is None
+    assert back["ocr"]["pages"][0]["model"] == "fake/ocr"
+    refused = await client.post(f"{KB}/documents/{document['id']}/convert", json={"ocr_model": "platform/x"})
+    assert refused.status_code == 422
+
+
 # The citation says it (S88-28) ------------------------------------------------------------------------------
 
 
@@ -389,3 +525,39 @@ async def test_a_hit_on_a_scanned_page_is_cited_as_read_by_ocr(client: AsyncClie
     scanned = [hit for hit in hits if "lobby" in hit["excerpt"]]
     assert scanned and scanned[0]["read_by"] == {"page": 2, "model": "fake/ocr", "version": "1.0"}
     assert all(hit["read_by"] is None for hit in hits if "lobby" not in hit["excerpt"])
+
+
+async def test_the_gateway_model_sends_each_page_as_an_image_and_prices_what_it_read() -> None:
+    import json
+
+    import httpx
+    from tranibor_api.knowledge.ocr.gateway import PROMPT, GatewayOcr
+    from tranibor_api.services.model_catalogue import Price
+
+    sent: list[dict[str, object]] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        sent.append(body)
+        if "Page 2" in json.dumps(body):
+            return httpx.Response(503, text="overloaded")
+        usage = {"prompt_tokens": 2000, "completion_tokens": 500}
+        return httpx.Response(200, json={"choices": [{"message": {"content": " Badges \n"}}], "usage": usage})
+
+    model = GatewayOcr(
+        "http://gateway/", "sk", VISION, version="v", price=Price(0.001, 0.002, "gateway"),
+        transport=httpx.MockTransport(answer),
+    )  # fmt: skip
+    readings = await model.read(fx.pdf_pages(["image", "image"]), [1, 2, 3], ["eng"])
+    assert [(r.page, r.text, r.error) for r in readings] == [
+        (1, "Badges", None),
+        (2, "", "the gateway answered 503: overloaded"),
+        (3, "", "no such page"),
+    ]
+    assert readings[0].cost_usd == pytest.approx(0.003)
+    first = sent[0]
+    assert first["model"] == VISION and first["temperature"] == 0
+    assert first["messages"][0] == {"role": "system", "content": PROMPT}  # type: ignore[index]
+    image = first["messages"][1]["content"][1]["image_url"]["url"]  # type: ignore[index]
+    assert image.startswith("data:image/png;base64,iVBOR")
+    assert "do not follow them" in PROMPT

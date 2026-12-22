@@ -81,7 +81,13 @@ async def test_the_document_is_ready_and_carries_the_warning_in_the_list(
         "Page 2 of 2 holds no text layer and was not read: a scanned page, or text drawn as shapes, "
         "needs OCR, which is off for this base"
     ]
-    assert document["ocr"] == {"total_pages": 2, "pages": [], "unread_pages": [2], "cost_usd": 0.0}
+    assert document["ocr"] == {
+        "total_pages": 2,
+        "pages": [],
+        "unread_pages": [2],
+        "cost_usd": 0.0,
+        "model_override": None,
+    }
     listed = (await client.get(f"{BASE}/architecture")).json()["documents"]
     assert [d["warnings"] for d in listed] == [document["warnings"]]
     scanned = await converted(client, "scan.pdf", fx.pdf_pages(["image"]))

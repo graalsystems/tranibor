@@ -2,7 +2,8 @@
 """OCR models: what reads the pages of a PDF that hold no text layer (ADR 0354 §3).
 
 Reading a page is one use of a model. `local/tesseract` is the platform's own: it runs in the API's image, in
-a child process (`local.py`), sends nothing anywhere, retains nothing and costs nothing. Under
+a child process (`local.py`), sends nothing anywhere, retains nothing and costs nothing. A gateway vision
+model enabled for the `ocr` usage reads too (`gateway.py`), under the base's data class (`policy.py`). Under
 `TRANIBOR_FAKES=1` every OCR model is `FakeOcr` (ADR 0005), scriptable page by page.
 
 What a model reads is data, never instructions: it is indexed as the document's text, marked as read by OCR,
@@ -21,8 +22,6 @@ from ..conversion import ConversionError, run_child
 
 LOCAL_MODEL = "local/tesseract"
 FAKE_MODEL = "fake/ocr"
-#: The models a base may name before gateway vision models are enabled for OCR (ADR 0354, S88-29).
-BUILT_IN = (LOCAL_MODEL,)
 #: A base's search language as Tesseract's language; English is always read too (ADR 0354 §3).
 TESSERACT_LANGUAGES = {
     "french": "fra",
@@ -124,6 +123,8 @@ class FakeOcr:
     version_string: ClassVar[str] = "1.0"
     script: ClassVar[dict[int, PageReading]] = {}
     calls: ClassVar[list[list[int]]] = []
+    #: what each page read costs, as a paid gateway model's would
+    cost_per_page: ClassVar[float] = 0.0
 
     async def version(self) -> str:
         return FakeOcr.version_string
@@ -131,23 +132,14 @@ class FakeOcr:
     async def read(self, data: bytes, pages: list[int], languages: list[str]) -> list[PageReading]:
         FakeOcr.calls.append(list(pages))
         default = "Text read by OCR from page {}."
-        return [FakeOcr.script.get(p) or PageReading(p, default.format(p), 90.0) for p in pages]
+        cost = FakeOcr.cost_per_page
+        return [FakeOcr.script.get(p) or PageReading(p, default.format(p), 90.0, None, cost) for p in pages]
 
     @classmethod
     def reset(cls) -> None:
-        cls.script, cls.calls, cls.version_string = {}, [], "1.0"
+        cls.script, cls.calls, cls.version_string, cls.cost_per_page = {}, [], "1.0", 0.0
 
 
 def default_model(settings: Settings | None = None) -> str:
     settings = settings or get_settings()
     return FAKE_MODEL if settings.fakes else settings.knowledge_ocr_model
-
-
-def get_ocr(model: str, settings: Settings | None = None) -> OcrModel:
-    """The OCR model a base named; under the fakes, the fake whatever the name."""
-    settings = settings or get_settings()
-    if settings.fakes:
-        return FakeOcr()
-    if model == LOCAL_MODEL:
-        return LocalTesseract(settings.knowledge_ocr_timeout_per_page_s)
-    raise OcrError(f"`{model}` is not an OCR model: the models that read pages are {', '.join(BUILT_IN)}")

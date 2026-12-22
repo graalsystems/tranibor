@@ -564,7 +564,7 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
     page: Pagination,
     q: Annotated[str | None, Query(max_length=200)] = None,
     role: Annotated[str | None, Query()] = None,
-    usage: Annotated[str, Query(pattern="^(agent|embed|distill|eval|any)$")] = "agent",
+    usage: Annotated[str, Query(pattern="^(agent|embed|distill|eval|ocr|any)$")] = "agent",
     project: Annotated[str | None, Query(max_length=100)] = None,
     agent: Annotated[str | None, Query(max_length=100)] = None,
 ) -> UsableModelPage:

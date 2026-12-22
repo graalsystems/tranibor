@@ -244,27 +244,34 @@ async def fill_signatures(org: str, base_id: str) -> int:
     return signed
 
 
+#: the `ocr` field of a document with no page to read, kept only to carry its `model_override`
+_NO_PAGES: dict[str, Any] = {"total_pages": 0, "pages": [], "unread_pages": [], "cost_usd": 0.0}
+
+
 async def _read_pages(
-    org: str, base_id: str, digest: str, data: bytes, result: dict[str, Any]
+    org: str, base_id: str, digest: str, data: bytes, result: dict[str, Any], override: str | None = None
 ) -> dict[str, Any] | None:
-    """Reads by OCR the pages of a PDF without a text layer, where the base allows, puts their text in place,
-    and names the pages left unread (ADR 0354); the document's `ocr` field, or `None` for any other file.
-    Raises `NO_TEXT_OCR_OFF` for a PDF of which nothing was read because the base has no OCR."""
+    """Reads by OCR the pages of a PDF without a text layer, where the base allows, with the base's model or
+    the document's `override`, puts their text in place, and names the pages left unread (ADR 0354); the
+    document's `ocr` field, or `None` for any other file. Raises `NO_TEXT_OCR_OFF` for a PDF of which nothing
+    was read because the base has no OCR."""
     pdf = result.pop("pdf", None)
     if not pdf:
-        return None
+        return {**_NO_PAGES, "model_override": override} if override else None
     from .ocr.pages import read_missing, splice, unread_warnings
     from .pdf_pages import NEEDS_OCR
 
     total = int(pdf.get("total") or 0)
-    outcome = await read_missing(org, base_id, digest, data, [int(p) for p in pdf.get("without_text") or []])
+    without_text = [int(p) for p in pdf.get("without_text") or []]
+    outcome = await read_missing(org, base_id, digest, data, without_text, model_name=override)
+    summary = {**outcome.summary(total), **({"model_override": override} if override else {})}
     result["markdown"] = await asyncio.to_thread(splice, str(result["markdown"]), total, outcome)
     if not result["markdown"].strip() and set(outcome.unread.values()) == {NEEDS_OCR}:
         error = ConversionError(NO_TEXT_OCR_OFF)
-        error.ocr = outcome.summary(total)  # what turning OCR on would read (`ocr.pages.estimate`)
+        error.ocr = summary  # what turning OCR on would read (`ocr.pages.estimate`)
         raise error
     result["warnings"] = [*(result.get("warnings") or []), *unread_warnings(total, outcome.unread)][:50]
-    return outcome.summary(total)
+    return summary
 
 
 async def convert_document(org: str, document_id: str) -> str:
@@ -292,6 +299,7 @@ async def convert_document(org: str, document_id: str) -> str:
         data, filename = document.content or b"", document.filename
         path = document.source_ref or filename
         base_id, digest = document.knowledge_base_id, document.digest
+        override = (document.ocr or {}).get("model_override")
     extension = PurePosixPath(filename.lower()).suffix
     try:
         result = await run_converter(
@@ -302,7 +310,7 @@ async def convert_document(org: str, document_id: str) -> str:
             rows_per_sheet=settings.knowledge_xlsx_rows_per_sheet,
             pages=True,
         )
-        ocr = await _read_pages(org, base_id, digest, data, result)
+        ocr = await _read_pages(org, base_id, digest, data, result, override)
         if extension in STRUCTURED:
             # A YAML or JSON file says nothing of where it lives: its path heads it (and titles it).
             result["markdown"] = f"# {heading_text(path)}\n\n{result['markdown']}"
@@ -319,7 +327,8 @@ async def convert_document(org: str, document_id: str) -> str:
         )
         values["minhash"] = await _signature(str(result["markdown"]), document_id)
     except ConversionError as exc:
-        status, values = FAILED, {"error": str(exc), "markdown": None, "minhash": None, "ocr": exc.ocr}
+        kept = exc.ocr or ({**_NO_PAGES, "model_override": override} if override else None)
+        status, values = FAILED, {"error": str(exc), "markdown": None, "minhash": None, "ocr": kept}
     async with session_scope(orgs=[org]) as session:
         await session.execute(
             update(KnowledgeDocument)

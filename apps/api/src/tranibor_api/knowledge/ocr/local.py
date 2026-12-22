@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The local OCR model `local/tesseract`, in a child process (ADR 0354 §3):
-`python -m tranibor_api.knowledge.ocr.local <pages> <languages>`, or `--version` alone, or `--census` (the
-pages without a text layer, `{"total", "without_text"}`, for the estimate of a PDF converted before OCR).
+`python -m tranibor_api.knowledge.ocr.local <pages> <languages>`, or `--version` alone, or `--render <pages>`
+(the pages as PNG images, for a gateway vision model to read, `gateway.py`), or `--census` (the pages without
+a text layer, `{"total", "without_text"}`, for the estimate of a PDF converted before OCR).
 
 The PDF's bytes come on stdin. `<pages>` are the 1-based numbers of the pages to read (`2,5,6`) and
 `<languages>` are Tesseract's (`fra+eng`). A JSON object goes to stdout:
@@ -41,7 +42,8 @@ FINE_DPI, COARSE_DPI, MAX_EDGE_PX = 150, 36, 4000
 #: How long one Tesseract call may take before the page counts as unread.
 TESSERACT_TIMEOUT_S = 60
 _USAGE = (
-    "usage: python -m tranibor_api.knowledge.ocr.local (<pages> <languages> | --version | --census) < a.pdf\n"
+    "usage: python -m tranibor_api.knowledge.ocr.local"
+    " (<pages> <languages> | --render <pages> | --version | --census) < a.pdf\n"
 )
 _VERSION = re.compile(r"tesseract\s+v?(\d+(?:\.\d+)*)")
 
@@ -214,10 +216,41 @@ def read(data: bytes, pages: list[int], languages: str) -> dict[str, object]:
     return {"version": tesseract_version(), "pages": out}
 
 
+#: A page sent to a vision model: its long edge, in pixels (more costs tokens and reads no better).
+RENDER_EDGE_PX = 1568
+
+
+def render(data: bytes, pages: list[int]) -> dict[str, object]:
+    """The pages of `data` as grayscale PNG images in base64, the long edge `RENDER_EDGE_PX` at most."""
+    import base64
+
+    import pypdfium2 as pdfium
+
+    document = pdfium.PdfDocument(data)
+    out: list[dict[str, object]] = []
+    try:
+        for number in pages:
+            if not 1 <= number <= len(document):
+                out.append({"page": number, "error": "no such page"})
+                continue
+            page = document[number - 1]
+            try:
+                width, height = page.get_size()
+                scale = min(FINE_DPI / 72, RENDER_EDGE_PX / max(width, height, 1))
+                out.append({"page": number, "png": base64.b64encode(_png(page, scale)).decode("ascii")})
+            except Exception as exc:  # one page's failure is that page's
+                out.append({"page": number, "error": str(exc)[:300]})
+            finally:
+                page.close()
+    finally:
+        document.close()
+    return {"pages": out}
+
+
 def main(argv: list[str]) -> int:
-    pages_ok = len(argv) == 3 and re.fullmatch(r"\d+(,\d+)*", argv[1])
-    alone = argv[1:] in (["--version"], ["--census"])
-    if not alone and not (pages_ok and re.fullmatch(r"[a-z_]+(\+[a-z_]+)*", argv[2])):
+    pages_ok = len(argv) == 3 and re.fullmatch(r"\d+(,\d+)*", argv[2 if argv[1] == "--render" else 1])
+    readable = pages_ok and (argv[1] == "--render" or re.fullmatch(r"[a-z_]+(\+[a-z_]+)*", argv[2]))
+    if argv[1:] not in (["--version"], ["--census"]) and not readable:
         sys.stderr.write(_USAGE)
         return 2
     try:
@@ -228,6 +261,10 @@ def main(argv: list[str]) -> int:
             if found is None:
                 raise ValueError("PDFium cannot open the file")
             sys.stdout.write(json.dumps({"total": found.total, "without_text": list(found.without_text)}))
+            return 0
+        if argv[1] == "--render":
+            pages = [int(p) for p in argv[2].split(",")]
+            sys.stdout.write(json.dumps(render(sys.stdin.buffer.read(), pages)))
             return 0
         if argv[1] == "--version":
             sys.stdout.write(json.dumps({"version": tesseract_version()}))

@@ -528,3 +528,15 @@ async def _checked_grants(
             raise unprocessable(f"{item.subject_type} `{subject}` is listed twice")
         stored[(item.subject_type, subject)] = item.role
     return stored
+
+
+async def ocr_model_refusal(
+    session: AsyncSession, principal: Me, org: str, base: KnowledgeBase, model: str
+) -> str | None:
+    """Why the base may not read pages with `model` (ADR 0354 §6). A gateway model is the administrator's to
+    choose, since it is paid and sends the pages out: anyone else gets a 403 (ADR 0354 §5)."""
+    from ...knowledge.ocr import policy
+
+    if not policy.is_local(model) and not can_manage(principal, org):
+        raise forbidden("a gateway model reading pages needs agent:manage: it is paid and sends pages out")
+    return await policy.refusal(session, base, model)
