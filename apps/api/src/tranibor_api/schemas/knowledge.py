@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from .base import DataClassName, Dto, PageMeta
 
@@ -79,7 +79,9 @@ class ProjectKnowledgeBaseCreate(Dto):
 
 
 class KnowledgeBasePatch(Dto):
+    #: a name of blanks is refused, as an empty one is
     name: str | None = Field(default=None, min_length=1, max_length=200)
+    #: `null` or blank removes the description; absent leaves it unchanged
     description: str | None = Field(default=None, max_length=2000)
     scope: Scope | None = None
     projects: list[str] | None = Field(default=None, max_length=200)
@@ -101,6 +103,20 @@ class KnowledgeBasePatch(Dto):
     language: SearchLanguage | None = None
     #: the class of data it holds; `agent:manage` only; null (sent) clears it (ADR 0351)
     data_class: DataClassName | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _name_is_not_blank(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not value.strip():
+            raise ValueError("a knowledge base's name is not blank")
+        return value.strip()
+
+    @field_validator("description")
+    @classmethod
+    def _blank_description_is_none(cls, value: str | None) -> str | None:
+        return (value or "").strip() or None
 
 
 GrantSubject = Literal["user", "group", "project"]

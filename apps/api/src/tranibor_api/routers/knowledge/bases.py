@@ -327,6 +327,9 @@ async def _apply_fields(session: AsyncSession, base: KnowledgeBase, changes: dic
     ):
         if field in changes and changes[field] is not None:
             setattr(base, field, changes[field])
+    if "description" in changes:
+        # A description is optional: an explicit null (or a blank one, made null by the schema) removes it.
+        base.description = changes["description"]
     if was_indexed and not is_indexed(base):
         await session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.knowledge_base_id == base.id))
     return is_indexed(base) and not was_indexed
@@ -383,10 +386,9 @@ async def update_knowledge_base(
     archives = changes.get("status") is not None
     if archives:
         _require(principal, org, base, KnowledgeAction.ARCHIVE)
-    if not (widens or archives) or any(
-        changes.get(field) is not None
-        for field in ("name", "description", "serving_mode", "indexed", "audit_after_sync")
-    ):
+    # A null description is an edit too: it removes the description.
+    edits = ("name", "serving_mode", "indexed", "audit_after_sync")
+    if not (widens or archives) or "description" in changes or any(changes.get(f) is not None for f in edits):
         _require(principal, org, base, KnowledgeAction.EDIT)
     scope = changes.get("scope", base.scope)
     projects = changes.get("projects", base.projects) or []
