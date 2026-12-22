@@ -3,9 +3,9 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * The preview of an artifact Ask wrote, beside the discussion (S95-03, ADR 0295 §4): on a laptop the discussion
- * keeps a readable column and its box (the list of discussions gives its room), on a phone the panel covers the
- * page and closes. The export is a real docx, read by the viewer a ticket uses; the source is its Markdown.
+ * The preview of an artifact Ask wrote, over the discussion (S95-03, ADR 0295 §4, amended by S91-36): the page keeps
+ * its layout (the list of discussions and the box stay where they were), a click in the discussion closes it, on a
+ * phone the panel covers the page and closes. The export is a real docx, read by the viewer a ticket uses; the source is its Markdown.
  * The browser is served its own `c1`, as in `ask-layout.spec.ts`. Run: `pnpm e2e:assistants` (CI).
  */
 const ARTIFACT = { id: "a1", name: "northwind", title: "Northwind", version: 2, layout: "document" };
@@ -48,23 +48,35 @@ async function open(page: Page) {
   );
   await page.goto("/ask/c1");
   await page.getByRole("button", { name: "Preview Northwind, version 2" }).click();
-  const panel = page.getByRole("complementary", { name: "Preview of Northwind" });
+  const panel = page.getByRole("dialog", { name: "Preview of Northwind" });
   // The export, in the Word viewer of a ticket's artifacts.
   await expect(panel.getByTestId("office-docx").getByRole("heading", { name: "Board memo" })).toBeVisible();
   return { panel, asked };
 }
 
 for (const width of [1280, 1440, 1920]) {
-  test(`the artifact and the discussion are side by side at ${width}`, async ({ page }) => {
+  test(`the artifact lies over the discussion, which keeps its layout, at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
+    await page.route(
+      (url) => url.pathname.startsWith("/api/v1/me/conversations/c1"),
+      (route) => (new URL(route.request().url()).pathname.endsWith("/c1") ? route.fulfill({ json: DISCUSSION }) : route.fulfill({ json: { items: [] } })),
+    );
+    await page.goto("/ask/c1");
+    const before = (await page.getByTestId("composer").boundingBox())!;
     const { panel } = await open(page);
     const box = (await page.getByTestId("composer").boundingBox())!;
     const aside = (await panel.boundingBox())!;
-    expect(box.x + box.width, "the panel covers none of the box").toBeLessThanOrEqual(aside.x);
-    expect(box.width, "the discussion keeps a column to read and write in").toBeGreaterThan(380);
+    expect(box.width, "the discussion is not squeezed").toBeCloseTo(before.width, 0);
+    expect(box.x, "nor moved").toBeCloseTo(before.x, 0);
+    expect(aside.x + aside.width, "the panel is on the right edge").toBeCloseTo(width, 0);
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
     await expect(page.getByRole("button", { name: "Preview Northwind, version 2" })).toBeFocused();
+    // A click in the discussion closes it.
+    await page.getByRole("button", { name: "Preview Northwind, version 2" }).click();
+    await expect(panel).toBeVisible();
+    await page.getByTestId("composer").getByLabel("Message").click();
+    await expect(panel).toBeHidden();
   });
 }
 

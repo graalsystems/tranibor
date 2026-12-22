@@ -3,6 +3,7 @@
 
 import { Download } from "lucide-react";
 import { iconOf, type Shown } from "@/components/file-viewer";
+import { keepsSidePanel } from "@/components/side-panel";
 import { assistantsApi, type ExportFormat, type MessageArtifact } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
@@ -83,8 +84,10 @@ export function ArtifactCards({
             className={cn("flex max-w-md items-center gap-1 rounded-md border bg-surface pr-1", previewed ? "border-primary-line" : "border-line")}
           >
             {onOpen ? (
+              // It opens or switches the preview by itself: pressing it does not close an open one first.
               <button
                 type="button"
+                {...keepsSidePanel}
                 onClick={() => onOpen(artifact)}
                 aria-label={t(previewed ? "ask.artifactPreviewed" : "ask.artifactPreview", { name, n: artifact.version })}
                 className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-2 text-left hover:bg-surface-muted"

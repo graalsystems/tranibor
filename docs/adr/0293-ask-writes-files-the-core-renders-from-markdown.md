@@ -1,5 +1,24 @@
 # 0293 — Ask writes files: the core renders a simple document from Markdown
 
+> **Amended (S91-36, product owner 2026-12-22)**: §10's preview no longer sits *beside* the discussion. The
+> product owner's rule for every panel that opens on the right of the console: "a side panel opening on the right
+> must not shift the content, it lies over it; and a click anywhere else closes it". The console has one component
+> for it, `components/side-panel.tsx` (`SidePanel`): fixed to the right edge under the 48 px top bar, over the page,
+> which keeps its width and layout (the page no longer pads itself by `--tranibor-side-panel-width`, and Ask no
+> longer hides its list of discussions while a preview is open); closed by a press outside it (a popover, menu or
+> confirmation it opened counts as inside, and so does the control that opens or switches it), by Escape and by
+> its Close button. It is a non-modal `role="dialog"` named by its heading; the focus moves in when the person
+> opened it and returns to the opener on Escape or Close. What §10 says about opening by itself is kept: when an
+> answer has just written an artifact, on a screen at least 1024 px wide, the preview opens without taking the
+> focus. What changes: a press in the discussion (its box included) now closes the preview, so the person can no
+> longer type with the preview in view; they reopen it from the artifact's card. A panel holding unsaved input
+> is the one exception (coordinator's review of S91-36): once a field inside it took an `input` or `change`
+> event since it opened, or while the form says so through `dirty`, a press outside or on a modal drawer's
+> backdrop does not close it; its header says, in a polite live region, to close with Close or Escape, and the
+> focus stays where it was. Escape and Close still close it without asking: both are deliberate, and the hint
+> names them as the way to discard. The preview and the setup procedure pass `dirty={false}` (nothing in them
+> can be lost). Proven by `apps/web/tests/side-panel.test.tsx` and `apps/web/tests/ask-artifacts.test.tsx`.
+
 - **Status**: proposed, 2026-12-13 (product owner's request of the same day: "Ask cannot create a PPTX or any
   other document"; story S63-137, reworked as S95-03 before any release carried it; accepted when the owner
   merges it)
@@ -65,7 +84,7 @@ Options weighed:
    serves the owner a version as a pptx, a docx, an xlsx or its Markdown, always as a download, under the
    `sandbox` policy and `nosniff` of the other content routes. `GET .../files/{file_id}/content` is unchanged: an
    image of the discussion, and a 404 for anything else. The first draft of this record made it serve documents.
-10. **A preview beside the discussion.** The console opens the artifact in a non-modal panel on the right: the
+10. **A preview beside the discussion** (over it since S91-36, see the amendment above). The console opens the artifact in a non-modal panel on the right: the
     export of the version in view in the viewers of a ticket's artifacts, its Markdown source in a second tab, its
     versions and its downloads. It opens by itself when an answer has just written one on a screen at least
     1024 px wide, without taking the focus.

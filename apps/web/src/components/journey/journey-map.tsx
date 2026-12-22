@@ -46,6 +46,7 @@ import {
 import { groupFor, humanUserLabel, responsibleName } from "@/lib/human-user";
 import type { Responsible } from "@/lib/types";
 import { StepPanel } from "./step-panel";
+import { keepsSidePanel } from "@/components/side-panel";
 
 const english: Translate = (key, values) => translate("en", key, values);
 
@@ -160,12 +161,8 @@ export function JourneyMap({
           <ReaderBar reader={reader} frames={frames} story={story} />
         </Disclosure>
         <StatusLegend />
-        <div
-          className={cn(
-            "grid gap-4",
-            selectedStep && "xl:grid-cols-[minmax(0,1fr)_26rem]",
-          )}
-        >
+        {/* The step's panel lies over the page (S91-36): the map keeps its width, and its layout, while it is open. */}
+        <div>
           <div ref={frame} className="min-w-0">
             <Diagram
               model={model}
@@ -1137,6 +1134,8 @@ function StepButton({
       aria-describedby={descriptionId}
       aria-pressed={chosen}
       title={step.sentence?.replaceAll("`", "") ?? undefined}
+      // It opens, switches or closes the step's panel by itself: a press on it is not a press outside the panel.
+      {...keepsSidePanel}
       onClick={onSelect}
       className={cn(
         "group raised absolute flex flex-col items-center border border-t-[3px] border-line bg-surface px-1 pb-1 text-center focus-visible:outline-2 focus-visible:outline-offset-2",

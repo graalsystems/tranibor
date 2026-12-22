@@ -40,6 +40,7 @@ export const en = {
   "dataTable.pageMore": "Page {page} of {pages}+",
   "dataTable.searchLoaded": "(the search covers the {n} rows loaded so far: Next loads more)",
   "common.resize": "Resize panel",
+  "common.unsavedHint": "Unsaved changes: close with Close or Escape to discard them.",
   "common.skipToContent": "Skip to content",
   "common.notifications": "Notifications",
   "ask.stepsRead": "Read {n} things",

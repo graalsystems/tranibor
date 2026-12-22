@@ -15,9 +15,7 @@ import {
   createContext,
   forwardRef,
   useContext,
-  useEffect,
   useId,
-  useRef,
   type ElementType,
   type HTMLAttributes,
   type InputHTMLAttributes,
@@ -32,6 +30,7 @@ import type { LucideIcon } from "lucide-react";
 import { HUE_CLASSES, type Hue } from "@/lib/workflow-hue";
 import { InfoTip } from "@/components/info-tip";
 import { useServedTheme } from "@/components/served-theme";
+import { SidePanel } from "@/components/side-panel";
 import {
   toSentenceCase,
   libelleDeCode,
@@ -1228,62 +1227,29 @@ export function Breadcrumbs({ steps }: { steps: BreadcrumbStep[] }) {
 
 /**
  * A drawer: a modal panel on the right edge (S30-04), for what one opens from a list — a new agent,
- * the catalogue. A native `<dialog>` shown modal: the focus stays inside, Escape closes it, and the
- * page behind is inert.
+ * the catalogue. It is the console's one side panel (`SidePanel`, S91-36) in its modal form: a native
+ * `<dialog>` shown modal over the page, under the top bar; the focus stays inside, the page behind is
+ * inert, and Escape, its Close button or a press on the backdrop closes it — the backdrop only while nothing typed
+ * in it would be lost.
  */
 export function Drawer({
   open,
   onClose,
   title,
   children,
+  dirty,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
+  /** Whether its form holds unsaved input; left out, any edit inside counts (`SidePanel`). */
+  dirty?: boolean;
 }) {
-  const { t } = useMessages();
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) {
-      // jsdom has no `showModal`: the attribute is enough to show it there.
-      if (typeof dialog.showModal === "function") dialog.showModal();
-      else dialog.setAttribute("open", "");
-    }
-    if (!open && dialog.open) {
-      if (typeof dialog.close === "function") dialog.close();
-      else dialog.removeAttribute("open");
-    }
-  }, [open]);
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={titleId}
-      onClose={onClose}
-      onCancel={onClose}
-      className="raised fixed inset-y-0 right-0 left-auto m-0 h-dvh max-h-dvh w-full max-w-2xl overflow-y-auto border-l border-line p-0 text-ink backdrop:bg-black/40"
-    >
-      {open && (
-        <div className="space-y-4 p-5">
-          <div className="flex items-center justify-between gap-4">
-            <h2 id={titleId} className="text-base font-semibold text-ink">
-              {title}
-            </h2>
-            <button
-              type="button"
-              onClick={onClose}
-              className={buttonClasses("ghost", "sm")}
-            >
-              {t("common.close")}
-            </button>
-          </div>
-          {children}
-        </div>
-      )}
-    </dialog>
+    <SidePanel modal open={open} onClose={onClose} title={title} dirty={dirty}>
+      <div className="space-y-4 p-4">{children}</div>
+    </SidePanel>
   );
 }
 

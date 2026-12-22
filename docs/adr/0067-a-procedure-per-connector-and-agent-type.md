@@ -2,6 +2,13 @@
 
 > **Amended by [ADR 0093](0093-an-agent-ships-as-a-plugin.md)**: a procedure may come with its plugin
 > (`contents.procedures`), validated like a core procedure, and leaves when the plugin is uninstalled.
+>
+> **Amended (S91-36, product owner 2026-12-22)**: the procedure's side panel is the console's one side panel
+> (`SidePanel`, recorded in [ADR 0293](0293-ask-writes-files-the-core-renders-from-markdown.md)'s amendment): over
+> the form, under the top bar, full width on a phone instead of a bottom sheet, and closed by a press anywhere
+> else, Escape or its Close button. Opened by itself on a first meeting, it still leaves the focus in the form;
+> but a press in the form now closes it, so the person reads the procedure, then fills the form, and reopens it
+> with "How to set this up" (its copy boxes included). The inline form inside a modal drawer is unchanged.
 
 - **Status**: accepted, 2026-10-16
 - **Concerns**: `choregos_core.procedures` (the files and the loader), the API (`GET /procedures`),

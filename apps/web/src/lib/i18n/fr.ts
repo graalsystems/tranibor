@@ -41,6 +41,7 @@ export const fr: Messages = {
   "dataTable.pageMore": "Page {page} sur {pages}+", // lang: fr-ok
   "dataTable.searchLoaded": "(la recherche porte sur les {n} lignes chargées : Suivant en charge d'autres)", // lang: fr-ok
   "common.resize": "Redimensionner le panneau", // lang: fr-ok
+  "common.unsavedHint": "Modifications non enregistrées : fermez avec Fermer ou Échap pour les abandonner.", // lang: fr-ok
   "common.skipToContent": "Aller au contenu", // lang: fr-ok
   "common.notifications": "Notifications", // lang: fr-ok
   "ask.stepsRead": "Consulté {n} éléments", // lang: fr-ok

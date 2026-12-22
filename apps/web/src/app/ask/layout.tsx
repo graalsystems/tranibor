@@ -41,12 +41,13 @@ export default function AskLayout({ children }: { children: ReactNode }) {
   return (
     // From 1024 px Ask is a window under the top bar: the list and the discussion scroll each on their own (the
     // thread keeps its end in view through its own scroller), and the list's top never leaves the screen.
-    // Below, a column at least as tall: the discussion takes what the drawer's bar leaves.
+    // Below, a column at least as tall: the discussion takes what the drawer's bar leaves. An artifact's preview lies
+    // over the page (S91-36): the list and the discussion keep their columns while it is open.
     <div
       data-full-width
-      className="group/ask -mt-8 -mb-8 flex min-h-[calc(100dvh-3rem)] flex-col lg:grid lg:h-[calc(100dvh-3rem)] lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-6 lg:max-[1799px]:has-[[data-artifact-preview]]:grid-cols-[minmax(0,1fr)]"
+      className="-mt-8 -mb-8 flex min-h-[calc(100dvh-3rem)] flex-col lg:grid lg:h-[calc(100dvh-3rem)] lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-6"
     >
-      <aside className="hidden min-h-0 py-4 lg:flex lg:flex-col lg:max-[1799px]:group-has-[[data-artifact-preview]]/ask:hidden">
+      <aside className="hidden min-h-0 py-4 lg:flex lg:flex-col">
         <DiscussionSidebar selected={selected} />
       </aside>
       <div className="flex items-center gap-1 border-b border-line py-2 lg:hidden">

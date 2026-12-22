@@ -547,8 +547,6 @@ export const assistants = {
   "assistants.catalogue.allCategories": "All categories",
   "assistants.catalogue.count": "{total} {noun}",
   "assistants.catalogue.countOf": "{shown} of {total} {noun}",
-  "assistants.catalogue.closePanel": "Close the panel",
-  "assistants.catalogue.close": "Close",
   "assistants.catalogue.install": "Install",
   "assistants.catalogue.projectsFor": "Projects for",
   "assistants.catalogue.filterProjects": "Filter projects",

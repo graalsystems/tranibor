@@ -90,17 +90,23 @@ test("the page lists what was kept and opens one in the viewer of the Ask panel"
   await expect(review).toContainText("Erased");
   await expect(review.getByRole("link")).toHaveCount(0);
 
+  const before = (await table.boundingBox())!;
   await northwind.getByRole("button", { name: "Open Northwind" }).click();
-  const panel = page.getByRole("complementary", { name: "Preview of Northwind" });
+  const panel = page.getByRole("dialog", { name: "Preview of Northwind" });
   await expect(panel.getByTestId("office-docx").getByRole("heading", { name: "Board memo" })).toBeVisible();
   await expect(panel.getByLabel("Version").getByRole("option")).toHaveText(["Version 2 (latest)", "Version 1"]);
   await expect(panel.getByRole("button", { name: "Keep" })).toHaveAttribute("aria-pressed", "true");
   await panel.getByRole("tab", { name: "Source" }).click();
   await expect(panel.getByRole("heading", { name: "Who we are" })).toBeVisible();
-  // The list keeps its room beside the panel.
+  // The panel lies over the list (S91-36): the list keeps the width it had before the panel opened, and a click
+  // anywhere else on the page closes the panel.
   const aside = (await panel.boundingBox())!;
   const list = (await table.boundingBox())!;
-  expect(list.x + list.width).toBeLessThanOrEqual(aside.x + 1);
+  expect(list.width, "the list is not squeezed beside the panel").toBeCloseTo(before.width, 0);
+  expect(aside.x, "the panel sits over the list's right side").toBeLessThan(list.x + list.width);
+  await page.getByRole("heading", { level: 1, name: "Artifacts" }).click();
+  await expect(panel).toBeHidden();
+  expect((await table.boundingBox())!.width).toBeCloseTo(before.width, 0);
 });
 
 test("an artifact stops being kept from its viewer and leaves the list; one whose discussion is gone says why it cannot", async ({ page }) => {
@@ -109,7 +115,7 @@ test("an artifact stops being kept from its viewer and leaves the list; one whos
   await page.goto("/artifacts");
   const table = page.getByRole("table", { name: "Artifacts you kept" });
   await table.getByRole("button", { name: "Open Northwind" }).click();
-  const panel = page.getByRole("complementary", { name: "Preview of Northwind" });
+  const panel = page.getByRole("dialog", { name: "Preview of Northwind" });
   const keep = panel.getByRole("button", { name: "Keep" });
   await expect(keep).toHaveAttribute("aria-pressed", "true");
   await keep.click();
@@ -151,7 +157,7 @@ test("on a phone the list fits the screen and the viewer covers it", async ({ pa
   await expect(table.getByTestId("artifact-a1")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth), "the page does not scroll sideways").toBeLessThanOrEqual(390);
   await table.getByRole("button", { name: "Open Northwind" }).click();
-  const panel = page.getByRole("complementary", { name: "Preview of Northwind" });
+  const panel = page.getByRole("dialog", { name: "Preview of Northwind" });
   expect((await panel.boundingBox())!.width).toBeCloseTo(390, 0);
   await panel.getByRole("button", { name: "Close" }).click();
   await expect(panel).toBeHidden();

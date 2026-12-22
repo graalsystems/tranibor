@@ -35,7 +35,10 @@ The console shows the same text, with your deployment's own addresses filled in:
 - on a plugin's page (`/library/plugins/<plugin>`), where each procedure an installed plugin brought opens with a click;
 - beside the forms that add a knowledge source or an external agent.
 
-The first time you meet a procedure it opens by itself; after that it stays one click away.
+The procedure opens in a side panel over the page, on the right. The first time you meet a procedure it opens by
+itself, without moving the focus out of the form; after that it stays one click away. A click anywhere outside the
+panel, Escape or **Close** closes it: read it, then fill the form, and reopen it from **How to set this up** when
+you need a value to copy.
 
 ## How these pages are made
 

@@ -606,7 +606,6 @@ export const workflow = {
   "workflow.stepPanel.kindPlatform": "platform",
   "workflow.stepPanel.kindTrain": "release train",
   "workflow.stepPanel.kindDecision": "decision",
-  "workflow.stepPanel.label": "{step}: attempts, actions and log",
   "workflow.stepPanel.close": "Close the panel",
   "workflow.stepPanel.whatItDoes": "What this step does",
   "workflow.stepPanel.transition": "Transition",

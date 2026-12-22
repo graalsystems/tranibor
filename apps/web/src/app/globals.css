@@ -343,7 +343,8 @@ html[data-wall] body {
   }
 }
 
-/* The Ask side panel (S63-53): slides in from the right edge, not at all under reduced motion. */
+/* The side panel (S63-53, S91-36): slides in from the right edge, not at all under reduced motion. It lies over the
+   page, so it casts its shadow to the left. */
 @keyframes tranibor-side-panel-in {
   from {
     transform: translateX(24px);
@@ -357,19 +358,12 @@ html[data-wall] body {
 .tranibor-side-panel {
   animation: tranibor-side-panel-in 160ms ease-out;
 }
+.tranibor-side-panel.raised {
+  box-shadow: -16px 0 32px -16px rgb(0 0 0 / 0.35), var(--tranibor-shadow-raised);
+}
 @media (prefers-reduced-motion: reduce) {
   .tranibor-side-panel {
     animation: none;
   }
 }
 
-/* The page makes room for a side panel (Ask's artifact preview, ADR 0295): the panel publishes its width on <html> while open. */
-.tranibor-pad-for-panel {
-  padding-right: var(--tranibor-side-panel-width, 0px);
-}
-@media (max-width: 1023px) {
-  /* On a phone or a tablet the panel covers the page; there is no room to make. */
-  .tranibor-pad-for-panel {
-    padding-right: 0;
-  }
-}

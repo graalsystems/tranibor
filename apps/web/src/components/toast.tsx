@@ -9,6 +9,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMessages } from "@/lib/i18n";
+import { keepsSidePanel } from "./side-panel";
 import { buttonClasses } from "./ui";
 
 export const TOAST_DURATION_MS = 6000;
@@ -85,10 +86,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       {/* The region is always mounted: a screen reader only announces text added to a live region that already exists. */}
+      {/* A press on a toast (its dismiss) leaves an open side panel open: the panel is what spoke through it. */}
       <div
         role="status"
         aria-live="polite"
         aria-label={t("common.notifications")}
+        {...keepsSidePanel}
         className="pointer-events-none fixed bottom-4 left-4 z-50 flex flex-col gap-2"
       >
         {items.map((item) => (

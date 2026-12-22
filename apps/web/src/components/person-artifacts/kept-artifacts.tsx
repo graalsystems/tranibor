@@ -10,6 +10,7 @@ import { MY_ARTIFACTS_KEY } from "@/components/ask/artifact-viewer";
 import { BulkOutcomeNote } from "@/components/bulk-outcome";
 import { DataTable, type DataColumn } from "@/components/data-table";
 import { iconOf } from "@/components/file-viewer";
+import { keepsSidePanel } from "@/components/side-panel";
 import { Badge, buttonClasses, ErrorNote, ReadState } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { assistantsApi, type ArtifactHead } from "@/lib/assistants-api";
@@ -54,8 +55,10 @@ export function KeptArtifacts() {
         return (
           <span className="flex flex-wrap items-center gap-2">
             <Icon aria-hidden className="size-4 shrink-0 text-ink-muted" strokeWidth={1.75} />
+            {/* It opens or switches the preview by itself: pressing it does not close an open one first. */}
             <button
               type="button"
+              {...keepsSidePanel}
               disabled={head.version == null}
               aria-label={t("shell.artifacts.open", { name })}
               onClick={() => head.version != null && setOpen({ head, version: head.version })}

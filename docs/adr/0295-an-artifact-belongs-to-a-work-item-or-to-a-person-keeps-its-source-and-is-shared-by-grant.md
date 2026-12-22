@@ -1,5 +1,11 @@
 # 0295 — An artifact belongs to a work item or to a person, keeps its source, and is shared by grant
 
+> **Amended (S91-36, product owner 2026-12-22)**: the panel that previews an artifact (§4, the Ask panel and the
+> Artifacts page of §6) lies over the page instead of beside it, and a press anywhere else closes it: the
+> console's one side panel, as recorded in [ADR 0293](0293-ask-writes-files-the-core-renders-from-markdown.md)'s
+> amendment. On the Artifacts page the list keeps its width while a preview is open, and another title of the list
+> shows that artifact in the same panel.
+
 - **Status**: proposed, 2026-12-13 (product owner's request of the same day: "artifacts that can be shared,
   produced by an agent or by Ask, as Claude and Onyx offer", and the five arbitrations recorded under
   "Arbitrations"; story S95-01; accepted when the owner merges it)

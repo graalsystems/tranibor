@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * The setup procedure beside every "add" form (S39-23b, ADR 0067), on the console's mock API,
+ * The setup procedure over every "add" form (S39-23b, ADR 0067; the console's side panel since S91-36), on the console's mock API,
  * which serves the real procedure files rendered with an example address. Not the live API.
  */
 test("declaring a SharePoint connector opens its procedure over the page, at the first section", async ({ page }) => {
@@ -17,7 +17,10 @@ test("declaring a SharePoint connector opens its procedure over the page, at the
   const after = await type.boundingBox();
   expect(before && after && after.x === before.x && after.width === before.width).toBe(true);
   await expect(page.getByRole("button", { name: "Declare" })).toBeVisible();
-  // Close, and reopen from the button.
+  // A click in the form closes it (S91-36); its button reopens it, and Close closes it.
+  await page.getByPlaceholder("entra-acme").click();
+  await expect(panel).toHaveCount(0);
+  await page.locator("form", { has: page.getByPlaceholder("entra-acme") }).getByRole("button", { name: "How to set this up" }).click();
   await panel.getByTestId("procedure-close").click();
   await expect(panel).toHaveCount(0);
   // The button sits in the declare form (each connector already declared has its own, on its page).
@@ -46,7 +49,7 @@ test("adding a Confluence source opens its procedure, and the connector's is one
   await expect(panel.getByTestId("procedure-section-in_choregos")).toContainText("cloud_id");
 });
 
-test("at 390 px the panel is a sheet under the form and nothing scrolls sideways", async ({ page }) => {
+test("at 390 px the panel takes the width under the top bar and nothing scrolls sideways", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto("/connectors/installed/new");
   await page.locator("label:has(span:text-is('Type')) select").selectOption("documents/sharepoint");

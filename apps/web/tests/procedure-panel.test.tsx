@@ -47,6 +47,34 @@ describe("the setup procedure panel (S39-23b)", () => {
     expect(wasSeen("connector.documents.sharepoint")).toBe(true);
   });
 
+  it("lies over the form without taking the focus when it opened by itself, and a press in the form closes it (S91-36)", async () => {
+    view(
+      <form aria-label="Add a connector">
+        <input aria-label="Name" />
+        <ProcedurePanel target="connector:documents/sharepoint" />
+      </form>,
+    );
+    const name = screen.getByLabelText("Name");
+    name.focus();
+    const panel = await screen.findByRole("dialog", { name: "Connect SharePoint and OneDrive" });
+    expect(panel).toBe(screen.getByTestId("procedure-panel"));
+    expect(screen.getByRole("form", { name: "Add a connector" })).not.toContainElement(panel);
+    expect(name).toHaveFocus();
+    // Its own button toggles it: pressing it is not a press outside.
+    const button = screen.getByRole("button", { name: "How to set this up" });
+    fireEvent.pointerDown(button);
+    expect(screen.getByTestId("procedure-panel")).toBeInTheDocument();
+    fireEvent.pointerDown(name);
+    expect(screen.queryByTestId("procedure-panel")).toBeNull();
+    // Asked for, it takes the focus; Escape closes it and gives it back.
+    button.focus();
+    fireEvent.click(button);
+    expect(screen.getByTestId("procedure-panel")).toContainElement(document.activeElement as HTMLElement);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByTestId("procedure-panel")).toBeNull();
+    expect(button).toHaveFocus();
+  });
+
   it("does not open again for someone who has seen it, but stays one click away", async () => {
     markSeen("connector.documents.sharepoint");
     view(<ProcedurePanel target="connector:documents/sharepoint" />);

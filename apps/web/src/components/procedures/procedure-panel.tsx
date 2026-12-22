@@ -14,6 +14,7 @@ import {
 } from "react";
 import { useDocsPageUrl } from "@/components/docs-link";
 import { MarkdownView } from "@/components/markdown-view";
+import { keepsSidePanel, SidePanel } from "@/components/side-panel";
 import { buttonClasses } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useMessages } from "@/lib/i18n";
@@ -31,9 +32,14 @@ import {
  * source procedure would otherwise stack two). A tiny store, because the panels do not share a parent.
  */
 let activeKey: string | null = null;
+/** The open panel was asked for (its button) rather than opened by a first meeting: only then does it take the focus. */
+let activeAsked = false;
+/** The width the panel had as a fixed column (26rem). */
+const WIDTH = 416;
 const listeners = new Set<() => void>();
-function setActive(key: string | null) {
+function setActive(key: string | null, asked = false) {
   activeKey = key;
+  activeAsked = asked;
   for (const listener of listeners) listener();
 }
 function subscribe(listener: () => void) {
@@ -90,41 +96,53 @@ export function ProcedurePanel({
     () => false,
   );
   const loadedId = detail.data?.id;
+  const asked = useSyncExternalStore(
+    subscribe,
+    () => activeAsked,
+    () => false,
+  );
   useEffect(() => {
     if (!autoOpen || !loadedId || wasSeen(loadedId)) return;
     markSeen(loadedId);
     setActive(key);
   }, [autoOpen, loadedId, key]);
-  // The panel lies over the page and never reflows it: opening help must not move the form being
-  // filled in. Escape closes it, as it would a drawer.
-  useEffect(() => {
-    if (!open || inline) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setActive(null);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, inline]);
   useEffect(() => () => setActiveIfMine(key), [key]);
   if (!detail.data) return <>{fallback}</>;
   return (
     <>
+      {/* It opens and closes the panel by itself: a press on it is not a press outside the panel. */}
       <button
         type="button"
         aria-expanded={open}
         data-testid="procedure-open"
-        onClick={() => setActive(open ? null : key)}
+        {...keepsSidePanel}
+        onClick={() => setActive(open ? null : key, true)}
         className={buttonClasses("secondary", "sm")}
       >
         {label ?? t("workflow.procedure.howTo")}
       </button>
-      {open && (
-        <Panel
-          procedure={detail.data}
-          onClose={() => setActive(null)}
-          inline={inline}
-        />
-      )}
+      {open &&
+        (inline ? (
+          <InlinePanel procedure={detail.data} onClose={closeActive} />
+        ) : (
+          // The console's side panel (S91-36): over the page, which never reflows; a press elsewhere, Escape or
+          // its button closes it. Opened by a first meeting, it leaves the focus in the form.
+          <SidePanel
+            open
+            onClose={closeActive}
+            title={detail.data.title}
+            takeFocus={asked}
+            defaultWidth={WIDTH}
+            testId="procedure-panel"
+            closeTestId="procedure-close"
+            // A procedure is read, never filled in: nothing in it can be lost.
+            dirty={false}
+          >
+            <div className="p-4 text-sm">
+              <ProcedureBody procedure={detail.data} />
+            </div>
+          </SidePanel>
+        ))}
     </>
   );
 }
@@ -184,73 +202,35 @@ async function firstProcedure(
   return null;
 }
 
+function closeActive() {
+  setActive(null);
+}
+
 function setActiveIfMine(key: string) {
   if (activeKey === key) setActive(null);
 }
 
-function Panel({
+/** The procedure drawn in the page's flow, under its button: for a form inside a modal drawer. */
+function InlinePanel({
   procedure,
   onClose,
-  inline,
 }: {
   procedure: Procedure;
   onClose: () => void;
-  inline: boolean;
 }) {
   const { t } = useMessages();
-  const ref = useRef<HTMLElement>(null);
   const titleId = useId();
-  useEffect(() => {
-    ref.current?.scrollTo?.({ top: 0 });
-  }, [procedure.id]);
-  const docs = useDocsPageUrl(procedure.docs_page);
-  const links = allowedLinks(procedure);
-  const values = Object.entries(procedure.values);
-  const fields = Object.entries(procedure.fields);
   return (
     <aside
-      ref={ref}
       aria-labelledby={titleId}
       data-testid="procedure-panel"
-      className={
-        inline
-          ? "mt-3 min-w-0 basis-full rounded-md border border-line p-4 text-sm"
-          : "raised fixed inset-x-0 bottom-0 z-40 max-h-[75dvh] overflow-y-auto border-t border-line p-4 text-sm shadow-raised xl:inset-y-0 xl:left-auto xl:right-0 xl:max-h-none xl:w-[26rem] xl:border-l xl:border-t-0"
-      }
+      className="mt-3 min-w-0 basis-full rounded-md border border-line p-4 text-sm"
     >
-      <div className="space-y-6 break-words">
+      <div className="space-y-3">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 space-y-1">
-            <h2 id={titleId} className="text-base font-semibold text-ink">
-              {procedure.title}
-            </h2>
-            <p className="text-xs text-ink-muted">
-              {audienceLabel(procedure.audience)} ·{" "}
-              {t("workflow.procedure.versionReviewed", {
-                version: procedure.version,
-                reviewed: procedure.reviewed,
-              })}
-            </p>
-            {docs && (
-              <a
-                href={docs}
-                target="_blank"
-                rel="noreferrer"
-                data-testid="procedure-docs"
-                className="inline-flex items-center gap-1 underline"
-              >
-                {t("workflow.procedure.readOnSite")}
-                <ExternalLink
-                  aria-hidden
-                  className="size-3"
-                  strokeWidth={1.75}
-                />
-                <span className="sr-only">
-                  , {t("partsA.docsLink.newTab")}
-                </span>
-              </a>
-            )}
-          </div>
+          <h2 id={titleId} className="text-base font-semibold text-ink">
+            {procedure.title}
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -260,92 +240,139 @@ function Panel({
             {t("workflow.procedure.close")}
           </button>
         </div>
-        {values.length > 0 && (
-          <div className="space-y-2" data-testid="procedure-values">
-            <h3 className="font-semibold text-ink">
-              {t("workflow.procedure.values")}
-            </h3>
-            {values.map(([name, value]) => (
-              <CopyBox key={name} name={name} value={value} />
-            ))}
-          </div>
-        )}
-        {procedure.sections.map((section) => (
-          <section
-            key={section.key}
-            data-testid={`procedure-section-${section.key}`}
-            className="space-y-3 border-t border-line pt-4"
-          >
-            <h3 className="text-base font-semibold text-ink">
-              {section.title}
-            </h3>
-            <MarkdownView text={section.markdown} links={links} prose />
-          </section>
-        ))}
-        {fields.length > 0 && (
-          <section data-testid="procedure-fields" className="space-y-1">
-            <h3 className="font-semibold text-ink">
-              {t("workflow.procedure.fields")}
-            </h3>
-            <dl className="space-y-1">
-              {fields.map(([name, text]) => (
-                <div key={name}>
-                  <dt>
-                    <code className="font-mono text-[0.92em]">{name}</code>
-                  </dt>
-                  <dd className="text-ink-muted">{text}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        )}
-        {procedure.egress.length > 0 && (
-          <section data-testid="procedure-egress" className="space-y-1">
-            <h3 className="font-semibold text-ink">
-              {t("workflow.procedure.network")}
-            </h3>
-            <p className="text-ink-muted">
-              {t("workflow.procedure.mustReach")}
-            </p>
-            <ul className="list-disc pl-5">
-              {procedure.egress.map((host) => (
-                <li key={host}>
-                  <code className="font-mono text-[0.92em]">{host}</code>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {procedure.link && (
-          <p>
-            <Link href={procedure.link} className="underline">
-              {t("workflow.procedure.fullPage")}
-            </Link>
-          </p>
-        )}
-        {procedure.vendor_docs.length > 0 && (
-          <section data-testid="procedure-vendor-docs" className="space-y-1">
-            <h3 className="font-semibold text-ink">
-              {t("workflow.procedure.vendorDocs")}
-            </h3>
-            <ul className="list-disc pl-5">
-              {procedure.vendor_docs.map((doc) => (
-                <li key={doc.url}>
-                  <a
-                    href={doc.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline"
-                  >
-                    {doc.title}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <ProcedureBody procedure={procedure} />
       </div>
     </aside>
+  );
+}
+
+/** What a procedure says, under its title: who it is for, its page, the values to copy, its steps. */
+function ProcedureBody({ procedure }: { procedure: Procedure }) {
+  const { t } = useMessages();
+  const ref = useRef<HTMLDivElement>(null);
+  // Another procedure in the same panel starts at its top: the panel's scroller is the body's parent.
+  useEffect(() => {
+    ref.current?.parentElement?.parentElement?.scrollTo?.({ top: 0 });
+  }, [procedure.id]);
+  const docs = useDocsPageUrl(procedure.docs_page);
+  const links = allowedLinks(procedure);
+  const values = Object.entries(procedure.values);
+  const fields = Object.entries(procedure.fields);
+  return (
+    <div ref={ref} className="space-y-6 break-words">
+      <div className="space-y-1">
+        <p className="text-xs text-ink-muted">
+          {audienceLabel(procedure.audience)} ·{" "}
+          {t("workflow.procedure.versionReviewed", {
+            version: procedure.version,
+            reviewed: procedure.reviewed,
+          })}
+        </p>
+        {docs && (
+          <a
+            href={docs}
+            target="_blank"
+            rel="noreferrer"
+            data-testid="procedure-docs"
+            className="inline-flex items-center gap-1 underline"
+          >
+            {t("workflow.procedure.readOnSite")}
+            <ExternalLink
+              aria-hidden
+              className="size-3"
+              strokeWidth={1.75}
+            />
+            <span className="sr-only">
+              , {t("partsA.docsLink.newTab")}
+            </span>
+          </a>
+        )}
+      </div>
+      {values.length > 0 && (
+        <div className="space-y-2" data-testid="procedure-values">
+          <h3 className="font-semibold text-ink">
+            {t("workflow.procedure.values")}
+          </h3>
+          {values.map(([name, value]) => (
+            <CopyBox key={name} name={name} value={value} />
+          ))}
+        </div>
+      )}
+      {procedure.sections.map((section) => (
+        <section
+          key={section.key}
+          data-testid={`procedure-section-${section.key}`}
+          className="space-y-3 border-t border-line pt-4"
+        >
+          <h3 className="text-base font-semibold text-ink">
+            {section.title}
+          </h3>
+          <MarkdownView text={section.markdown} links={links} prose />
+        </section>
+      ))}
+      {fields.length > 0 && (
+        <section data-testid="procedure-fields" className="space-y-1">
+          <h3 className="font-semibold text-ink">
+            {t("workflow.procedure.fields")}
+          </h3>
+          <dl className="space-y-1">
+            {fields.map(([name, text]) => (
+              <div key={name}>
+                <dt>
+                  <code className="font-mono text-[0.92em]">{name}</code>
+                </dt>
+                <dd className="text-ink-muted">{text}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+      {procedure.egress.length > 0 && (
+        <section data-testid="procedure-egress" className="space-y-1">
+          <h3 className="font-semibold text-ink">
+            {t("workflow.procedure.network")}
+          </h3>
+          <p className="text-ink-muted">
+            {t("workflow.procedure.mustReach")}
+          </p>
+          <ul className="list-disc pl-5">
+            {procedure.egress.map((host) => (
+              <li key={host}>
+                <code className="font-mono text-[0.92em]">{host}</code>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {procedure.link && (
+        <p>
+          <Link href={procedure.link} className="underline">
+            {t("workflow.procedure.fullPage")}
+          </Link>
+        </p>
+      )}
+      {procedure.vendor_docs.length > 0 && (
+        <section data-testid="procedure-vendor-docs" className="space-y-1">
+          <h3 className="font-semibold text-ink">
+            {t("workflow.procedure.vendorDocs")}
+          </h3>
+          <ul className="list-disc pl-5">
+            {procedure.vendor_docs.map((doc) => (
+              <li key={doc.url}>
+                <a
+                  href={doc.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline"
+                >
+                  {doc.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </div>
   );
 }
 

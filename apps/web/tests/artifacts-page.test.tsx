@@ -171,7 +171,7 @@ describe("the Artifacts page", () => {
   it("opens one in the viewer of the Ask panel: its versions, its preview and its downloads", async () => {
     view();
     fireEvent.click(within(await row("a1")).getByRole("button", { name: "Open Plan" }));
-    const opened = await screen.findByRole("complementary", { name: "Preview of Plan" });
+    const opened = await screen.findByRole("dialog", { name: "Preview of Plan" });
     expect(await within(opened).findByTestId("office-docx")).toBeInTheDocument();
     expect(mocks.artifactExport).toHaveBeenCalledWith("a1", 2, "docx");
     const versions = within(opened).getByLabelText("Version");
@@ -181,7 +181,35 @@ describe("the Artifacts page", () => {
     fireEvent.change(versions, { target: { value: "1" } });
     await waitFor(() => expect(mocks.artifactExport).toHaveBeenLastCalledWith("a1", 1, "docx"));
     fireEvent.click(within(opened).getByRole("button", { name: "Close" }));
-    expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /Preview/ })).not.toBeInTheDocument();
+  });
+
+  it("opens its preview over the list, which keeps its layout; a press elsewhere closes it, another title switches it (S91-36)", async () => {
+    view();
+    const list = await table();
+    const page = list.closest("[role=tabpanel]") as HTMLElement;
+    const before = { page: page.className, root: document.documentElement.getAttribute("style") };
+    const open = within(await row("a1")).getByRole("button", { name: "Open Plan" });
+    fireEvent.pointerDown(open);
+    fireEvent.click(open);
+    const opened = await screen.findByRole("dialog", { name: "Preview of Plan" });
+    // Over the page: drawn from the body, outside the list, and nothing tells the page to make room.
+    expect(opened.parentElement).toBe(document.body);
+    expect(page).not.toContainElement(opened);
+    expect(page.className).toBe(before.page);
+    expect(document.documentElement.getAttribute("style")).toBe(before.root);
+    expect(opened).toContainElement(document.activeElement as HTMLElement);
+
+    // Another title shows that artifact instead: the panel is not closed and opened again.
+    const deck = within(await row("a2")).getByRole("button", { name: "Open Deck" });
+    fireEvent.pointerDown(deck);
+    expect(opened).toBeInTheDocument();
+    fireEvent.click(deck);
+    expect(await screen.findByRole("dialog", { name: "Preview of Deck" })).toBeInTheDocument();
+
+    // A press anywhere else on the page closes it.
+    fireEvent.pointerDown(screen.getByRole("heading", { level: 1, name: "Artifacts" }));
+    expect(screen.queryByRole("dialog", { name: /Preview/ })).not.toBeInTheDocument();
   });
 
   it("shows a revision that is a file as it was written, without an export", async () => {
@@ -191,7 +219,7 @@ describe("the Artifacts page", () => {
     mocks.artifactContent.mockResolvedValue(new Blob([fixture("memo.docx")]));
     view();
     fireEvent.click(within(await row("a3")).getByRole("button", { name: "Open Report" }));
-    const opened = await screen.findByRole("complementary", { name: "Preview of Report" });
+    const opened = await screen.findByRole("dialog", { name: "Preview of Report" });
     expect(await within(opened).findByTestId("office-docx")).toBeInTheDocument();
     expect(mocks.artifactContent).toHaveBeenCalledWith("a3", 1);
     expect(mocks.artifactExport).not.toHaveBeenCalled();
@@ -238,14 +266,14 @@ describe("the Artifacts page", () => {
     mocks.unkeepArtifact.mockResolvedValue({ ...PLAN, kept: false, kept_at: null });
     view();
     fireEvent.click(within(await row("a1")).getByRole("button", { name: "Open Plan" }));
-    const opened = await screen.findByRole("complementary", { name: "Preview of Plan" });
+    const opened = await screen.findByRole("dialog", { name: "Preview of Plan" });
     const toggle = within(opened).getByRole("button", { name: "Keep" });
     await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "true"));
     mocks.myArtifacts.mockResolvedValue(page(DECK));
     fireEvent.click(toggle);
     await waitFor(() => expect(mocks.unkeepArtifact).toHaveBeenCalledWith("a1"));
     await waitFor(() => expect(within(screen.getByRole("table", { name: "Artifacts you kept" })).queryByTestId("artifact-a1")).not.toBeInTheDocument());
-    expect(screen.getByRole("complementary", { name: "Preview of Plan" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Preview of Plan" })).toBeInTheDocument();
     expect(within(opened).getByRole("button", { name: "Keep" })).toHaveAttribute("aria-pressed", "false");
   });
 
@@ -253,7 +281,7 @@ describe("the Artifacts page", () => {
     mocks.deleteArtifact.mockResolvedValue(undefined);
     view();
     fireEvent.click(within(await row("a2")).getByRole("button", { name: "Open Deck" }));
-    await screen.findByRole("complementary", { name: "Preview of Deck" });
+    await screen.findByRole("dialog", { name: "Preview of Deck" });
     await tick("a2");
     fireEvent.click(screen.getByRole("button", { name: "Erase" }));
     expect(await screen.findByText("Erase Deck? Every version of it is erased, and this cannot be undone.")).toBeInTheDocument();
@@ -262,7 +290,7 @@ describe("the Artifacts page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Erase Deck" }));
     await waitFor(() => expect(mocks.deleteArtifact).toHaveBeenCalledWith("a2"));
     await waitFor(() => expect(within(screen.getByRole("table", { name: "Artifacts you kept" })).queryByTestId("artifact-a2")).not.toBeInTheDocument());
-    expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /Preview/ })).not.toBeInTheDocument();
     expect(mocks.unkeepArtifact).not.toHaveBeenCalled();
   });
 });

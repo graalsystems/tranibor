@@ -562,8 +562,6 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.catalogue.allCategories": "Toutes les catégories", // lang: fr-ok
   "assistants.catalogue.count": "{total} {noun}", // lang: fr-ok
   "assistants.catalogue.countOf": "{shown} sur {total} {noun}", // lang: fr-ok
-  "assistants.catalogue.closePanel": "Fermer le panneau", // lang: fr-ok
-  "assistants.catalogue.close": "Fermer", // lang: fr-ok
   "assistants.catalogue.install": "Installer", // lang: fr-ok
   "assistants.catalogue.projectsFor": "Projets pour", // lang: fr-ok
   "assistants.catalogue.filterProjects": "Filtrer les projets", // lang: fr-ok

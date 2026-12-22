@@ -62,11 +62,11 @@ export function ConsoleShell({
               <TopNav demo={demo} />
             </Container>
           </header>
-          {/* A side panel (Ask's file preview) publishes its width; the page makes room for it, under the bar. */}
+          {/* A side panel lies over the page, under the bar: the page never makes room for it (S91-36). */}
           <main
             id="content"
             tabIndex={-1}
-            className="tranibor-pad-for-panel flex-1 focus:outline-none"
+            className="flex-1 focus:outline-none"
           >
             {/* A page that needs the whole window (the board's columns) says so with `data-full-width`. */}
             <Container
@@ -76,7 +76,7 @@ export function ConsoleShell({
               {children}
             </Container>
           </main>
-          <footer className="tranibor-pad-for-panel border-t border-line">
+          <footer className="border-t border-line">
             <Container size="wide" className="flex min-h-9 items-center py-2">
               {/* The attribution line is in the bar and a theme cannot remove it (ADR 0048, ADR 0064). */}
               <StatusBar />

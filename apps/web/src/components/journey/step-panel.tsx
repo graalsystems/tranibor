@@ -21,6 +21,7 @@ import { evidenceProvenance } from "@/lib/provenance";
 import type { Translate } from "@/lib/next-step";
 import { useEventStream } from "@/lib/sse";
 import { ModelMark } from "@/components/model-mark";
+import { SidePanel } from "@/components/side-panel";
 import type { JourneyStep, ProcessStep, RunEventDto } from "@/lib/types";
 import { type Step, type StepState, outputsOf } from "./model";
 
@@ -31,13 +32,16 @@ const KIND_LABEL: Record<Step["kind"], MessageKey> = {
   train: "workflow.stepPanel.kindTrain",
   decision: "workflow.stepPanel.kindDecision",
 };
+/** The width the run view's panel had as a column (26rem): room for a diff and a log. */
+const WIDTH = 416;
 const RUNNING = new Set(["queued", "running", "waiting", "pending_approval"]);
 
 /**
  * The panel of a journey step (S22-02): what it does, then each of its attempts. For an agent,
  * what it returned, its evidence, its gates, what it touched, its diff and its log, live while it
  * runs. For a person, the request, who decided and why; and, if it is still awaited, what is
- * needed to decide right here.
+ * needed to decide right here. It is the console's side panel (S91-36): over the map, which keeps its width, and
+ * closed by a press elsewhere, Escape or its button; a press on another step of the map shows that one instead.
  */
 export function StepPanel({
   step,
@@ -63,125 +67,119 @@ export function StepPanel({
   const [chosen, setChosen] = useState<string | null>(null);
   const attempt = attempts.find((a) => a.id === chosen) ?? attempts.at(-1);
   return (
-    <aside
-      className="raised min-w-0 self-start border border-line p-4 xl:sticky xl:top-16"
-      aria-label={t("workflow.stepPanel.label", { step: step.label })}
-      data-testid="journey-panel"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className={LEGENDE}>
-            {t(KIND_LABEL[step.kind])}
-            {step.actor && step.kind !== "platform" ? ` · ${step.actor}` : ""}
-          </p>
-          <h3 className="text-lg font-semibold text-ink">
-            {step.label}{" "}
-            <span className="font-normal text-ink-muted">{step.action}</span>
-          </h3>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="px-2 py-1 text-sm text-ink-muted hover:text-ink pointer-coarse:min-h-11"
-          aria-label={t("workflow.stepPanel.close")}
-        >
-          ✕
-        </button>
-      </div>
-
-      {/* The step's technical name and its checks are there for who needs them, folded (S55-05). */}
-      {
-        <details className="mt-3 text-sm">
-          <summary className="cursor-pointer text-ink-muted">
-            {t("workflow.stepPanel.whatItDoes")}
-          </summary>
-          <p className="mt-1 text-xs text-ink-muted">
-            {t("workflow.stepPanel.transition")}{" "}
-            <span className="font-mono">{step.id}</span>
-          </p>
-          {step.sentence && (
-            <p className="mt-1 text-ink-muted">
-              <EngineSentence text={step.sentence} />
-            </p>
-          )}
-          {outputsOf(step) && (
-            <p
-              className="mt-1 text-xs text-ink-muted"
-              data-testid="step-outputs"
-            >
-              {t("workflow.stepPanel.produces", {
-                outputs: outputsOf(step)!.slice(2),
-              })}
-            </p>
-          )}
-          {(process?.gates ?? []).length > 0 && (
-            <ul className="mt-1 space-y-0.5 text-xs text-ink-muted">
-              {process!.gates!.map((g) => (
-                <li key={g.name}>
-                  <span className="font-mono">{g.name}</span> — {g.summary}
-                </li>
-              ))}
-            </ul>
-          )}
-        </details>
-      }
-
-      {attempts.length === 0 ? (
-        <p className="mt-4 text-sm text-ink-muted">
-          {state.status === "running"
-            ? t("workflow.stepPanel.platformOnIt")
-            : state.status === "done"
-              ? t("workflow.stepPanel.doneByPlatform")
-              : t("workflow.stepPanel.notReached")}
-        </p>
-      ) : (
+    <SidePanel
+      open
+      onClose={onClose}
+      testId="journey-panel"
+      defaultWidth={WIDTH}
+      closeLabel={t("workflow.stepPanel.close")}
+      eyebrow={
         <>
-          <div
-            className="mt-4 flex flex-wrap gap-1.5"
-            role="tablist"
-            aria-label={t("workflow.stepPanel.attempts")}
-          >
-            {attempts.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                role="tab"
-                aria-selected={a.id === attempt?.id}
-                data-testid={`attempt-${a.id}`}
-                onClick={() => setChosen(a.id)}
-                className={cn(
-                  "rounded-pill border px-2.5 py-0.5 text-xs pointer-coarse:min-h-11",
-                  a.id === attempt?.id
-                    ? "border-primary-line bg-primary-subtle text-primary-text"
-                    : "border-line text-ink-muted hover:text-ink",
-                )}
-              >
-                {t("workflow.stepPanel.attempt", {
-                  attempt: a.attempt,
-                  status: a.status.replace(/_/g, " "),
-                })}
-              </button>
-            ))}
-          </div>
-          {attempt && (
-            <div className="mt-3" role="tabpanel">
-              {attempt.kind === "agent" ? (
-                <AgentAttempt attempt={attempt} slug={slug} />
-              ) : attempt.kind === "human" ? (
-                <HumanAttempt
-                  attempt={attempt}
-                  itemId={itemId}
-                  onDecided={onDecided}
-                  decisionAnchor={decisionAnchor}
-                />
-              ) : (
-                <ActionAttempt attempt={attempt} slug={slug} />
-              )}
-            </div>
-          )}
+          {t(KIND_LABEL[step.kind])}
+          {step.actor && step.kind !== "platform" ? ` · ${step.actor}` : ""}
         </>
-      )}
-    </aside>
+      }
+      title={
+        <>
+          {step.label} <span className="font-normal text-ink-muted">{step.action}</span>
+        </>
+      }
+    >
+      <div className="p-4">
+        {/* The step's technical name and its checks are there for who needs them, folded (S55-05). */}
+        {
+          <details className="text-sm">
+            <summary className="cursor-pointer text-ink-muted">
+              {t("workflow.stepPanel.whatItDoes")}
+            </summary>
+            <p className="mt-1 text-xs text-ink-muted">
+              {t("workflow.stepPanel.transition")}{" "}
+              <span className="font-mono">{step.id}</span>
+            </p>
+            {step.sentence && (
+              <p className="mt-1 text-ink-muted">
+                <EngineSentence text={step.sentence} />
+              </p>
+            )}
+            {outputsOf(step) && (
+              <p
+                className="mt-1 text-xs text-ink-muted"
+                data-testid="step-outputs"
+              >
+                {t("workflow.stepPanel.produces", {
+                  outputs: outputsOf(step)!.slice(2),
+                })}
+              </p>
+            )}
+            {(process?.gates ?? []).length > 0 && (
+              <ul className="mt-1 space-y-0.5 text-xs text-ink-muted">
+                {process!.gates!.map((g) => (
+                  <li key={g.name}>
+                    <span className="font-mono">{g.name}</span> — {g.summary}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </details>
+        }
+
+        {attempts.length === 0 ? (
+          <p className="mt-4 text-sm text-ink-muted">
+            {state.status === "running"
+              ? t("workflow.stepPanel.platformOnIt")
+              : state.status === "done"
+                ? t("workflow.stepPanel.doneByPlatform")
+                : t("workflow.stepPanel.notReached")}
+          </p>
+        ) : (
+          <>
+            <div
+              className="mt-4 flex flex-wrap gap-1.5"
+              role="tablist"
+              aria-label={t("workflow.stepPanel.attempts")}
+            >
+              {attempts.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={a.id === attempt?.id}
+                  data-testid={`attempt-${a.id}`}
+                  onClick={() => setChosen(a.id)}
+                  className={cn(
+                    "rounded-pill border px-2.5 py-0.5 text-xs pointer-coarse:min-h-11",
+                    a.id === attempt?.id
+                      ? "border-primary-line bg-primary-subtle text-primary-text"
+                      : "border-line text-ink-muted hover:text-ink",
+                  )}
+                >
+                  {t("workflow.stepPanel.attempt", {
+                    attempt: a.attempt,
+                    status: a.status.replace(/_/g, " "),
+                  })}
+                </button>
+              ))}
+            </div>
+            {attempt && (
+              <div className="mt-3" role="tabpanel">
+                {attempt.kind === "agent" ? (
+                  <AgentAttempt attempt={attempt} slug={slug} />
+                ) : attempt.kind === "human" ? (
+                  <HumanAttempt
+                    attempt={attempt}
+                    itemId={itemId}
+                    onDecided={onDecided}
+                    decisionAnchor={decisionAnchor}
+                  />
+                ) : (
+                  <ActionAttempt attempt={attempt} slug={slug} />
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </SidePanel>
   );
 }
 

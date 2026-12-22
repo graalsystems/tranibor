@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The artifacts an answer wrote (S95-03, ADR 0295 §4 and §5): their cards, and the preview beside the discussion,
- * with the versions the server numbered, the export in the viewers, the source and the downloads.
+ * The artifacts an answer wrote (S95-03, ADR 0295 §4 and §5): their cards, and the preview over the discussion
+ * (S91-36), with the versions the server numbered, the export in the viewers, the source and the downloads.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -10,7 +10,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AskThread } from "@/components/ask/ask-thread";
 import { ConversationView } from "@/components/assistants/conversation-view";
-import { SIDE_PANEL_WIDTH_VAR } from "@/components/side-panel";
 import { ApiError } from "@/lib/api";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/ask/c1" }));
@@ -74,7 +73,7 @@ function view() {
   return { again: () => client.invalidateQueries({ queryKey: ["conversation", "c1"] }) };
 }
 const wide = (matches: boolean) => vi.stubGlobal("matchMedia", () => ({ matches, addEventListener: () => {}, removeEventListener: () => {} }));
-const panel = (name = "Preview of Plan") => screen.findByRole("complementary", { name });
+const panel = (name = "Preview of Plan") => screen.findByRole("dialog", { name });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -108,12 +107,12 @@ describe("the artifacts an answer wrote", () => {
     expect(within(cards).queryByRole("button")).not.toBeInTheDocument();
   });
 
-  it("open beside the discussion, which stays in use; Escape closes and gives the focus back", async () => {
+  it("open over the discussion, which keeps its layout; Escape closes and gives the focus back", async () => {
     mocks.conversation.mockResolvedValue(discussion(answer(written("a1"))));
     mocks.artifact.mockImplementation(async (id: string) => head(id, 1));
     view();
     const card = await screen.findByRole("button", { name: "Preview Plan, version 1" });
-    expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /Preview/ })).not.toBeInTheDocument();
     expect(mocks.artifactExport).not.toHaveBeenCalled();
     card.focus();
     fireEvent.click(card);
@@ -122,11 +121,14 @@ describe("the artifacts an answer wrote", () => {
     expect(await memo(opened)).toBeInTheDocument();
     expect(mocks.artifactExport).toHaveBeenCalledWith("a1", 1, "docx");
     expect(opened).toContainElement(document.activeElement as HTMLElement);
-    expect(document.documentElement.style.getPropertyValue(SIDE_PANEL_WIDTH_VAR)).toBe("560px");
+    // Over the page (S91-36): drawn from the body, 560 px wide, and nothing asks the page to make room.
+    expect(opened.parentElement).toBe(document.body);
+    expect(opened.style.getPropertyValue("--side-panel-width")).toBe("560px");
+    expect(document.documentElement.getAttribute("style")).toBeNull();
     expect(screen.getByLabelText("Message")).toBeEnabled();
     expect(screen.getByRole("button", { name: "Plan, version 1, shown in the preview" })).toBe(card);
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /Preview/ })).not.toBeInTheDocument();
     expect(card).toHaveFocus();
   });
 
@@ -154,7 +156,22 @@ describe("the artifacts an answer wrote", () => {
     mocks.conversation.mockResolvedValue(discussion(answer(), answer(written("a1")), answer(written("a1", 2)), answer(written("a2", 1, "Other"))));
     await again();
     await screen.findByRole("button", { name: "Preview Other, version 1" });
-    expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: /Preview/ })).not.toBeInTheDocument();
+  });
+
+  it("close on a press in the discussion, even opened by themselves; a press on another card shows that one (S91-36)", async () => {
+    mocks.conversation.mockResolvedValue(discussion(answer(written("a1")), answer(written("a2", 1, "Other"))));
+    view();
+    fireEvent.click(await screen.findByRole("button", { name: "Preview Plan, version 1" }));
+    await panel();
+    // The card that opens a preview switches it: pressing it is not a press outside.
+    const other = screen.getByRole("button", { name: "Preview Other, version 1" });
+    fireEvent.pointerDown(other);
+    fireEvent.click(other);
+    expect(await panel("Preview of Other")).toBeInTheDocument();
+    // A press in the discussion's box closes it: the preview no longer sits beside the discussion.
+    fireEvent.pointerDown(screen.getByLabelText("Message"));
+    expect(screen.queryByRole("dialog", { name: /Preview/ })).not.toBeInTheDocument();
   });
 
   it("list the versions the server numbered, whatever the answers of this page name", async () => {
@@ -305,7 +322,7 @@ describe("the artifacts an answer wrote", () => {
     // Erased: the server no longer puts it under any answer.
     mocks.conversation.mockResolvedValue(discussion(answer()));
     await again();
-    await waitFor(() => expect(screen.queryByRole("complementary", { name: /Preview/ })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Preview/ })).not.toBeInTheDocument());
   });
 });
 

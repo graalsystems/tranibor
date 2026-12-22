@@ -628,7 +628,6 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.stepPanel.kindPlatform": "plateforme", // lang: fr-ok
   "workflow.stepPanel.kindTrain": "train de livraison", // lang: fr-ok
   "workflow.stepPanel.kindDecision": "décision", // lang: fr-ok
-  "workflow.stepPanel.label": "{step} : tentatives, actions et journal", // lang: fr-ok
   "workflow.stepPanel.close": "Fermer le panneau", // lang: fr-ok
   "workflow.stepPanel.whatItDoes": "Ce que fait cette étape", // lang: fr-ok
   "workflow.stepPanel.transition": "Transition", // lang: fr-ok

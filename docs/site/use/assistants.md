@@ -59,9 +59,10 @@ access to it may get a fuller answer than you. Ask the base's owners for access,
 tables. For example: "Write a three-slide presentation of our billing process". What it writes is an
 **artifact** of yours: its text, kept version by version.
 
-1. The artifact appears as a card under the answer. On a wide screen its preview opens on the right, beside the
-   discussion.
-2. Press the card to open the preview, or the arrow to download the file. **Close** or Escape closes the preview.
+1. The artifact appears as a card under the answer. On a wide screen its preview opens by itself in a panel on the
+   right, over the discussion, and your cursor stays in the message box.
+2. Press the card to open the preview, or the arrow to download the file. **Close**, Escape or a click anywhere
+   outside the preview (the message box included) closes it; another card shows that artifact instead.
 3. In the preview, **Preview** shows the file as it will open in PowerPoint, Word or Excel, and **Source** shows
    the text Ask wrote. The links at the top download the version in view as a PowerPoint, Word or Excel file, or
    as Markdown.

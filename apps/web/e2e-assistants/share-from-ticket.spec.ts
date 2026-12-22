@@ -148,7 +148,7 @@ test("an output is shared from its ticket, a later version is published, and the
   const row = page.getByRole("table", { name: "Artifacts you kept" }).getByTestId("artifact-a9");
   await expect(row.getByRole("link", { name: "Open ticket PAY-42" })).toBeVisible();
   await row.getByRole("button", { name: "Open spec" }).click();
-  const panel = page.getByRole("complementary", { name: "Preview of spec" });
+  const panel = page.getByRole("dialog", { name: "Preview of spec" });
   await expect(panel.getByTestId("copied-from")).toContainText("Copied from spec, version 4, of a ticket.");
   await panel.getByRole("link", { name: "Open ticket PAY-42" }).click();
   await expect(page).toHaveURL(/\/p\/billing-api\/items\/w1$/);

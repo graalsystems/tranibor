@@ -189,7 +189,7 @@ test("the owner shares an artifact with a colleague from its viewer, after readi
   const { asked } = await serve(page);
   await page.goto("/artifacts");
   await page.getByRole("table", { name: "Artifacts you kept" }).getByRole("button", { name: "Open Northwind" }).click();
-  const panel = page.getByRole("complementary", { name: "Preview of Northwind" });
+  const panel = page.getByRole("dialog", { name: "Preview of Northwind" });
   await expect(panel.getByTestId("artifact-shared-state")).toHaveText("Only you read it.");
   await panel.getByRole("button", { name: "Share" }).click();
 

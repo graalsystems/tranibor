@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { SidePanel } from "@/components/side-panel";
 import { useMessages } from "@/lib/i18n";
 
 /**
  * The side panel an install happens in (ADR 0065): the same shell for an MCP server (a name and a
- * secret reference) and for a skill (what it contains, and who must approve it). It is a modal
- * dialog: it takes the focus, Escape closes it, and the page behind stays where it was.
+ * secret reference) and for a skill (what it contains, and who must approve it). It is the console's
+ * one side panel in its modal form (`SidePanel`, S91-36): it takes the focus, the page behind is inert,
+ * and Escape, its Close button or a press on the backdrop closes it (the backdrop only while nothing typed in it
+ * would be lost). Mounted means open.
  */
 export function InstallDrawer({
   title,
@@ -15,6 +18,7 @@ export function InstallDrawer({
   children,
   verb,
   wide = false,
+  dirty,
 }: {
   /** Names what is being installed; data keeps its case. */
   title: string;
@@ -24,65 +28,25 @@ export function InstallDrawer({
   verb?: string;
   /** A panel that holds a table of tools: wider than the form's. */
   wide?: boolean;
+  /** Whether its form holds unsaved input; left out, any edit inside counts (`SidePanel`). */
+  dirty?: boolean;
 }) {
   const { t } = useMessages();
-  const panel = useRef<HTMLDivElement>(null);
-  // The latest `onClose`, read at the key press: the effect runs once, so typing in a field of the
-  // panel never moves the focus back to the panel.
-  const close = useRef(onClose);
-  useEffect(() => {
-    close.current = onClose;
-  });
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    panel.current?.focus();
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") close.current();
-    }
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      before?.focus?.();
-    };
-  }, []);
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end"
-      data-testid="install-drawer"
+    <SidePanel
+      modal
+      open
+      onClose={onClose}
+      testId="install-drawer"
+      dirty={dirty}
+      defaultWidth={wide ? 672 : 448}
+      title={
+        <>
+          {verb ?? t("assistants.catalogue.install")} <span data-verbatim>{title}</span>
+        </>
+      }
     >
-      <button
-        type="button"
-        aria-label={t("assistants.catalogue.closePanel")}
-        className="absolute inset-0 bg-ink/30"
-        tabIndex={-1}
-        onClick={onClose}
-      />
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="install-drawer-title"
-        tabIndex={-1}
-        className={`raised relative flex h-full w-full ${wide ? "max-w-2xl" : "max-w-md"} flex-col gap-4 overflow-y-auto border-l border-line p-6 shadow-lg focus:outline-none`}
-      >
-        <header className="flex items-start justify-between gap-4">
-          <h2
-            id="install-drawer-title"
-            className="text-base font-semibold text-ink"
-          >
-            {verb ?? t("assistants.catalogue.install")}{" "}
-            <span data-verbatim>{title}</span>
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded px-2 py-1 text-sm text-ink-muted hover:text-ink pointer-coarse:min-h-11"
-          >
-            {t("assistants.catalogue.close")}
-          </button>
-        </header>
-        {children}
-      </div>
-    </div>
+      <div className="flex flex-col gap-4 p-6">{children}</div>
+    </SidePanel>
   );
 }

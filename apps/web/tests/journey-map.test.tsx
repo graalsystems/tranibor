@@ -137,6 +137,28 @@ describe("the journey's animated map (S22-02)", () => {
     expect(screen.queryByTestId("journey-panel")).not.toBeInTheDocument();
   });
 
+  it("a step's panel lies over the map, which keeps its layout; a press elsewhere closes it, another step switches it (S91-36)", () => {
+    renderMap();
+    const journey = screen.getByTestId("journey");
+    const layout = () => [...journey.querySelectorAll("div")].map((d) => d.className).join("|");
+    const before = layout();
+    const test = screen.getByTestId("step-t-test");
+    fireEvent.pointerDown(test);
+    fireEvent.click(test);
+    const panel = screen.getByRole("dialog", { name: /Test/ });
+    expect(panel).toBe(screen.getByTestId("journey-panel"));
+    expect(journey).not.toContainElement(panel);
+    expect(layout()).toBe(before);
+    // Another step of the map shows that one: its box is not a press outside the panel.
+    const review = screen.getByTestId("step-t-security-review");
+    fireEvent.pointerDown(review);
+    fireEvent.click(review);
+    expect(screen.getByTestId("journey-panel")).not.toHaveTextContent("420 tests pass.");
+    // Anywhere else on the page closes it.
+    fireEvent.pointerDown(screen.getByRole("navigation", { name: "Stages of the journey" }));
+    expect(screen.queryByTestId("journey-panel")).not.toBeInTheDocument();
+  });
+
   it("a person who is awaited decides from their box", async () => {
     renderMap(journeyWaiting(NOW));
     expect(status("t-approve-spec")).toBe("waiting");
