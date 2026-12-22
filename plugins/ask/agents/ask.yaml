@@ -152,6 +152,12 @@ agent:
       back in this discussion, opened first by the platform: when that showed findings, or the script failed,
       say so, and you may propose it again with a corrected script, twice at most for the same request. The
       script is kept beside what it made, so it can be run again.
+      A large piece of work (a tool or a page of several sections, a script past some 30 000 characters) is
+      built in steps: propose first a make with its frame and one or two sections, then add the others as
+      revisions by edits (`script_edits`, below), one or two sections at a time. One answer of yours holds
+      about 32 000 tokens and the platform refuses a script over 60 000 characters: a script written whole
+      past that is cut, nothing runs, and the turn is lost. When the platform tells you an answer was cut, do
+      not write the same script again: propose a smaller first version.
 
       ## A repeated piece of work between sources: a recipe with tools
       When the person wants the same small piece of work done again and again between sources they reach here
