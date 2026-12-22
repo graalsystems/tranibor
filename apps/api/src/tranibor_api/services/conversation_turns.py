@@ -5,10 +5,12 @@ one turn at a time, and cancelling the one that runs.
 - `max_turns`: the turn past it is refused (409) before any key or model call. The default is on the
   conversation (`max_turns`, else `DEFAULT_CONVERSATION_TURNS`); the installation's policy replaces it later.
 - `retention_until`: moved to `now + retention_days` (30 when the conversation names none) at each turn.
-- Compression (S63-46): past `max(COMPRESS_AFTER_TOKENS, 0.5 x the model's input window)` (estimated as
-  characters / 4), tool results older than the last `KEEP_TURNS` turns become one-line receipts;
+- Compression (S63-46, S63-160): past `min(COMPRESS_CEILING_TOKENS, max(COMPRESS_AFTER_TOKENS, 0.5 x the
+  model's input window))` (estimated as characters / 4), tool results and the long string arguments of tool
+  calls older than the last `KEEP_TURNS` turns become receipts;
   if that is not enough the oldest turns (never the last `KEEP_TURNS`) leave the history sent to the model
-  and are replaced by ONE system message, the summary. The summary is written by the model, on the turn's
+  and are replaced by ONE system message, the summary; they are dropped down to `COMPRESS_TARGET_SHARE` of the
+  threshold, so the next turns do not compress again. The summary is written by the model, on the turn's
   key (`conversation_summary.py`); when that call fails the DETERMINISTIC cut stands in (each message cut at
   `LINE_CHARS`, the oldest lines dropped past `SUMMARY_CHARS`, with a marker saying so). The turns
   summarised are moved to `archived_messages`, which the person still reads and the model never sees.
@@ -60,6 +62,19 @@ DEFAULT_RETENTION_DAYS = 30
 COMPRESS_AFTER_TOKENS = 6000
 #: The share of the model's input window the history may fill before compression starts (S63-46).
 COMPRESS_WINDOW_SHARE = 0.5
+#: The ceiling of the compression threshold, in estimated tokens (S63-160): however large the window, a
+#: history past it is compressed. Production, 2026-12-22 (Ask, Claude Sonnet, window 1 000 000): a late call
+#: was system 10.5 k + platform tools 18.4 k + MCP tools 3.7 k + messages 55 k tokens, and cache writes were
+#: about 63 % of Ask's cost, the history being written again after every pause past the cache's 5 minutes,
+#: while the share of the window (500 000) never let compression run. 48 000 sits under that 55 k, and a
+#: tool-building discussion keeps about 24 000 after compression (`COMPRESS_TARGET_SHARE`).
+COMPRESS_CEILING_TOKENS = 48_000
+#: When turns have to be dropped, they are dropped down to this share of the threshold, not just under it
+#: (S63-160): the next turn then does not cross the threshold again, so the summary (a model call, and a new
+#: message near the head that rewrites the cached prefix) is made every several turns, not at every turn.
+COMPRESS_TARGET_SHARE = 0.5
+#: A string argument of an old tool call longer than this is replaced by a receipt (S63-160).
+RECEIPT_ARG_STRING_CHARS = 400
 #: The latest turns compression always leaves in the history, verbatim (tool results included); older tool
 #: results become receipts before whole turns are dropped.
 KEEP_TURNS = 4
@@ -234,8 +249,10 @@ SummaryWriter = Callable[[str, str], Awaitable[str | None]]
 
 
 def compression_threshold(window: int | None) -> int:
-    """`max(COMPRESS_AFTER_TOKENS, COMPRESS_WINDOW_SHARE x window)`; the floor when the window is unknown."""
-    return max(COMPRESS_AFTER_TOKENS, int(COMPRESS_WINDOW_SHARE * window) if window else 0)
+    """`min(COMPRESS_CEILING_TOKENS, max(COMPRESS_AFTER_TOKENS, COMPRESS_WINDOW_SHARE x window))`; the floor
+    when the window is unknown. The ceiling keeps a history bounded whatever the model's window (S63-160)."""
+    share = max(COMPRESS_AFTER_TOKENS, int(COMPRESS_WINDOW_SHARE * window) if window else 0)
+    return min(COMPRESS_CEILING_TOKENS, share)
 
 
 def _is_summary(message: dict[str, Any]) -> bool:
@@ -262,9 +279,46 @@ def _receipt(name: str, arguments: str, size: int) -> str:
     return f"{RECEIPT_PREFIX} {name}({shown}): result of {size} characters left out]"
 
 
+def _shorten_arguments(value: Any, key: str, made: list[int]) -> Any:
+    """`value` with each long string replaced by a receipt, the structure kept (arguments stay JSON)."""
+    if isinstance(value, str):
+        if len(value) <= RECEIPT_ARG_STRING_CHARS or value.startswith(RECEIPT_PREFIX):
+            return value
+        kept = ": kept with the artifact it made" if key == "script" else ""
+        made.append(1)
+        return f"{RECEIPT_PREFIX} {key or 'value'} of {len(value)} characters left out{kept}]"
+    if isinstance(value, dict):
+        return {k: _shorten_arguments(v, str(k), made) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_shorten_arguments(v, key, made) for v in value]
+    return value
+
+
+def _shorten_call(call: dict[str, Any]) -> tuple[dict[str, Any], int]:
+    """`call` with the long strings of its JSON-object arguments left out (id and name kept, so the tool
+    result still pairs with it); unchanged when the arguments are not a JSON object or nothing is long."""
+    function = call.get("function") or {}
+    raw = function.get("arguments")
+    if not isinstance(raw, str) or len(raw) <= RECEIPT_ARG_STRING_CHARS:
+        return call, 0
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return call, 0
+    if not isinstance(parsed, dict):
+        return call, 0
+    made: list[int] = []
+    shortened = _shorten_arguments(parsed, "", made)
+    if not made:
+        return call, 0
+    arguments = json.dumps(shortened, ensure_ascii=False)
+    return {**call, "function": {**function, "arguments": arguments}}, len(made)
+
+
 def _receipts(turn: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
     """`turn` with each long tool result replaced by a one-line receipt (what was called, how big the
-    result was); the tool name and arguments come from the assistant message that made the call."""
+    result was) and each long string argument of the assistant's own tool calls left out (S63-160); the
+    tool name and arguments come from the assistant message that made the call."""
     calls = {
         str(call.get("id")): call.get("function") or {} for m in turn for call in (m.get("tool_calls") or [])
     }
@@ -272,6 +326,13 @@ def _receipts(turn: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
     made = 0
     for message in turn:
         content = str(message.get("content") or "")
+        if message.get("role") == "assistant" and message.get("tool_calls"):
+            shortened = [_shorten_call(c) for c in message["tool_calls"]]
+            count = sum(n for _, n in shortened)
+            if count:
+                out.append({**message, "tool_calls": [c for c, _ in shortened]})
+                made += count
+                continue
         if message.get("role") != "tool" or content.startswith(RECEIPT_PREFIX):
             out.append(message)
             continue
@@ -328,7 +389,9 @@ async def compress_history(
         receipts += made
         total -= before - estimate_tokens(turns[index])
     taken: list[list[dict[str, Any]]] = []
-    while len(turns) > KEEP_TURNS and total > threshold:
+    # Decided once: past the threshold after the receipts, drop down to the target, not just under it.
+    limit = int(threshold * COMPRESS_TARGET_SHARE) if total > threshold else threshold
+    while len(turns) > KEEP_TURNS and total > limit:
         oldest = turns.pop(0)
         taken.append(oldest)
         total -= estimate_tokens(oldest)

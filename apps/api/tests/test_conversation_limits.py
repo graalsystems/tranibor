@@ -329,11 +329,105 @@ async def test_the_last_four_turns_stay_verbatim_when_older_turns_are_dropped() 
 
 
 async def test_the_threshold_follows_the_window_with_a_floor() -> None:
-    from tranibor_api.services.conversation_turns import COMPRESS_AFTER_TOKENS, compression_threshold
+    from tranibor_api.services.conversation_turns import (
+        COMPRESS_AFTER_TOKENS,
+        COMPRESS_CEILING_TOKENS,
+        compression_threshold,
+    )
 
     assert compression_threshold(None) == COMPRESS_AFTER_TOKENS == 6000
     assert compression_threshold(4000) == 6000, "a small window never lowers the floor"
-    assert compression_threshold(200_000) == 100_000
+    assert compression_threshold(50_000) == 25_000, "the share still rules a small window"
+    assert compression_threshold(200_000) == COMPRESS_CEILING_TOKENS == 48_000
+
+
+async def test_a_one_million_window_does_not_unbound_the_history() -> None:
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.services.conversation_turns import (
+        COMPRESS_CEILING_TOKENS,
+        COMPRESS_TARGET_SHARE,
+        compress_history,
+        compression_threshold,
+        estimate_tokens,
+    )
+
+    threshold = compression_threshold(1_000_000)
+    assert threshold == COMPRESS_CEILING_TOKENS, "was 500 000: compression never ran in production"
+    record = AgentSessionRecord()
+    record.messages = _history(30, text_chars=4000)
+    assert estimate_tokens(record.messages) > threshold
+    done = await compress_history(record, "next", threshold=threshold)
+    assert done.turns_summarised > 0
+    assert estimate_tokens(record.messages) <= threshold * COMPRESS_TARGET_SHARE, "down to the target"
+
+
+async def test_after_a_compression_the_next_turns_do_not_compress_again() -> None:
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.services.conversation_turns import compress_history, compression_threshold
+
+    threshold = compression_threshold(1_000_000)
+    written: list[str] = []
+
+    async def writer(earlier: str, transcript: str) -> str | None:
+        written.append(transcript)
+        return "A summary."
+
+    record = AgentSessionRecord()
+    record.messages = _history(30, text_chars=4000)
+    first = await compress_history(record, "next", threshold=threshold, writer=writer)
+    assert first.turns_summarised > 0 and len(written) == 1
+    head = list(record.messages[:2])
+    for n in range(2):
+        record.messages += [
+            {"role": "user", "content": f"More {n} " + "q" * 4000},
+            {"role": "assistant", "content": f"Reply {n} " + "a" * 4000},
+        ]
+        again = await compress_history(record, "next", threshold=threshold, writer=writer)
+        assert not again, "under the threshold: nothing is touched"
+    assert len(written) == 1, "one summary, not one per turn"
+    assert record.messages[:2] == head, "the cached prefix did not move"
+
+
+def _make_history(turns: int, script_chars: int) -> list[dict[str, Any]]:
+    messages: list[dict[str, Any]] = [{"role": "system", "content": "Be brief."}]
+    for n in range(turns):
+        arguments = json.dumps({"title": f"Make {n}", "script": "print(1)\n" * (script_chars // 9)})
+        call = {"id": f"m{n}", "type": "function", "function": {"name": "run_task", "arguments": arguments}}
+        messages += [
+            {"role": "user", "content": f"Question {n}"},
+            {"role": "assistant", "content": None, "tool_calls": [call]},
+            {"role": "tool", "tool_call_id": f"m{n}", "content": "ok"},
+            {"role": "assistant", "content": f"Answer {n}"},
+        ]
+    return messages
+
+
+async def test_an_old_script_argument_becomes_a_receipt_the_latest_turns_keep_theirs() -> None:
+    from tranibor_api.db.models import AgentSessionRecord
+    from tranibor_api.services.conversation_turns import KEEP_TURNS, compress_history
+
+    record = AgentSessionRecord()
+    record.messages = _make_history(8, script_chars=6000)
+    full = list(record.messages)
+    done = await compress_history(record, "next", threshold=9000)
+    assert done.turns_summarised == 0 and done.receipts == 8 - KEEP_TURNS
+    calls = [c for m in record.messages for c in (m.get("tool_calls") or [])]
+    ids = [c["id"] for c in calls]
+    older = [c for c in calls if c["id"] in ids[: len(ids) - KEEP_TURNS]]
+    assert older, "the old turns that were not summarised away"
+    for call in older:
+        arguments = json.loads(call["function"]["arguments"])
+        assert arguments["title"].startswith("Make"), "short strings stay"
+        assert arguments["script"].startswith("[receipt: script of ")
+        assert "kept with the artifact it made" in arguments["script"]
+        assert call["function"]["name"] == "run_task"
+    assert record.messages[-4 * KEEP_TURNS :] == full[-4 * KEEP_TURNS :], "the last turns are verbatim"
+    for position, message in enumerate(record.messages):
+        if message.get("role") == "tool":
+            before = record.messages[position - 1]
+            assert message["tool_call_id"] == before["tool_calls"][0]["id"], "a result follows its call"
+    again = await compress_history(record, "next", threshold=9000)
+    assert again.receipts == 0, "a receipt is not receipted again"
 
 
 async def _window(model: str, tokens: int) -> None:

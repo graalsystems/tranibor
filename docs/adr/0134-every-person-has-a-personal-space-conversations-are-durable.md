@@ -85,3 +85,11 @@ conversation with no installation, in the project given.
 ## Amendment, 2026-11-26: a conversation placed on its owner's runner (ADR 0264)
 
 For a conversation placed `personal_runner` (ADR 0262, ADR 0264 §10), §3 becomes "a credential per turn": a `turn-{conversation}-{n}` run token minted when the owner's runner claims the turn; nothing is reserved, no gateway key is minted, and the turn books one `subscription` line at 0. §5: the title is cut from the first message (`derive_title`), not written by a model. §6: streaming relays the deltas the runner posts, journaled `turn.delta` and deleted when `turn.answered` is recorded. Platform-placed conversations are unchanged.
+
+## Amendment, 2026-12-22: the history is bounded whatever the window (S63-160)
+
+Measured in production on 2026-12-22 (Ask, Claude Sonnet, window 1 000 000), a late call carried system 10.5 k, platform tools 18.4 k, MCP tools 3.7 k and **messages 55 k** tokens; cache writes were about 63 % of Ask's cost, the history being written to the cache again after every pause past its 5 minutes. The compression threshold (half the window, 500 000) never fired.
+
+- The threshold is `min(48 000, max(6 000, 0.5 x window))` estimated tokens. 48 000 is under the measured 55 k, so it bites on today's discussions, and it is high enough that a tool-building discussion (scripts, forms, results) keeps room. The share still rules windows under 96 000.
+- **Hysteresis.** When turns have to be dropped, they are dropped down to half of the threshold (`COMPRESS_TARGET_SHARE`, 24 000 at the ceiling), not just under it. Dropping only under the threshold would make the very next turn cross it again: one summary model call per turn and a new summary message near the head of the history, rewriting the whole cached prefix each turn, which would cost more than today. With the target, compression runs every several turns.
+- Receipts (old tool results, and now the long string arguments, over 400 characters, of tool calls older than the last four turns: the call keeps its id and name and stays a JSON object, the platform keeps a make's script beside the artifact it made) are idempotent. They run only past the threshold; each time a turn ages out of the last four it is receipted, which rewrites the cache from that turn on (at most the last few turns), never the head.
