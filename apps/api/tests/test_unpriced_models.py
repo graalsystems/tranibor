@@ -58,6 +58,8 @@ def _models() -> list[GatewayModel]:
     [
         ({"input_cost_per_1k": 0.001, "output_cost_per_1k": 0.002}, "gateway", False, True),
         ({"input_cost_per_1k": 0.0001, "output_cost_per_1k": None}, "gateway", False, True),
+        # An embedding model bills its input only: one price above zero is a price (`platform/embed`).
+        ({"input_cost_per_1k": 0.00002, "output_cost_per_1k": 0.0}, "gateway", False, True),
         ({"input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0, "free": True}, "gateway", True, True),
         ({"input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0}, "none", False, False),
         ({"input_cost_per_1k": 0.0, "output_cost_per_1k": 0.0, "free": False}, "none", False, False),
