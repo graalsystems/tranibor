@@ -992,6 +992,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.revisions.scheduled": "Sur la planification", // lang: fr-ok
   "shell.automation.revisions.runThis": "Lancer cette révision", // lang: fr-ok
   "shell.automation.revisions.moveHere": "Déplacer la planification ici", // lang: fr-ok
+  "shell.automation.revisions.agreeFirst": "La version {version} lit {reads} en votre nom, et votre accord porte sur une autre révision : acceptez d'abord ses propres lectures. Cet accord remplace celui de la révision planifiée aujourd'hui.", // lang: fr-ok
+  "shell.automation.revisions.agreeAndMove": "Accepter les lectures de la version {version} et y déplacer la planification", // lang: fr-ok
   "shell.automation.batch.title": "Son dernier lot d'écritures", // lang: fr-ok
   "shell.automation.batch.state.waiting": "Vous attend", // lang: fr-ok
   "shell.automation.batch.state.confirmed": "Confirmé", // lang: fr-ok

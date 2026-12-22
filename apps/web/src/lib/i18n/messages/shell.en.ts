@@ -964,6 +964,9 @@ export const shell = {
   "shell.automation.revisions.scheduled": "On the schedule",
   "shell.automation.revisions.runThis": "Run this revision",
   "shell.automation.revisions.moveHere": "Move the schedule here",
+  "shell.automation.revisions.agreeFirst":
+    "Version {version} reads {reads} in your name, and your agreement covers another revision: agree to its own reads first. It replaces your agreement for the revision on the schedule now.",
+  "shell.automation.revisions.agreeAndMove": "Agree to the reads of version {version} and move the schedule there",
   "shell.automation.batch.title": "Its last batch of writes",
   "shell.automation.batch.state.waiting": "Waiting for you",
   "shell.automation.batch.state.confirmed": "Confirmed",

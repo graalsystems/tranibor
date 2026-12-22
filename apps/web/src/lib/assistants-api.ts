@@ -527,9 +527,11 @@ export const assistantsApi = {
   deleteArtifactSchedule: (id: string) => request<void>(`/artifacts/${enc(id)}/schedule`, { method: "DELETE" }),
   /**
    * What a scheduled run of the automation reads and as whom, and the state of its owner's agreement to its reads in
-   * their name (S102-12, ADR 0338 §2, §4). The owner only (404 otherwise).
+   * their name (S102-12, ADR 0338 §2, §4), for the revision the schedule runs, or `version`. The owner only (404
+   * otherwise).
    */
-  artifactDelegation: (id: string) => request<AutomationDelegation>(`/artifacts/${enc(id)}/delegation`),
+  artifactDelegation: (id: string, version?: number) =>
+    request<AutomationDelegation>(`/artifacts/${enc(id)}/delegation${version ? `?version=${version}` : ""}`),
   /** Agrees to the reads of one revision in the owner's name; 409 `offline_consent_required` sends them to the provider. */
   agreeArtifactDelegation: (id: string, body: AutomationDelegationCreate) =>
     request<AutomationDelegation>(`/artifacts/${enc(id)}/delegation`, post(body)),
@@ -766,6 +768,20 @@ export function offlineConsentUrl(cause: unknown): string | null {
   if (problem.code !== OFFLINE_CONSENT_REQUIRED || typeof problem.consent_url !== "string") return null;
   // A path of this console's own sign-in, never another site.
   return problem.consent_url.startsWith("/") && !problem.consent_url.startsWith("//") ? problem.consent_url : null;
+}
+
+/**
+ * The refusal of moving an automation's schedule to a revision whose reads in its owner's name their agreement does
+ * not cover (ADR 0338 §2): an agreement is to one revision's script, so the moved-to revision needs its own first.
+ */
+export const AGREEMENT_REQUIRED = "agreement_required";
+
+/** What to agree to before the schedule moves, when `cause` is that refusal; `null` otherwise. */
+export function agreementAsked(cause: unknown): { version: number; agree_to: string[] } | null {
+  if (!(cause instanceof ApiError) || cause.status !== 409) return null;
+  const problem = cause.problem as { code?: unknown; version?: unknown; agree_to?: unknown };
+  if (problem.code !== AGREEMENT_REQUIRED || typeof problem.version !== "number" || !Array.isArray(problem.agree_to)) return null;
+  return { version: problem.version, agree_to: problem.agree_to.filter((one): one is string => typeof one === "string") };
 }
 
 /** What the consent round trip says on its way back to the tasks of `task`: agreed, or refused and why. */

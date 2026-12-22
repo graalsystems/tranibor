@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   confirmWriteBatch: vi.fn(),
   refuseWriteBatch: vi.fn(),
   artifactRuns: vi.fn(),
+  artifactDelegation: vi.fn(),
+  agreeArtifactDelegation: vi.fn(),
 }));
 vi.mock("@/lib/assistants-api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/assistants-api")>();
@@ -108,7 +110,22 @@ beforeEach(async () => {
   mocks.confirmWriteBatch.mockResolvedValue({ ...BATCH, state: "confirmed", lines: BATCH.lines.map((l) => ({ ...l, outcome: l.outcome === "waiting" ? "written" : l.outcome })) });
   mocks.refuseWriteBatch.mockResolvedValue({ ...BATCH, state: "refused" });
   mocks.artifactRuns.mockResolvedValue({ items: [] });
+  mocks.artifactDelegation.mockResolvedValue({ artifact_id: "a9", version: 1, script_digest: "sha256:1", state: "not_needed", agree_to: [], reads: [] });
+  mocks.agreeArtifactDelegation.mockResolvedValue({ artifact_id: "a9", version: 3, script_digest: "sha256:2", state: "active", agree_to: ["ledger__list_expenses"], reads: [] });
+  window.sessionStorage.clear();
 });
+
+/** The refusal of moving the schedule to a revision whose reads in the owner's name their agreement does not cover. */
+async function agreementRequired() {
+  const { ApiError } = await import("@/lib/api");
+  return new ApiError(409, {
+    title: "Conflict",
+    detail: "version 3 reads ledger__list_expenses in your name, which your agreement does not cover",
+    code: "agreement_required",
+    version: 3,
+    agree_to: ["ledger__list_expenses"],
+  } as never);
+}
 
 describe("the page of an automation", () => {
   it("runs it now, and runs an earlier revision, which makes it current again", async () => {
@@ -187,6 +204,63 @@ describe("the page of an automation", () => {
     expect(within(within(revisions).getByTestId("revision-1")).getByText("On the schedule")).toBeInTheDocument();
     fireEvent.click(within(within(revisions).getByTestId("revision-2")).getByRole("button", { name: "Move the schedule here" }));
     await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledWith("a9", { cron: "0 7 * * 1", timezone: "Europe/Paris", enabled: true, version: 3 }));
+  });
+
+  it("moved to a revision its agreement does not cover, agrees to that revision's reads, then moves there", async () => {
+    mocks.artifactSchedule.mockResolvedValue(SCHEDULE);
+    mocks.artifactRecipe.mockResolvedValue({ ...RECIPE, scheduled_version: 1 });
+    mocks.setArtifactSchedule.mockRejectedValueOnce(await agreementRequired());
+    draw();
+    await screen.findByTestId("automation-schedule-state");
+    const revisions = screen.getByTestId("automation-revisions");
+    const newest = within(revisions).getByTestId("revision-2");
+    fireEvent.click(within(newest).getByRole("button", { name: "Move the schedule here" }));
+    const asked = await within(newest).findByTestId("move-needs-agreement");
+    expect(asked).toHaveTextContent("Version 3 reads ledger__list_expenses in your name, and your agreement covers another revision");
+    // The server's own sentence is not repeated under it: the page says it in the person's language.
+    expect(within(revisions).queryByRole("alert")).toBeNull();
+    fireEvent.click(within(asked).getByRole("button", { name: "Agree to the reads of version 3 and move the schedule there" }));
+    await waitFor(() => expect(mocks.agreeArtifactDelegation).toHaveBeenCalledWith("a9", { version: 3, agree_to: ["ledger__list_expenses"] }));
+    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledTimes(2));
+    expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 7 * * 1", timezone: "Europe/Paris", enabled: true, version: 3 });
+    await waitFor(() => expect(within(revisions).queryByTestId("move-needs-agreement")).toBeNull());
+  });
+
+  it("agreeing goes through the identity provider, and the schedule moves on the way back only when they agreed", async () => {
+    const { ApiError } = await import("@/lib/api");
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign, search: "" });
+    mocks.artifactSchedule.mockResolvedValue(SCHEDULE);
+    mocks.artifactRecipe.mockResolvedValue({ ...RECIPE, scheduled_version: 1 });
+    mocks.setArtifactSchedule.mockRejectedValueOnce(await agreementRequired());
+    mocks.agreeArtifactDelegation.mockRejectedValue(
+      new ApiError(409, { title: "Conflict", code: "offline_consent_required", consent_url: "/api/v1/auth/login?consent=t" } as never),
+    );
+    const first = draw();
+    await screen.findByTestId("automation-schedule-state");
+    const newest = within(screen.getByTestId("automation-revisions")).getByTestId("revision-2");
+    fireEvent.click(within(newest).getByRole("button", { name: "Move the schedule here" }));
+    fireEvent.click(await within(newest).findByRole("button", { name: /Agree to the reads of version 3/ }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/api/v1/auth/login?consent=t"));
+    expect(mocks.setArtifactSchedule).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    // Refused at the provider: nothing moves, and nothing is kept for later.
+    vi.stubGlobal("location", { ...window.location, assign, search: "?delegation=refused&artifact=a9&reason=no" });
+    const refused = draw();
+    await screen.findByTestId("automation-revisions");
+    await waitFor(() => expect(window.sessionStorage.length).toBe(0));
+    expect(mocks.setArtifactSchedule).toHaveBeenCalledTimes(1);
+    refused.unmount();
+
+    // Agreed at the provider: the schedule moves to the revision it was for, once.
+    window.sessionStorage.setItem("tranibor.move-after-agreement.a9", "3");
+    vi.stubGlobal("location", { ...window.location, assign, search: "?delegation=agreed&artifact=a9" });
+    draw();
+    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledTimes(2));
+    expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 7 * * 1", timezone: "Europe/Paris", enabled: true, version: 3 });
+    expect(window.sessionStorage.getItem("tranibor.move-after-agreement.a9")).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it("says a schedule that stopped by itself, in the server's sentence", async () => {

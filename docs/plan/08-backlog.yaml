@@ -10373,6 +10373,17 @@ stories:
       - "The administration has an entry Automations (`/admin/automations`) that holds the setting `automations` and the reads granted to automations; the Ask page no longer shows them"
       - "The administration's entry of the Ask page is named Ask"
     notes: "Asked by the product owner: the administration's entry of the Ask page is named Ask, the automations get their own."
+  - id: S102-22
+    title: "fix(web): moving the schedule to a revision the agreement does not cover offers that revision's agreement, then moves"
+    stream: S102
+    sprint: 2
+    priority: 1
+    size: XS
+    depends_on: [S102-12]
+    acceptance:
+      - "Move the schedule here refused 409 `agreement_required` says, under that revision and in the person's language, which reads it makes in their name and that their agreement covers another revision, with a button that agrees to that revision's exact list"
+      - "Agreeing then moves the schedule to that revision; when agreeing goes through the identity provider, the move is made on the way back only when they agreed there"
+    notes: "Found in production: the page only ever offered to agree for the revision on the schedule, so the server's answer (agree on its page for this version) named a gesture the page did not have, in English."
   - id: S90-23
     title: "feat(web): an agent's Contents tab shows everything a version is made of, as text"
     stream: S90

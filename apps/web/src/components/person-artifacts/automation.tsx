@@ -12,13 +12,13 @@ import type {
   WriteBatchLine,
 } from "@tranibor/contracts/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Badge, Button, LEGENDE, Select, type Tone } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { assistantsApi } from "@/lib/assistants-api";
+import { agreementAsked, assistantsApi, automationConsentOutcome, offlineConsentUrl } from "@/lib/assistants-api";
 import { SchedulePicker } from "@/components/schedule/schedule-picker";
 import { fullDate, shortDate } from "@/lib/format";
-import { ReadsInYourName } from "./automation-delegation";
+import { delegationKey, ReadsInYourName } from "./automation-delegation";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { browserTimezone, DEFAULT_CRON, describeSchedule, runDate } from "@/lib/schedule";
 
@@ -248,22 +248,92 @@ function Reaches({ artifact, recipe }: { artifact: string; recipe: ArtifactRecip
   );
 }
 
+/**
+ * The revision the schedule moves to once its owner is back from agreeing at the identity provider: the agreement is to
+ * one revision's script (ADR 0338 §2), so moving the schedule may go through the provider, and the move it was for is
+ * kept across that round trip in the tab's own storage.
+ */
+const moveAfterAgreementKey = (artifact: string) => `tranibor.move-after-agreement.${artifact}`;
+
+function rememberMoveAfterAgreement(artifact: string, version: number) {
+  try {
+    window.sessionStorage.setItem(moveAfterAgreementKey(artifact), String(version));
+  } catch {
+    // Without storage the person moves the schedule again on their return: nothing is lost.
+  }
+}
+
+/** The move waiting for this return from the provider, and whether the provider said they agreed. */
+function moveAfterAgreement(search: string, artifact: string): { version: number; agreed: boolean } | null {
+  let kept: string | null = null;
+  try {
+    kept = window.sessionStorage.getItem(moveAfterAgreementKey(artifact));
+  } catch {
+    return null;
+  }
+  const version = Number(kept);
+  const outcome = automationConsentOutcome(search, artifact);
+  if (!kept || !Number.isInteger(version) || version < 1 || !outcome) return null;
+  return { version, agreed: outcome.agreed };
+}
+
+function forgetMoveAfterAgreement(artifact: string) {
+  try {
+    window.sessionStorage.removeItem(moveAfterAgreementKey(artifact));
+  } catch {
+    // Nothing kept.
+  }
+}
+
 function Revisions({ artifact, recipe, locked }: { artifact: string; recipe: ArtifactRecipe; locked: boolean }) {
   const { t } = useMessages();
   const client = useQueryClient();
   const current = revisionOf(recipe, recipe.current_version);
   const scheduled = revisionOf(recipe, recipe.scheduled_version);
-  const schedule = useSchedule(artifact).data ?? null;
+  const scheduleRead = useSchedule(artifact);
+  const schedule = scheduleRead.data ?? null;
   const run = useMutation({ mutationFn: (version: number) => assistantsApi.makeArtifactAgain(artifact, { version }) });
-  const move = useMutation({
-    mutationFn: (version: number) =>
-      assistantsApi.setArtifactSchedule(artifact, { cron: schedule?.cron ?? DEFAULT_CRON, timezone: schedule?.timezone ?? "UTC", enabled: true, version }),
+  const moveTo = (version: number) =>
+    assistantsApi.setArtifactSchedule(artifact, { cron: schedule?.cron ?? DEFAULT_CRON, timezone: schedule?.timezone ?? "UTC", enabled: true, version });
+  const moved = (answer: ArtifactSchedule) => {
+    client.setQueryData(scheduleKey(artifact), answer);
+    void client.invalidateQueries({ queryKey: recipeKey(artifact) });
+    void client.invalidateQueries({ queryKey: delegationKey(artifact) });
+  };
+  const move = useMutation({ mutationFn: moveTo, onSuccess: moved });
+  // Moved to a revision whose reads in the owner's name their agreement does not cover (409 `agreement_required`):
+  // they agree to that revision's reads here, and the schedule moves there right after, or on their return from the
+  // identity provider when agreeing goes through it.
+  const asked = agreementAsked(move.error);
+  const agreeThenMove = useMutation({
+    mutationFn: async (wanted: { version: number; agree_to: string[] }): Promise<ArtifactSchedule | null> => {
+      try {
+        await assistantsApi.agreeArtifactDelegation(artifact, { version: wanted.version, agree_to: wanted.agree_to });
+      } catch (cause) {
+        const consent = offlineConsentUrl(cause);
+        if (!consent) throw cause;
+        rememberMoveAfterAgreement(artifact, wanted.version);
+        window.location.assign(consent);
+        return null;
+      }
+      return moveTo(wanted.version);
+    },
     onSuccess: (answer) => {
-      client.setQueryData(scheduleKey(artifact), answer);
-      void client.invalidateQueries({ queryKey: recipeKey(artifact) });
+      if (!answer) return;
+      moved(answer);
+      move.reset();
     },
   });
-  const failed = run.error ?? move.error;
+  // Back from the provider: the move it was for, made once the schedule is read, only when they agreed there.
+  const [resume] = useState(() => (typeof window === "undefined" ? null : moveAfterAgreement(window.location.search, artifact)));
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (!resume || resumed.current || !scheduleRead.isSuccess) return;
+    resumed.current = true;
+    forgetMoveAfterAgreement(artifact);
+    if (resume.agreed && scheduleRead.data) move.mutate(resume.version);
+  }, [artifact, move, resume, scheduleRead.data, scheduleRead.isSuccess]);
+  const failed = run.error ?? agreeThenMove.error ?? (asked ? null : move.error);
   return (
     <div className="space-y-2" data-testid="automation-revisions">
       <h3 className={LEGENDE}>{t("shell.automation.revisions.title")}</h3>
@@ -286,11 +356,21 @@ function Revisions({ artifact, recipe, locked }: { artifact: string; recipe: Art
                 </Button>
               )}
               {schedule && revision !== scheduled && (
-                <Button size="sm" disabled={move.isPending} onClick={() => move.mutate(revision.last_version)}>
+                <Button size="sm" disabled={move.isPending || agreeThenMove.isPending} onClick={() => move.mutate(revision.last_version)}>
                   {t("shell.automation.revisions.moveHere")}
                 </Button>
               )}
             </div>
+            )}
+            {!locked && asked && revision.version <= asked.version && asked.version <= revision.last_version && (
+              <div className="space-y-2" data-testid="move-needs-agreement">
+                <p role="status" className="text-xs text-ink-muted">
+                  {t("shell.automation.revisions.agreeFirst", { version: asked.version, reads: asked.agree_to.join(", ") })}
+                </p>
+                <Button size="sm" tone="accent" disabled={agreeThenMove.isPending} onClick={() => agreeThenMove.mutate(asked)}>
+                  {t("shell.automation.revisions.agreeAndMove", { version: asked.version })}
+                </Button>
+              </div>
             )}
           </li>
         ))}
