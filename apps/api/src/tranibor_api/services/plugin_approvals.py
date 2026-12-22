@@ -11,10 +11,16 @@ is then obtained again, and installed only if the source still serves the same d
 A default plugin (S43-05's start-up reconcile) is requested by the platform (`requested_by` is `None`):
 any administrator of the organisation is then the second person, the operator who listed it being the
 first.
+
+A request is for the plugin as it stood when it was asked: it is superseded, and leaves the console, once
+it no longer moves anything. An install is superseded when the plugin is installed meanwhile; an upgrade
+when the organisation already runs its version or a later one; and every request when a newer one is
+recorded for the same plugin, so an administrator only ever sees the last gesture.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import delete, select
@@ -23,11 +29,12 @@ from tranibor_core.plugins import Plugin
 
 from ..audit import record
 from ..db.base import utcnow
-from ..db.models import OrgPluginApproval
+from ..db.models import OrgPlugin, OrgPluginApproval
 from ..errors import conflict, forbidden, not_found
 from ..rbac import SYSTEM, Principal
 from ..schemas.plugins import PluginApprovalDto, PluginGateReason
 from .plugin_sources import structured_reasons
+from .plugin_supply import semver_key
 from .second_person import is_sole_admin
 
 if TYPE_CHECKING:
@@ -45,6 +52,10 @@ INSTALL = "install"
 UPGRADE = "upgrade"
 PENDING = "pending"
 APPROVED = "approved"
+#: A pending request a later gesture made moot (see the module's docstring): kept for the history.
+SUPERSEDED = "superseded"
+#: What `check_second_person` answers when the requester approves their own request.
+SOLE_ADMIN = "sole_admin"
 
 
 async def request(
@@ -91,7 +102,86 @@ async def request(
     await record(session, principal or SYSTEM, "plugin.approval.request", org_id=org_id,
                  target_type="plugin", target_id=plugin.name, request=action, version=plugin.version,
                  digest=plugin.digest, reason=row.reason, default=default)  # fmt: skip
+    await settle(session, org_id, plugin.name, principal, keep=row)
     return row, True
+
+
+def superseded(row: OrgPluginApproval, installed: OrgPlugin | None) -> bool:
+    """Whether a pending request no longer moves anything, given what the organisation runs: an install of a
+    plugin installed meanwhile, an upgrade to the installed content, version or an earlier one."""
+    if installed is None:
+        return row.action == UPGRADE
+    if row.action == INSTALL or row.digest == installed.digest:
+        return True
+    return semver_key(row.version) <= semver_key(installed.version)
+
+
+def current(
+    rows: Sequence[OrgPluginApproval], installed: Iterable[OrgPlugin]
+) -> tuple[list[OrgPluginApproval], list[OrgPluginApproval]]:
+    """`(kept, superseded)`: the requests as the console shows them, and the pending ones a later gesture made
+    moot. Of a plugin's pending requests, only the last recorded is kept, and only if it still moves
+    something; every decided request is kept, it is history."""
+    by_name = {p.name: p for p in installed}
+    last: dict[str, OrgPluginApproval] = {}
+    for row in rows:
+        if row.status == PENDING:
+            seen = last.get(row.name)
+            if seen is None or (row.created_at, row.id) > (seen.created_at, seen.id):
+                last[row.name] = row
+    kept: list[OrgPluginApproval] = []
+    gone: list[OrgPluginApproval] = []
+    for row in rows:
+        moot = row.status == PENDING and (last[row.name] is not row or superseded(row, by_name.get(row.name)))
+        if not moot:
+            kept.append(row)
+        else:
+            gone.append(row)
+    return kept, gone
+
+
+async def _installed(session: AsyncSession, org_id: str, name: str | None = None) -> list[OrgPlugin]:
+    query = select(OrgPlugin).where(OrgPlugin.org_id == org_id)
+    if name is not None:
+        query = query.where(OrgPlugin.name == name)
+    return list((await session.execute(query)).scalars())
+
+
+async def settle(
+    session: AsyncSession,
+    org_id: str,
+    name: str,
+    principal: Principal | None,
+    *,
+    keep: OrgPluginApproval | None = None,
+) -> list[OrgPluginApproval]:
+    """Marks `superseded` the pending requests for `name` that no longer move anything (see `current`), each
+    audited; `keep`, the request just recorded, is the last gesture and stays. Called after a request is
+    recorded and after the plugin is installed or upgraded, whatever the route."""
+    rows = list(
+        (
+            await session.execute(
+                select(OrgPluginApproval).where(
+                    OrgPluginApproval.org_id == org_id,
+                    OrgPluginApproval.name == name,
+                    OrgPluginApproval.status == PENDING,
+                )
+            )
+        ).scalars()
+    )
+    if keep is not None:
+        gone = [r for r in rows if r is not keep]
+    else:
+        _, gone = current(rows, await _installed(session, org_id, name))
+    for row in gone:
+        row.status, row.decided_at = SUPERSEDED, utcnow()
+        await record(session, principal or SYSTEM, "plugin.approval.superseded", org_id=org_id,
+                     target_type="plugin", target_id=row.name, request=row.action, version=row.version,
+                     digest=row.digest, requested_by=row.requested_by,
+                     by=keep.version if keep is not None else "installed")  # fmt: skip
+    if gone:
+        await session.flush()
+    return gone
 
 
 async def pending_install(session: AsyncSession, org_id: str, name: str) -> OrgPluginApproval | None:
@@ -113,13 +203,16 @@ async def pending_install(session: AsyncSession, org_id: str, name: str) -> OrgP
 
 
 async def listed(session: AsyncSession, org_id: str) -> list[OrgPluginApproval]:
+    """The requests, last first, without the pending ones a later gesture made moot: a request recorded
+    before requests were superseded on write is left out here too, nothing is written by a read."""
     rows = await session.execute(
         select(OrgPluginApproval)
-        .where(OrgPluginApproval.org_id == org_id)
+        .where(OrgPluginApproval.org_id == org_id, OrgPluginApproval.status != SUPERSEDED)
         .order_by(OrgPluginApproval.created_at.desc(), OrgPluginApproval.id)
         .limit(200)
     )
-    return list(rows.scalars())
+    kept, _ = current(list(rows.scalars()), await _installed(session, org_id))
+    return kept
 
 
 async def pending_one(session: AsyncSession, org_id: str, approval_id: str) -> OrgPluginApproval:
@@ -134,16 +227,29 @@ async def pending_one(session: AsyncSession, org_id: str, approval_id: str) -> O
         raise not_found("Plugin approval", approval_id)
     if row.status != PENDING:
         raise conflict(f"the request to {row.action} `{row.name}` {row.version} is already {row.status}")
+    if (await settle(session, org_id, row.name, None)) and row.status == SUPERSEDED:
+        installed = await _installed(session, org_id, row.name)
+        now = f"{installed[0].version} is installed" if installed else "a later request replaced it"
+        raise conflict(
+            f"the request to {row.action} `{row.name}` {row.version} is superseded: {now}; ask again for "
+            "the version you want"
+        )
     return row
 
 
-async def check_second_person(session: AsyncSession, row: OrgPluginApproval, principal: Principal) -> bool:
+async def check_second_person(
+    session: AsyncSession, row: OrgPluginApproval, principal: Principal, *, required: bool = True
+) -> str | None:
     """The requester does not approve their own request (ADR 0050), unless they are the organisation's
-    only administrator: there is nobody else to ask. Returns True in that case (recorded in the audit)."""
+    only administrator (`sole_admin`: there is nobody else to ask), or the deployment turned the second
+    approval off (`required` False, ADR 0322: `deployment`), which also holds for a request recorded before
+    it was. What stood for the second person is recorded in the audit; `None` when someone else approves."""
     if not (row.requested_by and row.requested_by.lower() == principal.email.lower()):
-        return False
+        return None
+    if not required:
+        return DEPLOYMENT
     if await is_sole_admin(session, row.org_id, principal):
-        return True
+        return SOLE_ADMIN
     raise forbidden(
         f"you asked to {row.action} `{row.name}` {row.version}: a second administrator approves a "
         "plugin that brings a server"
@@ -151,14 +257,20 @@ async def check_second_person(session: AsyncSession, row: OrgPluginApproval, pri
 
 
 async def mark_approved(
-    session: AsyncSession, row: OrgPluginApproval, principal: Principal, *, sole_admin: bool = False
+    session: AsyncSession, row: OrgPluginApproval, principal: Principal, *, waived: str | None = None
 ) -> None:
+    """`waived`: what stood for the second person when the requester approved (`check_second_person`)."""
     row.status, row.decided_by, row.decided_at = APPROVED, principal.email, utcnow()
     await session.flush()
+    extra: dict[str, Any] = {}
+    if waived == SOLE_ADMIN:
+        extra["sole_admin"] = True
+    elif waived is not None:
+        extra["approval"] = waived
     await record(session, principal, "plugin.approve", org_id=row.org_id, target_type="plugin",
                  target_id=row.name, request=row.action, version=row.version, digest=row.digest,
-                 requested_by=row.requested_by, default=row.is_default,
-                 **({"sole_admin": True} if sole_admin else {}))  # fmt: skip
+                 requested_by=row.requested_by, default=row.is_default, **extra)  # fmt: skip
+    await settle(session, row.org_id, row.name, principal)
 
 
 async def record_waiver(
@@ -243,8 +355,11 @@ __all__ = [
     "APPROVED",
     "INSTALL",
     "PENDING",
+    "SOLE_ADMIN",
+    "SUPERSEDED",
     "UPGRADE",
     "check_second_person",
+    "current",
     "forget",
     "listed",
     "mark_approved",
@@ -252,5 +367,7 @@ __all__ = [
     "pending_install",
     "pending_one",
     "request",
+    "settle",
+    "superseded",
     "to_dto",
 ]

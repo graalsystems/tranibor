@@ -223,6 +223,7 @@ async def install_plugin(
                 principal,
                 approval=waived,
             )
+            await approvals.settle(session, org_id, plugin.name, principal)
     except SUPPLY_ERRORS as error:
         raise _supply_error(error) from error
     answer = await installer.to_dto(installed, supply)
@@ -271,6 +272,7 @@ async def upgrade_plugin(
             previous, offered, held = await installer.upgrade(
                 session, org_id, row, plugin, settings, principal, approval=waived,
             )  # fmt: skip
+            await approvals.settle(session, org_id, name, principal)
     except SUPPLY_ERRORS as error:
         raise _supply_error(error) from error
     return PluginUpgradeResult(
@@ -463,12 +465,14 @@ async def approve_plugin_install(
     _may_install(principal, org)
     org_id = await installer.org_id_of(session, org)
     request = await approvals.pending_one(session, org_id, approval_id)
-    sole_admin = await approvals.check_second_person(session, request, principal)
+    waived = await approvals.check_second_person(
+        session, request, principal, required=settings.plugin_second_approval
+    )
     supply = plugin_supply(settings)
     try:
         async with supply.obtain(request.source, request.name, request.version) as plugin:
             await _approved_plugin(session, org_id, request, plugin, settings, principal)
     except SUPPLY_ERRORS as error:
         raise _supply_error(error) from error
-    await approvals.mark_approved(session, request, principal, sole_admin=sole_admin)
+    await approvals.mark_approved(session, request, principal, waived=waived)
     return approvals.to_dto(request)

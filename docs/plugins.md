@@ -1700,8 +1700,14 @@ any caller allowed to administer plugins (a person's session or an API token) is
 `pending_approval`, for any plugin: it brings a server or a `high` skill, `approval.single` lists it or not. The
 signature, trust, digest and every other check stay. Each such install writes `plugin.approval.waived`
 (`approval: deployment`, the reasons, the source) before `plugin.install` / `plugin.upgrade`, which carry
-`approval: deployment`. A request already pending stays listed and can still be approved; turning the switch off
-applies nothing by itself.
+`approval: deployment`. A request already pending stays listed, and turning the switch off applies nothing by
+itself; but its requester may then approve it alone (`plugin.approve` carries `approval: deployment`).
+
+A pending request is superseded once it no longer moves anything: an install when the plugin is installed
+meanwhile, an upgrade when the organisation already runs its version or a later one, and any request when a newer
+one is recorded for the same plugin. It leaves `GET /orgs/{org}/plugin-approvals` and the console, an approval of
+it answers 409, and the row is kept as `superseded` with a `plugin.approval.superseded` audit row. A request
+recorded before this rule is left out of the list too, without a write.
 
 ### The supply-chain gate
 
