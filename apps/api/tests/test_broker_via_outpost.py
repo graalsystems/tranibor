@@ -698,8 +698,11 @@ async def test_a_discovery_the_route_refuses_is_a_409_that_names_the_outpost(
         # It takes the listing and never answers.
         fake.lose_lease()
         conflict(await client.post(discover), "outpost_timeout")
-    # A quota of the door.
-    kit.configure(monkeypatch, outposts_calls_per_minute_per_outpost="2")
+    # A quota of the door. A call counts for sixty seconds from its placement: the ones above may be older
+    # than that on a loaded runner (the lost lease waits out its timeout), so the minute is filled here,
+    # at once, and the quota set to it.
+    assert (await daemon_kit.place()).created
+    kit.configure(monkeypatch, outposts_calls_per_minute_per_outpost="1")
     limited = await client.post(discover)
     assert limited.status_code == 429 and limited.json()["retry_after"] == 60, limited.text
     kit.configure(monkeypatch, outposts_calls_per_minute_per_outpost="600")
