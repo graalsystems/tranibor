@@ -55,10 +55,17 @@ test("the artifacts of a work item: markdown, SARIF, image, download, producer a
   await expect(results.locator("tbody tr")).toHaveCount(2);
   await expect(results.locator('tr[data-level="error"]')).toContainText("src/orders/repository.py:88");
 
-  // An Office file is drawn in the page, and says it is a preview.
+  // An Office file is drawn in the page, and says it is a preview. A deck plays one slide at a time (S61-20).
   await tabs.getByRole("tab", { name: "board_deck" }).click();
-  await expect(page.getByTestId("office-slide")).toHaveCount(4);
-  await expect(page.getByTestId("office-pptx")).toContainText("Quarterly business review");
+  await expect(page.getByTestId("office-slide")).toHaveCount(1);
+  await expect(page.getByTestId("office-thumbnail")).toHaveCount(4);
+  await expect(page.getByTestId("office-counter")).toHaveText("1 / 4");
+  await expect(page.getByTestId("office-slide")).toContainText("Quarterly business review");
+  await page.getByRole("button", { name: "Next slide" }).click();
+  await expect(page.getByTestId("office-counter")).toHaveText("2 / 4");
+  await expect(page.getByTestId("office-slide")).not.toContainText("Quarterly business review");
+  await page.getByTestId("office-pptx").press("End");
+  await expect(page.getByTestId("office-counter")).toHaveText("4 / 4");
   await tabs.getByRole("tab", { name: "board_memo" }).click();
   await expect(page.getByTestId("office-docx")).toContainText("Board memo");
   await tabs.getByRole("tab", { name: "forecast" }).click();
