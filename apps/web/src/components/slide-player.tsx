@@ -103,7 +103,7 @@ function Fitted({
         margin: "0 auto",
       }}
     >
-      <SlideCanvas deck={deck} slide={slide} />
+      <SlideCanvas deck={deck} slide={slide} className="border border-line" />
     </div>
   );
 }
