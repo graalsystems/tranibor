@@ -407,9 +407,11 @@ def prepare_branch(plan: Plan, handoff: dict[str, Any], key: str) -> tuple[Path,
         args = ["switch", branch] if exists else ["switch", "-c", branch, "--track", start]
         _git(args, plan.clone)
         return plan.clone, branch
-    target = plan.clone.parent / f"{plan.clone.name}-{key}"
+    target = worktree_path(plan.clone, key)
     if target.exists():
-        raise CodeError(f"{target} exists already: remove it (`git worktree remove`) or use --no-worktree")
+        if is_worktree_on(plan.clone, target, branch):
+            return target, branch
+        raise CodeError(refusal_of_existing(target, branch))
     args = (
         ["worktree", "add", str(target), branch]
         if exists
@@ -417,6 +419,42 @@ def prepare_branch(plan: Plan, handoff: dict[str, Any], key: str) -> tuple[Path,
     )
     _git(args, plan.clone)
     return target, branch
+
+
+def safe_segment(key: str) -> str:
+    """One safe path segment for a work item's key: `acme/sandbox#34` has a `/` and a `#`."""
+    return re.sub(r"[^A-Za-z0-9._-]", "-", key).strip(".") or "item"
+
+
+def worktree_path(clone: Path, key: str) -> Path:
+    return clone.parent / f"{clone.name}-{safe_segment(key)}"
+
+
+def is_worktree_on(clone: Path, target: Path, branch: str) -> bool:
+    """True when `target` is a worktree of this clone with `branch` checked out."""
+    done = subprocess.run(  # noqa: S603
+        [GIT, "worktree", "list", "--porcelain"], cwd=clone, capture_output=True, text=True, check=False
+    )
+    if done.returncode != 0:
+        return False
+    here: str | None = None
+    for line in done.stdout.splitlines():
+        if line.startswith("worktree "):
+            here = line[len("worktree ") :]
+        elif (
+            line == f"branch refs/heads/{branch}"
+            and here is not None
+            and Path(here).resolve() == target.resolve()
+        ):
+            return True
+    return False
+
+
+def refusal_of_existing(target: Path, branch: str) -> str:
+    return (
+        f"{target} exists already and is not a worktree of this clone on {branch}: remove it "
+        "(`git worktree remove`) or use --no-worktree"
+    )
 
 
 def _git_ok_quiet(args: list[str], cwd: Path) -> bool:
@@ -643,7 +681,15 @@ def code(  # noqa: PLR0913 - the command's options
         _fail(str(exc))
         return
     if item is not None:
-        _check_item_repository(api, item, origin)
+        item = _check_item_repository(
+            api,
+            item,
+            origin,
+            org=organisation,
+            project=str(found["slug"]),
+            clone=clone,
+            no_worktree=no_worktree,
+        )
     plan = Plan(
         org=organisation,
         project=str(found["slug"]),
@@ -660,23 +706,58 @@ def code(  # noqa: PLR0913 - the command's options
     raise typer.Exit(_session(api, plan))
 
 
-def _check_item_repository(api: Client, item: str, origin: str) -> None:
+_SAFE_KEY = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def _resolve_item(api: Client, item: str, org: str, project: str) -> str:
+    """The id to put in a `/work-items/{id}` path. A key with a `/` or a `#` (a GitHub tracker key,
+    `acme/sandbox#34`) cannot travel in a path segment, even percent-encoded (the server routes on the
+    decoded path): it is looked up in the project's work items, the key as a query parameter, and the
+    item's id is used instead."""
+    if _SAFE_KEY.fullmatch(item):
+        return item
+    for row in api.get_pages(f"/projects/{project}/work-items", params={"org": org, "q": item}):
+        if row.get("tracker_key") == item:
+            return str(row["id"])
+    _fail(f"no work item {clean(item)} in project `{project}`. Nothing was opened.")
+    raise CodeError("unreachable")  # pragma: no cover
+
+
+def _check_item_repository(
+    api: Client,
+    item: str,
+    origin: str,
+    *,
+    org: str,
+    project: str,
+    clone: Path,
+    no_worktree: bool,
+) -> str:
     """Before anything opens: the item's handoff (a read, it opens nothing) says its repository, and the
-    clone's `origin` must name it. An item with no repository cannot be taken over."""
-    handoff = api.get(f"/work-items/{item}/handoff")
+    clone's `origin` must name it. An item with no repository cannot be taken over, and a directory in
+    the way of the worktree is refused here, not after the session opened. Returns the item as typed."""
+    handoff = api.get(f"/work-items/{_resolve_item(api, item, org, project)}/handoff")
     workspace = (handoff or {}).get("workspace")
     if not workspace:
         _fail(
             f"{clean(item)} has no repository: a session on a work item needs the repository its branch "
             "lives in, and the project declares none for this item. Nothing was opened."
         )
-        return
+        return item
     if normalise_remote(workspace["url"]) != normalise_remote(origin):
         _fail(
             f"{clean(item)}'s repository is {clean(workspace['url'])}, but this clone's origin is "
             f"{without_credentials(origin)}: run it from a clone of the former (or pass --dir). "
             "Nothing was opened and the item is not paused."
         )
+        return item
+    if not no_worktree:
+        key = str((handoff or {}).get("key") or item)
+        branch = workspace.get("work_ref") or f"tranibor/{key}"
+        target = worktree_path(clone, key)
+        if target.exists() and not is_worktree_on(clone, target, branch):
+            _fail(refusal_of_existing(target, branch) + ". Nothing was opened and the item is not paused.")
+    return item
 
 
 def _open(api: Client, plan: Plan) -> dict[str, Any]:

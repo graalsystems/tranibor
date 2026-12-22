@@ -721,3 +721,110 @@ def test_opencode_on_a_subscription_says_its_usage_is_not_read(world: World) -> 
     shown = _run("--dir", str(world.clone), "--tool", "opencode", "--credential", "personal")
 
     assert "usage is not read" in shown.output and "declared_tokens" not in _body(closed)
+
+
+KEY_WITH_SLASH = "acme/sandbox#34"
+
+
+def _slash_world(world: World) -> None:
+    """The work branch of an item whose key is a GitHub tracker key."""
+    seed = world.root / "seed"
+    world.git("switch", "-q", "-c", "tranibor/acme-sandbox-34", cwd=seed)
+    world.git("push", "-q", "origin", "tranibor/acme-sandbox-34", cwd=seed)
+
+
+def _mock_slash_item(world: World) -> tuple[Any, Any]:
+    listing = respx.get(f"{V1}/projects/fon/work-items").mock(
+        return_value=Response(
+            200,
+            json={
+                "items": [
+                    {"id": "wi-other", "tracker_key": "acme/sandbox#340"},
+                    {"id": "wi-34", "tracker_key": KEY_WITH_SLASH},
+                ],
+                "meta": {"has_more": False},
+            },
+        )
+    )
+    read = respx.get(f"{V1}/work-items/wi-34/handoff").mock(
+        return_value=Response(
+            200,
+            json=_handoff(
+                world,
+                work_item_id="wi-34",
+                key=KEY_WITH_SLASH,
+                workspace={
+                    "url": str(world.bare),
+                    "name": "app",
+                    "base_ref": "main",
+                    "work_ref": "tranibor/acme-sandbox-34",
+                    "head": None,
+                },
+            ),
+        )
+    )
+    return listing, read
+
+
+@respx.mock
+def test_a_tracker_key_with_a_slash_and_a_hash_is_resolved_to_the_id_and_the_worktree_is_one_segment(
+    world: World,
+) -> None:
+    _slash_world(world)
+    _mock_projects(world)
+    listing, read = _mock_slash_item(world)
+    handoff = _handoff(world, work_item_id="wi-34", key=KEY_WITH_SLASH)
+    opened = respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened(handoff=handoff))
+    respx.post(f"{V1}/me/code-sessions/cs-1/close").mock(return_value=_closed(then="keep"))
+
+    shown = _run("--dir", str(world.clone), "--item", KEY_WITH_SLASH, "--then", "keep")
+
+    assert shown.exit_code == 0, shown.output
+    assert listing.calls[0].request.url.params["q"] == KEY_WITH_SLASH
+    assert read.call_count == 1, "the handoff was read by id, never by the raw key"
+    assert _body(opened)["work_item"] == KEY_WITH_SLASH
+    tree = world.clone.parent / "proj-acme-sandbox-34"
+    assert world.recorded()["cwd"] == str(tree)
+    assert not (world.clone.parent / "proj-acme").exists(), "no nested directory"
+
+
+@respx.mock
+def test_a_key_no_work_item_of_the_project_has_is_refused_before_anything_opens(world: World) -> None:
+    _mock_projects(world)
+    respx.get(f"{V1}/projects/fon/work-items").mock(
+        return_value=Response(200, json={"items": [], "meta": {"has_more": False}})
+    )
+    opened = respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened(handoff=_handoff(world)))
+
+    shown = _run("--dir", str(world.clone), "--item", KEY_WITH_SLASH)
+
+    assert shown.exit_code == 1 and "no work item" in shown.output
+    assert opened.call_count == 0 and not world.record.exists()
+
+
+@respx.mock
+def test_taking_the_same_item_again_reuses_its_worktree(world: World) -> None:
+    _mock_projects(world)
+    _mock_handoff(world)
+    respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened(handoff=_handoff(world)))
+    respx.post(f"{V1}/me/code-sessions/cs-1/close").mock(return_value=_closed(then="keep"))
+
+    first = _run("--dir", str(world.clone), "--item", "FON-1", "--then", "keep")
+    second = _run("--dir", str(world.clone), "--item", "FON-1", "--then", "keep")
+
+    assert first.exit_code == 0, first.output
+    assert second.exit_code == 0, second.output
+    assert world.recorded()["cwd"] == str(world.clone.parent / "proj-FON-1")
+
+
+@respx.mock
+def test_a_directory_in_the_way_is_refused_before_the_session_opens(world: World) -> None:
+    _mock_projects(world)
+    _mock_handoff(world)
+    opened = respx.post(f"{V1}/me/code-sessions").mock(return_value=_opened(handoff=_handoff(world)))
+    (world.clone.parent / "proj-FON-1").mkdir()
+
+    shown = _run("--dir", str(world.clone), "--item", "FON-1")
+
+    assert shown.exit_code == 1 and "exists already" in shown.output
+    assert opened.call_count == 0 and not world.record.exists()
