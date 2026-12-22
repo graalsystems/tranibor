@@ -70,6 +70,22 @@ def _optional_outputs(transition: Any) -> dict[str, Any]:
     return {"optional_outputs": list(transition.optional_outputs)} if transition.optional_outputs else {}
 
 
+def _start_input(
+    params: Any, engine: WorkflowEngine, transition: Any, prepared: dict[str, Any]
+) -> dict[str, Any]:
+    """What `start_run` is given: the prepared stage input, and the services this step alone declares
+    (ADR 0312 §2, amendment of 2026-12-22). Only a workflow version that writes `services:` on an actor
+    carries them, and none could before the key existed: a recorded history's activity input is unchanged."""
+    start: dict[str, Any] = {
+        "project_id": params.project_id,
+        "work_item_id": params.work_item_id,
+        "stage_input": prepared["stage_input"],
+    }
+    if step_services := engine.services_of(transition):
+        start["services"] = step_services
+    return start
+
+
 class StagesMixin(InterpreterBase):
     """The stage of an agent or a job: prepare, start, await, decide."""
 
@@ -138,11 +154,7 @@ class StagesMixin(InterpreterBase):
             try:
                 started = await execute_on_its_queue(
                     stage_activities.start_run,
-                    {
-                        "project_id": params.project_id,
-                        "work_item_id": params.work_item_id,
-                        "stage_input": prepared["stage_input"],
-                    },
+                    _start_input(params, engine, transition, prepared),
                     start_to_close_timeout=timedelta(minutes=5),
                     retry_policy=DEFAULT_RETRY,
                 )

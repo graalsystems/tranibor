@@ -1438,6 +1438,23 @@ tranibor-orchestrator:
 ```
 
 The tag is the version the project declares (`harbor.example/dockerhub/library/postgres:16`), never `latest`.
+
+**A browser for a step that looks at a page** (ADR 0312, amendment of 2026-12-22). Offer `playwright` and a
+step may declare `services: ["playwright:1.66.1"]` on its agent actor in its workflow; that step alone gets a
+headless Chromium from Playwright's own image, driven over the Chrome DevTools Protocol at
+`BROWSER_CDP_URL=http://127.0.0.1:9222`:
+
+```yaml
+tranibor-orchestrator:
+  runner:
+    sandboxServices:
+      images:
+        playwright: harbor.example/mcr/playwright   # your mirror of mcr.microsoft.com/playwright, no tag
+```
+
+The tag is `v<release>-noble` (`harbor.example/mcr/playwright:v1.66.1-noble`, about 2.5 GB, pulled once per
+node). The browser runs as `pwuser` (1001) with `1` CPU and `1536Mi` of its own, whatever `cpu` and `memory`
+say (they size the others), and reaches the pod's loopback and what the pod's network policy allows, no more.
 A service is a native sidecar of the step's pod (Kubernetes ≥ 1.29), after the egress gate and the agent's
 container and before the runner, which starts once its startup probe answers: the image's own non-root user
 (999 for PostgreSQL), no privilege escalation, every capability dropped, the default seccomp profile, a

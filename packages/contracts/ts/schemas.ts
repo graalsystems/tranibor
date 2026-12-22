@@ -2050,7 +2050,7 @@ export type Project = {
   };
   /** What the project's steps need in their sandbox (ADR 0312 §2). */
   sandbox?: {
-    /** Services of the platform's catalogue, each with its major version, started beside every step as sidecars of its pod and reachable on its loopback (`TEST_DATABASE_URL` for PostgreSQL). One version per service; a service the deployment does not offer is not started. */
+    /** Services of the platform's catalogue, each with its version (a major version for PostgreSQL, Playwright's release for the browser), started beside every step as sidecars of its pod and reachable on its loopback (`TEST_DATABASE_URL` for PostgreSQL, `BROWSER_CDP_URL` for the browser). One version per service; a service the deployment does not offer is not started. A service one step alone needs is declared on that step's actor in its workflow. */
     services?: Array<string>;
   };
   /** The organisation's groups this project belongs to. They decide what the deployment opens to it in the tool catalogue. */
@@ -3248,6 +3248,8 @@ export type WorkflowAgentActor = {
   agent?: string;
   /** The connector kinds the agent works through, which the project must therefore connect (ADR 0181 C1): a workflow declares them instead of the platform guessing from the role's name. */
   needs?: Array<string>;
+  /** Services of the platform's catalogue started beside this step only, as sidecars of its pod (ADR 0312 §2, amendment of 2026-12-22): `playwright:1.66.1` gives the step a headless Chromium at `BROWSER_CDP_URL`. One version per service; a service the project declares too runs once, at the step's version; one the deployment does not offer is not started. */
+  services?: Array<string>;
 };
 
 export type WorkflowHumanActor = {

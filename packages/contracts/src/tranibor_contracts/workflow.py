@@ -20,6 +20,7 @@ from pydantic import (
 from .enums import ActorType, Effort, Severity, StateKind, StateOutcome
 from .open_lists import CONNECTOR_KIND_PATTERN, FINDING_TYPE_PATTERN, STORED, OpenList
 from .recorded import FORMER_APPROVER_ROLES, read_api_version
+from .sandbox import SANDBOX_SERVICE_PATTERN, one_version_per_service
 
 Identifier = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,62}$")]
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")]
@@ -157,12 +158,25 @@ class AgentActor(Strict):
         default=None, max_length=10
     )
 
+    #: Services of the platform's catalogue started beside THIS step only, as its project's are beside every
+    #: step (ADR 0312 §2, amendment of 2026-12-22): the browser of a step that looks at a page it serves. A
+    #: service its project declares too runs once, at the step's version. Absent from the stored spec when not
+    #: written, so a workflow published before keeps its digest.
+    services: list[Annotated[str, Field(pattern=SANDBOX_SERVICE_PATTERN)]] | None = Field(
+        default=None, max_length=4
+    )
+
     @field_validator("needs")
     @classmethod
     def _needs_once(cls, value: list[str] | None) -> list[str] | None:
         if value is not None and len(set(value)) != len(value):
             raise ValueError("`needs` names a connector kind more than once")
         return value
+
+    @field_validator("services")
+    @classmethod
+    def _one_version_per_service(cls, value: list[str] | None) -> list[str] | None:
+        return one_version_per_service(value)
 
     @property
     def playbook_name(self) -> str:

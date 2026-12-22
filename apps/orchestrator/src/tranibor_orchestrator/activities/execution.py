@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+from collections.abc import Sequence
 from datetime import timedelta
 from typing import Any, NamedTuple
 from urllib.parse import urlsplit
@@ -57,7 +58,7 @@ from tranibor_core.production import ENVIRONMENT_VARIABLE
 from tranibor_core.redaction import REDACTED
 from tranibor_core.run_closure import close_run, status_of
 from tranibor_core.runtime_class import pod_runtime_class
-from tranibor_core.sandbox_services import offered, step_environment
+from tranibor_core.sandbox_services import declared, offered, step_environment
 from tranibor_core.subscription_stop import disowned
 
 from ..config import get_settings
@@ -107,15 +108,17 @@ def hosts_to_reach_directly(settings: Any) -> list[str]:
     return hosts
 
 
-def sandbox_services(settings: Any, config: Any, run_id: str) -> list[SandboxService]:
-    """The services the run's pod starts (ADR 0312 §2): what its project declares and the deployment offers.
-    One the deployment does not offer is not started; the run goes on without it, and its evidence says which
-    tests it could not run (§1)."""
-    declared = list(getattr(getattr(config, "sandbox", None), "services", None) or [])
-    if not declared:
+def sandbox_services(
+    settings: Any, config: Any, run_id: str, step: Sequence[str] | None = None
+) -> list[SandboxService]:
+    """The services the run's pod starts (ADR 0312 §2): what its project declares, and its step for itself
+    (amendment of 2026-12-22), that the deployment offers. One the deployment does not offer is not started;
+    the run goes on without it, and its evidence says which tests it could not run (§1)."""
+    wanted = declared(list(getattr(getattr(config, "sandbox", None), "services", None) or []), step or [])
+    if not wanted:
         return []
     services, missing = offered(
-        declared,
+        wanted,
         dict(getattr(settings, "sandbox_service_images", None) or {}),
         cpu=str(getattr(settings, "sandbox_service_cpu", "500m")),
         memory=str(getattr(settings, "sandbox_service_memory", "512Mi")),
@@ -432,7 +435,9 @@ async def start_run(payload: dict[str, Any]) -> dict[str, Any]:
             raise ApplicationError(
                 str(refusal), type=getattr(refusal, "code", START_REFUSED), non_retryable=True
             ) from refusal
-        services = sandbox_services(settings, bundle.config, stage_input.run_id)
+        services = sandbox_services(
+            settings, bundle.config, stage_input.run_id, list(payload.get("services") or [])
+        )
         code_agent_apart = (
             settings.runner_agent_isolation == "container"
             and stage_input.job is None

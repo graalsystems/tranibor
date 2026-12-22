@@ -273,10 +273,10 @@
       "additionalProperties": false,
       "properties": {
         "services": {
-          "description": "Services of the platform's catalogue, each with its major version, started beside every step as sidecars of its pod and reachable on its loopback (`TEST_DATABASE_URL` for PostgreSQL). One version per service; a service the deployment does not offer is not started.",
+          "description": "Services of the platform's catalogue, each with its version (a major version for PostgreSQL, Playwright's release for the browser), started beside every step as sidecars of its pod and reachable on its loopback (`TEST_DATABASE_URL` for PostgreSQL, `BROWSER_CDP_URL` for the browser). One version per service; a service the deployment does not offer is not started. A service one step alone needs is declared on that step's actor in its workflow.",
           "type": "array",
           "maxItems": 4,
-          "items": { "type": "string", "pattern": "^postgres:(1[3-8])$" },
+          "items": { "type": "string", "pattern": "^(postgres:(1[3-8])|playwright:1\\.(5[0-9]|[6-9][0-9])\\.(0|[1-9][0-9]?))$" },
           "default": []
         }
       }

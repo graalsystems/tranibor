@@ -21,6 +21,7 @@ from .test_pod_security import violations
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CHART = ROOT / "charts" / "tranibor"
 PROXY = "harbor.example/dockerhub/library/postgres"
+BROWSER = "harbor.example/mcr/playwright"
 
 needs_helm = pytest.mark.skipif(shutil.which("helm") is None, reason="helm absent")
 
@@ -37,6 +38,9 @@ def _job_pod() -> dict[str, Any]:
     from tranibor_adapters.executor.k8s_job import KubernetesJobExecutor
     from tranibor_core.domain import SandboxService, StageJobSpec
     from tranibor_core.egress_gate import EgressGate
+    from tranibor_core.sandbox_services import offered
+
+    browser, _ = offered(["playwright:1.66.1"], {"playwright": BROWSER})
 
     spec = StageJobSpec(
         run_id="r-1",
@@ -46,7 +50,7 @@ def _job_pod() -> dict[str, Any]:
         api_url="http://tranibor-api:8000",
         run_token="token",
         agent_isolation="container",
-        services=[SandboxService(name="postgres", image=f"{PROXY}:16")],
+        services=[SandboxService(name="postgres", image=f"{PROXY}:16"), *browser],
     )
     executor = KubernetesJobExecutor(client=object(), egress_gate=EgressGate())  # type: ignore[arg-type]
     return dict(executor._job(spec, "run-r-1")["spec"]["template"]["spec"])
@@ -54,14 +58,15 @@ def _job_pod() -> dict[str, Any]:
 
 def test_the_pod_with_a_service_passes_the_non_root_rule() -> None:
     pod = _job_pod()
-    assert any(c["name"] == "service-postgres" for c in pod["initContainers"])
+    names = {c["name"] for c in pod["initContainers"]}
+    assert {"service-postgres", "service-playwright"} <= names
     assert violations(pod) == []
 
 
 def test_the_services_image_is_not_refused_as_latest() -> None:
     rule = _tag_rule()
     images = [c["image"] for c in _job_pod()["initContainers"] if c["name"].startswith("service-")]
-    assert images == [f"{PROXY}:16"]
+    assert images == [f"{PROXY}:16", f"{BROWSER}:v1.66.1-noble"]
     assert not any(rule.match(image) for image in images)
     assert rule.match(PROXY) and rule.match(f"{PROXY}:latest"), "the rule as read does refuse a moving image"
 

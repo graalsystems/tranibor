@@ -287,6 +287,12 @@ class WorkflowEngine:
             }
         return {}
 
+    def services_of(self, transition: Transition) -> list[str]:
+        """The services the agent of a step declares for it alone (ADR 0312 §2, amendment of 2026-12-22),
+        beside its project's; none for a step that declares none and for any other actor."""
+        agent = self.agent_of(transition)
+        return list(agent.services or []) if agent is not None else []
+
     def human_of(self, transition: Transition) -> HumanActor | None:
         actor = self.wf.actor_of(transition)
         return actor if isinstance(actor, HumanActor) else None

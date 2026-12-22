@@ -127,11 +127,87 @@ def test_offered_takes_the_deployments_repository_and_the_declared_version() -> 
 
 
 def test_the_catalogue_and_the_contract_name_the_same_versions() -> None:
-    known = sandbox_services.CATALOGUE["postgres"].versions
     pattern = re.compile(SANDBOX_SERVICE_PATTERN)
-    assert all(pattern.fullmatch(f"postgres:{version}") for version in known)
-    assert not any(pattern.fullmatch(f"postgres:{n}") for n in range(0, 40) if str(n) not in known)
+    for name, known in sandbox_services.CATALOGUE.items():
+        candidates = (
+            [str(n) for n in range(0, 40)]
+            if name == "postgres"
+            else [
+                f"{major}.{minor}.{patch}"
+                for major in (0, 1, 2)
+                for minor in range(40, 110, 3)
+                for patch in (0, 1, 12)
+            ]
+        )
+        for version in [*candidates, "latest", "16.1", "1.66"]:
+            assert known.accepts(version) == bool(pattern.fullmatch(f"{name}:{version}")), (name, version)
+    assert [str(n) for n in range(0, 40) if sandbox_services.CATALOGUE["postgres"].accepts(str(n))] == [
+        str(n) for n in range(13, 19)
+    ]
     assert SandboxConfig(services=["postgres:16"]).services == ["postgres:16"]
     for bad in (["mysql:8"], ["postgres:latest"], ["postgres:16", "postgres:17"]):
         with pytest.raises(ValueError):
             SandboxConfig(services=bad)
+
+
+# --- The browser (amendment of 2026-12-22) -----------------------------------------------------------------
+
+MCR = "harbor.example/mcr/playwright"
+
+
+def _browser() -> SandboxService:
+    (service,), missing = sandbox_services.offered(["playwright:1.66.1"], {"playwright": MCR})
+    assert missing == []
+    return service
+
+
+def test_the_browser_is_playwright_s_image_at_its_release_with_resources_of_its_own() -> None:
+    service = _browser()
+    assert service.image == f"{MCR}:v1.66.1-noble", "Playwright's tags are `v<release>-noble`"
+    assert (service.cpu, service.memory) == ("1", "1536Mi"), "a database's 512 MiB does not hold a browser"
+    (postgres,), _ = sandbox_services.offered(
+        ["postgres:16"], {"postgres": "h/pg"}, cpu="250m", memory="256Mi"
+    )
+    assert (postgres.cpu, postgres.memory) == ("250m", "256Mi"), "the deployment still sizes the others"
+
+
+@pytest.mark.parametrize("version", ["1.49.0", "1.66", "latest", "2.0.0", "1.66.1-noble"])
+def test_a_browser_version_outside_the_catalogue_is_not_started(version: str) -> None:
+    assert sandbox_services.offered([f"playwright:{version}"], {"playwright": MCR}) == (
+        [],
+        [f"playwright:{version}"],
+    )
+    with pytest.raises(ValueError):
+        SandboxConfig(services=[f"playwright:{version}"])
+
+
+def test_the_browser_answers_on_the_loopback_only_and_writes_only_its_own_tmp() -> None:
+    pod = _pod(_spec(services=[_browser()]))
+    service = pod["initContainers"][-1]
+    assert service["name"] == "service-playwright" and service["restartPolicy"] == "Always"
+    args = service["args"]
+    assert "--remote-debugging-address=127.0.0.1" in args and "--remote-debugging-port=9222" in args
+    assert not any(a.startswith("--remote-debugging-address=") and "127.0.0.1" not in a for a in args)
+    assert "--disable-dev-shm-usage" in args, "a pod's /dev/shm is 64 MiB"
+    assert service["startupProbe"]["exec"]["command"] == ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9222"]
+    assert [m["mountPath"] for m in service["volumeMounts"]] == ["/tmp"]
+    context = service["securityContext"]
+    assert context["runAsUser"] == 1001 and context["readOnlyRootFilesystem"] is True
+    assert context["capabilities"] == {"drop": ["ALL"]} and context["allowPrivilegeEscalation"] is False
+    assert all("valueFrom" not in e for e in service["env"]) and "envFrom" not in service
+    assert sandbox_services.step_environment([_browser()]) == {"BROWSER_CDP_URL": "http://127.0.0.1:9222"}
+
+
+def test_the_browser_starts_after_the_gate_like_any_service() -> None:
+    names = [c["name"] for c in _pod(_spec(services=[POSTGRES, _browser()]))["initContainers"]]
+    assert names == [GATE_CONTAINER, "agent", "service-postgres", "service-playwright"]
+
+
+def test_a_step_s_services_join_its_project_s_and_its_version_wins() -> None:
+    assert sandbox_services.declared(["postgres:16"], []) == ["postgres:16"]
+    assert sandbox_services.declared([], ["playwright:1.66.1"]) == ["playwright:1.66.1"]
+    assert sandbox_services.declared(["postgres:16", "playwright:1.60.0"], ["playwright:1.66.1"]) == [
+        "postgres:16",
+        "playwright:1.66.1",
+    ]
+    assert sandbox_services.declared(["postgres:16"], ["postgres:17"]) == ["postgres:17"]

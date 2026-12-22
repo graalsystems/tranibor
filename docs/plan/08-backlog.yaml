@@ -9984,6 +9984,18 @@ stories:
     acceptance:
       - "A step whose evidence has tests_not_run waits for the change request's CI before its verdict counts, and says so on the map"
     notes: "Issue #3246's third proposal; not decided by ADR 0312."
+  - id: S99-06
+    title: "contract(schemas), feat(core, orchestrator): a browser in the sandbox catalogue, and a step declares its own services"
+    stream: S99
+    sprint: 2
+    priority: 1
+    size: M
+    depends_on: [S99-03]
+    acceptance:
+      - "The catalogue offers playwright:<release> (1.50 or later): a headless Chromium from Playwright's image, driven over CDP on the pod's loopback at BROWSER_CDP_URL, non-root, read-only root, its own resources"
+      - "An agent actor declares services for its step alone; the run starts its project's and its step's, the step's version winning; other steps keep the warm pool"
+      - "The rendered pod passes the platform's admission rules; the image, started with the sidecar's command under the pod's constraints, is driven from a container sharing its loopback"
+    notes: "ADR 0312, amendment of 2026-12-22. A real cluster is not proven by these tests."
   - id: S100-01
     title: "docs(adr): 0311 the MCP door can set up a project and drive its work items"
     stream: S100

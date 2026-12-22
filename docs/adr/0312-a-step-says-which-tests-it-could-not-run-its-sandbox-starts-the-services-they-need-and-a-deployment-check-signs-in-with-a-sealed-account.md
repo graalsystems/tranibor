@@ -1,6 +1,7 @@
 # 0312 — A step says which tests it could not run, its sandbox starts the services they need, and a deployment check signs in with a sealed account
 
 - **Status**: proposed, 2026-12-17 (issue #3246 and the review of a real project's work item, 2026-12-17, stream S99)
+- **Amended**: 2026-12-22 (S99-06): a browser in the catalogue, and a step declares its own services
 - **Concerns**: the runner's evidence (`packages/runner/src/tranibor_runner/dod.py`: `tests_skipped`,
   `tests_not_run`); the journey map and the step panel; `ProjectConfig.sandbox.services`; `StageJobSpec.services`;
   the `k8s_job` executor's pod and the routing of the `agent_sandbox` executor; the orchestrator's
@@ -135,6 +136,48 @@ Two steps of a real project's work item, on 2026-12-17, gave a verdict on eviden
   holds the sealed value and makes `web_fetch`'s requests. Refused.
 - **Through the broker, as an organisation's MCP server**: the account is a project's, used by one role; the
   broker's selections and policies are an organisation's. Refused.
+
+## Amendment (2026-12-22, S99-06): a browser in the catalogue, and a step declares its own services
+
+A real project asked for what a person gets from an assistant that drives a browser: a step that serves the
+front end it changed, opens it at a desktop and a phone width, in light and dark, looks at the captures and says
+what is wrong. The runner's image has no browser and no library one needs (`libnss3` and the rest), it runs
+without root, and its network opens only the package registries: the browser's own download is refused. A
+browser in the runner's image would weigh on every step of every project, for the few that look at a page.
+
+- **The catalogue gains `playwright`**: a headless Chromium (Playwright's `chromium_headless_shell`) from
+  Playwright's own image (`mcr.microsoft.com/playwright`, tag `v<release>-noble`), which carries the browser,
+  its libraries and its fonts. A project or a step declares `playwright:<release>`, Playwright 1.50 or later
+  (`playwright:1.66.1`). Only the browser runs: the image's Node and its other browsers are never started.
+- **The step drives it over the Chrome DevTools Protocol**, on the pod's loopback (`--remote-debugging-address=
+  127.0.0.1`, port 9222), told by `BROWSER_CDP_URL=http://127.0.0.1:9222`. Any client reaches it whatever its
+  own version (Playwright's `chromium.connect_over_cdp`, Puppeteer, plain CDP): the step installs the client
+  from the package registry it already reaches, without the browser's download. The page the step serves on the
+  loopback is reachable from the browser, as the pod's containers share it.
+- **It runs as the other services do**: Playwright's `pwuser` (1001), read-only root, every capability dropped,
+  no privilege escalation, `/tmp` its only writable place (an `emptyDir`; `HOME` points there). Chromium's own
+  sandbox needs namespaces such a container does not get, so it runs with `--no-sandbox`: the pod is its sandbox.
+  `/dev/shm` is 64 MiB in a pod, so it runs with `--disable-dev-shm-usage`. Ready when its port answers.
+- **Its network is the pod's**: the egress gate and the pod's NetworkPolicy refuse any direct connection out
+  before any container starts (ADR 0184), and the browser has no proxy setting and no run token to present to
+  the egress proxy, so it reaches the loopback and what the policy already lets the pod reach, nothing more.
+- **Its resources are its own**: `1` CPU and `1536Mi`, requests equal limits. The deployment's
+  `sandboxServices.cpu`/`.memory` size a database; a catalogue entry may carry its own, which win.
+- **A step declares services for itself**: `services: ["playwright:1.66.1"]` on an agent actor of a workflow
+  (`AgentActor.services`, same names and versions as `sandbox.services`, at most four, one version per
+  service). The run's pod starts its project's services and its step's; a service both declare runs once, at
+  the step's version. A step without `services:` is unchanged, and so is its project's other steps: they keep
+  the warm pool. The interpreter hands the step's services to `start_run` only when the workflow declares some,
+  so a recorded history's activity input does not change.
+- The deployment still decides: `sandboxServices.images.playwright` names its mirror of
+  `mcr.microsoft.com/playwright`; without it, nothing is started and the step runs without a browser.
+
+What this proves and does not: the rendered pod passes the platform's admission rules; Playwright's image,
+started with the sidecar's command under the pod's constraints in Docker (non-root, read-only, no capability, no
+network), is driven from a second container that shares its network namespace: a page served on the loopback
+is captured at 390 px, its console errors and its overflow are read, and the outside is unreachable
+(`packages/adapters/tests/test_sandbox_browser_container.py`, with the image present). A real cluster, gVisor and
+the egress gate around it are not proven by these tests.
 
 ## Not decided here
 

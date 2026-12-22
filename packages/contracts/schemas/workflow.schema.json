@@ -311,6 +311,12 @@
             "pattern": "^[a-z][a-z0-9_]{0,31}$"
           },
           "description": "The connector kinds the agent works through, which the project must therefore connect (ADR 0181 C1): a workflow declares them instead of the platform guessing from the role's name."
+        },
+        "services": {
+          "type": "array",
+          "maxItems": 4,
+          "items": { "type": "string", "pattern": "^(postgres:(1[3-8])|playwright:1\\.(5[0-9]|[6-9][0-9])\\.(0|[1-9][0-9]?))$" },
+          "description": "Services of the platform's catalogue started beside this step only, as sidecars of its pod (ADR 0312 §2, amendment of 2026-12-22): `playwright:1.66.1` gives the step a headless Chromium at `BROWSER_CDP_URL`. One version per service; a service the project declares too runs once, at the step's version; one the deployment does not offer is not started."
         }
       }
     },

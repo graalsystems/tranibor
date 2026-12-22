@@ -11,6 +11,7 @@ from pydantic import AnyUrl, Field, field_validator, model_validator
 from . import delivery as _delivery
 from .delivery import ProjectDelivery
 from .enums import Severity
+from .sandbox import SANDBOX_SERVICE_PATTERN, one_version_per_service
 from .workflow import Slug, Strict
 
 
@@ -307,19 +308,15 @@ class A2aConfig(Strict):
     max_file_bytes: int = Field(default=A2A_MAX_FILE_BYTES_DEFAULT, ge=1, le=A2A_MAX_FILE_BYTES_CEILING)
 
 
-#: A service of the platform's catalogue and its major version (ADR 0312 §2): what a project's steps may ask
-#: to be started beside them. The catalogue holds PostgreSQL 13 to 18 (`tranibor_core.sandbox_services`).
-SANDBOX_SERVICE_PATTERN = r"^postgres:(1[3-8])$"
-
-
 class SandboxConfig(Strict):
     """What a project's steps need in their sandbox (ADR 0312 §2).
 
-    `services` names services of the platform's catalogue, each with its major version, started beside every
+    `services` names services of the platform's catalogue, each with its version, started beside every
     step of the project as sidecars of its pod, reachable on the pod's loopback, and named to the step by
-    plain variables (`TEST_DATABASE_URL` for PostgreSQL). The deployment decides which ones it offers and
-    where their images come from; one it does not offer is not started, and the step's evidence then says
-    which tests it could not run.
+    plain variables (`TEST_DATABASE_URL` for PostgreSQL, `BROWSER_CDP_URL` for the browser). The deployment
+    decides which ones it offers and where their images come from; one it does not offer is not started, and
+    the step's evidence then says which tests it could not run. A service only one step needs is declared on
+    that step's actor in its workflow instead (`services:`, amendment of 2026-12-22).
 
         sandbox:
           services: ["postgres:16"]
@@ -331,9 +328,7 @@ class SandboxConfig(Strict):
 
     @model_validator(mode="after")
     def _one_version_per_service(self) -> Self:
-        names = [service.split(":", 1)[0] for service in self.services]
-        if len(names) != len(set(names)):
-            raise ValueError("sandbox.services: one version per service")
+        one_version_per_service(self.services)
         return self
 
 
