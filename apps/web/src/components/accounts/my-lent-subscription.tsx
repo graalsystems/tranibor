@@ -2,8 +2,9 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
+import { InfoTip } from "@/components/info-tip";
 import { Alert, Badge, Button, Card, ErrorNote, Input } from "@/components/ui";
 import { api } from "@/lib/api";
 import { shortDate } from "@/lib/format";
@@ -57,6 +58,10 @@ function Subscription({
   const choice = picked ?? stored;
   const changed = picked !== null && !sameChoice(picked, stored);
   const [chosen, setChosen] = useState(false);
+  const tokenId = useId();
+  const tokenFor = t("shell.lentSubscription.tokenFor", {
+    subscription: named ? `${subscription} (${org})` : subscription,
+  });
 
   /** One gesture on this account, then the list read again. */
   async function send(gesture: () => Promise<unknown>, done: () => void) {
@@ -97,7 +102,7 @@ function Subscription({
 
   return (
     <li
-      className="space-y-2 border-t border-line pt-3 first:border-t-0 first:pt-0"
+      className="space-y-3 border-t border-line pt-3 first:border-t-0 first:pt-0"
       data-testid={`lent-subscription-${org}-${state.provider}`}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -169,20 +174,24 @@ function Subscription({
       >
         {open && (
           <>
-            <label className="flex w-full max-w-sm flex-col gap-1">
-              <span className="text-xs text-ink-muted">
-                {t("shell.lentSubscription.tokenFor", {
-                  subscription: named ? `${subscription} (${org})` : subscription,
-                })}
+            <div className="flex w-full max-w-sm flex-col gap-1">
+              <span className="flex items-center gap-1">
+                <label htmlFor={tokenId} className="text-xs text-ink-muted">
+                  {tokenFor}
+                </label>
+                <InfoTip label={t("shell.infoTip.about", { title: tokenFor })}>
+                  {t("shell.lentSubscription.tokenHelp")}
+                </InfoTip>
               </span>
               <Input
+                id={tokenId}
                 type="password"
                 autoComplete="off"
                 spellCheck={false}
                 value={value}
                 onChange={(event) => setValue(event.target.value)}
               />
-            </label>
+            </div>
             <Button type="submit" size="sm" tone="primary" disabled={busy || !token || !complete(choice)}>
               {state.lent ? t("shell.lentSubscription.replace") : t("shell.lentSubscription.lend")}
             </Button>
@@ -229,8 +238,12 @@ export function MyLentSubscriptionCard({
   const answered = useMyLentSubscriptions(organisations);
   if (answered.length === 0) return null;
   return (
-    <Card title={t("shell.lentSubscription.title")} id="lent-subscription" className={className}>
-      <p className="mb-3 text-xs text-ink-muted">{t("shell.lentSubscription.intro")}</p>
+    <Card
+      title={t("shell.lentSubscription.title")}
+      info={t("shell.lentSubscription.intro")}
+      id="lent-subscription"
+      className={className}
+    >
       <ul className="space-y-3">
         {answered.flatMap(({ org, open, items, inProjects, projects }) =>
           items.map((state) => (

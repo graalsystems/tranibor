@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { FieldHelp } from "@/components/info-tip";
 import { docLink, type JsonSchema } from "@/components/schema-form";
 import { Button } from "@/components/ui";
 import { useMessages } from "@/lib/i18n";
@@ -14,6 +15,8 @@ export type ConfigurationGap = {
   secret: boolean;
   help?: string;
   link?: { href: string; label: string };
+  /** The plugin's description of the field: behind an (i), with the page where the value is found (S91-34). */
+  description?: string;
 };
 
 function emptyValue(value: unknown): boolean {
@@ -43,11 +46,13 @@ export function configurationGaps(instance: OrgConnector): ConfigurationGap[] {
     const help =
       typeof property?.["x-help"] === "string" ? property["x-help"].trim() : "";
     const link = docLink(property?.["x-link"]);
+    const description = property?.description?.trim() ?? "";
     gaps.push({
       field,
       label: property?.title ?? field.replaceAll("_", " "),
       secret,
       ...(help ? { help } : {}),
+      ...(description ? { description } : {}),
       ...(link ? { link } : {}),
     });
   }
@@ -80,23 +85,14 @@ export function ConfigurationNeeded({
       <ul className="space-y-1">
         {gaps.map((gap) => (
           <li key={gap.field} data-testid={`gap-${gap.field}`}>
-            <span className="font-medium">{gap.label}</span>
+            <span className="font-medium">{gap.label}</span>{" "}
+            <FieldHelp label={gap.label} description={gap.description} link={gap.link} />
             {gap.secret && (
               <span className="ml-2 text-xs text-ink-muted">
                 {t("admin.connectors.needed.secret")}
               </span>
             )}
             {gap.help && <p className="text-xs text-ink-muted">{gap.help}</p>}
-            {gap.link && (
-              <a
-                href={gap.link.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs underline"
-              >
-                {gap.link.label}
-              </a>
-            )}
           </li>
         ))}
       </ul>

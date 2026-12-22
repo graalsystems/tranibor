@@ -98,12 +98,10 @@ export function MyLinkedAccountsCard({
   return (
     <Card
       title={t("admin.accounts.title")}
+      info={t("admin.accounts.myIntro")}
       id="linked-accounts"
       className={className}
     >
-      <p className="mb-3 text-xs text-ink-muted">
-        {t("admin.accounts.myIntro")}
-      </p>
       {outcome && (
         <div className="mb-3">
           <Alert tone={outcome.ok ? "ok" : "warn"}>{outcome.text}</Alert>

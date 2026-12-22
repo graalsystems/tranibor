@@ -3770,7 +3770,7 @@ function mockMemberProfile(org: string, userId: string): MemberProfile {
 }
 
 /** The forge accounts the mock holds (ADR 0161): one verified by its member, the others declared. */
-const MOCK_MEMBER_SECRET_SPEC = { name: "user_token", title: "Your BoondManager user token", description: "In BoondManager, Settings > Security > API access." };
+const MOCK_MEMBER_SECRET_SPEC = { name: "user_token", title: "Your BoondManager user token", description: "In BoondManager, your user menu > My Boond account, API section: the userToken shown for your workspace. https://ui.boondmanager.com/boondmanager/my-account/settings" };
 const MOCK_MEMBER_SECRET_FIELD = { ...MOCK_MEMBER_SECRET_SPEC };
 let mockMemberSecretSetAt: string | null = null;
 

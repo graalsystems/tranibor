@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
+import { InfoTip } from "@/components/info-tip";
 import { Alert } from "@/components/ui";
 import { percent, shortDate, tokens } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
@@ -54,7 +55,8 @@ function WindowBar({ window, limit }: { window: Window; limit: number }) {
 /**
  * What is known of the use of an AI account of mine (ADR 0304): how full its plan's windows were when the
  * vendor last said so, whoever filled them; until when what I keep for myself holds my runs off it; and the
- * tokens my runs and my answers in Ask used here. The vendor does not tell the plan's type to this kind of token, and the card says so.
+ * tokens my runs and my answers in Ask used here. When the vendor said it, and that it does not tell the plan's type to this kind
+ * of token, sit in the (i) next to the title (S91-34).
  */
 export function AiAccountUsage({
   subscription,
@@ -69,7 +71,19 @@ export function AiAccountUsage({
   const { t } = useMessages();
   return (
     <section className="max-w-md space-y-2" aria-label={t("shell.aiAccounts.usage.title")}>
-      <p className="text-xs font-medium text-ink">{t("shell.aiAccounts.usage.title")}</p>
+      <p className="flex items-center gap-1 text-xs font-medium text-ink">
+        {t("shell.aiAccounts.usage.title")}
+        <InfoTip label={t("shell.infoTip.about", { title: t("shell.aiAccounts.usage.title") })}>
+          {usage.measured_at && (
+            <span className="block">
+              {t("shell.aiAccounts.usage.measured", { subscription, when: shortDate(usage.measured_at) })}
+            </span>
+          )}
+          <span className={usage.measured_at ? "mt-1.5 block" : "block"}>
+            {t("shell.aiAccounts.usage.plan", { subscription })}
+          </span>
+        </InfoTip>
+      </p>
       {usage.windows.length > 0 && (
         <ul className="space-y-2">
           {usage.windows.map((window) => (
@@ -77,12 +91,9 @@ export function AiAccountUsage({
           ))}
         </ul>
       )}
-      <p className="text-xs text-ink-muted">
-        {usage.measured_at
-          ? t("shell.aiAccounts.usage.measured", { subscription, when: shortDate(usage.measured_at) })
-          : t("shell.aiAccounts.usage.unknown", { subscription })}{" "}
-        {t("shell.aiAccounts.usage.plan", { subscription })}
-      </p>
+      {!usage.measured_at && (
+        <p className="text-xs text-ink-muted">{t("shell.aiAccounts.usage.unknown", { subscription })}</p>
+      )}
       {usage.reserved_until && (
         <Alert tone="warn">
           {t("shell.aiAccounts.usage.reserved", { when: shortDate(usage.reserved_until) })}

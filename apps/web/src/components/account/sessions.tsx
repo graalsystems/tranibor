@@ -142,6 +142,7 @@ export function SessionsCard({ className }: { className?: string }) {
   return (
     <Card
       title={t("shell.common.sessions")}
+      info={t("shell.sessions.intro")}
       id="sessions"
       className={className}
       action={
@@ -164,7 +165,6 @@ export function SessionsCard({ className }: { className?: string }) {
         )
       }
     >
-      <p className="mb-3 text-xs text-ink-muted">{t("shell.sessions.intro")}</p>
       {sessions.error ? (
         <ErrorNote>{String(sessions.error)}</ErrorNote>
       ) : !sessions.data ? (

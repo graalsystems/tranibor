@@ -294,3 +294,41 @@ describe("administration overview", () => {
       expect(screen.queryByRole("heading", { name: title })).toBeNull();
   });
 });
+
+describe("my account reads at a glance (S91-34)", () => {
+  beforeEach(() => {
+    memberships.list = [row("northwind", "org_admin")];
+  });
+
+  /** Each card's explanation, by its title: behind the (i) next to the title, no longer a paragraph of the body. */
+  const EXPLAINED: [string, RegExp][] = [
+    ["Profile", /^Your name, address, job title and department come from your identity provider/],
+    ["Sessions", /^The browsers where you are signed in\./],
+    ["Notifications", /^Tell this device when something waits for your decision\./],
+    ["Where I am told", /^When something waits for you, the platform tries these channels in this order/],
+    ["Access tokens", /^Every token you hold: for the API and the CLI/],
+    ["Linked accounts", /^Your accounts on code forges and chat tools\./],
+    ["Your secrets for connectors", /^Some connectors ask each member for a secret of their own/],
+    ["Preferences", /^Kept in this browser: another browser keeps its own\./],
+  ];
+
+  it("keeps each card's explanation in a tooltip next to its title, folded until hover, focus or a click", async () => {
+    vi.mocked(api.edition).mockResolvedValue({ edition: "community", features: [] } as never);
+    listSessions([]);
+    wrap();
+    for (const [title, explanation] of EXPLAINED) {
+      const card = screen.getByRole("heading", { level: 2, name: title }).closest("section")!;
+      const about = within(card).getByRole("button", { name: `About ${title}` });
+      // A screen reader reads it on focus; the eye sees it on hover, on focus or once clicked.
+      expect(about).toHaveAccessibleDescription(explanation);
+      const bubble = within(card).getByText(explanation).closest("[data-testid='info-tip-bubble']");
+      expect(bubble, title).not.toBeNull();
+      expect(bubble!.className).toMatch(/(^| )hidden( |$)/);
+      expect(bubble!.className).toContain("group-focus-within/tip:block");
+    }
+    // The links of the tokens' explanation stay links, reachable with Tab from the (i).
+    const tokens = screen.getByRole("heading", { level: 2, name: "Access tokens" }).closest("section")!;
+    const bubble = within(tokens).getByRole("button", { name: "About Access tokens" }).nextElementSibling!;
+    expect(within(bubble as HTMLElement).getByRole("link", { name: "Integrations" })).toHaveAttribute("href", "/integrations");
+  });
+});

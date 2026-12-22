@@ -115,7 +115,8 @@ describe("my notice channels (S89-71)", () => {
     show();
     expect(await screen.findByTestId("notice-channels-not-offered")).toBeTruthy();
     expect(screen.queryByTestId("notice-channels-default")).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
+    // Nothing to move, remove or add: only the (i) that says how the order works (S91-34).
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(["About Where I am told"]);
   });
 
   it("shows the API's refusal and keeps the order it had", async () => {

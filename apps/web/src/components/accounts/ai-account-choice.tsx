@@ -2,6 +2,7 @@
 "use client";
 
 import { useId } from "react";
+import { InfoTip } from "@/components/info-tip";
 import { ProjectsPicker } from "@/components/pickers/directory";
 import { Alert, Field, Select } from "@/components/ui";
 import { percent } from "@/lib/format";
@@ -81,6 +82,7 @@ export function AiAccountChoice({
   const { t } = useMessages();
   const group = useId();
   const askHelp = useId();
+  const reserveId = useId();
   const refused = projects.filter((project) => project.refused);
   const reserve = choice.reserve_percent ?? 0;
 
@@ -95,7 +97,12 @@ export function AiAccountChoice({
   return (
     <div className="space-y-3 text-sm">
       <fieldset className="space-y-1">
-        <legend className="text-xs text-ink-muted">{t("shell.aiAccounts.serves.legend")}</legend>
+        <legend className="flex items-center gap-1 text-xs text-ink-muted">
+          {t("shell.aiAccounts.serves.legend")}
+          <InfoTip label={t("shell.infoTip.about", { title: t("shell.aiAccounts.serves.legend") })}>
+            {t("shell.aiAccounts.serves.mine")}
+          </InfoTip>
+        </legend>
         {SERVES.map(({ value, label }) => (
           <label key={value} className="flex items-center gap-2 pointer-coarse:min-h-11">
             <input
@@ -108,7 +115,6 @@ export function AiAccountChoice({
             {t(label)}
           </label>
         ))}
-        <p className="text-xs text-ink-muted">{t("shell.aiAccounts.serves.mine")}</p>
       </fieldset>
       {!inProjects && <Alert tone="neutral">{t("shell.aiAccounts.projectsOff")}</Alert>}
       {inProjects && choice.serves === "projects" && (
@@ -130,7 +136,7 @@ export function AiAccountChoice({
           })}
         </p>
       )}
-      <div className="space-y-1">
+      <div className="flex items-center gap-1">
         <label className="flex items-center gap-2 pointer-coarse:min-h-11">
           <input
             type="checkbox"
@@ -140,13 +146,21 @@ export function AiAccountChoice({
           />
           {t("shell.aiAccounts.ask.label")}
         </label>
-        <p id={askHelp} className="text-xs text-ink-muted">
+        <InfoTip id={askHelp} label={t("shell.infoTip.about", { title: t("shell.aiAccounts.ask.label") })}>
           {t("shell.aiAccounts.ask.help", { subscription })}
-        </p>
+        </InfoTip>
       </div>
-      <label className="flex max-w-sm flex-col gap-1">
-        <span className="text-xs text-ink-muted">{t("shell.aiAccounts.reserve.label")}</span>
+      <div className="flex max-w-sm flex-col gap-1">
+        <span className="flex items-center gap-1">
+          <label htmlFor={reserveId} className="text-xs text-ink-muted">
+            {t("shell.aiAccounts.reserve.label")}
+          </label>
+          <InfoTip label={t("shell.infoTip.about", { title: t("shell.aiAccounts.reserve.label") })}>
+            {t("shell.aiAccounts.reserve.help")}
+          </InfoTip>
+        </span>
         <Select
+          id={reserveId}
           value={String(reserve)}
           onChange={(event) => onChange({ ...choice, reserve_percent: Number(event.target.value) })}
         >
@@ -163,8 +177,7 @@ export function AiAccountChoice({
               </option>
             ))}
         </Select>
-        <span className="text-xs text-ink-muted">{t("shell.aiAccounts.reserve.help")}</span>
-      </label>
+      </div>
       <label className="flex max-w-sm flex-col gap-1">
         <span className="text-xs text-ink-muted">{t("shell.aiAccounts.onStop.label")}</span>
         <Select

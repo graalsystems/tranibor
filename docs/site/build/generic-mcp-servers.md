@@ -544,7 +544,8 @@ An administrator configures each instance in the console, in a form drawn from t
 - **Each field becomes an environment variable**: the property's `x-env`, else its name in upper case. A
   list is joined with commas. `TRANIBOR_*` names are the platform's and are refused.
 - **Help the person filling the form**: `x-help` is one line under the field, `x-link` an `https:`
-  documentation link.
+  documentation link, and the `description` sits behind an (i) next to the field's name. End the description
+  with the `https:` address of the page where the value is found: the console offers it as "Where to find it".
 - **Until the configuration satisfies the schema**, the instance has no replica and says `unconfigured`.
 
 The platform also gives the pod `TRANIBOR_SERVER_TOKEN`, a token per instance that it presents as

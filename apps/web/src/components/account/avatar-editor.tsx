@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
 import { Avatar } from "@/components/accounts/avatar";
+import { InfoTip } from "@/components/info-tip";
 import { Button, ErrorNote } from "@/components/ui";
 import { api } from "@/lib/api";
 import { translate, useMessages, type MessageKey } from "@/lib/i18n";
@@ -109,8 +110,10 @@ export function AvatarEditor({
               {t("shell.avatar.remove")}
             </Button>
           )}
+          <InfoTip label={t("shell.infoTip.about", { title: t("shell.avatar.choose") })}>
+            {t("shell.avatar.hint")}
+          </InfoTip>
         </div>
-        <p className="text-xs text-ink-muted">{t("shell.avatar.hint")}</p>
         {error && <ErrorNote>{error}</ErrorNote>}
       </div>
     </div>

@@ -5,6 +5,7 @@ import { Download, FileCheck2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { DataHandlingField } from "@/components/data-handling-field";
 import { GitHubRepoField } from "@/components/github-repo-field";
+import { FieldHelp, whereToFind } from "@/components/info-tip";
 import { Button, Input, Select, Textarea, buttonClasses } from "@/components/ui";
 import { api, type SectionAssetDetails } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -289,30 +290,36 @@ function Field({
       ? propriete["x-help"]
       : undefined;
   const link = docLink(propriete["x-link"]);
+  const where = (propriete.description ? whereToFind(propriete.description) : undefined) ?? link;
   const aide =
     [
       propriete.description ? `${id}-aide` : "",
       help ? `${id}-help` : "",
-      link ? `${id}-link` : "",
+      where ? `${id}-link` : "",
     ]
       .filter(Boolean)
       .join(" ") || undefined;
+  // The label, then the plugin's description behind an (i) and the page where the value is found (S91-34).
   const label = (
-    <label htmlFor={id} className="text-xs text-ink-muted">
-      {libelle}
-      {requis && <span aria-hidden> *</span>}
-      {requis && (
-        <span className="sr-only"> {t("partsB.schemaForm.required")}</span>
-      )}
-    </label>
+    <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+      <label htmlFor={id} className="text-xs text-ink-muted">
+        {libelle}
+        {requis && <span aria-hidden> *</span>}
+        {requis && (
+          <span className="sr-only"> {t("partsB.schemaForm.required")}</span>
+        )}
+      </label>
+      <FieldHelp
+        label={libelle}
+        description={propriete.description}
+        link={link}
+        id={`${id}-aide`}
+        linkId={`${id}-link`}
+      />
+    </span>
   );
   const indication = (
     <>
-      {propriete.description && (
-        <p id={`${id}-aide`} className="text-xs text-ink-muted">
-          {propriete.description}
-        </p>
-      )}
       {help && (
         <p
           id={`${id}-help`}
@@ -321,17 +328,6 @@ function Field({
         >
           {help}
         </p>
-      )}
-      {link && (
-        <a
-          id={`${id}-link`}
-          href={link.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-xs underline"
-        >
-          {link.label}
-        </a>
       )}
     </>
   );

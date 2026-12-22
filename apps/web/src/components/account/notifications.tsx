@@ -51,8 +51,12 @@ export function NotificationsCard({ className }: { className?: string }) {
   }
 
   return (
-    <Card title={t("shell.notifications.title")} id="notifications" className={className}>
-      <p className="mb-3 text-xs text-ink-muted">{t("shell.notifications.intro")}</p>
+    <Card
+      title={t("shell.notifications.title")}
+      info={t("shell.notifications.intro")}
+      id="notifications"
+      className={className}
+    >
       {support === "needs-home-screen" && (
         <p className="mb-3 text-xs text-ink">{t("shell.notifications.homeScreen")}</p>
       )}

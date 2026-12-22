@@ -4,6 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ConfirmedGesture } from "@/components/confirmed-gesture";
+import { FieldHelp } from "@/components/info-tip";
 import {
   Alert,
   Badge,
@@ -65,10 +66,15 @@ function SecretField({
       className="space-y-2 border-t border-line pt-3 first:border-t-0 first:pt-0"
       data-testid={`secret-${entry.connector}-${field.name}`}
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-sm font-medium text-ink" data-verbatim>
           {field.title}
         </span>
+        <FieldHelp
+          label={field.title}
+          description={field.description}
+          extra={field.set ? undefined : t("admin.memberSecrets.notSetHint")}
+        />
         {field.set ? (
           <Badge tone="ok">
             {field.updated_at
@@ -81,16 +87,6 @@ function SecretField({
           <Badge tone="warn">{t("admin.memberSecrets.notSet")}</Badge>
         )}
       </div>
-      {field.description && (
-        <p className="text-xs text-ink-muted" data-verbatim>
-          {field.description}
-        </p>
-      )}
-      {!field.set && (
-        <p className="text-xs text-ink-muted">
-          {t("admin.memberSecrets.notSetHint")}
-        </p>
-      )}
       <form
         className="flex flex-wrap items-center gap-2"
         onSubmit={(event) => {
@@ -159,18 +155,16 @@ export function MyConnectorSecretsCard({ className }: { className?: string }) {
   return (
     <Card
       title={t("admin.memberSecrets.title")}
+      info={t("admin.memberSecrets.intro")}
       id="connector-secrets"
       className={className}
     >
-      <p className="mb-3 text-xs text-ink-muted">
-        {t("admin.memberSecrets.intro")}
-      </p>
       {mine.isSuccess && items.length === 0 && (
         <p className="text-sm text-ink-muted">
           {t("admin.memberSecrets.none")}
         </p>
       )}
-      <div className="space-y-4">
+      <div className="space-y-3">
         {items.map((entry) => (
           <section
             key={`${entry.org}/${entry.connector}`}

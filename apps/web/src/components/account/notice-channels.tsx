@@ -55,8 +55,12 @@ export function NoticeChannelsCard({ className }: { className?: string }) {
   };
 
   return (
-    <Card title={t("shell.noticeChannels.title")} id="notice-channels" className={className}>
-      <p className="mb-3 text-xs text-ink-muted">{t("shell.noticeChannels.intro")}</p>
+    <Card
+      title={t("shell.noticeChannels.title")}
+      info={t("shell.noticeChannels.intro")}
+      id="notice-channels"
+      className={className}
+    >
       {order.data && offered.length === 0 && (
         <p className="mb-3 text-xs text-ink" data-testid="notice-channels-not-offered">
           {t("shell.noticeChannels.notOffered")}

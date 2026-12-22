@@ -2,6 +2,7 @@
 "use client";
 
 import { useState } from "react";
+import { FieldHelp } from "@/components/info-tip";
 import { docLink, type JsonSchema } from "@/components/schema-form";
 import { Button, ErrorNote, Input } from "@/components/ui";
 import { relative } from "@/lib/format";
@@ -164,7 +165,10 @@ export function SecretField({
   if (!state && !onSave) {
     return (
       <div className="space-y-1" data-testid={`secret-${field}`}>
-        <span className="text-xs text-ink-muted">{label}</span>
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <span className="text-xs text-ink-muted">{label}</span>
+          {hint && <SecretHelp hint={hint} label={label} />}
+        </span>
         <DraftInput
           field={field}
           draft={draft ?? EMPTY_DRAFT}
@@ -205,7 +209,10 @@ export function SecretField({
   return (
     <div className="space-y-1" data-testid={`secret-${field}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="w-40 text-xs text-ink-muted">{label}</span>
+        <span className="flex w-40 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <span className="text-xs text-ink-muted">{label}</span>
+          {hint && <SecretHelp hint={hint} label={label} />}
+        </span>
         <span className="text-sm" data-testid={`secret-state-${field}`}>
           {state ? stateLine(state, t) : t("partsB.secretField.notSet")}
         </span>
@@ -271,34 +278,19 @@ export function SecretField({
   );
 }
 
+/** The plugin's description behind an (i) next to the field's name, and the page where the value is found (S91-34). */
+function SecretHelp({ hint, label }: { hint: JsonSchema; label: string }) {
+  return <FieldHelp label={label} description={hint.description} link={docLink(hint["x-link"])} />;
+}
+
+/** The field's one line of help (`x-help`), under it. */
 function SecretHint({ hint, field }: { hint: JsonSchema; field: string }) {
   const help = typeof hint["x-help"] === "string" ? hint["x-help"].trim() : "";
-  const link = docLink(hint["x-link"]);
-  if (!hint.description && !help && !link) return null;
+  if (!help) return null;
   return (
-    <div className="space-y-0.5">
-      {hint.description && (
-        <p className="text-xs text-ink-muted">{hint.description}</p>
-      )}
-      {help && (
-        <p
-          className="text-xs text-ink-muted"
-          data-testid={`secret-help-${field}`}
-        >
-          {help}
-        </p>
-      )}
-      {link && (
-        <a
-          href={link.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-xs underline"
-        >
-          {link.label}
-        </a>
-      )}
-    </div>
+    <p className="text-xs text-ink-muted" data-testid={`secret-help-${field}`}>
+      {help}
+    </p>
   );
 }
 

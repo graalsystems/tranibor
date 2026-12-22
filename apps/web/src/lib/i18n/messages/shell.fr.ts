@@ -406,18 +406,21 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.device.validUntil": "Code valable jusqu'au", // lang: fr-ok
   "shell.device.approve": "Approuver", // lang: fr-ok
   "shell.device.refuse": "Refuser", // lang: fr-ok
+  "shell.infoTip.about": "À propos : {title}", // lang: fr-ok
+  "shell.fieldHelp.whereToFind": "Où le trouver", // lang: fr-ok
   "shell.accountPage.profile": "Profil", // lang: fr-ok
   "shell.accountPage.tokens": "Jetons d'accès", // lang: fr-ok
   "shell.accountPage.connectorSecrets": "Secrets de connecteur", // lang: fr-ok
   "shell.accountPage.linkedAccounts": "Comptes liés", // lang: fr-ok
   "shell.lentSubscription.title": "Mes comptes IA", // lang: fr-ok
   "shell.lentSubscription.intro":
-    "Connectez votre abonnement Claude : la plateforme l'utilise pour vos propres exécutions, sur ses exécuteurs, et pour celles de personne d'autre. Il répond aussi dans Ask si vous le demandez ci-dessous. Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche. Ces exécutions appellent Claude directement : la plateforme n'y masque ni les secrets ni les données personnelles. Elle en compte les tokens, pas l'argent. Le jeton est scellé et ne s'affiche plus jamais ; vous pouvez le retirer ici.", // lang: fr-ok
+    "Connectez votre abonnement Claude : la plateforme l'utilise pour vos propres exécutions, sur ses exécuteurs, et pour celles de personne d'autre. Il répond aussi dans Ask si vous le demandez ci-dessous. Ces exécutions appellent Claude directement : la plateforme n'y masque ni les secrets ni les données personnelles. Elle en compte les tokens, pas l'argent. Le jeton est scellé et ne s'affiche plus jamais ; vous pouvez le retirer ici.", // lang: fr-ok
   "shell.lentSubscription.closed":
     "Les abonnements personnels sont désactivés sur ce déploiement : le jeton est toujours scellé et aucune exécution ne démarre dessus. Vous pouvez le retirer.", // lang: fr-ok
   "shell.lentSubscription.lentSince": "Connecté depuis le {when}", // lang: fr-ok
   "shell.lentSubscription.notLent": "Non connecté", // lang: fr-ok
   "shell.lentSubscription.tokenFor": "Jeton de votre abonnement {subscription}", // lang: fr-ok
+  "shell.lentSubscription.tokenHelp": "Lancez `claude setup-token` sur votre machine et collez ce qu'il affiche.", // lang: fr-ok
   "shell.lentSubscription.lend": "Connecter", // lang: fr-ok
   "shell.lentSubscription.replace": "Remplacer", // lang: fr-ok
   "shell.lentSubscription.withdraw": "Retirer", // lang: fr-ok

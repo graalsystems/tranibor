@@ -113,6 +113,7 @@ export default function AccountPage() {
         <div className="min-w-0 space-y-4">
           <Card
             title={t("shell.accountPage.profile")}
+            info={t("shell.accountPage.fromIdp")}
             id="profile"
             className="scroll-mt-6"
           >
@@ -145,10 +146,10 @@ export default function AccountPage() {
                 )}
               </div>
             </div>
-            <div className="mt-4">
+            <div className="mt-3">
               <AvatarEditor name={name} url={me?.avatar_url} />
             </div>
-            <dl className="mt-4 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm">
+            <dl className="mt-3 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm">
               {fullName && fullName !== name && (
                 <>
                   <dt className="text-ink-muted">
@@ -179,9 +180,6 @@ export default function AccountPage() {
                 )}
               </dd>
             </dl>
-            <p className="mt-3 text-xs text-ink-muted">
-              {t("shell.accountPage.fromIdp")}
-            </p>
           </Card>
 
           <SessionsCard className="scroll-mt-6" />
@@ -258,6 +256,7 @@ export default function AccountPage() {
 
             <Card
               title={t("shell.accountPage.preferences")}
+              info={t("shell.accountPage.keptHere")}
               id="preferences"
               className="scroll-mt-6"
             >
@@ -273,9 +272,6 @@ export default function AccountPage() {
                 </span>
                 <LanguagePicker />
               </div>
-              <p className="mt-3 text-xs text-ink-muted">
-                {t("shell.accountPage.keptHere")}
-              </p>
             </Card>
           </div>
         </div>

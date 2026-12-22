@@ -202,9 +202,19 @@ export function serverConnectorOf(plugin: string, version: string, server: strin
       config_schema: {
         type: "object",
         required: ["instance_url"],
+        // As the published servicenow plugin writes them (S91-34): the page where a value is found ends its help.
         properties: {
-          instance_url: { type: "string", format: "uri", description: "https://<instance>.service-now.com" },
-          client_id: { type: "string" },
+          instance_url: { type: "string", format: "uri", description: "The instance URL, e.g. https://dev12345.service-now.com" },
+          client_id: {
+            type: "string",
+            description:
+              "OAuth client id of the inbound integration (auth=oauth). https://www.servicenow.com/docs/r/platform-security/authentication/configure-an-oauth-client-credential-grant.html",
+          },
+          client_secret: {
+            type: "string",
+            description:
+              "OAuth client secret (auth=oauth). https://www.servicenow.com/docs/r/platform-security/authentication/configure-an-oauth-client-credential-grant.html",
+          },
         },
       },
       secret_fields: ["client_secret"],

@@ -62,11 +62,13 @@ describe("my AI accounts", () => {
     wrap();
     const card = (await screen.findByRole("heading", { name: "My AI accounts" })).closest("section")!;
     expect(card.id).toBe("lent-subscription");
-    expect(
-      within(card).getByText(
-        "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. It answers you in Ask too if you say so below. Run `claude setup-token` on your machine and paste what it prints. These runs call Claude directly: the platform does not mask secrets or personal data in them. It counts their tokens, and no money. The token is sealed and never shown again; you can withdraw it here.",
-      ),
-    ).toBeTruthy();
+    // What it is, behind the (i) next to the title (S91-34); how to get the token, next to its box.
+    expect(within(card).getByRole("button", { name: "About My AI accounts" })).toHaveAccessibleDescription(
+      "Connect your Claude subscription: the platform uses it for your own runs, on its own runners, and for nobody else's. It answers you in Ask too if you say so below. These runs call Claude directly: the platform does not mask secrets or personal data in them. It counts their tokens, and no money. The token is sealed and never shown again; you can withdraw it here.",
+    );
+    expect(within(card).getByRole("button", { name: "About Token of your Claude subscription" })).toHaveAccessibleDescription(
+      "Run `claude setup-token` on your machine and paste what it prints.",
+    );
     const row = within(card).getByTestId("lent-subscription-acme-anthropic");
     expect(within(row).getByText("Claude")).toBeTruthy();
     expect(within(row).getByText("Not connected")).toBeTruthy();

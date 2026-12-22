@@ -1181,6 +1181,16 @@ config_schema:
 "Documentation"; any other scheme is not drawn, because a schema is a plugin's text). Both are for the person
 filling the form: the API ignores them like any keyword it does not validate with.
 
+A property's `description` is drawn behind an (i) next to the field's name (S91-34), the same in the settings
+form, on a sealed secret's row, in **Configuration needed** and, for a `member_secret_fields` entry, on My account.
+Its `https:` addresses are links there (a new tab, `noopener noreferrer`; `http:`, `javascript:`, an address with
+credentials and the names reserved for examples, `example.com` and `*.example`/`*.test`, stay text). **An
+`https:` address that ends the description is where the value is found**: the console also shows it beside the
+field as "Where to find it", before the `x-link` when that is another page. So write the page last, after a
+sentence ("… Settings, API Keys. https://vendor.example/settings/api-keys"); an address in the middle of the
+text, one after "e.g.", "for example" or "such as", and a description that is only an address (an OAuth
+endpoint, the value itself) are part of the explanation and are not offered as that link.
+
 ### A secret each member types
 
 Some sources sign a call with a secret that belongs to one person: BoondManager, for instance, wants the
@@ -1193,7 +1203,8 @@ secret_fields: [client_token, client_key]
 member_secret_fields:
   - name: user_token                       # ^[a-z][a-z0-9_]{0,63}$, at most 8 fields
     title: Your BoondManager user token    # what the console labels the field with (1 to 100 characters)
-    description: In BoondManager, Settings > Security > API access   # optional, at most 500 characters
+    # optional, at most 500 characters; an https address that ends it is offered as "Where to find it"
+    description: "In BoondManager, your user menu > My Boond account, API section: the userToken shown for your workspace. https://ui.boondmanager.com/boondmanager/my-account/settings"
 ```
 
 A member field is not a `secret_fields` name, not a `config_schema` property and not declared twice: the

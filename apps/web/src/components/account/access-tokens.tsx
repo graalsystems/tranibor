@@ -117,13 +117,19 @@ export function AccessTokensCard({ className }: { className?: string }) {
   // three names for the same object. Here, the list of ALL the person's tokens, and their revocation;
   // the integrations and the agents point here.
   return (
-    <Card title={t("shell.tokensCard.title")} id="tokens" className={className}>
-      <p className="mb-3 text-xs text-ink-muted">
-        {t("shell.tokensCard.introBefore")}{" "}
-        <Link href="/integrations">{t("shell.nav.integrations")}</Link>{" "}
-        {t("shell.tokensCard.or")}{" "}
-        <Link href="/agents">{t("shell.nav.agents")}</Link>).
-      </p>
+    <Card
+      title={t("shell.tokensCard.title")}
+      info={
+        <>
+          {t("shell.tokensCard.introBefore")}{" "}
+          <Link href="/integrations">{t("shell.nav.integrations")}</Link>{" "}
+          {t("shell.tokensCard.or")}{" "}
+          <Link href="/agents">{t("shell.nav.agents")}</Link>).
+        </>
+      }
+      id="tokens"
+      className={className}
+    >
       {tokens.error ? (
         <ErrorNote>{String(tokens.error)}</ErrorNote>
       ) : !tokens.data ? (

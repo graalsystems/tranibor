@@ -30,6 +30,7 @@ import {
 import { cn } from "@/lib/cn";
 import type { LucideIcon } from "lucide-react";
 import { HUE_CLASSES, type Hue } from "@/lib/workflow-hue";
+import { InfoTip } from "@/components/info-tip";
 import { useServedTheme } from "@/components/served-theme";
 import {
   toSentenceCase,
@@ -744,6 +745,8 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   /** What the card is about, as an icon on its hue before its title (S55-08, ADR 0120). */
   icon?: LucideIcon;
   hue?: Hue;
+  /** What the card explains beyond its title, in an (i) next to it (S91-34): the body stays light. */
+  info?: ReactNode;
 }
 
 const CARD_PADDINGS = { none: "", sm: "p-4", md: "p-5", lg: "p-8" } as const;
@@ -763,10 +766,12 @@ export function Card({
   padding = "md",
   icon,
   hue,
+  info,
   className,
   children,
   ...props
 }: CardProps) {
+  const { t } = useMessages();
   const hasHeader = title != null || eyebrow != null || action != null;
   return (
     <section
@@ -796,12 +801,19 @@ export function Card({
             <div className="min-w-0 space-y-1">
               {eyebrow != null && <Label>{eyebrow}</Label>}
               {typeof title === "string" ? (
-                <h2
-                  className="text-sm font-semibold text-ink"
-                  data-verbatim={verbatimTitle || undefined}
-                >
-                  {title}
-                </h2>
+                <div className="flex items-center gap-1">
+                  <h2
+                    className="text-sm font-semibold text-ink"
+                    data-verbatim={verbatimTitle || undefined}
+                  >
+                    {title}
+                  </h2>
+                  {info != null && (
+                    <InfoTip label={t("shell.infoTip.about", { title })}>
+                      {info}
+                    </InfoTip>
+                  )}
+                </div>
               ) : (
                 title
               )}
