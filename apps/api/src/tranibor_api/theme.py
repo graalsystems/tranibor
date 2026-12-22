@@ -10,7 +10,8 @@ This module is the Python half of `@graalsystems/theme`. It is driven by the fil
 the roles with their legacy names, the defaults, the derivation formulas and the shipped themes. A theme is
 judged in this order, which is the design system's:
 
-1. the legacy `--tranibor-*` role names are renamed (`normalise_legacy`; accepted until 0.35.0);
+1. the former `--tranibor-*` role names are refused since 0.35.0 (`normalise_legacy` still renames them,
+   for the design system's conformance suite, and the API turns its warnings into errors);
 2. a source theme (`extends`) is flattened onto its shipped parent (`resolve`);
 3. the resolved-form JSON Schema (`jsonschema`, Draft 2020-12);
 4. the product's own constraint: files live under `/api/v1/`;
@@ -45,8 +46,6 @@ logger = structlog.get_logger(__name__)
 Mode = Literal["dark", "light"]
 MODES: tuple[Mode, ...] = ("dark", "light")
 
-#: The legacy `--tranibor-*` role names are read until this release, then refused (plan C.5).
-LEGACY_NAMES_UNTIL = "0.35.0"
 #: The console's files are served by this API: a theme may reference nothing else.
 ASSET_PREFIX = "/api/v1/"
 SCHEMA_VERSION = 1
@@ -92,8 +91,9 @@ def legacy_roles() -> dict[str, str]:
     return table
 
 
-#: Feature-detected by the enterprise edition to choose between the two vocabularies.
-LEGACY_ROLES: dict[str, str] = legacy_roles()
+#: The former `--tranibor-*` names, to recognise a theme written in them. Private since 0.35.0: the enterprise
+#: edition keeps its own copy (tranibor_ee.anciens_noms) for the layers it stored under those names.
+_LEGACY_ROLES: dict[str, str] = legacy_roles()
 
 
 @lru_cache(maxsize=2)
@@ -476,7 +476,7 @@ def _speaks_legacy(theme: Mapping[str, Any]) -> bool:
         return False
     roles = set(themable_roles())
     return any(
-        name in LEGACY_ROLES and name not in roles
+        name in _LEGACY_ROLES and name not in roles
         for mode in MODES
         if _is_object(tokens.get(mode))
         for name in tokens[mode]
@@ -793,15 +793,28 @@ DEFAULT_THEME: dict[str, Any] = {
 }
 
 
+#: What a theme in the former names is told since 0.35.0 (ADR 0299 §6).
+_FORMER_NAMES_REFUSED = "the former `--tranibor-*` role names are no longer read since 0.35.0 (ADR 0299 §6)"
+
+
+def _former_names_refused(violations: Iterable[Violation]) -> list[Violation]:
+    """`legacy.renamed` and `legacy.conflict` are errors for the API: it serves no theme in former names."""
+    return [
+        Violation(v.path, f"{v.message}: {_FORMER_NAMES_REFUSED}", v.id, "error")
+        if v.id.startswith("legacy.")
+        else v
+        for v in violations
+    ]
+
+
 def check_theme(data: Any, *, strict: bool = False) -> list[Violation]:
-    """Every finding about `data`, warnings included (`legacy.renamed`: old names are read until 0.35.0)."""
+    """Every finding about `data`, warnings included; a former role name is an error (`legacy.renamed`)."""
     if not isinstance(data, dict):
         return [Violation("theme", "must be an object", "schema.type")]
     if "extends" in data:
-        return resolve([{"theme": data}], strict=strict)[1]
+        return _former_names_refused(resolve([{"theme": data}], strict=strict)[1])
     renamed_theme, renamed = normalise_legacy(data)
-    head = _strictly(renamed) if strict else renamed
-    return [*head, *validate(renamed_theme, strict=strict)]
+    return [*_former_names_refused(renamed), *validate(renamed_theme, strict=strict)]
 
 
 def validate_theme(data: Any) -> list[Violation]:

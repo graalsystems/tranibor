@@ -125,39 +125,36 @@ def test_a_schema_version_other_than_1_is_refused() -> None:
     assert {v.id for v in validate_theme(sample(schema_version=2))} == {"schema.const"}
 
 
-def test_the_legacy_names_are_read_and_warned_about_until_0_35_0() -> None:
-    from tranibor_api.theme import LEGACY_NAMES_UNTIL, LEGACY_ROLES, check_theme
+def test_the_former_names_are_refused_since_0_35_0() -> None:
+    """ADR 0299 §6: the former `--tranibor-*` names were read and warned about until 0.35.0; the API now
+    refuses them, by name, so a provider's or a deployment's theme in them falls back to the default."""
+    from tranibor_api.theme import check_theme
 
     legacy = {"id": "old", "product_name": "Old", "default_mode": "dark",
               "tokens": {"dark": {"accent": "#665edf", "ink": "#EDEEF1"}, "light": {}}}  # fmt: skip
-    found = check_theme(legacy)
-    assert {v.id for v in found} == {"legacy.renamed"} and all(v.severity == "warning" for v in found)
-    assert validate_theme(legacy) == []
-    assert LEGACY_ROLES["accent"] == "primary" and LEGACY_ROLES["ink"] == "foreground"
-    assert LEGACY_NAMES_UNTIL == "0.35.0"
+    found = validate_theme(legacy)
+    assert {v.id for v in found} == {"legacy.renamed"} and all(v.severity == "error" for v in found)
+    assert {v.path for v in found} == {"tokens.dark.accent", "tokens.dark.ink"}
+    assert all("0.35.0" in v.message for v in found)
+    # A source theme in the former names is refused the same way.
+    assert {v.id for v in validate_theme({**legacy, "extends": "graal"})} >= {"legacy.renamed"}
     # With `schema_version` the names are graal's and `accent` is not a role any more.
     assert {v.id for v in validate_theme({**legacy, "schema_version": 1})} == {"schema.propertyNames"}
+    assert check_theme(sample()) == []
 
 
-def test_the_legacy_names_are_removed_with_0_35_0() -> None:
-    """The window closes: at 0.35.0 this turns red until the shim is removed."""
-    import tomllib
-    from pathlib import Path
+def test_the_enterprise_edition_no_longer_reads_the_core_s_table() -> None:
+    """`LEGACY_ROLES` was public for the enterprise edition to tell the two vocabularies apart; it keeps its
+    own table since tranibor-ee#179, and the core's is private."""
+    import tranibor_api.theme as theme_module
 
-    from tranibor_api.theme import LEGACY_NAMES_UNTIL
-
-    version = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text("utf-8"))["project"][
-        "version"
-    ]
-    as_tuple = tuple(int(part) for part in version.split("."))
-    assert as_tuple < tuple(int(part) for part in LEGACY_NAMES_UNTIL.split(".")), (
-        f"{version} reached {LEGACY_NAMES_UNTIL}: delete the tranibor vocabulary of normalise_legacy"
-    )
+    assert not hasattr(theme_module, "LEGACY_ROLES")
+    assert not hasattr(theme_module, "LEGACY_NAMES_UNTIL")
 
 
 def test_normalising_twice_never_moves_a_colour() -> None:
     """`danger`, `info`: legacy text names AND graal solid roles; a legacy-only name makes it legacy."""
-    from tranibor_api.theme import LEGACY_ROLES, normalise_legacy
+    from tranibor_api.theme import _LEGACY_ROLES, normalise_legacy
 
     graal_only = {"id": "g", "tokens": {"dark": {"danger": "#ff6363", "info": "#60a5fa"}, "light": {}}}
     once, found = normalise_legacy(graal_only)
@@ -167,7 +164,7 @@ def test_normalising_twice_never_moves_a_colour() -> None:
     assert first["tokens"]["dark"] == {"danger-text": "#ff6363", "success-text": "#35d399"}
     second, again = normalise_legacy(first)  # still without schema_version: now graal-only names
     assert second == first and again == []
-    assert list(LEGACY_ROLES)[:2] == ["surface", "raised"]  # roles.json order
+    assert list(_LEGACY_ROLES)[:2] == ["surface", "raised"]  # roles.json order
 
 
 def test_a_graal_name_set_explicitly_beats_its_legacy_alias() -> None:

@@ -10828,9 +10828,9 @@ components:
       description: >
         Sparse overrides of the console's colour roles. The property names are the 101 overridable
         roles of the graal design system (`--g-<role>`, without the prefix), generated from
-        `@graalsystems/theme`. A role left out keeps the console default. The legacy `--tranibor-*` role
-        names are accepted on input until 0.35.0 and normalised to these names by the API: this
-        contract describes the new names only.
+        `@graalsystems/theme`. A role left out keeps the console default. The former `--tranibor-*` role
+        names were accepted on input until 0.35.0; since then the API refuses a theme written in them
+        (ADR 0299 §6).
       additionalProperties: false
       properties:
         agent: { $ref: "#/components/schemas/ThemeColour" }
