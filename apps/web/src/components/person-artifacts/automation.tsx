@@ -142,10 +142,10 @@ function ScheduleOf({ artifact, recipe }: { artifact: string; recipe: ArtifactRe
   const client = useQueryClient();
   const read = useSchedule(artifact);
   if (read.isPending) return null;
-  return <ScheduleForm key={read.data?.updated_at ?? "none"} artifact={artifact} recipe={recipe} schedule={read.data ?? null} onDone={() => client.invalidateQueries({ queryKey: recipeKey(artifact) })} />;
+  return <ScheduleForm key={read.data?.updated_at ?? "none"} artifact={artifact} recipe={recipe} schedule={read.data ?? null} onDone={() => Promise.all([client.invalidateQueries({ queryKey: recipeKey(artifact) }), client.invalidateQueries({ queryKey: delegationKey(artifact) })])} />;
 }
 
-function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string; recipe: ArtifactRecipe; schedule: ArtifactSchedule | null; onDone: () => void }) {
+function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string; recipe: ArtifactRecipe; schedule: ArtifactSchedule | null; onDone: () => unknown }) {
   const { t, locale } = useMessages();
   const client = useQueryClient();
   const scheduled = revisionOf(recipe, schedule?.version ?? recipe.scheduled_version);
@@ -153,21 +153,29 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
   const [when, setWhen] = useState({ cron: schedule?.cron ?? DEFAULT_CRON, timezone: schedule?.timezone ?? browserTimezone() });
   const { cron, timezone } = when;
   const [version, setVersion] = useState<number>((scheduled ?? recipe.revisions[0])?.last_version ?? recipe.current_version);
+  const saved = (answer: ArtifactSchedule) => {
+    client.setQueryData(scheduleKey(artifact), answer);
+    void onDone();
+  };
   const save = useMutation({
     mutationFn: () => assistantsApi.setArtifactSchedule(artifact, { cron, timezone, enabled: true, version }),
-    onSuccess: (answer) => {
-      client.setQueryData(scheduleKey(artifact), answer);
-      onDone();
-    },
+    onSuccess: saved,
   });
+  // The form's revision is one the owner's agreement does not cover (409 `agreement_required`): agree, then save.
+  const asked = agreementAsked(save.error);
+  const agreeThenSave = useAgreeThenSchedule(
+    artifact,
+    (wanted) => assistantsApi.setArtifactSchedule(artifact, { cron: wanted.cron ?? cron, timezone: wanted.timezone ?? timezone, enabled: true, version: wanted.version }),
+    saved,
+  );
   const remove = useMutation({
     mutationFn: () => assistantsApi.deleteArtifactSchedule(artifact),
     onSuccess: () => {
       client.setQueryData(scheduleKey(artifact), null);
-      onDone();
+      void onDone();
     },
   });
-  const failed = save.error ?? remove.error;
+  const failed = agreeThenSave.error ?? (asked ? null : save.error) ?? remove.error;
   return (
     <div className="space-y-2" data-testid="automation-schedule">
       <h3 className={LEGENDE}>{t("shell.automation.schedule.title")}</h3>
@@ -204,6 +212,7 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
         </label>
       </div>
       <p className="text-xs text-ink-muted">{t("shell.automation.schedule.hint")}</p>
+      {asked && <AgreeFirst asked={asked} pending={agreeThenSave.isPending} onAgree={() => agreeThenSave.mutate({ ...asked, cron, timezone })} />}
       {failed && (
         <p role="alert" className="text-xs text-danger-text">
           {said(failed)}
@@ -255,26 +264,35 @@ function Reaches({ artifact, recipe }: { artifact: string; recipe: ArtifactRecip
  */
 const moveAfterAgreementKey = (artifact: string) => `tranibor.move-after-agreement.${artifact}`;
 
-function rememberMoveAfterAgreement(artifact: string, version: number) {
+/** A schedule set once its owner agreed: the revision, and when it runs when the form chose it (else the schedule's). */
+type ScheduleAfterAgreement = { version: number; cron?: string; timezone?: string };
+
+function rememberMoveAfterAgreement(artifact: string, wanted: ScheduleAfterAgreement) {
   try {
-    window.sessionStorage.setItem(moveAfterAgreementKey(artifact), String(version));
+    window.sessionStorage.setItem(moveAfterAgreementKey(artifact), JSON.stringify(wanted));
   } catch {
     // Without storage the person moves the schedule again on their return: nothing is lost.
   }
 }
 
 /** The move waiting for this return from the provider, and whether the provider said they agreed. */
-function moveAfterAgreement(search: string, artifact: string): { version: number; agreed: boolean } | null {
-  let kept: string | null = null;
+function moveAfterAgreement(search: string, artifact: string): (ScheduleAfterAgreement & { agreed: boolean }) | null {
+  let kept: unknown = null;
   try {
-    kept = window.sessionStorage.getItem(moveAfterAgreementKey(artifact));
+    const raw = window.sessionStorage.getItem(moveAfterAgreementKey(artifact));
+    kept = raw ? JSON.parse(raw) : null;
   } catch {
     return null;
   }
-  const version = Number(kept);
   const outcome = automationConsentOutcome(search, artifact);
-  if (!kept || !Number.isInteger(version) || version < 1 || !outcome) return null;
-  return { version, agreed: outcome.agreed };
+  const one = (typeof kept === "number" ? { version: kept } : kept) as Partial<ScheduleAfterAgreement> | null;
+  if (!one || !outcome || typeof one.version !== "number" || !Number.isInteger(one.version) || one.version < 1) return null;
+  return {
+    version: one.version,
+    cron: typeof one.cron === "string" ? one.cron : undefined,
+    timezone: typeof one.timezone === "string" ? one.timezone : undefined,
+    agreed: outcome.agreed,
+  };
 }
 
 function forgetMoveAfterAgreement(artifact: string) {
@@ -285,6 +303,45 @@ function forgetMoveAfterAgreement(artifact: string) {
   }
 }
 
+/**
+ * Setting or moving the schedule refused 409 `agreement_required` (ADR 0338 §2): under it, which reads the revision
+ * makes in the person's name, and the gesture that agrees to that revision's exact list and then sets the schedule, also
+ * on the way back from the identity provider when agreeing goes through it (`Revisions` makes that last step).
+ */
+function useAgreeThenSchedule(artifact: string, schedule: (wanted: ScheduleAfterAgreement) => Promise<ArtifactSchedule>, onScheduled: (answer: ArtifactSchedule) => void) {
+  return useMutation({
+    mutationFn: async (wanted: ScheduleAfterAgreement & { agree_to: string[] }): Promise<ArtifactSchedule | null> => {
+      try {
+        await assistantsApi.agreeArtifactDelegation(artifact, { version: wanted.version, agree_to: wanted.agree_to });
+      } catch (cause) {
+        const consent = offlineConsentUrl(cause);
+        if (!consent) throw cause;
+        rememberMoveAfterAgreement(artifact, { version: wanted.version, cron: wanted.cron, timezone: wanted.timezone });
+        window.location.assign(consent);
+        return null;
+      }
+      return schedule(wanted);
+    },
+    onSuccess: (answer) => {
+      if (answer) onScheduled(answer);
+    },
+  });
+}
+
+function AgreeFirst({ asked, pending, onAgree }: { asked: { version: number; agree_to: string[] }; pending: boolean; onAgree: () => void }) {
+  const { t } = useMessages();
+  return (
+    <div className="space-y-2" data-testid="move-needs-agreement">
+      <p role="status" className="text-xs text-ink-muted">
+        {t("shell.automation.revisions.agreeFirst", { version: asked.version, reads: asked.agree_to.join(", ") })}
+      </p>
+      <Button size="sm" tone="accent" disabled={pending} onClick={onAgree}>
+        {t("shell.automation.revisions.agreeAndMove", { version: asked.version })}
+      </Button>
+    </div>
+  );
+}
+
 function Revisions({ artifact, recipe, locked }: { artifact: string; recipe: ArtifactRecipe; locked: boolean }) {
   const { t } = useMessages();
   const client = useQueryClient();
@@ -293,47 +350,36 @@ function Revisions({ artifact, recipe, locked }: { artifact: string; recipe: Art
   const scheduleRead = useSchedule(artifact);
   const schedule = scheduleRead.data ?? null;
   const run = useMutation({ mutationFn: (version: number) => assistantsApi.makeArtifactAgain(artifact, { version }) });
-  const moveTo = (version: number) =>
-    assistantsApi.setArtifactSchedule(artifact, { cron: schedule?.cron ?? DEFAULT_CRON, timezone: schedule?.timezone ?? "UTC", enabled: true, version });
+  const moveTo = (wanted: ScheduleAfterAgreement) =>
+    assistantsApi.setArtifactSchedule(artifact, {
+      cron: wanted.cron ?? schedule?.cron ?? DEFAULT_CRON,
+      timezone: wanted.timezone ?? schedule?.timezone ?? "UTC",
+      enabled: true,
+      version: wanted.version,
+    });
   const moved = (answer: ArtifactSchedule) => {
     client.setQueryData(scheduleKey(artifact), answer);
     void client.invalidateQueries({ queryKey: recipeKey(artifact) });
     void client.invalidateQueries({ queryKey: delegationKey(artifact) });
   };
-  const move = useMutation({ mutationFn: moveTo, onSuccess: moved });
-  // Moved to a revision whose reads in the owner's name their agreement does not cover (409 `agreement_required`):
-  // they agree to that revision's reads here, and the schedule moves there right after, or on their return from the
-  // identity provider when agreeing goes through it.
+  const move = useMutation({ mutationFn: (version: number) => moveTo({ version }), onSuccess: moved });
+  // Moved to a revision whose reads in the owner's name their agreement does not cover (409 `agreement_required`).
   const asked = agreementAsked(move.error);
-  const agreeThenMove = useMutation({
-    mutationFn: async (wanted: { version: number; agree_to: string[] }): Promise<ArtifactSchedule | null> => {
-      try {
-        await assistantsApi.agreeArtifactDelegation(artifact, { version: wanted.version, agree_to: wanted.agree_to });
-      } catch (cause) {
-        const consent = offlineConsentUrl(cause);
-        if (!consent) throw cause;
-        rememberMoveAfterAgreement(artifact, wanted.version);
-        window.location.assign(consent);
-        return null;
-      }
-      return moveTo(wanted.version);
-    },
-    onSuccess: (answer) => {
-      if (!answer) return;
-      moved(answer);
-      move.reset();
-    },
+  const agreeThenMove = useAgreeThenSchedule(artifact, moveTo, (answer) => {
+    moved(answer);
+    move.reset();
   });
-  // Back from the provider: the move it was for, made once the schedule is read, only when they agreed there.
+  // Back from the provider: the schedule it was for, set once the schedule is read, only when they agreed there.
   const [resume] = useState(() => (typeof window === "undefined" ? null : moveAfterAgreement(window.location.search, artifact)));
   const resumed = useRef(false);
+  const resumeMove = useMutation({ mutationFn: moveTo, onSuccess: moved });
   useEffect(() => {
     if (!resume || resumed.current || !scheduleRead.isSuccess) return;
     resumed.current = true;
     forgetMoveAfterAgreement(artifact);
-    if (resume.agreed && scheduleRead.data) move.mutate(resume.version);
-  }, [artifact, move, resume, scheduleRead.data, scheduleRead.isSuccess]);
-  const failed = run.error ?? agreeThenMove.error ?? (asked ? null : move.error);
+    if (resume.agreed) resumeMove.mutate(resume);
+  }, [artifact, resume, resumeMove, scheduleRead.isSuccess]);
+  const failed = run.error ?? agreeThenMove.error ?? resumeMove.error ?? (asked ? null : move.error);
   return (
     <div className="space-y-2" data-testid="automation-revisions">
       <h3 className={LEGENDE}>{t("shell.automation.revisions.title")}</h3>
@@ -363,14 +409,7 @@ function Revisions({ artifact, recipe, locked }: { artifact: string; recipe: Art
             </div>
             )}
             {!locked && asked && revision.version <= asked.version && asked.version <= revision.last_version && (
-              <div className="space-y-2" data-testid="move-needs-agreement">
-                <p role="status" className="text-xs text-ink-muted">
-                  {t("shell.automation.revisions.agreeFirst", { version: asked.version, reads: asked.agree_to.join(", ") })}
-                </p>
-                <Button size="sm" tone="accent" disabled={agreeThenMove.isPending} onClick={() => agreeThenMove.mutate(asked)}>
-                  {t("shell.automation.revisions.agreeAndMove", { version: asked.version })}
-                </Button>
-              </div>
+              <AgreeFirst asked={asked} pending={agreeThenMove.isPending} onAgree={() => agreeThenMove.mutate({ ...asked, version: asked.version })} />
             )}
           </li>
         ))}

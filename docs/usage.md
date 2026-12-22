@@ -5206,8 +5206,8 @@ reminded before it ends, and **Revoke the agreement** ends it at once. Without o
 run does not start: the schedule stops with "agree to the reads on its page" and you are told. An agreement covers
 one revision: **Move the schedule here** on a revision your agreement does not cover says so under it, and **Agree to
 the reads of version N and move the schedule there** agrees to that revision's reads (through the identity provider
-when it asks) and then moves the schedule, also on your way back from the provider. That agreement replaces the one of
-the revision the schedule ran.
+when it asks) and then moves the schedule, also on your way back from the provider; saving the schedule's form on such a revision offers the same. That
+agreement replaces the one of the revision the schedule ran.
 
 ### Offering a tool to groups
 

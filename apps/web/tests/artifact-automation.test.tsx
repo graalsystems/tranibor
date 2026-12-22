@@ -110,6 +110,7 @@ beforeEach(async () => {
   mocks.confirmWriteBatch.mockResolvedValue({ ...BATCH, state: "confirmed", lines: BATCH.lines.map((l) => ({ ...l, outcome: l.outcome === "waiting" ? "written" : l.outcome })) });
   mocks.refuseWriteBatch.mockResolvedValue({ ...BATCH, state: "refused" });
   mocks.artifactRuns.mockResolvedValue({ items: [] });
+  mocks.deleteArtifactSchedule.mockResolvedValue(undefined);
   mocks.artifactDelegation.mockResolvedValue({ artifact_id: "a9", version: 1, script_digest: "sha256:1", state: "not_needed", agree_to: [], reads: [] });
   mocks.agreeArtifactDelegation.mockResolvedValue({ artifact_id: "a9", version: 3, script_digest: "sha256:2", state: "active", agree_to: ["ledger__list_expenses"], reads: [] });
   window.sessionStorage.clear();
@@ -261,6 +262,34 @@ describe("the page of an automation", () => {
     expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 7 * * 1", timezone: "Europe/Paris", enabled: true, version: 3 });
     expect(window.sessionStorage.getItem("tranibor.move-after-agreement.a9")).toBeNull();
     vi.unstubAllGlobals();
+  });
+
+  it("the schedule's form set on a revision its agreement does not cover offers the same agreement, then saves what the form chose", async () => {
+    mocks.artifactSchedule.mockResolvedValue({ ...SCHEDULE, cron: "0 13 * * 4" });
+    mocks.artifactRecipe.mockResolvedValue({ ...RECIPE, scheduled_version: 1 });
+    mocks.setArtifactSchedule.mockRejectedValueOnce(await agreementRequired());
+    draw();
+    const schedule = await screen.findByTestId("automation-schedule");
+    fireEvent.change(within(schedule).getByLabelText("Revision it runs"), { target: { value: "3" } });
+    fireEvent.click(within(schedule).getByRole("button", { name: "Save the schedule" }));
+    const asked = await within(schedule).findByTestId("move-needs-agreement");
+    expect(within(schedule).queryByRole("alert")).toBeNull();
+    fireEvent.click(within(asked).getByRole("button", { name: "Agree to the reads of version 3 and move the schedule there" }));
+    await waitFor(() => expect(mocks.agreeArtifactDelegation).toHaveBeenCalledWith("a9", { version: 3, agree_to: ["ledger__list_expenses"] }));
+    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledTimes(2));
+    expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 13 * * 4", timezone: "Europe/Paris", enabled: true, version: 3 });
+  });
+
+  it("refreshes as whom a scheduled run reads once the schedule is set or removed", async () => {
+    mocks.artifactSchedule.mockResolvedValue(SCHEDULE);
+    mocks.artifactRecipe.mockResolvedValue({ ...RECIPE, scheduled_version: 1 });
+    draw();
+    const schedule = await screen.findByTestId("automation-schedule");
+    await waitFor(() => expect(mocks.artifactDelegation).toHaveBeenCalled());
+    const before = mocks.artifactDelegation.mock.calls.length;
+    fireEvent.click(within(schedule).getByRole("button", { name: "Remove the schedule" }));
+    await waitFor(() => expect(mocks.deleteArtifactSchedule).toHaveBeenCalledWith("a9"));
+    await waitFor(() => expect(mocks.artifactDelegation.mock.calls.length).toBeGreaterThan(before));
   });
 
   it("says a schedule that stopped by itself, in the server's sentence", async () => {

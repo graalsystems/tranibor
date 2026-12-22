@@ -10413,6 +10413,17 @@ stories:
       - "Move the schedule here refused 409 `agreement_required` says, under that revision and in the person's language, which reads it makes in their name and that their agreement covers another revision, with a button that agrees to that revision's exact list"
       - "Agreeing then moves the schedule to that revision; when agreeing goes through the identity provider, the move is made on the way back only when they agreed there"
     notes: "Found in production: the page only ever offered to agree for the revision on the schedule, so the server's answer (agree on its page for this version) named a gesture the page did not have, in English."
+  - id: S102-23
+    title: "fix(web): the schedule's form offers the agreement a revision needs, and the reads in your name follow the schedule"
+    stream: S102
+    sprint: 2
+    priority: 1
+    size: XS
+    depends_on: [S102-22]
+    acceptance:
+      - "Saving the schedule's form on a revision the agreement does not cover (409 `agreement_required`) offers the same agreement as Move the schedule here, then saves what the form chose (when, time zone, revision), also on the way back from the identity provider"
+      - "Setting or removing the schedule refreshes as whom a scheduled run reads: the agreement shown is the one of the revision the schedule now runs"
+    notes: "Found reviewing S102-22: the form reached the same dead end, and the agreement shown stayed the one of the previous revision until the page was reloaded."
   - id: S90-23
     title: "feat(web): an agent's Contents tab shows everything a version is made of, as text"
     stream: S90
