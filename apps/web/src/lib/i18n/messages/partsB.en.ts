@@ -843,6 +843,7 @@ export const partsB = {
   "partsB.dataClasses.sentence.assurance.contract": "under a contract held by the platform's operator",
   "partsB.dataClasses.sentence.assurance.declared": "declared by the provider",
   "partsB.dataClasses.or": "or",
+  "partsB.dataClasses.orElse": "Or",
   "partsB.dataClasses.name.public": "public",
   "partsB.dataClasses.name.internal": "internal",
   "partsB.dataClasses.name.secret": "secret",

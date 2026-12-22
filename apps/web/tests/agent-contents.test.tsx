@@ -36,7 +36,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       orgConnector: vi.fn(),
       pluginProfiles: vi.fn(),
       agentImages: vi.fn().mockResolvedValue([{ name: "triager", digest_pinned: false }]),
-      modelCatalogue: vi.fn().mockResolvedValue({ items: [] }),
+      modelCatalogue: vi.fn().mockResolvedValue({ entries: [], tiers: {} }),
     },
   };
 });

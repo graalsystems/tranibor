@@ -110,7 +110,7 @@ export function ModelDetail({ segments }: { segments: readonly string[] }) {
       {(model.tags ?? []).length > 0 && (
         <ul aria-label={t(key("tags"))} className="flex flex-wrap gap-1" data-testid="model-tags">
           {(model.tags ?? []).map((tag) => (
-            <li key={tag}>
+            <li key={tag} data-verbatim>
               <Badge tone="neutral">
                 <span data-verbatim>{tag}</span>
               </Badge>

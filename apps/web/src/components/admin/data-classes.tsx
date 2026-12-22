@@ -191,7 +191,7 @@ function PolicyEditor({ org, policy }: { org: string; policy: DataPolicy }) {
               <ol className="space-y-2">
                 {list.map((alternative, index) => (
                   <li key={index} data-testid={`alternative-${c}-${index}`}>
-                    {index > 0 && <p className="mb-1 text-xs font-medium text-ink-muted">{t("partsB.dataClasses.or")}</p>}
+                    {index > 0 && <p className="mb-1 text-xs font-medium text-ink-muted">{t("partsB.dataClasses.orElse")}</p>}
                     {editing?.class === c && editing.index === index ? (
                       <AlternativeForm
                         initial={alternative}

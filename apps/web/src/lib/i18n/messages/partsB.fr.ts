@@ -873,6 +873,7 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.dataClasses.sentence.assurance.contract": "sous un contrat détenu par l'opérateur de la plateforme", // lang: fr-ok
   "partsB.dataClasses.sentence.assurance.declared": "déclaré par le fournisseur", // lang: fr-ok
   "partsB.dataClasses.or": "ou", // lang: fr-ok
+  "partsB.dataClasses.orElse": "Ou", // lang: fr-ok
   "partsB.dataClasses.name.public": "publiques", // lang: fr-ok
   "partsB.dataClasses.name.internal": "internes", // lang: fr-ok
   "partsB.dataClasses.name.secret": "secrètes", // lang: fr-ok

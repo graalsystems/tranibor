@@ -158,8 +158,8 @@ describe("the page", () => {
     expect(card("public").getByText("Any model")).toBeInTheDocument();
     expect(card("internal").getByText("A model that keeps nothing after the call")).toBeInTheDocument();
     expect(card("internal").getByText("A model run on the organisation's own infrastructure")).toBeInTheDocument();
-    // The alternatives of a class are joined by a visible "or".
-    expect(card("internal").getAllByText("or")).toHaveLength(1);
+    // The alternatives of a class are joined by a visible "Or", in sentence case as every text the console writes.
+    expect(card("internal").getAllByText("Or")).toHaveLength(1);
     expect(card("secret").getByText("A model that keeps nothing after the call, under a contract held by the platform's operator")).toBeInTheDocument();
   });
 
