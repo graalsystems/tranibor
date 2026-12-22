@@ -5436,20 +5436,28 @@ stories:
     notes: "Found in production on 2026-12-21 (discussion 299b8cc8): a `run_task` of six sections was cut three times at the platform's default output limit (16 000 tokens). Ask 0.3.16 sets `runtime.max_output_tokens: 32000`; the platform's default is unchanged."
   - id: S63-158
     title: "fix(api,runner,core): every model call of the platform's loop streams, so a long answer is not cut by the 300 s wait"
-  - id: S63-160
-    title: "fix(api): a discussion's history is bounded whatever the model's window, and an old script is kept as a receipt"
-  - id: S63-159
-    title: "feat(api): the house assistant follows the version the core ships, unless an administrator holds it"
     stream: S63
     sprint: 8
     priority: 1
     size: S
     depends_on: [S63-150]
     notes: "A non-streamed call receives no byte until the answer is written, so the 300 s read timeout covered the whole generation: Ask asks 32 000 output tokens (250 to 320 s) and a prompt step may ask 128 000. The API (`complete()`) and the runner now always stream; one accumulation in `tranibor_core.model_stream` serves both, so the two paths cannot diverge again (S63-150)."
+  - id: S63-159
+    title: "feat(api): the house assistant follows the version the core ships, unless an administrator holds it"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
+    depends_on: [S63-51]
+    notes: "Found on 2026-12-22: production ran Ask 0.3.9 (acme) and 0.3.15 (globex) while the core shipped 0.3.15, so no fix since 0.3.9 reached acme. ADR 0352: the reconcile upgrades an `ask` still as the platform installed it, same major only, never a downgrade; an administrator holds a version explicitly (`hold` on the upgrade request)."
+  - id: S63-160
+    title: "fix(api): a discussion's history is bounded whatever the model's window, and an old script is kept as a receipt"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: S
     depends_on: [S63-46]
     notes: "Measured in production on 2026-12-22 (Ask, Claude Sonnet, window 1 000 000): the history was 55 k tokens of a call and was written to the prompt cache again after each 5-minute pause, because the compression threshold (half the window, 500 000) never fired. The threshold now has a ceiling of 48 000 estimated tokens and turns are dropped down to half of it (hysteresis), and an old tool call's long string arguments (a make's script) become receipts like old tool results. Amends ADR 0134 (addendum 2026-12-22)."
-    depends_on: [S63-51]
-    notes: "Found on 2026-12-22: production ran Ask 0.3.9 (renault) and 0.3.15 (diametral) while the core shipped 0.3.15, so no fix since 0.3.9 reached renault. ADR 0352: the reconcile upgrades an `ask` still as the platform installed it, same major only, never a downgrade; an administrator holds a version explicitly (`hold` on the upgrade request)."
   - id: S64-00
     title: "docs(adr): ADRs 0141 and 0142, the S64 plan, the backlog stories"
     stream: S64

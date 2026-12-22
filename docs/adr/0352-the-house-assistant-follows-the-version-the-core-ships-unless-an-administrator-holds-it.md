@@ -7,7 +7,7 @@
 
 ## Context
 On 2026-12-22 production ran three Ask versions at once (table `org_plugins`, name `ask`): the organisation
-`renault` ran **0.3.9**, `diametral` 0.3.15, while the core shipped 0.3.15 (0.3.16 in review). Every fix since
+`acme` ran **0.3.9**, `globex` 0.3.15, while the core shipped 0.3.15 (0.3.16 in review). Every fix since
 0.3.9 (budget caps S63-151, refusals S63-149, recipes by edits S102-17, the output limit S63-157…) reached an
 organisation only when an administrator upgraded by hand, and nothing told them to. Ask is the core's own
 assistant: bundled in the image, no MCP server, no code. It is closer to a part of the core than to a
@@ -22,7 +22,7 @@ third-party plugin, and a fix that does not reach the people it was written for 
    advisory lock as before; idempotent; a failure is logged and retried at the next start.
 2. **An administrator's decision stays final, and a hold is explicit.** "The platform's own" means
    `is_default` and source `offline`. Who installed or upgraded it is **not** a hold: in production on
-   2026-12-22 both `renault` (0.3.9) and `diametral` (0.3.15) carry an administrator's address in
+   2026-12-22 both `acme` (0.3.9) and `globex` (0.3.15) carry an administrator's address in
    `installed_by`, because someone once upgraded them routinely, and neither chose to stay on a version.
    A hold is `settings.ask.held_version`, written only by an explicit gesture: the new, additive field
    `hold` of `POST /orgs/{org}/plugins/ask/upgrade` (a contract change in `packages/contracts/openapi.yaml`;
