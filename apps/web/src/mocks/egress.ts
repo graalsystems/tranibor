@@ -12,8 +12,8 @@ import type { EgressRule, EgressVerdict } from "@/lib/types";
 import mcpCatalogueFile from "./mcp-catalogue.json";
 
 const CEILING: Record<string, string[]> = {
-  api: ["api.github.com", "github.com", "codeload.github.com"],
-  workers: ["api.github.com", "*.atlassian.net"],
+  api: ["api.github.com", "github.com", "codeload.github.com", "graph.microsoft.com", "*.acme.dev"],
+  workers: ["api.github.com", "*.atlassian.net", "graph.microsoft.com", "*.acme.dev"],
 };
 
 const iso = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -22,9 +22,17 @@ export const egressRules: EgressRule[] = [
   { id: "eg-1", host: "api.github.com", ports: [443], used_by: ["api"], status: "allowed", reason: "seeded from the skill sources", origin: "migration", requested_by: "platform", requested_at: iso(60 * 24), decided_by: "platform", decided_at: iso(60 * 24) },
   { id: "eg-2", host: "codeload.github.com", ports: [443], used_by: ["api"], status: "allowed", reason: "seeded from the skill sources", origin: "migration", requested_by: "platform", requested_at: iso(60 * 24), decided_by: "platform", decided_at: iso(60 * 24) },
   { id: "eg-3", host: "mcp.pending.test", ports: [443], used_by: ["api"], status: "requested", reason: "the vendor connector", origin: "org-connector:vendor", requested_by: "lea@acme.dev", requested_at: iso(90) },
+  { id: "eg-4", host: "graph.microsoft.com", ports: [443], used_by: ["api", "workers"], status: "allowed", reason: "the directory connector `entra-acme`", origin: "org-connector:entra-acme", requested_by: "augustin@acme.dev", requested_at: iso(60 * 20), decided_by: "augustin@acme.dev", decided_at: iso(60 * 20) },
+  { id: "eg-5", host: "old-tracker.acme.dev", ports: [443], used_by: ["api", "workers"], status: "allowed", reason: "the mcp connector `tracker`", origin: "org-connector:tracker", requested_by: "augustin@acme.dev", requested_at: iso(60 * 24 * 40), decided_by: "augustin@acme.dev", decided_at: iso(60 * 24 * 40) },
 ];
 
-let counter = 3;
+/** What names the demo's hosts, for whoever decides (as the API: nobody else is told). */
+const USES: Record<string, Pick<EgressRule, "uses" | "unused">> = {
+  "eg-4": { uses: [{ kind: "connector", name: "entra-acme", ref: "entra-acme" }] },
+  "eg-5": { uses: [], unused: true },
+};
+
+let counter = 5;
 
 function role(): "org_admin" | "contributor" {
   try {
@@ -126,7 +134,9 @@ export function egressApi(method: string, route: string, body: unknown): unknown
     return {
       mode: "enforce",
       ceiling: CEILING,
-      rules: egressRules.filter((r) => r.status !== "requested"),
+      rules: egressRules
+        .filter((r) => r.status !== "requested")
+        .map((r) => (role() === "org_admin" && r.status === "allowed" ? { ...r, ...USES[r.id] } : r)),
       requests: egressRules.filter((r) => r.status === "requested"),
       can_decide: role() === "org_admin",
     };

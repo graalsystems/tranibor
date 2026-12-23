@@ -106,6 +106,24 @@ describe("/admin/egress (S39-22)", () => {
     expect(api.checkOrgEgress).toHaveBeenCalledWith("acme", expect.objectContaining({ targets: [{ host: "mcp.example.test", port: 443, used_by: ["api"] }] }));
   });
 
+  it("says what uses each host, which ones have no known use, and what a revocation stops", async () => {
+    const used = overview(true);
+    const names = ["Jira", "Wiki", "CRM"];
+    used.rules[0] = { ...used.rules[0]!, uses: names.map((name) => ({ kind: "connector" as const, name, ref: name.toLowerCase() })) };
+    used.rules[1] = { ...used.rules[1]!, uses: [], unused: true };
+    vi.mocked(api.orgEgress).mockResolvedValue(used);
+    await view();
+    const table = await screen.findByTestId("egress-rules");
+    expect(within(table).getByText(/Used by/)).toBeInTheDocument();
+    expect(within(table).getByRole("link", { name: "Jira" })).toHaveAttribute("href", "/connectors/installed/jira");
+    expect(table).toHaveTextContent("Jira, Wiki and 1 more");
+    expect(table).toHaveTextContent("No known use · Connector vendor");
+    expect(screen.getByText(/2 allowed · 1 with no known use/)).toBeInTheDocument();
+    for (const box of within(table).getAllByRole("checkbox", { name: "Select this row" })) fireEvent.click(box);
+    fireEvent.click(within(table).getByRole("button", { name: "Revoke" }));
+    expect(await screen.findByTestId("confirmation")).toHaveTextContent("What uses it today stops working: Jira, Wiki, CRM.");
+  });
+
   it("an administrator revokes ticked hosts after a confirmation, and approves a request", async () => {
     vi.mocked(api.orgEgress).mockResolvedValue(overview(true));
     await view();
@@ -355,6 +373,22 @@ describe("/admin/egress/<id> (OR-1204-16)", () => {
       }),
     );
     expect(await within(rule).findByText("Saved.")).toBeInTheDocument();
+  });
+
+  it("names what uses the host, says when nothing known does, and what a revocation stops", async () => {
+    const used = overview(true);
+    used.rules[0] = { ...used.rules[0]!, uses: [{ kind: "knowledge_source", name: "The site", ref: "handbook" }] };
+    used.rules[1] = { ...used.rules[1]!, uses: [], unused: true };
+    vi.mocked(api.orgEgress).mockResolvedValue(used);
+    await view(page("r1"));
+    expect(await screen.findByRole("link", { name: "The site" })).toHaveAttribute("href", "/knowledge/handbook");
+    fireEvent.click(screen.getByRole("button", { name: "Revoke this host" }));
+    expect(screen.getByTestId("confirmation")).toHaveTextContent("stops working: The site.");
+    cleanup();
+    await view(page("r2"));
+    expect(await screen.findByText(/no connector and no knowledge source names this host any more/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Revoke this host" }));
+    expect(screen.getByTestId("confirmation")).not.toHaveTextContent("stops working");
   });
 
   it("revokes the host after a confirmation", async () => {

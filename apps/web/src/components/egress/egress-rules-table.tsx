@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback } from "react";
+import { Fragment, useCallback } from "react";
 import {
   DataTable,
   type BulkAction,
@@ -10,9 +10,9 @@ import {
 } from "@/components/data-table";
 import { Badge, type Tone } from "@/components/ui";
 import { boundsLine, familyLabel, hostLabel, readOrigin } from "@/lib/egress";
-import { relative } from "@/lib/format";
-import { useMessages } from "@/lib/i18n";
-import type { EgressRule } from "@/lib/types";
+import { relative, someOf } from "@/lib/format";
+import { useMessages, type MessageKey } from "@/lib/i18n";
+import type { EgressRule, EgressUse } from "@/lib/types";
 
 type Status = EgressRule["status"];
 
@@ -63,6 +63,40 @@ export function RuleOrigin({ origin }: { origin?: string }) {
   ) : (
     <span title={origin}>{label}</span>
   );
+}
+
+const USE_PAGE: Record<EgressUse["kind"], (ref: string) => string> = {
+  connector: (ref) => `/connectors/installed/${encodeURIComponent(ref)}`,
+  knowledge_source: (ref) => `/knowledge/${encodeURIComponent(ref)}`,
+};
+
+/** What names the host today, each linked to its page: `max` of them, the rest counted, all in the title. */
+export function RuleUses({ uses, max = 2 }: { uses: EgressUse[]; max?: number }) {
+  const { t } = useMessages();
+  const shown = uses.slice(0, max);
+  return (
+    <span title={uses.map((use) => use.name).join(", ")}>
+      {shown.map((use, at) => (
+        <Fragment key={`${use.kind}:${use.ref}:${use.name}`}>
+          {at > 0 && ", "}
+          <Link href={USE_PAGE[use.kind](use.ref)} className="underline">
+            {use.name}
+          </Link>
+        </Fragment>
+      ))}
+      {uses.length > shown.length &&
+        ` ${t("admin.egress.moreUses", { count: uses.length - shown.length })}`}
+    </span>
+  );
+}
+
+/** What stops when these hosts are closed, for the confirmation; empty when nothing known names them. */
+export function stopsWith(
+  rules: readonly EgressRule[],
+  t: (key: MessageKey, values?: Record<string, string>) => string,
+): string {
+  const names = [...new Set(rules.flatMap((rule) => (rule.uses ?? []).map((use) => use.name)))];
+  return names.length === 0 ? "" : ` ${t("admin.egress.stops", { names: someOf(names, 5) })}`;
 }
 
 /**
@@ -137,13 +171,23 @@ export function EgressRulesTable({
       : []),
     {
       key: "origin",
-      header: t("admin.egress.origin"),
+      // Whoever decides reads what names the host today; the API gives the others its origin only.
+      header: t(canDecide ? "admin.egress.usedBy" : "admin.egress.origin"),
       cell: (rule) => (
         <span className="text-xs">
-          <RuleOrigin origin={rule.origin} />
+          {rule.unused && <span className="text-warn">{t("admin.egress.unused")} · </span>}
+          {rule.uses?.length ? (
+            <RuleUses uses={rule.uses} />
+          ) : (
+            // Muted under "Used by": it says who asked for the host, not who calls it.
+            <span className={canDecide ? "text-ink-muted" : undefined}>
+              <RuleOrigin origin={rule.origin} />
+            </span>
+          )}
         </span>
       ),
-      sortValue: (rule) => readOrigin(rule.origin).label,
+      // The hosts nothing names come first: they are the ones to look at.
+      sortValue: (rule) => (rule.unused ? "" : (rule.uses?.[0]?.name ?? readOrigin(rule.origin).label)),
     },
     {
       key: "decided",
@@ -168,9 +212,11 @@ export function EgressRulesTable({
           disabled: (rows) => allowed(rows).length === 0,
           confirm: (rows) => {
             const open = allowed(rows);
-            return open.length === 1
-              ? t("admin.egress.revokeConfirmOne", { host: open[0]!.host })
-              : t("admin.egress.revokeConfirmMany", { count: open.length });
+            const question =
+              open.length === 1
+                ? t("admin.egress.revokeConfirmOne", { host: open[0]!.host })
+                : t("admin.egress.revokeConfirmMany", { count: open.length });
+            return question + stopsWith(open, t);
           },
           run: (rows) => onRevoke(allowed(rows)),
         },
@@ -192,6 +238,8 @@ export function EgressRulesTable({
             rule.origin,
             readOrigin(rule.origin).label,
             rule.reason ?? "",
+            ...(rule.uses ?? []).map((use) => use.name),
+            rule.unused ? t("admin.egress.unused") : "",
             rule.decided_by ?? "",
             rule.requested_by ?? "",
           ].join(" ")

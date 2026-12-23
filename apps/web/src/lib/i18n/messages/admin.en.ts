@@ -833,6 +833,13 @@ export const admin = {
   "admin.egress.status.requested": "requested",
   "admin.egress.status.refused": "refused",
   "admin.egress.status.revoked": "revoked",
+  "admin.egress.usedBy": "Used by",
+  "admin.egress.moreUses": "and {count} more",
+  "admin.egress.unused": "No known use",
+  "admin.egress.unusedCount": "{count} with no known use",
+  "admin.egress.unusedWhy":
+    "No known use: no connector and no knowledge source names this host any more. If nothing else calls it, revoke it.",
+  "admin.egress.stops": "What uses it today stops working: {names}.",
   "admin.egress.revokeConfirmOne":
     "Revoke {host}? The platform's clients refuse it from the next call; opening it again is a new decision.",
   "admin.egress.revokeConfirmMany":

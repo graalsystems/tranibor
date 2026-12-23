@@ -20108,6 +20108,16 @@ components:
         decided_at: { type: [string, "null"], format: date-time }
         decision_note: { type: [string, "null"] }
         refused_by_bounds: { type: [string, "null"], description: "why the organisation's own network bounds (ADR 0070) refuse this host whatever its status: `denied:<pattern>` or `not_allowed`; set by `getOrgEgress` only" }
+        uses: { type: array, items: { $ref: "#/components/schemas/EgressUse" }, description: "what names this host today, for whoever decides (`tools:grant`); set by `getOrgEgress` only" }
+        unused: { type: boolean, default: false, description: "opened for a connector or a knowledge source, and none names it any more; set by `getOrgEgress` only" }
+    EgressUse:
+      type: object
+      description: What names an opened host today.
+      required: [kind, name, ref]
+      properties:
+        kind: { type: string, enum: [connector, knowledge_source] }
+        name: { type: string }
+        ref: { type: string, description: "the connector's name, or the knowledge base's slug" }
     EgressTarget:
       type: object
       description: A host to check — a `url` (its host and port are read) or a `host` and `port`.

@@ -854,6 +854,13 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.egress.status.requested": "demandé", // lang: fr-ok
   "admin.egress.status.refused": "refusé", // lang: fr-ok
   "admin.egress.status.revoked": "révoqué", // lang: fr-ok
+  "admin.egress.usedBy": "Utilisé par", // lang: fr-ok
+  "admin.egress.moreUses": "et {count} de plus", // lang: fr-ok
+  "admin.egress.unused": "Aucun usage connu", // lang: fr-ok
+  "admin.egress.unusedCount": "{count} sans usage connu", // lang: fr-ok
+  "admin.egress.unusedWhy":
+    "Aucun usage connu : plus aucun connecteur ni aucune source de connaissances ne nomme cet hôte. Si rien d'autre ne l'appelle, révoquez-le.", // lang: fr-ok
+  "admin.egress.stops": "Ce qui s'en sert aujourd'hui cessera de fonctionner : {names}.", // lang: fr-ok
   "admin.egress.revokeConfirmOne":
     "Révoquer {host} ? Les clients de la plateforme le refusent dès le prochain appel ; le rouvrir sera une nouvelle décision.", // lang: fr-ok
   "admin.egress.revokeConfirmMany":
