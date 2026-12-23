@@ -11,7 +11,7 @@ import { ArtifactPage } from "@/components/person-artifacts/artifact-page";
 import { ApiError } from "@/lib/api";
 import { shortDate } from "@/lib/format";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/artifacts/a9" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => "/artifacts/a9", useSearchParams: () => new URLSearchParams(window.location.search) }));
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind", orgs: [{ slug: "northwind", name: "Northwind" }], moreOrgs: false }) }));
 
 const mocks = vi.hoisted(() => ({
@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   myArtifacts: vi.fn(),
   sharedArtifacts: vi.fn(),
   keepArtifact: vi.fn(),
+  unkeepArtifact: vi.fn(),
   publishArtifact: vi.fn(),
 }));
 vi.mock("@/lib/assistants-api", async (importOriginal) => {
@@ -94,6 +95,7 @@ function view() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  window.history.replaceState(null, "", "/artifacts/a9");
   mocks.artifact.mockResolvedValue(SHARED);
   mocks.artifactExport.mockImplementation(async (_id: string, _version: number, format: string) => new Blob(["# The guide\n\nRead me."], { type: format === "md" ? "text/markdown" : "application/octet-stream" }));
   URL.createObjectURL = vi.fn(() => "blob:local/1");
@@ -194,6 +196,53 @@ describe("an artifact's own page, for its owner", () => {
     await waitFor(() => expect(mocks.artifactExport).toHaveBeenLastCalledWith("a9", 1, "docx"));
     // The viewer found the page's answer: the head was not asked for twice.
     expect(mocks.artifact).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the version its address names, and its address follows the version chosen (S91-38)", async () => {
+    // The link Ask writes when a make ends: `/artifacts/{id}?version=N`.
+    window.history.replaceState(null, "", "/artifacts/a9?version=1");
+    mocks.artifact.mockResolvedValue(OWNED);
+    view();
+    const versions = within(await screen.findByTestId("owned-artifact")).getByLabelText("Version");
+    expect(versions).toHaveValue("1");
+    await waitFor(() => expect(mocks.artifactExport).toHaveBeenCalledWith("a9", 1, "docx"));
+    expect(mocks.artifactExport).not.toHaveBeenCalledWith("a9", 2, "docx");
+    // The latest needs no version in the address: the page follows it.
+    fireEvent.change(versions, { target: { value: "2" } });
+    expect(versions).toHaveValue("2");
+    expect(window.location.pathname + window.location.search).toBe("/artifacts/a9");
+    fireEvent.change(versions, { target: { value: "1" } });
+    expect(window.location.pathname + window.location.search).toBe("/artifacts/a9?version=1");
+  });
+
+  it.each(["9", "0", "last"])("shows the latest version when the address names one it does not have (%s)", async (asked) => {
+    window.history.replaceState(null, "", `/artifacts/a9?version=${asked}`);
+    mocks.artifact.mockResolvedValue(OWNED);
+    view();
+    expect(within(await screen.findByTestId("owned-artifact")).getByLabelText("Version")).toHaveValue("2");
+  });
+
+  it("stops keeping it, and the toggle is released once the server answered", async () => {
+    mocks.artifact.mockResolvedValue(OWNED);
+    mocks.unkeepArtifact.mockResolvedValue({ ...OWNED, kept: false, kept_at: null });
+    view();
+    const toggle = within(await screen.findByTestId("owned-artifact")).getByRole("button", { name: "Keep" });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).toHaveAttribute("aria-pressed", "false"));
+    expect(mocks.unkeepArtifact).toHaveBeenCalledWith("a9");
+  });
+
+  it("shows a revision that is a file as it was written, without an export", async () => {
+    const file = { type: "txt", kind: "file", media_type: "text/plain" };
+    mocks.artifact.mockResolvedValue({ ...OWNED, ...file, layout: null, version: 1, versions: { items: [revision(1, file)], meta: { has_more: false } } });
+    mocks.artifactContent.mockResolvedValue(new Blob(["as it was written"], { type: "text/plain" }));
+    view();
+    const owned = await screen.findByTestId("owned-artifact");
+    await waitFor(() => expect(mocks.artifactContent).toHaveBeenCalledWith("a9", 1));
+    expect(mocks.artifactExport).not.toHaveBeenCalled();
+    expect(within(owned).getByRole("link", { name: "Download My guide" })).toHaveAttribute("href", expect.stringMatching(/\/artifacts\/a9\/versions\/1\/content\?download=true$/));
+    expect(within(owned).queryByRole("tab")).not.toBeInTheDocument();
   });
 
   it("says that an artifact without a version has none", async () => {

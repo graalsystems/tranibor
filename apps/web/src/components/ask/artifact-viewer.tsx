@@ -203,8 +203,7 @@ function PageSource({ id, version, name }: { id: string; version: number; name: 
 /**
  * An artifact a person holds, read by its owner (S95-03 and S95-04, ADR 0295 §4 and §6): the versions the SERVER
  * numbered (`GET /artifacts/{id}`), the one in view, whether the person keeps it and who else reads it (S95-07).
- * It is the content of the panel beside a discussion, of the one the Artifacts page opens and of the artifact's
- * own page: one viewer, wherever its owner reads it.
+ * It is the content of the panel beside a discussion and of the artifact's own page: one viewer, wherever its owner reads it.
  */
 export function ArtifactViewer({
   artifact,

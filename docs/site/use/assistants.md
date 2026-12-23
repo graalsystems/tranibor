@@ -151,11 +151,12 @@ at the end of its retention, the artifact is erased with it. To hold on to one, 
 2. Open **Artifacts** in the navigation, under Ask. Its **Mine** tab lists what you kept, the last written first, with
    its layout, its latest version and when it was last written. A **Restricted** mark says that its latest
    version was written after the discussion read restricted content.
-3. Press an artifact's title to open it in the same preview: its versions, its source and its downloads.
+3. Press an artifact to open its page: its versions, its source and its downloads. The address names the
+   version you choose, so you can come back to it.
    **Open the discussion** goes back to the discussion that wrote it, as long as that discussion exists;
    **Erased** says it no longer does.
 4. To let one go, tick it and press **Stop keeping**: it goes with its discussion again. Pressing **Keep** again
-   in its preview does the same. Once its discussion is erased, an artifact cannot stop being kept, since it
+   on its page does the same. Once its discussion is erased, an artifact cannot stop being kept, since it
    would belong to nothing: the page says so, and you erase it instead.
 5. To erase one for good, tick it and press **Erase**, then confirm. Every version of it is erased.
 
@@ -168,7 +169,7 @@ assistant you ask. Keeping does not share it: nobody else reads it.
 You share an artifact with people of your organisation, one version of it at a time. Only you share it, only you
 change it, and its readers never see the discussion that wrote it.
 
-1. Open the artifact's preview, choose the version others should read, and press **Share**.
+1. Open the artifact's preview or its page, choose the version others should read, and press **Share**.
 2. Read what the dialog says first: which version will be read, and, under **Made from**, the knowledge bases,
    connectors, files, websites and tickets the discussion had read when that version was written. A reader gets
    what the artifact says, whatever their own rights at those sources.
