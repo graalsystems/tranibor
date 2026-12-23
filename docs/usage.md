@@ -5342,9 +5342,17 @@ says the two ways an automation reaches a connector, and shows what runs.
 A connector that answers under its own identity only (one organisation token) is never offered to Ask. On
 *Administration › Automations*, **Read in the connector's own identity** lets an administrator grant chosen **read**
 operations of such a connector to named members or groups, for their automations (recipes with tools, ADR 0334
-§10): choose the connector, tick its read operations (a write is never offered, and the API refuses one), give
-each an optional argument constraint (a JSON Schema the call's arguments must also satisfy, for instance one card's
-number), the members' addresses and the groups, an expiry within a year, and why. A granted member's automation may
+§10): choose the connector, tick its read operations (a write is never offered, and the API refuses one; above ten
+operations a search field narrows the list), limit what each may be asked, then give the members' addresses and the
+groups, an expiry within a year, and why. An operation whose server gives it no description says so.
+
+**Limit what it may be asked** has one row per argument the operation declares: no limit, exactly these values (one a
+line, or ticked among those the operation declares), between a minimum and a maximum for a number, or true or false.
+A call that leaves a limited argument out is refused; an argument without a limit may take any value. The fields write
+the argument constraint of ADR 0128 (a JSON Schema the call's arguments must also satisfy), shown and editable under
+**Advanced**: a rule the fields cannot say is kept as written. With no limit at all, the form says that the members may
+read everything the operation returns, and grants anyway. The list of grants says each operation's limit as a
+sentence, "no limit", or "a custom rule" with the rule to open. A granted member's automation may
 then name those operations; each call is checked against the grant before it leaves and made in the connector's
 own identity, by hand and on its schedule. **Revoke** stops it at the next call; an expired grant stops it too, and
 the automation's run says why (`grant_constraint`, `grant_expired`, `not_granted`). Every grant and revocation is

@@ -21,6 +21,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
       automationGrants: vi.fn(),
       createAutomationGrant: vi.fn(),
       revokeAutomationGrant: vi.fn(),
+      orgConnector: vi.fn(),
       members: vi.fn(),
       orgGroups: vi.fn(),
     },
@@ -31,7 +32,10 @@ const grant = (over: Record<string, unknown> = {}) => ({
   id: "g1",
   connector: "ledger",
   operations: [
-    { name: "list_lines", arguments: { properties: { card: { const: "1" } } } },
+    {
+      name: "list_lines",
+      arguments: { properties: { card: { const: "1" } }, required: ["card"] },
+    },
   ],
   members: ["ana@example.test"],
   groups: ["finance"],
@@ -52,7 +56,11 @@ const list = (over: Record<string, unknown> = {}) => ({
       name: "ledger",
       title: "Ledger",
       operations: [
-        { name: "list_lines", description: "lines", arguments: ["card"] },
+        {
+          name: "list_lines",
+          description: "lines",
+          arguments: ["archived", "card", "count", "state"],
+        },
         { name: "get_line", description: null, arguments: ["id"] },
       ],
     },
@@ -77,6 +85,23 @@ beforeEach(() => {
   vi.mocked(api.automationGrants).mockResolvedValue(list() as never);
   vi.mocked(api.createAutomationGrant).mockResolvedValue(grant() as never);
   vi.mocked(api.revokeAutomationGrant).mockResolvedValue(undefined as never);
+  vi.mocked(api.orgConnector).mockResolvedValue({
+    name: "ledger",
+    operations: [
+      {
+        name: "list_lines",
+        input_schema: {
+          properties: {
+            card: { type: "string" },
+            count: { type: "integer" },
+            state: { type: "string", enum: ["open", "closed"] },
+            archived: { type: "boolean" },
+          },
+        },
+      },
+      { name: "get_line", input_schema: { properties: { id: {} } } },
+    ],
+  } as never);
   vi.mocked(api.members).mockResolvedValue({
     items: [
       {
@@ -105,8 +130,8 @@ describe("Reads granted to automations, on the Automations page of the administr
     show();
     const live = await screen.findByTestId("automation-grant-g1");
     expect(
-      within(live).getByText("list_lines (bounded arguments)"),
-    ).toBeInTheDocument();
+      within(live).getByText("list_lines").closest("li"),
+    ).toHaveTextContent("list_lines: only card = 1");
     expect(
       within(live).getByText("ana@example.test, finance"),
     ).toBeInTheDocument();
@@ -189,13 +214,19 @@ describe("Reads granted to automations, on the Automations page of the administr
 
   it("says the grants take effect only once automations are on, and keeps them (S102-10)", async () => {
     const { unmount } = show("off");
-    expect(await screen.findByTestId("automation-grants-off")).toHaveTextContent(
+    expect(
+      await screen.findByTestId("automation-grants-off"),
+    ).toHaveTextContent(
       "take effect only once an administrator turns automations on",
     );
-    expect(await screen.findByTestId("automation-grant-g1")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("automation-grant-g1"),
+    ).toBeInTheDocument();
     unmount();
     show("on");
-    expect(await screen.findByTestId("automation-grant-g1")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("automation-grant-g1"),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("automation-grants-off")).toBeNull();
   });
 
@@ -207,5 +238,223 @@ describe("Reads granted to automations, on the Automations page of the administr
     const live = await screen.findByTestId("automation-grant-g1");
     expect(within(live).queryByRole("button")).toBeNull();
     expect(screen.queryByTestId("automation-grant-form")).toBeNull();
+  });
+});
+
+/** The form, on the ledger, with `operation` ticked and one member picked. */
+async function ticked(operation = "list_lines") {
+  show();
+  const form = await screen.findByTestId("automation-grant-form");
+  fireEvent.change(within(form).getByLabelText("Connector"), {
+    target: { value: "ledger" },
+  });
+  fireEvent.click(
+    within(form).getByRole("checkbox", { name: new RegExp(operation) }),
+  );
+  await pick(within(form).getByLabelText("Members"), "ana@example.test");
+  return form;
+}
+
+const limit = (form: HTMLElement, name: string, value: string) =>
+  fireEvent.change(
+    within(form).getByLabelText(`Limit of ${name} for list_lines`),
+    { target: { value } },
+  );
+const type = (form: HTMLElement, label: string, value: string) =>
+  fireEvent.change(within(form).getByLabelText(label), {
+    target: { value },
+  });
+const advanced = (form: HTMLElement) =>
+  within(form).getByLabelText<HTMLTextAreaElement>(
+    "Argument constraint of list_lines",
+  );
+const grantIt = (form: HTMLElement) =>
+  fireEvent.click(within(form).getByRole("button", { name: "Grant" }));
+const sentOperations = async () => {
+  await waitFor(() => expect(api.createAutomationGrant).toHaveBeenCalled());
+  return vi.mocked(api.createAutomationGrant).mock.calls[0]![1].operations;
+};
+const WARNING = "No limit: they may read everything this operation returns.";
+
+describe("Limiting a granted read from fields (S108-08)", () => {
+  it("writes the fields as the JSON Schema that is sent, each limited argument required", async () => {
+    const form = await ticked();
+    await within(form).findByLabelText("Limit of card for list_lines");
+    expect(within(form).getByText(WARNING)).toBeInTheDocument();
+    limit(form, "card", "values");
+    type(form, "Values of card for list_lines", "C-1");
+    limit(form, "count", "range");
+    type(form, "Minimum of count for list_lines", "1");
+    type(form, "Maximum of count for list_lines", "5");
+    limit(form, "state", "values");
+    fireEvent.click(within(form).getByRole("checkbox", { name: "closed" }));
+    limit(form, "archived", "false");
+    expect(within(form).queryByText(WARNING)).toBeNull();
+    const schema = {
+      properties: {
+        archived: { const: false },
+        card: { const: "C-1" },
+        count: { type: "integer", minimum: 1, maximum: 5 },
+        state: { const: "closed" },
+      },
+      required: ["archived", "card", "count", "state"],
+    };
+    expect(JSON.parse(advanced(form).value)).toEqual(schema);
+    grantIt(form);
+    expect(await sentOperations()).toEqual([
+      { name: "list_lines", arguments: schema },
+    ]);
+  });
+
+  it("grants with no limit after saying so, without blocking", async () => {
+    const form = await ticked();
+    expect(within(form).getByText(WARNING)).toBeInTheDocument();
+    grantIt(form);
+    expect(await sentOperations()).toEqual([
+      { name: "list_lines", arguments: null },
+    ]);
+  });
+
+  it("does not send an unfinished limit as no limit", async () => {
+    const form = await ticked();
+    await within(form).findByLabelText("Limit of card for list_lines");
+    limit(form, "card", "values");
+    grantIt(form);
+    expect(
+      await screen.findByText(
+        "list_lines: give a value for card, or choose “No limit”.",
+      ),
+    ).toBeInTheDocument();
+    expect(api.createAutomationGrant).not.toHaveBeenCalled();
+  });
+
+  it("keeps a rule the fields cannot say exactly as written, and leaves them off", async () => {
+    const form = await ticked();
+    await within(form).findByLabelText("Limit of card for list_lines");
+    const written = { properties: { card: { pattern: "^C-" } } };
+    fireEvent.change(advanced(form), {
+      target: { value: JSON.stringify(written) },
+    });
+    expect(within(form).getByText(/was written by hand/)).toBeInTheDocument();
+    expect(
+      within(form).getByLabelText("Limit of card for list_lines"),
+    ).toBeDisabled();
+    expect(within(form).queryByText(WARNING)).toBeNull();
+    grantIt(form);
+    expect(await sentOperations()).toEqual([
+      { name: "list_lines", arguments: written },
+    ]);
+  });
+
+  it("reads a rule typed under Advanced into the fields when they can say it", async () => {
+    const form = await ticked();
+    await within(form).findByLabelText("Limit of card for list_lines");
+    fireEvent.change(advanced(form), {
+      target: {
+        value: '{"properties":{"card":{"const":"C-9"}},"required":["card"]}',
+      },
+    });
+    expect(
+      within(form).getByLabelText("Values of card for list_lines"),
+    ).toHaveValue("C-9");
+    limit(form, "count", "values");
+    type(form, "Values of count for list_lines", "2");
+    grantIt(form);
+    expect(await sentOperations()).toEqual([
+      {
+        name: "list_lines",
+        arguments: {
+          properties: { card: { const: "C-9" }, count: { const: 2 } },
+          required: ["card", "count"],
+        },
+      },
+    ]);
+  });
+
+  it("says each granted operation's limit, none, or a custom rule with the rule to open", async () => {
+    vi.mocked(api.automationGrants).mockResolvedValue(
+      list({
+        items: [
+          grant({
+            operations: [
+              { name: "open", arguments: null },
+              {
+                name: "bounded",
+                arguments: {
+                  properties: {
+                    card: { enum: ["C-1", "C-2"] },
+                    count: { type: "integer", minimum: 1, maximum: 5 },
+                  },
+                  required: ["card", "count"],
+                },
+              },
+              // It may be left out: saying "only card = 1" would be wrong.
+              {
+                name: "loose",
+                arguments: { properties: { card: { const: "1" } } },
+              },
+            ],
+          }),
+        ],
+      }) as never,
+    );
+    show();
+    const row = await screen.findByTestId("automation-grant-g1");
+    const line = (name: string) => within(row).getByText(name).closest("li");
+    expect(line("open")).toHaveTextContent("open: no limit");
+    expect(line("bounded")).toHaveTextContent(
+      "bounded: only card = C-1 or C-2 and count between 1 and 5",
+    );
+    expect(line("loose")).toHaveTextContent("loose: a custom rule");
+    expect(line("loose")).not.toHaveTextContent("only");
+    expect(within(row).getByText("Show the rule of loose")).toBeInTheDocument();
+  });
+
+  it("says an operation has no description", async () => {
+    show();
+    const form = await screen.findByTestId("automation-grant-form");
+    type(form, "Connector", "ledger");
+    expect(within(form).getByText("No description")).toBeInTheDocument();
+    fireEvent.click(within(form).getByRole("checkbox", { name: /get_line/ }));
+    expect(
+      within(form).getByText(
+        "This operation has no description: ask who runs the connector what it returns",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      await within(form).findByText("Can only be limited under Advanced."),
+    ).toBeInTheDocument();
+  });
+
+  it("searches the operations when there are more than ten, keeping the ticked ones", async () => {
+    const many = Array.from({ length: 11 }, (_, i) => ({
+      name: `read_${i}`,
+      description: i === 7 ? "the invoices" : "rows",
+      arguments: [],
+    }));
+    vi.mocked(api.automationGrants).mockResolvedValue(
+      list({
+        grantable: [{ name: "ledger", title: "Ledger", operations: many }],
+      }) as never,
+    );
+    show();
+    const form = await screen.findByTestId("automation-grant-form");
+    type(form, "Connector", "ledger");
+    fireEvent.click(within(form).getByRole("checkbox", { name: /read_2/ }));
+    type(form, "Search operations", "invoices");
+    expect(
+      within(form).getByRole("checkbox", { name: /read_7/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(form).getByRole("checkbox", { name: /read_2/ }),
+    ).toBeChecked();
+    expect(within(form).queryByRole("checkbox", { name: /read_3/ })).toBeNull();
+  });
+
+  it("has no search field for a few operations", async () => {
+    show();
+    const form = await screen.findByTestId("automation-grant-form");
+    type(form, "Connector", "ledger");
+    expect(within(form).queryByLabelText("Search operations")).toBeNull();
   });
 });
