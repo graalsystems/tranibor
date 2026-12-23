@@ -227,8 +227,9 @@ Whatever the choice, a page made from restricted content or from a file never ru
 
 ### Thumbs and feedback
 
-Under the last answer, press the thumb up (**Good answer**) or the thumb down (**Bad answer**). A text
-box, **A comment (optional)**, opens; press **Send feedback**. A thumb down can become a test case for the
+Under the last answer, press the thumb up (**Good answer**) or the thumb down (**Bad answer**). The thumb
+is recorded as soon as you press it, and the other thumb changes it. A text box, **A comment (optional)**,
+opens: to add a comment, write it and press **Send feedback**. A thumb down can become a test case for the
 people who maintain the assistant, but it only does so after one of them has read it and decided. Your
 comment does not enter a test on its own.
 

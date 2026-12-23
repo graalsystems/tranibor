@@ -13,7 +13,10 @@ import { focusOfChoice, EVERYTHING_VALUE, ScopeChip } from "./scope-chip";
 /** How often the number of agents at work is read again. */
 export const IN_FLIGHT_REFRESH_MS = 30_000;
 
-/** What is going on, in one line: what waits for the person, how many agents work; parts at zero are left out. */
+/**
+ * What is going on, in one line: how many agents work, or that all is quiet. What waits for the person is said
+ * once on the page, by the band below (S63-168): here it only keeps "quiet" from being claimed.
+ */
 export function SummaryLine({ org }: { org: string }) {
   const { t } = useMessages();
   const waiting = useWaiting(org);
@@ -27,25 +30,16 @@ export function SummaryLine({ org }: { org: string }) {
   if (!loaded) return <p className="min-h-6" aria-hidden />;
   const count = waiting.data?.count ?? 0;
   const agents = activity.data?.in_flight.length ?? 0;
-  const parts: string[] = [];
-  if (count > 0)
-    parts.push(
-      count === 1
-        ? t("home.summary.waitingOne")
-        : t("home.summary.waitingMany", { count }),
-    );
-  if (agents > 0)
-    parts.push(
-      agents === 1
-        ? t("home.summary.agentsOne")
-        : t("home.summary.agentsMany", { count: agents }),
-    );
   return (
     <p
-      className="text-center text-base text-ink-muted"
+      className="min-h-6 text-center text-base text-ink-muted"
       data-testid="home-summary"
     >
-      {parts.length > 0 ? parts.join(" · ") : t("home.summary.quiet")}
+      {agents > 0
+        ? agents === 1
+          ? t("home.summary.agentsOne")
+          : t("home.summary.agentsMany", { count: agents })
+        : count === 0 && t("home.summary.quiet")}
     </p>
   );
 }
