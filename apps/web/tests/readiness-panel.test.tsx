@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { askWho, groupReadiness, localHref, ReadinessPanel, readyItemsChoice } from "@/components/project-settings/readiness-panel";
 import type { ProjectReadiness, ReadinessItem } from "@/lib/types";
@@ -204,7 +204,8 @@ describe("the ready items fold away once nothing is left to do", () => {
       readiness(seasoned.map((i) => (i.id === "budgets" ? { ...i, state: "todo" as const } : i))),
     );
     await act(() => client.invalidateQueries({ queryKey: ["readiness", "dev"] }));
-    expect(outside()).toEqual(["connector-cd", "budgets"]);
+    // The query tells its observers on a later tick than the refetch's end: wait for the new answer's render.
+    await waitFor(() => expect(outside()).toEqual(["connector-cd", "budgets"]));
     // Something is to do again: with no choice made, the ready items open with it.
     expect(fold().open).toBe(true);
   });
