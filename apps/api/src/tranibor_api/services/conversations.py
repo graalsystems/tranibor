@@ -175,6 +175,11 @@ async def open_conversation(  # noqa: PLR0913 - the terms of a conversation, one
     return record
 
 
+def conversation_cap(record: AgentSessionRecord) -> float:
+    """What the conversation may spend in all, as its turn checks it first: its `max_usd`, set at opening."""
+    return record.max_usd if record.max_usd is not None else DEFAULT_SESSION_USD
+
+
 def last_activity(record: AgentSessionRecord) -> datetime:
     return aware(record.last_activity_at or record.created_at) or utcnow()
 
@@ -250,6 +255,7 @@ async def _turn(
     """Reopen an idle conversation, refuse what is refused, claim the turn, reserve, mint the turn's key,
     run the loop, settle the key."""
     from .agents import resolve_agent
+    from .assistant_access import REFUSED_CAP
     from .assistant_conversations import assistant_caps
     from .budgets import DEFAULT_FLOOR_USD
     from .lent_turns import account_for
@@ -284,14 +290,15 @@ async def _turn(
         if own := await _on_their_account(session, record, project, text, read, replace_last, wants, account):
             return own
         replace_last = False  # the turn that failed cut the last exchange already
-    cap = record.max_usd if record.max_usd is not None else DEFAULT_SESSION_USD
+    cap = conversation_cap(record)
     left = round(cap - record.cost_usd, 6)
     if left < DEFAULT_FLOOR_USD:
         raise ApiError(
             409,
             "Budget exhausted",
             f"the conversation's cap of ${cap:.2f} is spent (${record.cost_usd:.4f}): no turn is taken",
-            extra={"code": "budget_exhausted"},
+            # S102-28: the cap is named, so the person is told what to do (a new discussion).
+            extra={"code": "budget_exhausted", "cap": "conversation"},
         )
     if record.installation_id is not None:
         # Two turns of one installation read its month and reserve from it one after the other: the lock
@@ -311,7 +318,10 @@ async def _turn(
             409,
             "Budget exhausted",
             f"the turn does not start: {reservation.describe()}",
-            extra={"code": "budget_exhausted"},
+            extra={
+                "code": "budget_exhausted",
+                "cap": REFUSED_CAP.get(reservation.bound_by, reservation.bound_by),
+            },
         )
     # The number, the lease and `retention_until`, under the row's lock, committed before anything slow.
     number = await claim_turn(session, record)

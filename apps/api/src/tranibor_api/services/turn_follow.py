@@ -171,6 +171,8 @@ def start_turn(
                         "status": refused.status_code,
                         "detail": refused.detail,
                         **({"code": refused.extra["code"]} if refused.extra.get("code") else {}),
+                        # S102-28: a budget refusal names its cap, so the person is told what to do.
+                        **({"cap": refused.extra["cap"]} if refused.extra.get("cap") else {}),
                     }
                 ),
                 last=True,

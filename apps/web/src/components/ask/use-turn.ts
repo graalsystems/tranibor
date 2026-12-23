@@ -15,7 +15,7 @@ import {
   type Conversation,
   type TurnHandlers,
 } from "@/lib/assistants-api";
-import { askErrorCodeOf, askErrorKey } from "@/lib/ask-errors";
+import { askErrorCodeOf, askErrorKey, isBudgetRefusal, refusedCapOf } from "@/lib/ask-errors";
 import { useMessages } from "@/lib/i18n";
 import { withSource } from "./source-list";
 import { withStep } from "./step-list";
@@ -59,7 +59,14 @@ export interface TurnView {
   /** A turn of another tab or replica is being followed or polled. */
   following: boolean;
   error: string | null;
+  /** S102-28: the error is the turn's budget; `cap` is the one the server named, if it named one. */
+  budget: { cap: string | null } | null;
   missing: ConnectLink[];
+}
+
+/** The budget refusal behind a code, kept so the thread can say which cap and what to do. */
+function budgetOf(code: string | null | undefined, cap?: string | null): TurnView["budget"] {
+  return isBudgetRefusal(code) ? { cap: cap ?? null } : null;
 }
 
 const IDLE: TurnView = {
@@ -73,6 +80,7 @@ const IDLE: TurnView = {
   busy: false,
   following: false,
   error: null,
+  budget: null,
   missing: [],
 };
 
@@ -128,11 +136,12 @@ export function useTurn(id: string): TurnView & {
         setView((v) => ({
           ...v,
           error: why === null ? v.error : cost ? `${why} ${cost}` : why,
+          budget: why === null ? v.budget : budgetOf(answer.error?.code),
           reach: answer.reach ?? null,
           missing: connectLinksOf(acc.text || answer.output_text || "", answer.missing_accounts ?? []),
         }));
       },
-      onError: (_message, code) => setView((v) => ({ ...v, error: t(askErrorKey(code)) })),
+      onError: (_message, code, cap) => setView((v) => ({ ...v, error: t(askErrorKey(code)), budget: budgetOf(code, cap) })),
       // What streamed before a tool was called is the model's working, not its answer: the stored conversation
       // leaves it out too (found in production, 2026-12-17: "The routes themselves must be in app.py.").
       onStep: (step) => {
@@ -157,13 +166,14 @@ export function useTurn(id: string): TurnView & {
         return true;
       } catch (cause) {
         if (!(cause instanceof DOMException && cause.name === "AbortError")) {
-          setView((v) => ({ ...v, error: t(askErrorKey(askErrorCodeOf(cause))) }));
+          const code = askErrorCodeOf(cause);
+          setView((v) => ({ ...v, error: t(askErrorKey(code)), budget: budgetOf(code, refusedCapOf(cause)) }));
         }
         // An answer the API refused (4xx) never started: the message may be given back to the box.
         return !(cause instanceof ApiError && cause.status >= 400 && cause.status < 500);
       } finally {
         running.current = false;
-        setView((v) => ({ ...IDLE, error: v.error, missing: v.missing }));
+        setView((v) => ({ ...IDLE, error: v.error, budget: v.budget, missing: v.missing }));
         await settle();
       }
     },
@@ -202,7 +212,7 @@ export function useTurn(id: string): TurnView & {
       }
     } finally {
       running.current = false;
-      setView((v) => ({ ...IDLE, error: v.error }));
+      setView((v) => ({ ...IDLE, error: v.error, budget: v.budget }));
       await settle();
     }
   }, [handlers, id, poll, settle, t]);

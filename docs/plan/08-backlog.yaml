@@ -10504,6 +10504,18 @@ stories:
       - "The schedule's form offers The newest revision, each time, and the page says the schedule runs the newest revision"
       - "A newest revision that reads more than the agreement covers is not started and stops the schedule with the sentence that asks to agree on its page"
     notes: "Asked by the owner on 2026-12-23: the Thursday review kept running an old revision until someone moved the schedule by hand."
+  - id: S102-28
+    title: "contract(api), feat(api,web): an Ask discussion shows what it has left to spend"
+    stream: S102
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S63-15]
+    acceptance:
+      - "`GET /me/conversations/{id}` carries `budget`: the discussion's spend and cap, and the person's month spend and cap on its installation (null when the installation sets no month cap), computed by the pieces that refuse the turn, with no migration"
+      - "Near the box, a discreet line says it (2.54 $ of 5 $ spent in this discussion · 12 $ of 50 $ this month), and turns to a warning from 80 % of a cap"
+      - "A turn refused for its budget names the cap (`cap` on the 409 and on the stream's `error` event), and the discussion says what to do: a new discussion, or next month and an administrator"
+    notes: "Found in production: a person building a tool with Ask in one long discussion had spent 3.85 $ of its 5 $ without the discussion ever saying so; the next long turns would have been refused mid-work."
   - id: S90-23
     title: "feat(web): an agent's Contents tab shows everything a version is made of, as text"
     stream: S90

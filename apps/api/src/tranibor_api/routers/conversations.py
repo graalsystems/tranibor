@@ -41,7 +41,7 @@ from ..schemas.agent_sessions import (
     ConversationUpdate,
 )
 from ..services.ask_sources import is_house, person_sources
-from ..services.assistant_conversations import require_audience
+from ..services.assistant_conversations import conversation_budget, require_audience
 from ..services.conversation_assistant import with_assistant
 from ..services.conversation_feedback import feedback_dto, give_feedback
 from ..services.conversation_follow import append_notes
@@ -230,6 +230,7 @@ async def get_my_conversation(conversation_id: str, session: Db, principal: Me) 
     await append_notes(session, principal, record)
     conversation = conversation_of(record)
     await attach_to_messages(session, conversation, principal)
+    conversation.budget = await conversation_budget(session, record)  # S102-28
     return (await with_assistant(session, principal, [record], [conversation]))[0]
 
 
@@ -256,6 +257,7 @@ async def update_my_conversation(
     await session.flush()
     conversation = conversation_of(record)
     await attach_to_messages(session, conversation, principal)
+    conversation.budget = await conversation_budget(session, record)  # the client replaces its copy with this
     return (await with_assistant(session, principal, [record], [conversation]))[0]
 
 
@@ -336,7 +338,7 @@ async def _answered(run: TurnRun) -> AgentResponse:
             int(detail["status"]),
             "Turn refused",
             str(detail["detail"]),
-            extra={"code": detail["code"]} if detail.get("code") else None,
+            extra={key: detail[key] for key in ("code", "cap") if detail.get(key)} or None,
         )
     return AgentResponse.model_validate_json(data)
 

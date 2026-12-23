@@ -22,14 +22,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db.models import AgentSessionRecord, AssistantInstallation, Organization
 from ..errors import conflict, not_found, unprocessable
 from ..rbac import Permission, Principal
+from ..schemas.agent_sessions import ConversationBudget
 from ..schemas.assistants import ConversationScope, MyAssistant
 from . import assistants
-from .assistant_access import caps_of, holds, turn_caps
+from .assistant_access import caps_of, holds, person_month, turn_caps
 from .assistant_catalogue import memory_spaces_of, tasks_of
 from .assistant_defaults import defaults_of
 from .assistant_sources import needs_for
 from .conversation_scope import resolve_scope
-from .conversations import DEFAULT_CONVERSATION_USD, open_conversation
+from .conversations import DEFAULT_CONVERSATION_USD, conversation_cap, open_conversation
 
 
 async def audience_installation(
@@ -166,3 +167,27 @@ async def assistant_caps(session: AsyncSession, record: AgentSessionRecord) -> d
     if row is None:
         return {}
     return await turn_caps(session, row, record.user_id, record.cost_usd)
+
+
+async def conversation_budget(session: AsyncSession, record: AgentSessionRecord) -> ConversationBudget:
+    """What the discussion spent against the caps its next turn is checked against (S102-28), from the same
+    pieces: `conversation_cap` (the turn's first check), the installation's caps (`caps_of`, the remainders of
+    `turn_caps`), and `person_month` (what the person's month cap subtracts). The installation's own month is
+    the organisation's, not shown to the person: a turn it refuses says so."""
+    cap = conversation_cap(record)
+    month_spent: float | None = None
+    month_cap: float | None = None
+    row = await session.get(AssistantInstallation, record.installation_id) if record.installation_id else None
+    if row is not None:
+        caps = caps_of(await assistants.manifest(session, row), row)
+        if "per_conversation_usd" in caps:
+            cap = min(cap, caps["per_conversation_usd"])
+        if "per_user_month_usd" in caps:
+            month_cap = caps["per_user_month_usd"]
+            month_spent = await person_month(session, row.id, record.user_id)
+    return ConversationBudget(
+        conversation_spent_usd=record.cost_usd,
+        conversation_cap_usd=cap,
+        month_spent_usd=month_spent,
+        month_cap_usd=month_cap,
+    )

@@ -396,10 +396,27 @@ class ConversationMessage(Dto):
     at: datetime | None = None
 
 
+class ConversationBudget(Dto):
+    """What a discussion has spent against the caps its turns are checked against (S102-28), read by the
+    code that refuses the turn: a figure here is the one that refuses it.
+
+    The discussion's cap is always there: its `max_usd`, set at the opening, lowered by the installation's
+    current `per_conversation_usd`. The month is the person's on the installation, counted only when the
+    installation caps it (`per_user_month_usd`), with what their turns running now reserved."""
+
+    conversation_spent_usd: float
+    conversation_cap_usd: float
+    #: Null when the installation sets no `per_user_month_usd`, or the discussion is no assistant's.
+    month_spent_usd: float | None = None
+    month_cap_usd: float | None = None
+
+
 class Conversation(ConversationSummary):
     """A conversation with what was said in it (the system message and the tool traffic are not shown)."""
 
     context: dict[str, Any] | None = None
+    #: S102-28: what it spent against its caps, and the person's month; on a single conversation, not a list.
+    budget: ConversationBudget | None = None
     messages: list[ConversationMessage] = Field(default_factory=list)
     #: Set while a turn holds the conversation, to the time its hold runs out (S63-54): a client that cannot
     #: follow the turn here (another replica runs it) reads this conversation again until it is past.
