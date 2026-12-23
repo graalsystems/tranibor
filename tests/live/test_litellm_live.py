@@ -139,7 +139,8 @@ async def test_the_cost_is_measured_at_the_gateway(gateway: LiteLlmGateway, base
 
     spent = await gateway.spend(key.key)
     for _ in range(15):
-        if spent.cost_usd > 0:
+        # LiteLLM writes spend in batches: the first call may show before the second.
+        if spent.cost_usd > 0 and spent.requests >= 2:
             break
         await asyncio.sleep(2)
         spent = await gateway.spend(key.key)
