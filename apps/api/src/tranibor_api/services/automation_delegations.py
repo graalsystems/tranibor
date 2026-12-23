@@ -29,6 +29,10 @@ automation's revisions, and the delegation must cover the operation; the call is
 delegation's sealed offline token for `user_exchange`). Refused otherwise, the schedule stopping with the
 sentence, never made under the connector's own identity (ADR 0135 §3).
 
+**Within the organisation's policy** (S108-02, ADR 0356 §3, `scheduled_reads`): a revision that names a read
+a scheduled run cannot make is neither agreed to (409 `not_on_schedule`, naming each) nor started by its
+schedule; `state` lists them (`refused_reads`).
+
 **Before a scheduled run starts.** `for_scheduled_start`: a revision that reads in the person's name with no
 delegation that holds for it is not started; the schedule stops saying "agree to the reads on its page", and
 its owner is told (S102-08's notice). A run by the owner's gesture needs none. Moving the schedule to a
@@ -62,8 +66,13 @@ from ..decision_session import require_person_session
 from ..errors import ApiError, conflict
 from ..logging import get_logger
 from ..rbac import Permission, Principal
-from ..schemas.delegations import AutomationDelegation, AutomationDelegationCreate, AutomationRead
-from . import make_jobs, member_secrets, person_artifacts, recipe_tools, task_reads
+from ..schemas.delegations import (
+    AutomationDelegation,
+    AutomationDelegationCreate,
+    AutomationRead,
+    ScheduleRefusedRead,
+)
+from . import make_jobs, member_secrets, person_artifacts, recipe_tools, scheduled_reads, task_reads
 from .assistant_access import holds
 from .assistant_delegations import (
     ACTIVE,
@@ -130,6 +139,17 @@ async def _reach(session: AsyncSession, head: Any) -> tuple[Any, dict[str, Broke
         return None, {}  # the artifact's organisation or owner is gone: nothing reached
     space = await space_of(session, organisation, user)
     return space, await recipe_tools.owner_reach(session, space, user.id)
+
+
+async def _refused_reads(session: AsyncSession, head: Any, recipe: Recipe) -> list[ScheduleRefusedRead]:
+    """The reads of the revision a scheduled run of its owner cannot make (S108-02, ADR 0356 §3)."""
+    organisation = await session.get(Organization, head.org_id)
+    owner = await session.get(User, head.owner_user_id)
+    if organisation is None or owner is None:
+        return []
+    return await scheduled_reads.refused_for_owner(
+        session, organisation, owner, tool_names(list(recipe.tools))
+    )
 
 
 async def reads_of(
@@ -321,6 +341,7 @@ async def state(
         state="not_needed" if not agreement else "none",
         agree_to=agree_to_of(agreement),
         reads=reads,
+        refused_reads=await _refused_reads(session, head, recipe),
     )
     latest = await _latest(session, head.id, principal.user_id)
     organisation = await session.get(Organization, head.org_id)
@@ -422,6 +443,11 @@ async def grant(
         raise _refused(
             "not_in_audience", "you are no longer among the people who use the assistant that runs it", 403
         )
+    # Before anything else, and for the consent's callback too: nothing is agreed to for a schedule that
+    # could not be set (ADR 0356 §3).
+    refused = await _refused_reads(session, head, recipe)
+    if refused:
+        raise scheduled_reads.not_on_schedule(refused)
     agreement, _ = await reads_of(session, head, recipe, row.id)
     if not agreement:
         raise _refused(
@@ -526,10 +552,14 @@ async def for_scheduled_start(
 ) -> str | None:
     """The delegation a scheduled run of this revision starts under, or `None` when it reads nothing in its
     owner's name. 409 `delegation_required` (which stops the schedule) when it does and no delegation holds
-    for it: the run is not started."""
+    for it, and 409 `not_on_schedule` when it names a read a scheduled run cannot make (S108-02): the run is
+    not started."""
     head = await _owned(session, user, artifact_id)
     if head is None:
         return None  # `make_again.prepared` has already refused it
+    refused = await _refused_reads(session, head, recipe)
+    if refused:
+        raise scheduled_reads.not_on_schedule(refused)  # stops the schedule before the run starts
     agreement, _ = await reads_of(session, head, recipe, installation_id)
     if not agreement:
         return None

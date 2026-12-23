@@ -208,3 +208,12 @@ secrets a plugin server asks of each member, and when, and may remove one. No ro
 and ADR 0278 hold), neither forwards a request to the connector, relays a call or holds its address, and a
 member's call still goes through the broker. The boundary is unchanged: a route that forwards to a connector
 remains a passthrough and a gateway.
+
+## Amendment, 2026-12-23: the route that keeps a connector off schedules is configuration (ADR 0356)
+
+`PUT /orgs/{org}/ask/connectors/{name}/scheduled-reads` addresses one connector, so it enters
+`CONNECTOR_ROUTES` in `tests/licences/test_mcp_gateway_boundary.py`. It is configuration: an administrator says
+whether a run a schedule started may read the connector in a member's name, and the route records that choice
+(one column, one audit line). It does not forward a request to the connector, relay a call or hold its
+address; it only narrows what the broker lets a scheduled run call. The boundary is unchanged: a route that
+forwards to a connector remains a passthrough and a gateway.

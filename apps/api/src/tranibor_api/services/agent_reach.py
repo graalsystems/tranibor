@@ -185,7 +185,7 @@ async def tool_reach(
 
     # A recipe's job step (ADR 0334 §1, §2): the reads it names that its person may call in Ask, and nothing
     # of the catalogue, of an extension or of the web. The permission rules' `deny` still takes a tool out.
-    recipe = await reach_of_run(session, run, project)
+    recipe = await reach_of_run(session, run, project, for_call=include_writers)
     if recipe is not None:
         closed = ToolReach(brokered=recipe, closed=frozenset({"catalogue", "extensions", "web"}))
         await _without_the_denied(session, project, spec, closed)

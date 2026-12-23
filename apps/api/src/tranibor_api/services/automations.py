@@ -60,6 +60,7 @@ from . import (
     recipe_replays,
     recipe_tools,
     recipe_traces,
+    scheduled_reads,
     task_reads,
 )
 from .broker import BrokerTool
@@ -71,7 +72,9 @@ REACHES: Final = "reaches"
 PROPOSES: Final = "proposes"
 NEEDS_YOU: Final = "needs_you"
 NOT_OFFERED: Final = "not_offered"
-OnSchedule = Literal["reaches", "proposes", "needs_you", "not_offered"]
+#: A read a run by hand makes and a scheduled one does not (S108-02, ADR 0356 §1, §2).
+NOT_ON_SCHEDULE: Final = "not_on_schedule"
+OnSchedule = Literal["reaches", "proposes", "needs_you", "not_offered", "not_on_schedule"]
 #: The versions read to draw the revisions, newest first.
 MAX_VERSIONS: Final = 500
 #: The runs of a recipe read, newest first.
@@ -175,6 +178,9 @@ class _Judge:
                 "It writes: a scheduled run proposes it in its batch, and nothing is written until you "
                 "confirm the batch, as you.",
             )
+        refused = await scheduled_reads.refused_reads(self.session, self.space, [name]) if self.space else []
+        if refused:
+            return Reach(connector, operation, access, NOT_ON_SCHEDULE, refused[0].sentence)
         why = (
             await task_reads.unattended_why(self.session, self.installation_id, tool)
             if self.installation_id
@@ -509,13 +515,14 @@ async def _outcome(session: AsyncSession, item: WorkItem) -> str | None:
     return str(state.outcome) if state is not None and state.terminal else "cancelled"
 
 
-def _identity_refusals(events: list[Event]) -> list[str]:
-    """The operations a call of which had nobody behind it (`identity_unavailable`, ADR 0334 §3)."""
+def _refused_calls(events: list[Event], *codes: str) -> list[str]:
+    """The operations a call of which was refused with one of `codes`: nobody behind it
+    (`identity_unavailable`, ADR 0334 §3), or a read a scheduled run may not make (ADR 0356)."""
     return sorted(
         {
             str((e.payload or {}).get("tool") or "")
             for e in events
-            if (e.payload or {}).get("refusal") == "identity_unavailable"
+            if (e.payload or {}).get("refusal") in codes
         }
     )
 
@@ -541,12 +548,16 @@ def _failure(
             f"The scheduled run would be refused: {str(refused).rstrip('.')}. "
             "Its schedule was left as it was."
         )
-    for name in _identity_refusals(events):
+    for name in _refused_calls(events, "identity_unavailable"):
         connector, _, operation = name.partition("__")
         said.append(
             f"`{operation}` of `{connector}` needed a person behind the call, and a scheduled run has none: "
             "it was not called."
         )
+    off_schedule = (scheduled_reads.FORBIDDEN_BY_POLICY, scheduled_reads.CONNECTOR_OFF_SCHEDULE)
+    for name in _refused_calls(events, *off_schedule):
+        connector, _, operation = name.partition("__")
+        said.append(f"A scheduled run may not read `{operation}` of `{connector}`: it was not called.")
     error = str(made.get("error") or "").strip()
     if made.get("status") == "failed" or error:
         said.append(f"The script ended with exit code {made.get('exit_code')}: its last lines are below.")
@@ -895,6 +906,7 @@ async def tell_batch(session: AsyncSession, batch: WriteBatch, kind: str) -> boo
 __all__ = [
     "NEEDS_YOU",
     "NOT_OFFERED",
+    "NOT_ON_SCHEDULE",
     "PROPOSES",
     "REACHES",
     "Call",

@@ -69,15 +69,6 @@ class AutomationDelegationCreate(Dto):
     expires_in_days: int | None = Field(default=None, ge=1, le=3650)
 
 
-class ScheduleRefusedRead(Dto):
-    """A read a scheduled run cannot make, that a run by hand can (S108-02, ADR 0356 §1, §2)."""
-
-    connector: str
-    operation: str
-    code: Literal["forbidden_by_policy", "connector_off_schedule"]
-    sentence: str
-
-
 class AutomationRead(Dto):
     """The reads of one connector a revision makes, and as whom a scheduled run makes them: in the person's
     name (`person`, under their delegation) or in the connector's own identity (`connector`)."""
@@ -87,6 +78,15 @@ class AutomationRead(Dto):
     identity: Literal["person", "connector"]
     #: The person's mode (`user_exchange`, `user_consent`, `member_secret`) when `identity` is `person`.
     mode: str | None = None
+
+
+class ScheduleRefusedRead(Dto):
+    """A read a scheduled run cannot make, that a run by hand can (S108-02, ADR 0356 §1, §2)."""
+
+    connector: str
+    operation: str
+    code: Literal["forbidden_by_policy", "connector_off_schedule"]
+    sentence: str
 
 
 class AutomationDelegation(Dto):
@@ -103,5 +103,8 @@ class AutomationDelegation(Dto):
     #: What `POST` takes in `agree_to` to agree to this revision's reads in the person's name.
     agree_to: list[str] = Field(default_factory=list)
     reads: list[AutomationRead] = Field(default_factory=list)
+    #: The reads of this revision a scheduled run cannot make (S108-02): while there is one, it is neither
+    #: agreed to nor scheduled.
+    refused_reads: list[ScheduleRefusedRead] = Field(default_factory=list)
     #: The delegation the state is read from, when there is one.
     delegation: Delegation | None = None

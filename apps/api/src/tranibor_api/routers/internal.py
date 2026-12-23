@@ -103,6 +103,7 @@ from ..services import (
     recipe_traces,
     render_checks,
     store_outputs,
+    task_reads,
     verification_fetch,
     web_fetch,
     web_search,
@@ -1563,6 +1564,8 @@ async def call_tool(
                 or permission.effect == "ask"
                 or approval_reason is not None
             )
+            # A read a scheduled run may not make is refused by the read's own path, never proposed.
+            and not (recipe is not None and await task_reads.off_schedule(session, run, brokered[name]))
         ):
             # Under approval (ADR 0035), a call that sends data out after a restricted read (ADR 0253
             # §1), or a rule of ADR 0257 that asks first: the call PROPOSES the action; nothing goes to

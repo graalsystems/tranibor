@@ -47,6 +47,7 @@ from tranibor_core.make import MAX_TOOL_CALLS, recipe_tools, tool_names
 
 from ..db.models import Membership, Organization, OrgConnector, Project, Run, User, WorkItem
 from ..errors import ApiError
+from . import make_jobs, scheduled_reads
 from .broker import BrokerTool, is_job_step
 from .network import made_by_a_script
 
@@ -311,10 +312,14 @@ async def check_at_start(session: AsyncSession, space: Project, user: User, fiel
         )
 
 
-async def reach_of_run(session: AsyncSession, run: Run, project: Project) -> dict[str, BrokerTool] | None:
+async def reach_of_run(
+    session: AsyncSession, run: Run, project: Project, *, for_call: bool = False
+) -> dict[str, BrokerTool] | None:
     """What a recipe run is offered (`agent_reach.tool_reach` reads it first): the reads it names that its
     initiator may call in Ask now and the writes they may propose there that the policy does not forbid,
-    nothing else; `None` for any other run."""
+    nothing else; `None` for any other run. A run its schedule started is not offered the reads it may not
+    make (S108-02, `scheduled_reads`); `for_call` keeps them, so that the call of one is refused saying why
+    (`task_reads`) rather than answered as unknown."""
     item = await session.get(WorkItem, run.work_item_id) if run.work_item_id else None
     recipe = recipe_of_run(run, item)
     if recipe is None or item is None:
@@ -323,4 +328,9 @@ async def reach_of_run(session: AsyncSession, run: Run, project: Project) -> dic
         return {}  # turned off since it started: offered nothing (ADR 0334 §8)
     person = await _person(session, item.initiated_by, project.org_id)
     found = await _reads(session, project, person.id if person is not None else None, live_only=False)
-    return {name: found[name] for name in recipe.names if await _offered(session, project, found, name)}
+    offered = {name: found[name] for name in recipe.names if await _offered(session, project, found, name)}
+    again = make_jobs.again_of(item)
+    if not for_call and again is not None and again.by == make_jobs.ON_SCHEDULE:
+        for one in await scheduled_reads.refused_reads(session, project, offered):
+            offered.pop(f"{one.connector}__{one.operation}", None)
+    return offered

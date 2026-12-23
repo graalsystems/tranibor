@@ -36,7 +36,6 @@ from ..errors import ApiError, not_found, unprocessable
 from ..keyset import decode_cursor, encode_cursor
 from ..rbac import Principal
 from ..schemas import PageMeta
-from ..schemas.delegations import ScheduleRefusedRead
 from ..schemas.org_automations import (
     OrgAutomation,
     OrgAutomationOwner,
@@ -44,7 +43,15 @@ from ..schemas.org_automations import (
     OrgAutomationWrites,
 )
 from ..schemas.person_artifacts import AutomationSuspension
-from . import automation_delegations, automations, make_again, make_jobs, person_artifacts, recipe_tools
+from . import (
+    automation_delegations,
+    automations,
+    make_again,
+    make_jobs,
+    person_artifacts,
+    recipe_tools,
+    scheduled_reads,
+)
 from .assistant_tasks import latest_window
 from .spaces import space_of
 
@@ -89,6 +96,7 @@ class _Owner:
 
     user: User
     principal: Principal
+    space: Project | None
     reach: dict[str, Any]
 
 
@@ -103,16 +111,8 @@ async def _owner(
         with suppress(ApiError):  # they left the organisation: their space is frozen, nothing of it runs
             space = await space_of(session, organisation, user)
         reach = await recipe_tools.owner_reach(session, space, user.id) if space is not None else {}
-        known[user.id] = _Owner(user, principal, reach)
+        known[user.id] = _Owner(user, principal, space, reach)
     return known[user.id]
-
-
-async def refused_reads_of(
-    session: AsyncSession, found: ArtifactSchedule, recipe: Recipe
-) -> list[ScheduleRefusedRead]:
-    """The seam of S108-02 (ADR 0356 §3): the reads of `recipe` the schedule `found` cannot make now. That
-    story computes them; until it is here, none is said."""
-    return []
 
 
 async def _recipe(session: AsyncSession, owner: _Owner, found: ArtifactSchedule) -> Recipe | None:
@@ -174,7 +174,10 @@ async def _views(
         recipe = await _recipe(session, owner, found)
         if recipe is not None:
             view.writes = _writes(owner, recipe)
-            view.refused_reads = await refused_reads_of(session, found, recipe)
+            if owner.space is not None:
+                view.refused_reads = await scheduled_reads.refused_reads(
+                    session, owner.space, tool_names(list(recipe.tools))
+                )
             if not recipe.tools:
                 view.agreement = "not_needed"
             else:
