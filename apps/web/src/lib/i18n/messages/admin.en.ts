@@ -1479,6 +1479,18 @@ export const admin = {
   "admin.connectors.table.installed": "Installed",
   "admin.connectors.table.discover": "Discover tools",
   "admin.connectors.table.uninstall": "Uninstall",
+  "admin.connectors.hosts.closeOne":
+    "Also revoke {hosts}: nothing else is known to use it.",
+  "admin.connectors.hosts.closeMany":
+    "Also revoke {hosts}: nothing else is known to use them.",
+  "admin.connectors.hosts.uninstalled": "Uninstalled.",
+  "admin.connectors.hosts.notClosed":
+    "Some hosts stay open; revoke them in Administration → Network. {reasons}",
+  "admin.connectors.hosts.leftOne":
+    "{hosts} was opened for this connector, which no longer uses it.",
+  "admin.connectors.hosts.leftMany":
+    "{hosts} were opened for this connector, which no longer uses them.",
+  "admin.connectors.hosts.seeAll": "See the hosts",
   "admin.connectors.table.uninstallOne":
     "Uninstall {name}? Its tools and their policies go with it, and no agent reaches it any more.",
   "admin.connectors.table.uninstallMany":

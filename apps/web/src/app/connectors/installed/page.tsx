@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { richMessage } from "@/components/admin/rich-message";
+import { useHostsLeftOpen } from "@/components/connectors/connector-hosts";
 import { Confirmation } from "@/components/confirmed-gesture";
 import {
   DataTable,
@@ -148,6 +149,7 @@ export default function OrgConnectorsPage() {
       sortValue: (row) => row.created_at,
     },
   ];
+  const hosts = useHostsLeftOpen(org, (removing ?? []).map((row) => row.name));
   const bulkActions: BulkAction<OrgConnector>[] = [
     {
       key: "discover",
@@ -198,23 +200,29 @@ export default function OrgConnectorsPage() {
       </p>
       {removing && (
         <Confirmation
-          question={richMessage(
-            removing.length === 1
-              ? t("admin.connectors.table.uninstallOne")
-              : t("admin.connectors.table.uninstallMany", {
-                  count: removing.length,
-                }),
-            {
-              name: (
-                <strong data-verbatim>
-                  {removing.map((row) => row.name).join(", ")}
-                </strong>
-              ),
-            },
-          )}
+          question={
+            <>
+              {richMessage(
+                removing.length === 1
+                  ? t("admin.connectors.table.uninstallOne")
+                  : t("admin.connectors.table.uninstallMany", {
+                      count: removing.length,
+                    }),
+                {
+                  name: (
+                    <strong data-verbatim>
+                      {removing.map((row) => row.name).join(", ")}
+                    </strong>
+                  ),
+                },
+              )}
+              {hosts.choice}
+            </>
+          }
           confirmer={t("admin.connectors.table.uninstall")}
           action={async () => {
             for (const row of removing) await api.deleteOrgConnector(org, row.name);
+            await hosts.afterwards();
           }}
           onDone={() => {
             setRemoving(null);

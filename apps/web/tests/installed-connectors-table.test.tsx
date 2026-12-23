@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import OrgConnectorsPage from "@/app/connectors/installed/page";
 import { api } from "@/lib/api";
-import type { OrgConnector } from "@/lib/types";
+import type { EgressOverview, OrgConnector } from "@/lib/types";
 import { showConnector } from "./installed-connector-kit";
 import { pageOf } from "./page";
 
@@ -29,6 +29,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
       orgConnectors: vi.fn(),
       orgConnector: vi.fn(),
       deleteOrgConnector: vi.fn(),
+      orgEgress: vi.fn(),
+      revokeOrgEgressRule: vi.fn(),
       updateOrgConnector: vi.fn(),
       discoverConnectorOperations: vi.fn(),
       connectorTypes: vi.fn().mockResolvedValue([]),
@@ -108,6 +110,22 @@ function list() {
   );
 }
 
+/** The organisation's hosts: one only deploy-hub uses, one it shares; `left`: once deploy-hub is gone. */
+function hosts(canDecide: boolean, left = false, origin = "org-connector:deploy-hub"): EgressOverview {
+  const uses = [{ kind: "connector" as const, name: "deploy-hub", ref: "deploy-hub" }];
+  const rule = { ports: [443], used_by: ["api" as const], status: "allowed" as const, origin };
+  return {
+    mode: "enforce",
+    ceiling: {},
+    can_decide: canDecide,
+    requests: [],
+    rules: [
+      { ...rule, id: "h1", host: "deploy-mcp.example", uses: left ? [] : uses, unused: left, sole_use: !left },
+      { ...rule, id: "h2", host: "shared.example", uses: [...uses, { kind: "knowledge_source", name: "Docs", ref: "docs" }] },
+    ],
+  };
+}
+
 const rowOf = (name: string) => screen.getByRole("link", { name }).closest("tr") as HTMLElement;
 
 beforeEach(() => {
@@ -115,6 +133,8 @@ beforeEach(() => {
   vi.mocked(api.orgConnectors).mockResolvedValue(pageOf(ALL));
   vi.mocked(api.orgConnector).mockImplementation(async (_org, name) => ALL.find((c) => c.name === name)!);
   vi.mocked(api.deleteOrgConnector).mockResolvedValue(undefined);
+  vi.mocked(api.revokeOrgEgressRule).mockResolvedValue({} as never);
+  vi.mocked(api.orgEgress).mockResolvedValue(hosts(false));
   vi.mocked(api.updateOrgConnector).mockResolvedValue(deploy);
   vi.mocked(api.discoverConnectorOperations).mockResolvedValue({ added: ["new_tool"], changed: [], removed: [], unchanged: 7 });
 });
@@ -269,6 +289,69 @@ describe("an installed connector's page", () => {
     fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Uninstall" }));
     await waitFor(() => expect(api.deleteOrgConnector).toHaveBeenCalledWith("acme", "deploy-hub"));
     await waitFor(() => expect(push).toHaveBeenCalledWith("/connectors/installed"));
+  });
+
+  it("offers to revoke the host only this connector uses, and revokes it once the connector is gone", async () => {
+    vi.mocked(api.orgEgress).mockResolvedValueOnce(hosts(true)).mockResolvedValue(hosts(true, true));
+    showConnector("deploy-hub");
+    fireEvent.click(await screen.findByRole("button", { name: "Uninstall" }));
+    const offer = await screen.findByRole("checkbox", { name: /Also revoke deploy-mcp.example: nothing else/ });
+    expect(offer).toBeChecked();
+    expect(screen.getByTestId("confirmation")).not.toHaveTextContent("shared.example");
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Uninstall" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/connectors/installed"));
+    expect(vi.mocked(api.revokeOrgEgressRule).mock.calls).toEqual([["acme", "h1"]]);
+    const order = (fn: unknown) => vi.mocked(fn as () => void).mock.invocationCallOrder[0]!;
+    expect(order(api.deleteOrgConnector)).toBeLessThan(order(api.revokeOrgEgressRule));
+  });
+
+  it("leaves the host open when asked to, or when something else came to use it, and never offers it to who may not decide", async () => {
+    vi.mocked(api.orgEgress).mockResolvedValue(hosts(true)); // read again: still used
+    showConnector("deploy-hub");
+    fireEvent.click(await screen.findByRole("button", { name: "Uninstall" }));
+    await screen.findByTestId("close-hosts");
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Uninstall" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    cleanup();
+    push.mockClear();
+    vi.mocked(api.orgEgress).mockReset().mockResolvedValueOnce(hosts(true)).mockResolvedValue(hosts(true, true));
+    showConnector("deploy-hub");
+    fireEvent.click(await screen.findByRole("button", { name: "Uninstall" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Also revoke/ }));
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Uninstall" }));
+    await waitFor(() => expect(push).toHaveBeenCalled());
+    expect(api.revokeOrgEgressRule).not.toHaveBeenCalled();
+    cleanup();
+    vi.mocked(api.orgEgress).mockReset().mockResolvedValue(hosts(false));
+    showConnector("deploy-hub");
+    fireEvent.click(await screen.findByRole("button", { name: "Uninstall" }));
+    expect(screen.queryByTestId("close-hosts")).toBeNull();
+  });
+
+  it("says that the connector is gone when its host could not be revoked", async () => {
+    vi.mocked(api.orgEgress).mockResolvedValueOnce(hosts(true)).mockResolvedValue(hosts(true, true));
+    vi.mocked(api.revokeOrgEgressRule).mockRejectedValue(new Error("no longer allowed"));
+    showConnector("deploy-hub");
+    fireEvent.click(await screen.findByRole("button", { name: "Uninstall" }));
+    await screen.findByTestId("close-hosts");
+    fireEvent.click(within(screen.getByTestId("confirmation")).getByRole("button", { name: "Uninstall" }));
+    expect(await screen.findByText(/Uninstalled\. Some hosts stay open.*deploy-mcp\.example: no longer allowed/)).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("names the hosts opened for a connector that moved, and revokes them", async () => {
+    vi.mocked(api.orgEgress).mockResolvedValue(hosts(true, true));
+    showConnector("deploy-hub");
+    const note = await screen.findByTestId("hosts-no-longer-used");
+    expect(note).toHaveTextContent("deploy-mcp.example was opened for this connector, which no longer uses it.");
+    fireEvent.click(within(note).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(await screen.findByTestId("confirmation")).getByRole("button", { name: "Revoke" }));
+    await waitFor(() => expect(api.revokeOrgEgressRule).toHaveBeenCalledWith("acme", "h1"));
+    cleanup();
+    vi.mocked(api.orgEgress).mockResolvedValue(hosts(true, true, "org-connector:ada"));
+    showConnector("deploy-hub");
+    await screen.findByRole("button", { name: "Uninstall" });
+    expect(screen.queryByTestId("hosts-no-longer-used")).toBeNull();
   });
 
   it("says so when the organisation has no connector of that name", async () => {

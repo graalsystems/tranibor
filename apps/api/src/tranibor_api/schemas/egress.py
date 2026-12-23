@@ -46,6 +46,8 @@ class EgressRule(Dto):
     uses: list[EgressUse] = Field(default_factory=list[EgressUse])
     #: opened for a connector or a knowledge source, and no connector nor source names it any more
     unused: bool = False
+    #: the one use in `uses` is the only known one: without it, nothing would name this host
+    sole_use: bool = False
 
 
 class EgressTarget(Dto):

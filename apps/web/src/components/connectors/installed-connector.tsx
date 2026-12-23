@@ -23,6 +23,10 @@ import {
 } from "@/components/egress/egress-provider";
 import { ConnectorAccess } from "@/components/connectors/connector-access";
 import { ConnectorDataClass } from "@/components/connectors/connector-data-class";
+import {
+  HostsItNoLongerUses,
+  useHostsLeftOpen,
+} from "@/components/connectors/connector-hosts";
 import { OrgPageHeader } from "@/components/org-page-header";
 import { OutpostConnectorFields } from "@/components/outposts/connector-fields";
 import { RefusalNote } from "@/components/outposts/refusal";
@@ -148,6 +152,7 @@ export function InstalledConnectorView({
         title={<span data-verbatim>{connectorTitle(instance)}</span>}
         actions={<Uninstall org={org} instance={instance} />}
       />
+      <HostsItNoLongerUses org={org} name={instance.name} />
       {discovery !== undefined && discovery !== null && (
         <p
           className="max-w-3xl text-sm"
@@ -597,6 +602,7 @@ function Uninstall({ org, instance }: { org: string; instance: OrgConnector }) {
   const { t } = useMessages();
   const router = useRouter();
   const client = useQueryClient();
+  const hosts = useHostsLeftOpen(org, instance.server ? [] : [instance.name]);
   // A plugin's server goes with its plugin: the API refuses it here (409), so the page says where instead.
   if (instance.server)
     return (
@@ -610,12 +616,18 @@ function Uninstall({ org, instance }: { org: string; instance: OrgConnector }) {
   return (
     <ConfirmedGesture
       tonDuBouton="danger"
-      question={richMessage(t("admin.connectors.table.uninstallOne"), {
-        name: <strong data-verbatim>{instance.name}</strong>,
-      })}
+      question={
+        <>
+          {richMessage(t("admin.connectors.table.uninstallOne"), {
+            name: <strong data-verbatim>{instance.name}</strong>,
+          })}
+          {hosts.choice}
+        </>
+      }
       confirmer={t("admin.connectors.table.uninstall")}
       action={async () => {
         await api.deleteOrgConnector(org, instance.name);
+        await hosts.afterwards();
         await client.invalidateQueries({ queryKey: ["org-connectors", org] });
         await client.invalidateQueries({ queryKey: ["mcp-catalogue", org] });
         router.push("/connectors/installed");
@@ -835,8 +847,11 @@ function Secrets({
     ...(instance.secrets ?? []).map((s) => s.field),
     ...adding,
   ]).filter((f) => !f.startsWith("_"));
-  const refresh = () =>
-    client.invalidateQueries({ queryKey: ["org-connectors", org] });
+  const refresh = () => {
+    // Its hosts too: moved, it leaves the former one open, and the page says so.
+    void client.invalidateQueries({ queryKey: ["egress", org] });
+    return client.invalidateQueries({ queryKey: ["org-connectors", org] });
+  };
   // A secret is never a setting: the descriptor lists its secret fields among the properties (for their
   // `x-env` and `x-help`), but they are sealed below, so the form and its "save" rule leave them out.
   const wholeSchema = (schema ?? {

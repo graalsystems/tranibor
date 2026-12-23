@@ -27,8 +27,8 @@ export const egressRules: EgressRule[] = [
 ];
 
 /** What names the demo's hosts, for whoever decides (as the API: nobody else is told). */
-const USES: Record<string, Pick<EgressRule, "uses" | "unused">> = {
-  "eg-4": { uses: [{ kind: "connector", name: "entra-acme", ref: "entra-acme" }] },
+const USES: Record<string, Pick<EgressRule, "uses" | "unused" | "sole_use">> = {
+  "eg-4": { uses: [{ kind: "connector", name: "entra-acme", ref: "entra-acme" }], sole_use: true },
   "eg-5": { uses: [], unused: true },
 };
 
