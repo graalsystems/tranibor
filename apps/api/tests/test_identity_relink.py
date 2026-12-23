@@ -145,9 +145,13 @@ async def test_a_new_provider_moves_the_same_account_while_the_window_is_open(
     assert (users[user_id].oidc_sub, users[user_id].oidc_issuer) == ("new-sub", NEW)
     async with session_scope(orgs="*") as session:
         memberships = (await session.execute(select(Membership).where(Membership.user_id == user_id))).all()
-        history = (await session.execute(select(AuditLog).where(AuditLog.actor_id == user_id))).all()
+        history = (
+            await session.execute(
+                select(AuditLog.action).where(AuditLog.actor_id == user_id).order_by(AuditLog.ts)
+            )
+        ).scalars()
     assert len(memberships) == 1
-    assert len(history) == 1
+    assert list(history) == ["work_item.approve", "auth.login"], "their past, then this sign-in, same id"
     (relink,) = await _relinks()
     assert relink.target_id == user_id
     assert relink.payload["previous_sub"] == "old-sub"
