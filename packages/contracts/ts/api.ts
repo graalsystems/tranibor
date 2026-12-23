@@ -2480,9 +2480,9 @@ export type Permissions = {
 /** Content guardrails as floors a lower level only raises (ADR 0257 §7). `injection` and `secrets` are the readable names of `sandbox.prompt_injection` and `sandbox.llm_security_analyzer`; a policy that writes both differently is refused 422. */
 export type ContentPolicy = {
   injection?: "ignore" | "warn" | "block" | null;
-  secrets?: false | "mask" | null;
+  secrets?: "off" | "mask" | null;
   pii?: {
-    mode?: false | "mask" | "block";
+    mode?: "off" | "mask" | "block";
     types?: Array<"email" | "phone" | "iban" | "card" | "national_id" | "address" | "name">;
   } | null;
   moderation?: {
