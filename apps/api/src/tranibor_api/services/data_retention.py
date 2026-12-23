@@ -45,7 +45,7 @@ from ..logging import get_logger
 from ..metrics import registry
 from . import run_audit, run_compaction
 
-log = get_logger("choregos.data.retention")
+log = get_logger("tranibor.data.retention")
 
 RUN_DETAIL = "run_detail"
 COMPACTION = "compaction"

@@ -714,6 +714,42 @@ TRANIBOR_AUDIT_EXPORT TRANIBOR_AUDIT_EXPORT_SINK TRANIBOR_AUDIT_EXPORT_NAME TRAN
 {{- end -}}
 
 {{/*
+Data retention (ADR 0358): what the API is told of `global.dataRetention`. A kind at 0 renders nothing, so a
+deployment that sets no rule renders nothing at all. A rule below its floor is refused here, at render time,
+as the API would refuse it at start-up.
+*/}}
+{{- define "tranibor.dataRetentionEnv" -}}
+{{- $r := .Values.global.dataRetention | default dict -}}
+{{- $on := false -}}
+{{- range $rule := list (list "runDetailDays" "RUN_DETAIL_DAYS" 30) (list "eventsDays" "EVENTS_DAYS" 30) (list "webhookDays" "WEBHOOK_DAYS" 7) (list "receivedEventsDays" "RECEIVED_DAYS" 30) (list "networkDecisionsDays" "NETWORK_DAYS" 30) (list "assistantReadsDays" "ASSISTANT_READS_DAYS" 90) -}}
+{{- $key := index $rule 0 -}}
+{{- $days := int (get $r $key | default 0) -}}
+{{- $floor := int (index $rule 2) -}}
+{{- if or (lt $days 0) (and (gt $days 0) (lt $days $floor)) -}}
+{{- fail (printf "global.dataRetention.%s: %d is below the floor of %d days (0 keeps for ever)" $key $days $floor) -}}
+{{- end -}}
+{{- if gt $days 0 }}
+{{- $on = true }}
+- name: TRANIBOR_DATA_RETENTION_{{ index $rule 1 }}
+  value: {{ $days | quote }}
+{{- end -}}
+{{- end -}}
+{{- if ($r.compaction | default dict).enabled }}
+{{- $on = true }}
+- name: TRANIBOR_DATA_COMPACTION
+  value: "true"
+- name: TRANIBOR_DATA_COMPACTION_AFTER_HOURS
+  value: {{ $r.compaction.afterHours | default 24 | quote }}
+{{- end -}}
+{{- if $on }}
+- name: TRANIBOR_DATA_RETENTION_INTERVAL_S
+  value: {{ int ($r.intervalSeconds | default 3600) | quote }}
+- name: TRANIBOR_DATA_RETENTION_BATCH
+  value: {{ int ($r.batch | default 1000) | quote }}
+{{- end -}}
+{{- end -}}
+
+{{/*
 The names the two templates above set: `global.extraEnv` may not set them a second time while
 outposts are on. `only` = "all" (what the API receives) or "common" (what every process receives).
 */}}

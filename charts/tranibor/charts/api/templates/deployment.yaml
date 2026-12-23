@@ -330,6 +330,12 @@ spec:
             {{- $_ := set $apiOwned $name "global.auditExport (the SIEM export of the audit log)" }}
             {{- end }}
             {{- end }}
+            {{- $retention := include "tranibor.dataRetentionEnv" . }}
+            {{- if $retention }}
+            {{- range $rendered := fromYamlArray $retention }}
+            {{- $_ := set $apiOwned $rendered.name "global.dataRetention" }}
+            {{- end }}
+            {{- end }}
             {{- range ($.Values.global.extraEnv | default list) }}
             {{- $name := .name }}
             {{- if hasKey $apiOwned $name }}
@@ -436,6 +442,10 @@ spec:
             # The SIEM export of the audit log (ADR 0207): every replica runs the loop; the token is read
             # from a Secret by reference.
             {{- include "tranibor.auditExportEnv" . | nindent 12 }}
+            {{- end }}
+            {{- with $retention }}
+            # Data retention (ADR 0358): every replica runs the pass, one of them per interval.
+            {{- . | nindent 12 }}
             {{- end }}
             # STRUCTURAL, never optional: an API that starts without a session
             # secret signs cookies with an empty value, and a missing run-token key
