@@ -543,6 +543,10 @@ class UsableModel(Dto):
     display_name: str
     provider: str = ""
     provider_name: str | None = None
+    #: The model the gateway routes this name to, and the provider's model behind it when the gateway's
+    #: operator names it: what a person is told the model really is. Null when the gateway did not say.
+    upstream_model: str | None = None
+    provider_model: str | None = None
     input_cost_per_1k: float | None = None
     output_cost_per_1k: float | None = None
     priced_by: Literal["gateway", "override", "none"] = "none"

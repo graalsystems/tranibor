@@ -17676,6 +17676,8 @@ components:
         display_name: { type: string }
         provider: { type: string }
         provider_name: { type: [string, "null"], description: "the declared provider that serves it (ADR 0258 §5); the console shows the vendor's mark and, beside it, this route" }
+        upstream_model: { type: [string, "null"], description: "the model the gateway routes this name to, as the catalogue entry's `gateway.upstream_model` says it: the console names the real model behind an alias with it; null when the gateway did not say" }
+        provider_model: { type: [string, "null"], description: "the provider's model behind `upstream_model` when the gateway's operator names it (`model_info.provider_model`); null when it does not, and `upstream_model` may then be an alias at another gateway" }
         input_cost_per_1k: { type: [number, "null"] }
         output_cost_per_1k: { type: [number, "null"] }
         priced_by: { type: string, enum: [gateway, override, none], default: none }
