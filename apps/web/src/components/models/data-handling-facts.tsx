@@ -2,7 +2,6 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Fact, Facts } from "@/components/library-model-detail";
 import { Badge } from "@/components/ui";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { isWebAddress } from "@/lib/library-models";
@@ -24,6 +23,16 @@ const LABEL: Record<FactName, string> = {
 };
 const HOSTING = { on_premise: "data.hostingOnPremise", vendor: "data.hostingVendor", aggregator: "data.hostingAggregator" } as const;
 const ASSURANCE = { contract: "data.assuranceContract", declared: "data.assuranceDeclared" } as const;
+
+/** One fact: its label, then its value (or "Not stated" in words, never an empty cell). */
+function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <>
+      <dt className="pt-0.5 text-xs text-ink-muted">{label}</dt>
+      <dd className="min-w-0 text-sm">{children}</dd>
+    </>
+  );
+}
 
 /** One fact of a model's data handling as words; a fact nobody states says so, never an empty cell. */
 export function factValue(t: Translate, fact: FactName, facts: ModelDataHandling | null | undefined): ReactNode {
@@ -81,7 +90,7 @@ export function DataHandlingFacts({
 }) {
   const { t } = useMessages();
   return (
-    <Facts testId="data-handling">
+    <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-6 gap-y-2" data-testid="data-handling">
       {FACTS.map((fact) => (
         <Fact key={fact} label={t(key(LABEL[fact]))}>
           <span className="flex flex-wrap items-center gap-2" data-testid={`fact-${fact}`}>
@@ -90,6 +99,6 @@ export function DataHandlingFacts({
           </span>
         </Fact>
       ))}
-    </Facts>
+    </dl>
   );
 }

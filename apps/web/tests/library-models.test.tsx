@@ -129,6 +129,23 @@ describe("the list of the models", () => {
     for (const said of ["Public data", "Internal data", "Secret data"]) expect(within(strong).getByText(said)).toBeInTheDocument();
   });
 
+  it("names the model behind an alias, the maker's mark before it and the alias after (S106-30)", async () => {
+    page();
+    const strong = row(await table(), "platform/strong");
+    const label = within(strong).getByTestId("model-label");
+    expect(within(label).getByText("Claude Opus 5.5")).toBeInTheDocument();
+    expect(within(label).getByText("(alias platform/strong)")).toBeInTheDocument();
+    expect(within(label).getByRole("img", { name: "Anthropic" })).toBeInTheDocument();
+  });
+
+  it("finds a model by its real name", async () => {
+    page();
+    const t = await table();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "opus 5.5" } });
+    await waitFor(() => expect(screen.queryByTestId("model-platform/standard")).toBeNull());
+    expect(row(t, "platform/strong")).toBeInTheDocument();
+  });
+
   it("says an aggregator's paid model: served by the aggregator, public and internal data only", async () => {
     page();
     const standard = row(await table(), "platform/standard");
