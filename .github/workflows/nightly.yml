@@ -557,8 +557,40 @@ jobs:
         if: always()
         run: '"$RUNNER_TEMP/tranibor-linux-x86_64" local down --data-dir "$TRANIBOR_DATA_DIR" || true'
 
+  quickstart:
+    # What the README promises a visitor: clone, `docker compose up`, a console within two minutes, with the
+    # PUBLISHED images (#3219). `local-install` (ci.yml) builds the images from the commit and so cannot measure
+    # this path. Nothing is built here (`--no-build`): an image that main's `compose.yaml` names but the registry
+    # does not serve (the version bumped before its release is published) fails the night, as it fails a visitor.
+    # The time to a console that answers is written to the job's summary; past ten minutes the job fails.
+    if: github.repository == 'graalsystems/tranibor' && inputs.job != 'servicenow-live'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: docker compose up with the published images, timed to the console
+        run: |
+          start=$(date +%s)
+          docker compose up -d --no-build --pull always --wait --wait-timeout 600
+          healthy=$(( $(date +%s) - start ))
+          python3 tools/local_install_check.py --console-only --console-timeout 120
+          console=$(( $(date +%s) - start ))
+          {
+            echo "### Quickstart with the published images"
+            echo ""
+            echo "- containers healthy after ${healthy} s (pull included)"
+            echo "- console answering after ${console} s (the README's promise: 120 s)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "console answering after ${console} s"
+      - name: logs of the install
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+      - name: tear down
+        if: always()
+        run: docker compose down -v --remove-orphans
+
   alerte:
-    needs: [e2e, cluster, conformance, evals, replay, core-without-plugins, dependencies, secrets-all-branches, live, purchasing-live, servicenow-live, personal-install]
+    needs: [e2e, cluster, conformance, evals, replay, core-without-plugins, dependencies, secrets-all-branches, live, purchasing-live, servicenow-live, personal-install, quickstart]
     if: failure()
     runs-on: ubuntu-latest
     steps:

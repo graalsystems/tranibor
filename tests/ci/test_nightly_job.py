@@ -92,3 +92,14 @@ def test_no_example_agent_hides_a_failure() -> None:
             marks = [job.get("continue-on-error", False)]
             marks += [step.get("continue-on-error", False) for step in job.get("steps", [])]
             assert not any(map(_hides_a_failure, marks)), f"{workflow.name}: `{name}` hides a failure"
+
+
+def test_the_quickstart_is_timed_on_the_published_images_and_never_built() -> None:
+    # The README's promise (a console within two minutes after `docker compose up`) is a visitor's path: the
+    # images the registry serves. A build here would measure the commit, as `local-install` already does.
+    jobs = _jobs()
+    script = "\n".join(step.get("run", "") for step in jobs["quickstart"]["steps"])
+    assert "docker compose up -d --no-build --pull always --wait" in script
+    assert "docker compose build" not in script and "--build " not in script.replace("--no-build", "")
+    assert "--console-only" in script and "GITHUB_STEP_SUMMARY" in script
+    assert "quickstart" in jobs["alerte"]["needs"], "a failed quickstart must open the nightly issue"
