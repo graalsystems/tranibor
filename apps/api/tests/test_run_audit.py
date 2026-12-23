@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: Apache-2.0
+"""What an ended run did is in the audit log, once, with no content (ADR 0358)."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import timedelta
+from typing import Any
+
+from sqlalchemy import select
+from tranibor_api.db.models import Action, Agent, AuditLog, CostLedger, Organization, Run
+from tranibor_api.db.session import session_scope
+from tranibor_api.services import run_audit
+from tranibor_core import utcnow
+
+from .kits.closed_runs import a_run
+
+PROMPT = "the words a person typed"
+
+
+async def entries(run_id: str | None = None) -> list[AuditLog]:
+    async with session_scope(orgs="*") as session:
+        query = select(AuditLog).where(AuditLog.action == run_audit.FINISH_ACTION)
+        if run_id:
+            query = query.where(AuditLog.target_id == run_id)
+        return list((await session.execute(query)).scalars())
+
+
+async def ended(project: dict[str, Any], *, ago: timedelta = timedelta(minutes=5), **columns: Any) -> str:
+    end = utcnow() - ago
+    columns = {
+        "status": "succeeded",
+        "started_at": end - timedelta(seconds=90),
+        "ended_at": end,
+        "spend_collected": True,
+        **columns,
+    }
+    return await a_run(project, **columns)
+
+
+async def an_agent(slug: str) -> str:
+    async with session_scope(orgs="*") as session:
+        org_id = (await session.execute(select(Organization.id))).scalar_one()
+        agent = Agent(org_id=org_id, slug=slug, display_name=slug)
+        session.add(agent)
+        await session.flush()
+        return agent.id
+
+
+async def a_write(project: dict[str, Any], run_id: str, kind: str, status: str = "succeeded") -> None:
+    async with session_scope(orgs="*") as session:
+        org_id = (await session.execute(select(Organization.id))).scalar_one()
+        session.add(
+            Action(
+                org_id=org_id,
+                project_id=project["id"],
+                run_id=run_id,
+                origin="agent",
+                kind=kind,
+                title=PROMPT,
+                params={"body": PROMPT},
+                status=status,
+            )
+        )
+
+
+async def test_an_ended_run_is_written_once_by_its_agent_with_no_content(
+    project: dict[str, Any],
+) -> None:
+    agent_id = await an_agent("fixer")
+    run_id = await ended(
+        project,
+        agent_slug="fixer",
+        agent_version=3,
+        model="small",
+        on_behalf_of="initiator:user-1",
+        cost_usd=0.25,
+        tokens={"tokens_in": 10, "tokens_out": 4},
+        result={"status": "done", "summary": PROMPT},
+    )
+    await a_write(project, run_id, "jira.create_issue")
+    await a_write(project, run_id, "jira.create_issue")
+    await a_write(project, run_id, "github.comment")
+    await a_write(project, run_id, "github.merge", status="pending_approval")
+    async with session_scope(orgs="*") as session:
+        session.add(
+            CostLedger(project_id=project["id"], run_id=run_id, kind="tool", model="x__y", ts=utcnow())
+        )
+
+    first, second = await asyncio.gather(run_audit.record_finished(), run_audit.record_finished())
+    assert first + second == 1
+    assert await run_audit.record_finished() == 0
+
+    (entry,) = await entries(run_id)
+    assert (entry.actor_kind, entry.actor_id, entry.target_type) == ("agent", agent_id, "run")
+    payload = entry.payload
+    assert payload["agent"] == "fixer" and payload["agent_version"] == 3
+    assert payload["status"] == "succeeded" and payload["duration_s"] == 90
+    assert payload["acted_for"] == "user-1" and payload["model"] == "small"
+    assert (payload["cost_usd"], payload["tokens_in"], payload["tokens_out"]) == (0.25, 10, 4)
+    assert payload["tool_calls"] == 1
+    assert payload["writes"] == [
+        {"operation": "jira.create_issue", "count": 2},
+        {"operation": "github.comment", "count": 1},
+    ]
+    assert payload["work_item_key"].startswith("northwind/billing-api#")
+    assert "backfilled" not in payload
+    assert PROMPT not in str(payload)
+
+
+async def test_who_is_the_actor_without_a_registered_agent(project: dict[str, Any]) -> None:
+    unregistered = await ended(project, agent_slug="gone", status="failed")
+    job = await ended(project, status="cancelled", backend="job")
+    await run_audit.record_finished()
+    (entry,) = await entries(unregistered)
+    assert (entry.actor_kind, entry.actor_id) == ("agent", "gone")
+    (entry,) = await entries(job)
+    assert (entry.actor_kind, entry.actor_id) == ("system", None)
+
+
+async def test_the_write_operations_are_bounded(project: dict[str, Any]) -> None:
+    run_id = await ended(project)
+    for number in range(run_audit.MAX_WRITE_NAMES + 3):
+        await a_write(project, run_id, f"jira.operation_{number:02d}")
+    await run_audit.record_finished()
+    (entry,) = await entries(run_id)
+    assert len(entry.payload["writes"]) == run_audit.MAX_WRITE_NAMES
+    assert entry.payload["writes_left_out"] == 3
+
+
+async def test_an_open_unsettled_unpriced_or_imported_run_waits(project: dict[str, Any]) -> None:
+    await a_run(project, status="running")
+    await ended(project, ago=timedelta(seconds=1))  # not settled
+    await ended(project, spend_collected=False)  # its cost is not read yet
+    await ended(project, imported=True)
+    assert await run_audit.record_finished() == 0
+    later = utcnow() + run_audit.SPEND_WAIT
+    assert await run_audit.record_finished(now=later) == 2  # the two that settled by then
+
+
+async def test_a_run_longer_than_the_recent_window_is_left_to_the_retention(
+    project: dict[str, Any],
+) -> None:
+    run_id = await ended(project, ago=run_audit.RECENT + timedelta(days=1))
+    assert await run_audit.record_finished() == 0
+    async with session_scope(orgs="*") as session:
+        run = await session.get(Run, run_id)
+        assert run is not None and run.finish_audited_at is None

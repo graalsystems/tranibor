@@ -114,6 +114,7 @@ from .projects import Connector, ModelProfileRow, OrgWorkflow, PolicyDef, Projec
 from .providers import ModelProviderRow
 from .push import PushDelivery, PushSubscription
 from .releases import Deployment, Release
+from .retention import RetentionPass
 from .runner_capacity import RunnerCapacityReport
 from .runs import (
     A2aPushConfig,
@@ -360,6 +361,7 @@ __all__ = [
     "ReceivedEvent",
     "Release",
     "RemoteCredential",
+    "RetentionPass",
     "Run",
     "RunCapabilityGrant",
     "RunEvent",

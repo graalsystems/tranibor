@@ -11,6 +11,7 @@ used for nothing else.
     tranibor-admin audit verify     # walks every audit chain, reports the first break (ADR 0182)
     tranibor-admin audit checkpoint --key-file - < audit-checkpoint.pem
     tranibor-admin audit prune --dry-run   # applies the retention rule once (ADR 0221)
+    tranibor-admin data prune --dry-run    # what the data retention rules would delete (ADR 0358)
 """
 
 from __future__ import annotations
@@ -293,6 +294,43 @@ def audit_prune(
         extra += [f" (NOT PRUNED: {item.broken})"] if item.broken else []
         typer.echo(f"{item.label}: {said} entries{''.join(extra)}")
     if result.failed:
+        raise typer.Exit(BROKEN)
+
+
+data_app = typer.Typer(help="Data retention (ADR 0358)", no_args_is_help=True)
+app.add_typer(data_app, name="data")
+
+
+@data_app.command("prune")
+def data_prune(
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="count what would go, delete nothing")] = False,
+) -> None:
+    """Apply the data retention rules (`TRANIBOR_DATA_RETENTION_*`, ADR 0358) once, as the loop does.
+    Nothing is removed while every rule is 0 (the default). Exit 1 when a kind's pass failed.
+    """
+    from .config import get_settings
+    from .services.data_retention import KINDS, DataPruner
+
+    try:
+        pruner = DataPruner.from_settings(get_settings())
+    except ValueError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(NO_CHAIN) from None
+    result = asyncio.run(pruner.run_pass(dry_run=dry_run))
+    verb = "would delete" if dry_run else "deleted"
+    for kind in KINDS:
+        days = pruner.rules[kind.key]
+        if days <= 0:
+            typer.echo(f"{kind.key}: kept for ever")
+        else:
+            typer.echo(f"{kind.key}: {verb} {result.rows.get(kind.key, 0)} rows older than {days} days")
+    if result.backfilled:
+        wrote = "would first write" if dry_run else "wrote"
+        typer.echo(f"{wrote} {result.backfilled} missing run summaries to the audit log")
+    if dry_run and pruner.compact:
+        typer.echo("compaction is on: what it removes is not counted by a dry run")
+    if result.failed:
+        typer.echo(f"failed: {', '.join(result.failed)}", err=True)
         raise typer.Exit(BROKEN)
 
 

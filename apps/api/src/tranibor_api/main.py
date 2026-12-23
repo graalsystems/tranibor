@@ -9,7 +9,7 @@ import os
 import re
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -136,6 +136,7 @@ from .routers import (
     pending,
     permissions,
     person_artifacts,
+    platform_data_retention,
     platform_identity,
     platform_users,
     plugin_sources,
@@ -172,12 +173,14 @@ from .services.assistant_retention import retention_loop
 from .services.assistant_tasks import task_loop
 from .services.connector_discovery import discovery_loop
 from .services.conversation_gate import set_conversation_source
+from .services.data_retention import DataPruner, data_retention_loop
 from .services.egress_calls import write_calls_forever
 from .services.installed_suites import installed_suite_source
 from .services.mcp_catalogue_feed import feed_loop as mcp_catalogue_feed_loop
 from .services.plugin_defaults import check_configuration, reconcile_in_background
 from .services.plugin_supply import index_refresh_loop, warm_shipping
 from .services.private_egress import refuse_unbound_ranges
+from .services.run_audit import run_audit_loop
 from .services.skill_scanner import mirror_loop
 from .services.temporal_keys import install_organisation_data_keys
 from .services.web_push import enabled as web_push_enabled
@@ -204,6 +207,16 @@ def _audit_pruner(settings: Settings) -> Pruner | None:
         logger.warning("audit.retention.sqlite", detail="SQLite keeps no audit chain: nothing to prune")
         return None
     return Pruner.from_settings(settings)
+
+
+def _housekeeping(settings: Settings) -> list[Coroutine[Any, Any, None]]:
+    """The loops of ADR 0358: what each ended run did, into the audit log, always on; data retention and
+    journal compaction off by default, and on, a rule below its floor stops the API."""
+    loops = [run_audit_loop(settings.run_summary_interval_s)]
+    pruner = DataPruner.from_settings(settings)
+    if pruner.active:
+        loops.append(data_retention_loop(settings, pruner))
+    return loops
 
 
 @asynccontextmanager
@@ -322,7 +335,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # where nobody polls or calls any more (ADR 0149 §5).
     background = [
         asyncio.create_task(loop)
-        for loop in (write_calls_forever(), *([outpost_rendezvous.sweep_loop()] if settings.outposts else []))
+        for loop in (
+            write_calls_forever(),
+            *([outpost_rendezvous.sweep_loop()] if settings.outposts else []),
+            *_housekeeping(settings),
+        )
     ]
     yield
     if settings.demo_plugin_servers:
@@ -657,6 +674,7 @@ def create_app() -> FastAPI:
         procedures.router,
         platform_identity.router,
         platform_users.router,
+        platform_data_retention.router,
         projects.router,
         readiness.router,
         connectors.router,
