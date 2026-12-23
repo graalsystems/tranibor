@@ -48,7 +48,7 @@ describe("the Ask composers follow the theme's radius", () => {
     expect(classOf(send)).toMatch(/(?:^|\s)rounded(?:\s|$)/);
   });
 
-  it.each(["sources-chip", "model-chip", "effort-chip", "composer"])("%s draws its buttons as controls, not pills", (file) => {
+  it.each(["sources-chip", "mode-chip", "composer"])("%s draws its buttons as controls, not pills", (file) => {
     // A square theme sets the controls' radius; the pills have their own (ADR 0210), and one left in the box stays round.
     const source = readFileSync(join(process.cwd(), `src/components/ask/${file}.tsx`), "utf8");
     expect(source).not.toMatch(/\bh-8 [^"]*rounded-pill/);

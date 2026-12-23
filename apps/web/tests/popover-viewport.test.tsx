@@ -4,10 +4,21 @@
  * about 153 px along a 390 px phone; its 288 px menu opened at the chip's start ran to 441 px, cut its plain-word
  * hints and let the page scroll sideways. jsdom has no layout: the boxes are given, the fixed `left` is read back.
  */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { EffortChip } from "@/components/ask/effort-chip";
+vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "" }) }));
+import { ModeChip } from "@/components/ask/mode-chip";
 import { shiftIntoView } from "@/components/popover";
+
+// The mode's chip needs the query client and the session it reads the policy's mode from.
+function chip() {
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ModeChip models={undefined} model={null} effort={null} onChange={() => undefined} />
+    </QueryClientProvider>,
+  );
+}
 
 describe("shiftIntoView", () => {
   it("leaves a popover that fits where it is", () => {
@@ -42,16 +53,16 @@ describe("the effort chip's levels on a phone", () => {
   });
 
   it("open inside the screen and never wider than it", () => {
-    render(<EffortChip value={null} onChange={() => undefined} />);
-    fireEvent.click(screen.getByTestId("effort-chip"));
+    chip();
+    fireEvent.click(screen.getByTestId("mode-chip"));
     const levels = screen.getByRole("dialog");
     expect(levels.style.left).toBe("94px");
     expect(levels).toHaveClass("max-w-[calc(100vw-1rem)]");
   });
 
   it("are placed again when the screen turns narrower", () => {
-    render(<EffortChip value={null} onChange={() => undefined} />);
-    fireEvent.click(screen.getByTestId("effort-chip"));
+    chip();
+    fireEvent.click(screen.getByTestId("mode-chip"));
     window.innerWidth = 360;
     fireEvent(window, new Event("resize"));
     expect(screen.getByRole("dialog").style.left).toBe("64px");
