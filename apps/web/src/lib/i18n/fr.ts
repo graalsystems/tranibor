@@ -813,6 +813,7 @@ export const fr: Messages = {
   "proposal.restricted": "Restreint", // lang: fr-ok
   "proposal.refused": "Refusé", // lang: fr-ok
   "proposal.doneHeading": "Fait depuis cette conversation", // lang: fr-ok
+  "proposal.doneEarlier": "{n} actions précédentes", // lang: fr-ok
   "proposal.open": "Ouvrir", // lang: fr-ok
   "ask.phrase.label.where": "Où", // lang: fr-ok
   "ask.phrase.label.requester": "Demandeur", // lang: fr-ok
@@ -844,6 +845,7 @@ export const fr: Messages = {
   "ask.phrase.summary.task_asked": "{what} : {question}", // lang: fr-ok
   "ask.phrase.summary.task_start_asked": "Lancer une tâche en arrière-plan : {question}", // lang: fr-ok
   "ask.phrase.receipt.task_started": "Lancée : {what}", // lang: fr-ok
+  "ask.phrase.receipt.task_asked": "Lancée : {question}", // lang: fr-ok
   "ask.phrase.warning.restricted_content": "Peut contenir du contenu de {names}. Le nouveau ticket sera marqué restreint.", // lang: fr-ok
   "ask.phrase.warning.restricted_mark": "Rédigé après la lecture de contenu restreint.", // lang: fr-ok
   "ask.phrase.warning.approval_in_console": "Une personne habilitée l'approuve dans la console avant qu'il s'exécute.", // lang: fr-ok
