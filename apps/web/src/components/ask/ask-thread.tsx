@@ -26,6 +26,7 @@ import { DecisionInline } from "./decision-inline";
 import { MessageImages } from "./discussion-images";
 import { ConnectCards, withoutLinks } from "./connect-card";
 import { ArtifactCards } from "./artifact-cards";
+import { InterfaceCards } from "./interface-card";
 import { AnswerDetails } from "./answer-details";
 import { MessageActions } from "./message-actions";
 import { ResearchCards, ReportSummary, SuggestedResearch, jobsKey } from "./research-card";
@@ -129,6 +130,7 @@ function Answer({
   onRunner,
   onOpenArtifact,
   openArtifact,
+  onDraft,
 }: {
   message: ConversationMessage;
   index: number;
@@ -142,6 +144,8 @@ function Answer({
   onRunner: boolean;
   onOpenArtifact?: (artifact: MessageArtifact) => void;
   openArtifact?: { id: string; version: number } | null;
+  /** Puts a text a service's card suggests in the box (ADR 0353); false when the person is writing. */
+  onDraft?: (text: string) => boolean;
 }) {
   const { t } = useMessages();
   const sources = message.sources ?? [];
@@ -159,6 +163,7 @@ function Answer({
         </h2>
         <StepList steps={message.steps ?? []} settled />
         <MarkdownView prose text={text} sources={sources} idPrefix={prefix} sourceLabel={(n) => t("ask.sourceN", { n })} links="safe" />
+        <InterfaceCards conversation={conversation} interfaces={message.interfaces ?? []} onDraft={onDraft} />
         <ArtifactCards artifacts={message.artifacts ?? []} onOpen={onOpenArtifact} open={openArtifact} />
         <SourceList sources={sources} idPrefix={prefix} />
         <ReachLine reach={message.reach} />
@@ -505,6 +510,7 @@ export function AskThread({
               conversation={id}
               onOpenArtifact={onOpenArtifact}
               openArtifact={openArtifact}
+              onDraft={(text) => composer.current?.draft(text) ?? false}
               onRunner={conversation?.placement === "personal_runner"}
               last={index === lastAnswer && idle}
               prepare={idle ? prepare : undefined}

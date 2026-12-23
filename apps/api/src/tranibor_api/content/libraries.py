@@ -40,6 +40,9 @@ REPORT = "report"
 #: The manifest's name of the records library: how a page reaches its records through the console (S97-09d,
 #: ADR 0314 §4). Versioned as the kit is.
 RECORDS = "records"
+#: The manifest's name of the relay the shell of an MCP server's own interface loads (ADR 0353). A page a
+#: model wrote is not told of it.
+INTERFACE = "interface"
 MANIFEST = "manifest.json"
 MEDIA_TYPE = "text/javascript; charset=utf-8"
 FONT_MEDIA_TYPE = "font/woff2"
@@ -99,6 +102,11 @@ def load(directory: Path | None = None) -> Mapping[str, Library]:
     """The libraries by the name of their file: this build's, read once, unless `directory` is given. Raises
     `LibraryError` when the manifest does not hold."""
     return _shipped()[0] if directory is None else _read(directory)[0]
+
+
+def relay_of(served: Mapping[str, Library]) -> str:
+    """The file the shell of an interface loads: the first relay listed (ADR 0353)."""
+    return next(file for file, library in served.items() if library.name == INTERFACE)
 
 
 def stylesheets(directory: Path | None = None) -> Mapping[str, Library]:

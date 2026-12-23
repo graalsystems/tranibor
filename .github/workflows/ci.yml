@@ -441,6 +441,14 @@ jobs:
               - 'apps/web/src/app/console-shell.tsx'
               - 'apps/api/src/tranibor_api/content/**'
               - 'apps/api/src/tranibor_api/services/artifact_pages.py'
+              # A server's own interface (ADR 0353): its card, the two ends of its messages, what it is fed and may call.
+              - 'apps/web/src/lib/interface-bridge.ts'
+              - 'apps/web/src/lib/interface-held.ts'
+              - 'apps/web/src/components/ask/interface-card.tsx'
+              - 'apps/api/src/tranibor_api/services/conversation_interfaces.py'
+              - 'apps/api/src/tranibor_api/services/mcp_interfaces.py'
+              - 'apps/api/src/tranibor_api/routers/conversation_interfaces.py'
+              - 'tools/e2e_pages_interface.py'
               # A report's page: its renderer, and the one function that computes its figures (S97-06).
               - 'apps/web/page-report/**'
               - 'packages/core/src/tranibor_core/report/**'

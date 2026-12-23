@@ -173,6 +173,9 @@ class ConnectorOperation(Base, PkMixin, TimestampMixin):
     #: plugin's server declares (refreshed by an upgrade, never by a person). `NULL`: its connector's applies.
     data_class: Mapped[str | None] = mapped_column(String(16), nullable=True)
     data_class_declared: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: The tool's interface as the server announced it at the last discovery (MCP Apps, ADR 0353):
+    #: `{resource_uri, visibility}`, either absent. `NULL`: the tool has none and is the model's to call.
+    interface: Mapped[dict[str, Any] | None] = mapped_column(Json, nullable=True)
 
 
 class ProjectOperationPolicy(Base, PkMixin, TimestampMixin):

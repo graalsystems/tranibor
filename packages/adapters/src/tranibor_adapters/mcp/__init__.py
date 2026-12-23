@@ -3,7 +3,10 @@
 
 from .client import (
     CALL_HEADERS,
+    CLIENT_CAPABILITIES,
     CLIENT_VERSIONS,
+    UI_EXTENSION,
+    UI_MIME_TYPE,
     HeadersProvider,
     McpClient,
     McpError,
@@ -18,8 +21,11 @@ from .client_credentials import CONNECTOR_TOKENS, ClientCredentials, TokenCache,
 
 __all__ = [
     "CALL_HEADERS",
+    "CLIENT_CAPABILITIES",
     "CLIENT_VERSIONS",
     "CONNECTOR_TOKENS",
+    "UI_EXTENSION",
+    "UI_MIME_TYPE",
     "ClientCredentials",
     "HeadersProvider",
     "McpClient",

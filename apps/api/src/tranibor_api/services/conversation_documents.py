@@ -114,7 +114,7 @@ def _first_scripts() -> dict[str, libraries.Library]:
     scripts = [
         library
         for library in libraries.load().values()
-        if library.is_script and library.name != libraries.REPORT
+        if library.is_script and library.name not in {libraries.REPORT, libraries.INTERFACE}
     ]
     return {library.name: library for library in reversed(scripts)}
 

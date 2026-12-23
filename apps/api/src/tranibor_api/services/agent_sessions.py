@@ -1016,6 +1016,12 @@ async def answer_session_tool(
         answer = await _book_the_tool_call(
             session, record, project, tool, engine, cap, code, body, acting, turn_calls
         )
+        if answer.status_code < 400:
+            from .conversation_interfaces import SHOWN, note
+
+            # ADR 0353: what its server shows of this call, beside the answer.
+            if await note(session, record, tool, arguments) is not None:
+                answer = replace(answer, text=f"{answer.text}\n\n{SHOWN}")
         if release_allowed(session):
             await release_connection(session)
         if tool.operation.name == "web_fetch" and answer.status_code < 400 and arguments.get("url"):

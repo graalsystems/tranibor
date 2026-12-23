@@ -13,7 +13,10 @@ the API and `127.0.0.1` is the content host, as in a local install. Around it, f
   them;
 - every request that reaches an artifact's records (`/api/v1/artifacts/{id}/records/...`, S97-09d) is
   remembered with its method and what it was answered: what a page got through the console's relay.
-  `GET /e2e/records` gives them and forgets them.
+  `GET /e2e/records` gives them and forgets them;
+- `POST /e2e/interfaces` plays a turn of Ask whose answer shows the card of a fake MCP server, the page given
+  (`e2e_pages_interface.py`, ADR 0353); `GET /e2e/interfaces` gives the calls that server received since, and
+  forgets them.
 
 Usage: `uv run python tools/e2e_pages_api.py <port> <console URL>`. Never an install's entry point.
 """
@@ -33,6 +36,10 @@ from urllib.parse import parse_qs
 if TYPE_CHECKING:
     from starlette.types import ASGIApp, Receive, Scope, Send
 
+    from tools.e2e_pages_interface import Cards
+else:  # run as a script: its neighbour is beside it, not in a package
+    from e2e_pages_interface import Cards
+
 ADMIN = "admin@northwind.dev"
 #: The routes of an artifact's records, whoever asks them.
 RECORDS = re.compile(r"^/api/v1/artifacts/[^/]+/records(/|$)")
@@ -46,6 +53,7 @@ class Harness:
         self.app = app
         self.canaries: list[dict[str, Any]] = []
         self.records: list[dict[str, Any]] = []
+        self.cards = Cards(app)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] in {"http", "websocket"}:
@@ -56,6 +64,14 @@ class Harness:
                 return
             if scope["path"] == "/e2e/pages":
                 await _answer(send, {"id": await _write(json.loads(await _body(receive)))})
+                return
+            if scope["path"] == "/e2e/interfaces":
+                if scope["method"] == "GET":
+                    await _answer(send, self.cards.reached())
+                    return
+                asked_for = json.loads(await _body(receive))
+                card = await self.cards.discussion(asked_for["content"], asked_for.get("meta") or {}, ADMIN)
+                await _answer(send, {"id": card})
                 return
             if scope["path"] == "/e2e/canaries":
                 heard, self.canaries = self.canaries, []

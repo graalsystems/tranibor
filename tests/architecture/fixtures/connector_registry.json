@@ -2746,6 +2746,20 @@
           "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
           "type": "string"
         },
+        "interface_domains": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^https://(?:\\*\\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+          },
+          "maxItems": 32,
+          "description": "the domains those interfaces may load from and call (`https://cdn.example.com`, `https://*.example.com`), among those the server declares: a card says which ones it asks for and does not have. What a card shows can be sent there"
+        },
+        "interfaces": {
+          "type": "boolean",
+          "default": false,
+          "description": "show this server's own interfaces (MCP Apps) in discussions: a card the server wrote, in an isolated frame, fed with the result of the call that opened it. It reads this server's tools as the person; a write asks them first"
+        },
         "lists_per_person": {
           "default": false,
           "description": "this server's `tools/list` differs by person (it hides the tools one may not use): Ask then lists it as each person and offers only what it lists for them, within the operations in force. Declare it only for such a server: it costs a listing per person",

@@ -6480,6 +6480,50 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /me/conversations/{conversation_id}/interfaces/{interface_id}/open:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+      - { name: interface_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: openMyConversationInterface
+      description: >-
+        The address the console frames an MCP server's own interface at (MCP Apps, ADR 0353), for a call an answer of
+        the discussion made, with what the console feeds it: the tool, the call's arguments and its whole result. The
+        interface's page is read at its server at each opening, as the person; the content host serves it for five
+        minutes, to the browser session that asked, under a policy that names only the domains the server declares
+        and the connector's administrator approved (`interface_domains`). Only the discussion's owner (404 otherwise).
+      responses:
+        "200": { description: "The address, and what the interface is fed.", content: { application/json: { schema: { $ref: "#/components/schemas/ConversationInterfaceOpened" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `interfaces_off` (the connector's interfaces are not turned on, or it is no longer offered to the person here) or `no_browser_session` (asked with a token, not from a signed-in browser).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `no_content_origin`: the deployment declares no host for pages.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "429": { description: "`code` is `too_many`: this browser session asked for more than sixty in a minute (`Retry-After`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "502": { description: "`code` is `interface_unreadable`: its server did not give the interface; `connect_url` when the person's account there is not connected.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /me/conversations/{conversation_id}/interfaces/{interface_id}/calls:
+    parameters:
+      - { name: conversation_id, in: path, required: true, schema: { type: string } }
+      - { name: interface_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [agents]
+      operationId: callFromMyConversationInterface
+      description: >-
+        A `tools/call` made by an MCP server's own interface (ADR 0353), relayed by the console: on that server only,
+        and only a tool whose visibility includes `app`. A read is made as the person and answered in `result`. A
+        write reaches nothing: it is filed as a proposal of the discussion, answered in `action`, which the console
+        asks the person about and `confirmMyConversationAction` runs. Arguments the tool's schema refuses are
+        answered as an MCP result in error. Only the discussion's owner (404 otherwise), from their browser session.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/ConversationInterfaceCall" } } }
+      responses:
+        "200": { description: "The server's answer, or the proposal to decide.", content: { application/json: { schema: { $ref: "#/components/schemas/ConversationInterfaceAnswer" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `not_its_tool` (another server's, one the person is not offered, or one the server keeps for the model), `interfaces_off`, `read_only` (a write from a discussion opened read-only) or `no_browser_session`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { description: "`code` is `too_many`: more than sixty calls in a minute from this browser session (`Retry-After`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /me/conversations/{conversation_id}/files:
     parameters:
       - { name: conversation_id, in: path, required: true, schema: { type: string } }
@@ -13568,11 +13612,47 @@ components:
         reach: { oneOf: [{ $ref: "#/components/schemas/AgentReach" }, { type: "null" }], description: "S63-54: what that turn read, counted by the server, for the line `Searched: 3 projects, 5 bases`; null when unknown." }
         decisions: { type: array, items: { $ref: "#/components/schemas/AgentDecision" }, description: "S63-64: the requests this answer left a draft for; the console shows each under the decision bar." }
         artifacts: { type: array, items: { $ref: "#/components/schemas/MessageArtifact" }, description: "S95-03 (ADR 0295 §5): the artifacts the turn of this answer wrote, each at the version it wrote, those that still exist; `GET /artifacts/{id}` lists the versions and `/artifacts/{id}/versions/{version}/export` serves each as a file." }
+        interfaces: { type: array, items: { $ref: "#/components/schemas/MessageInterface" }, description: "ADR 0353: the calls of this answer's turn whose MCP server shows an interface of its own, in call order, the last six; `POST .../interfaces/{id}/open` opens one." }
         report: { oneOf: [{ $ref: "#/components/schemas/ConversationReport" }, { type: "null" }], description: "S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere." }
         images: { type: array, items: { type: string }, description: "S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each)." }
         usage: { oneOf: [{ $ref: "#/components/schemas/AgentTurnUsage" }, { type: "null" }], description: "S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle." }
         phrase: { oneOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "S63-110: on a `note` (keys `note.moved`, `note.moved_open`, params `key`, `state`; S63-148: `note.stopped`, param `turn`, a turn stopped before its answer, which also carries that turn's `steps`, `reach` and `usage`) and on the notice a finished task posted (key `notice.task_ended`, param `link`; S63-152: `notice.make_made`, param `files`, and `notice.make_failed`, no param), the sentence as a stable key and parameters, for the console's catalogue; `content` stays the English fallback. Null elsewhere." }
         at: { type: [string, "null"], format: date-time, description: "When the message was written: a question, when the person sent it; an answer, when it was complete. Read from the conversation's journal; null when unknown (a conversation older than its journal, or text the journal no longer holds)." }
+    MessageInterface:
+      type: object
+      description: "An MCP server's own interface for a call an answer's turn made (MCP Apps, ADR 0353): where to open it, never its content."
+      required: [id, connector, connector_title, operation, title]
+      properties:
+        id: { type: string }
+        connector: { type: string, description: "The connector's name." }
+        connector_title: { type: string, description: "The name people read of it." }
+        operation: { type: string }
+        title: { type: string, description: "The tool's title as its server announces it, else the operation's name." }
+    ConversationInterfaceOpened:
+      type: object
+      description: "Where the console frames an MCP server's own interface, and what it feeds it (ADR 0353). Never kept: asked for at each opening."
+      required: [url, expires_at, tool, arguments, result]
+      properties:
+        url: { type: string, description: "On the deployment's content origin." }
+        expires_at: { type: string, format: date-time }
+        tool: { type: object, additionalProperties: true, description: "The tool that was called, as MCP describes it: `name`, `title`, `description`, `inputSchema`." }
+        arguments: { type: object, additionalProperties: true }
+        result: { type: object, additionalProperties: true, description: "The call's MCP result, whole, its secrets masked." }
+        missing_domains: { type: array, items: { type: string }, description: "The domains its server declares that no administrator approved: the interface does not reach them." }
+        open_domains: { type: array, items: { type: string }, description: "The domains it reaches: what it shows can be sent there." }
+        border: { type: boolean, default: true, description: "Whether the server wants a border around it (`prefersBorder`)." }
+    ConversationInterfaceCall:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        arguments: { type: object, additionalProperties: true }
+    ConversationInterfaceAnswer:
+      type: object
+      description: "What a call of the interface became: one of the two."
+      properties:
+        result: { type: [object, "null"], additionalProperties: true, description: "The MCP result, for a read, or a refusal said as one." }
+        action: { oneOf: [{ $ref: "#/components/schemas/ConversationAction" }, { type: "null" }], description: "The proposal the person decides, for a write." }
     ConversationReport:
       type: object
       required: [summary, link]

@@ -377,6 +377,25 @@ export const fr: Messages = {
   "ask.imageClose": "Fermer l'image", // lang: fr-ok
   "ask.imagesOfMessage": "{n} images jointes", // lang: fr-ok
   "ask.imageUnnamed": "Image",
+  "interface.of": "{title}, affiché par {name}", // lang: fr-ok
+  "interface.widen": "Afficher en pleine fenêtre", // lang: fr-ok
+  "interface.reduce": "Revenir à la discussion", // lang: fr-ok
+  "interface.opening": "Ouverture de la carte…", // lang: fr-ok
+  "interface.again": "Réessayer", // lang: fr-ok
+  "interface.stopped": "Cette carte a envoyé trop de messages et a été arrêtée.", // lang: fr-ok
+  "interface.use": "Utiliser la carte", // lang: fr-ok
+  "interface.leave": "Quitter la carte", // lang: fr-ok
+  "interface.keyboard": "Cette carte prenait sans cesse le clavier à la console : elle a été arrêtée.", // lang: fr-ok
+  "interface.silent": "Cette carte n’a pas démarré. La réponse ci-dessus contient ce que le service a renvoyé.", // lang: fr-ok
+  "interface.missing": "Cette carte demande des adresses qu’aucun administrateur n’a approuvées, il peut donc en manquer des parties : {domains}", // lang: fr-ok
+  "interface.link": "Cette carte demande à ouvrir un lien :", // lang: fr-ok
+  "interface.linkOpen": "Ouvrir", // lang: fr-ok
+  "interface.linkLeave": "Ne pas ouvrir", // lang: fr-ok
+  "interface.refused.interfaces_off": "Les cartes de ce service ne sont plus affichées ici.", // lang: fr-ok
+  "interface.refused.no_browser_session": "Reconnectez-vous pour voir cette carte.", // lang: fr-ok
+  "interface.refused.no_content_origin": "Cette installation n’a pas d’adresse d’où afficher des cartes.", // lang: fr-ok
+  "interface.refused.too_many": "Trop de cartes ont été ouvertes en une minute. Réessayez dans un instant.", // lang: fr-ok
+  "interface.refused.interface_unreadable": "Le service n’a pas donné sa carte.", // lang: fr-ok
   "ask.artifacts": "Documents rédigés", // lang: fr-ok
   "ask.artifactPreview": "Aperçu de {name}, version {n}", // lang: fr-ok
   "ask.artifactPreviewed": "{name}, version {n}, affiché dans l’aperçu", // lang: fr-ok

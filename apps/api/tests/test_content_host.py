@@ -459,7 +459,7 @@ def test_a_reports_policy_runs_its_renderer_and_nothing_else() -> None:
         "frame-ancestors https://pages.example.net https://app.example.com"
     )
     for hostile in ("report-1.0.0.js; script-src *", "../x.js", "report.js 'unsafe-inline'", "/libs/x.js"):
-        with pytest.raises(ValueError, match="renderer"):
+        with pytest.raises(ValueError, match="script's file"):
             policy.report_headers(ORIGIN, CONSOLE, hostile)
 
 
@@ -679,6 +679,7 @@ def test_the_scripts_run_under_a_policy_without_eval() -> None:
         libraries.KIT,
         libraries.REPORT,
         libraries.RECORDS,
+        libraries.INTERFACE,
     }
     for name, text in shipped.items():
         called = text.replace('||Function("return this")()', "")
@@ -741,6 +742,22 @@ def test_a_records_library_once_served_is_served_with_the_same_bytes() -> None:
         assert shipped[file].is_script and shipped[file].licence == "Apache-2.0"
     served = [file for file, library in shipped.items() if library.name == libraries.RECORDS]
     assert set(served) == set(SERVED_RECORDS), "a new records library is added to SERVED_RECORDS"
+
+
+#: The relay of a server's own interface (ADR 0353), the one script of the shell that holds it: versioned as
+#: the renderer is.
+SERVED_RELAYS = {"interface-1.0.0.js": "92ebf0efa4ea09708aaf54eb055a641b439023f44d0294665da89fc1ef6b3d10"}
+
+
+def test_an_interfaces_relay_once_served_is_served_with_the_same_bytes_and_calls_no_sink() -> None:
+    shipped = libraries.load()
+    for file, digest in SERVED_RELAYS.items():
+        assert (shipped[file].name, shipped[file].sha256) == (libraries.INTERFACE, digest)
+        assert hashlib.sha256(shipped[file].content).hexdigest() == digest
+        assert not _SINKS.findall(shipped[file].content.decode()), file
+    relays = [file for file, library in shipped.items() if library.name == libraries.INTERFACE]
+    assert set(relays) == set(SERVED_RELAYS), "a new relay is added to SERVED_RELAYS"
+    assert libraries.relay_of(shipped) in SERVED_RELAYS
 
 
 async def test_a_font_of_the_kit_is_served_as_a_font_to_an_opaque_origin(app: Any, declared: None) -> None:

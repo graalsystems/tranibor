@@ -143,6 +143,24 @@ their own account. Their card reads **Each person signs in**.
 Your deployment must be served over https for this: a sign-in service sends the person back to it.
 Otherwise the card says why it cannot be installed.
 
+### A server that draws its own cards
+
+Some servers draw their results: a Jira issue comes with its status, its assignee and its buttons, instead
+of a text. To show those cards in Ask, open the connector's settings, turn **interfaces** on, then press
+**Discover**. The card appears under the answer that read it.
+
+- **Changing something in a card asks you first.** Tranibor shows what would change, and the service
+  receives it once you press **Confirm**.
+- **A card says when parts of it are missing.** It names the addresses it asked for and that nobody
+  approved. An organisation admin adds the ones they trust to **interface_domains**. What the card shows
+  can be sent there.
+- **A link in a card opens once you agree**, and you see where it goes.
+- **You go in a card by pressing on it.** Until then it cannot take your keyboard, fill the window or put
+  a text in your message. It never sends a message for you.
+
+**interfaces** is off until an admin turns it on, for each connector. A card is a page the service wrote:
+turn it on for a service you trust with what people do in its cards.
+
 ## The network
 
 Tranibor calls an outside system from its own servers, and only the hosts your organisation has opened.

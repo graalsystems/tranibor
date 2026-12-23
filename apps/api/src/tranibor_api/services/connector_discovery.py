@@ -50,6 +50,7 @@ from ..logging import get_logger
 from ..rbac import SYSTEM, Principal
 from ..schemas import ConnectorDiscovery
 from .data_classes import declared_class_of
+from .mcp_interfaces import interface_of
 
 log = get_logger("tranibor.connector_discovery")
 
@@ -239,8 +240,11 @@ async def apply_listing(
         if declared is not None and declared[tool.name].get("data_class") is not None:
             tool_class = declared[tool.name]["data_class"]
         operation = existing_ops.pop(tool.name, None)
+        # The interface the server announces for it (ADR 0353), refreshed like the class: it opens nothing.
+        interface = interface_of(getattr(tool, "meta", None))
         if operation is not None:
             operation.data_class_declared = tool_class
+            operation.interface = interface
         if operation is None:
             session.add(
                 ConnectorOperation(
@@ -260,6 +264,7 @@ async def apply_listing(
                     definition_digest=digest,
                     definition=definition,
                     data_class_declared=tool_class,
+                    interface=interface,
                 )
             )
             diff.added.append(tool.name)

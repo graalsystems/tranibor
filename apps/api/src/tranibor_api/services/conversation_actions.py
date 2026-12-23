@@ -37,7 +37,7 @@ What is offered, and why not more:
   calls the write itself, as the person, with that argument false: the server previews and applies nothing,
   and what it says fills the card (`diff`). A refused preview files no card. The confirmation sends the call
   once with the argument true. The model never sees the argument and never sets it.
-- a confirmed call is booked like any tool call of a conversation (`_book`): a ledger line (installation and
+- a confirmed call is booked like any tool call of a conversation (`book`): a ledger line (installation and
   person named), the conversation's tool-call count, and a `tool.called` event.
 """
 
@@ -220,7 +220,7 @@ async def offered_writes(
     }
 
 
-async def _acting(
+async def acting_as(
     session: AsyncSession, record: AgentSessionRecord, connector: str, mode: str | None = None
 ) -> Acting:
     """The person of the conversation: through the identity exchange, or under their connected account when
@@ -240,7 +240,7 @@ async def _acting(
     )
 
 
-async def _book(
+async def book(
     session: AsyncSession,
     record: AgentSessionRecord,
     project: Project,
@@ -248,14 +248,18 @@ async def _book(
     code: int,
     body: Any,
     acting: Acting,
+    *,
+    counted: bool = True,
 ) -> None:
     """A call of the broker made for the conversation, booked like a tool call of a turn: the ledger line
     (the installation and the person named, so the month caps read it), the count and the `tool.called`
-    event. A call the network policy stopped never left: it is not booked."""
+    event. A call the network policy stopped never left: it is not booked. `counted=False`: a call the
+    person's own click made (an interface's, ADR 0353) takes nothing of what the discussion's model may
+    call."""
     if isinstance(body, dict) and body.get("type") in {"network_policy", "rate_limited"}:
         return
     provider = f"mcp:{tool.connector.name}"
-    record.tool_calls += 1
+    record.tool_calls += 1 if counted else 0
     session.add(
         CostLedger(
             project_id=project.id,
@@ -291,9 +295,9 @@ async def read_as_person(
 ) -> tuple[int, Any]:
     """One read of a connector opened to Ask, as the discussion's person under `mode` (ADR 0282), booked as a
     turn's call is: what a recipe's form offers a column from (S102-05, ADR 0334 §5)."""
-    acting = await _acting(session, record, tool.connector.name, mode)
+    acting = await acting_as(session, record, tool.connector.name, mode)
     code, body = await call(session, tool, {}, project=project, acting=acting)
-    await _book(session, record, project, tool, code, body, acting)
+    await book(session, record, project, tool, code, body, acting)
     return code, body
 
 
@@ -307,9 +311,9 @@ async def _diff(
     project = await session.get(Project, record.project_id) if record.project_id else None
     if project is None:
         return None
-    acting = await _acting(session, record, entry.preview.connector.name, entry.reached_as)
+    acting = await acting_as(session, record, entry.preview.connector.name, entry.reached_as)
     code, body = await call(session, entry.preview, arguments, project=project, acting=acting)
-    await _book(session, record, project, entry.preview, code, body, acting)
+    await book(session, record, project, entry.preview, code, body, acting)
     if code != 200 or not isinstance(body, dict):
         return None
     return _shown(body)
@@ -361,11 +365,11 @@ async def _source_preview(
     project = await session.get(Project, record.project_id) if record.project_id else None
     if project is None or entry.confirm_argument is None:
         return None, "action not proposed: the conversation has no space to act in"
-    acting = await _acting(session, record, entry.tool.connector.name, entry.reached_as)
+    acting = await acting_as(session, record, entry.tool.connector.name, entry.reached_as)
     code, body = await call(
         session, entry.tool, {**arguments, entry.confirm_argument: False}, project=project, acting=acting
     )
-    await _book(session, record, project, entry.tool, code, body, acting)
+    await book(session, record, project, entry.tool, code, body, acting)
     if code != 200 or not isinstance(body, dict):
         return None, await _preview_refusal(session, record, entry, code, body)
     return _shown(body), None
@@ -521,6 +525,24 @@ async def propose(
             f"{action.summary}. NOTHING was executed. Tell the person what you propose and that it must be "
             "approved there; do not call the tool again for the same action."
         )
+    action = await _file(session, record, entry, arguments, diff)
+    return (
+        f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. "
+        "NOTHING was executed. Tell the person what you propose and that they confirm or refuse it "
+        "in the console; do not call the tool again for the same action."
+    )
+
+
+async def _file(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    entry: Proposable,
+    arguments: dict[str, Any],
+    diff: dict[str, Any] | None,
+    **target: str,
+) -> ConversationAction:
+    """The proposal of a write the person confirms, stored and journaled; `target` is added to its own."""
+    operation = entry.tool.operation.name
     action = ConversationAction(
         org_id=record.org_id,
         conversation_id=record.id,
@@ -530,7 +552,7 @@ async def propose(
         arguments=arguments,
         summary=summary_of(entry.need, operation, arguments),
         diff=diff,
-        target=_target_of(entry),
+        target={**(_target_of(entry) or {}), **target} or None,
     )
     marked = carry_mark(record, action)
     session.add(action)
@@ -548,11 +570,33 @@ async def propose(
             **marked,
         },
     )
-    return (
-        f"Action `{action.id}` is proposed and awaits the person's confirmation: {action.summary}. "
-        "NOTHING was executed. Tell the person what you propose and that they confirm or refuse it "
-        "in the console; do not call the tool again for the same action."
+    return action
+
+
+async def propose_for_an_interface(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    tool: BrokerTool,
+    mode: str,
+    arguments: dict[str, Any],
+    interface_id: str,
+) -> ConversationAction | str:
+    """A write the person asked for in a server's own interface (ADR 0353), filed for them to confirm in the
+    console: a page the server wrote never writes by itself. The rules of `propose`, but for the same call
+    made again: a click repeated is another click (an issue moved back and forth), so it is another proposal.
+    `tool` is one `reached_operation` answered, its arguments checked. A text says why nothing was filed."""
+    entry = Proposable(
+        tool.name, tool.connector.name, tool, reached_as=mode, confirm_argument=two_step_argument(tool)
     )
+    if "exports_data" in effects_of(tool) and is_tainted(record):
+        return EXPORT_REFUSED
+    diff = None
+    if entry.confirm_argument:
+        arguments = {k: v for k, v in arguments.items() if k != entry.confirm_argument}
+        diff, refused = await _source_preview(session, record, entry, arguments)
+        if refused is not None:
+            return refused
+    return await _file(session, record, entry, arguments, diff, interface=interface_id)
 
 
 def to_dto(action: ConversationAction) -> ConversationActionDto:
@@ -717,7 +761,7 @@ async def confirm(
             f"`{action.need}` is no longer bound for an inline write: the action is not executed",
             "not_available",
         )
-    acting = await _acting(session, record, entry.tool.connector.name)
+    acting = await acting_as(session, record, entry.tool.connector.name)
     _still_two_step(action, entry.tool)
     # Sent once, as a source write is (#2986): a double click or a retry after an answer in doubt does not
     # write twice.
@@ -743,7 +787,7 @@ async def _execute(
     action.confirmed_by, action.confirmed_at, action.status = principal.user_id, utcnow(), "confirmed"
     code, body = await call(session, tool, arguments, project=project, acting=acting)
     action.result = {"status_code": code, "body": body}
-    await _book(session, record, project, tool, code, body, acting)
+    await book(session, record, project, tool, code, body, acting)
     if code == 200:
         action.status, action.executed_at = "executed", utcnow()
     await journal(
@@ -834,7 +878,7 @@ async def _confirm_reached(
     tool, mode = reached
     _still_two_step(action, tool)
     arguments = _sent_once(action, tool)
-    acting = await _acting(session, record, source, mode)
+    acting = await acting_as(session, record, source, mode)
     return await _execute(session, record, project, action, tool, acting, principal, arguments=arguments)
 
 

@@ -71,6 +71,7 @@ from .connectors import held_back
 from .egress import egress_scope
 from .identity_exchange import USER_CONSENT, USER_EXCHANGE, refresh_secret_name, supports_identity
 from .mcp_gateway import GATEWAY_TYPE, OUTPOST_TYPE
+from .mcp_interfaces import for_the_model
 from .mcp_probe import EgressNeeded, ProbeFailure
 from .member_secrets import MEMBER_SECRET
 from .org_connector_access import may_use
@@ -192,8 +193,9 @@ async def _opened(session: AsyncSession, org_id: str) -> list[OrgConnector]:
 
 def _is_offered(connector: OrgConnector, operation: ConnectorOperation) -> bool:
     """Whether Ask offers an operation of an opened connector (ADR 0282): every one, the service that exposes
-    the connector deciding what the person may do there. Only integrity holds one back (`held_back`)."""
-    return held_back(connector, operation) is None
+    the connector deciding what the person may do there. Only integrity holds one back (`held_back`), and what
+    the server reserves to its own interface is no model's to call (ADR 0353)."""
+    return held_back(connector, operation) is None and for_the_model(operation.interface)
 
 
 async def _org_operations(
@@ -452,6 +454,7 @@ async def reached_write(
         bound=frozenset({connector}),
         person=await groups_of_user(session, project.org_id, record.user_id),  # ADR 0279, as `reach`
         service_decides=True,  # ADR 0282, as `reach`
+        for_an_interface=True,  # ADR 0353: what its server's interface proposed, never a model
     )
     tool = found.get(f"{connector}{SEPARATOR}{operation}")
     mode = reach_identity(connectors[0])
@@ -461,12 +464,19 @@ async def reached_write(
 
 
 async def reached_operation(
-    session: AsyncSession, record: AgentSessionRecord, project: Project, connector: str, operation: str
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    connector: str,
+    operation: str,
+    *,
+    for_an_interface: bool = False,
 ) -> tuple[BrokerTool, str] | None:
     """One operation of a connector opened to Ask, read or write, as `reach` would offer it to this
     discussion's person (the same filters: opened, called as the person, their groups, ADR 0282), and the
     identity it is called under; `None` when it is not offered to them. What a recipe's form reads a column's
-    values from (S102-05, ADR 0334 §5): its caller refuses a write."""
+    values from (S102-05, ADR 0334 §5): its caller refuses a write. `for_an_interface`: what the connector's
+    own interface calls (ADR 0353), the tools the server keeps from the model included."""
     if not await is_house(session, record):
         return None
     connectors = [c for c in await _opened(session, project.org_id) if c.name == connector]
@@ -479,6 +489,7 @@ async def reached_operation(
         bound=frozenset({connector}),
         person=await groups_of_user(session, project.org_id, record.user_id),  # ADR 0279, as `reach`
         service_decides=True,  # ADR 0282, as `reach`
+        for_an_interface=for_an_interface,
     )
     tool = found.get(f"{connector}{SEPARATOR}{operation}")
     mode = reach_identity(connectors[0])

@@ -36,6 +36,8 @@ export interface ComposerHandle {
   focus: () => void;
   /** Puts back a message the API refused before its turn started, unless the person already wrote another. */
   giveBack: (text: string) => void;
+  /** Puts a text in an empty box, for the person to send or not (ADR 0353); false when they wrote something. */
+  draft: (text: string) => boolean;
 }
 
 /**
@@ -148,6 +150,12 @@ export function Composer({
     addFiles: (given) => dropped(given),
     focus: () => field.current?.focus(),
     giveBack: (value) => setText((now) => (now ?? before) || value),
+    draft: (value) => {
+      if (text.trim()) return false;
+      setText(value);
+      field.current?.focus();
+      return true;
+    },
   }));
 
   const empty = !text.trim();

@@ -345,6 +345,19 @@ class MessageArtifact(Dto):
     restricted: bool = False
 
 
+class MessageInterface(Dto):
+    """An MCP server's own interface for a call an answer's turn made (ADR 0353): what the console opens with
+    `POST …/interfaces/{id}/open`, never its content."""
+
+    id: str
+    #: The connector's name, and the one people read.
+    connector: str
+    connector_title: str
+    operation: str
+    #: The tool's title as its server announces it, else the operation's name.
+    title: str
+
+
 class ConversationMessage(Dto):
     #: `note`: a line the platform wrote (a work item the discussion started moved, S63-65), shown apart.
     role: Literal["user", "assistant", "note"]
@@ -363,6 +376,8 @@ class ConversationMessage(Dto):
     #: The artifacts this answer's turn wrote (S95-03, ADR 0295 §5), at the version it wrote, those that still
     #: exist; `GET /artifacts/{id}` lists the versions, `…/versions/{n}/export` serves each as a file.
     artifacts: list[MessageArtifact] = Field(default_factory=list)
+    #: The interfaces the servers this answer's turn called show of their result (ADR 0353), in call order.
+    interfaces: list[MessageInterface] = Field(default_factory=list)
     #: On the notice a finished task posted (S63-78): its report, read from the quoted message the transcript
     #: itself leaves out. Null on every other message.
     report: ConversationReport | None = None

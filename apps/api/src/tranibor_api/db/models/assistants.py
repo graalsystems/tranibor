@@ -149,6 +149,27 @@ class ConversationAction(Base, PkMixin, TimestampMixin):
     tainted_restricted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
+class ConversationInterface(Base, PkMixin, TimestampMixin):
+    """A call whose tool has an interface (MCP Apps, ADR 0353): what that interface is fed with when the
+    person opens it, the call's arguments and its result, whole. The interface itself is read from its server
+    at each opening. Erased with the discussion."""
+
+    __tablename__ = "conversation_interfaces"
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("agent_sessions.id", ondelete="CASCADE"), index=True
+    )
+    #: The conversation's owner: the only one it is shown to.
+    user_id: Mapped[str] = mapped_column(String(200), index=True)
+    #: The connector's name and the operation's: the only server this interface may call.
+    connector: Mapped[str] = mapped_column(String(64))
+    operation: Mapped[str] = mapped_column(String(128))
+    resource_uri: Mapped[str] = mapped_column(String(1000))
+    arguments: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)
+    result: Mapped[dict[str, Any]] = mapped_column(Json, default=dict)
+
+
 class ConnectedAccount(Base, PkMixin, TimestampMixin):
     """A person's account at a source that answers in their name (`user_consent`, ADR 0135 point 1).
 
