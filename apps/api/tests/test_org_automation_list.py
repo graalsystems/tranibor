@@ -126,7 +126,7 @@ async def test_it_says_the_state_the_operations_and_the_agreement_and_never_any_
         }
     ]
     assert one["writes"] == [{"connector": SUPPLIER, "operations": ["commander_poste"]}]
-    assert one["refused_reads"] == [], "S108-02's seam"
+    assert one["refused_reads"] == []
     assert one["agreement"] == "active" and one["agreement_ends_at"] is not None
     assert one["next_run_at"] is not None and one["last_run_at"] is not None
     assert one["last_run_state"] == "running" and one["suspended"] is None
@@ -137,6 +137,26 @@ async def test_it_says_the_state_the_operations_and_the_agreement_and_never_any_
         assert response.status_code == 200, response.text
         for planted in PLANTED:
             assert planted not in response.text, f"an administrator read {planted}"
+
+
+async def test_it_names_the_reads_the_schedule_can_no_longer_make(client: AsyncClient, ready: str) -> None:
+    """Once the connector is kept off schedules, before any window has met it (S108-02)."""
+    artifact = await _made(client, ready, SCRIPT_A)
+    assert (await _agree(client, artifact)).status_code == 201
+    await _set_schedule(client, artifact)
+    turned = await client.put(
+        f"{API}/orgs/northwind/ask/connectors/{SUPPLIER}/scheduled-reads", json={"allowed": False}
+    )
+    assert turned.status_code == 200, turned.text
+
+    (one,) = (await _listed(client))["items"]
+    assert one["state"] == "on", one
+    (refused,) = one["refused_reads"]
+    assert (refused["connector"], refused["operation"], refused["code"]) == (
+        SUPPLIER,
+        "suivi_commande",
+        "connector_off_schedule",
+    )
 
 
 async def _clone_head(artifact: str, suffix: str) -> str:

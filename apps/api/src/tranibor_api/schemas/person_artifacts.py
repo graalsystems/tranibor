@@ -305,7 +305,7 @@ class ArtifactRecipeReach(Dto):
     connector: str
     operation: str
     access: Literal["read", "write"]
-    on_schedule: Literal["reaches", "proposes", "needs_you", "not_offered"]
+    on_schedule: Literal["reaches", "proposes", "needs_you", "not_offered", "not_on_schedule"]
     sentence: str
 
 
