@@ -9,6 +9,8 @@ import contextlib
 from typing import Any, TypedDict
 
 from tranibor_api.logging import configure_logging, get_logger
+from tranibor_api.services.egress_calls import write_calls_forever
+from tranibor_api.services.projects import active_projects
 from tranibor_core import telemetry
 
 from .config import ALL_QUEUES, OrchestratorSettings, get_settings
@@ -45,7 +47,6 @@ async def start_reconciliation_loops() -> list[str]:
     The start is idempotent: restarting a worker does not create a second loop, and a project added
     afterwards is picked up at the next restart or by the API.
     """
-    from tranibor_api.services.projects import active_projects
     from tranibor_core.temporal_connection import organisation_scope
 
     from .train_client import retire_legacy_reconciliation_loop, start_reconciliation_loop
@@ -74,7 +75,6 @@ async def start_memory_loops() -> list[str]:
     Idempotent like the tracker loops: restarting a worker does not create a second loop, and a loop
     that died in failure starts again. A project whose policy says `memory.enabled: false` gets none.
     """
-    from tranibor_api.services.projects import active_projects
     from tranibor_core.temporal_connection import organisation_scope
 
     from .train_client import retire_legacy_memory_loop, start_memory_loop
@@ -207,6 +207,13 @@ def build_workers(client: Any, queues: list[str], settings: OrchestratorSettings
     ]
 
 
+async def _cancelled(task: asyncio.Task[None]) -> None:
+    """Stop a background task and wait for its last words."""
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+
+
 async def run_worker(queues: list[str]) -> None:
     from tranibor_adapters import load_extensions
     from tranibor_core.temporal_connection import TemporalSecurity, connect_temporal
@@ -249,6 +256,8 @@ async def run_worker(queues: list[str]) -> None:
     async with contextlib.AsyncExitStack() as stack:
         for worker in workers:
             await stack.enter_async_context(worker)
+        # When each opened host was last called, by this process too (ADR 0066).
+        stack.push_async_callback(_cancelled, asyncio.create_task(write_calls_forever()))
         if "executor" in queues:
             # The executor's own account of what the runs may hold, for the console (ADR 0340).
             from .capacity_report import report_forever

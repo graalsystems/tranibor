@@ -34,6 +34,7 @@ from ..schemas.egress import (
 )
 from ..services import egress as service
 from ..services.egress import Target
+from ..services.egress_calls import last_call, run_calls
 from ..services.egress_uses import RuleUses, uses_of_rules
 from ..services.organisations import organisation_by_slug
 
@@ -95,12 +96,15 @@ async def get_org_egress(org: str, session: Db, principal: Me, settings: Config)
     )
     can_decide = principal.can(Permission.TOOLS_GRANT, org)
     uses = await uses_of_rules(session, organisation, rows) if can_decide else {}
+    runs = await run_calls(session, organisation.id) if can_decide else []
     bounds = service.organisation_bounds(organisation)
     rules: list[EgressRule] = []
     requests: list[EgressRule] = []
     for row in rows:
         dto = service.rule_dto(row, bounds)
         dto.uses, dto.unused, dto.sole_use = uses.get(row.id, RuleUses([]))
+        dto.last_called_at = last_call(service.to_rule(row), dto.last_called_at, runs) if can_decide else None
+        dto.calls_recorded_since = dto.calls_recorded_since if can_decide else None
         (requests if row.status == "requested" else rules).append(dto)
     return EgressOverview(
         mode=service.mode_of(settings),

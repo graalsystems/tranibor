@@ -23,7 +23,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from ..base import Base, Json, PkMixin, TimestampMixin
+from ..base import Base, Json, PkMixin, TimestampMixin, utcnow
 
 
 class OrgConnector(Base, PkMixin, TimestampMixin):
@@ -290,6 +290,12 @@ class OrgEgressRule(Base, PkMixin, TimestampMixin):
     decided_by: Mapped[str | None] = mapped_column(String(320), nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decision_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    #: when the API or a worker last called this host under this rule, to a few minutes (`egress_calls`)
+    last_called_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: since when that is written down: "never called" means nothing before it. NULL: not known.
+    calls_recorded_since: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=utcnow
+    )
 
 
 class McpServerRequest(Base, PkMixin, TimestampMixin):

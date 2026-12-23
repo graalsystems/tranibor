@@ -9371,6 +9371,10 @@ export type EgressRule = {
   unused?: boolean;
   /** opened for a connector or a knowledge source, and the one use in `uses` is the only known one: without it nothing would name this host; set by `getOrgEgress` only */
   sole_use?: boolean;
+  /** when the platform last called this host under this rule, the agents' runs included, to a few minutes; null: no call recorded since `calls_recorded_since`; for whoever decides, set by `getOrgEgress` only */
+  last_called_at?: string | null;
+  /** since when the calls to this host are recorded; for whoever decides, set by `getOrgEgress` only */
+  calls_recorded_since?: string | null;
 };
 
 /** What names an opened host today. */

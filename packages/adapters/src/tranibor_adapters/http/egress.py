@@ -18,6 +18,7 @@ from tranibor_core.egress import (
     current_scope,
     default_mode,
     normalize_host,
+    note_call,
     refusal_message,
 )
 
@@ -64,6 +65,7 @@ class GuardedTransport(httpx.AsyncBaseTransport):
                 _warn_no_policy(host, port)
                 return
             scope.policy.check(host, port, scope.family, scope.origin)
+            note_call(scope, host, port)
         except EgressRefusedError as refusal:
             raise EgressRefusedHttpError(refusal) from None
 

@@ -833,6 +833,8 @@ export const admin = {
   "admin.egress.status.requested": "requested",
   "admin.egress.status.refused": "refused",
   "admin.egress.status.revoked": "revoked",
+  "admin.egress.lastCall": "Last call",
+  "admin.egress.noCallSince": "None recorded; counting began {when}",
   "admin.egress.usedBy": "Used by",
   "admin.egress.moreUses": "and {count} more",
   "admin.egress.unused": "No known use",

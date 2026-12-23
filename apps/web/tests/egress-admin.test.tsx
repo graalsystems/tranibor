@@ -110,11 +110,15 @@ describe("/admin/egress (S39-22)", () => {
     const used = overview(true);
     const names = ["Jira", "Wiki", "CRM"];
     used.rules[0] = { ...used.rules[0]!, uses: names.map((name) => ({ kind: "connector" as const, name, ref: name.toLowerCase() })) };
-    used.rules[1] = { ...used.rules[1]!, uses: [], unused: true };
+    const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
+    used.rules[0]!.last_called_at = ago(2);
+    used.rules[1] = { ...used.rules[1]!, uses: [], unused: true, calls_recorded_since: ago(72) };
     vi.mocked(api.orgEgress).mockResolvedValue(used);
     await view();
     const table = await screen.findByTestId("egress-rules");
     expect(within(table).getByText(/Used by/)).toBeInTheDocument();
+    expect(screen.getByText("2 hours ago")).toBeInTheDocument();
+    expect(screen.getByText("None recorded; counting began 3 days ago")).toBeInTheDocument();
     expect(within(table).getByRole("link", { name: "Jira" })).toHaveAttribute("href", "/connectors/installed/jira");
     expect(table).toHaveTextContent("Jira, Wiki and 1 more");
     expect(table).toHaveTextContent("No known use · Connector vendor");

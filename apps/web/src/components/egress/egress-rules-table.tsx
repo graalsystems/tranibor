@@ -10,7 +10,7 @@ import {
 } from "@/components/data-table";
 import { Badge, type Tone } from "@/components/ui";
 import { boundsLine, familyLabel, hostLabel, readOrigin } from "@/lib/egress";
-import { relative, someOf } from "@/lib/format";
+import { relative, shortDate, someOf } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import type { EgressRule, EgressUse } from "@/lib/types";
 
@@ -86,6 +86,19 @@ export function RuleUses({ uses, max = 2 }: { uses: EgressUse[]; max?: number })
       ))}
       {uses.length > shown.length &&
         ` ${t("admin.egress.moreUses", { count: uses.length - shown.length })}`}
+    </span>
+  );
+}
+
+/** When the host was last called; "none" always says since when it is known. */
+export function LastCall({ rule }: { rule: EgressRule }) {
+  const { t } = useMessages();
+  if (rule.last_called_at)
+    return <span title={shortDate(rule.last_called_at)}>{relative(rule.last_called_at)}</span>;
+  if (rule.status !== "allowed" || !rule.calls_recorded_since) return "—";
+  return (
+    <span className="text-ink-muted" title={shortDate(rule.calls_recorded_since)}>
+      {t("admin.egress.noCallSince", { when: relative(rule.calls_recorded_since) })}
     </span>
   );
 }
@@ -189,6 +202,22 @@ export function EgressRulesTable({
       // The hosts nothing names come first: they are the ones to look at.
       sortValue: (rule) => (rule.unused ? "" : (rule.uses?.[0]?.name ?? readOrigin(rule.origin).label)),
     },
+    ...(canDecide
+      ? [
+          {
+            key: "last-call",
+            header: t("admin.egress.lastCall"),
+            className: "lg:whitespace-nowrap",
+            cell: (rule: EgressRule) => (
+              <span className="text-xs">
+                <LastCall rule={rule} />
+              </span>
+            ),
+            // Ascending, the hosts nobody calls come first, the longest silence before the others.
+            sortValue: (rule: EgressRule) => rule.last_called_at ?? "",
+          },
+        ]
+      : []),
     {
       key: "decided",
       header: t("admin.egress.decided"),
