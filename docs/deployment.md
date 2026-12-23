@@ -2754,8 +2754,8 @@ context breakdown, access report and recaps computed from it are empty. The audi
 ([above](#retention-of-the-audit-log)) and the cost ledger none. PostgreSQL gives a removed row's space back to
 the table, not to the disk, until `VACUUM FULL`.
 
-The console's **Administration → Data retention** page (platform administrators) shows each kind's size,
-estimated rows, oldest entry, rule and last pass. Metrics: `tranibor_data_retention_deleted_rows_total{kind}`,
+`GET /platform/data-retention` (platform administrators) gives each kind's size, estimated rows, oldest entry,
+rule and last pass. Metrics: `tranibor_data_retention_deleted_rows_total{kind}`,
 `tranibor_data_retention_failures_total{kind}`, `tranibor_data_retention_last_pass_timestamp_seconds`,
 `tranibor_run_summaries_total` and `tranibor_run_summary_failures_total`.
 

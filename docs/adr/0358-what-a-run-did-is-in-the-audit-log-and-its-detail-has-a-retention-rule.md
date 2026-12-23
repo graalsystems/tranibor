@@ -2,8 +2,8 @@
 
 - **Status**: accepted, 2026-12-23
 - **Concerns**: `apps/api` (`services/run_audit.py`, `services/data_retention.py`, `services/run_compaction.py`,
-  `GET /platform/data-retention`, `tranibor-admin data prune`, migration `9c4e2a7b1d58`), the console's Data
-  retention page, the chart's `global.dataRetention`; builds on
+  `GET /platform/data-retention`, `tranibor-admin data prune`, migration `9c4e2a7b1d58`), the
+  chart's `global.dataRetention`; builds on
   [ADR 0182](0182-the-audit-log-is-a-hash-chain-the-database-keeps.md) and
   [ADR 0221](0221-the-audit-log-forgets-a-verified-prefix-behind-a-checkpoint-written-first.md)
 

@@ -535,7 +535,6 @@ export function adminGroups(
       title: t("shell.nav.groupInstance"),
       entries: [
         page("/admin/platform", t("shell.nav.platform"), Server),
-        page("/admin/data-retention", t("shell.nav.dataRetention"), Database),
         page("/admin/github-app", t("shell.nav.githubApp"), GitBranch),
         page("/admin/edition", t("shell.nav.edition"), BadgeCheck),
         ...shown.filter((s) => s.scope === "platform").map(extension),

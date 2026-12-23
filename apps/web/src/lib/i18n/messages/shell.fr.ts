@@ -89,7 +89,6 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.audit": "Journal d'audit", // lang: fr-ok
   "shell.nav.groupInstance": "Instance (toutes les organisations)", // lang: fr-ok
   "shell.nav.platform": "Plateforme", // lang: fr-ok
-  "shell.nav.dataRetention": "Conservation des données", // lang: fr-ok
   "shell.nav.githubApp": "Application GitHub", // lang: fr-ok
   "shell.nav.edition": "Édition", // lang: fr-ok
   "shell.nav.profile": "Profil", // lang: fr-ok

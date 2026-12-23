@@ -85,7 +85,6 @@ export const shell = {
   "shell.nav.audit": "Audit",
   "shell.nav.groupInstance": "Instance (all organisations)",
   "shell.nav.platform": "Platform",
-  "shell.nav.dataRetention": "Data retention",
   "shell.nav.githubApp": "GitHub App",
   "shell.nav.edition": "Edition",
   "shell.nav.profile": "Profile",
