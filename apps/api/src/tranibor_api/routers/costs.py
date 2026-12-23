@@ -12,8 +12,11 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Response
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import Date, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.sql.compiler import SQLCompiler
+from sqlalchemy.sql.functions import GenericFunction
 from tranibor_contracts import StageRole
 from tranibor_core import utcnow
 from tranibor_core.cross_review import Arm, StageRun, cross_backend_arms, cross_backend_verdict
@@ -98,6 +101,26 @@ AssistantFilter = Annotated[str | None, Query(min_length=1, max_length=64)]
 KindFilter = Annotated[str | None, Query(pattern=f"^(model|tool|distill|{SUBSCRIPTION_KIND})$")]
 
 
+class _utc_day(GenericFunction[date]):  # noqa: N801 - a SQL function, named as `func.date` is
+    """The UTC day of a timestamp, whatever zone the database session is in."""
+
+    type = Date()
+    inherit_cache = True
+
+
+@compiles(_utc_day)
+def _utc_day_as_stored(element: _utc_day, compiler: SQLCompiler, **kw: Any) -> str:
+    """SQLite keeps the UTC wall clock: its `date` is the UTC day."""
+    return f"date({compiler.process(element.clauses, **kw)})"
+
+
+@compiles(_utc_day, "postgresql")
+def _utc_day_postgresql(element: _utc_day, compiler: SQLCompiler, **kw: Any) -> str:
+    # The zone is written in the statement, not bound: a bound one would make the selected and the grouped
+    # expressions two different ones for PostgreSQL.
+    return f"date(timezone('UTC', {compiler.process(element.clauses, **kw)}))"
+
+
 def _default_since() -> datetime:
     return utcnow() - timedelta(days=30)
 
@@ -111,7 +134,7 @@ async def _report(
 ) -> CostReport:
     column: Any = GROUPS.get(group_by, CostLedger.project_id)
     if group_by == "day":
-        column = func.date(CostLedger.ts)
+        column = _utc_day(CostLedger.ts)
     query = (
         select(
             column.label("key"),
@@ -165,15 +188,16 @@ async def _report(
 
 
 def _period(since: date | None, until: date | None, kind: str | None = None) -> list[Any]:
-    """The ledger lines of a period: `since` (default 30 days ago) to `until`, both inclusive;
+    """The ledger lines of a period: `since` (default 30 days ago) to `until`, both inclusive UTC days;
     `kind` keeps only what models cost, or only what tools cost (S29-03). A place held under the
     tool-call cap costs nothing and is not a call yet (S57-03): it is left out of the counts."""
     where: list[Any] = [
-        CostLedger.ts >= (datetime.combine(since, datetime.min.time()) if since else _default_since()),
+        # Aware bounds: a naive one is read in the zone of the API's own process.
+        CostLedger.ts >= (datetime.combine(since, datetime.min.time(), UTC) if since else _default_since()),
         CostLedger.provider != IN_FLIGHT,
     ]
     if until:
-        where.append(CostLedger.ts <= datetime.combine(until, datetime.max.time()))
+        where.append(CostLedger.ts <= datetime.combine(until, datetime.max.time(), UTC))
     if kind:
         where.append(CostLedger.kind == kind)
     return where
