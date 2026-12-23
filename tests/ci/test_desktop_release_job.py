@@ -8,6 +8,7 @@ the rest of the release. `tests/tools/test_desktop_release.py` holds what the re
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import pathlib
@@ -178,7 +179,12 @@ def test_the_manifest_is_made_for_the_repository_that_runs_the_release() -> None
 def test_the_notes_say_what_an_unsigned_installer_costs_without_naming_the_missing_secrets(
     tmp_path: pathlib.Path,
 ) -> None:
-    from tools import desktop_release as dr
+    # `tools/` is not a package on the path in every job (`core-without-plugins` runs this file alone):
+    # the module is loaded from its file.
+    spec = importlib.util.spec_from_file_location("desktop_release", ROOT / "tools" / "desktop_release.py")
+    assert spec is not None and spec.loader is not None
+    dr = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dr)
 
     env = dict.fromkeys(dr.UPDATER_SECRETS, "set")
     warnings = tmp_path / "dist" / "desktop-warnings"
