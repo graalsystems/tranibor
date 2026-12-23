@@ -30,8 +30,9 @@ from ...knowledge.access import (
 )
 from ...knowledge.backends.configure import check_external, config_dict
 from ...knowledge.conflicts import open_counts
-from ...knowledge.conversion import conversions
+from ...knowledge.conversion import PENDING, conversions
 from ...knowledge.index import is_indexed, refill_language, reindex_base
+from ...knowledge.ocr import pages as ocr_pages
 from ...knowledge.serving import files_of
 from ...knowledge.states import READABLE_STATES
 from ...rbac import Permission
@@ -40,6 +41,7 @@ from ...schemas.knowledge import (
     KnowledgeBaseDto,
     KnowledgeBasePage,
     KnowledgeBasePatch,
+    KnowledgeOcrEstimate,
     ProjectKnowledgeBaseCreate,
 )
 from ...services import data_classes
@@ -345,12 +347,48 @@ async def _apply_fields(session: AsyncSession, base: KnowledgeBase, changes: dic
     return is_indexed(base) and not was_indexed
 
 
+def _change_ocr(principal: Me, org: str, base: KnowledgeBase, change: dict[str, Any] | None) -> bool:
+    """Sets the base's OCR (ADR 0354 §5); whether its backlog is to be read: OCR now on, or another model."""
+    if change is None:
+        return False
+    _require(principal, org, base, KnowledgeAction.EDIT)
+    if base.index_backend != "builtin":
+        raise unprocessable("an external knowledge base reads no file: it has no OCR")
+    merged = {**(base.ocr or {}), **change}
+    why = ocr_pages.check_setting(merged)
+    if why:
+        raise unprocessable(why)
+    before = ocr_pages.setting_of(base)
+    base.ocr = merged
+    after = ocr_pages.setting_of(base)
+    return after.enabled and (not before.enabled or after.model != before.model)
+
+
+async def _pending_backlog(session: AsyncSession, base: KnowledgeBase) -> list[str]:
+    """The documents OCR now has pages to read in, put back to `pending` (ADR 0354 §5)."""
+    documents = await ocr_pages.backlog(session, base)
+    for document in documents:
+        document.status, document.error = PENDING, None
+    await session.flush()
+    return [document.id for document in documents]
+
+
 async def _after_update(
-    session: AsyncSession, org: str, base: KnowledgeBase, *, reindex: bool, refill: bool
+    session: AsyncSession,
+    org: str,
+    base: KnowledgeBase,
+    *,
+    reindex: bool,
+    refill: bool,
+    to_read: list[str] | None = None,
 ) -> None:
     """Now indexed (switched to `index`, or a `files` base indexed, S88-07): its ready documents are cut and
     embedded in the background. A new language of an indexed base: its chunks are re-tokenised in the
-    background (no new embedding)."""
+    background (no new embedding). OCR turned on: the documents with pages to read are converted again."""
+    if to_read:
+        await session.commit()
+        for document_id in to_read:
+            conversions.schedule(org, document_id)
     if reindex:
         await session.commit()
         conversions.spawn("reindex", partial(reindex_base, org, base.id))
@@ -410,6 +448,7 @@ async def update_knowledge_base(
     await _known_projects(
         session, await organisation_by_slug(session, org), projects if scope == "projects" else []
     )
+    read_backlog = _change_ocr(principal, org, base, changes.get("ocr"))
     new_connector, new_config = await _external_index(session, base, changes, reconfigures)
     was_indexed = is_indexed(base)
     refill = _change_language(base, changes.get("language"))
@@ -447,6 +486,29 @@ async def update_knowledge_base(
             target_id=base.id,
             indexed=is_indexed(base),
         )
+    to_read = await _pending_backlog(session, base) if read_backlog else []
     dto = await _dto(session, principal, org, base, with_documents=True)
-    await _after_update(session, org, base, reindex=reindex, refill=refill)
+    await _after_update(session, org, base, reindex=reindex, refill=refill, to_read=to_read)
     return dto
+
+
+@router.get(
+    "/orgs/{org}/knowledge/{slug}/ocr/estimate",
+    response_model=KnowledgeOcrEstimate,
+    operation_id="estimateKnowledgeOcr",
+)
+async def estimate_knowledge_ocr(
+    org: str,
+    slug: Slug,
+    session: Db,
+    principal: Me,
+    model: Annotated[str | None, Query(max_length=200)] = None,
+) -> KnowledgeOcrEstimate:
+    """What turning OCR on, or reading with another model, would read and cost (ADR 0354 §5): asked before."""
+    base = await _base(session, principal, org, slug)
+    _require(principal, org, base, KnowledgeAction.EDIT)
+    raw = {**(base.ocr or {}), "enabled": True, **({"model": model} if model else {})}
+    why = ocr_pages.check_setting(raw)
+    if why:
+        raise unprocessable(why)
+    return KnowledgeOcrEstimate(**await ocr_pages.estimate(session, base, ocr_pages.setting_from(raw)))

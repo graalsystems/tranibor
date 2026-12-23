@@ -137,7 +137,7 @@ def test_every_chunk_of_a_long_sheet_starts_with_its_header_row() -> None:
     rows: list[list[object]] = [["country", "rate", "code"]] + [
         [f"Country{i}", 0.2, 1000 + i] for i in range(1999)
     ]
-    markdown, declared, _ = convert(fx.xlsx({"Sheet": rows}), ".xlsx", 2000)
+    markdown, declared, _, _ = convert(fx.xlsx({"Sheet": rows}), ".xlsx", 2000)
     title = title_of(markdown, declared, "tva-2025.xlsx")
     assert title == "tva-2025"
     chunks = chunk(markdown, title, filename="tva-2025.xlsx")

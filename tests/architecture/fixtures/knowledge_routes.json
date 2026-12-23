@@ -42,6 +42,13 @@
     "operation_id": "updateKnowledgeBase"
   },
   {
+    "path": "/orgs/{org}/knowledge/{slug}/ocr/estimate",
+    "methods": [
+      "GET"
+    ],
+    "operation_id": "estimateKnowledgeOcr"
+  },
+  {
     "path": "/orgs/{org}/knowledge/{slug}/grants",
     "methods": [
       "GET"

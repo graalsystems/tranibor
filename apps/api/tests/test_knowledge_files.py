@@ -258,7 +258,7 @@ def test_a_cut_sheet_is_named_in_the_warnings_and_a_short_one_is_not() -> None:
 
     rows: list[list[object]] = [["id"]] + [[i] for i in range(30)]
     book = fx.xlsx({"Big": rows, "Small": [["a"], [1]]})
-    markdown, _, warnings = convert(book, ".xlsx", 10)
+    markdown, _, warnings, _ = convert(book, ".xlsx", 10)
     assert warnings == ['Sheet "Big": 21 more rows not shown (the first 10 are kept)']
     assert "… 21 more rows not shown" in markdown
     assert convert(book, ".xlsx", 100)[2] == []

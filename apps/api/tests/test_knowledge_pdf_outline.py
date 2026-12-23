@@ -29,7 +29,7 @@ BOOKMARKS = [(1, "Security policy"), (2, "Encryption"), (3, "At rest"), (2, "Acc
 def test_a_pdf_with_bookmarks_is_converted_with_its_headings() -> None:
     data = fx.pdf(LINES, BOOKMARKS)
     assert bookmarks(data) == BOOKMARKS
-    markdown, _, warnings = convert(data, ".pdf")
+    markdown, _, warnings, _ = convert(data, ".pdf")
     assert warnings == []
     assert [(s.number, s.title) for s in outline(markdown)] == [
         ("1", "Security policy"),
@@ -45,7 +45,7 @@ def test_a_pdf_with_bookmarks_is_converted_with_its_headings() -> None:
 def test_a_pdf_without_bookmarks_is_its_text_as_before() -> None:
     data = fx.pdf(LINES)
     assert bookmarks(data) == []
-    markdown, _, _ = convert(data, ".pdf")
+    markdown, _, _, _ = convert(data, ".pdf")
     assert outline(markdown) == [] and "1.1 At rest" in markdown
 
 

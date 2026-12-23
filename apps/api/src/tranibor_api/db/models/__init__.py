@@ -101,6 +101,7 @@ from .knowledge import (
     KnowledgeUpdateProposal,
 )
 from .knowledge_conflicts import KnowledgeConflict
+from .knowledge_ocr import KnowledgeOcrPage
 from .lent_accounts import LentAccount
 from .memory import MemoryFact, MemoryProfile, MemoryStore
 from .memory_ingestion import MemoryIngestionRecord
@@ -305,6 +306,7 @@ __all__ = [
     "KnowledgeDistillationPart",
     "KnowledgeDocument",
     "KnowledgeGrant",
+    "KnowledgeOcrPage",
     "KnowledgeSeedTombstone",
     "KnowledgeSource",
     "KnowledgeUpdateProposal",

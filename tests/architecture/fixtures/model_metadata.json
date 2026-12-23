@@ -9408,211 +9408,220 @@
   "uniques": []
  },
  "knowledge_bases": {
-  "checks": [],
   "columns": [
    {
-    "default": null,
     "name": "org_id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "slug",
+    "type": "String(length=64)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=64)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "name",
+    "type": "String(length=200)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=200)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "description",
+    "type": "Text()",
     "nullable": true,
-    "server_default": null,
-    "type": "Text()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "'org'",
     "name": "scope",
+    "type": "String(length=16)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=16)"
+    "default": "'org'",
+    "server_default": null
    },
    {
-    "default": "<function list>",
     "name": "projects",
+    "type": "Json()",
     "nullable": false,
-    "server_default": null,
-    "type": "Json()"
+    "default": "<function list>",
+    "server_default": null
    },
    {
-    "default": "<function list>",
     "name": "groups",
+    "type": "Json()",
     "nullable": false,
-    "server_default": null,
-    "type": "Json()"
-   },
-   {
-    "default": "'files'",
-    "name": "serving_mode",
-    "nullable": false,
-    "server_default": null,
-    "type": "String(length=16)"
-   },
-   {
-    "default": "False",
-    "name": "indexed",
-    "nullable": false,
-    "server_default": "<sqlalchemy.sql.elements.False_ object>",
-    "type": "Boolean()"
-   },
-   {
-    "default": "'active'",
-    "name": "status",
-    "nullable": false,
-    "server_default": null,
-    "type": "String(length=16)"
-   },
-   {
-    "default": null,
-    "name": "created_by",
-    "nullable": true,
-    "server_default": null,
-    "type": "String(length=200)"
-   },
-   {
     "default": "<function list>",
+    "server_default": null
+   },
+   {
+    "name": "serving_mode",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'files'",
+    "server_default": null
+   },
+   {
+    "name": "indexed",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
+   },
+   {
+    "name": "status",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'active'",
+    "server_default": null
+   },
+   {
+    "name": "created_by",
+    "type": "String(length=200)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "eval_set",
+    "type": "Json()",
     "nullable": false,
-    "server_default": null,
-    "type": "Json()"
+    "default": "<function list>",
+    "server_default": null
    },
    {
-    "default": null,
     "name": "eval_result",
+    "type": "Json()",
     "nullable": true,
-    "server_default": null,
-    "type": "Json()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "distillation",
+    "type": "Json()",
     "nullable": true,
-    "server_default": null,
-    "type": "Json()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "audit",
+    "type": "Json()",
     "nullable": true,
-    "server_default": null,
-    "type": "Json()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "False",
     "name": "audit_after_sync",
+    "type": "Boolean()",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.elements.False_ object>",
-    "type": "Boolean()"
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
    },
    {
-    "default": null,
     "name": "owner_project",
+    "type": "String(length=64)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=64)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "False",
     "name": "restricted",
+    "type": "Boolean()",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.elements.False_ object>",
-    "type": "Boolean()"
-   },
-   {
     "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
+   },
+   {
     "name": "hidden_from_ask",
+    "type": "Boolean()",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.elements.False_ object>",
-    "type": "Boolean()"
+    "default": "False",
+    "server_default": "<sqlalchemy.sql.elements.False_ object>"
    },
    {
-    "default": null,
     "name": "installation_id",
+    "type": "String(length=36)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "'standard'",
     "name": "kind",
+    "type": "String(length=16)",
     "nullable": false,
-    "server_default": "'standard'",
-    "type": "String(length=16)"
+    "default": "'standard'",
+    "server_default": "'standard'"
    },
    {
-    "default": "'builtin'",
     "name": "index_backend",
+    "type": "String(length=16)",
     "nullable": false,
-    "server_default": "'builtin'",
-    "type": "String(length=16)"
+    "default": "'builtin'",
+    "server_default": "'builtin'"
    },
    {
-    "default": null,
     "name": "index_connector",
+    "type": "String(length=64)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=64)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "index_config",
+    "type": "Json()",
     "nullable": true,
-    "server_default": null,
-    "type": "Json()"
-   },
-   {
-    "default": "'simple'",
-    "name": "language",
-    "nullable": false,
-    "server_default": "'simple'",
-    "type": "String(length=16)"
-   },
-   {
     "default": null,
+    "server_default": null
+   },
+   {
+    "name": "language",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'simple'",
+    "server_default": "'simple'"
+   },
+   {
     "name": "data_class",
+    "type": "String(length=16)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=16)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "<function uuid7>",
+    "name": "ocr",
+    "type": "Json()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": "<function uuid7>",
+    "server_default": null
    },
    {
-    "default": "<function utcnow>",
     "name": "created_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    },
    {
-    "default": "<function utcnow>",
     "name": "updated_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    }
+  ],
+  "primary_key": [
+   "id"
   ],
   "foreign_keys": [
    [
@@ -9638,6 +9647,16 @@
     "fk_knowledge_bases_org_id_organizations"
    ]
   ],
+  "uniques": [
+   [
+    "uq_knowledge_bases_org_slug",
+    [
+     "org_id",
+     "slug"
+    ]
+   ]
+  ],
+  "checks": [],
   "indexes": [
    [
     "ix_knowledge_bases_installation_id",
@@ -9652,18 +9671,6 @@
      "knowledge_bases.org_id"
     ],
     false
-   ]
-  ],
-  "primary_key": [
-   "id"
-  ],
-  "uniques": [
-   [
-    "uq_knowledge_bases_org_slug",
-    [
-     "org_id",
-     "slug"
-    ]
    ]
   ]
  },
@@ -10251,183 +10258,192 @@
   ]
  },
  "knowledge_documents": {
-  "checks": [],
   "columns": [
    {
-    "default": null,
     "name": "org_id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "knowledge_base_id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "'upload'",
     "name": "source",
+    "type": "String(length=32)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=32)"
+    "default": "'upload'",
+    "server_default": null
    },
    {
-    "default": null,
     "name": "filename",
+    "type": "String(length=255)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=255)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "title",
+    "type": "String(length=300)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=300)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "mime",
+    "type": "String(length=128)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=128)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "size_bytes",
+    "type": "Integer()",
     "nullable": false,
-    "server_default": null,
-    "type": "Integer()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "digest",
+    "type": "String(length=80)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=80)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "content",
+    "type": "LargeBinary()",
     "nullable": true,
-    "server_default": null,
-    "type": "LargeBinary()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "markdown",
+    "type": "Text()",
     "nullable": true,
-    "server_default": null,
-    "type": "Text()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "'pending'",
     "name": "status",
+    "type": "String(length=16)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=16)"
+    "default": "'pending'",
+    "server_default": null
    },
    {
-    "default": null,
     "name": "error",
+    "type": "Text()",
     "nullable": true,
-    "server_default": null,
-    "type": "Text()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "<function list>",
     "name": "warnings",
+    "type": "Json()",
     "nullable": false,
-    "server_default": "'[]'",
-    "type": "Json()"
+    "default": "<function list>",
+    "server_default": "'[]'"
    },
    {
-    "default": null,
     "name": "converted_at",
+    "type": "DateTime(timezone=True)",
     "nullable": true,
-    "server_default": null,
-    "type": "DateTime(timezone=True)"
+    "default": null,
+    "server_default": null
    },
    {
+    "name": "ocr",
+    "type": "Json()",
+    "nullable": true,
     "default": null,
+    "server_default": null
+   },
+   {
     "name": "minhash",
+    "type": "Json()",
     "nullable": true,
-    "server_default": null,
-    "type": "Json()"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "created_by",
+    "type": "String(length=200)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=200)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "source_id",
+    "type": "String(length=36)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "source_ref",
+    "type": "String(length=1000)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=1000)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "source_version",
+    "type": "String(length=200)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=200)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": null,
     "name": "source_url",
+    "type": "String(length=2000)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=2000)"
-   },
-   {
-    "default": "'local'",
-    "name": "origin",
-    "nullable": false,
-    "server_default": "'local'",
-    "type": "String(length=200)"
-   },
-   {
     "default": null,
+    "server_default": null
+   },
+   {
+    "name": "origin",
+    "type": "String(length=200)",
+    "nullable": false,
+    "default": "'local'",
+    "server_default": "'local'"
+   },
+   {
     "name": "seed_digest",
+    "type": "String(length=80)",
     "nullable": true,
-    "server_default": null,
-    "type": "String(length=80)"
+    "default": null,
+    "server_default": null
    },
    {
-    "default": "<function uuid7>",
     "name": "id",
+    "type": "String(length=36)",
     "nullable": false,
-    "server_default": null,
-    "type": "String(length=36)"
+    "default": "<function uuid7>",
+    "server_default": null
    },
    {
-    "default": "<function utcnow>",
     "name": "created_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    },
    {
-    "default": "<function utcnow>",
     "name": "updated_at",
+    "type": "DateTime(timezone=True)",
     "nullable": false,
-    "server_default": "<sqlalchemy.sql.functions.now; now>",
-    "type": "DateTime(timezone=True)"
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
    }
+  ],
+  "primary_key": [
+   "id"
   ],
   "foreign_keys": [
    [
@@ -10464,6 +10480,16 @@
     "fk_knowledge_documents_source_id_knowledge_sources"
    ]
   ],
+  "uniques": [
+   [
+    "uq_knowledge_documents_kb_digest",
+    [
+     "knowledge_base_id",
+     "digest"
+    ]
+   ]
+  ],
+  "checks": [],
   "indexes": [
    [
     "ix_knowledge_documents_knowledge_base_id",
@@ -10492,18 +10518,6 @@
      "knowledge_documents.status"
     ],
     false
-   ]
-  ],
-  "primary_key": [
-   "id"
-  ],
-  "uniques": [
-   [
-    "uq_knowledge_documents_kb_digest",
-    [
-     "knowledge_base_id",
-     "digest"
-    ]
    ]
   ]
  },
@@ -10625,6 +10639,165 @@
      "subject_type",
      "subject"
     ]
+   ]
+  ]
+ },
+ "knowledge_ocr_pages": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "knowledge_base_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "digest",
+    "type": "String(length=80)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "page",
+    "type": "Integer()",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "model",
+    "type": "String(length=200)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "model_version",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "settings_digest",
+    "type": "String(length=64)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "text",
+    "type": "Text()",
+    "nullable": false,
+    "default": "''",
+    "server_default": null
+   },
+   {
+    "name": "confidence",
+    "type": "Float()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "error",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "cost_usd",
+    "type": "Float()",
+    "nullable": false,
+    "default": "0.0",
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "knowledge_base_id"
+    ],
+    [
+     "knowledge_bases.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_knowledge_ocr_pages_knowledge_base_id_knowledge_bases"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_knowledge_ocr_pages_org_id_organizations"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_knowledge_ocr_pages_reading",
+    [
+     "knowledge_base_id",
+     "digest",
+     "page",
+     "model",
+     "model_version",
+     "settings_digest"
+    ]
+   ]
+  ],
+  "checks": [],
+  "indexes": [
+   [
+    "ix_knowledge_ocr_pages_knowledge_base_id",
+    [
+     "knowledge_ocr_pages.knowledge_base_id"
+    ],
+    false
+   ],
+   [
+    "ix_knowledge_ocr_pages_org_id",
+    [
+     "knowledge_ocr_pages.org_id"
+    ],
+    false
    ]
   ]
  },

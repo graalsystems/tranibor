@@ -128,8 +128,9 @@ Each source shows when it last synced, what it added, updated, deleted or skippe
 A document deleted at the source leaves the base at the next sync.
 
 What conversion keeps: headings, slide titles and speaker notes, tables, each sheet of a workbook as a
-table with the values Excel last saved. What it loses: **images and charts are not described**, and
-there is **no OCR**, so a scanned PDF fails.
+table with the values Excel last saved. What it loses: **images and charts are not described**. A scanned
+PDF page is read by OCR only in a base that has it turned on; elsewhere a scanned PDF fails, and a scanned page
+inside another PDF is named in the document's warnings.
 
 ## Choose how runs read it
 

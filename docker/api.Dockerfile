@@ -171,9 +171,15 @@ ENV PYTHONUNBUFFERED=1 PATH="/app/.venv/bin:$PATH" PIP_PYTHON=/app/.venv/bin/pyt
 # Debian's security fixes, applied at build time: the base image (a tag, rebuilt at its own pace)
 # can carry a package already fixed in `bookworm-security` — perl-base 5.36.0-7+deb12u3 and its
 # three CRITICALs stopped release 0.16.0 at the Trivy scan.
+# Tesseract and its languages: the local OCR model, `local/tesseract`, reads a knowledge base's PDF pages
+# that hold no text layer (ADR 0354 §3), in a child process with a bare environment. One language per
+# search language a base may take (`knowledge/language.py`); about 90 MB with French and English.
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends ca-certificates tini \
+    tesseract-ocr tesseract-ocr-eng tesseract-ocr-fra tesseract-ocr-deu tesseract-ocr-spa \
+    tesseract-ocr-ita tesseract-ocr-nld tesseract-ocr-por \
  && rm -rf /var/lib/apt/lists/* \
+ && tesseract --list-langs | grep -qx fra \
  && useradd --uid 1000 --create-home --shell /usr/sbin/nologin choregos
 # The Hubble CLI, built above. The connector runs here (API and workers), never in the runner.
 COPY --from=hubble /out/hubble /usr/local/bin/hubble

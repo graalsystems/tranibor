@@ -46,9 +46,11 @@ from ...schemas.knowledge import (
     KnowledgeBaseDto,
     KnowledgeBaseUser,
     KnowledgeDocumentDto,
+    KnowledgeDocumentOcr,
     KnowledgeDocumentOkf,
     KnowledgeGrantDto,
     KnowledgeIndexConfig,
+    KnowledgeOcr,
     KnowledgePermissions,
     KnowledgeSourceDto,
     ProjectKnowledgeBaseCreate,
@@ -168,6 +170,16 @@ async def _known_projects(session: AsyncSession, organisation: Organization, slu
         raise unprocessable(f"unknown project(s) in {organisation.slug}: {', '.join(unknown)}")
 
 
+def _ocr_dto(base: KnowledgeBase) -> KnowledgeOcr | None:
+    """A built-in base's OCR setting as it applies (ADR 0354); an external base reads no file."""
+    if base.index_backend != "builtin":
+        return None
+    from ...knowledge.ocr import languages_for
+    from ...knowledge.ocr.pages import setting_of
+
+    return KnowledgeOcr(**setting_of(base).as_dict(), languages=languages_for(base.language))
+
+
 def _okf(markdown: str | None) -> KnowledgeDocumentOkf | None:
     """What the document's own OKF header declares (ADR 0174); `None` without a header."""
     found = okf.lifecycle(markdown, utcnow()) if markdown else None
@@ -198,6 +210,7 @@ def _document_dto(
         source_url=document.source_url,
         origin=document.origin,
         okf=_okf(document.markdown if with_markdown else head),
+        ocr=KnowledgeDocumentOcr.model_validate(document.ocr) if document.ocr else None,
     )
 
 
@@ -290,6 +303,7 @@ async def _dto(
         restricted=base.restricted,
         hidden_from_ask=base.hidden_from_ask,
         data_class=base.data_class,
+        ocr=_ocr_dto(base),
         can=can,
         cannot_reason=allowed[KnowledgeAction.EDIT].reason,
         my_role=role_of(principal, org, base, held),

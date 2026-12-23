@@ -1429,3 +1429,27 @@ async def test_knowledge_conflicts_stay_in_their_organisation(two_organisations:
         assert list((await session.execute(select(KnowledgeConflict))).scalars()) == []
     async with session_scope(orgs=["a"]) as session:
         assert len(list((await session.execute(select(KnowledgeConflict))).scalars())) == 1
+
+
+async def test_knowledge_ocr_pages_stay_in_their_organisation(two_organisations: dict[str, str]) -> None:
+    """The text OCR read from a base's pages (ADR 0354 §7) does not exist for the other organisation."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import KnowledgeBase, KnowledgeOcrPage, Organization
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        org = (await session.execute(select(Organization).where(Organization.slug == "a"))).scalar_one()
+        base = KnowledgeBase(org_id=org.id, slug="kb", name="KB", scope="org", projects=[], groups=[])
+        session.add(base)
+        await session.flush()
+        session.add(
+            KnowledgeOcrPage(
+                org_id=org.id, knowledge_base_id=base.id, digest="sha256:x", page=2, model="local/tesseract",
+                model_version="5.3.0", settings_digest="d", text="Scanned contract", cost_usd=0.0,
+            )
+        )  # fmt: skip
+    async with session_scope(orgs=["b"]) as session:
+        assert list((await session.execute(select(KnowledgeOcrPage))).scalars()) == []
+    async with session_scope(orgs=["a"]) as session:
+        pages = (await session.execute(select(KnowledgeOcrPage))).scalars()
+        assert [p.text for p in pages] == ["Scanned contract"]

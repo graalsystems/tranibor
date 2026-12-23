@@ -157,10 +157,20 @@ locked (through `pdfplumber`). C (Docling) adds 1.9 GB and about 15 s a page (en
    digest covers the dpi, the languages and the prompt's digest. A conversion or a reindex
    with an unchanged key makes no call and costs nothing. Deleting a document deletes its readings. Changing the
    model, its version or the prompt reads again, and the estimate says so; going back to a model already used
-   reads nothing, its readings are still there.
+   reads nothing, its readings are still there. Only a reading is kept: a text, "no text found", or a confidence
+   under the floor. A call that failed (a timeout, a crash, an unreachable or overloaded gateway) is said on the
+   page and kept nowhere, so the next conversion asks again; what it cost is still booked. Pages are read by
+   batches of ten, each kept before the next, so a scan of two thousand pages is never rendered whole in memory
+   and a crash loses one batch at most. A batch whose every page failed means the model is down or hung: the
+   pages after it are left unread, said so, for the next conversion, rather than held a batch at a time.
 
 8. **The texts that say "no OCR" change with the feature**, not before: the console's upload hint (en, fr),
-   `docs/usage.md`, `docs/site/use/knowledge.md` and ADR 0051 §4 (an amendment line).
+   `docs/usage.md`, `docs/site/use/knowledge.md` and ADR 0051 §4 (an amendment line). A PDF converted before
+   the feature carries the old sentences and no `ocr` field: a scan failed with "the document holds no text (a
+   scanned PDF needs OCR, not supported)", a mixed PDF is ready with a warning ending in "needs OCR (not
+   available yet)". Both are in the backlog: the estimate counts their pages from the stored file in the OCR
+   child process (`local.py --census`, a bare environment and a timeout; no PDF is opened in the API's
+   process), a file it cannot open counting none, and turning OCR on reads them like the others.
 
 ### Decisions
 
@@ -212,6 +222,17 @@ slide, a scan); S88-25 the `ocr` use, `local/tesseract` in the catalogue and the
 citation (`contract-change`); S88-29 gateway vision models for `ocr`, under the data class, with the spend, and reading a document again with another model; S88-30 the console
 and the docs. Done when the two decks of `brand` are read and cited in production, and a mixed PDF names its unread
 pages.
+
+**As built (S88-25 to S88-27, 2026-12-22).** `platform/decide` turned out not to be declared by the platform:
+the gateway lists it and the catalogue copies it. There is no mechanism yet for an entry the gateway does not
+list, so `local/tesseract` is built into the OCR module (`knowledge/ocr`), its facts fixed in code (on the
+premises, nothing retained, free), and a base may name only it until S88-29 adds `ocr` to `USAGES` with the
+gateway vision models; the interface reads a PDF's pages (`OcrModel.read(pdf, pages, languages)`) rather than
+one rendered image, since the local model renders in its own child process. A page's mean confidence counts
+every word the fine pass saw, kept or dropped: measured after the drop, the damaged fax scored 73 and passed;
+counted whole it scores 52. The fine pass's fragments of a large title (`C | | | a`) give way to the coarse
+pass's line. The cache is per base (a personal base's pages stay where it is) and also keeps what each reading
+cost, so a base's spend of the month is a sum over its rows.
 
 ## Measurement of option C (Docling)
 

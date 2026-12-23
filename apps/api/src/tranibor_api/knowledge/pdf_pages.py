@@ -12,14 +12,19 @@ Zero, and not a threshold: in the first operator's corpus, the pages with 1 to 1
 photograph, a two-word label beside a logotype) are read correctly, and the pages with none are exactly those
 that failed (ADR 0354, measurements §2).
 
-Reading those pages is OCR's (ADR 0354 §3); until then the warning says that they were not read. A PDF PDFium
-cannot open gives no finding here: its text, if MarkItDown read any, is still worth having.
+Reading those pages is OCR's (ADR 0354 §3, `ocr/pages.py`); a page OCR did not read is named in a warning,
+with the reason (OCR off for the base, past its cap, nothing found). A PDF PDFium cannot open gives no
+finding here: its text, if MarkItDown read any, is still worth having.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
+#: Where a page of a PDF starts in its markdown, until OCR puts its text there or the mark is removed.
+PAGE_MARK = "<!-- tranibor:page {page} -->"
+_PAGE_MARK_LINE = re.compile(r"^<!-- tranibor:page \d+ -->$", re.MULTILINE)
 #: Past this many ranges, the warning stops listing them (a warning is cut at 300 characters).
 MAX_RANGES_SHOWN = 8
 
@@ -30,6 +35,8 @@ class PageCensus:
 
     total: int
     without_text: tuple[int, ...]
+    #: the pages whose text layer holds text
+    with_text: tuple[int, ...] = ()
 
 
 def census(data: bytes) -> PageCensus | None:
@@ -42,14 +49,17 @@ def census(data: bytes) -> PageCensus | None:
         return None
     try:
         found: list[int] = []
+        with_text: list[int] = []
         for index in range(len(document)):
             page = document[index]
             try:
-                if not _has_text(page) and _draws_something(page):
+                if _has_text(page):
+                    with_text.append(index + 1)
+                elif _draws_something(page):
                     found.append(index + 1)
             finally:
                 page.close()
-        return PageCensus(total=len(document), without_text=tuple(found))
+        return PageCensus(total=len(document), without_text=tuple(found), with_text=tuple(with_text))
     except Exception:
         return None
     finally:
@@ -84,7 +94,11 @@ def ranges(pages: tuple[int, ...]) -> list[str]:
     return out
 
 
-def unread_warning(found: PageCensus) -> str | None:
+#: Why a page without a text layer was not read, when the base reads none.
+NEEDS_OCR = "a scanned page, or text drawn as shapes, needs OCR, which is off for this base"
+
+
+def unread_warning(found: PageCensus, reason: str = NEEDS_OCR) -> str | None:
     """The conversion warning for the pages left unread, `None` when every page that draws has text."""
     if not found.without_text:
         return None
@@ -94,7 +108,32 @@ def unread_warning(found: PageCensus) -> str | None:
     if len(shown) > MAX_RANGES_SHOWN:
         listed += f" ({count} pages)"
     noun, verb, was = ("Page", "holds", "was") if count == 1 else ("Pages", "hold", "were")
-    return (
-        f"{noun} {listed} of {found.total} {verb} no text layer and {was} not read: a scanned page, or text "
-        "drawn as shapes, needs OCR (not available yet)"
-    )
+    return (f"{noun} {listed} of {found.total} {verb} no text layer and {was} not read: {reason}")[:300]
+
+
+def mark_pages(markdown: str, found: PageCensus) -> str | None:
+    """The markdown with a `PAGE_MARK` where each page from the second starts; `None` when its pages cannot be
+    told apart.
+
+    pdfminer, under MarkItDown, ends each page with a form feed, and the trailing ones are stripped: the text
+    between two form feeds is one page's, and a page past the last is empty. MarkItDown's other path (a page
+    laid out as a form) joins the pages' texts with nothing between them; then, as whenever the pages with
+    text are not where the segments say, the positions are not trusted and `None` says so.
+    """
+    segments = markdown.split("\f")
+    if len(segments) > found.total:
+        return None
+    holding = {index + 1 for index, segment in enumerate(segments) if segment.strip()}
+    if not holding <= set(found.with_text) or any(page > len(segments) for page in found.with_text):
+        return None
+    out = [segments[0]]
+    for page in range(2, found.total + 1):
+        out.append(f"\n\n{PAGE_MARK.format(page=page)}\n\n")
+        if page <= len(segments):
+            out.append(segments[page - 1])
+    return "".join(out)
+
+
+def strip_marks(markdown: str) -> str:
+    """The markdown without its page marks."""
+    return re.sub(r"\n{3,}", "\n\n", _PAGE_MARK_LINE.sub("", markdown)).strip()

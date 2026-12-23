@@ -9,8 +9,9 @@ MarkItDown (MIT) keeps what matters to an agent reading the corpus: headings of 
 one `#` title per slide. A workbook is read directly (`xlsx.py`, S42-09c): one table per sheet, cached
 values, a row cap, and the title its core properties declare (none: the parent titles it by its
 file). A PDF yields its text, and its bookmarks, when it has some, become its headings
-(`pdf_outline.py`); a PDF without bookmarks has no headings (ADR 0051). A page of a PDF that holds no text
-layer is named in a warning, never dropped in silence (`pdf_pages.py`, ADR 0354). Structured text (YAML, JSON,
+(`pdf_outline.py`); a PDF without bookmarks has no headings (ADR 0051). The pages of a PDF that hold no text
+layer are counted and their places marked, for the parent to read them by OCR or name them in a warning,
+never to drop them in silence (`pdf_pages.py`, ADR 0354). Structured text (YAML, JSON,
 TOML; S51-05) is not parsed at all: it is kept verbatim in a fenced code block, which the parent heads
 with the file's path.
 """
@@ -36,12 +37,13 @@ def fenced(text: str, language: str) -> str:
 
 def convert(
     data: bytes, extension: str, rows_per_sheet: int | None = None
-) -> tuple[str, str | None, list[str]]:
-    """The markdown of a document, the title its format declares, and what it left out (S42-09e)."""
+) -> tuple[str, str | None, list[str], dict[str, object] | None]:
+    """The markdown of a document, the title its format declares, what it left out (S42-09e), and for a PDF
+    with pages without a text layer, those pages (`{"total", "without_text", "positions"}`)."""
     from .formats import FENCE_LANGUAGE
 
     if extension in FENCE_LANGUAGE:
-        return fenced(data.decode("utf-8", "replace"), FENCE_LANGUAGE[extension]), None, []
+        return fenced(data.decode("utf-8", "replace"), FENCE_LANGUAGE[extension]), None, [], None
     if extension == ".xlsx":
         from .xlsx import DEFAULT_ROWS_PER_SHEET, xlsx_to_markdown_with_warnings
 
@@ -50,31 +52,36 @@ def convert(
             markdown, warnings, title = xlsx_to_markdown_with_warnings(
                 data, rows_per_sheet or DEFAULT_ROWS_PER_SHEET
             )
-            return markdown, title, warnings
+            return markdown, title, warnings, None
     from markitdown import MarkItDown, StreamInfo
 
     converter = MarkItDown(enable_plugins=False)
     result = converter.convert_stream(io.BytesIO(data), stream_info=StreamInfo(extension=extension))
     markdown = result.markdown or ""
-    left_out: list[str] = []
+    pdf: dict[str, object] | None = None
     if extension == ".pdf":
         from .pdf_outline import headed
-        from .pdf_pages import census, unread_warning
+        from .pdf_pages import census, mark_pages
 
-        markdown = headed(markdown, data)
-        # A page without a text layer is said, not lost (ADR 0354 §2); a PDF with no text at all still
-        # fails as `NO_TEXT` in the parent, which needs no warning beside it.
-        found = census(data) if markdown.strip() else None
-        warning = unread_warning(found) if found else None
-        if warning:
-            left_out.append(warning)
+        # A page without a text layer is said, not lost (ADR 0354 §2): the parent reads it by OCR where the
+        # base allows, and names in a warning what stays unread. The marks say where each page starts.
+        found = census(data)
+        if found and found.without_text:
+            marked = mark_pages(markdown, found)
+            markdown = marked if marked is not None else markdown
+            pdf = {
+                "total": found.total,
+                "without_text": list(found.without_text),
+                "positions": marked is not None,
+            }
+        markdown = headed(markdown.replace("\f", "\n\n"), data)
     markdown = _BLANKS.sub("\n\n", markdown).strip() + "\n"
-    return markdown, (result.title or None), left_out
+    return markdown, (result.title or None), [], pdf
 
 
 def to_markdown(data: bytes, extension: str, rows_per_sheet: int | None = None) -> tuple[str, str | None]:
     """The markdown of a document and the title its format declares, if any."""
-    markdown, title, _ = convert(data, extension, rows_per_sheet)
+    markdown, title, _, _ = convert(data, extension, rows_per_sheet)
     return markdown, title
 
 
@@ -84,11 +91,11 @@ def main(argv: list[str]) -> int:
         return 2
     data = sys.stdin.buffer.read()
     try:
-        markdown, title, warnings = convert(data, argv[1], int(argv[2]) if len(argv) == 3 else None)
+        markdown, title, warnings, pdf = convert(data, argv[1], int(argv[2]) if len(argv) == 3 else None)
     except Exception as exc:  # the converter's own failure, said to the parent
         sys.stderr.write(f"{type(exc).__name__}: {exc}"[:2000])
         return 1
-    sys.stdout.write(json.dumps({"markdown": markdown, "title": title, "warnings": warnings}))
+    sys.stdout.write(json.dumps({"markdown": markdown, "title": title, "warnings": warnings, "pdf": pdf}))
     return 0
 
 

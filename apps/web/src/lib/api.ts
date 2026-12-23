@@ -136,6 +136,7 @@ import type {
   KnowledgeBaseCreate,
   ProjectKnowledgeBaseCreate,
   KnowledgeBasePatch,
+  KnowledgeOcrEstimate,
   KnowledgeDocument,
   KnowledgeDocumentPage,
   KnowledgeEvalCase,
@@ -1756,6 +1757,11 @@ export const api = {
       method: "PATCH",
       body: JSON.stringify(body),
     }),
+  /** What reading a base's backlog by OCR would take (ADR 0354 §5): asked before turning it on. */
+  estimateKnowledgeOcr: (org: string, slug: string, model?: string) =>
+    request<KnowledgeOcrEstimate>(
+      `/orgs/${org}/knowledge/${slug}/ocr/estimate${model ? `?model=${encodeURIComponent(model)}` : ""}`,
+    ),
   /** Who holds a role on a base (S42-11): readable and replaceable by callers who can share it. */
   knowledgeGrants: (org: string, slug: string) =>
     request<KnowledgeGrants>(`/orgs/${org}/knowledge/${slug}/grants`),
