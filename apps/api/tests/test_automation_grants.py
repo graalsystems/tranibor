@@ -174,6 +174,45 @@ async def test_a_granted_recipe_reads_in_the_connector_s_identity_within_the_con
     assert len(_calls(source)) == 1, "a call outside the grant never left"
 
 
+async def test_the_rule_the_form_writes_refuses_an_argument_left_out(
+    client: AsyncClient,
+    org: str,
+    plugins: Path,
+    upstream: Upstream,
+    source: Any,
+    idp: FakeIdentityProvider,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """S108-08: the console types its fields from the connector's page, and writes each limited argument as
+    required, so that a call that leaves it out does not escape the limit."""
+    conversation = await _ready(client, monkeypatch)
+    # An argument the operation may go without: only the grant's `required` then refuses leaving it out.
+    lookup = next(t for t in source.tools if t["name"] == "suivi_commande")
+    lookup["inputSchema"] = {"type": "object", "properties": {"numero": {"type": "string"}}}
+    await _ledger(client)
+    typed = {
+        o["name"]: o["input_schema"]
+        for o in (await client.get(f"{ORG}/connectors/{LEDGER}")).json()["operations"]
+    }
+    assert typed["suivi_commande"]["properties"] == {"numero": {"type": "string"}}
+    written = {"properties": {"numero": {"enum": ["42", "44"]}}, "required": ["numero"]}
+    await _granted(client, operations=[{"name": "suivi_commande", "arguments": written}])
+    run_id, auth = await _recipe_run(client, conversation, tools=TOOLS)
+    source.received.clear()
+
+    assert (await _read(client, run_id, auth, "44"))["status_code"] == 200
+    for arguments in ({"numero": "43"}, {}):
+        called = await client.post(
+            f"{INTERNAL}/{run_id}/tools/{READ}", json=arguments, headers={**auth, **CLAIMED}
+        )
+        result = called.json()
+        assert result["status_code"] == 403 and result["result"]["type"] == "grant_constraint", (
+            arguments,
+            result,
+        )
+    assert len(_calls(source)) == 1, "neither left"
+
+
 async def test_a_scheduled_run_reaches_a_granted_operation(
     client: AsyncClient,
     org: str,
