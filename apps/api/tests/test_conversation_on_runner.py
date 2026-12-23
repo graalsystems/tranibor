@@ -1206,3 +1206,26 @@ def test_serving_refuses_each_way_a_turn_can_be_over_on_its_own(change: str) -> 
         row.context = {}
     with pytest.raises(runner_turns.TurnOverError):
         runner_turns.serving(row, 1)  # type: ignore[arg-type]
+
+
+async def test_the_runners_turn_keeps_what_its_message_mentions(
+    runner_door: Any,
+    client: AsyncClient,
+    admin: str,
+    project: dict[str, Any],
+    upstream: Any,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    runner_http: AsyncClient,
+) -> None:
+    """S63-170: the history a runner's answer books keeps the mentions, as the gateway's turn does."""
+    from tranibor_api.services.turn_follow import start_turn
+
+    daemon, conversation = await _on_a_runner(client, admin, monkeypatch)
+    named = [{"kind": "project", "ref": "billing-api", "title": "Billing"}]
+    run = start_turn(await _principal(admin), conversation, "About it", mentions=named)
+    (offer,) = await _claimed(daemon, client)
+    await _read(runner_http, offer)
+    assert (await _result(runner_http, offer, 1, text="Done.", turns=1, tool_calls=0)).status_code == 200
+    assert (await _final(run))["event"] == "response.completed"
+    asked = (await _record(conversation)).messages[-2]
+    assert asked["role"] == "user" and asked["mentions"] == named

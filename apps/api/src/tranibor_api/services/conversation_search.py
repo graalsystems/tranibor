@@ -2,10 +2,10 @@
 """What a person's search of their discussions reads, and what it finds (S63-55, ADR 0236).
 
 `agent_sessions.search_text` holds the person's messages and the assistant's final answers, appended at the
-end of each completed turn: never a tool's output, never the note naming the files attached to a message
-(`discussion_files.attachment_note`). It is capped at `SEARCH_TEXT_CAP` characters (the oldest text goes
-first),
-and it goes with the row when the discussion is deleted, by hand or by the retention loop.
+end of each completed turn: never a tool's output, never the notes naming the attached files or what a message
+mentions (`discussion_files.attachment_note`, `discussion_mentions.mention_note`). It is capped at
+`SEARCH_TEXT_CAP` characters (the oldest text goes
+first), and it goes with the row when the discussion is deleted, by hand or by the retention loop.
 
 PostgreSQL searches `to_tsvector('simple', search_text)` through a GIN index (the migration makes it; the
 expression here is the index's, character for character) with prefix matching; SQLite has no tsvector and
@@ -26,7 +26,7 @@ from tranibor_core.domain import aware
 from ..config import get_settings
 from ..db.models import AgentSessionRecord
 from ..schemas.agent_sessions import AgentResponse
-from .discussion_files import ATTACHMENT_NOTE_OPENING
+from .discussion_files import ATTACHMENT_NOTE_OPENING, MENTION_NOTE_OPENING
 
 #: Characters kept (about 64 kB of text).
 SEARCH_TEXT_CAP = 64 * 1024
@@ -35,9 +35,15 @@ MAX_WORDS = 8
 _WORD = re.compile(r"[^\W_]+")
 
 
+def without_mention_note(text: str) -> str:
+    """The text without the note that names the mentioned objects."""
+    return text.split(f"\n\n{MENTION_NOTE_OPENING}", 1)[0]
+
+
 def without_attachment_note(text: str) -> str:
-    """What the person typed: the note that names the attached files is the platform's, not theirs."""
-    return text.split(f"\n\n{ATTACHMENT_NOTE_OPENING}", 1)[0]
+    """What the person typed: the notes that name the attached files and the mentioned objects are the
+    platform's, not theirs."""
+    return without_mention_note(text).split(f"\n\n{ATTACHMENT_NOTE_OPENING}", 1)[0]
 
 
 def feed(record: AgentSessionRecord, said: str, answer: AgentResponse) -> None:

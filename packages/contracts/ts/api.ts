@@ -2913,6 +2913,22 @@ export type ConversationUpdate = {
   model?: string | null;
 };
 
+export type MentionKind = "project" | "work_item" | "artifact" | "knowledge_base";
+
+/** An object a message is about (S63-170, ADR 0361 §4). Built from a hit of `GET /orgs/{org}/search` without another request: `kind` is the hit's `kind` (only these four of them can be mentioned) and `ref` is the hit's `key`: a project's slug, a work item's id (its tracker key is accepted too), an artifact's id, a knowledge base's slug (its id is accepted too). */
+export type ConversationMention = {
+  kind: MentionKind;
+  ref: string;
+};
+
+/** A mention of a stored message, `ref` as the hit's `key` gives it and the title to draw it with, as it read when the message was sent. */
+export type ConversationMessageMention = {
+  kind: MentionKind;
+  ref: string;
+  /** One line; a work item's begins with its tracker key. */
+  title: string;
+};
+
 export type ConversationMessage = {
   /** `note`: a line the platform wrote, e.g. `LEG-88 moved to Waiting for Legal approval [Open]` when a work item the discussion started moved (S63-65); shown apart, no model call */
   role: "user" | "assistant" | "note";
@@ -2935,6 +2951,8 @@ export type ConversationMessage = {
   report?: ConversationReport | null;
   /** S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each). */
   images?: Array<string>;
+  /** S63-170, ADR 0361: the objects this message of the person names. `content` ends with the note the platform added for the model about them (as for attached files); a client shows what precedes it. */
+  mentions?: Array<ConversationMessageMention>;
   /** S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle. */
   usage?: AgentTurnUsage | null;
   /** S63-110: on a `note` (keys `note.moved`, `note.moved_open`, params `key`, `state`; S63-148: `note.stopped`, param `turn`, a turn stopped before its answer, which also carries that turn's `steps`, `reach` and `usage`) and on the notice a finished task posted (key `notice.task_ended`, param `link`; S63-152: `notice.make_made`, param `files`, and `notice.make_failed`, no param), the sentence as a stable key and parameters, for the console's catalogue; `content` stays the English fallback. Null elsewhere. */
@@ -3080,8 +3098,10 @@ export type ConversationMessageCreate = {
   replace_last?: boolean;
   /** ADR 0154 §4, G2. The turn keeps running, and is booked once, when the client that sent it goes away; its progress is read from `GET /me/conversations/{id}/events` and its answer from `GET /me/conversations/{id}`. A client that stays receives the same answer as without it. */
   detach?: boolean;
-  /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); S63-169: with `replace_last` and no `files`, every file of the replaced message is kept, images and documents (those the discussion no longer holds are left out) and the turn is told of them again; `[]` keeps none; an attachment note that ends `input` on a replacement is dropped, so it is never told twice. */
+  /** S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); S63-169: with `replace_last` and no `files`, every file of the replaced message is kept, images and documents (those the discussion no longer holds are left out) and the turn is told of them again; `[]` keeps none; the notes the platform adds (attached files, mentions) that end `input` on a replacement are dropped, so they are never told twice. */
   files?: Array<string> | null;
+  /** S63-170, ADR 0361 §4. The objects the message is about, each read as the person in the discussion's organisation; duplicates are one. One that does not exist or cannot be read refuses the whole message with the same 422 (code `mention_unreadable`), and nothing is kept or spent. The turn is told each one's kind, reference and title, never its content. Additive and optional. With `replace_last` and no `mentions`, those of the replaced message are kept (one no longer readable is dropped); `[]`: none. An embed token names nothing (422). */
+  mentions?: Array<ConversationMention> | null;
 };
 
 /** A thumb on one answer of a session (S63-17, ADR 0140). */

@@ -13955,6 +13955,29 @@ components:
         pinned: { type: boolean }
         effort: { oneOf: [{ $ref: "#/components/schemas/Effort" }, { type: "null" }], description: "ADR 0255: the conversation's reasoning effort, from the next turn on; null: the agent version's; left out: unchanged" }
         model: { type: [string, "null"], minLength: 1, maxLength: 200, description: "S63-92, ADR 0327: the conversation's model from the next turn on, one of `GET /me/conversations/models`; null: the agent version's; left out: unchanged" }
+    MentionKind:
+      type: string
+      enum: [project, work_item, artifact, knowledge_base]
+    ConversationMention:
+      type: object
+      description: >-
+        An object a message is about (S63-170, ADR 0361 §4). Built from a hit of `GET /orgs/{org}/search`
+        without another request: `kind` is the hit's `kind` (only these four of them can be mentioned) and
+        `ref` is the hit's `key`: a project's slug, a work item's id (its tracker key is accepted too), an
+        artifact's id, a knowledge base's slug (its id is accepted too).
+      required: [kind, ref]
+      additionalProperties: false
+      properties:
+        kind: { $ref: "#/components/schemas/MentionKind" }
+        ref: { type: string, minLength: 1, maxLength: 200 }
+    ConversationMessageMention:
+      type: object
+      description: "A mention of a stored message, `ref` as the hit's `key` gives it and the title to draw it with, as it read when the message was sent."
+      required: [kind, ref, title]
+      properties:
+        kind: { $ref: "#/components/schemas/MentionKind" }
+        ref: { type: string }
+        title: { type: string, description: "One line; a work item's begins with its tracker key." }
     ConversationMessage:
       type: object
       required: [role, content]
@@ -13970,6 +13993,7 @@ components:
         interfaces: { type: array, items: { $ref: "#/components/schemas/MessageInterface" }, description: "ADR 0353: the calls of this answer's turn whose MCP server shows an interface of its own, in call order, the last six; `POST .../interfaces/{id}/open` opens one." }
         report: { oneOf: [{ $ref: "#/components/schemas/ConversationReport" }, { type: "null" }], description: "S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere." }
         images: { type: array, items: { type: string }, description: "S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each)." }
+        mentions: { type: array, items: { $ref: "#/components/schemas/ConversationMessageMention" }, description: "S63-170, ADR 0361: the objects this message of the person names. `content` ends with the note the platform added for the model about them (as for attached files); a client shows what precedes it." }
         usage: { oneOf: [{ $ref: "#/components/schemas/AgentTurnUsage" }, { type: "null" }], description: "S63-87: what the turn that gave this answer cost (model, tokens, tool calls, money, time), from its `turn.usage` row; null on a question, or when the turn did not settle." }
         phrase: { oneOf: [{ $ref: "#/components/schemas/Phrase" }, { type: "null" }], description: "S63-110: on a `note` (keys `note.moved`, `note.moved_open`, params `key`, `state`; S63-148: `note.stopped`, param `turn`, a turn stopped before its answer, which also carries that turn's `steps`, `reach` and `usage`) and on the notice a finished task posted (key `notice.task_ended`, param `link`; S63-152: `notice.make_made`, param `files`, and `notice.make_failed`, no param), the sentence as a stable key and parameters, for the console's catalogue; `content` stays the English fallback. Null elsewhere." }
         at: { type: [string, "null"], format: date-time, description: "When the message was written: a question, when the person sent it; an answer, when it was complete. Read from the conversation's journal; null when unknown (a conversation older than its journal, or text the journal no longer holds)." }
@@ -14096,7 +14120,12 @@ components:
           type: [array, "null"]
           maxItems: 20
           items: { type: string }
-          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); S63-169: with `replace_last` and no `files`, every file of the replaced message is kept, images and documents (those the discussion no longer holds are left out) and the turn is told of them again; `[]` keeps none; an attachment note that ends `input` on a replacement is dropped, so it is never told twice."
+          description: "S63-69, ADR 0237. Ids of files of this discussion (`POST /me/conversations/{id}/files`) the person attaches to the message. The turn is told each one's name, title and outline, never its bytes. Optional and additive; an id that is not a file of the discussion is 422. S63-93: an image among them is shown to the model with the message when the model reads images, else the turn is refused before it starts (422, title `Model does not read images`, code `model_without_vision`); S63-169: with `replace_last` and no `files`, every file of the replaced message is kept, images and documents (those the discussion no longer holds are left out) and the turn is told of them again; `[]` keeps none; the notes the platform adds (attached files, mentions) that end `input` on a replacement are dropped, so they are never told twice."
+        mentions:
+          type: [array, "null"]
+          maxItems: 10
+          items: { $ref: "#/components/schemas/ConversationMention" }
+          description: "S63-170, ADR 0361 §4. The objects the message is about, each read as the person in the discussion's organisation; duplicates are one. One that does not exist or cannot be read refuses the whole message with the same 422 (code `mention_unreadable`), and nothing is kept or spent. The turn is told each one's kind, reference and title, never its content. Additive and optional. With `replace_last` and no `mentions`, those of the replaced message are kept (one no longer readable is dropped); `[]`: none. An embed token names nothing (422)."
     ConversationFeedbackCreate:
       type: object
       description: "A thumb on one answer of a session (S63-17, ADR 0140)."

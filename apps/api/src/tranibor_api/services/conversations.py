@@ -54,6 +54,7 @@ from ..schemas.agent_sessions import (
     AgentTurnUsage,
     Conversation,
     ConversationMessage,
+    ConversationMessageMention,
     ConversationSummary,
     MessageArtifact,
 )
@@ -75,7 +76,7 @@ from .conversation_models import refuse_by_data_class, still_choosable
 from .conversation_phrases import made_files, make_phrase, note_phrase, notice_phrase
 from .conversation_placement import on_a_runner, placement_of
 from .conversation_report import parse_report, report_link_of
-from .conversation_search import days_left
+from .conversation_search import days_left, without_attachment_note, without_mention_note
 from .conversation_search import feed as feed_search
 from .conversation_signals import memory_written_of
 from .conversation_steps import JOURNAL_USAGE, Emit
@@ -97,6 +98,7 @@ from .conversation_turns import (
     took_cancel,
     watch_cancel,
 )
+from .discussion_mentions import MENTIONS_KEY
 from .model_stream import OnDelta
 from .spaces import refuse_if_frozen, space_of
 
@@ -203,7 +205,7 @@ def derive_title(text: str) -> str:
     return cut.rstrip(" ,;:.") + "..."
 
 
-async def converse(
+async def converse(  # noqa: PLR0913 - a turn's terms, one by one
     session: AsyncSession,
     record: AgentSessionRecord,
     text: str,
@@ -213,11 +215,15 @@ async def converse(
     wants: frozenset[str] = frozenset(),
     replace_last: bool = False,
     images: Sequence[str] = (),
+    mentions: Sequence[dict[str, str]] = (),
 ) -> AgentResponse:
     """One turn, as a task registered by conversation id so `cancel_turn` can reach it. With `on_delta`,
     the model's text is handed to it chunk by chunk as the gateway streams it. `images`: the discussion's
-    images the person's message attaches (S63-93), shown to the model with it."""
-    task = asyncio.ensure_future(_turn(session, record, text, on_delta, emit, wants, replace_last, images))
+    images the person's message attaches (S63-93), shown to the model with it; `mentions`: what it names
+    (S63-170), kept with it."""
+    task = asyncio.ensure_future(
+        _turn(session, record, text, on_delta, emit, wants, replace_last, images, mentions)
+    )
     register_turn(record.id, task)
     # A cancel may reach another replica: it leaves a flag on the row, which this one polls (S63-23).
     watcher = None if get_settings().is_sqlite else asyncio.ensure_future(watch_cancel(record.id, task))
@@ -242,7 +248,7 @@ async def _project_of(session: AsyncSession, record: AgentSessionRecord) -> Proj
     return project
 
 
-async def _turn(
+async def _turn(  # noqa: PLR0913 - a turn's terms and steps, in order
     session: AsyncSession,
     record: AgentSessionRecord,
     text: str,
@@ -251,6 +257,7 @@ async def _turn(
     wants: frozenset[str] = frozenset(),
     replace_last: bool = False,
     images: Sequence[str] = (),
+    mentions: Sequence[dict[str, str]] = (),
 ) -> AgentResponse:
     """Reopen an idle conversation, refuse what is refused, claim the turn, reserve, mint the turn's key,
     run the loop, settle the key."""
@@ -272,7 +279,9 @@ async def _turn(
     # The turn is activity: the deadline `respond` reads moves before it, and again when the turn ends.
     record.expires_at = now + timedelta(minutes=record.idle_close_minutes or DEFAULT_IDLE_CLOSE_MINUTES)
     if on_a_runner(record):  # never the gateway: the turn is offered to its owner's runner (S89-37)
-        return await _runner_turn(session, record, project, text, _Read(on_delta, emit), replace_last, wants)
+        return await _runner_turn(
+            session, record, project, text, _Read(on_delta, emit), replace_last, wants, mentions=mentions
+        )
     # The revision the conversation started with, not whatever the project serves today.
     resolved = await resolve_agent(
         session, record.org_id, project.id, f"{record.agent_slug}@{record.agent_version}"
@@ -289,7 +298,9 @@ async def _turn(
     # gateway. It costs the organisation nothing, so no budget is asked (ADR 0307).
     if account := await account_for(session, record, project, resolved.spec, images=bool(images)):
         read = _Read(on_delta, emit)
-        if own := await _on_their_account(session, record, project, text, read, replace_last, wants, account):
+        if own := await _on_their_account(
+            session, record, project, text, read, replace_last, wants, account, mentions
+        ):
             return own
         replace_last = False  # the turn that failed cut the last exchange already
     cap = conversation_cap(record)
@@ -373,13 +384,17 @@ async def _turn(
             emit=emit,
             wants=wants,
             images=images,
+            mentions=mentions,
         )
         answer = answer.model_copy(update={"memory_updated": await memory_written_of(session, record.id)})
         feed_search(record, text, answer)  # S63-55: the person's words and the answer, when it completed
         if first and answer.status == "completed" and record.title is None:
             # The same model, on the turn's key: its cost is the turn's. The cut message stands in.
-            written = await model_title(session, record, str(key.key), text, answer.output_text)
-            record.title = written or derive_title(text)
+            # A mentioned title is not the discussion's: the title is written from the person's words.
+            written = await model_title(
+                session, record, str(key.key), without_mention_note(text), answer.output_text
+            )
+            record.title = written or derive_title(without_attachment_note(text))
     except asyncio.CancelledError:
         cancelled = True
         # Tool calls already made are journaled as they happen; the half answer is not kept, the person's
@@ -395,7 +410,7 @@ async def _turn(
     if cancelled:
         await journal(session, record, "turn.cancelled", {"turn": number})
         if answer is None:  # not booked: the person's message and a note of the stop stay (finding 2)
-            keep_stopped_turn(record, text, number, list(images))
+            keep_stopped_turn(record, text, number, list(images), list(mentions))
         answer = AgentResponse(
             id=f"resp_{uuid4().hex}",
             session_id=record.id,
@@ -406,7 +421,8 @@ async def _turn(
     answer = answer.model_copy(update={"model": record.model})  # S63-87: what answered, for the client
     answer = _with_its_cost(answer, booked)
     if first and (answer.status == "completed" or cancelled) and record.title is None:
-        record.title = derive_title(text)  # the turn was cancelled before the title was written
+        # the turn was cancelled before the title was written
+        record.title = derive_title(without_attachment_note(text))
     stamped = utcnow()
     record.last_activity_at = stamped
     record.retention_until = retention_until(record, stamped)
@@ -444,7 +460,7 @@ class _Read:
             await self._emit(name, data)
 
 
-async def _on_their_account(
+async def _on_their_account(  # noqa: PLR0913 - a turn's terms, one by one
     session: AsyncSession,
     record: AgentSessionRecord,
     project: Project,
@@ -453,16 +469,19 @@ async def _on_their_account(
     replace_last: bool,
     wants: frozenset[str],
     account: Account,
+    mentions: Sequence[dict[str, str]] = (),
 ) -> AgentResponse | None:
     """The turn on the AI account its person lent (S89-97); None when the organisation's gateway answers the
     same message instead, as they chose for an account that does not."""
     from .lent_turns import goes_on
 
-    own = await _runner_turn(session, record, project, text, read, replace_last, wants, account)
+    own = await _runner_turn(
+        session, record, project, text, read, replace_last, wants, account, mentions=mentions
+    )
     return None if goes_on(account, record, own, read.anything) else own
 
 
-async def _runner_turn(
+async def _runner_turn(  # noqa: PLR0913 - a turn's terms, one by one
     session: AsyncSession,
     record: AgentSessionRecord,
     project: Project,
@@ -471,6 +490,8 @@ async def _runner_turn(
     replace_last: bool,
     wants: frozenset[str],
     account: Account | None = None,
+    *,
+    mentions: Sequence[dict[str, str]] = (),
 ) -> AgentResponse:
     """A turn a runner serves (`runner_turns`): claimed as any turn is, handed over, followed from its deltas,
     booked by the runner's answer. The runner is its owner's (S89-37), or, with `account`, one of the
@@ -483,6 +504,8 @@ async def _runner_turn(
     place = "personal_runner" if account is None else runner_turns.LENT_ACCOUNT
     try:
         pending: dict[str, Any] = {"turn": number, "message": text}
+        if mentions:
+            pending[MENTIONS_KEY] = list(mentions)
         if account is not None:
             pending |= {"at": utcnow().isoformat(), "account": account.pending()}
         record.context = {**(record.context or {}), runner_turns.PENDING: pending}
@@ -512,7 +535,7 @@ async def _runner_turn(
     if cancelled:
         await journal(session, record, "turn.cancelled", {"turn": number})
         if answer is None:  # the runner booked no answer: the person's message and a note of the stop stay
-            keep_stopped_turn(record, text, number)
+            keep_stopped_turn(record, text, number, mentions=list(mentions))
         answer = AgentResponse(
             id=f"resp_{uuid4().hex}",
             session_id=record.id,
@@ -522,7 +545,7 @@ async def _runner_turn(
     assert answer is not None
     answer = answer.model_copy(update={"model": record.model})
     if first and (answer.status == "completed" or cancelled) and record.title is None:
-        record.title = derive_title(text)
+        record.title = derive_title(without_attachment_note(text))
     usage = AgentTurnUsage(
         model=record.model,
         provider_model=account.model if account is not None else None,
@@ -950,6 +973,7 @@ def conversation_of(record: AgentSessionRecord) -> Conversation:
                 if link
                 else (make_phrase(content) if m["role"] == "assistant" else None),
                 images=[str(i) for i in m.get("images") or []],
+                mentions=[ConversationMessageMention(**one) for one in m.get(MENTIONS_KEY) or []],
                 # What a make made (S63-152): its notice's links, checked against what the reader reads by
                 # `conversation_steps.attach_to_messages`.
                 artifacts=[MessageArtifact(id=a, name=name, version=v) for a, name, v in made],
