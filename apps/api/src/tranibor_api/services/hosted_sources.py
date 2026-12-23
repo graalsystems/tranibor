@@ -28,7 +28,8 @@ import posixpath
 import re
 import stat
 import zipfile
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
 from tranibor_adapters.storage import ObjectNotFoundError, ObjectStore, ObjectStoreError
@@ -84,11 +85,13 @@ class FileNotInSource(LookupError):  # noqa: N818 - answered as 404
 
 @dataclass(frozen=True)
 class SourceArchive:
-    """What a checked zip holds: its digest, its size, and its files' paths."""
+    """What a checked zip holds: its digest, its size, its files' paths, and each file's sha256 (S90-25)."""
 
     sha256: str
     size_bytes: int
     files: tuple[str, ...]
+    #: Each file's sha256 (hex) once uncompressed: two versions' files are compared without reading either.
+    digests: Mapping[str, str] = field(default_factory=dict, compare=False, hash=False)
 
     def has(self, path: str) -> bool:
         return path in self.files
@@ -122,6 +125,7 @@ def read_source(data: bytes) -> SourceArchive:
         if len(entries) > MAX_ENTRIES:
             raise SourceRefused(f"{len(entries)} files: {MAX_ENTRIES} at most")
         files: set[str] = set()
+        digests: dict[str, str] = {}
         read = 0
         for info in entries:
             if stat.S_ISLNK(info.external_attr >> 16):
@@ -132,11 +136,14 @@ def read_source(data: bytes) -> SourceArchive:
             if path in files:
                 raise SourceRefused(f"`{path}` is in the archive twice")
             files.add(path)
+            digest = hashlib.sha256()
             with archive.open(info) as entry:
                 while chunk := entry.read(1024 * 1024):
                     read += len(chunk)
                     if read > MAX_BYTES:
                         raise SourceRefused(f"more than {MAX_BYTES // (1024 * 1024)} MiB once uncompressed")
+                    digest.update(chunk)
+            digests[path] = digest.hexdigest()
     roots = {path.split("/", 1)[0] for path in files}
     if len(roots) == 1 and all("/" in path for path in files):
         (root,) = roots
@@ -145,7 +152,10 @@ def read_source(data: bytes) -> SourceArchive:
             "(the entry point is a path from the archive's root)"
         )
     return SourceArchive(
-        sha256="sha256:" + hashlib.sha256(data).hexdigest(), size_bytes=len(data), files=tuple(sorted(files))
+        sha256="sha256:" + hashlib.sha256(data).hexdigest(),
+        size_bytes=len(data),
+        files=tuple(sorted(files)),
+        digests=digests,
     )
 
 

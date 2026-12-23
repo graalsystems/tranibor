@@ -44,7 +44,7 @@ describe("the agent's files", () => {
       remote: false,
       skills: [{ slug: "brand", files: { "logo.png": "aGVsbG8=", "SKILL.md": "Use the logo." } }],
     });
-    expect(files).toContainEqual({ path: "skills/brand/logo.png", kind: "binary", label: "binary, 5 bytes" });
+    expect(files).toContainEqual(expect.objectContaining({ path: "skills/brand/logo.png", kind: "binary", label: "binary, 5 bytes" }));
     expect(files).toContainEqual({ path: "skills/brand/SKILL.md", kind: "text", text: "Use the logo." });
   });
 

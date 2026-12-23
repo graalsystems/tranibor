@@ -2129,6 +2129,16 @@ Runs, Access, Guardrails**:
   value (a credential, a connector, an image is named, never written; a hosted agent's `env` is non-secret
   by contract), but a zip holds whatever its author put in it: whoever may read the agent reads its source.
   This is what the agent is made of, **not what a run was sent**: no rendered prompt is stored.
+  **Compare with** (`&against=M`; S90-25) compares the version shown with another, the older of the two on the left
+  whichever of them the address names as `version`. The tree lists both versions' files and marks each one the newer
+  version modified (**M**), added (**A**) or deleted (**D**); an unchanged file is not marked, and a summary
+  counts them. A zip's files are compared by the sha256 of each file that `GET /orgs/{org}/hosted-sources/{sha256}`
+  lists (`digests`), so marking them reads none of them; every other file by its content. A modified file opens
+  side by side, its changed lines tinted and signed `−` and `+`, unchanged runs beyond three lines of a change
+  folded; an added or a deleted file opens on its one side; an unchanged one is said to be the same. A file
+  one side cannot read (binary, over 1 MiB, a skill you cannot read, an image's source) is said so and not
+  compared, and two texts whose differing middle would take more than four million cells to compare are not
+  either: open each version on its own.
 - **Edit** (`?tab=definition&edit=1`) opens the builder on the shown version. A third side tab,
   **Changes (n)**, lists what differs from the version you started from, field by field. **What changed
   and why** is required to **Publish**; **Discard** asks before dropping changes. If someone published

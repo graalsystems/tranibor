@@ -9,23 +9,16 @@ import { CopyButton, IconAction } from "@/components/ask/message-actions";
 import { a2aOf } from "@/components/remote/remote-definition";
 import { CodeViewer } from "@/components/code-viewer";
 import { Badge, Card, Field, Select } from "@/components/ui";
-import {
-  agentFiles,
-  defaultFile,
-  languageOf,
-  zipDigest,
-  type AgentFile,
-  type AgentFileNote,
-  type CodeLanguage,
-  type SkillListing,
-} from "@/lib/agent-files";
+import { defaultFile, languageOf, type AgentFile, type CodeLanguage } from "@/lib/agent-files";
 import { currentVersion, sortedVersions, versionOf } from "@/lib/agent-versions";
-import { ApiError, api } from "@/lib/api";
+import { api } from "@/lib/api";
 import { humanSize } from "@/lib/artifacts";
 import { useMessages } from "@/lib/i18n";
 import type { Agent, AgentSpec } from "@/lib/types";
 import { AgentFacts } from "./agent-facts";
 import { AgentFileTree } from "./agent-file-tree";
+import { AgentCompare, type ComparedVersion } from "./contents-compare";
+import { noteText, reasonOf, sourceKey, useVersionFiles } from "./contents-data";
 import { QuickOpen } from "./quick-open";
 
 /**
@@ -48,53 +41,12 @@ const LANGUAGE_NAMES: Record<Exclude<CodeLanguage, "text">, string> = {
   dockerfile: "Dockerfile",
 };
 
-function reasonOf(error: unknown): string {
-  if (error instanceof ApiError)
-    return error.status === 404 || error.status === 403 ? `HTTP ${error.status}` : error.message;
-  return String(error);
-}
-
-/** One file of a zip version, read once and shared by its tab, its viewer and the "imported by" fact. */
-const sourceKey = (org: string, slug: string, version: number, path: string) =>
-  ["agent-source-file", org, slug, version, path] as const;
-
-function contentsHref(slug: string, version: number | null, file: string | null): string {
+function contentsHref(slug: string, version: number | null, file: string | null, against: number | null = null): string {
   const query = new URLSearchParams({ tab: "contents" });
   if (version !== null) query.set("version", String(version));
+  if (against !== null) query.set("against", String(against));
   if (file !== null) query.set("file", file);
   return `/agents/${slug}?${query.toString()}`;
-}
-
-/** The files of each skill the version binds, at the version it pins, else at the skill's current one. */
-function useSkillListings(org: string, spec: AgentSpec): { listings: SkillListing[]; loading: boolean } {
-  const skills = spec.skills ?? [];
-  const metas = useQueries({
-    queries: skills.map((s) => ({
-      queryKey: ["skill", org, s.slug],
-      queryFn: () => api.skill(org, s.slug),
-      enabled: s.version == null,
-      retry: false,
-    })),
-  });
-  const numbers = skills.map((s, n) => s.version ?? metas[n]?.data?.latest_version ?? null);
-  const versions = useQueries({
-    queries: skills.map((s, n) => ({
-      queryKey: ["skill-version", org, s.slug, numbers[n]],
-      queryFn: () => api.skillVersion(org, s.slug, numbers[n] ?? 1),
-      enabled: numbers[n] !== null,
-      retry: false,
-    })),
-  });
-  const listings: SkillListing[] = [];
-  let loading = false;
-  skills.forEach((s, n) => {
-    const error = metas[n]?.error ?? versions[n]?.error;
-    const files = versions[n]?.data?.files;
-    if (error) listings.push({ slug: s.slug, error: reasonOf(error) });
-    else if (versions[n]?.data) listings.push({ slug: s.slug, files: files ?? {} });
-    else loading = true;
-  });
-  return { listings, loading };
 }
 
 function Message({ children, testId }: { children: string; testId: string }) {
@@ -103,19 +55,6 @@ function Message({ children, testId }: { children: string; testId: string }) {
       {children}
     </p>
   );
-}
-
-function noteText(note: AgentFileNote, t: ReturnType<typeof useMessages>["t"]): string {
-  switch (note.kind) {
-    case "image":
-      return t("agents.contents.imageNote", { image: note.image });
-    case "code":
-      return t("agents.contents.codeNote", { image: note.image, command: note.command });
-    case "sourceUnreadable":
-      return t("agents.contents.sourceUnreadable", { reason: note.reason });
-    case "skillUnreadable":
-      return t("agents.contents.skillUnreadable", { reason: note.reason });
-  }
 }
 
 /** The file's text with its actions and its status line, or the sentence that stands for it. */
@@ -255,22 +194,7 @@ function Explorer({
 }) {
   const { t } = useMessages();
   const router = useRouter();
-  const sha256 = remote ? null : zipDigest(spec);
-  const source = useQuery({
-    queryKey: ["hosted-source", org, sha256],
-    queryFn: () => api.hostedSource(org, sha256 ?? ""),
-    enabled: sha256 !== null,
-    retry: false,
-    staleTime: Infinity,
-  });
-  const skills = useSkillListings(org, remote ? {} : spec);
-  const files = agentFiles({
-    spec,
-    remote,
-    source: source.error ? { error: reasonOf(source.error) } : { files: source.data?.files },
-    skills: skills.listings,
-  });
-  const loading = (sha256 !== null && source.isPending) || skills.loading;
+  const { files, loading, source } = useVersionFiles(org, spec, remote);
   const byPath = new Map(files.map((f) => [f.path, f]));
   // The address names a file not read yet (its zip, its skill): it is waited for, not replaced.
   const selected = file !== null && (byPath.has(file) || loading) ? file : defaultFile(spec, files);
@@ -407,7 +331,7 @@ function Explorer({
         version={version}
         spec={spec}
         remote={remote}
-        source={source.data}
+        source={source}
         selected={selected}
         openTexts={openTexts}
       />
@@ -420,11 +344,14 @@ export function AgentContents({
   agent,
   version,
   file,
+  against = null,
 }: {
   org: string;
   agent: Agent;
   version: number | null;
   file: string | null;
+  /** The version compared with the one shown (S90-25), from the address's `against`. */
+  against?: number | null;
 }) {
   const { t } = useMessages();
   const router = useRouter();
@@ -437,6 +364,16 @@ export function AgentContents({
   const spec: AgentSpec = shown.spec ?? {};
   const remote = agent.kind === "remote" && a2aOf(spec) !== undefined;
   const asked = version != null && shown.version === version ? version : null;
+  const other = against != null && against !== shown.version ? versionOf(agent, against) : undefined;
+  const compared = (v: NonNullable<typeof other>): ComparedVersion => {
+    const s: AgentSpec = v.spec ?? {};
+    return { version: v.version, spec: s, remote: agent.kind === "remote" && a2aOf(s) !== undefined };
+  };
+  const pair: [ComparedVersion, ComparedVersion] | null = other
+    ? other.version < shown.version
+      ? [compared(other), compared(shown)]
+      : [compared(shown), compared(other)]
+    : null;
   return (
     <div className="space-y-4" data-testid="agent-contents">
       <Card>
@@ -462,7 +399,8 @@ export function AgentContents({
                   value={shown.version}
                   onChange={(e) => {
                     const n = Number(e.target.value);
-                    router.push(contentsHref(agent.slug, n === current ? null : n, null));
+                    const keep = n === other?.version ? null : (other?.version ?? null);
+                    router.push(contentsHref(agent.slug, n === current ? null : n, null, keep));
                   }}
                 >
                   {sortedVersions(agent).map((v) => (
@@ -474,18 +412,54 @@ export function AgentContents({
               )}
             </Field>
           )}
+          {sortedVersions(agent).length > 1 && (
+            <Field label={t("agents.contents.compare.with")}>
+              {(props) => (
+                <Select
+                  {...props}
+                  value={other?.version ?? ""}
+                  data-testid="contents-compare-with"
+                  onChange={(e) => {
+                    const n = e.target.value === "" ? null : Number(e.target.value);
+                    router.push(contentsHref(agent.slug, asked, file, n));
+                  }}
+                >
+                  <option value="">{t("agents.contents.compare.none")}</option>
+                  {sortedVersions(agent)
+                    .filter((v) => v.version !== shown.version)
+                    .map((v) => (
+                      <option key={v.version} value={v.version}>
+                        {`v${v.version}${v.version === current ? ` — ${t("agents.history.current")}` : ""}`}
+                      </option>
+                    ))}
+                </Select>
+              )}
+            </Field>
+          )}
         </div>
       </Card>
-      <Explorer
-        key={shown.version}
-        org={org}
-        agent={agent}
-        version={shown.version}
-        spec={spec}
-        remote={remote}
-        file={file}
-        asked={asked}
-      />
+      {pair ? (
+        <AgentCompare
+          key={`${pair[0].version}:${pair[1].version}`}
+          org={org}
+          slug={agent.slug}
+          older={pair[0]}
+          newer={pair[1]}
+          file={file}
+          onSelect={(path) => router.replace(contentsHref(agent.slug, asked, path, other?.version ?? null))}
+        />
+      ) : (
+        <Explorer
+          key={shown.version}
+          org={org}
+          agent={agent}
+          version={shown.version}
+          spec={spec}
+          remote={remote}
+          file={file}
+          asked={asked}
+        />
+      )}
     </div>
   );
 }

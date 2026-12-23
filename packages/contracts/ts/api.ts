@@ -2643,6 +2643,10 @@ export type HostedSource = {
   files: Array<string>;
   /** the file at the root that declares the dependencies `remote_build` installs: `requirements.txt` or `pyproject.toml` (Python), `package-lock.json` beside its `package.json` (Node), the one `*.csproj` (.NET); null when there is none */
   dependencies?: string | null;
+  /** each file's sha256 (hex) once uncompressed, by path (S90-25): what the Contents tab compares two versions' files by */
+  digests?: {
+    [key: string]: string;
+  };
 };
 
 /** One file of a hosted zip version's source, as the console's Contents tab shows it (S90-24). */
