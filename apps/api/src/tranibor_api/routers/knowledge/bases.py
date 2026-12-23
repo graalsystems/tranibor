@@ -58,6 +58,7 @@ from ._common import (
     _member,
     _require,
     _source_sync,
+    ocr_model_refusal,
 )
 from ._router import Slug, router
 
@@ -347,7 +348,9 @@ async def _apply_fields(session: AsyncSession, base: KnowledgeBase, changes: dic
     return is_indexed(base) and not was_indexed
 
 
-def _change_ocr(principal: Me, org: str, base: KnowledgeBase, change: dict[str, Any] | None) -> bool:
+async def _change_ocr(
+    session: AsyncSession, principal: Me, org: str, base: KnowledgeBase, change: dict[str, Any] | None
+) -> bool:
     """Sets the base's OCR (ADR 0354 §5); whether its backlog is to be read: OCR now on, or another model."""
     if change is None:
         return False
@@ -355,7 +358,9 @@ def _change_ocr(principal: Me, org: str, base: KnowledgeBase, change: dict[str, 
     if base.index_backend != "builtin":
         raise unprocessable("an external knowledge base reads no file: it has no OCR")
     merged = {**(base.ocr or {}), **change}
-    why = ocr_pages.check_setting(merged)
+    why = ocr_pages.check_setting(merged) or await ocr_model_refusal(
+        session, principal, org, base, ocr_pages.setting_from(merged).model
+    )
     if why:
         raise unprocessable(why)
     before = ocr_pages.setting_of(base)
@@ -448,7 +453,7 @@ async def update_knowledge_base(
     await _known_projects(
         session, await organisation_by_slug(session, org), projects if scope == "projects" else []
     )
-    read_backlog = _change_ocr(principal, org, base, changes.get("ocr"))
+    read_backlog = await _change_ocr(session, principal, org, base, changes.get("ocr"))
     new_connector, new_config = await _external_index(session, base, changes, reconfigures)
     was_indexed = is_indexed(base)
     refill = _change_language(base, changes.get("language"))
@@ -508,7 +513,10 @@ async def estimate_knowledge_ocr(
     base = await _base(session, principal, org, slug)
     _require(principal, org, base, KnowledgeAction.EDIT)
     raw = {**(base.ocr or {}), "enabled": True, **({"model": model} if model else {})}
-    why = ocr_pages.check_setting(raw)
+    from ...knowledge.ocr import policy
+
+    chosen = ocr_pages.setting_from(raw).model
+    why = ocr_pages.check_setting(raw) or await policy.refusal(session, base, chosen)
     if why:
         raise unprocessable(why)
     return KnowledgeOcrEstimate(**await ocr_pages.estimate(session, base, ocr_pages.setting_from(raw)))

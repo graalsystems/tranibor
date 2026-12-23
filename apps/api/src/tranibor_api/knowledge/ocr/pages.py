@@ -24,7 +24,7 @@ from ...db.models import KnowledgeBase, KnowledgeDocument, KnowledgeOcrPage
 from ...db.session import session_scope
 from ...logging import get_logger
 from ..pdf_pages import NEEDS_OCR, PageCensus, unread_warning
-from . import BUILT_IN, OcrError, OcrModel, PageReading, default_model, get_ocr, languages_for
+from . import OcrError, OcrModel, PageReading, default_model, languages_for
 
 logger = get_logger("tranibor.knowledge.ocr")
 
@@ -78,10 +78,7 @@ def setting_from(raw: dict[str, Any]) -> OcrSetting:
 
 
 def check_setting(raw: dict[str, Any]) -> str | None:
-    """Why a base may not take this OCR setting, or `None`."""
-    model = raw.get("model")
-    if model is not None and model not in BUILT_IN:
-        return f"`{model}` is not an OCR model: the models that read pages are {', '.join(BUILT_IN)}"
+    """Why a base may not take these caps, or `None`; the model is `policy.refusal`'s."""
     pages = raw.get("max_pages_per_document")
     if pages is not None and not (isinstance(pages, int) and 1 <= pages <= MAX_PAGES_CEILING):
         return f"`max_pages_per_document` is a number of pages from 1 to {MAX_PAGES_CEILING}"
@@ -112,8 +109,13 @@ class Outcome:
         }
 
 
-def settings_digest(languages: list[str]) -> str:
-    return hashlib.sha256(("languages=" + "+".join(languages)).encode()).hexdigest()
+def settings_digest(languages: list[str], prompt: str = "") -> str:
+    """What a reading depends on besides the file, the page and the model: the languages, and the prompt of a
+    gateway model (ADR 0354 §7). A model with no prompt keeps the digest it always had."""
+    settings = "languages=" + "+".join(languages)
+    if prompt:
+        settings += ";prompt=" + hashlib.sha256(prompt.encode()).hexdigest()
+    return hashlib.sha256(settings.encode()).hexdigest()
 
 
 def _unread_reason(reading: PageReading) -> str:
@@ -121,47 +123,60 @@ def _unread_reason(reading: PageReading) -> str:
 
 
 async def read_missing(
-    org: str, base_id: str, digest: str, data: bytes, pages: list[int], *, model: OcrModel | None = None
+    org: str,
+    base_id: str,
+    digest: str,
+    data: bytes,
+    pages: list[int],
+    *,
+    model_name: str | None = None,
+    model: OcrModel | None = None,
 ) -> Outcome:
-    """Reads `pages` with the base's model, from the cache first; never raises for a page or a model."""
+    """Reads `pages` with the base's model (or `model_name`, a document read again with another), from the
+    cache first, within the base's caps; never raises for a page or a model."""
+    from . import policy
+
     async with session_scope(orgs=[org]) as session:
         base = await session.get(KnowledgeBase, base_id)
         if base is None:
             return Outcome(unread=dict.fromkeys(pages, "the base is gone"))
-        setting, language, org_id = setting_of(base), base.language, base.org_id
-    outcome = Outcome(model=setting.model, languages=languages_for(language))
-    if not setting.enabled:
-        outcome.unread = dict.fromkeys(pages, NEEDS_OCR)
+        setting, language = setting_of(base), base.language
+        name = model_name or setting.model
+        outcome = Outcome(model=name, languages=languages_for(language))
+        if not setting.enabled:
+            outcome.unread = dict.fromkeys(pages, NEEDS_OCR)
+            return outcome
+        # The data class, the catalogue and the usage are checked at each reading: they change (ADR 0354 §6).
+        refused = await policy.refusal(session, base, name)
+        try:
+            engine = model or (None if refused else await policy.engine(session, base, name))
+        except OcrError as exc:
+            refused = f"the OCR model could not run: {exc}"
+            engine = None
+        per_page = await policy.page_cost(session, base.org_id, name)
+        spent = await spent_this_month(session, base_id)
+    if refused or engine is None:
+        outcome.unread = dict.fromkeys(pages, (refused or "no OCR model")[:300])
         return outcome
     wanted = sorted(pages)[: setting.max_pages_per_document]
     capped = f"past the base's OCR cap of {setting.max_pages_per_document} pages per document"
     for page in sorted(pages)[setting.max_pages_per_document :]:
         outcome.unread[page] = capped
     try:
-        engine = model or get_ocr(setting.model)
         outcome.version = await engine.version()
     except OcrError as exc:
         outcome.unread.update(dict.fromkeys(wanted, f"the OCR model could not run: {exc}"[:300]))
         return outcome
-    key = settings_digest(outcome.languages)
-    async with session_scope(orgs=[org]) as session:
-        cached = {
-            row.page: row
-            for row in (
-                await session.execute(
-                    select(KnowledgeOcrPage).where(
-                        KnowledgeOcrPage.knowledge_base_id == base_id,
-                        KnowledgeOcrPage.digest == digest,
-                        KnowledgeOcrPage.model == setting.model,
-                        KnowledgeOcrPage.model_version == outcome.version,
-                        KnowledgeOcrPage.settings_digest == key,
-                        KnowledgeOcrPage.page.in_(wanted),
-                    )
-                )
-            ).scalars()
-        }
+    key = settings_digest(outcome.languages, getattr(engine, "prompt", ""))
+    cached = await _cached(org, base_id, digest, name, outcome.version, key, wanted)
     readings = [PageReading(p, r.text, r.confidence, r.error, 0.0) for p, r in cached.items()]
     missing = [p for p in wanted if p not in cached]
+    if per_page > 0:
+        # A paid model reads no page past the base's budget of the month (ADR 0354 §5).
+        affordable = max(0, int((setting.max_usd_per_month - spent) // per_page))
+        over = f"past the base's OCR budget of ${setting.max_usd_per_month:g} this month"
+        outcome.unread.update(dict.fromkeys(missing[affordable:], over))
+        missing = missing[:affordable]
     for start in range(0, len(missing), BATCH_PAGES):
         batch = missing[start : start + BATCH_PAGES]
         try:
@@ -169,8 +184,7 @@ async def read_missing(
         except OcrError as exc:
             fresh = [PageReading(p, "", None, f"the OCR model could not run: {exc}"[:300], transient=True)
                      for p in batch]  # fmt: skip
-        # A failed call is not a reading: kept, it would stand for the page until the model changed.
-        await _keep(org, org_id, base_id, digest, setting.model, outcome.version, key, _results(fresh))
+        await _keep(org, base, digest, name, outcome.version, key, fresh)
         readings += fresh
         if fresh and all(reading.transient for reading in fresh):
             # A model that failed on a whole batch is down or hung: the rest waits for the next conversion
@@ -180,12 +194,7 @@ async def read_missing(
             break
     if missing:
         logger.info(
-            "knowledge.ocr.read",
-            org=org,
-            base=base_id,
-            model=setting.model,
-            pages=len(missing),
-            cached=len(cached),
+            "knowledge.ocr.read", org=org, base=base_id, model=name, pages=len(missing), cached=len(cached)
         )
     for reading in readings:
         outcome.cost_usd += reading.cost_usd
@@ -200,24 +209,63 @@ def _results(readings: list[PageReading]) -> list[PageReading]:
     return [reading for reading in readings if not reading.transient]
 
 
+async def spent_this_month(session: AsyncSession, base_id: str) -> float:
+    """What the base's OCR readings cost since the start of the month, in US dollars."""
+    from ...services.budgets import start_of_month
+
+    return float(
+        (
+            await session.execute(
+                select(func.coalesce(func.sum(KnowledgeOcrPage.cost_usd), 0.0)).where(
+                    KnowledgeOcrPage.knowledge_base_id == base_id,
+                    KnowledgeOcrPage.created_at >= start_of_month(),
+                )
+            )
+        ).scalar_one()
+    )
+
+
+async def _cached(
+    org: str, base_id: str, digest: str, model: str, version: str, key: str, pages: list[int]
+) -> dict[int, KnowledgeOcrPage]:
+    async with session_scope(orgs=[org]) as session:
+        return {
+            row.page: row
+            for row in (
+                await session.execute(
+                    select(KnowledgeOcrPage).where(
+                        KnowledgeOcrPage.knowledge_base_id == base_id,
+                        KnowledgeOcrPage.digest == digest,
+                        KnowledgeOcrPage.model == model,
+                        KnowledgeOcrPage.model_version == version,
+                        KnowledgeOcrPage.settings_digest == key,
+                        KnowledgeOcrPage.page.in_(pages),
+                    )
+                )
+            ).scalars()
+        }
+
+
 async def _keep(
     org: str,
-    org_id: str,
-    base_id: str,
+    base: KnowledgeBase,
     digest: str,
     model: str,
     version: str,
     key: str,
     readings: list[PageReading],
 ) -> None:
-    """Keeps each reading once: another replica that read the same page first wins, nothing is lost."""
-    for reading in readings:
+    """Keeps each reading once (another replica that read the same page first wins, nothing is lost), and
+    books what the new ones cost, under the `ocr` kind (ADR 0354 §5). A failed call is not a reading, so it is
+    never kept (it would stand for the page until the model changed), but what it cost is booked (§7)."""
+    kept: list[PageReading] = [reading for reading in readings if reading.transient]
+    for reading in _results(readings):
         try:
             async with session_scope(orgs=[org]) as session:
                 session.add(
                     KnowledgeOcrPage(
-                        org_id=org_id,
-                        knowledge_base_id=base_id,
+                        org_id=base.org_id,
+                        knowledge_base_id=base.id,
                         digest=digest,
                         page=reading.page,
                         model=model,
@@ -229,8 +277,47 @@ async def _keep(
                         cost_usd=reading.cost_usd,
                     )
                 )
+            kept.append(reading)
         except IntegrityError:
             continue
+    cost = sum(reading.cost_usd for reading in kept)
+    if cost > 0:
+        async with session_scope(orgs=[org]) as session:
+            await _book(session, base, model, len(kept), cost)
+
+
+async def _book(session: AsyncSession, base: KnowledgeBase, model: str, pages: int, cost: float) -> None:
+    """One `ocr` line in the cost ledger: the base's owning project if it names one, else its organisation."""
+    from ...config import get_settings
+    from ...db.models import Project
+    from ...services.costs import record_cost
+
+    project_id = None
+    if base.owner_project:
+        project_id = (
+            await session.execute(
+                select(Project.id).where(Project.org_id == base.org_id, Project.slug == base.owner_project)
+            )
+        ).scalar_one_or_none()
+    entry = await record_cost(
+        session,
+        project_id=project_id,
+        org_id=base.org_id,
+        work_item_id=None,
+        run_id=None,
+        provider=model.split("/", maxsplit=1)[0] if "/" in model else "",
+        model=model,
+        backend="ocr",
+        stage_role=None,
+        size=str(pages),
+        tokens_in=0,
+        tokens_out=0,
+        tokens_cached=0,
+        cost_usd=cost,
+        fx_rate=get_settings().fx_usd_eur,
+        kind="ocr",
+    )
+    entry.agent_slug = "knowledge-ocr"
 
 
 def _model_label(outcome: Outcome) -> str:
@@ -353,6 +440,8 @@ async def census_apart(data: bytes) -> list[int]:
 async def estimate(session: AsyncSession, base: KnowledgeBase, setting: OcrSetting) -> dict[str, Any]:
     """What reading the base's backlog with `setting` would take: documents, pages, pages already read by the
     model (any version), pages past the cap, and the cost (ADR 0354 §5). The local model costs nothing."""
+    from .policy import page_cost
+
     documents = await backlog(session, base)
     pages = cached = over = 0
     for document in documents:
@@ -378,5 +467,5 @@ async def estimate(session: AsyncSession, base: KnowledgeBase, setting: OcrSetti
         "pages": pages,
         "pages_cached": cached,
         "pages_over_cap": over,
-        "cost_usd": 0.0,
+        "cost_usd": round((pages - cached) * await page_cost(session, base.org_id, setting.model), 4),
     }

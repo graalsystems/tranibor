@@ -63,6 +63,7 @@ export const USAGES = [
   "eval",
   "route",
   "decide",
+  "ocr",
 ] as const;
 export const TIERS = [
   "cheap",

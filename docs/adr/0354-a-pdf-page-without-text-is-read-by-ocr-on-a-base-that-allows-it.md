@@ -234,6 +234,24 @@ counted whole it scores 52. The fine pass's fragments of a large title (`C | | |
 pass's line. The cache is per base (a personal base's pages stay where it is) and also keeps what each reading
 cost, so a base's spend of the month is a sum over its rows.
 
+**As built (S88-28 to S88-29, 2026-12-22).** A passage read by OCR is a chunk of its own carrying `read_by`
+(page, model, version), and a line of a scan that starts like markdown is escaped so it never becomes a heading.
+`ocr` joins `USAGES`. A gateway model is admitted by `knowledge/ocr/policy.py` when the catalogue enables it for
+`ocr`, its gateway facts say `supports_vision`, and the base's data class admits it (§6), checked again at each
+reading: a base made `secret` after choosing a model reads nothing more with it, and each page says why. The page is
+rendered in the converter's child process (`local.py --render`, 1,568 pixels on the long edge, grayscale) and sent
+as an image with a prompt the platform keeps; its version, for the cache, is the provider's model behind the
+gateway's name. A page is estimated at 2,100 tokens in and 900 out before reading; what it really cost is booked
+under the `ocr` kind and summed per base against `max_usd_per_month`. Choosing a gateway model needs
+`agent:manage`. A document is read again with another model by `convert` with `ocr_model`, which the document
+keeps (`ocr.model_override`) until it is set back to `null`, rather than by a route of its own. The pages are
+rendered and sent ten at a time. An unreachable gateway, an error status, an answer with no transcription and a
+page that would not render are failed calls, not readings: said on the page, never kept, asked again at the next
+conversion (a page past the end of the file is a reading). The settings digest of a gateway model covers the
+prompt's sha256, so a new prompt reads the pages again; the local model has no prompt and keeps its digest. What a
+failed call cost is booked; the monthly cap sums the kept readings only, so such a cost is in the ledger but not
+under the cap.
+
 ## Measurement of option C (Docling)
 
 Docling (CPU wheels of torch) on the same base image, 2 CPUs, OCR forced on every page:

@@ -447,6 +447,7 @@ export type {
   KnowledgeDocumentPage,
   KnowledgeEvalCase,
   KnowledgeOcr,
+  KnowledgeDocumentConvert,
   KnowledgeOcrEstimate,
   KnowledgeOcrSetting,
   KnowledgeGrant,

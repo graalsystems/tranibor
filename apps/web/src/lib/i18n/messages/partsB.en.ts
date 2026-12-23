@@ -780,6 +780,7 @@ export const partsB = {
   "partsB.libraryModels.usage.distill": "Distillation",
   "partsB.libraryModels.usage.eval": "Evaluation",
   "partsB.libraryModels.usage.decide": "Decisions",
+  "partsB.libraryModels.usage.ocr": "Reading scanned pages (OCR)",
   "partsB.libraryModels.notStated": "Not stated",
   "partsB.libraryModels.priceIn": "In {price}",
   "partsB.libraryModels.priceOut": "Out {price}",

@@ -124,6 +124,15 @@ class KnowledgeDocumentOcr(Dto):
     pages: list[KnowledgeOcrPageRead] = Field(default_factory=list)
     unread_pages: list[int] = Field(default_factory=list)
     cost_usd: float = 0.0
+    #: the model this document is read with instead of the base's, kept until removed (ADR 0354 §3)
+    model_override: str | None = None
+
+
+class KnowledgeDocumentConvert(Dto):
+    """What converting a document again changes (ADR 0354 §3)."""
+
+    #: read its pages without text with this model instead of the base's; `null` goes back to the base's
+    ocr_model: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class KnowledgeBasePatch(Dto):

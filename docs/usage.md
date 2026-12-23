@@ -3216,8 +3216,15 @@ and costs nothing. Its text goes where the page was, under a line that says so (
 OCR (tesseract 5.3.0, fra+eng), not taken from the file.`), and the document's `ocr` field names the pages and
 the model; a search hit on such a page carries `read_by` (page, model, version), and an agent's
 `knowledge_search` says **read by OCR** beside it. A page is read once per file, model and version: converting
-again pays nothing. A page OCR did not
-read (OCR off, past the base's cap of 200 pages per document, nothing found, a confidence too low to keep) is
+again pays nothing. The model can be changed: a base names another in `ocr.model`, and a document is read
+again with another by `POST …/documents/{id}/convert` with `{"ocr_model": "<model>"}` (kept for that document
+until `{"ocr_model": null}`). Besides `local/tesseract`, a model may read pages if the catalogue (/admin/models)
+enables it for the `ocr` usage, its gateway says it reads images, and the base's data class admits it, whatever
+the organisation's data-class mode: a page goes to the model whole. Choosing such a model needs `agent:manage`,
+since it is paid and sends the pages out; what each page cost is booked under the `ocr` kind, and a base reads
+no page past its `max_usd_per_month` (5 dollars by default). A page OCR did not
+read (OCR off, past the base's cap of 200 pages per document or its budget of the month, nothing found, a
+confidence too low to keep, a model its data class refuses) is
 named in a warning with the reason, never dropped in silence; a PDF of scans in a base without OCR fails with a
 message that says to turn it on, and turning it on converts again the documents with pages to read
 (`GET …/ocr/estimate` says how many first; ADR 0354). A workbook gives one `## <sheet>`
