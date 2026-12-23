@@ -1,7 +1,7 @@
 # Tranibor
 
 <p align="center">
-  <strong>Governed agents for real work.</strong><br>
+  <strong>AI agents for real work, on your own infrastructure.</strong><br>
   Agents do the steps. People make the calls. The platform checks.
 </p>
 
