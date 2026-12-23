@@ -662,6 +662,8 @@ async def usable_models(  # noqa: PLR0913 - the route's own inputs
                 display_name=(entry.display_name if entry else name),
                 provider=facts.provider if facts else "",
                 provider_name=entry.provider_name if entry else None,
+                upstream_model=(facts.upstream_model or None) if facts else None,
+                provider_model=(facts.provider_model or None) if facts else None,
                 input_cost_per_1k=price.input_per_1k,
                 output_cost_per_1k=price.output_per_1k,
                 priced_by=price.priced_by,

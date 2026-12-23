@@ -152,6 +152,27 @@ async def test_a_gateway_model_with_no_row_has_unknown_facts(
     assert item["allowed"] is None and item["refusal"] is None
 
 
+async def test_an_alias_says_which_model_it_runs(client: AsyncClient, admin: str, gateway: Scripted) -> None:
+    """S106-29: the list names the model behind an alias, from the entry or the gateway's live list."""
+    await _row(
+        "acme/alias",
+        gateway_facts={
+            **PRICES,
+            "upstream_model": "anthropic/gateway-alias",
+            "provider_model": "anthropic/claude-sonnet-5-5",
+        },
+    )
+    await _row("acme/blank")
+    items = await _usable(client)
+    assert items["acme/alias"]["upstream_model"] == "anthropic/gateway-alias"
+    assert items["acme/alias"]["provider_model"] == "anthropic/claude-sonnet-5-5"
+    # Not said is null, never an empty string.
+    assert items["acme/blank"]["upstream_model"] is None and items["acme/blank"]["provider_model"] is None
+    # No catalogue row: the gateway's live list says it (`open` mode).
+    live = items["platform/standard"]
+    assert live["upstream_model"] == "anthropic/claude-sonnet-5" and live["provider_model"] is None
+
+
 async def test_allowed_classes_follow_the_organisations_own_rules_whatever_its_mode(
     client: AsyncClient, admin: str, gateway: Scripted
 ) -> None:

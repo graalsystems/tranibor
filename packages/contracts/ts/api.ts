@@ -7030,6 +7030,10 @@ export type UsableModel = {
   provider?: string;
   /** the declared provider that serves it (ADR 0258 §5); the console shows the vendor's mark and, beside it, this route */
   provider_name?: string | null;
+  /** the model the gateway routes this name to, as the catalogue entry's `gateway.upstream_model` says it: the console names the real model behind an alias with it; null when the gateway did not say */
+  upstream_model?: string | null;
+  /** the provider's model behind `upstream_model` when the gateway's operator names it (`model_info.provider_model`); null when it does not, and `upstream_model` may then be an alias at another gateway */
+  provider_model?: string | null;
   input_cost_per_1k?: number | null;
   output_cost_per_1k?: number | null;
   priced_by?: "gateway" | "override" | "none";
