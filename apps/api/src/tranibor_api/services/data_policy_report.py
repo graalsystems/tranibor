@@ -50,7 +50,7 @@ from .spaces import PERSONAL_PREFIX, listed
 
 logger = get_logger(__name__)
 
-#: The most rows a report carries. The contract has no field to say a report was cut, so it is logged.
+#: The most rows a report carries. A cut report says so (`truncated`) and is logged.
 MAX_ROWS = 2000
 NOT_ENFORCED = "This usage is reported, not refused."
 NO_AGENT = "This project has no agent: nothing in it calls a model."
@@ -67,7 +67,7 @@ def _row(
     kind: str,
     project: str | None,
     reach: Reach,
-    model: str,
+    model: str | None,
     verdict: str,
     message: str,
 ) -> dict[str, Any]:
@@ -236,12 +236,12 @@ def _order(row: dict[str, Any]) -> tuple[Any, ...]:
         row["project"] is None,
         row["project"] or "",
         row["subject"],
-        row["model"],
+        row["model"] or "",
     )
 
 
 async def report(session: AsyncSession, organisation: Organization) -> dict[str, Any]:
-    """`{"mode", "rows"}` for the organisation: see the module's text. Reads only."""
+    """`{"mode", "rows", "truncated"}` for the organisation: see the module's text. Reads only."""
     policy = data_policy.load_policy(organisation)
     catalogue = {
         row.model_name: row
@@ -298,12 +298,13 @@ async def report(session: AsyncSession, organisation: Organization) -> dict[str,
                     kind="project",
                     project=project.slug,
                     reach=floor,
-                    model="",
+                    model=None,
                     verdict="allowed",
                     message=NO_AGENT,
                 )
             )
-    if cut or len(rows) > MAX_ROWS:
+    truncated = cut or len(rows) > MAX_ROWS
+    if truncated:
         logger.warning("data_policy_report_cut", organisation=organisation.slug, limit=MAX_ROWS)
         rows = sorted(rows, key=_order)[:MAX_ROWS]
-    return {"mode": policy["mode"], "rows": sorted(rows, key=_order)}
+    return {"mode": policy["mode"], "rows": sorted(rows, key=_order), "truncated": truncated}

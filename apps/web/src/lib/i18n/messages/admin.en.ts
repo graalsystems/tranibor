@@ -1276,12 +1276,6 @@ export const admin = {
     "No tool known yet: discover asks the server; each new tool is born closed.",
   "admin.connectors.noOperation":
     "This type declares no operation an agent can call.",
-  "admin.connectors.col.operation": "Operation",
-  "admin.connectors.col.access": "Access",
-  "admin.connectors.col.policy": "Policy",
-  "admin.connectors.col.projectGroups": "Project groups",
-  "admin.connectors.col.approverGroup": "Approver group",
-  "admin.connectors.col.resultCap": "Result cap",
   "admin.connectors.changeSettingsGesture": "Change the settings of {name}",
   "admin.connectors.needed.title": "Configuration needed",
   "admin.connectors.needed.intro":
