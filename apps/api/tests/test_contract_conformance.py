@@ -10,14 +10,42 @@ PREFIX = "/api/v1"
 
 # Contract-first (ADR 0001): operations the contract declares before the API serves them. Each entry
 # names the story that implements it; an entry the API does serve must be removed from here.
-CONTRACT_ONLY: dict[str, str] = {}
-CONTRACT_ONLY_PATHS: set[str] = set()
+CONTRACT_ONLY: dict[str, str] = {
+    # S105-01 (ADR 0348): the contract of a member's space lands first; each story below serves its routes and
+    # removes its own entries (here and in `CONTRACT_ONLY_PATHS`).
+    "getMySpace": "S105-07",
+    "listMySpaceAutomations": "S105-07",
+    "pauseMySpaceAutomation": "S105-07",
+    "resumeMySpaceAutomation": "S105-07",
+    "deleteMySpaceAutomation": "S105-07",
+    "listMySpaceRuns": "S105-07",
+    "getMySpaceCosts": "S105-07",
+    "getSpacePolicy": "S105-05",
+    "putSpacePolicy": "S105-05",
+    "listOrgSpaces": "S105-06",
+}
+CONTRACT_ONLY_PATHS: set[str] = {
+    "/orgs/{org}/me/space",  # S105-07
+    "/orgs/{org}/me/space/automations",  # S105-07
+    "/orgs/{org}/me/space/automations/{automation_id}",  # S105-07
+    "/orgs/{org}/me/space/automations/{automation_id}/pause",  # S105-07
+    "/orgs/{org}/me/space/automations/{automation_id}/resume",  # S105-07
+    "/orgs/{org}/me/space/runs",  # S105-07
+    "/orgs/{org}/me/space/costs",  # S105-07
+    "/orgs/{org}/space-policy",  # S105-05
+    "/orgs/{org}/spaces",  # S105-06
+}
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
 #: operation the API already serves, before the API honours it. Until the story named serves it, the API
-#: refuses it (422) rather than ignore it. The story that serves it removes the entry and the refusal. Empty
-#: today: every declared input is served.
-CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {}
+#: refuses it (422) rather than ignore it. The story that serves it removes the entry and the refusal.
+CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {
+    # S105-01 (ADR 0348): `updateOrgConnector` refuses the property (its body forbids what it does not know),
+    # `runMyTask` and `makeArtifactAgain` refuse the query parameter in their router.
+    ("updateOrgConnector", "available_in_spaces"): "S105-05 (ADR 0348 §6)",
+    ("runMyTask", "again"): "S105-08 (ADR 0348 §9)",
+    ("makeArtifactAgain", "again"): "S105-08 (ADR 0348 §9)",
+}
 
 
 def _absent_plugins() -> set[str]:

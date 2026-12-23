@@ -111,18 +111,22 @@ ROLE_PERMISSIONS: dict[Role, frozenset[Permission]] = {
         }
     ),
     Role.ORG_ADMIN: frozenset(Permission) - {Permission.ASSISTANT_USE},
+    # A member in their own space (ADR 0348 §4). Empty until S105-04 gives it its set and the principal its
+    # role in its own space; no membership holds it (`addMember` refuses it).
+    Role.SPACE_OWNER: frozenset(),
 }
 
-#: How much a role may decide, from the narrowest.
+#: How much a role may decide, from the narrowest. `space_owner` has no rank: it is held in one's own space
+#: only, never compared with a membership's role (ADR 0348 §4).
 _RANK = {Role.VIEWER: 0, Role.CONTRIBUTOR: 1, Role.APPROVER: 2, Role.PROJECT_OWNER: 3, Role.ORG_ADMIN: 4}
 
 
 def rank_of(role: Role | str | None) -> int:
-    """The rank of a role; -1 for none or an unknown value."""
+    """The rank of a role; -1 for none, an unknown value or a role without a rank."""
     if role is None:
         return -1
     try:
-        return _RANK[Role(role)]
+        return _RANK.get(Role(role), -1)
     except ValueError:
         return -1
 

@@ -50,8 +50,9 @@ _NAME = r"^[a-z][a-z0-9-]{1,62}$"
 _INSTANCE = r"^[a-z][a-z0-9-]{1,47}$"
 #: What the tools refuse to carry, and where the person does it instead.
 _SECRET_WORDS = ("secret", "password", "token", "api_key", "apikey")
-#: The roles the door sets. `org_admin` is the console's: it widens who administers.
-SETTABLE_ROLES = tuple(role.value for role in Role if role is not Role.ORG_ADMIN)
+#: The roles the door sets. `org_admin` is the console's: it widens who administers. `space_owner` is no
+#: membership's: a member's space gives it (ADR 0348 §4).
+SETTABLE_ROLES = tuple(role.value for role in Role if role not in (Role.ORG_ADMIN, Role.SPACE_OWNER))
 
 
 def administered(ctx: Context) -> list[str]:

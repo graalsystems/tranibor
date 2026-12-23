@@ -437,8 +437,8 @@ export type PageMeta = {
   has_more: boolean;
 };
 
-/** `contributor` does the project's work and decides its work items; `approver` also approves what leaves for production (ADR 0181 C1). */
-export type Role = "org_admin" | "project_owner" | "contributor" | "approver" | "viewer";
+/** `contributor` does the project's work and decides its work items; `approver` also approves what leaves for production (ADR 0181 C1). `space_owner` is the role of a member in their own space (ADR 0348 §4): the space gives it, never a membership, so a membership that asks for it is refused (422). */
+export type Role = "org_admin" | "project_owner" | "contributor" | "approver" | "viewer" | "space_owner";
 
 export type Size = "S" | "M" | "L" | "XL";
 
@@ -659,6 +659,7 @@ export type TrackerIdentityPut = {
 
 export type MembershipUpsert = {
   email: string;
+  /** never `space_owner` (422): a space gives it, a membership does not (ADR 0348 §4) */
   role: Role;
   project_slug?: string | null;
 };
@@ -1033,6 +1034,8 @@ export type OrgConnector = {
   availability?: ConnectorAvailability;
   /** the projects it is on for, among those the caller sees; empty with all_projects (ADR 0074) */
   enabled_projects?: Array<string>;
+  /** whether its members' spaces reach it: their discussions, tasks and automations (ADR 0348 §6). It replaces turning it on for a space's hidden project; absent from an answer of a release before it is served (S105-05) */
+  available_in_spaces?: boolean;
   /** the plugin server this connector runs (ADR 0096): its configuration is the server's `config_schema` and `secret_fields`, not the `mcp` type's; null for any other connector (contract-change S43-08) */
   server?: OrgConnectorServer | null;
   /** what it is for, in one sentence: the organisation's own (`PATCH`), else its plugin's manifest's, else what its MCP server said of itself at its last discovery (contract-change OR-1204-22) */
@@ -1892,6 +1895,8 @@ export type OrgConnectorUpdate = {
   user_groups?: Array<string> | null;
   /** the class of data it serves; the organisation's administrator only; null clears it, and the plugin's declaration or the organisation's default class applies. Absent leaves it */
   data_class?: DataClass | null;
+  /** whether its members' spaces reach it (ADR 0348 §6); the organisation's administrator only. Absent or null: unchanged. Audited in the connector's update. Refused (422) until S105-05 serves it */
+  available_in_spaces?: boolean | null;
 };
 
 export type OperationPatch = {
@@ -9872,7 +9877,11 @@ export type CostReport = {
     runs?: number;
     /** the part of `cost_usd` a demonstration history import wrote (ADR 0216): declared, never measured */
     imported_usd?: number;
+    /** the slug of the project the row's discussion lines are about, when they are all about one (ADR 0348 §11); null or absent otherwise */
+    subject_project?: string | null;
   }>;
+  /** in a project's report only: what the discussions about the project cost, paid by their people's spaces and not counted in `total` (ADR 0348 §11); absent or null elsewhere */
+  discussions_about?: CostDiscussionsAbout | null;
   total: {
     cost_usd?: number;
     cost_eur?: number;
@@ -9894,6 +9903,164 @@ export type CostReport = {
     /** the part of `cost_usd` a demonstration history import wrote (ADR 0216): declared, never measured */
     imported_usd?: number;
   };
+};
+
+/** `active`, or `frozen` once its member left the organisation: nothing of it runs, and its content is erased after the organisation's `frozen_retention_days` (ADR 0348 §10) */
+export type SpaceState = "active" | "frozen";
+
+export type SpaceMonth = {
+  /** the calendar month (UTC), `YYYY-MM` */
+  period: string;
+  /** what the space spent this month: its discussions, tasks, automations and runs together (ADR 0348 §6) */
+  spent_usd: number;
+  /** the organisation's monthly cap per person; null when it sets none */
+  cap_usd: number | null;
+};
+
+export type MySpaceCounts = {
+  /** the caller's discussions in this organisation */
+  discussions: number;
+  /** the rows of `listMySpaceAutomations` whose state is `active` */
+  automations_active: number;
+  /** the space's work items still open */
+  runs_open: number;
+  /** what in the space waits for the caller: a decision, a question, a batch of writes to confirm */
+  waiting: number;
+};
+
+/** What the organisation's space policy (`SpacePolicy`) means for the caller's own space (ADR 0348 §6). */
+export type MySpacePolicy = {
+  /** whether the caller is in the policy's `audience_groups`: false, nothing that costs starts in their space */
+  may_spend: boolean;
+  /** the monthly cap per person; null for none */
+  month_cap_usd: number | null;
+  /** the cap of one run in the space; null for none */
+  run_cap_usd: number | null;
+  network: SpaceNetwork;
+  memory_enabled: boolean;
+  personal_runner_allowed: boolean;
+  lent_subscription_allowed: boolean;
+  /** how long an ended run of the space is kept */
+  run_retention_days: number;
+  /** how long a discussion is kept; null: the installation's */
+  discussion_retention_days: number | null;
+};
+
+/** A member's space in one organisation, as its owner sees it (ADR 0348 §1): the place of what they do on their own behalf. Never a project: it is not listed with them and has no members, settings or danger zone. */
+export type MySpace = {
+  /** the space's id: its work items and runs name it as their container */
+  id: string;
+  /** the organisation's slug */
+  org: string;
+  created_at: string;
+  state: SpaceState;
+  month: SpaceMonth;
+  counts: MySpaceCounts;
+  policy: MySpacePolicy;
+};
+
+/** `recipe`, an artifact's scheduled recipe (ADR 0334); `task`, a subscription to an assistant's task (ADR 0137); `event_rule`, an event rule that starts a workflow (ADR 0273) */
+export type SpaceAutomationKind = "recipe" | "task" | "event_rule";
+
+/** `active`: it fires at its trigger; `paused`: its owner paused it; `failing`: it fires and its last runs failed; `stopped`: it cannot fire any more (its assistant, artifact or delegation is gone), and can only be deleted */
+export type SpaceAutomationState = "active" | "paused" | "failing" | "stopped";
+
+export type SpaceAutomationLastRun = {
+  /** when the run started */
+  at: string;
+  outcome: "running" | "succeeded" | "failed" | "stopped";
+  /** the run's work item; null for a fire that made none (an event rule whose condition refused the event) */
+  work_item_id: string | null;
+};
+
+/** One thing that runs in a person's name (ADR 0348 §8), whatever its kind. `id` is `<kind>:<row id>` (`recipe:…`, `task:…`, `event_rule:…`), unambiguous across kinds; give it back as it is. */
+export type SpaceAutomation = {
+  id: string;
+  kind: SpaceAutomationKind;
+  /** what it does: the artifact's title, the task's name, the rule's name */
+  title: string;
+  /** when it fires, as a sentence in the caller's language (ADR 0338), such as `Every Monday at 08:00` */
+  trigger: string;
+  /** null when it never ran */
+  last_run: SpaceAutomationLastRun | null;
+  /** its next scheduled fire; null for an event rule, a paused or stopped row, or a task run on demand only */
+  next_run_at: string | null;
+  /** what its runs spent this month */
+  month_spent_usd: number;
+  state: SpaceAutomationState;
+  /** why it is `failing` or `stopped`, in a sentence; null otherwise */
+  state_detail?: string | null;
+  /** the console's page of the row: the artifact, the assistant's task or the event rule */
+  open_path: string;
+};
+
+/** One page of what runs in a person's name (ADR 0206). */
+export type SpaceAutomationPage = {
+  items: Array<SpaceAutomation>;
+  meta: PageMeta;
+};
+
+/** What a space's runs may reach, in the words of a project policy's `sandbox.network` (ADR 0070); the organisation's network ceiling still bounds it. */
+export type SpaceNetwork = {
+  /** the hosts a run may reach (`example.com` = it and its subdomains, `*.example.com` = subdomains only); []: no internet */
+  allow_domains?: Array<string>;
+  /** hosts no run of a space may reach: a deny always wins */
+  deny_domains?: Array<string>;
+};
+
+/** The organisation's policy for its members' spaces (ADR 0348 §6): each space's own policy is derived from it. Every field has a default, which an organisation that never set it reads. */
+export type SpacePolicy = {
+  /** who may spend in their space: groups of the organisation or of the identity provider, or `@members` for every member (ADR 0236). [] stops every space's spend. */
+  audience_groups?: Array<string>;
+  /** the monthly cap per person, across every installation, task and automation of their space; null for none */
+  month_cap_usd?: number | null;
+  /** the cap of one run in a space; null: the task's or recipe's own */
+  run_cap_usd?: number | null;
+  /** what a space's runs may reach; by default the hosts the default project policy allows, so a space reaches what any new project reaches */
+  network?: SpaceNetwork;
+  /** whether a space keeps memory (ADR 0136) */
+  memory_enabled?: boolean;
+  /** whether a person's own runner may serve their space's runs (ADR 0262) */
+  personal_runner_allowed?: boolean;
+  /** whether a person's lent AI subscription may serve their space (ADR 0297) */
+  lent_subscription_allowed?: boolean;
+  /** how long an ended run of a space is kept */
+  run_retention_days?: number;
+  /** how long a discussion is kept; null: the installation's (30 days by default) */
+  discussion_retention_days?: number | null;
+  /** how long a frozen space's content is kept before it is erased; its ledger lines stay (ADR 0348 §10) */
+  frozen_retention_days?: number;
+};
+
+export type SpaceOwner = {
+  id: string;
+  display_name: string;
+  email: string;
+};
+
+/** A member's space as an administrator sees it (ADR 0348 §7): amounts and counts, never a title or a content. */
+export type OrgSpace = {
+  user: SpaceOwner;
+  state: SpaceState;
+  month_spent_usd: number;
+  /** the cap that applies to this person; null for none */
+  month_cap_usd: number | null;
+  automations_active: number;
+  /** the last turn, run or change in the space; null when nothing happened in it */
+  last_activity_at: string | null;
+};
+
+/** One page of the organisation's spaces (ADR 0206). */
+export type OrgSpacePage = {
+  items: Array<OrgSpace>;
+  meta: PageMeta;
+};
+
+/** What the discussions about a project cost (ADR 0348 §11): paid by their people's spaces and counted here as one amount, never a title or a word. */
+export type CostDiscussionsAbout = {
+  spent_usd: number;
+  /** the discussions whose lines are in `spent_usd` */
+  count: number;
 };
 
 export type MemoryAbGroup = {
@@ -11500,6 +11667,7 @@ export interface Operations {
   deleteMyLinkedAccount: { method: "DELETE"; path: "/me/linked-accounts/{account_id}"; body: never; response: void };
   deleteMyPasskey: { method: "DELETE"; path: "/me/passkeys/{id}"; body: never; response: void };
   deleteMyPushSubscription: { method: "DELETE"; path: "/me/push-subscriptions/{id}"; body: never; response: void };
+  deleteMySpaceAutomation: { method: "DELETE"; path: "/orgs/{org}/me/space/automations/{automation_id}"; body: never; response: void };
   deleteMyTaskSubscription: { method: "DELETE"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: void };
   deleteOrgConnector: { method: "DELETE"; path: "/orgs/{org}/connectors/{name}"; body: never; response: void };
   deleteOrgGroup: { method: "DELETE"; path: "/orgs/{org}/groups/{slug}"; body: never; response: void };
@@ -11633,6 +11801,8 @@ export interface Operations {
   getMyConversationImage: { method: "GET"; path: "/me/conversations/{conversation_id}/files/{file_id}/content"; body: never; response: void };
   getMyEventProposal: { method: "GET"; path: "/me/event-proposals/{proposal_id}"; body: never; response: EventProposal };
   getMyNoticeChannels: { method: "GET"; path: "/me/notice-channels"; body: never; response: NoticeChannels };
+  getMySpace: { method: "GET"; path: "/orgs/{org}/me/space"; body: never; response: MySpace };
+  getMySpaceCosts: { method: "GET"; path: "/orgs/{org}/me/space/costs"; body: never; response: CostReport };
   getMyTaskSubscription: { method: "GET"; path: "/me/assistants/{org}/{slug}/tasks/{task}"; body: never; response: TaskSubscription };
   getMyWriteBatch: { method: "GET"; path: "/me/write-batches/{batch_id}"; body: never; response: WriteBatch };
   getNamedWorkflow: { method: "GET"; path: "/projects/{id}/workflows/{name}"; body: never; response: WorkflowDef };
@@ -11749,6 +11919,7 @@ export interface Operations {
   getSkill: { method: "GET"; path: "/orgs/{org}/skills/{slug}"; body: never; response: Skill };
   getSkillSources: { method: "GET"; path: "/orgs/{org}/skill-sources"; body: never; response: SkillSources };
   getSkillVersion: { method: "GET"; path: "/orgs/{org}/skills/{slug}/versions/{version}"; body: never; response: SkillVersion };
+  getSpacePolicy: { method: "GET"; path: "/orgs/{org}/space-policy"; body: never; response: SpacePolicy };
   getStepCalibration: { method: "GET"; path: "/projects/{id}/workflows/{name}/steps/{step}/calibration"; body: never; response: StepCalibration };
   getTeamsDelivery: { method: "GET"; path: "/orgs/{org}/assistants/{slug}/delivery/teams"; body: never; response: TeamsDelivery };
   getTemplate: { method: "GET"; path: "/templates/{name}"; body: never; response: TemplateDetail };
@@ -11863,6 +12034,8 @@ export interface Operations {
   listMyPushSubscriptions: { method: "GET"; path: "/me/push-subscriptions"; body: never; response: PushSubscriptionList };
   listMyRunners: { method: "GET"; path: "/me/runners"; body: never; response: PersonalRunnerList };
   listMySessions: { method: "GET"; path: "/me/sessions"; body: never; response: BrowserSessionPage };
+  listMySpaceAutomations: { method: "GET"; path: "/orgs/{org}/me/space/automations"; body: never; response: SpaceAutomationPage };
+  listMySpaceRuns: { method: "GET"; path: "/orgs/{org}/me/space/runs"; body: never; response: WorkItemPage };
   listMySuggestions: { method: "GET"; path: "/me/suggestions"; body: never; response: SuggestionList };
   listMyTokens: { method: "GET"; path: "/me/tokens"; body: never; response: ApiTokenPage };
   listMyWaiting: { method: "GET"; path: "/me/waiting"; body: never; response: WaitingList };
@@ -11878,6 +12051,7 @@ export interface Operations {
   listOrgGroups: { method: "GET"; path: "/orgs/{org}/groups"; body: never; response: OrgGroupList };
   listOrgModelProviders: { method: "GET"; path: "/orgs/{org}/providers"; body: never; response: ModelProviderPage };
   listOrgNotices: { method: "GET"; path: "/orgs/{org}/notices"; body: never; response: NoticeRecordList };
+  listOrgSpaces: { method: "GET"; path: "/orgs/{org}/spaces"; body: never; response: OrgSpacePage };
   listOrgs: { method: "GET"; path: "/orgs"; body: never; response: OrgPage };
   listOutpostCalls: { method: "GET"; path: "/orgs/{org}/outposts/{slug}/calls"; body: never; response: OutpostCallPage };
   listOutpostEnrolments: { method: "GET"; path: "/orgs/{org}/outposts/{slug}/enrolments"; body: never; response: OutpostEnrolmentList };
@@ -11939,6 +12113,7 @@ export interface Operations {
   openMyConversationInterface: { method: "POST"; path: "/me/conversations/{conversation_id}/interfaces/{interface_id}/open"; body: never; response: ConversationInterfaceOpened };
   openWorkItemArtifactPage: { method: "POST"; path: "/work-items/{id}/artifacts/{ref}/page"; body: never; response: ArtifactPageAddress };
   pauseMyRunner: { method: "POST"; path: "/me/runners/{org}/pause"; body: never; response: PersonalRunner };
+  pauseMySpaceAutomation: { method: "POST"; path: "/orgs/{org}/me/space/automations/{automation_id}/pause"; body: never; response: SpaceAutomation };
   pauseOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/pause"; body: never; response: Outpost };
   pinProjectAgent: { method: "PUT"; path: "/projects/{id}/agents/{slug}"; body: ProjectAgentPut; response: ProjectAgent };
   pluginWebhook: { method: "POST"; path: "/webhooks/plugins/{org}/{plugin}/{server}"; body: {
@@ -12015,6 +12190,7 @@ export interface Operations {
   putProjectModels: { method: "PUT"; path: "/projects/{id}/models"; body: ProjectModels; response: ProjectModels };
   putRunOutput: { method: "PUT"; path: "/internal/runs/{id}/outputs/{name}"; body: void; response: Artifact };
   putSkillSources: { method: "PUT"; path: "/orgs/{org}/skill-sources"; body: SkillSources; response: SkillSources };
+  putSpacePolicy: { method: "PUT"; path: "/orgs/{org}/space-policy"; body: SpacePolicy; response: SpacePolicy };
   putTeamsDelivery: { method: "PUT"; path: "/orgs/{org}/assistants/{slug}/delivery/teams"; body: TeamsDeliveryPut; response: TeamsDelivery };
   putWorkflow: { method: "PUT"; path: "/projects/{id}/workflow"; body: WorkflowPut; response: WorkflowDef };
   putWorkflowRouting: { method: "PUT"; path: "/projects/{id}/workflow-routing"; body: WorkflowRouting; response: WorkflowRouting };
@@ -12058,6 +12234,7 @@ export interface Operations {
   restoreWorkflowVersion: { method: "POST"; path: "/projects/{id}/workflows/{name}/versions/{version}/restore"; body: never; response: WorkflowDef };
   resumeAssistant: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/resume"; body: never; response: Assistant };
   resumeMyRunner: { method: "POST"; path: "/me/runners/{org}/resume"; body: never; response: PersonalRunner };
+  resumeMySpaceAutomation: { method: "POST"; path: "/orgs/{org}/me/space/automations/{automation_id}/resume"; body: never; response: SpaceAutomation };
   resumeOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/resume"; body: never; response: Outpost };
   revealAssistantWebhookSecret: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/webhook-secret"; body: WebhookSecretRequest; response: WebhookSecret };
   revealTaskEventKey: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/tasks/{task}/event-key"; body: never; response: TaskEventKey };
