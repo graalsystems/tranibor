@@ -1002,6 +1002,7 @@ export const shell = {
   "shell.automation.reach.proposes": "Proposed",
   "shell.automation.reach.needs_you": "Needs you",
   "shell.automation.reach.not_offered": "Not called",
+  "shell.automation.reach.not_on_schedule": "By hand only",
   "shell.automation.delegation.title": "As whom a scheduled run reads",
   "shell.automation.delegation.inYourName": "{operations}: in your name, under your agreement",
   "shell.automation.delegation.asTheConnector": "{operations}: as the connector's own account",

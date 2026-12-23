@@ -1028,6 +1028,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.reach.proposes": "Proposé", // lang: fr-ok
   "shell.automation.reach.needs_you": "Vous attend", // lang: fr-ok
   "shell.automation.reach.not_offered": "Pas appelé", // lang: fr-ok
+  "shell.automation.reach.not_on_schedule": "À la main seulement", // lang: fr-ok
   "shell.automation.delegation.title": "Au nom de qui lit une exécution planifiée", // lang: fr-ok
   "shell.automation.delegation.inYourName": "{operations} : en votre nom, sous votre accord", // lang: fr-ok
   "shell.automation.delegation.asTheConnector": "{operations} : avec le compte propre du connecteur", // lang: fr-ok
