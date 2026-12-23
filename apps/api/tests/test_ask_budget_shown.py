@@ -21,9 +21,8 @@ import pytest
 from httpx import AsyncClient
 
 from .kits.assistant_install import offline  # noqa: F401
-from .kits.assistant_rights import ME, _as
+from .kits.assistant_rights import AUDIENCE, ME, _as, _budget, _member, _open, _ready, _record, _turn
 from .test_agent_sessions import Upstream, upstream  # noqa: F401
-from .test_assistant_rights import AUDIENCE, _budget, _member, _open, _ready, _record, _turn
 
 
 async def _book(conversation: str, usd: float, *, at: Any = None, user_id: str | None = None) -> None:
