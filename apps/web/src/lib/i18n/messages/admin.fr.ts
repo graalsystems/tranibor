@@ -1691,7 +1691,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.askSources.overrideCancel": "Annuler", // lang: fr-ok
   "admin.askSources.overrideFailed":
     "Le serveur n'a pas été ouvert. Indiquez une raison (elle est obligatoire), puis réessayez.", // lang: fr-ok
-  "admin.automationGrants.title": "Lectures accordées aux automatisations", // lang: fr-ok
+  "admin.automationGrants.title": "Lecture sous l’identité propre du connecteur", // lang: fr-ok
   "admin.toolOffers.title": "Outils proposés par les membres", // lang: fr-ok
   "admin.toolOffers.intro": "Un membre propose une révision de son automatisation à des groupes. Lisez son script et les opérations qu'il appelle, puis approuvez-le pour ce script ou refusez-le. Révoquer une approbation arrête la planification de chaque copie prise, et dit pourquoi à chaque membre.", // lang: fr-ok
   "admin.toolOffers.none": "Aucun outil n'a été proposé.", // lang: fr-ok
@@ -1717,6 +1717,83 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.toolOffers.after": "Après", // lang: fr-ok
   "admin.toolOffers.difference": "Écart", // lang: fr-ok
   "admin.toolOffers.noReplay": "Il n'a pas été rejoué sur les données d'une exécution précédente.", // lang: fr-ok
+  "admin.askSources.automationsToo": "Ouvrir un connecteur ici permet aussi aux automatisations des membres de le lire, en leur nom.", // lang: fr-ok
+  "admin.askSources.automationsLink": "Le tenir hors des planifications dans Automatisations", // lang: fr-ok
+  "admin.automationsPage.reachTitle": "Comment une automatisation atteint un connecteur", // lang: fr-ok
+  "admin.automationsPage.reachPerson": "Au nom du membre : un administrateur ouvre le connecteur dans Ask, puis chaque propriétaire accepte les lectures avant que sa planification ne tourne.", // lang: fr-ok
+  "admin.automationsPage.reachConnector": "Sous l'identité propre du connecteur : un administrateur accorde ses lectures ici, à des membres et des groupes nommés.", // lang: fr-ok
+  "admin.automationsPage.off": "Les automatisations sont désactivées dans cette organisation : rien ne s'exécute. Les réglages de cette page sont conservés.", // lang: fr-ok
+  "admin.automationsPage.personTitle": "Lecture au nom du membre", // lang: fr-ok
+  "admin.automationsPage.personIntro": "Les connecteurs ouverts à Ask. L'automatisation d'un membre les lit avec les droits de ce membre.", // lang: fr-ok
+  "admin.automationsPage.personManage": "Ouvrir ou fermer un connecteur dans Ask", // lang: fr-ok
+  "admin.automationsPage.personReading": "Lecture des connecteurs…", // lang: fr-ok
+  "admin.automationsPage.personError": "Les connecteurs n'ont pas pu être lus. Rechargez la page.", // lang: fr-ok
+  "admin.automationsPage.personForbidden": "Seul un administrateur de l'organisation voit ces connecteurs.", // lang: fr-ok
+  "admin.automationsPage.personEmpty": "Aucun connecteur n'est ouvert à Ask : aucune automatisation ne lit quoi que ce soit au nom d'un membre.", // lang: fr-ok
+  "admin.automationsPage.reads": "{n} lectures", // lang: fr-ok
+  "admin.automationsPage.readsOne": "1 lecture", // lang: fr-ok
+  "admin.automationsPage.forbidden": "{n} lectures sont interdites par la politique : une planification ne les fait jamais, un membre le peut encore à la main.", // lang: fr-ok
+  "admin.automationsPage.forbiddenOne": "1 lecture est interdite par la politique : une planification ne la fait jamais, un membre le peut encore à la main.", // lang: fr-ok
+  "admin.automationsPage.groups": "Réservé aux membres de : {names}", // lang: fr-ok
+  "admin.automationsPage.everyone": "Tous les membres", // lang: fr-ok
+  "admin.automationsPage.scheduledReads": "Les automatisations planifiées peuvent le lire", // lang: fr-ok
+  "admin.automationsPage.scheduledReadsOf": "Les automatisations planifiées peuvent lire {name}", // lang: fr-ok
+  "admin.automationsPage.cannotChange": "Vous ne pouvez pas changer ces interrupteurs : demandez à un administrateur de l'organisation.", // lang: fr-ok
+  "admin.automationsPage.offTitle": "Arrêter les lectures planifiées de {name} ?", // lang: fr-ok
+  "admin.automationsPage.offBody": "Les planifications qui le lisent s'arrêtent à leur prochaine exécution, et leurs propriétaires sont prévenus. Ask et les exécutions à la main ne changent pas.", // lang: fr-ok
+  "admin.automationsPage.offConfirm": "Arrêter les lectures planifiées", // lang: fr-ok
+  "admin.automationsPage.cancel": "Annuler", // lang: fr-ok
+  "admin.automationsPage.switchFailed": "Le changement n'a pas abouti. Réessayez dans un instant.", // lang: fr-ok
+  "admin.automationsPage.listTitle": "Automatisations planifiées", // lang: fr-ok
+  "admin.automationsPage.listIntro": "Les automatisations planifiées de tous les membres. Leur nom n'est pas affiché : il appartient à leur propriétaire.", // lang: fr-ok
+  "admin.automationsPage.listReading": "Lecture des automatisations planifiées…", // lang: fr-ok
+  "admin.automationsPage.listError": "Les automatisations planifiées n'ont pas pu être lues.", // lang: fr-ok
+  "admin.automationsPage.listForbidden": "Seul un administrateur de l'organisation voit les automatisations planifiées.", // lang: fr-ok
+  "admin.automationsPage.listEmpty": "Aucune automatisation n'est planifiée.", // lang: fr-ok
+  "admin.automationsPage.retry": "Réessayer", // lang: fr-ok
+  "admin.automationsPage.more": "Afficher la suite", // lang: fr-ok
+  "admin.automationsPage.state.on": "Active", // lang: fr-ok
+  "admin.automationsPage.state.off": "Désactivée (par son propriétaire)", // lang: fr-ok
+  "admin.automationsPage.state.stopped": "Arrêtée", // lang: fr-ok
+  "admin.automationsPage.state.suspended": "Suspendue", // lang: fr-ok
+  "admin.automationsPage.when": "Quand", // lang: fr-ok
+  "admin.automationsPage.uses": "Lectures et écritures", // lang: fr-ok
+  "admin.automationsPage.noTools": "Aucun connecteur", // lang: fr-ok
+  "admin.automationsPage.readsBy": "Lectures ({n}), au nom du membre", // lang: fr-ok
+  "admin.automationsPage.readsByConnector": "Lectures ({n}), sous l'identité propre du connecteur", // lang: fr-ok
+  "admin.automationsPage.writesBy": "Écritures proposées ({n})", // lang: fr-ok
+  "admin.automationsPage.agreement": "Accord", // lang: fr-ok
+  "admin.automationsPage.agreement.not_needed": "Pas nécessaire", // lang: fr-ok
+  "admin.automationsPage.agreement.none": "Pas donné", // lang: fr-ok
+  "admin.automationsPage.agreement.active": "Donné", // lang: fr-ok
+  "admin.automationsPage.agreement.expired": "Expiré", // lang: fr-ok
+  "admin.automationsPage.agreement.suspended": "Ne tient plus", // lang: fr-ok
+  "admin.automationsPage.agreementEnds": "{state}, jusqu'au {date}", // lang: fr-ok
+  "admin.automationsPage.agreementEnded": "{state}, le {date}", // lang: fr-ok
+  "admin.automationsPage.nextRun": "Prochaine exécution", // lang: fr-ok
+  "admin.automationsPage.noNextRun": "Aucune", // lang: fr-ok
+  "admin.automationsPage.nothingRuns": "Aucune : les automatisations sont désactivées", // lang: fr-ok
+  "admin.automationsPage.lastRun": "Dernière exécution", // lang: fr-ok
+  "admin.automationsPage.lastRunValue": "{state}, {date}", // lang: fr-ok
+  "admin.automationsPage.outcome.running": "En cours", // lang: fr-ok
+  "admin.automationsPage.outcome.succeeded": "Réussie", // lang: fr-ok
+  "admin.automationsPage.outcome.failed": "Échouée", // lang: fr-ok
+  "admin.automationsPage.neverRun": "Jamais exécutée", // lang: fr-ok
+  "admin.automationsPage.refused": "Une exécution planifiée ne peut pas faire ces lectures :", // lang: fr-ok
+  "admin.automationsPage.refusedCode.forbidden_by_policy": "interdite par la politique", // lang: fr-ok
+  "admin.automationsPage.refusedCode.connector_off_schedule": "les lectures planifiées de son connecteur sont arrêtées", // lang: fr-ok
+  "admin.automationsPage.suspendedOn": "Suspendue le {date} : {reason}", // lang: fr-ok
+  "admin.automationsPage.suspendedOnBy": "Suspendue le {date} par {by} : {reason}", // lang: fr-ok
+  "admin.automationsPage.suspend": "Suspendre", // lang: fr-ok
+  "admin.automationsPage.suspendOf": "Suspendre l'automatisation de {owner}", // lang: fr-ok
+  "admin.automationsPage.suspendTitle": "Suspendre cette automatisation de {owner} ?", // lang: fr-ok
+  "admin.automationsPage.suspendBody": "Aucune exécution planifiée ne démarre tant qu'un administrateur ne l'a pas reprise. Son propriétaire est prévenu, et peut toujours la lancer à la main.", // lang: fr-ok
+  "admin.automationsPage.suspendReason": "Motif (obligatoire) : son propriétaire le lit", // lang: fr-ok
+  "admin.automationsPage.suspendConfirm": "Suspendre", // lang: fr-ok
+  "admin.automationsPage.suspendFailed": "L'automatisation n'a pas été suspendue. Réessayez dans un instant.", // lang: fr-ok
+  "admin.automationsPage.resume": "Reprendre", // lang: fr-ok
+  "admin.automationsPage.resumeOf": "Reprendre l'automatisation de {owner}", // lang: fr-ok
+  "admin.automationsPage.resumeFailed": "L'automatisation n'a pas été reprise. Réessayez dans un instant.", // lang: fr-ok
   "admin.automations.title": "Automatisations", // lang: fr-ok
   "admin.automations.intro":
     "Une automatisation est la recette d'une personne qui appelle ses connecteurs : l'assistant maison écrit son script à partir des lectures qu'il a faites dans la discussion, et chaque écriture qu'elle ferait est proposée en un lot que sa propriétaire confirme.", // lang: fr-ok
