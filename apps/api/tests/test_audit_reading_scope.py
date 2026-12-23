@@ -17,9 +17,9 @@ import pytest
 from httpx import AsyncClient
 
 from .kits.artifacts import _run, _work_item
+from .kits.audit_log import ADMIN, _only_northwind, _user_id
 from .kits.mcp_two_organisations import two_organisations  # noqa: F401  (a fixture)
 from .kits.work_item_exports import REPORT, _reported
-from .test_audit_entry import ADMIN, _only_northwind, _user_id
 from .test_knowledge_rights import _as
 
 OUTSIDER = "outsider@subsidiary.dev"

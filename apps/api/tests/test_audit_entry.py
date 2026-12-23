@@ -11,10 +11,9 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 
-from .conftest import SUITE_ON_POSTGRES, login
+from .conftest import SUITE_ON_POSTGRES
+from .kits.audit_log import ADMIN, _only_northwind, _user_id
 from .kits.mcp_two_organisations import two_organisations  # noqa: F401  (a fixture)
-
-ADMIN = "admin@northwind.dev"
 
 
 async def _write(
@@ -51,15 +50,6 @@ async def _write(
         return row.id
 
 
-async def _user_id(email: str) -> str:
-    from sqlalchemy import select
-    from tranibor_api.db.models import User
-    from tranibor_api.db.session import session_scope
-
-    async with session_scope(orgs="*") as session:
-        return (await session.execute(select(User.id).where(User.email == email))).scalar_one()
-
-
 async def test_an_admin_reads_one_entry_of_their_organisation(client: AsyncClient, admin: str) -> None:
     me = await _user_id(ADMIN)
     entry_id = await _write(
@@ -89,20 +79,6 @@ async def test_the_list_carries_the_organisation_and_the_actor(client: AsyncClie
     items = (await client.get("/api/v1/audit")).json()["items"]
     mine = next(i for i in items if i["action"] == "member.add")
     assert mine["org"] == "northwind" and mine["actor_email"] == ADMIN
-
-
-async def _only_northwind(client: AsyncClient, monkeypatch: pytest.MonkeyPatch, role: str) -> AsyncClient:
-    from httpx import ASGITransport
-    from tranibor_api.config import reset_settings_cache
-
-    monkeypatch.setenv("TRANIBOR_DEV_ADMIN_EMAILS", ADMIN)
-    reset_settings_cache()
-    email = f"{role}@northwind.dev"
-    added = await client.post("/api/v1/orgs/northwind/members", json={"email": email, "role": role})
-    assert added.status_code in {200, 201}, added.text
-    other = AsyncClient(transport=ASGITransport(app=client._transport.app), base_url="http://test")  # type: ignore[attr-defined]
-    await login(other, email)
-    return other
 
 
 async def test_another_organisations_entry_is_a_404_not_a_403(
