@@ -93,6 +93,7 @@ from ..services.pending_requests import (
 from ..services.receipts import work_item_handoffs
 from ..services.routing import refuse_reserved_fields, validate_fields
 from ..services.scope_grants import grant_approved_scope_change
+from ..services.sensitive_reads import output_exported
 from ..services.shared_outputs import shares_of
 from ..services.work_item_access import load as _load
 from ..services.work_item_access import readable_item as _readable
@@ -407,6 +408,8 @@ async def get_artifact_content(
     item = await _readable(session, principal, id)
     row = await revision(session, item.id, ref)
     data = await content_or_conflict(object_store(), row)
+    if download:
+        await output_exported(session, principal, row, format_="content")
     return Response(content=data, media_type=row.media_type, headers=content_headers(row, download=download))
 
 
@@ -436,6 +439,7 @@ async def export_artifact(
     served = await artifact_exports.download(
         session, object_store(), row, format, title=artifact_exports.title_of(row)
     )
+    await output_exported(session, principal, row, format_=format)
     return Response(content=served.data, media_type=served.media_type, headers=served.headers)
 
 
