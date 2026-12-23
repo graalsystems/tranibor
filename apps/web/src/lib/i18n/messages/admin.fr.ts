@@ -1774,7 +1774,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.automationsPage.noNextRun": "Aucune", // lang: fr-ok
   "admin.automationsPage.nothingRuns": "Aucune : les automatisations sont désactivées", // lang: fr-ok
   "admin.automationsPage.lastRun": "Dernière exécution", // lang: fr-ok
-  "admin.automationsPage.lastRunValue": "{state}, {date}", // lang: fr-ok
+  "admin.automationsPage.lastRunValue": "{state}, le {date}", // lang: fr-ok
   "admin.automationsPage.outcome.running": "En cours", // lang: fr-ok
   "admin.automationsPage.outcome.succeeded": "Réussie", // lang: fr-ok
   "admin.automationsPage.outcome.failed": "Échouée", // lang: fr-ok
