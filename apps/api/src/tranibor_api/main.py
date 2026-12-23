@@ -33,6 +33,7 @@ from tranibor_core.temporal_connection import refuse_clear_payloads
 from . import __version__
 from .a2a.push import push_loop
 from .adapter_wiring import attach_lexical_memory, attach_outposts
+from .audit_export.destinations import destinations_loop
 from .audit_export.exporter import Exporter, export_loop
 from .audit_retention import Pruner
 from .audit_retention import retention_loop as audit_retention_loop
@@ -197,6 +198,12 @@ def _audit_exporter(settings: Settings) -> Exporter | None:
     return Exporter.from_settings(settings)
 
 
+def _ships_to_destinations(settings: Settings) -> bool:
+    from .extensions import audit_destinations_provider
+
+    return audit_destinations_provider() is not None and not settings.is_sqlite
+
+
 def _audit_pruner(settings: Settings) -> Pruner | None:
     if settings.audit_retention_days <= 0:
         return None
@@ -322,7 +329,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # where nobody polls or calls any more (ADR 0149 §5).
     background = [
         asyncio.create_task(loop)
-        for loop in (write_calls_forever(), *([outpost_rendezvous.sweep_loop()] if settings.outposts else []))
+        for loop in (
+            write_calls_forever(),
+            *([outpost_rendezvous.sweep_loop()] if settings.outposts else []),
+            # The audit's destinations an extension keeps (ADR 0360), beside the deployment's own sink.
+            *([destinations_loop(settings)] if _ships_to_destinations(settings) else []),
+        )
     ]
     yield
     if settings.demo_plugin_servers:

@@ -397,6 +397,9 @@ global:
       cidrs: []
       namespace: ''
       ports: []
+      # Rendered even with `enabled: false`: the destinations an installed extension keeps (ADR 0360) leave
+      # from the same API, without the sink above.
+      always: false
   # A person's own model subscription, lent to the platform's executors for that person's own runs
   # (ADR 0297). Off by default, and left off by the staging and prod presets: an operator turns it on
   # after reading the vendor's terms for their own case (the token is the person's, from the vendor's own

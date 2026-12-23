@@ -586,6 +586,14 @@ event_type, hook, plugin=)` runs `hook(session, project, item, event)` once a we
 that type to its work item, and records the outcome it returns.
 `apps/api/tests/test_readiness_and_inbound_seams.py` proves both.
 
+`extensions.declare_audit_destinations(provider)` ships the audit log to destinations the extension keeps
+([ADR 0360](adr/0360-an-extension-may-ship-the-audit-log-to-several-destinations-and-the-retention-waits-for-each.md)):
+`await provider(session)` answers the `audit_export.destinations.Destination`s that exist now, each with a stable
+`key`, an async `open` that returns a `Sink`, and a `fingerprint` that changes whenever `open` or the filter would
+do something else. The core keeps the cursors, the order and the retries, and calls `report` with what came of
+each delivery. `AUDIT_EXPORT_FEATURES` says whether the core has it.
+`apps/api/tests/test_audit_destinations.py` proves it.
+
 ## Testing an extension on the core's scene
 
 A plugin's tests run on the same scene as the core's: an application on a fresh database, a project and a

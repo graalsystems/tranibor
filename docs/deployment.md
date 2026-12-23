@@ -2635,6 +2635,12 @@ With `monitoring.alerts` on, the alert `ChoregosAuditExportStalled` fires when e
 moved for half an hour.
 A setting the API cannot build a sink from (a plain `http://` URL, an unknown format) stops it at start.
 
+An installed extension may keep further destinations of its own, each with its own cursors
+([ADR 0360](adr/0360-an-extension-may-ship-the-audit-log-to-several-destinations-and-the-retention-waits-for-each.md)).
+They appear in the same metrics, one `sink` per destination, and the audit's retention waits for each of them.
+They leave from the API: with `networkPolicies.enabled`, list their addresses in `auditExport.egress.cidrs` and set
+`auditExport.egress.always: true` if the sink above stays off.
+
 Not part of this: checkpoints signed on a schedule, a migration role distinct
 from the API's own, and the chain in `GET /audit`. Run against real receivers on 2026-11-25: OpenSearch 2.19.8
 (security plugin on, demo TLS) through the `elastic-bulk` format, syslog-ng 4.13.0 over TLS, and Splunk

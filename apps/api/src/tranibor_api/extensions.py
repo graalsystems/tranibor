@@ -76,6 +76,7 @@ def reset() -> None:
     _KEPT_ARTIFACT_RETENTION.clear()
     _READINESS_ITEMS.clear()
     _INBOUND_HOOKS.clear()
+    _AUDIT_DESTINATIONS.clear()
     reset_gesture_checks()
 
 
@@ -564,3 +565,32 @@ async def run_inbound_hooks(session: Any, project: Any, item: Any, event: Any) -
         return None
     outcome = await found[1](session, project, item, event)
     return str(outcome) if outcome else None
+
+
+# ───────────────────────────── destinations of the audit export (ADR 0360) ─────────────────────────────
+#
+# The deployment ships its audit log to one sink, set in the chart (ADR 0207). An extension that keeps
+# destinations of its own declares ONE provider: `await provider(session) -> Sequence[Destination]`
+# (`audit_export.destinations`), called every few seconds in a session of the platform's scope. The core
+# ships, orders, retries and keeps the cursors; the extension says where to and is told what came of it.
+
+#: What the core's export offers an extension, so that it detects a feature without parsing a version:
+#: `destinations` (the provider below, the filter, the cursors' gestures and the retention that waits).
+AUDIT_EXPORT_FEATURES: frozenset[str] = frozenset({"destinations"})
+
+_AUDIT_DESTINATIONS: list[Any] = []
+
+
+def declare_audit_destinations(provider: Any) -> None:
+    """Called by an extension when it loads. A second declaration stops the start: two lists of destinations
+    could give one cursor to two receivers."""
+    if not callable(provider):
+        raise TypeError("an audit destinations provider is an async callable (session) -> list[Destination]")
+    if _AUDIT_DESTINATIONS and _AUDIT_DESTINATIONS[0] is not provider:
+        raise RuntimeError("an audit destinations provider is already declared; only one is allowed")
+    if not _AUDIT_DESTINATIONS:
+        _AUDIT_DESTINATIONS.append(provider)
+
+
+def audit_destinations_provider() -> Any | None:
+    return _AUDIT_DESTINATIONS[0] if _AUDIT_DESTINATIONS else None
