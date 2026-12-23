@@ -225,6 +225,16 @@ what it shows, and no browser can prevent it entirely.
 
 Whatever the choice, a page made from restricted content or from a file never runs.
 
+### Next steps
+
+Under the last answer, up to three buttons offer what to do with it: **Make a ticket of it**, **Make a
+document of it** (the house assistant only) and **Look further into** a source the answer cites. A button
+fills the box with a sentence: nothing is sent until you press **Send**, and what you had typed stays.
+There are none while an answer is being written, after one that was stopped or failed, or while something
+waits for your decision.
+
+The head of a discussion also names what it is about, a project or a ticket, as a link to its page.
+
 ### Thumbs and feedback
 
 Under the last answer, press the thumb up (**Good answer**) or the thumb down (**Bad answer**). The thumb

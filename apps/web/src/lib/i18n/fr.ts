@@ -784,6 +784,10 @@ export const fr: Messages = {
   "ask.suggest.last_step": "Qu'a produit la dernière étape ?", // lang: fr-ok
   "ask.suggest.summarise_this": "Résume {key}", // lang: fr-ok
   "ask.suggest.find_similar": "Trouve des tickets semblables", // lang: fr-ok
+  "ask.next.label": "Et ensuite", // lang: fr-ok
+  "ask.next.ticket": "Fais-en un ticket", // lang: fr-ok
+  "ask.next.document": "Fais-en un document", // lang: fr-ok
+  "ask.next.look": "Creuse « {title} »", // lang: fr-ok
   "proposal.safe": "Rien ne change avant votre confirmation.", // lang: fr-ok
   "proposal.notSentConnect": "Non envoyé : votre compte {name} n'est pas connecté. Connectez-le, puis confirmez à nouveau.", // lang: fr-ok
   "proposal.details": "Détails", // lang: fr-ok
