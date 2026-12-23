@@ -15,6 +15,7 @@ from ..db.models import AuditLog, Organization, User
 from ..errors import forbidden, not_found
 from ..rbac import Principal
 from ..schemas import AuditEntry, AuditEntryDetail, AuditEntryIntegrity
+from .audit_personal import masked
 
 
 async def readable_scope(session: AsyncSession, principal: Principal) -> ColumnElement[bool]:
@@ -45,10 +46,13 @@ async def readable_scope(session: AsyncSession, principal: Principal) -> ColumnE
     return or_(scope, AuditLog.org_id.is_(None)) if whole_instance else scope
 
 
-def entry_of(row: AuditLog, org: str | None, email: str | None, name: str | None) -> AuditEntry:
+def entry_of(
+    row: AuditLog, org: str | None, email: str | None, name: str | None, *, reader: str
+) -> AuditEntry:
     """One row of the log, with the organisation's slug and the actor's e-mail and name when the user is
-    visible in the session's scope (the RLS of `users` applies to the join)."""
-    return AuditEntry(
+    visible in the session's scope (the RLS of `users` applies to the join). `reader` is the user id of who
+    reads: somebody else's personal gesture comes out without its actor (ADR 0359)."""
+    entry = AuditEntry(
         id=row.id,
         actor_id=row.actor_id,
         actor_kind=row.actor_kind,
@@ -61,6 +65,7 @@ def entry_of(row: AuditLog, org: str | None, email: str | None, name: str | None
         actor_email=email,
         actor_name=name or None,
     )
+    return masked(entry, reader)
 
 
 async def entry_detail(session: AsyncSession, principal: Principal, entry_id: str) -> AuditEntryDetail:
@@ -79,7 +84,7 @@ async def entry_detail(session: AsyncSession, principal: Principal, entry_id: st
     entry, org, email, name = row
     integrity = await entry_integrity(session, entry.id)
     return AuditEntryDetail(
-        **entry_of(entry, org, email, name).model_dump(),
+        **entry_of(entry, org, email, name, reader=principal.user_id).model_dump(),
         integrity=None
         if integrity is None
         else AuditEntryIntegrity(

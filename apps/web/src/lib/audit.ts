@@ -22,7 +22,8 @@ export type FamilyKey =
   | "knowledge"
   | "project"
   | "door"
-  | "chain";
+  | "chain"
+  | "personal";
 
 /** The longest prefix wins: `org.connector` before `org`, `assistant.knowledge` before `assistant`. */
 export const FAMILIES: readonly { prefix: string; key: FamilyKey }[] = [
@@ -44,6 +45,11 @@ export const FAMILIES: readonly { prefix: string; key: FamilyKey }[] = [
   { prefix: "push", key: "member" },
   { prefix: "plugin", key: "plugin" },
   { prefix: "assistant", key: "plugin" },
+  { prefix: "conversation", key: "personal" },
+  { prefix: "assistant.memory", key: "personal" },
+  { prefix: "assistant.memory.decide", key: "knowledge" },
+  { prefix: "assistant.task", key: "personal" },
+  { prefix: "write_batch", key: "work" },
   { prefix: "personal_seed", key: "plugin" },
   { prefix: "agent", key: "agent" },
   { prefix: "capability", key: "agent" },
@@ -112,6 +118,7 @@ export const FAMILY_LABELS: Record<FamilyKey | "other", MessageKey> = {
   project: "admin.audit.family.project",
   door: "admin.audit.family.door",
   chain: "admin.audit.family.chain",
+  personal: "admin.audit.family.personal",
   other: "admin.audit.family.other",
 };
 
@@ -151,6 +158,10 @@ export const VERBS: Record<string, MessageKey> = {
   relax: "admin.audit.verb.relax",
   cancel: "admin.audit.verb.cancel",
   reroute: "admin.audit.verb.reroute",
+  model: "admin.audit.verb.model",
+  edit: "admin.audit.verb.edit",
+  erase: "admin.audit.verb.erase",
+  export: "admin.audit.verb.export",
   transfer: "admin.audit.verb.transfer",
 };
 

@@ -36,6 +36,17 @@ describe("the audit helpers (ADR 0276)", () => {
     expect(actionLabel(t, "zz.unknown")).toBe("unknown");
   });
 
+  it("names personal use as such, and an owner's decision on a shared memory as knowledge", () => {
+    expect(actionFamily("conversation.create")).toBe("personal");
+    expect(actionFamily("conversation.file.erase")).toBe("personal");
+    expect(actionFamily("assistant.memory.export")).toBe("personal");
+    expect(actionFamily("assistant.memory.decide")).toBe("knowledge");
+    expect(actionFamily("assistant.task.update")).toBe("personal");
+    expect(actionFamily("write_batch.refuse")).toBe("work");
+    expect(actionLabel(t, "conversation.model")).toBe("Personal use · Model changed");
+    expect(actionLabel(t, "assistant.memory.erase")).toBe("Personal use · Erase");
+  });
+
   it("shortens an id to eight characters", () => {
     expect(shortId("01a25b4d-a11c-7614")).toBe("01a25b4d");
     expect(shortId(null)).toBe("");

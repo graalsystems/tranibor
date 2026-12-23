@@ -238,6 +238,15 @@ async def sync_knowledge_source(
     source = await _source(session, base, source_id)
     source.sync_requested_at = refresh.utcnow()
     dto = await _source_dto(session, source)
+    await record(
+        session,
+        principal,
+        "knowledge.source.sync",
+        org_id=base.org_id,
+        target_type="knowledge_base",
+        target_id=base.id,
+        source_id=source.id,
+    )
     await session.commit()
     await _start_sync_loop(org, source)
     await get_temporal().signal(knowledge_sync_id(source.id), "sync_now", {})

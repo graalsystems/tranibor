@@ -11216,6 +11216,30 @@ export type AuditEntry = {
   org?: string | null;
   actor_email?: string | null;
   actor_name?: string | null;
+  /** A personal gesture of somebody else (a discussion, a person's memory): the actor's id, e-mail and name are null (ADR 0359). */
+  actor_withheld?: boolean;
+};
+
+export type AssistantUsageCell = {
+  /** `2026-12`, by the date of the turns (UTC). */
+  month: string;
+  /** The group's or the project's slug; `—` for none; empty on a month's total. */
+  key: string;
+  /** About fewer than `minimum_people` people, or would give away a figure that is: every figure is null. */
+  withheld?: boolean;
+  /** Discussions that had a turn in the month and still exist. */
+  conversations?: number | null;
+  turns?: number | null;
+  /** How many people, never who. */
+  people?: number | null;
+  cost_usd?: number | null;
+};
+
+export type AssistantUsage = {
+  by: "group" | "project";
+  minimum_people: number;
+  rows: Array<AssistantUsageCell>;
+  totals: Array<AssistantUsageCell>;
 };
 
 /** The local check of one entry; the whole chain is verified by `tranibor-admin audit verify`. */
@@ -11618,6 +11642,7 @@ export interface Operations {
   getMyWriteBatch: { method: "GET"; path: "/me/write-batches/{batch_id}"; body: never; response: WriteBatch };
   getNamedWorkflow: { method: "GET"; path: "/projects/{id}/workflows/{name}"; body: never; response: WorkflowDef };
   getNetworkActivity: { method: "GET"; path: "/orgs/{org}/network-activity"; body: never; response: NetworkActivity };
+  getOrgAssistantUsage: { method: "GET"; path: "/orgs/{org}/assistant-usage"; body: never; response: AssistantUsage };
   getOrgConnector: { method: "GET"; path: "/orgs/{org}/connectors/{name}"; body: never; response: OrgConnector };
   getOrgCosts: { method: "GET"; path: "/orgs/{org}/costs"; body: never; response: CostReport };
   getOrgEgress: { method: "GET"; path: "/orgs/{org}/egress"; body: never; response: EgressOverview };

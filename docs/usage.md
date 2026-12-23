@@ -4890,6 +4890,18 @@ and department claims. A photo is one the person uploads on **My account** (PNG,
 from its own address, to the members of an organisation the person belongs to. A `picture` claim from the
 provider is never fetched.
 
+### What is recorded of your own use, and who sees it
+
+Opening or deleting a discussion, stopping its answer, changing its model, and correcting, erasing or exporting
+what an assistant remembers of you each leave one line in the audit log: that it happened and to which
+discussion or assistant, never a word of it. Renaming a discussion and sending a message leave none. An
+administrator of your organisation sees that the gesture happened, by "a member"; only you see that it was you.
+The limits of that are in [Security](security.md#what-is-recorded-of-personal-use-and-who-sees-it-adr-0359).
+
+Administrators can read team totals of the discussions, never a person's:
+`GET /api/v1/orgs/{org}/assistant-usage?by=group` (or `project`), `months=3`. A cell about fewer than five
+people is withheld. There is no console page for it yet.
+
 ### Work items on a schedule
 
 With `tracker: internal`, a project can open work items by itself (S38-11):

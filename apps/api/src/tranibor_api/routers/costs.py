@@ -46,8 +46,11 @@ from ..schemas import (
     CrossBackendReport,
     ProjectHealth,
 )
+from ..schemas.assistant_usage import AssistantUsage, UsageDimension
 from ..services import effective_policy
+from ..services.assistant_usage import assistant_usage
 from ..services.definitions import ceiling_of
+from ..services.organisations import organisation_by_slug
 from ..services.project_health import WEEKS_DEFAULT, WEEKS_MAX, project_health
 
 router = APIRouter(tags=["costs"])
@@ -271,6 +274,21 @@ def _show_in(report: CostReport, display: DisplayCurrency) -> None:
             line.cost_display = display.convert(line.cost_usd)
         else:
             line.cost_display = line.cost_usd if display.code == "USD" else line.cost_eur
+
+
+@router.get("/orgs/{org}/assistant-usage", response_model=AssistantUsage, operation_id="getOrgAssistantUsage")
+async def org_assistant_usage(
+    org: str,
+    session: Db,
+    principal: Me,
+    by: UsageDimension = "group",
+    months: Annotated[int, Query(ge=1, le=12)] = 3,
+) -> AssistantUsage:
+    """Team totals of the discussions with assistants, per month and per group or project. No person is
+    named or ranked, and a figure about fewer than five people is withheld (ADR 0359). `audit:read`."""
+    if not principal.can(Permission.AUDIT_READ, org):
+        raise forbidden("the usage of the assistants is read by owners and administrators")
+    return await assistant_usage(await organisation_by_slug(session, org), by, months)
 
 
 @router.get("/projects/{id}/costs", response_model=CostReport, operation_id="getProjectCosts")

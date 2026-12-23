@@ -63,6 +63,7 @@ from ..schemas.member_profiles import (
     MemberWork,
 )
 from ..schemas.platform import AuditEntry
+from .audit_personal import attributable_to
 from .avatars import avatar_url
 from .budgets import start_of_month
 from .human_assignee import StepAssignee, assignees_of_requests, sla_passed
@@ -162,7 +163,7 @@ async def member_profile(
         # A former member's account and sessions are not the organisation's any more; their work in it is.
         profile.work = await _work(session, principal, organisation, user, status == "active")
     if admin:
-        profile.administration = await _administration(session, organisation.id, user.id)
+        profile.administration = await _administration(session, organisation.id, user.id, principal.user_id)
     return profile
 
 
@@ -435,7 +436,9 @@ async def _spend_this_month(org_id: str, user_id: str) -> float:
         return round(float((await platform.execute(query)).scalar_one()), 6)
 
 
-async def _administration(session: AsyncSession, org_id: str, user_id: str) -> MemberAdministration:
+async def _administration(
+    session: AsyncSession, org_id: str, user_id: str, reader: str
+) -> MemberAdministration:
     now = utcnow()
     tokens = (
         await session.execute(
@@ -451,6 +454,8 @@ async def _administration(session: AsyncSession, org_id: str, user_id: str) -> M
                 .where(
                     AuditLog.org_id == org_id,
                     _names_the_person(user_id),
+                    # This page is about one person: their personal gestures are theirs alone (ADR 0359).
+                    attributable_to(reader),
                 )
                 .order_by(AuditLog.ts.desc())
                 .limit(AUDIT_RECENT)

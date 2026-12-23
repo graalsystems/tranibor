@@ -307,6 +307,7 @@ async def _get_ceiling(ctx: Context, arguments: dict[str, Any]) -> tuple[str, An
 
 async def _list_audit(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     from ..schemas import AuditEntry
+    from ..services.audit_personal import masked
     from .tools import ToolRefused
 
     _refuse_unknown(arguments, {"org", "limit", "action", "target_type"})
@@ -321,7 +322,8 @@ async def _list_audit(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any
     if isinstance(arguments.get("target_type"), str):
         query = query.where(AuditLog.target_type == arguments["target_type"])
     rows = (await ctx.session.execute(query.order_by(AuditLog.ts.desc()).limit(limit))).scalars().all()
-    entries = [AuditEntry.model_validate(row) for row in rows]
+    reader = ctx.caller.principal.user_id
+    entries = [masked(AuditEntry.model_validate(row), reader) for row in rows]
     link = _link(ctx, "/admin/audit")
     return _result(
         f"{len(entries)} most recent audit entr(ies) of {organisation.slug}, newest first; the whole "

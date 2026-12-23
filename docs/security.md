@@ -817,6 +817,36 @@ end and older cookies stop being accepted, from the person's next request
 (`user.sessions.revoke`). A person's sessions are not scoped to an organisation, so in an instance with
 several organisations this ends them everywhere.
 
+## What is recorded of personal use, and who sees it ([ADR 0359](adr/0359-personal-gestures-are-audited-and-only-their-person-learns-who-made-them.md))
+
+A person's own use leaves one audit row per gesture, with ids and values from closed lists, never a title, a
+message, a file name in the payload of these rows, a memory's text or its subject: a discussion opened,
+deleted, its turn stopped, its model changed; the person's memory of an assistant corrected, erased, exported;
+their task subscriptions. A rename, a pin, an effort and each message leave none. A discussion that retention
+purges leaves none either: it is nobody's gesture.
+
+**Who sees who.** Where the platform shows the log (`GET /audit`, one entry, the MCP tool `admin_list_audit`, a
+member's profile page), somebody else's personal gesture has no actor: `actor_withheld` is true, the console says
+"A member", the actor filter does not match it, and the profile page leaves the row out. The person reads their
+own in full wherever they can read the log. The files of a discussion (`conversation.file.*`) and its artifacts
+erased with it are personal too, and their names are not shown to anybody else.
+
+**What this does not protect against**, said plainly:
+
+- the chain keeps the actor, because it is the evidence, and so does its export to a SIEM
+  (`TRANIBOR_AUDIT_EXPORT_URL`): whoever holds the database or the export reads who it was;
+- an entry's page shows its place in the hash chain, and the hash covers the actor: somebody who has the list of
+  members can recompute it;
+- a gesture that changes something shared keeps its author (an action confirmed, an artifact shared), and some of
+  those rows name the discussion they came from;
+- the cost report grouped by `person` (ADR 0344) still shows each person's spend to whoever reads the
+  organisation's costs. The team totals below name nobody; that report does.
+
+`GET /orgs/{org}/assistant-usage` (`audit:read`) gives team totals of the discussions, per month and per group or
+project: discussions, turns, how many people, cost. A figure about fewer than five people is withheld, and so is
+a month's total that would give it away by subtraction. It does not prevent comparing two large groups that
+differ by one person.
+
 ## Injection through context
 
 Context packs and tickets contain text written by third parties. Two rules:
