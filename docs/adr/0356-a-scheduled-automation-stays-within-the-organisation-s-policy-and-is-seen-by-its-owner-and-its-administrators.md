@@ -9,7 +9,7 @@
   [ADR 0334](0334-a-person-s-automation-is-a-recipe-that-reads-through-their-connectors-and-proposes-its-writes-as-one-batch.md)
   §3 and §9, [ADR 0338](0338-a-tool-is-offered-to-a-group-reads-under-its-owner-s-delegation-on-its-schedule-and-a-schedule-is-a-sentence.md)
   §2 and [ADR 0335](0335-a-task-s-output-keeps-one-address-and-its-owner-publishes-each-new-version.md) point 4 (who is
-  told); keeps [ADR 0282](0282-ask-offers-everything-a-connected-server-exposes-and-the-service-decides.md) for every
+  told); keeps [ADR 0282](0282-ask-offers-every-operation-of-an-opened-connector-the-service-decides.md) for every
   discussion and every run its person starts
 
 ## Context
@@ -83,7 +83,7 @@ these connectors work when the administration's page of automations does not lis
 
 - An automation that reads a `forbidden` operation on a schedule stops at its next window after the upgrade, with the
   sentence, and its owner is told. The administrator allows the operation, or the owner runs it by hand.
-- Two migrations' worth of columns in one: `org_connectors.scheduled_reads`, `artifact_schedules.suspended_at`,
+- One migration adds four columns: `org_connectors.scheduled_reads`, `artifact_schedules.suspended_at`,
   `suspended_by`, `suspended_reason`.
 - A deployment on Keycloak whose realm bounds offline sessions sets `TRANIBOR_OFFLINE_SESSION_MAX_DAYS` to that bound:
   the platform cannot read it from the provider.
