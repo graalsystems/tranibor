@@ -87,6 +87,8 @@ class EvalInput:
     agent_cases: list[str] = field(default_factory=list)
     # S57-09: how many times each case is played in a cell; the bootstrap pairs case and repetition.
     repetitions: int = 1
+    # #3422: the eval project's organisation, needed when another one holds a project of the same slug.
+    project_org_id: str = ""
 
 
 @workflow.defn(name="EvalMatrix", sandboxed=False)
@@ -102,6 +104,10 @@ class EvalMatrix:
     @workflow.run
     async def run(self, payload: dict[str, Any]) -> dict[str, Any]:
         params = EvalInput(**payload)
+        project = {
+            "project_slug": params.project_slug,
+            **({"project_org_id": params.project_org_id} if params.project_org_id else {}),
+        }
         fixtures = params.fixtures or await execute_on_its_queue(
             eval_activities.list_fixtures,
             {},
@@ -118,7 +124,7 @@ class EvalMatrix:
         ]
         for backend, model, memory, context, tools in cells:
             cell: dict[str, Any] = {
-                "project_slug": params.project_slug,
+                **project,
                 "backend": backend,
                 "model": model,
                 "with_memory": memory,
@@ -144,7 +150,7 @@ class EvalMatrix:
         if params.publish:
             await execute_on_its_queue(
                 eval_activities.publish_matrix,
-                {"project_slug": params.project_slug, "results": self.results},
+                {**project, "results": self.results},
                 start_to_close_timeout=timedelta(minutes=5),
                 retry_policy=RETRY,
             )

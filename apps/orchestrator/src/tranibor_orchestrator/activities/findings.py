@@ -23,6 +23,7 @@ from .base import (
     db,
     internal_ticket_key,
     project_bundle,
+    project_key,
     tell_project,
     tracker_for,
     tracker_owns_items,
@@ -65,10 +66,12 @@ def cosine(a: dict[str, float], b: dict[str, float]) -> float:
 async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
     """Deduplicate, rank, create the linked work item and write the fact to memory."""
     async with db() as session:
-        bundle = await project_bundle(session, payload["project_slug"])
         row = await session.get(Finding, payload["finding_id"])
         if row is None:
             return {"status": "unknown"}
+        # The finding's own project (#3422): `FindingsTriage` is one per slug, which two organisations may
+        # share, so neither its slug nor its input says which of their projects the finding belongs to.
+        bundle = await project_bundle(session, row.project_id)
         if row.status != "pending":
             return await _already_triaged(session, bundle, row)
         # A problem of the platform, not of the project, is filed where the policy says (ADR 0342).
@@ -211,6 +214,7 @@ async def triage_finding(payload: dict[str, Any]) -> dict[str, Any]:
             "status": "created",
             "work_item_key": key,
             "work_item_id": created.id,
+            "project_id": bundle.project.id,
             "agent_ready": auto,
             "waits_for": waits_for,
             "linked": linked,
@@ -380,6 +384,7 @@ async def _already_triaged(session: Any, bundle: Any, row: Finding) -> dict[str,
                 "status": "created",
                 "work_item_key": item.tracker_key,
                 "work_item_id": item.id,
+                "project_id": bundle.project.id,
                 "agent_ready": here and bundle.engine.auto_agent_ready(row.estimate) and not item.start_held,
                 "reused": True,
             }
@@ -528,6 +533,7 @@ async def _file_digest(session: Any, bundle: Any, held: list[Finding]) -> dict[s
         "status": "created",
         "work_item_key": key,
         "work_item_id": created.id,
+        "project_id": bundle.project.id,
         "agent_ready": bundle.engine.auto_agent_ready(None),
         "digest": len(held),
     }
@@ -685,7 +691,7 @@ async def finding_quality_ratio(payload: dict[str, Any]) -> dict[str, Any]:
     from datetime import timedelta
 
     async with db() as session:
-        bundle = await project_bundle(session, payload["project_slug"])
+        bundle = await project_bundle(session, await project_key(session, payload))
         since = utcnow() - timedelta(days=30)
         rows = (
             (
