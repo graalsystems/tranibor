@@ -10,7 +10,7 @@ import { Button, buttonClasses, Card, ErrorNote, Input, ReadState, Select, State
 import { api } from "@/lib/api";
 import {
   FAMILIES,
-  FAMILY_LABELS,
+  familyLabel,
   actionLabel,
   outcomeOf,
   shortId,
@@ -168,7 +168,7 @@ export function AuditLog() {
               <option value="">{t("admin.audit.filter.allFamilies")}</option>
               {FAMILIES.map((family) => (
                 <option key={family.prefix} value={family.prefix}>
-                  {t(FAMILY_LABELS[family.key])} — {family.prefix}
+                  {t(familyLabel(family.key))} — {family.prefix}
                 </option>
               ))}
             </Select>

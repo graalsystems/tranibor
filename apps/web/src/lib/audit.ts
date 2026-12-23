@@ -106,65 +106,16 @@ export function actionFamily(action: string): FamilyKey | "other" {
   return found?.key ?? "other";
 }
 
-export const FAMILY_LABELS: Record<FamilyKey | "other", MessageKey> = {
-  connector: "admin.audit.family.connector",
-  member: "admin.audit.family.member",
-  plugin: "admin.audit.family.plugin",
-  agent: "admin.audit.family.agent",
-  work: "admin.audit.family.work",
-  credential: "admin.audit.family.credential",
-  policy: "admin.audit.family.policy",
-  knowledge: "admin.audit.family.knowledge",
-  project: "admin.audit.family.project",
-  door: "admin.audit.family.door",
-  chain: "admin.audit.family.chain",
-  personal: "admin.audit.family.personal",
-  other: "admin.audit.family.other",
-};
+/** The words for a family. The type checks that each family has its message. */
+export const familyLabel = (family: FamilyKey | "other"): MessageKey => `admin.audit.family.${family}`;
 
 /** The verbs the console says; any other last segment is shown as it is. */
-export const VERBS: Record<string, MessageKey> = {
-  create: "admin.audit.verb.create",
-  update: "admin.audit.verb.update",
-  delete: "admin.audit.verb.delete",
-  remove: "admin.audit.verb.remove",
-  revoke: "admin.audit.verb.revoke",
-  install: "admin.audit.verb.install",
-  uninstall: "admin.audit.verb.uninstall",
-  upgrade: "admin.audit.verb.upgrade",
-  approve: "admin.audit.verb.approve",
-  refuse: "admin.audit.verb.refuse",
-  deny: "admin.audit.verb.deny",
-  reject: "admin.audit.verb.reject",
-  enable: "admin.audit.verb.enable",
-  disable: "admin.audit.verb.disable",
-  rotate: "admin.audit.verb.rotate",
-  stop: "admin.audit.verb.stop",
-  resume: "admin.audit.verb.resume",
-  add: "admin.audit.verb.add",
-  set: "admin.audit.verb.set",
-  put: "admin.audit.verb.put",
-  bind: "admin.audit.verb.bind",
-  upsert: "admin.audit.verb.upsert",
-  claim: "admin.audit.verb.claim",
-  release: "admin.audit.verb.release",
-  register: "admin.audit.verb.register",
-  verify: "admin.audit.verb.verify",
-  login: "admin.audit.verb.login",
-  logout: "admin.audit.verb.logout",
-  connect: "admin.audit.verb.connect",
-  disconnect: "admin.audit.verb.disconnect",
-  tighten: "admin.audit.verb.tighten",
-  relax: "admin.audit.verb.relax",
-  cancel: "admin.audit.verb.cancel",
-  reroute: "admin.audit.verb.reroute",
-  model: "admin.audit.verb.model",
-  edit: "admin.audit.verb.edit",
-  erase: "admin.audit.verb.erase",
-  export: "admin.audit.verb.export",
-  transfer: "admin.audit.verb.transfer",
-  finish: "admin.audit.verb.finish",
-};
+const VERBS = [
+  "create", "update", "delete", "remove", "revoke", "install", "uninstall", "upgrade", "approve", "refuse",
+  "deny", "reject", "enable", "disable", "rotate", "stop", "resume", "add", "set", "put", "bind", "upsert",
+  "claim", "release", "register", "verify", "login", "logout", "connect", "disconnect", "tighten", "relax",
+  "cancel", "reroute", "model", "edit", "erase", "export", "transfer", "finish",
+] as const;
 
 type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -172,9 +123,9 @@ type Translate = (key: MessageKey, values?: Record<string, string | number>) => 
 export function actionLabel(t: Translate, action: string): string {
   const family = actionFamily(action);
   const last = action.split(".").pop() ?? action;
-  const verb = VERBS[last];
-  const said = verb ? t(verb) : last;
-  return family === "other" ? said : `${t(FAMILY_LABELS[family])} · ${said}`;
+  const verb = VERBS.find((known) => known === last);
+  const said = verb ? t(`admin.audit.verb.${verb}`) : last;
+  return family === "other" ? said : `${t(familyLabel(family))} · ${said}`;
 }
 
 /** The first 8 characters of an id: enough to tell two entries apart on a screen. */
