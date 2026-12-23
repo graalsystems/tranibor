@@ -30,7 +30,13 @@ from ..schemas.agent_sessions import (
     ConversationFeedbackCreate,
     ConversationFeedbackDto,
 )
-from ..services.agent_access import enforce_decision, load_visible_agent, project_in_org, require_agent_reader
+from ..services.agent_access import (
+    enforce_decision,
+    load_visible_agent,
+    project_in_org,
+    require_agent_reader,
+    require_read,
+)
 from ..services.agent_governance import Action, decide
 from ..services.agent_sessions import close_session, open_session, respond, session_dto
 from ..services.conversation_feedback import feedback_dto, give_feedback, proposed_candidates
@@ -137,6 +143,7 @@ async def list_agent_feedback_candidates(
     """The candidate eval cases thumbs down proposed for the agent, for those who manage it (ADR 0140),
     newest first, one page at a time (ADR 0206)."""
     organisation, agent, subject = await load_visible_agent(session, principal, org, slug)
+    await require_read(session, principal, org, agent, subject, read="feedback_candidates")
     enforce_decision(decide(principal, org, subject, Action.MANAGE))
     items, meta = await proposed_candidates(session, organisation.id, agent.slug, page)
     return ConversationCandidatePage(items=items, meta=meta)

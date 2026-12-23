@@ -12,7 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db.models import Agent, AgentVersion, HostedBuildRecord, Organization, Project, ProjectAgent, User
 from ..rbac import Principal
 from ..schemas import AgentDto, AgentRuntimeKind, AgentSpec, AgentUpstream, AgentVersionDto
-from .agent_governance import Action, decide, is_admin, permissions_of, subject_of
+from .agent_access import record_foreign_read
+from .agent_governance import PERSONAL, Action, decide, is_admin, permissions_of, subject_of
 from .agent_lifecycle import last_run_at, unused
 from .agent_releases import pending_release, policy_of, release_dto
 from .agent_social import social_of
@@ -115,6 +116,18 @@ async def agent_dto(
     pins = await agent_pins(session, principal, org, agent) if with_versions else None
     builds = await builds_for(session, agent.org_id, [v.spec for v in versions]) if with_versions else {}
     rights, reason_why = permissions_of(principal, org, subject)
+    # What it is is read only by whoever may (ADR 0348 §13). Someone else's personal agent is read on its own
+    # page alone (`with_versions`), and that read is audited: a list, or the answer to a halt, shows that it
+    # exists, its owner, its state and its runs, never its description, versions or runtime.
+    latest = versions[0].version if versions else 0
+    foreign = subject.scope == PERSONAL and subject.owner_id != principal.user_id
+    shown = rights.read and (with_versions or not foreign)
+    if not shown:
+        versions, pins, builds = [], None, {}
+    elif foreign:
+        await record_foreign_read(
+            session, principal, agent, subject, read="definition", version=latest or None
+        )
     organisation = await session.get(Organization, agent.org_id)
     assert organisation is not None
     return AgentDto(
@@ -126,13 +139,13 @@ async def agent_dto(
         slug=agent.slug,
         kind=agent.kind,
         display_name=agent.display_name,
-        description=agent.description,
+        description=agent.description if shown else None,
         tags=list(agent.tags or []),
         status=agent.status,
         owner=owner.email if owner else None,
         expires_at=agent.expires_at,
         revoked_at=agent.revoked_at,
-        latest_version=versions[0].version if versions else 0,
+        latest_version=latest,
         runtime_kind=runtime_kind_of(agent, versions),
         created_at=agent.created_at,
         versions=[agent_version_dto(v, agent, pins, builds) for v in versions] if pins is not None else None,

@@ -8,7 +8,7 @@ from ...deps import Db, Me
 from ...errors import conflict, unprocessable
 from ...schemas import AgentSpec, AgentVersionDto
 from ...schemas.capability_requests import CapabilitiesAsked, CapabilityProposal
-from ...services.agent_access import load_visible_agent
+from ...services.agent_access import load_visible_agent, require_read
 from ...services.agent_views import agent_version_dto, agent_versions
 from ...services.capability_proposals import (
     CannotAdd,
@@ -32,7 +32,8 @@ from .versions import _append_version
 async def list_capability_requests(org: str, slug: Slug, session: Db, principal: Me) -> CapabilitiesAsked:
     """What the runs of the agent asked for, once per capability: how many runs, the answer, who gave it, the
     reason it was refused, and the version proposed for it."""
-    organisation, agent, _ = await load_visible_agent(session, principal, org, slug)
+    organisation, agent, subject = await load_visible_agent(session, principal, org, slug)
+    await require_read(session, principal, org, agent, subject, read="capability_requests")
     items = group(await requests_of(session, organisation.id, agent.slug))
     await needs_of(session, organisation.id, items)
     return CapabilitiesAsked(items=items)

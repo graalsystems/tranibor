@@ -22901,5 +22901,212 @@
     false
    ]
   ]
+ },
+ "agent_promotion_requests": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "agent_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "asked_by",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "target_scope",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "project_id",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "version",
+    "type": "Integer()",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "message",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "status",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'pending'",
+    "server_default": null
+   },
+   {
+    "name": "decided_by",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "decided_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "reason",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "agent_id"
+    ],
+    [
+     "agents.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_agent_promotion_requests_agent_id_agents"
+   ],
+   [
+    [
+     "asked_by"
+    ],
+    [
+     "users.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_agent_promotion_requests_asked_by_users"
+   ],
+   [
+    [
+     "decided_by"
+    ],
+    [
+     "users.id"
+    ],
+    "SET NULL",
+    null,
+    "fk_agent_promotion_requests_decided_by_users"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_agent_promotion_requests_org_id_organizations"
+   ],
+   [
+    [
+     "project_id"
+    ],
+    [
+     "projects.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_agent_promotion_requests_project_id_projects"
+   ]
+  ],
+  "uniques": [],
+  "checks": [
+   [
+    "ck_agent_promotion_requests_status",
+    "status IN ('pending', 'accepted', 'refused', 'withdrawn')"
+   ],
+   [
+    "ck_agent_promotion_requests_target_project",
+    "(target_scope = 'project') = (project_id IS NOT NULL)"
+   ],
+   [
+    "ck_agent_promotion_requests_target_scope",
+    "target_scope IN ('org', 'project')"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_agent_promotion_requests_agent_id",
+    [
+     "agent_promotion_requests.agent_id"
+    ],
+    false
+   ],
+   [
+    "ix_agent_promotion_requests_org_id",
+    [
+     "agent_promotion_requests.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_agent_promotion_requests_project_id",
+    [
+     "agent_promotion_requests.project_id"
+    ],
+    false
+   ],
+   [
+    "uq_agent_promotion_requests_pending",
+    [
+     "agent_promotion_requests.agent_id"
+    ],
+    true
+   ]
+  ]
  }
 }

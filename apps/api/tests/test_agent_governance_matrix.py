@@ -13,6 +13,7 @@ from tranibor_api.rbac import ROLE_PERMISSIONS, Permission, Principal
 from tranibor_api.services.agent_governance import (
     TABLE,
     Action,
+    Asked,
     Subject,
     decide,
     usable_in_project,
@@ -49,7 +50,21 @@ PLATFORM = Subject(scope="platform", slug="developer")
 ORG_AGENT = Subject(scope="org", slug="reviewer")
 PROJECT_DEV = Subject(scope="project", project_slug="dev", slug="dev-helper")
 PERSONAL = Subject(scope="personal", owner_id="u-dev", slug="my-agent")
-SUBJECTS = {"platform": PLATFORM, "org": ORG_AGENT, "project": PROJECT_DEV, "personal": PERSONAL}
+# The same personal agent while its owner asks for it to go to the organisation, or to project `dev`
+# (ADR 0348 §13); and once its owner left, with the request it had.
+ASKED_ORG = Subject(scope="personal", owner_id="u-dev", slug="my-agent", asked=Asked("org"))
+ASKED_DEV = Subject(scope="personal", owner_id="u-dev", slug="my-agent", asked=Asked("project", "dev"))
+ORPHANED = Subject(scope="personal", owner_id=None, slug="my-agent", asked=Asked("org"))
+SUBJECTS = {
+    "platform": PLATFORM,
+    "org": ORG_AGENT,
+    "project": PROJECT_DEV,
+    "personal": PERSONAL,
+    "asked_org": ASKED_ORG,
+    "asked_dev": ASKED_DEV,
+    "orphaned": ORPHANED,
+}
+OWNER = {"developer", "self_owner_dev"}
 
 EVERYONE_IN = {"admin", "owner_dev", "owner_ops", "developer", "self_owner_dev", "other_dev", "viewer"}
 ADMIN = {"admin"}
@@ -64,20 +79,48 @@ CELLS: list[tuple[Action, str, dict[str, str | None], set[str]]] = [
     (Action.SEE, "org", {}, EVERYONE_IN),
     (Action.SEE, "project", {}, MEMBERS_OF_DEV),
     (Action.SEE, "personal", {}, {"admin", "developer", "self_owner_dev"}),
-    # publish, edit, life — and manage: the same people
+    (Action.SEE, "asked_dev", {}, {"admin", "owner_dev", "developer", "self_owner_dev"}),
+    (Action.SEE, "orphaned", {}, ADMIN),
+    # read (ADR 0348 §13): as see, but a personal agent is read by its owner, and by whoever decides the
+    # promotion its owner asked for while it waits; an agent whose owner left by nobody
+    (Action.READ, "platform", {}, EVERYONE_IN),
+    (Action.READ, "org", {}, EVERYONE_IN),
+    (Action.READ, "project", {}, MEMBERS_OF_DEV),
+    (Action.READ, "personal", {}, OWNER | ADMIN),
+    (Action.READ, "asked_org", {}, OWNER | ADMIN),
+    (Action.READ, "asked_dev", {}, OWNER | {"admin", "owner_dev"}),
+    (Action.READ, "orphaned", {}, ADMIN),
+    # publish, edit, life — and manage: the same people; a personal agent's are its owner's alone
     (Action.PUBLISH, "platform", {}, ADMIN),
     (Action.PUBLISH, "org", {}, ADMIN),
     (Action.PUBLISH, "project", {}, {"admin", "owner_dev", "self_owner_dev"}),
-    (Action.PUBLISH, "personal", {}, {"admin", "developer", "self_owner_dev"}),
+    (Action.PUBLISH, "personal", {}, OWNER),
+    (Action.PUBLISH, "asked_org", {}, OWNER),
     (Action.MANAGE, "platform", {}, ADMIN),
     (Action.MANAGE, "org", {}, ADMIN),
     (Action.MANAGE, "project", {}, {"admin", "owner_dev", "self_owner_dev"}),
-    (Action.MANAGE, "personal", {}, {"admin", "developer", "self_owner_dev"}),
+    (Action.MANAGE, "personal", {}, OWNER),
+    # halt (suspend, revoke, stop): as manage, and an administrator on a personal agent they may not read
+    (Action.HALT, "platform", {}, ADMIN),
+    (Action.HALT, "org", {}, ADMIN),
+    (Action.HALT, "project", {}, {"admin", "owner_dev", "self_owner_dev"}),
+    (Action.HALT, "personal", {}, OWNER | ADMIN),
+    (Action.HALT, "orphaned", {}, ADMIN),
     # release (S40-02, ADR 0071): the same people as publish
     (Action.RELEASE, "platform", {}, ADMIN),
     (Action.RELEASE, "org", {}, ADMIN),
     (Action.RELEASE, "project", {}, {"admin", "owner_dev", "self_owner_dev"}),
-    (Action.RELEASE, "personal", {}, {"admin", "developer", "self_owner_dev"}),
+    (Action.RELEASE, "personal", {}, OWNER),
+    # a promotion asked for by the owner of a personal agent, decided by whoever it needs (ADR 0348 §13)
+    (Action.ASK_PROMOTION, "personal", {"target_scope": "org"}, OWNER),
+    (Action.ASK_PROMOTION, "personal", {"target_scope": "project", "project_slug": "ops"}, OWNER),
+    (Action.ASK_PROMOTION, "personal", {"target_scope": "personal"}, set()),
+    (Action.ASK_PROMOTION, "personal", {"target_scope": "project"}, set()),
+    (Action.ASK_PROMOTION, "org", {"target_scope": "project", "project_slug": "dev"}, set()),
+    (Action.DECIDE_PROMOTION, "personal", {}, set()),
+    (Action.DECIDE_PROMOTION, "asked_org", {}, ADMIN),
+    (Action.DECIDE_PROMOTION, "asked_dev", {}, {"admin", "owner_dev", "self_owner_dev"}),
+    (Action.DECIDE_PROMOTION, "orphaned", {}, set()),
     # create (no agent yet: the scope asked)
     (Action.CREATE, "none", {"target_scope": "org"}, ADMIN),
     (Action.CREATE, "none", {"target_scope": "platform"}, ADMIN),
@@ -149,14 +192,11 @@ CELLS: list[tuple[Action, str, dict[str, str | None], set[str]]] = [
         {"target_scope": "personal"},
         {"admin", "owner_dev", "developer", "self_owner_dev", "other_dev"},
     ),
-    (Action.FORK, "personal", {"target_scope": "personal"}, {"admin", "developer", "self_owner_dev"}),
-    (Action.FORK, "personal", {"target_scope": "org"}, ADMIN),
-    (
-        Action.FORK,
-        "personal",
-        {"target_scope": "project", "project_slug": "dev"},
-        {"admin", "self_owner_dev"},
-    ),
+    # a personal agent is forked by its owner alone, where they may create (ADR 0348 §13)
+    (Action.FORK, "personal", {"target_scope": "personal"}, OWNER),
+    (Action.FORK, "personal", {"target_scope": "org"}, set()),
+    (Action.FORK, "personal", {"target_scope": "project", "project_slug": "dev"}, {"self_owner_dev"}),
+    (Action.FORK, "asked_org", {"target_scope": "personal"}, OWNER),
     # move (promote)
     (Action.MOVE, "platform", {"target_scope": "org"}, set()),
     (Action.MOVE, "platform", {"target_scope": "project", "project_slug": "dev"}, set()),
@@ -167,14 +207,11 @@ CELLS: list[tuple[Action, str, dict[str, str | None], set[str]]] = [
     (Action.MOVE, "project", {"target_scope": "org"}, ADMIN),
     (Action.MOVE, "project", {"target_scope": "project", "project_slug": "ops"}, set()),
     (Action.MOVE, "project", {"target_scope": "personal"}, set()),
-    (Action.MOVE, "personal", {"target_scope": "org"}, ADMIN),
-    (
-        Action.MOVE,
-        "personal",
-        {"target_scope": "project", "project_slug": "dev"},
-        {"admin", "self_owner_dev"},
-    ),
-    (Action.MOVE, "personal", {"target_scope": "project", "project_slug": "ops"}, {"admin"}),
+    # a personal agent is moved directly only by an owner who is also who its promotion needs; otherwise it
+    # is asked for and decided (ADR 0348 §13)
+    (Action.MOVE, "personal", {"target_scope": "org"}, set()),
+    (Action.MOVE, "personal", {"target_scope": "project", "project_slug": "dev"}, {"self_owner_dev"}),
+    (Action.MOVE, "personal", {"target_scope": "project", "project_slug": "ops"}, set()),
     (Action.MOVE, "personal", {"target_scope": "platform"}, set()),
     # converse (S41-09): whoever works on the project, with an agent that may work there
     (Action.CONVERSE, "platform", {"project_slug": "dev"}, DEV_AND_ABOVE - {"owner_ops"}),
@@ -202,6 +239,22 @@ def test_each_cell_of_the_matrix(cell: tuple[Action, str, dict[str, str | None],
         if not decision.allowed:
             assert decision.reason, f"{name} is refused with no reason"
     assert not wrong, "\n".join(wrong)
+
+
+def test_an_administrator_reads_a_personal_agent_but_never_acts_as_its_owner() -> None:
+    """ADR 0348 §13: read for audit, halted; publish, manage, fork and move stay its owner's."""
+    admin = PRINCIPALS["admin"]
+    assert (
+        decide(admin, ORG, PERSONAL, Action.READ).allowed
+        and decide(admin, ORG, PERSONAL, Action.HALT).allowed
+    )
+    for action in (Action.PUBLISH, Action.MANAGE, Action.ASK_PROMOTION):
+        assert not decide(admin, ORG, PERSONAL, action).allowed, action
+
+
+def test_an_administrator_s_own_personal_agent_moves_to_the_organisation_directly() -> None:
+    mine = Subject(scope="personal", owner_id="u-admin", slug="mine")
+    assert decide(PRINCIPALS["admin"], ORG, mine, Action.MOVE, target_scope="org").allowed
 
 
 def test_every_action_has_its_rule_and_its_cells() -> None:

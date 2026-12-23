@@ -3719,6 +3719,49 @@ export type AgentPermissions = {
   /** send a revision to testing or production, roll back (ADR 0071) */
   release?: boolean;
   fork_scopes?: Array<"org" | "project" | "personal">;
+  /** read what it is (description, specification, versions, source); on someone else's personal agent an administrator and whoever decides the promotion its owner asked for, each read audited (`agent.read`, ADR 0348 §13) */
+  read?: boolean;
+  /** suspend, revoke or stop it */
+  halt?: boolean;
+  /** ask for it to be promoted (its owner, a personal agent, no request pending) */
+  ask_promotion?: boolean;
+  /** accept or refuse the promotion its owner asked for */
+  decide_promotion?: boolean;
+};
+
+/** The owner of a personal agent asks for it to be promoted (ADR 0348 §13); the version asked for is its latest. */
+export type AgentPromotionAsk = {
+  scope: "org" | "project";
+  /** the project */
+  project?: string | null;
+  /** what the owner says of it to whoever decides */
+  message?: string | null;
+};
+
+export type AgentPromotionRefusal = {
+  /** why */
+  reason: string;
+};
+
+/** A promotion asked for by a personal agent's owner, read by whoever decides it while it is pending (ADR 0348 §13). */
+export type AgentPromotionRequest = {
+  id: string;
+  agent: string;
+  agent_name: string;
+  owner?: string | null;
+  scope: "org" | "project";
+  project?: string | null;
+  version: number;
+  message?: string | null;
+  status: "pending" | "accepted" | "refused" | "withdrawn";
+  asked_at: string;
+  decided_by?: string | null;
+  decided_at?: string | null;
+  reason?: string | null;
+};
+
+export type AgentPromotionRequestList = {
+  items: Array<AgentPromotionRequest>;
 };
 
 export type AgentDraftRequest = {
@@ -11534,6 +11577,7 @@ export type HumanDecision = S.HumanDecision;
 
 export interface Operations {
   acceptAgentFeedbackCandidate: { method: "POST"; path: "/orgs/{org}/agents/{slug}/feedback-candidates/{candidate_id}/accept"; body: ConversationCandidateAccept; response: ConversationCandidate };
+  acceptAgentPromotion: { method: "POST"; path: "/orgs/{org}/agent-promotion-requests/{request_id}/accept"; body: never; response: Agent };
   acceptWorkItem: { method: "POST"; path: "/work-items/{id}/responsible/accept"; body: never; response: WorkItem };
   acknowledgeBudgetAlert: { method: "POST"; path: "/orgs/{org}/budget-alerts/{alert_id}/acknowledge"; body: never; response: BudgetAlert };
   addMember: { method: "POST"; path: "/orgs/{org}/members"; body: MembershipUpsert; response: Membership };
@@ -11553,6 +11597,7 @@ export interface Operations {
   approvePluginInstall: { method: "POST"; path: "/orgs/{org}/plugin-approvals/{approval_id}/approve"; body: never; response: PluginApproval };
   approveSkillVersion: { method: "POST"; path: "/orgs/{org}/skills/{slug}/versions/{version}/approve"; body: SkillApproval; response: SkillVersion };
   approveToolOffer: { method: "POST"; path: "/orgs/{org}/tool-offers/{offer_id}/approve"; body: ToolOfferDecision; response: ToolOffer };
+  askAgentPromotion: { method: "POST"; path: "/orgs/{org}/agents/{slug}/promotion-requests"; body: AgentPromotionAsk; response: AgentPromotionRequest };
   attachAgentCredential: { method: "POST"; path: "/orgs/{org}/agents/{slug}/credentials"; body: AgentCredentialCreate; response: AgentCredential };
   attachWorkItemFiles: { method: "POST"; path: "/work-items/{id}/files"; body: void; response: Array<Artifact> };
   authCallback: { method: "GET"; path: "/auth/callback"; body: never; response: void };
@@ -11973,6 +12018,7 @@ export interface Operations {
   listAgentImages: { method: "GET"; path: "/platform/agent-images"; body: never; response: Array<AgentImageInfo> };
   listAgentMetrics: { method: "GET"; path: "/orgs/{org}/agent-metrics"; body: never; response: AgentMetricsSummaryPage };
   listAgentNotifications: { method: "GET"; path: "/orgs/{org}/agent-notifications"; body: never; response: AgentNotificationList };
+  listAgentPromotionRequests: { method: "GET"; path: "/orgs/{org}/agent-promotion-requests"; body: never; response: AgentPromotionRequestList };
   listAgentReleases: { method: "GET"; path: "/orgs/{org}/agents/{slug}/releases"; body: never; response: AgentReleasePage };
   listAgentRuns: { method: "GET"; path: "/orgs/{org}/agents/{slug}/runs"; body: never; response: AgentRunPage };
   listAgentSessionTools: { method: "GET"; path: "/internal/agent-sessions/{id}/tools"; body: never; response: AgentSessionTools };
@@ -12203,6 +12249,7 @@ export interface Operations {
   [key: string]: unknown;
 }; response: ChatDoorAck | ChatChallenge };
   refreshGitHubInstallations: { method: "POST"; path: "/orgs/{org}/github/refresh"; body: never; response: GitHubAppStatus };
+  refuseAgentPromotion: { method: "POST"; path: "/orgs/{org}/agent-promotion-requests/{request_id}/refuse"; body: AgentPromotionRefusal; response: AgentPromotionRequest };
   refuseMcpRequest: { method: "POST"; path: "/orgs/{org}/mcp-requests/{request_id}/refuse"; body: McpRequestDecision; response: McpRequest };
   refuseMyConversationAction: { method: "POST"; path: "/me/conversations/{conversation_id}/actions/{action_id}/refuse"; body: ConversationActionRefusal; response: ConversationAction };
   refuseMyEventProposal: { method: "POST"; path: "/me/event-proposals/{proposal_id}/refuse"; body: EventProposalRefusal; response: EventProposal };
@@ -12373,6 +12420,7 @@ export interface Operations {
   validateProjectWorkflow: { method: "POST"; path: "/projects/{id}/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   validateWorkflow: { method: "POST"; path: "/workflows/validate"; body: WorkflowValidateRequest; response: WorkflowValidation };
   watchAgent: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/watch"; body: AgentWatchPut; response: AgentSocial };
+  withdrawAgentPromotion: { method: "POST"; path: "/orgs/{org}/agent-promotion-requests/{request_id}/withdraw"; body: never; response: AgentPromotionRequest };
   withdrawAskConnector: { method: "DELETE"; path: "/orgs/{org}/ask/connectors/{name}"; body: never; response: void };
   withdrawMySubscription: { method: "DELETE"; path: "/me/lent-subscriptions/{provider}"; body: never; response: void };
   withdrawToolOffer: { method: "POST"; path: "/artifacts/{id}/offers/{offer_id}/withdraw"; body: never; response: ToolOffer };

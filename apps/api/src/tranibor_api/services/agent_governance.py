@@ -12,16 +12,25 @@ U = the personal agent's owner.
 
 | action \\ scope        | platform        | org             | project P        | personal (owner U)      |
 |-----------------------|-----------------|-----------------|------------------|-------------------------|
-| see                   | any member      | any member      | M(P), A          | U, A                    |
+| see (that it exists)  | any member      | any member      | M(P), A          | U, A, R                 |
+| read (what it is)     | as see          | as see          | as see           | U, A, R (A audited)     |
 | create                | A (catalogue)   | A               | O(P), A          | D (becomes U), A        |
-| publish, edit, life   | A               | A               | O(P), A          | U, A                    |
-| release (S40-02)      | A               | A               | O(P), A          | U, A                    |
-| manage (suspend, ...) | A               | A               | O(P), A          | U, A                    |
+| publish, edit, life   | A               | A               | O(P), A          | U                       |
+| release (S40-02)      | A               | A               | O(P), A          | U                       |
+| manage (owner, keys)  | A               | A               | O(P), A          | U                       |
+| halt (suspend, stop)  | as manage       | as manage       | as manage        | U, A                    |
 | pin in project Q      | O(Q)            | O(Q)            | O(Q) with Q = P  | never (422)             |
 | trial in project Q    | item:control(Q) | item:control(Q) | Q = P            | U, item:control(Q)      |
-| fork into scope S     | see source and create in S (never into `platform`)                         |
-| move (promote)        | never           | -> project: A   | -> org: A        | -> project P: U and     |
-|                       |                 |                 |                  | O(P), or A; -> org: A   |
+| fork into scope S     | read it and create in S (never into `platform`); a personal agent: U only  |
+| move (promote)        | never           | -> project: A   | -> org: A        | -> project P: U if O(P);|
+|                       |                 |                 |                  | -> org: U if A          |
+| ask for a promotion   | never           | never           | never            | U, to the org or to P   |
+| decide that request   | never           | never           | never            | R                       |
+
+R = whoever decides a promotion U asked for and that is still pending: an org_admin for the organisation,
+O(P) or an org_admin for project P. ADR 0348 §13: an administrator sees a personal agent, halts it and reads
+it, for audit, and every read of it by someone other than its owner is audited (`agent.read`); they never
+publish, manage, fork or move it: its owner asks for the promotion, and accepting the request moves it.
 
 A refusal carries the sentence the console shows; a pin that cannot be is a 422, any other refusal a 403.
 """
@@ -38,6 +47,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from ..db.models import Agent, Organization, Project
+from ..db.models.agents import PENDING, AgentPromotionRequest
 from ..rbac import Permission, Principal
 from ..schemas.agents import AgentPermissions
 
@@ -47,7 +57,17 @@ CREATABLE = (ORG, PROJECT, PERSONAL)
 
 
 class Action(StrEnum):
+    #: That the agent exists: its slug, name, owner, state, spend (ADR 0348 §13).
     SEE = "see"
+    #: What it is: its description, specification, prompt, versions, source, tools, evaluations, the cases
+    #: drawn from its conversations. The same as `SEE` but for a personal agent (ADR 0348 §13).
+    READ = "read"
+    #: Suspend, revoke, stop its runs: what an administrator keeps on a personal agent they may not read.
+    HALT = "halt"
+    #: The owner of a personal agent asks for it to be promoted, to the organisation or to a project.
+    ASK_PROMOTION = "ask_promotion"
+    #: Accept or refuse that request: whoever the promotion would have needed (ADR 0348 §13).
+    DECIDE_PROMOTION = "decide_promotion"
     CREATE = "create"
     PUBLISH = "publish"
     #: Move the channels of an agent: send a revision to testing or production, roll back (S40-02).
@@ -62,13 +82,23 @@ class Action(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class Asked:
+    """A promotion the owner of a personal agent asked for and nobody decided yet: where to."""
+
+    scope: str
+    project_slug: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Subject:
-    """What the rules need to know of an agent: its scope, its project's slug, its owner."""
+    """What the rules need to know of an agent: its scope, its project's slug, its owner, and the promotion
+    its owner asked for when one is pending (a personal agent's only)."""
 
     scope: str
     project_slug: str | None = None
     owner_id: str | None = None
     slug: str = ""
+    asked: Asked | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,8 +176,25 @@ class Request:
 _FORK_HINT = "fork it into your project or your own agents to extend it"
 
 
+def _owns(principal: Principal, subject: Subject) -> bool:
+    return subject.owner_id is not None and subject.owner_id == principal.user_id
+
+
+def _reviews(principal: Principal, org: str, subject: Subject) -> bool:
+    """Decides the promotion the owner asked for, while it is pending (ADR 0348 §13). An agent whose owner
+    left is read by nobody, whatever was asked before (ADR 0252 §3)."""
+    asked = subject.asked
+    if subject.scope != PERSONAL or asked is None or subject.owner_id is None:
+        return False
+    if is_admin(principal, org):
+        return True
+    return asked.scope == PROJECT and _owns_project(principal, org, asked.project_slug)
+
+
 def _see(principal: Principal, org: str, subject: Subject, _: Request) -> Decision:
     if is_admin(principal, org):
+        return ALLOWED
+    if _reviews(principal, org, subject):
         return ALLOWED
     if subject.scope in {PLATFORM, ORG}:
         return (
@@ -164,8 +211,32 @@ def _see(principal: Principal, org: str, subject: Subject, _: Request) -> Decisi
     return _no("this is someone else's personal agent")
 
 
+def _read(principal: Principal, org: str, subject: Subject, request: Request) -> Decision:
+    """What an agent is: whoever sees it. A personal agent: its owner, an administrator (for audit, even once
+    its owner left; every such read is audited by `agent_access.require_read`) and whoever decides the
+    promotion its owner asked for (ADR 0348 §13)."""
+    if subject.scope != PERSONAL:
+        return _see(principal, org, subject, request)
+    if _owns(principal, subject) or is_admin(principal, org) or _reviews(principal, org, subject):
+        return ALLOWED
+    return _no("this is someone else's personal agent")
+
+
+def _halt(principal: Principal, org: str, subject: Subject, request: Request) -> Decision:
+    """Suspend, revoke, stop: as manage, and an administrator on a personal agent they may not change."""
+    if subject.scope == PERSONAL and is_admin(principal, org):
+        return ALLOWED
+    return _change(principal, org, subject, request)
+
+
 def _change(principal: Principal, org: str, subject: Subject, _: Request) -> Decision:
-    """Publish, edit, move through its life — and manage: the same people, scope by scope."""
+    """Publish, edit, move through its life — and manage: the same people, scope by scope. A personal
+    agent's are its owner's alone: an administrator reads and halts it, never acts as its owner (ADR 0348
+    §13)."""
+    if subject.scope == PERSONAL:
+        if _owns(principal, subject):
+            return ALLOWED
+        return _no(f"`{subject.slug}` is someone else's personal agent: only its owner changes it")
     if is_admin(principal, org):
         return ALLOWED
     if subject.scope == PLATFORM:
@@ -179,8 +250,6 @@ def _change(principal: Principal, org: str, subject: Subject, _: Request) -> Dec
             f"`{subject.slug}` belongs to project `{subject.project_slug}`: only its project_owner or an "
             f"org_admin changes it; {_FORK_HINT}"
         )
-    if subject.owner_id is not None and subject.owner_id == principal.user_id:
-        return ALLOWED
     return _no(f"`{subject.slug}` is someone else's personal agent")
 
 
@@ -254,9 +323,11 @@ def _create(principal: Principal, org: str, _: Subject, request: Request) -> Dec
 
 
 def _fork(principal: Principal, org: str, subject: Subject, request: Request) -> Decision:
-    seen = _see(principal, org, subject, request)
-    if not seen.allowed:
-        return seen
+    read = _read(principal, org, subject, request)
+    if not read.allowed:
+        return read
+    if subject.scope == PERSONAL and not _owns(principal, subject):
+        return _no(f"`{subject.slug}` is someone else's personal agent: only its owner forks it")
     if request.target_scope == PLATFORM:
         return _no("nothing is forked into the common agents: they come from the catalogue")
     return _create_in(principal, org, request.target_scope, request.project_slug)
@@ -271,16 +342,23 @@ def _move(principal: Principal, org: str, subject: Subject, request: Request) ->
     if target == subject.scope and (target != PROJECT or project == subject.project_slug):
         return _no(f"`{subject.slug}` is already in that scope")
     admin = is_admin(principal, org)
+    if subject.scope == PERSONAL:
+        # Moved directly only by an owner who is also who the promotion needs; otherwise its owner asks and
+        # the promotion is decided (ADR 0348 §13).
+        mine = _owns(principal, subject)
+        if target == ORG and mine and admin:
+            return ALLOWED
+        if target == PROJECT and mine and _owns_project(principal, org, project):
+            return ALLOWED
+        if mine:
+            return _no(
+                f"ask for `{subject.slug}` to be promoted: "
+                + ("an org_admin decides it" if target == ORG else "that project's project_owner decides it")
+            )
+        return _no(f"`{subject.slug}` is someone else's personal agent: its owner asks for its promotion")
     if target == ORG:
         return ALLOWED if admin else _no("moving an agent to the organisation needs an org_admin")
     if target == PROJECT:
-        if subject.scope == PERSONAL:
-            if admin or (subject.owner_id == principal.user_id and _owns_project(principal, org, project)):
-                return ALLOWED
-            return _no(
-                "promoting a personal agent to a project takes its owner AND that project's project_owner "
-                "(or an org_admin)"
-            )
         if subject.scope == ORG:
             return ALLOWED if admin else _no("moving an organisation agent into a project needs an org_admin")
         return _no(
@@ -289,8 +367,39 @@ def _move(principal: Principal, org: str, subject: Subject, request: Request) ->
     return _no("an agent is promoted, never made personal: fork it into your own agents")
 
 
+def _ask_promotion(principal: Principal, org: str, subject: Subject, request: Request) -> Decision:
+    """The owner of a personal agent asks for it to go to the organisation or to a project (ADR 0348 §13)."""
+    if subject.scope != PERSONAL:
+        return _no(
+            f"`{subject.slug}` is not a personal agent: it is moved, not asked for", unprocessable=True
+        )
+    if not _owns(principal, subject):
+        return _no(f"`{subject.slug}` is someone else's personal agent: its owner asks for its promotion")
+    if request.target_scope == PROJECT and request.project_slug is None:
+        return _no("a promotion to a project names the project", unprocessable=True)
+    if request.target_scope not in {ORG, PROJECT}:
+        return _no("a personal agent is promoted to the organisation or to a project", unprocessable=True)
+    return ALLOWED
+
+
+def _decide_promotion(principal: Principal, org: str, subject: Subject, _: Request) -> Decision:
+    if _reviews(principal, org, subject):
+        return ALLOWED
+    if subject.asked is None:
+        return _no(f"no promotion of `{subject.slug}` is waiting", unprocessable=True)
+    if subject.asked.scope == ORG:
+        return _no("a promotion to the organisation is decided by an org_admin")
+    return _no(
+        f"a promotion to `{subject.asked.project_slug}` is decided by its project_owner or an org_admin"
+    )
+
+
 TABLE: dict[Action, Rule] = {
     Action.SEE: _see,
+    Action.READ: _read,
+    Action.HALT: _halt,
+    Action.ASK_PROMOTION: _ask_promotion,
+    Action.DECIDE_PROMOTION: _decide_promotion,
     Action.CREATE: _create,
     Action.PUBLISH: _change,
     Action.RELEASE: _change,
@@ -369,7 +478,20 @@ async def subject_of(session: AsyncSession, agent: Agent) -> Subject:
     if agent.project_id is not None:
         project = await session.get(Project, agent.project_id)
         slug = project.slug if project else None
-    return Subject(scope=agent.scope, project_slug=slug, owner_id=agent.owner_id, slug=agent.slug)
+    asked = None
+    if agent.scope == PERSONAL:
+        pending = (
+            await session.execute(
+                select(AgentPromotionRequest.target_scope, Project.slug)
+                .outerjoin(Project, Project.id == AgentPromotionRequest.project_id)
+                .where(AgentPromotionRequest.agent_id == agent.id, AgentPromotionRequest.status == PENDING)
+            )
+        ).first()
+        if pending is not None:
+            asked = Asked(scope=pending[0], project_slug=pending[1])
+    return Subject(
+        scope=agent.scope, project_slug=slug, owner_id=agent.owner_id, slug=agent.slug, asked=asked
+    )
 
 
 async def visible_clause(session: AsyncSession, principal: Principal, organisation: Organization) -> Any:
@@ -394,13 +516,14 @@ def permissions_of(principal: Principal, org: str, subject: Subject) -> tuple[Ag
     publish = decide(principal, org, subject, Action.PUBLISH)
     manage = decide(principal, org, subject, Action.MANAGE)
     release = decide(principal, org, subject, Action.RELEASE)
+    read = decide(principal, org, subject, Action.READ)
     pin = _can_pin_somewhere(principal, org, subject)
     forks = [
         scope
         for scope in CREATABLE
         if decide(principal, org, subject, Action.FORK, target_scope=scope).allowed
     ]
-    reason = publish.reason or manage.reason
+    reason = read.reason or publish.reason or manage.reason
     if reason is None and not pin.allowed:
         reason = pin.reason
     return (
@@ -410,6 +533,12 @@ def permissions_of(principal: Principal, org: str, subject: Subject) -> tuple[Ag
             pin=pin.allowed,
             release=release.allowed,
             fork_scopes=forks,
+            read=read.allowed,
+            halt=decide(principal, org, subject, Action.HALT).allowed,
+            ask_promotion=subject.scope == PERSONAL
+            and subject.asked is None
+            and subject.owner_id == principal.user_id,
+            decide_promotion=decide(principal, org, subject, Action.DECIDE_PROMOTION).allowed,
         ),
         reason,
     )
