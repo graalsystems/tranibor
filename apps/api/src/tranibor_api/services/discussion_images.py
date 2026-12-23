@@ -303,14 +303,6 @@ def refused_without_vision(model: str) -> ApiError:
     )
 
 
-def last_images(messages: Sequence[Mapping[str, Any]]) -> list[str]:
-    """The images of the person's last message: what a Retry or an Edit that names no files keeps."""
-    for message in reversed(messages):
-        if message.get("role") == "user":
-            return [str(i) for i in message.get(IMAGES_KEY) or []]
-    return []
-
-
 def images_of(messages: Iterable[Mapping[str, Any]]) -> list[str]:
     """Every image id the history's messages name, once each."""
     seen: dict[str, None] = {}

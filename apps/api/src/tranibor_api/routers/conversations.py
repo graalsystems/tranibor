@@ -57,8 +57,14 @@ from ..services.conversations import (
     delete_conversation,
     summary_of,
 )
-from ..services.discussion_files import attachment_note, own_ready_ids, with_attachments
-from ..services.discussion_images import image_ids, last_images, reads_images, refused_without_vision
+from ..services.discussion_files import (
+    attachment_note,
+    own_ready_ids,
+    replaced_file_ids,
+    with_attachments,
+    without_trailing_note,
+)
+from ..services.discussion_images import image_ids, reads_images, refused_without_vision
 from ..services.my_conversations import mine
 from ..services.organisations import organisation_by_slug
 from ..services.runner_turns import by_a_runner
@@ -284,10 +290,13 @@ async def send_my_conversation_message(
     # The audience is read again at every turn (S63-15): leaving the group cuts the next one.
     await require_audience(session, principal, record)
     attached = await own_ready_ids(session, conversation_id, body.files or [])
-    # S63-93: the images go to the model with the message; Retry and Edit keep those of the one they replace.
+    said = body.input
+    if body.replace_last:  # S63-169: Retry and Edit keep the files of the message they replace
+        said = without_trailing_note(said)
+        if body.files is None:
+            attached = await replaced_file_ids(session, conversation_id, record.messages or [])
+    # S63-93: the images go to the model with the message.
     images = await image_ids(session, conversation_id, attached)
-    if body.replace_last and body.files is None:
-        images = last_images(record.messages or [])
     chosen = "model" in body.model_fields_set
     if chosen:  # S63-92: from this turn on, and kept; refused before anything
         await choose(session, record, body.model)
@@ -302,7 +311,7 @@ async def send_my_conversation_message(
         # find no project on PostgreSQL. `release_connection` commits and keeps the scope.
         await release_connection(session)
     # S63-69: the turn is told the attached files' names, titles and outlines, never their bytes.
-    text = with_attachments(body.input, await attachment_note(session, conversation_id, attached))
+    text = with_attachments(said, await attachment_note(session, conversation_id, attached))
     if body.replace_last:
         if is_running(conversation_id):
             raise conflict(
