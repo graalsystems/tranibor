@@ -401,3 +401,89 @@ async def test_a_signed_trigger_takes_the_signature_and_not_the_token(
     assert renamed.status_code == 202, renamed.text
     renamed_wrong = await post({"X-Tranibor-Signature": f"sha256={mac.hexdigest()}", "Idempotency-Key": "5"})
     assert renamed_wrong.status_code == 401
+
+
+def _github(secret: str, body: bytes) -> dict[str, str]:
+    """The headers of a GitHub delivery: its signature of the body."""
+    import hashlib
+    import hmac
+
+    mac = hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    return {"Content-Type": "application/json", "X-Hub-Signature-256": f"sha256={mac}"}
+
+
+async def _signed_door(client: AsyncClient) -> tuple[dict[str, Any], str, str]:
+    project = await _project(client)
+    secret = (await _token(client, project, "signed"))["signing_secret"]
+    return project, secret, "/api/v1/webhooks/triggers/northwind/desk/signed"
+
+
+async def test_a_signed_trigger_takes_github_s_signature(client: AsyncClient, admin: str) -> None:
+    _, secret, url = await _signed_door(client)
+    body = b'{"summary": "Starred"}'
+
+    answer = await client.post(url, content=body, headers=_github(secret, body))
+
+    assert answer.status_code == 202, answer.text
+    assert answer.json()["outcome"] == "created_work_item"
+
+
+async def test_a_wrong_github_signature_is_refused(client: AsyncClient, admin: str) -> None:
+    project, secret, url = await _signed_door(client)
+    body = b'{"summary": "Starred"}'
+    headers = _github(secret, body)
+
+    tampered = await client.post(url, content=body + b" ", headers=headers)
+    forged = await client.post(url, content=body, headers=_github("not-the-secret", body))  # gitleaks:allow
+
+    assert tampered.status_code == 401 and forged.status_code == 401
+    assert await _received(client, project) == []
+
+
+async def test_github_s_signature_never_rescues_the_platform_s_own_header(
+    client: AsyncClient, admin: str
+) -> None:
+    from tranibor_contracts.wire import FORMER_NAME
+
+    project, secret, url = await _signed_door(client)
+    body = b'{"summary": "Starred"}'
+
+    for name, value in (
+        ("X-Tranibor-Signature", "sha256=" + "0" * 64),
+        ("X-Tranibor-Signature", ""),
+        (f"X-{FORMER_NAME}-Signature", "sha256=" + "0" * 64),
+    ):
+        answer = await client.post(url, content=body, headers={**_github(secret, body), name: value})
+        assert answer.status_code == 401, (name, value, answer.text)
+    assert await _received(client, project) == []
+
+
+async def test_a_github_redelivery_starts_nothing(client: AsyncClient, admin: str) -> None:
+    _, secret, url = await _signed_door(client)
+
+    async def deliver(delivery: str, content: bytes) -> Any:
+        headers = {**_github(secret, content), "X-GitHub-Delivery": delivery}
+        return (await client.post(url, content=content, headers=headers)).json()
+
+    first = await deliver("11111111-0000-0000-0000-000000000001", b'{"summary": "Starred"}')
+    again = await deliver("11111111-0000-0000-0000-000000000001", b'{"summary": "Starred, resent"}')
+    other = await deliver("11111111-0000-0000-0000-000000000002", b'{"summary": "Starred"}')
+
+    assert first["outcome"] == "created_work_item"
+    assert again["duplicate"] is True and again["work_item_key"] is None, again
+    assert other["outcome"] == "created_work_item", "the same body, another delivery"
+
+
+async def test_github_s_delivery_id_counts_only_for_a_delivery_github_s_header_signed(
+    client: AsyncClient, admin: str
+) -> None:
+    _, secret, url = await _signed_door(client)
+    body = b'{"summary": "Signed"}'
+    signature = _github(secret, body)["X-Hub-Signature-256"]
+    own = {"Content-Type": "application/json", "X-Tranibor-Signature": signature}
+
+    first = (await client.post(url, content=body, headers={**own, "X-GitHub-Delivery": "a"})).json()
+    renamed = (await client.post(url, content=body, headers={**own, "X-GitHub-Delivery": "b"})).json()
+
+    assert first["outcome"] == "created_work_item"
+    assert renamed["duplicate"] is True, "keyed by the body: the unsigned header changed nothing"
