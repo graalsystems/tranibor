@@ -35,10 +35,20 @@ export function columnsFromGraph(graph: WorkflowGraph | undefined, items: WorkIt
     terminal: Boolean(node.terminal),
   }));
   const byState = new Map<string, WorkItemDto[]>();
-  const terminal = new Set(declared.filter((entry) => entry.terminal).map((entry) => entry.state));
+  // Only a state the graph declares and does not end in: without a graph (loading, refused) or for a state
+  // the workflow no longer declares, nothing says the ticket stopped, and a ticket delivered in a terminal
+  // state since removed must not read as stopped. The server's outcome is checked too: it reads the
+  // workflow the ticket was born in.
+  const openStates = new Set(declared.filter((entry) => !entry.terminal).map((entry) => entry.state));
   const stopped: WorkItemDto[] = [];
   for (const item of inProjectOrder(items)) {
-    if (item.closed_at && !item.imported && !terminal.has(item.state)) stopped.push(item);
+    const stoppedOutside =
+      Boolean(item.closed_at) &&
+      !item.imported &&
+      openStates.has(item.state) &&
+      item.state_outcome !== "success" &&
+      item.state_outcome !== "declined";
+    if (stoppedOutside) stopped.push(item);
     else byState.set(item.state, [...(byState.get(item.state) ?? []), item]);
   }
   const columns: Column[] = declared.map((entry) => ({ ...entry, items: byState.get(entry.state) ?? [] }));
