@@ -8,7 +8,7 @@ An organisation table under forced row-level security like every other (ADR 0026
 drops it, and a pending check with it (its revision stays saved, production where it was).
 
 Revision ID: 7b2e9c4d1a63
-Revises: 8c2e4a6f0b13
+Revises: 5d1f8b3c9e27
 Create Date: 2026-12-23 12:00:00+00:00
 """
 
@@ -20,7 +20,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "7b2e9c4d1a63"
-down_revision: str | None = "8c2e4a6f0b13"
+down_revision: str | None = "5d1f8b3c9e27"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
