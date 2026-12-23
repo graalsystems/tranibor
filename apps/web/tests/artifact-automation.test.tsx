@@ -488,3 +488,48 @@ describe("the page of an automation", () => {
     expect(await within(schedule).findByRole("alert")).toHaveTextContent("only they can resume it");
   });
 });
+
+describe("a read a scheduled run cannot make (S108-02)", () => {
+  const REFUSED = [
+    { connector: "ledger", operation: "list_expenses", code: "forbidden_by_policy", sentence: "server words" },
+    { connector: "people", operation: "list_leaves", code: "connector_off_schedule", sentence: "server words" },
+  ];
+  const HELD = { artifact_id: "a9", version: 3, script_digest: "sha256:2", state: "none", agree_to: ["ledger__list_expenses"], reads: [{ connector: "ledger", operations: ["list_expenses"], identity: "person" }] };
+  const newest = RECIPE.revisions[0]!;
+  const HELD_RECIPE = { ...RECIPE, revisions: [{ ...newest, tools: [{ ...newest.tools[0]!, on_schedule: "not_on_schedule" }] }, RECIPE.revisions[1]!] };
+
+  it("says which and why, that a run by hand makes them, and offers neither the schedule nor the agreement", async () => {
+    mocks.artifactRecipe.mockResolvedValue(HELD_RECIPE);
+    mocks.artifactSchedule.mockResolvedValue(SCHEDULE);
+    mocks.artifactDelegation.mockImplementation(async (_id: string, version?: number) => ({ ...HELD, refused_reads: version === 1 ? [] : REFUSED }));
+    draw();
+    const schedule = await screen.findByTestId("automation-schedule");
+    fireEvent.change(within(schedule).getByLabelText("Revision it runs"), { target: { value: "3" } });
+    const said = await within(schedule).findByTestId("schedule-refused");
+    expect(said).toHaveTextContent("list_expenses of ledger: your organisation's policy forbids it.");
+    expect(said).toHaveTextContent("list_leaves of people: an administrator keeps this connector off schedules.");
+    expect(said).toHaveTextContent("A run you start by hand still makes them. To schedule it, ask an administrator to allow them.");
+    const save = within(schedule).getByRole("button", { name: "Save the schedule" });
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(/cannot make these reads/);
+    const agreement = await screen.findByTestId("automation-delegation");
+    expect(within(agreement).getByRole("button", { name: /Agree to the reads/ })).toBeDisabled();
+    expect(within(screen.getByTestId("automation-reach")).getByText("By hand only")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run it now" })).toBeEnabled();
+    expect(within(screen.getByTestId("revision-2")).getByRole("button", { name: "Move the schedule here" })).toBeDisabled();
+
+    // Another revision that reads none of them is scheduled as before.
+    fireEvent.change(within(schedule).getByLabelText("Revision it runs"), { target: { value: "1" } });
+    await waitFor(() => expect(within(schedule).queryByTestId("schedule-refused")).toBeNull());
+    expect(within(schedule).getByRole("button", { name: "Save the schedule" })).toBeEnabled();
+  });
+
+  it("says the refusal of the server in the console's words", async () => {
+    const { ApiError } = await import("@/lib/api");
+    mocks.setArtifactSchedule.mockRejectedValue(new ApiError(409, { title: "Conflict", detail: "server words", code: "not_on_schedule" } as never));
+    draw();
+    const schedule = await screen.findByTestId("automation-schedule");
+    fireEvent.click(within(schedule).getByRole("button", { name: "Set the schedule" }));
+    expect(await within(schedule).findByRole("alert")).toHaveTextContent("A scheduled run cannot make some of its reads.");
+  });
+});

@@ -21,6 +21,7 @@ import { SchedulePicker } from "@/components/schedule/schedule-picker";
 import { fullDate, shortDate } from "@/lib/format";
 import { delegationKey, ReadsInYourName } from "./automation-delegation";
 import { Refusal } from "./refusal";
+import { ScheduleRefused, useRefusedReads } from "./schedule-refused";
 import { ScheduleSuspended } from "./schedule-suspended";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { browserTimezone, DEFAULT_CRON, describeSchedule, runDate } from "@/lib/schedule";
@@ -35,6 +36,11 @@ const runsKey = (artifact: string) => ["artifact-runs", artifact];
 export function revisionOf(recipe: ArtifactRecipe, version: number | null | undefined): ArtifactRecipeRevision | undefined {
   if (version == null) return undefined;
   return recipe.revisions.find((r) => r.version <= version && version <= r.last_version);
+}
+
+/** Whether the revision names a read a scheduled run cannot make (S108-02): the schedule does not move to it. */
+function offSchedule(revision: ArtifactRecipeRevision): boolean {
+  return revision.tools.some((tool) => tool.on_schedule === "not_on_schedule");
 }
 
 /** Whether a refusal asks for a recent sign-in: the console has already sent the person through it (`lib/api`). */
@@ -176,6 +182,8 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
       void onDone();
     },
   });
+  // S108-02: a revision with a read a scheduled run cannot make is not scheduled; a run by hand makes it.
+  const refused = useRefusedReads(artifact, version === LATEST ? recipe.current_version : version);
   const failed = agreeThenSave.error ?? (asked ? null : save.error) ?? remove.error;
   return (
     <div className="space-y-2" data-testid="automation-schedule">
@@ -219,12 +227,13 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
         </label>
       </div>
       <p className="text-xs text-ink-muted">{t(version === LATEST ? "shell.automation.schedule.hintLatest" : "shell.automation.schedule.hint")}</p>
+      <ScheduleRefused id="schedule-refused" reads={refused} />
       {asked && <AgreeFirst asked={asked} pending={agreeThenSave.isPending} onAgree={() => agreeThenSave.mutate({ ...asked, cron, timezone, latest: version === LATEST })} />}
       {failed && (
         <Refusal error={failed} />
       )}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={save.isPending || Boolean(schedule?.suspended)} onClick={() => save.mutate()}>
+        <Button size="sm" disabled={save.isPending || refused.length > 0 || Boolean(schedule?.suspended)} aria-describedby={refused.length > 0 ? "schedule-refused" : undefined} onClick={() => save.mutate()}>
           {schedule ? t("shell.automation.schedule.save") : t("shell.automation.schedule.set")}
         </Button>
         {schedule && (
@@ -447,11 +456,16 @@ function Revisions({ artifact, recipe, locked }: { artifact: string; recipe: Art
                 </Button>
               )}
               {schedule && revision !== scheduled && (
-                <Button size="sm" disabled={move.isPending || agreeThenMove.isPending || Boolean(schedule.suspended)} onClick={() => move.mutate(revision.last_version)}>
+                <Button size="sm" disabled={move.isPending || agreeThenMove.isPending || offSchedule(revision) || Boolean(schedule.suspended)} aria-describedby={offSchedule(revision) ? `off-schedule-${revision.version}` : undefined} onClick={() => move.mutate(revision.last_version)}>
                   {t("shell.automation.revisions.moveHere")}
                 </Button>
               )}
             </div>
+            )}
+            {!locked && schedule && revision !== scheduled && offSchedule(revision) && (
+              <p id={`off-schedule-${revision.version}`} className="text-xs text-ink-muted">
+                {t("shell.automation.offSchedule.revision")}
+              </p>
             )}
             {!locked && asked && revision.version <= asked.version && asked.version <= revision.last_version && (
               <AgreeFirst asked={asked} pending={agreeThenMove.isPending} onAgree={() => agreeThenMove.mutate({ ...asked, version: asked.version })} />
