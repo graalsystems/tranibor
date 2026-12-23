@@ -1513,6 +1513,18 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.connectors.table.installed": "Installé", // lang: fr-ok
   "admin.connectors.table.discover": "Découvrir les outils", // lang: fr-ok
   "admin.connectors.table.uninstall": "Désinstaller", // lang: fr-ok
+  "admin.connectors.hosts.closeOne":
+    "Révoquer aussi {hosts} : on ne lui connaît aucun autre usage.", // lang: fr-ok
+  "admin.connectors.hosts.closeMany":
+    "Révoquer aussi {hosts} : on ne leur connaît aucun autre usage.", // lang: fr-ok
+  "admin.connectors.hosts.uninstalled": "Désinstallation faite.", // lang: fr-ok
+  "admin.connectors.hosts.notClosed":
+    "Des hôtes restent ouverts ; révoquez-les dans Administration → Réseau. {reasons}", // lang: fr-ok
+  "admin.connectors.hosts.leftOne":
+    "{hosts} a été ouvert pour ce connecteur, qui ne s'en sert plus.", // lang: fr-ok
+  "admin.connectors.hosts.leftMany":
+    "{hosts} ont été ouverts pour ce connecteur, qui ne s'en sert plus.", // lang: fr-ok
+  "admin.connectors.hosts.seeAll": "Voir les hôtes", // lang: fr-ok
   "admin.connectors.table.uninstallOne":
     "Désinstaller {name} ? Ses outils et leurs règles partent avec lui, et plus aucun agent ne l'atteint.", // lang: fr-ok
   "admin.connectors.table.uninstallMany":

@@ -34,7 +34,7 @@ from ..schemas.egress import (
 )
 from ..services import egress as service
 from ..services.egress import Target
-from ..services.egress_uses import uses_of_rules
+from ..services.egress_uses import RuleUses, uses_of_rules
 from ..services.organisations import organisation_by_slug
 
 router = APIRouter(tags=["egress"])
@@ -100,7 +100,7 @@ async def get_org_egress(org: str, session: Db, principal: Me, settings: Config)
     requests: list[EgressRule] = []
     for row in rows:
         dto = service.rule_dto(row, bounds)
-        dto.uses, dto.unused = uses.get(row.id, ([], False))
+        dto.uses, dto.unused, dto.sole_use = uses.get(row.id, RuleUses([]))
         (requests if row.status == "requested" else rules).append(dto)
     return EgressOverview(
         mode=service.mode_of(settings),

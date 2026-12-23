@@ -20110,6 +20110,7 @@ components:
         refused_by_bounds: { type: [string, "null"], description: "why the organisation's own network bounds (ADR 0070) refuse this host whatever its status: `denied:<pattern>` or `not_allowed`; set by `getOrgEgress` only" }
         uses: { type: array, items: { $ref: "#/components/schemas/EgressUse" }, description: "what names this host today, for whoever decides (`tools:grant`); set by `getOrgEgress` only" }
         unused: { type: boolean, default: false, description: "opened for a connector or a knowledge source, and none names it any more; set by `getOrgEgress` only" }
+        sole_use: { type: boolean, default: false, description: "opened for a connector or a knowledge source, and the one use in `uses` is the only known one: without it nothing would name this host; set by `getOrgEgress` only" }
     EgressUse:
       type: object
       description: What names an opened host today.

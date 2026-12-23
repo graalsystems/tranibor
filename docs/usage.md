@@ -136,7 +136,9 @@ connectors and the knowledge sources as they are configured now, not from what a
 revocation says what stops before it is confirmed. A host opened for a connector or a source and that none names any more
 says **No known use**: a connector that moved or was deleted leaves its old host open. Nothing is said of a host opened by
 hand, for an import, a remote agent or the agents' runs, whose callers are not all known; a member's own base counts as a
-use and is not named. **Settings** (`/admin/egress/settings`) holds what its agents may reach (the ceiling's
+use and is not named. Uninstalling a connector offers, ticked, to revoke the hosts that only it is known to use; the list is
+read again once it is gone, so a host something else came to use stays open. A connector whose address changed says on its
+page which host it left open. Both are for whoever decides on the hosts. **Settings** (`/admin/egress/settings`) holds what its agents may reach (the ceiling's
 `network` section) and, for an `org_admin`, the outbound proxy: each is a line that says what is set and opens on its
 form. The hosts are a searchable, paged list
 (OR-1204-16): **Add a host** opens `/admin/egress/new`, where an administrator opens one host or several at once

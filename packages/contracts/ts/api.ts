@@ -9369,6 +9369,8 @@ export type EgressRule = {
   uses?: Array<EgressUse>;
   /** opened for a connector or a knowledge source, and none names it any more; set by `getOrgEgress` only */
   unused?: boolean;
+  /** opened for a connector or a knowledge source, and the one use in `uses` is the only known one: without it nothing would name this host; set by `getOrgEgress` only */
+  sole_use?: boolean;
 };
 
 /** What names an opened host today. */

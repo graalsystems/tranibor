@@ -9,7 +9,7 @@ which only says what asked for it the day it was opened."""
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +36,16 @@ from .personal_spaces import PERSONAL_PREFIX
 ACCOUNTED_ORIGINS = frozenset({"org-connector", "mcp-catalogue", "mcp-custom", "knowledge-source"})
 
 
+class RuleUses(NamedTuple):
+    """What names one allowed host."""
+
+    uses: list[EgressUse]
+    #: accounted for, and named by nothing
+    unused: bool = False
+    #: accounted for, and named by the single thing `uses` holds: without it, nothing would name the host
+    sole_use: bool = False
+
+
 def _is_private(base: KnowledgeBase) -> bool:
     """A person's base, or one made in a member's space (ADR 0237, ADR 0348 §3): never named to others."""
     return base.kind == PERSONAL_BASE or (base.owner_project or "").startswith(PERSONAL_PREFIX)
@@ -54,7 +64,7 @@ def _connector_targets(kind: str, type_name: str, config: dict[str, Any] | None)
 
 async def uses_of_rules(
     session: AsyncSession, organisation: Organization, rows: Sequence[OrgEgressRule]
-) -> dict[str, tuple[list[EgressUse], bool]]:
+) -> dict[str, RuleUses]:
     """Per allowed rule: what names its host, and whether it is unused (accounted for, and named by
     nothing). A private base and a project's connector count as a use and are not named."""
     found: list[tuple[EgressUse | None, list[Target] | None]] = []
@@ -95,7 +105,7 @@ async def uses_of_rules(
         found.append((None, _connector_targets(kind, type_name, config)))
     # One connector whose hosts cannot be told may call any of them: then no host is said unused.
     all_told = all(targets is not None for _, targets in found)
-    out: dict[str, tuple[list[EgressUse], bool]] = {}
+    out: dict[str, RuleUses] = {}
     for row in rows:
         if row.status != "allowed":
             continue
@@ -106,7 +116,10 @@ async def uses_of_rules(
             and (row.origin or "").partition(":")[0] in ACCOUNTED_ORIGINS
             and "runners" not in row.used_by
         )
-        out[row.id] = ([use for use in naming if use is not None], accounted and not naming)
+        named = [use for use in naming if use is not None]
+        out[row.id] = RuleUses(
+            named, accounted and not naming, accounted and len(naming) == 1 and len(named) == 1
+        )
     return out
 
 

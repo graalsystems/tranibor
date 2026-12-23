@@ -130,3 +130,27 @@ async def test_what_cannot_be_told_is_never_said_unused(client: AsyncClient, adm
 
     await _add(OrgConnector(org_id=org_id, name="old", kind="mcp", type="uninstalled", config={}))
     assert not any(rule["unused"] for rule in (await _rules(client)).values())
+
+
+async def test_the_only_known_use_is_told_apart_from_a_shared_one(client: AsyncClient, admin: str) -> None:
+    """What the console offers to close with the connector: never a host something else calls."""
+    from tranibor_api.db.models import KnowledgeBase, KnowledgeSource, OrgConnector
+    from tranibor_api.services.personal_spaces import PERSONAL_PREFIX
+
+    org_id = await _organisation_id()
+    base = KnowledgeBase(
+        id=str(uuid4()), org_id=org_id, slug="mine", name="Mine", owner_project=f"{PERSONAL_PREFIX}ada"
+    )
+    for name, host in (
+        ("crm", "crm.example.test"),
+        ("wiki", "wiki.example.test"),
+        ("hand", "hand.example.test"),
+    ):
+        config = {"url": f"https://{host}/mcp"}
+        await _add(OrgConnector(org_id=org_id, name=name, kind="mcp", type="mcp", config=config))
+        await _open(client, host, "manual" if name == "hand" else f"org-connector:{name}")
+    config = {"url": "https://wiki.example.test"}
+    await _add(
+        base, KnowledgeSource(org_id=org_id, knowledge_base_id=base.id, kind="web", name="W", config=config)
+    )
+    assert {h for h, r in (await _rules(client)).items() if r["sole_use"]} == {"crm.example.test"}
