@@ -983,6 +983,9 @@ export const shell = {
   "shell.automation.schedule.stopped": "It stopped by itself: {why}",
   "shell.automation.schedule.skipped": "Its last window started nothing: {why}",
   "shell.automation.schedule.revision": "Revision it runs",
+  "shell.automation.schedule.latest": "The newest revision, each time",
+  "shell.automation.schedule.runsLatest": "It runs the newest revision, each time.",
+  "shell.automation.schedule.hintLatest": "Each run takes the newest revision. A revision that reads more in your name than you agreed to asks for your agreement first.",
   "shell.automation.schedule.hint": "A newer revision runs on the schedule only once you move the schedule to it.",
   "shell.automation.schedule.set": "Set the schedule",
   "shell.automation.schedule.save": "Save the schedule",
@@ -1013,7 +1016,7 @@ export const shell = {
   "shell.automation.revisions.runThis": "Run this revision",
   "shell.automation.revisions.moveHere": "Move the schedule here",
   "shell.automation.revisions.agreeFirst":
-    "Version {version} reads {reads} in your name, and your agreement covers another revision: agree to its own reads first. It replaces your agreement for the revision on the schedule now.",
+    "Version {version} reads {reads} in your name, which your agreement does not cover: agree to its reads first. It replaces your current agreement.",
   "shell.automation.revisions.agreeAndMove": "Agree to the reads of version {version} and move the schedule there",
   "shell.automation.refusal.delegation_required": "This revision reads in your name and you have not agreed to its reads: agree to them above, then set the schedule again.",
   "shell.automation.refusal.agree_to_differs": "The reads of this revision changed since the page showed them: reload the page and agree to the list it shows now.",

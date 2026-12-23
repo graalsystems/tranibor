@@ -239,7 +239,7 @@ async def overview(session: AsyncSession, principal: Principal, artifact_id: str
     revisions: list[Revision] = []
     for rows, recipe in reversed(_revisions(made)):
         covered = (
-            await automation_delegations.holding(session, head.id, head.owner_user_id, recipe.script_digest)
+            await automation_delegations.holding_for(session, head, recipe, head.owner_user_id)
             if recipe.tools
             else None
         )

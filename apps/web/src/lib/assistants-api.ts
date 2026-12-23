@@ -783,7 +783,7 @@ export function offlineConsentUrl(cause: unknown): string | null {
 
 /**
  * The refusal of moving an automation's schedule to a revision whose reads in its owner's name their agreement does
- * not cover (ADR 0338 §2): an agreement is to one revision's script, so the moved-to revision needs its own first.
+ * not cover (ADR 0338 §2 as amended, S102-25): the moved-to revision reads more than was agreed to, so it needs its own first.
  */
 export const AGREEMENT_REQUIRED = "agreement_required";
 

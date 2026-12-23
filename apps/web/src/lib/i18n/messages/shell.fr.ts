@@ -1009,6 +1009,9 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.schedule.stopped": "Elle s'est arrêtée d'elle-même : {why}", // lang: fr-ok
   "shell.automation.schedule.skipped": "Sa dernière fenêtre n'a rien lancé : {why}", // lang: fr-ok
   "shell.automation.schedule.revision": "Révision exécutée", // lang: fr-ok
+  "shell.automation.schedule.latest": "La révision la plus récente, à chaque fois", // lang: fr-ok
+  "shell.automation.schedule.runsLatest": "Elle exécute la révision la plus récente, à chaque fois.", // lang: fr-ok
+  "shell.automation.schedule.hintLatest": "Chaque exécution prend la révision la plus récente. Une révision qui lit davantage en votre nom que ce que vous avez accepté demande d'abord votre accord.", // lang: fr-ok
   "shell.automation.schedule.hint": "Une révision plus récente ne tourne sur la planification qu'une fois que vous y déplacez la planification.", // lang: fr-ok
   "shell.automation.schedule.set": "Planifier", // lang: fr-ok
   "shell.automation.schedule.save": "Enregistrer la planification", // lang: fr-ok
@@ -1038,7 +1041,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.revisions.scheduled": "Sur la planification", // lang: fr-ok
   "shell.automation.revisions.runThis": "Lancer cette révision", // lang: fr-ok
   "shell.automation.revisions.moveHere": "Déplacer la planification ici", // lang: fr-ok
-  "shell.automation.revisions.agreeFirst": "La version {version} lit {reads} en votre nom, et votre accord porte sur une autre révision : acceptez d'abord ses propres lectures. Cet accord remplace celui de la révision planifiée aujourd'hui.", // lang: fr-ok
+  "shell.automation.revisions.agreeFirst": "La version {version} lit {reads} en votre nom, ce que votre accord ne couvre pas : acceptez d'abord ses lectures. Ce nouvel accord remplace l'actuel.", // lang: fr-ok
   "shell.automation.revisions.agreeAndMove": "Accepter les lectures de la version {version} et y déplacer la planification", // lang: fr-ok
   "shell.automation.refusal.delegation_required": "Cette révision lit en votre nom et vous n'avez pas accepté ses lectures : acceptez-les plus haut, puis planifiez-la de nouveau.", // lang: fr-ok
   "shell.automation.refusal.agree_to_differs": "Les lectures de cette révision ont changé depuis l'affichage de la page : rechargez-la et acceptez la liste qu'elle montre maintenant.", // lang: fr-ok

@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 """A scheduled automation reads under its owner's standing delegation (S102-12, ADR 0338 §2, §4).
 
-A delegation may cover an automation: its artifact, one revision's script digest, and the reads that revision
-makes in its owner's name. Each guard has its test, and each turns red without it: the page shows what a
-scheduled run reads and as whom, and the state of the agreement; the agreement is the exact list of reads (409
-shows it), never a write; a scheduled run of a revision with no delegation that holds is not started, its
-schedule stops with the sentence and its owner is told; a scheduled read is made in the owner's name under the
-delegation, from its sealed offline token while the owner is away, and journaled with it; it is refused for
-another revision, and the schedule cannot move to a revision the delegation does not cover; a write is never
-covered; against a provider that issues an offline token only at its own consent, the round trip carries the
-automation instead of a task; a revocation tells the provider only when no other live delegation of the person
-holds an offline token. The connector and the data are invented.
+A delegation may cover an automation: its artifact and the reads the revision agreed at makes in its owner's
+name; it covers every revision of the automation that reads no more (S102-25). Each guard has its test, and
+each turns red without it: the page shows what a scheduled run reads and as whom, and the state of the
+agreement; the agreement is the exact list of reads (409 shows it), never a write; a scheduled run of a
+revision with no delegation that holds is not started, its schedule stops with the sentence and its owner is
+told; a scheduled read is made in the owner's name under the delegation, from its sealed offline token while
+the owner is away, and journaled with it; it is refused for a script that is none of the automation's
+revisions, and the schedule cannot move to a revision that reads beyond what the delegation covers; a write is
+never covered; against a provider that issues an offline token only at its own consent, the round trip carries
+the automation instead of a task; a revocation tells the provider only when no other live delegation of the
+person holds an offline token. The connector and the data are invented.
 """
 
 # ruff: noqa: F811 - fixtures imported from the kits are redefined by the parameters that name them
@@ -318,10 +319,11 @@ async def test_a_scheduled_read_is_made_in_the_owner_s_name_under_the_delegation
         assert line.delegation_id == agreed["delegation"]["id"] and line.operation == "suivi_commande"
 
 
-async def test_a_scheduled_read_is_refused_for_another_revision_and_the_schedule_moves_only_to_one_agreed_to(
+async def test_an_agreement_covers_every_revision_that_reads_no_more_and_only_those(
     client: AsyncClient, ready: str, source: Any
 ) -> None:
-    from tranibor_api.db.models import WorkItem
+    """S102-25 (ADR 0338 §2 as amended on 2026-12-23): the agreement is to reads, not to one script."""
+    from tranibor_api.db.models import Delegation, WorkItem
     from tranibor_api.db.session import session_scope
 
     await _made(client, ready, SCRIPT_A)
@@ -330,18 +332,19 @@ async def test_a_scheduled_read_is_refused_for_another_revision_and_the_schedule
     assert set_.status_code == 200 and set_.json()["version"] == 2
     assert (await _agree(client, artifact)).status_code == 201, "agreed for the revision the schedule runs"
 
+    # Revision 1 reads the same in the owner's name: the schedule moves to it with no new agreement.
+    assert (await _state(client, artifact, version=1))["state"] == "active"
     moved = await client.put(f"{API}/artifacts/{artifact}/schedule", json={"cron": DAILY, "version": 1})
-    assert moved.status_code == 409 and moved.json()["code"] == "agreement_required", moved.text
-    assert moved.json()["agree_to"] == [READ] and moved.json()["version"] == 1
-    assert (await _schedule(artifact)).version == 2, "the schedule did not move"
+    assert moved.status_code == 200 and moved.json()["version"] == 1, moved.text
+    assert len(await _delegations()) == 1, "no second agreement was asked for"
 
-    # A run that carries another revision than the one agreed to reads nothing in the owner's name.
+    # A run that carries a script that is none of the automation's revisions reads nothing in their name.
     assert list(await _pass(_next_seven())) == [artifact]
     item = await _scheduled_item(artifact)
     async with session_scope(orgs="*") as session:
         row = await session.get(WorkItem, item.id)
         assert row is not None
-        row.fields = {**(row.fields or {}), "script": SCRIPT_A}
+        row.fields = {**(row.fields or {}), "script": SCRIPT_A + "# not a revision of it\n"}
     run_id, auth = await _the_run(item.id)
     source.received.clear()
 
@@ -350,12 +353,66 @@ async def test_a_scheduled_read_is_refused_for_another_revision_and_the_schedule
     assert answer["status_code"] == 422 and answer["result"]["type"] == "identity_unavailable", answer
     assert _calls(source) == [], "nothing left, under no identity"
     stopped = await _schedule(artifact)
-    assert stopped.enabled is False and "another revision" in str(stopped.stopped), stopped.stopped
+    assert stopped.enabled is False and "none of the automation's revisions" in str(stopped.stopped), (
+        stopped.stopped
+    )
 
-    # Agreed for revision 1, the schedule moves to it.
-    assert (await _agree(client, artifact, version=1)).status_code == 201
-    moved = await client.put(f"{API}/artifacts/{artifact}/schedule", json={"cron": DAILY, "version": 1})
-    assert moved.status_code == 200 and moved.json()["version"] == 1, moved.text
+    # An agreement to fewer reads than a revision makes does not cover it: the move asks for its reads.
+    async with session_scope(orgs="*") as session:
+        (agreed,) = (await session.execute(select(Delegation))).scalars()
+        agreed.needs = [{**n, "operations": []} for n in agreed.needs]
+    shown = await _state(client, artifact, version=2)
+    assert shown["state"] == "suspended" and READ in shown["reason"], shown
+    moved = await client.put(f"{API}/artifacts/{artifact}/schedule", json={"cron": DAILY, "version": 2})
+    assert moved.status_code == 409 and moved.json()["code"] == "agreement_required", moved.text
+    assert moved.json()["agree_to"] == [READ] and moved.json()["version"] == 2
+    assert (await _schedule(artifact)).version == 1, "the schedule did not move"
+
+    # Agreed for revision 2, the schedule moves to it.
+    assert (await _agree(client, artifact, version=2)).status_code == 201
+    moved = await client.put(f"{API}/artifacts/{artifact}/schedule", json={"cron": DAILY, "version": 2})
+    assert moved.status_code == 200 and moved.json()["version"] == 2, moved.text
+
+
+async def test_a_schedule_that_follows_the_newest_revision_runs_each_new_one_under_the_same_agreement(
+    client: AsyncClient, ready: str, source: Any
+) -> None:
+    """S102-26: a schedule may follow the newest revision; a new one that reads no more runs on it as is."""
+    from tranibor_api.services.make_jobs import again_of
+
+    artifact = await _made(client, ready, SCRIPT_A)
+    both = await client.put(
+        f"{API}/artifacts/{artifact}/schedule", json={"cron": DAILY, "version": 1, "follow_latest": True}
+    )
+    assert both.status_code == 422, "it follows the newest or runs one revision, not both"
+    set_ = await client.put(
+        f"{API}/artifacts/{artifact}/schedule", json={"cron": DAILY, "follow_latest": True}
+    )
+    assert (
+        set_.status_code == 200 and set_.json()["follows_latest"] is True and set_.json()["version"] is None
+    )
+    agreed = (await _agree(client, artifact)).json()
+    assert agreed["version"] == 1 and agreed["state"] == "active", agreed
+
+    await _made(client, ready, SCRIPT_B)  # the owner's next revision, which reads the same
+    kept = await client.put(f"{API}/artifacts/{artifact}/schedule", json={"cron": DAILY})
+    assert kept.status_code == 200 and kept.json()["follows_latest"] is True, "set again, it keeps its way"
+    assert list(await _pass(_next_seven())) == [artifact]
+    item = await _scheduled_item(artifact)
+    assert (item.fields or {}).get("script") == SCRIPT_B and again_of(item).version == 2  # type: ignore[union-attr]
+    run_id, auth = await _the_run(item.id)
+    source.received.clear()
+
+    answer = await _read(client, run_id, auth)
+
+    assert answer["status_code"] == 200, answer
+    assert len(_calls(source)) == 1 and (await _schedule(artifact)).enabled is True
+    pinned = await client.put(f"{API}/artifacts/{artifact}/schedule", json={"cron": DAILY, "version": 1})
+    assert (
+        pinned.status_code == 200
+        and pinned.json()["follows_latest"] is False
+        and pinned.json()["version"] == 1
+    )
 
 
 async def test_a_write_is_never_covered_by_an_automation_s_delegation(

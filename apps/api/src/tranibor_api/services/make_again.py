@@ -487,7 +487,7 @@ def _checked_cron(cron: str, timezone: str, now: datetime) -> None:
         )
 
 
-async def put_schedule(
+async def put_schedule(  # noqa: PLR0913 - the schedule's fields, one by one
     session: AsyncSession,
     principal: Principal,
     artifact_id: str,
@@ -496,27 +496,39 @@ async def put_schedule(
     timezone: str = "UTC",
     enabled: bool = True,
     version: int | None = None,
+    follow_latest: bool | None = None,
     now: datetime | None = None,
 ) -> ArtifactSchedule:
     """The owner sets when the artifact is made again: a cron read in `timezone`, at most once an hour. Their
     session only; refused as running it now would be (no recipe, an input gone or unreadable, a recipe naming
-    tools while the organisation's `automations` is off: 403 `automations_off`). A new or
-    changed schedule starts at the window after `now`, and setting it again clears why it stopped.
-
-    It runs one revision (ADR 0334 §6): `version` when named (moving the schedule to it), else the one it was
-    set on, else, for a new schedule, the newest revision a make wrote. A revision written later runs on the
-    schedule only once its owner moves the schedule to it."""
+    tools while the organisation's `automations` is off: 403 `automations_off`). A new or changed schedule
+    starts at the window after `now`, and setting it again clears why it stopped. It runs one revision (ADR
+    0334 §6): `version` when named (moving the schedule to it), else the one it was set on, else, for a new
+    schedule, the newest revision a make wrote. A revision written later runs on the schedule only once its
+    owner moves the schedule to it, unless the schedule follows the newest revision (`follow_latest`, S102-26:
+    stored as no version, each window runs the newest, under an agreement that covers its reads, ADR 0338 §2
+    as amended). `follow_latest` absent keeps the schedule's way."""
     require_person_session(principal, "scheduling an artifact")
     now = now or utcnow()
     cron, timezone = " ".join(cron.split()), timezone.strip() or "UTC"
     head = await person_artifacts.owned_head(session, principal, artifact_id)  # 404 for anyone else
     found = await schedule_of(session, head.id)
-    pinned = version if version is not None else (found.version if found is not None else None)
+    following = (
+        follow_latest
+        if follow_latest is not None
+        else (version is None and found is not None and found.version is None)
+    )
+    pinned = None if following else version if version is not None else found.version if found else None
     ready = await prepared(session, principal, artifact_id, version=pinned)
     if ready.recipe.tools:
         # An automation is scheduled only where the organisation turned `automations` on (ADR 0334 §8).
         await recipe_tools.refuse_when_off(session, ready.organisation.id)
-    if found is not None and version is not None and found.version != ready.version and ready.version:
+    if (
+        found is not None
+        and (version is not None or following)
+        and found.version != ready.version
+        and ready.version
+    ):
         # Moved to a revision whose reads in its owner's name the delegation does not cover: a new agreement
         # first (S102-12, ADR 0338 §2, 409 `agreement_required`).
         from .automation_delegations import require_for_move  # it reads this module's schedules
@@ -533,7 +545,7 @@ async def put_schedule(
         )
         session.add(found)
     found.cron, found.timezone, found.enabled = cron, timezone, enabled
-    found.version = ready.version
+    found.version = None if following else ready.version
     found.stopped = found.last_refusal = None
     window = latest_window(cron, timezone, now)
     if window is not None:
@@ -550,6 +562,7 @@ async def put_schedule(
         timezone=timezone,
         enabled=enabled,
         version=ready.version,
+        follows_latest=following,
     )
     return found
 

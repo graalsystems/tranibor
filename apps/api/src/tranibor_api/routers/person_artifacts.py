@@ -440,6 +440,7 @@ def _schedule_dto(found: ArtifactScheduleRow) -> ArtifactSchedule:
         last_refusal=found.last_refusal,
         stopped=found.stopped,
         version=found.version,
+        follows_latest=found.version is None,
         created_at=found.created_at,
         updated_at=found.updated_at,
     )
@@ -466,6 +467,7 @@ async def set_artifact_schedule(
         timezone=body.timezone,
         enabled=body.enabled,
         version=body.version,
+        follow_latest=body.follow_latest,
     )
     return _schedule_dto(found)
 

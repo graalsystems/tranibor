@@ -3,11 +3,14 @@
 §3 and ADR 0137 §1).
 
 **What a delegation of an automation covers.** One automation (a person's artifact whose recipe names tools),
-one revision of its recipe (its script's digest), and the READ operations that revision's `tools` names which
-a scheduled run makes in the person's mode (`task_reads.delegable_mode`: `user_exchange`, `user_consent`, or
+and the READ operations the revision agreed at (its script's digest) names in its `tools`, which a scheduled
+run makes in the person's mode (`task_reads.delegable_mode`: `user_exchange`, `user_consent`, or
 the member's own token, `member_secret`), grouped by connector. A write is never covered: a scheduled run
 still proposes it in its batch, which its owner confirms (ADR 0334 §4). A read in the connector's own identity
-needs no delegation and is not part of it. It is a row of `delegations` (`artifact_id`, `script_digest`; its
+needs no delegation and is not part of it. It covers every revision of the same automation whose reads in the
+person's name are among those, in the same mode (`uncovered`, S102-25, ADR 0338 §2 as amended on 2026-12-23):
+a new revision that reads no more keeps the agreement; one that reads more asks for its reads. It is a row of
+`delegations` (`artifact_id`, `script_digest`; its
 installation is the assistant whose `make` task runs the recipe, its `task` is `make`), so it shares the task
 delegation's consent round trip, sealing, revocation, the rule of the shared offline session, its reminder and
 `assistant_delegations.check`, whose automation's conditions are `reason_of` here.
@@ -21,16 +24,16 @@ artifact and the version instead of a task; the callback grants it with the cons
 
 **Reading under it.** `read_under`, from `task_reads.acting_for_read`, for a call of a scheduled run that
 needs a person: the delegation the run started under (named in the run's work item by `make_again` at its
-start) must hold now (`check`), be this automation's, for THIS revision's digest (the work item's own
-`script`), and cover the operation; the call is then made as the person (the delegation's sealed offline token
-for `user_exchange`). Refused otherwise, the schedule stopping with the sentence, never made under the
-connector's own identity (ADR 0135 §3).
+start) must hold now (`check`), be this automation's, the work item's own `script` must be one of the
+automation's revisions, and the delegation must cover the operation; the call is then made as the person (the
+delegation's sealed offline token for `user_exchange`). Refused otherwise, the schedule stopping with the
+sentence, never made under the connector's own identity (ADR 0135 §3).
 
 **Before a scheduled run starts.** `for_scheduled_start`: a revision that reads in the person's name with no
 delegation that holds for it is not started; the schedule stops saying "agree to the reads on its page", and
 its owner is told (S102-08's notice). A run by the owner's gesture needs none. Moving the schedule to a
-revision the live delegation does not cover asks for a new agreement first (`require_for_move`, 409
-`agreement_required`)."""
+revision that reads beyond what the live delegation covers asks for a new agreement first (`require_for_move`,
+409 `agreement_required`)."""
 
 from __future__ import annotations
 
@@ -174,6 +177,21 @@ def agree_to_of(agreement: list[dict[str, Any]]) -> list[str]:
     return sorted(f"{n['need']}__{o}" for n in agreement for o in n["operations"])
 
 
+def uncovered(delegation: Delegation, agreement: list[dict[str, Any]]) -> list[str]:
+    """The reads of `agreement` (a revision's, as `reads_of` gives it) that `delegation` does not cover, as
+    `connector__operation`: a read is covered when the person agreed to that operation of that connector in
+    the same mode (S102-25). Empty: the delegation covers the revision, whatever its script."""
+    agreed = {
+        (n.get("need"), n.get("identity")): set(n.get("operations") or []) for n in delegation.needs or []
+    }
+    return sorted(
+        f"{n['need']}__{operation}"
+        for n in agreement
+        for operation in n["operations"]
+        if operation not in agreed.get((n["need"], n["identity"]), set())
+    )
+
+
 def digest_of(artifact_id: str, script_digest: str, agreement: list[dict[str, Any]]) -> str:
     """The digest of what the person agreed to: the automation, the revision's script and its reads."""
     canonical = json.dumps(
@@ -260,13 +278,28 @@ async def _latest(session: AsyncSession, artifact_id: str, user_id: str) -> list
 
 
 async def holding(
-    session: AsyncSession, artifact_id: str, user_id: str, script_digest: str, *, now: datetime | None = None
+    session: AsyncSession,
+    artifact_id: str,
+    user_id: str,
+    agreement: list[dict[str, Any]],
+    *,
+    now: datetime | None = None,
 ) -> Delegation | None:
-    """The person's delegation of the automation that holds now for the revision of `script_digest`."""
+    """The person's delegation of the automation that holds now and covers the reads of `agreement` (a
+    revision's, `reads_of`)."""
     for delegation in await _latest(session, artifact_id, user_id):
-        if delegation.script_digest == script_digest and await check(session, delegation, now=now) is None:
+        if not uncovered(delegation, agreement) and await check(session, delegation, now=now) is None:
             return delegation
     return None
+
+
+async def holding_for(session: AsyncSession, head: Any, recipe: Recipe, user_id: str) -> Delegation | None:
+    """The person's delegation that holds now and covers the reads of `recipe`, a revision of `head`."""
+    row = await _installation_of(session, head)
+    if row is None:
+        return None
+    agreement, _ = await reads_of(session, head, recipe, row.id)
+    return await holding(session, head.id, user_id, agreement)
 
 
 # -- the state the page shows (ADR 0338 §4) -----------------------------------------------------------------
@@ -297,13 +330,15 @@ async def state(
     if not latest or organisation is None:
         return shown
     now = utcnow()
-    delegation = next((d for d in latest if d.script_digest == recipe.script_digest), latest[0])
+    delegation = next((d for d in latest if not uncovered(d, agreement)), latest[0])
     shown.delegation = view_of(delegation, organisation.slug, row.slug, now)
     shown.expires_at = delegation.expires_at
-    if delegation.script_digest != recipe.script_digest:
+    beyond = uncovered(delegation, agreement)
+    if beyond:
         shown.state, shown.reason = (
             "suspended",
-            f"it covers another revision of the recipe: {AGREE_ON_ITS_PAGE}",
+            f"version {number} also reads {', '.join(beyond)} in your name, which your agreement does not "
+            f"cover: {AGREE_ON_ITS_PAGE}",
         )
         return shown
     reason = await check(session, delegation, now=now)
@@ -501,16 +536,12 @@ async def for_scheduled_start(
     agreement, _ = await reads_of(session, head, recipe, installation_id)
     if not agreement:
         return None
-    delegation = await holding(session, artifact_id, user.id, recipe.script_digest)
+    delegation = await holding(session, artifact_id, user.id, agreement)
     if delegation is not None:
         return delegation.id
     latest = await _latest(session, artifact_id, user.id)
     why = next(
-        (
-            d.suspended_reason
-            for d in latest
-            if d.script_digest == recipe.script_digest and d.suspended_reason
-        ),
+        (d.suspended_reason for d in latest if not uncovered(d, agreement) and d.suspended_reason),
         None,
     )
     reads = ", ".join(agree_to_of(agreement))
@@ -526,21 +557,24 @@ async def require_for_move(
     session: AsyncSession, principal: Principal, artifact_id: str, version: int, recipe: Recipe
 ) -> None:
     """Moving the schedule to revision `version` while a delegation of the automation stands: the revision's
-    reads in the person's name must be covered by one that holds for it, else 409 `agreement_required` with
-    what to agree to. Without any delegation, nothing to ask: its runs are refused at their start."""
+    reads in the person's name must be covered by one that holds (whatever revision it was agreed at,
+    S102-25), else 409 `agreement_required` with what to agree to: the revision's whole list, as `grant`
+    takes it. Without any delegation, nothing to ask: its runs are refused at their start."""
     head = await person_artifacts.owned_head(session, principal, artifact_id)
-    if not await _latest(session, head.id, principal.user_id):
+    latest = await _latest(session, head.id, principal.user_id)
+    if not latest:
         return
     row = await _installation_of(session, head)
     if row is None:
         return
     agreement, _ = await reads_of(session, head, recipe, row.id)
-    if not agreement or await holding(session, head.id, principal.user_id, recipe.script_digest) is not None:
+    if not agreement or await holding(session, head.id, principal.user_id, agreement) is not None:
         return
     wanted = agree_to_of(agreement)
+    beyond = uncovered(latest[0], agreement) or wanted
     raise _refused(
         AGREEMENT_REQUIRED,
-        f"version {version} reads {', '.join(wanted)} in your name, which your agreement does not cover: "
+        f"version {version} reads {', '.join(beyond)} in your name, which your agreement does not cover: "
         f"{AGREE_ON_ITS_PAGE} for this version first, then move the schedule",
         version=version,
         agree_to=wanted,
@@ -578,8 +612,14 @@ async def _judged(
     if reason is not None:
         return reason
     script = (item.fields or {}).get("script")
-    if not isinstance(script, str) or script_digest_of(script) != delegation.script_digest:
-        return "the run carries another revision of the recipe than the one you agreed to"
+    user = await session.get(User, delegation.user_id)
+    head = await _owned(session, user, artifact_id) if user is not None else None
+    if (
+        not isinstance(script, str)
+        or head is None
+        or await _revision_of_digest(session, head, script_digest_of(script)) is None
+    ):
+        return "the run carries a script that is none of the automation's revisions"
     agreed = next((n for n in delegation.needs if n.get("need") == tool.connector.name), None)
     if agreed is None or tool.operation.name not in agreed.get("operations", []):
         return f"`{tool.name}` is not one of the reads you agreed to"
@@ -644,6 +684,7 @@ __all__ = [
     "for_scheduled_start",
     "grant",
     "holding",
+    "holding_for",
     "read_under",
     "reads_of",
     "reason_of",
@@ -651,4 +692,5 @@ __all__ = [
     "revoke",
     "script_digest_of",
     "state",
+    "uncovered",
 ]

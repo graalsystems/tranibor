@@ -146,20 +146,25 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
   // Chosen as a sentence (ADR 0338 §3), in the person's own time zone until they pick another.
   const [when, setWhen] = useState({ cron: schedule?.cron ?? DEFAULT_CRON, timezone: schedule?.timezone ?? browserTimezone() });
   const { cron, timezone } = when;
-  const [version, setVersion] = useState<number>((scheduled ?? recipe.revisions[0])?.last_version ?? recipe.current_version);
+  // S102-26: "latest" follows the newest revision a make writes, each run.
+  const [version, setVersion] = useState<number | typeof LATEST>(
+    schedule?.follows_latest ? LATEST : ((scheduled ?? recipe.revisions[0])?.last_version ?? recipe.current_version),
+  );
+  const which = (wanted: number | typeof LATEST) => (wanted === LATEST ? { follow_latest: true } : { version: wanted, follow_latest: false });
   const saved = (answer: ArtifactSchedule) => {
     client.setQueryData(scheduleKey(artifact), answer);
     void onDone();
   };
   const save = useMutation({
-    mutationFn: () => assistantsApi.setArtifactSchedule(artifact, { cron, timezone, enabled: true, version }),
+    mutationFn: () => assistantsApi.setArtifactSchedule(artifact, { cron, timezone, enabled: true, ...which(version) }),
     onSuccess: saved,
   });
   // The form's revision is one the owner's agreement does not cover (409 `agreement_required`): agree, then save.
   const asked = agreementAsked(save.error);
   const agreeThenSave = useAgreeThenSchedule(
     artifact,
-    (wanted) => assistantsApi.setArtifactSchedule(artifact, { cron: wanted.cron ?? cron, timezone: wanted.timezone ?? timezone, enabled: true, version: wanted.version }),
+    (wanted) =>
+      assistantsApi.setArtifactSchedule(artifact, { cron: wanted.cron ?? cron, timezone: wanted.timezone ?? timezone, enabled: true, ...which(wanted.latest ? LATEST : wanted.version) }),
     saved,
   );
   const remove = useMutation({
@@ -181,7 +186,9 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
                 when: runDate(schedule.next_run_at, schedule.timezone, locale),
               })
             : t("shell.automation.schedule.off", { schedule: describeSchedule(schedule.cron, schedule.timezone, locale).sentence })}{" "}
-          {scheduled && t("shell.automation.schedule.runs", { revision: revisionLabel(t, scheduled) })}
+          {schedule.follows_latest
+            ? t("shell.automation.schedule.runsLatest")
+            : scheduled && t("shell.automation.schedule.runs", { revision: revisionLabel(t, scheduled) })}
         </p>
       ) : (
         <p className="text-sm text-ink-muted">{t("shell.automation.schedule.none")}</p>
@@ -196,7 +203,8 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
       <div className="grid gap-2 sm:grid-cols-3">
         <label className="space-y-1 text-xs text-ink-muted">
           <span>{t("shell.automation.schedule.revision")}</span>
-          <Select value={String(version)} onChange={(event) => setVersion(Number(event.target.value))}>
+          <Select value={String(version)} onChange={(event) => setVersion(event.target.value === LATEST ? LATEST : Number(event.target.value))}>
+            <option value={LATEST}>{t("shell.automation.schedule.latest")}</option>
             {recipe.revisions.map((revision) => (
               <option key={revision.version} value={revision.last_version}>
                 {revisionLabel(t, revision)}
@@ -205,8 +213,8 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
           </Select>
         </label>
       </div>
-      <p className="text-xs text-ink-muted">{t("shell.automation.schedule.hint")}</p>
-      {asked && <AgreeFirst asked={asked} pending={agreeThenSave.isPending} onAgree={() => agreeThenSave.mutate({ ...asked, cron, timezone })} />}
+      <p className="text-xs text-ink-muted">{t(version === LATEST ? "shell.automation.schedule.hintLatest" : "shell.automation.schedule.hint")}</p>
+      {asked && <AgreeFirst asked={asked} pending={agreeThenSave.isPending} onAgree={() => agreeThenSave.mutate({ ...asked, cron, timezone, latest: version === LATEST })} />}
       {failed && (
         <Refusal error={failed} />
       )}
@@ -250,14 +258,17 @@ function Reaches({ artifact, recipe }: { artifact: string; recipe: ArtifactRecip
 }
 
 /**
- * The revision the schedule moves to once its owner is back from agreeing at the identity provider: the agreement is to
- * one revision's script (ADR 0338 §2), so moving the schedule may go through the provider, and the move it was for is
- * kept across that round trip in the tab's own storage.
+ * The revision the schedule moves to once its owner is back from agreeing at the identity provider: a revision that reads
+ * more in their name than they agreed to asks for a new agreement (ADR 0338 §2 as amended, S102-25), so moving the
+ * schedule may go through the provider, and the move it was for is kept across that round trip in the tab's own storage.
  */
 const moveAfterAgreementKey = (artifact: string) => `tranibor.move-after-agreement.${artifact}`;
 
 /** A schedule set once its owner agreed: the revision, and when it runs when the form chose it (else the schedule's). */
-type ScheduleAfterAgreement = { version: number; cron?: string; timezone?: string };
+type ScheduleAfterAgreement = { version: number; cron?: string; timezone?: string; latest?: boolean };
+
+/** The schedule form's choice of following the newest revision (S102-26). */
+const LATEST = "latest";
 
 function rememberMoveAfterAgreement(artifact: string, wanted: ScheduleAfterAgreement) {
   try {
@@ -283,6 +294,7 @@ function moveAfterAgreement(search: string, artifact: string): (ScheduleAfterAgr
     version: one.version,
     cron: typeof one.cron === "string" ? one.cron : undefined,
     timezone: typeof one.timezone === "string" ? one.timezone : undefined,
+    latest: one.latest === true,
     agreed: outcome.agreed,
   };
 }
@@ -308,7 +320,7 @@ function useAgreeThenSchedule(artifact: string, schedule: (wanted: ScheduleAfter
       } catch (cause) {
         const consent = offlineConsentUrl(cause);
         if (!consent) throw cause;
-        rememberMoveAfterAgreement(artifact, { version: wanted.version, cron: wanted.cron, timezone: wanted.timezone });
+        rememberMoveAfterAgreement(artifact, { version: wanted.version, cron: wanted.cron, timezone: wanted.timezone, latest: wanted.latest });
         window.location.assign(consent);
         return null;
       }
@@ -347,7 +359,7 @@ function Revisions({ artifact, recipe, locked }: { artifact: string; recipe: Art
       cron: wanted.cron ?? schedule?.cron ?? DEFAULT_CRON,
       timezone: wanted.timezone ?? schedule?.timezone ?? "UTC",
       enabled: true,
-      version: wanted.version,
+      ...(wanted.latest ? { follow_latest: true } : { version: wanted.version, follow_latest: false }),
     });
   const moved = (answer: ArtifactSchedule) => {
     client.setQueryData(scheduleKey(artifact), answer);

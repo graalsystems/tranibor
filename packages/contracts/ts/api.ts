@@ -10929,6 +10929,8 @@ export type ArtifactScheduleSet = {
   enabled?: boolean;
   /** S102-06 (ADR 0334 §6): the revision whose recipe it runs; named, the schedule moves to it, absent, it keeps its own. */
   version?: number | null;
+  /** S102-26: true, each run takes the newest revision a make wrote (with no `version`); false, it runs one revision; absent, a schedule keeps its way. */
+  follow_latest?: boolean | null;
 };
 
 /** An artifact's schedule, as its owner reads it (S97-11). */
@@ -10947,8 +10949,10 @@ export type ArtifactSchedule = {
   last_refusal?: string | null;
   /** Why it stopped by itself: its owner left or lost a right, a file it reads is gone. */
   stopped?: string | null;
-  /** The revision whose recipe it runs; null for a schedule set before S102-06, which runs the newest. */
+  /** The revision whose recipe it runs; null when it follows the newest one (`follows_latest`). */
   version?: number | null;
+  /** S102-26: each run takes the newest revision a make wrote. */
+  follows_latest?: boolean;
   created_at: string;
   updated_at: string;
 };

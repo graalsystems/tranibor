@@ -21641,6 +21641,7 @@ components:
         timezone: { type: string, minLength: 1, maxLength: 64, default: UTC, description: "An IANA time zone." }
         enabled: { type: boolean, default: true }
         version: { type: [integer, "null"], minimum: 1, description: "S102-06 (ADR 0334 §6): the revision whose recipe it runs; named, the schedule moves to it, absent, it keeps its own." }
+        follow_latest: { type: [boolean, "null"], description: "S102-26: true, each run takes the newest revision a make wrote (with no `version`); false, it runs one revision; absent, a schedule keeps its way." }
     ArtifactSchedule:
       type: object
       description: "An artifact's schedule, as its owner reads it (S97-11)."
@@ -21655,7 +21656,8 @@ components:
         last_work_item_id: { type: [string, "null"], description: "The make its last window started." }
         last_refusal: { type: [string, "null"], description: "Why its last window started nothing, while it goes on (a budget spent, an assistant not ready)." }
         stopped: { type: [string, "null"], description: "Why it stopped by itself: its owner left or lost a right, a file it reads is gone." }
-        version: { type: [integer, "null"], description: "The revision whose recipe it runs; null for a schedule set before S102-06, which runs the newest." }
+        version: { type: [integer, "null"], description: "The revision whose recipe it runs; null when it follows the newest one (`follows_latest`)." }
+        follows_latest: { type: boolean, default: false, description: "S102-26: each run takes the newest revision a make wrote." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
     WriteBatch:
