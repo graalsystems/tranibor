@@ -41,6 +41,16 @@ ADR 0338 §2, `automation_delegations`): without one that holds, the window is n
 stops saying "agree to the reads on its page"; the run's work item names the delegation, under which each of
 its reads in their name is judged. Moving the schedule to a revision the delegation does not cover asks for a
 new agreement first.
+
+**Testing the schedule now.** `rehearse` (S102-27, ADR 0338 §2): the owner, in their session, starts now the
+run the schedule would start at its next window, by the same path (the revision the schedule runs, as the
+owner with their rights at that moment, the organisation's switch, then `for_scheduled_start`, its initiator
+`subscriber:`, its work item naming the delegation its reads in their name are judged under), so that its
+success proves the next window's. It is a real run, and writes the artifact's next version as a window's does.
+It leaves the schedule as it was: it claims no window, is never the schedule's last run, and a refusal stops
+nothing. Refused before it starts, it answers the refusal (409 `delegation_required`, …) and starts nothing; a
+call of it refused under the delegation is said on the run (`make_jobs.REHEARSAL_REFUSED`), never by stopping
+the schedule.
 """
 
 from __future__ import annotations
@@ -106,6 +116,8 @@ DELEGATION_REQUIRED: Final = "delegation_required"
 #: this artifact's recipe proposed in its discussion.
 NO_RUN_TO_REPLAY: Final = "no_run_to_replay"
 NOT_A_PROPOSED_REVISION: Final = "not_a_proposed_revision"
+#: Testing the schedule of an artifact that has none (S102-27).
+NOT_SCHEDULED: Final = "not_scheduled"
 #: A recipe that names tools where the organisation's `automations` is not `on` (ADR 0334 §8, S102-10): its
 #: schedule stops and says so, and turning the setting on again does not start it without its owner.
 AUTOMATIONS_OFF: Final = recipe_tools.AUTOMATIONS_OFF
@@ -660,11 +672,17 @@ async def stop_for(session: AsyncSession, item: WorkItem, reason: str) -> bool:
     """The schedule that started `item` stops and says why (ADR 0334 §3: a scheduled run's call needed a
     person): `enabled` false, `stopped` the sentence, told in the discussion. Only the schedule whose latest
     run `item` is, and only while it is on; False when there is none. Read in the platform scope: the run's
-    own door is the organisation's, and a schedule is its owner's alone."""
+    own door is the organisation's, and a schedule is its owner's alone. A rehearsal (S102-27) stops nothing:
+    the sentence is kept on its own run, which says it, and the schedule stays as it was."""
     from ..db.session import in_platform_scope
 
     again = make_jobs.again_of(item)
     if again is None or again.by != make_jobs.ON_SCHEDULE:
+        return False
+    if again.rehearsal:
+        if not (item.documents or {}).get(make_jobs.REHEARSAL_REFUSED):
+            item.documents = {**(item.documents or {}), make_jobs.REHEARSAL_REFUSED: reason[:500]}
+            await session.flush()
         return False
     async with in_platform_scope(session):
         found = await schedule_of(session, again.artifact)
@@ -764,6 +782,66 @@ async def _fire(session: AsyncSession, found: ArtifactSchedule, now: datetime) -
     return f"again:{stamp}" if created else None
 
 
+async def rehearse(
+    session: AsyncSession, principal: Principal, artifact_id: str, *, now: datetime | None = None
+) -> WorkItem:
+    """The owner tests their schedule now (S102-27, ADR 0338 §2): the revision the schedule runs starts as its
+    next window would (`_fire`), as the owner with their rights now, under the delegation that holds for it,
+    its initiator `subscriber:`, so that its reads in their name go through the delegation and not through
+    their session. Their session only (403 `decision_requires_session`); 404 for anyone else; 409
+    `not_scheduled` without a schedule; refused, before anything starts, as the window would be (409
+    `delegation_required`, `no_recipe`, `assistant_not_ready`, …; 403 `automations_off`, …), and then nothing
+    else happens: the schedule is left as it was (no window claimed, no `stopped`, no `last_refusal`, no last
+    run), whether it is on or stopped."""
+    require_person_session(principal, "testing an artifact's schedule")
+    now = now or utcnow()
+    head = await person_artifacts.owned_head(session, principal, artifact_id)  # 404 for anyone else
+    found = await schedule_of(session, head.id)
+    if found is None:
+        raise _refused(NOT_SCHEDULED, "this artifact has no schedule: set one, then test it")
+    user = await session.get(User, found.owner_user_id)
+    if user is None:
+        raise not_found("Artifact", artifact_id)
+    from ..deps import principal_for_user  # `deps` imports the services
+
+    # As the window runs: its owner with their rights at that moment, not the session's narrowing.
+    scheduled = await principal_for_user(session, user, narrow=False)
+    ready = await prepared(session, scheduled, head.id, version=found.version)
+    declared = await _declared(session, scheduled, ready)
+    if ready.recipe.tools:
+        await recipe_tools.refuse_when_off(session, ready.organisation.id)
+    from .automation_delegations import for_scheduled_start  # it reads this module's schedules
+
+    delegation = await for_scheduled_start(session, ready.artifact_id, ready.user, ready.recipe, ready.row.id)
+    item, _ = await _start(
+        session,
+        ready,
+        declared,
+        again=make_jobs.Again(
+            artifact=ready.artifact_id,
+            output=ready.recipe.output,
+            by=make_jobs.ON_SCHEDULE,
+            version=ready.version,
+            delegation=delegation,
+            rehearsal=True,
+        ),
+        key_suffix=f"again-{ready.artifact_id[:8]}-rehearsal-{_stamp(now)}-{utcnow().strftime('%S%f')}",
+        trigger=SCHEDULE,
+    )
+    await audit(
+        session,
+        principal,
+        "artifact.schedule.rehearse",
+        org_id=ready.organisation.id,
+        target_type="artifact",
+        target_id=ready.artifact_id,
+        work_item=item.id,
+        version=ready.version,
+        delegation=delegation,
+    )
+    return item
+
+
 async def run_due(session: AsyncSession, now: datetime | None = None) -> dict[str, str]:
     """One pass over every schedule that is on (the platform scope): `{artifact id: what it started}`. A
     schedule that fails is logged and left for the next pass, never the others."""
@@ -798,6 +876,7 @@ __all__ = [
     "MIN_GAP",
     "NOT_A_RECIPE",
     "NOT_A_RUN",
+    "NOT_SCHEDULED",
     "OFFER_REVOKED",
     "STOPS",
     "TAKEN_TOOL",
@@ -809,6 +888,7 @@ __all__ = [
     "next_window",
     "prepared",
     "put_schedule",
+    "rehearse",
     "run_due",
     "schedule_of",
     "stop_for",

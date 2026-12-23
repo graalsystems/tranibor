@@ -11036,8 +11036,8 @@ export type ArtifactRecipe = {
 export type AutomationRun = {
   work_item_id: string;
   key: string;
-  /** The make the discussion asked for, its owner's hand, its schedule, its owner's hand from an earlier run's page, or a replay on a previous run's recorded answers (S102-18). */
-  started: "discussion" | "by_hand" | "schedule" | "again" | "replay";
+  /** The make the discussion asked for, its owner's hand, its schedule, its owner's hand from an earlier run's page, a replay on a previous run's recorded answers (S102-18), or its owner's test of the schedule (S102-27), which ran as a window would and left the schedule as it was. */
+  started: "discussion" | "by_hand" | "schedule" | "again" | "replay" | "rehearsal";
   started_at: string;
   ended_at?: string | null;
   duration_s?: number | null;
@@ -12264,6 +12264,7 @@ export interface Operations {
   registerMcpOAuthClient: { method: "POST"; path: "/orgs/{org}/mcp-servers/oauth-client"; body: McpOAuthClientRequest; response: McpCatalogueUserConsent };
   registerMyPasskey: { method: "POST"; path: "/me/passkeys"; body: PasskeyRegistration; response: Passkey };
   registerMyPushSubscription: { method: "POST"; path: "/me/push-subscriptions"; body: PushSubscriptionCreate; response: PushSubscriptionDevice };
+  rehearseArtifactSchedule: { method: "POST"; path: "/artifacts/{id}/schedule/rehearse"; body: never; response: ArtifactMadeAgain };
   reimportMemory: { method: "POST"; path: "/projects/{id}/memory/reimport"; body: {
   sources?: Array<string>;
 }; response: void };

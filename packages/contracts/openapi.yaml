@@ -7149,6 +7149,30 @@ paths:
         "204": { description: Removed }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /artifacts/{id}/schedule/rehearse:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [agents]
+      operationId: rehearseArtifactSchedule
+      description: >-
+        The owner tests the schedule now (S102-27, ADR 0338 §2): the revision the schedule runs starts as its next
+        window would, by the same path: as the owner with their rights at that moment, the organisation's
+        `automations` asked first, then the agreement to its reads in the owner's name (`delegation_required`
+        without one that holds), its initiator `subscriber:<email>`, its work item naming the delegation its reads
+        in the owner's name are made under (the delegation's sealed offline token, never the owner's session). Its
+        success proves the next window's. It is a real run: its delivery writes the artifact's next version as a
+        window's does, and its writes are proposed in its batch. It leaves the schedule as it was, on or stopped:
+        it claims no window, is never its `last_work_item_id`, and no refusal stops it or sets `last_refusal`;
+        refused before it starts, it answers the refusal and starts nothing; a call of it refused under the
+        delegation is said in its run's `failure`. Its run's `started` is `rehearsal`. The owner's own gesture,
+        from their session (403 `decision_requires_session`); 404 for anyone else. One audit row
+        (`artifact.schedule.rehearse`).
+      responses:
+        "201": { description: The rehearsal started, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactMadeAgain" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { description: "`code` is `decision_requires_session`, `input_unreadable`, `not_in_audience` or `automations_off`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `not_scheduled` (the artifact has no schedule), `delegation_required` (its revision reads in the owner's name and no agreement holds for it), `no_recipe`, `revision_not_a_recipe`, `taken_tool`, `offer_revoked`, `discussion_gone`, `input_gone`, `assistant_gone`, `assistant_not_ready` or `over_budget`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /artifacts/{id}/delegation:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -22020,7 +22044,7 @@ components:
       properties:
         work_item_id: { type: string }
         key: { type: string }
-        started: { type: string, enum: [discussion, by_hand, schedule, again, replay], description: "The make the discussion asked for, its owner's hand, its schedule, its owner's hand from an earlier run's page, or a replay on a previous run's recorded answers (S102-18)." }
+        started: { type: string, enum: [discussion, by_hand, schedule, again, replay, rehearsal], description: "The make the discussion asked for, its owner's hand, its schedule, its owner's hand from an earlier run's page, a replay on a previous run's recorded answers (S102-18), or its owner's test of the schedule (S102-27), which ran as a window would and left the schedule as it was." }
         started_at: { type: string, format: date-time }
         ended_at: { type: [string, "null"], format: date-time }
         duration_s: { type: [number, "null"] }

@@ -70,6 +70,12 @@ options are a form (§5), and it writes a page dressed in the organisation's loo
      is never covered: it stays a batch the person confirms (ADR 0334 §4).
    - Without one, a scheduled run is refused before it starts, with the sentence "agree to the reads on its page",
      instead of reaching the first read and stopping (S102-03). A run by the owner's gesture needs no delegation.
+   - A run by the owner's gesture reads in their live session, so it proves nothing about the scheduled path. The owner
+     may therefore **rehearse** the schedule now (S102-27): a scheduled run started by their gesture, of the revision
+     the schedule runs, by the scheduled path (the delegation checked before it starts, `subscriber:`, its reads in
+     their name made under the delegation). It is a real run, and writes the next version as a window does; it leaves
+     the schedule as it was: it claims no window, is never the schedule's last run, and a refusal, before it starts or
+     at a call, is said to the owner and on the run, never by stopping the schedule.
    - The status of this point follows ADR 0137's: it is used where the organisation enabled standing delegations,
      and its acceptance waits for the same reviews.
 3. **A schedule is a sentence.**
