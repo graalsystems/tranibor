@@ -64,6 +64,13 @@ MAX_RESOURCE_PAGES = 1000
 #: they do not implement 2026-07-28, and answer an offer of it with a version listed here.
 CLIENT_VERSIONS: Final = ("2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 
+#: The MCP Apps extension (SEP-1865, 2026-01-26) and the one type of interface the console shows. Said in
+#: `initialize`, whatever the connector's settings: a server then announces which tools have an interface, and
+#: whether one is shown is decided by the platform (ADR 0353).
+UI_EXTENSION: Final = "io.modelcontextprotocol/ui"
+UI_MIME_TYPE: Final = "text/html;profile=mcp-app"
+CLIENT_CAPABILITIES: Final[dict[str, Any]] = {"extensions": {UI_EXTENSION: {"mimeTypes": [UI_MIME_TYPE]}}}
+
 #: Headers computed per request (an OAuth token from a cache, a per-call signed assertion). The
 #: argument is `refresh`: True after a 401, when a cached credential must be renewed.
 HeadersProvider = Callable[[bool], Awaitable[Mapping[str, str]]]
@@ -332,7 +339,7 @@ class McpClient:
             "initialize",
             {
                 "protocolVersion": CLIENT_VERSIONS[0],
-                "capabilities": {},
+                "capabilities": CLIENT_CAPABILITIES,
                 "clientInfo": {"name": wire.MCP_CLIENT_NAME, "version": "1"},
             },
         )

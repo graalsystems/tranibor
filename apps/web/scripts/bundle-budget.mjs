@@ -226,7 +226,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // administration's home (#3675), the procedures' panel (#3695) and the ready items' fold (#3679) were each under it
 // when they were checked, on an older main. The network pages (#3688, #3689) bring it to 4772 kB, and the hosts an
 // uninstalled connector closes, then each host's last call, to about 4777 kB. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4780);
+// 2026-12-23 (S107-01, ADR 0353): 4780 -> 4810 kB. A server's own interface in a discussion (its card, the two-way
+// bridge with its page, the keyboard kept out of it, their messages in both languages) adds 18 kB: 4785 kB measured on
+// 0371c508d, whose console is e4f89e602's, and about 4795 kB with the network pages above. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4810);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

@@ -2920,6 +2920,8 @@ export type ConversationMessage = {
   decisions?: Array<AgentDecision>;
   /** S95-03 (ADR 0295 §5): the artifacts the turn of this answer wrote, each at the version it wrote, those that still exist; `GET /artifacts/{id}` lists the versions and `/artifacts/{id}/versions/{version}/export` serves each as a file. */
   artifacts?: Array<MessageArtifact>;
+  /** ADR 0353: the calls of this answer's turn whose MCP server shows an interface of its own, in call order, the last six; `POST .../interfaces/{id}/open` opens one. */
+  interfaces?: Array<MessageInterface>;
   /** S63-78: on the notice a finished task posted, its report (summary, numbered sources, link), read from the quoted message the transcript leaves out; null elsewhere. */
   report?: ConversationReport | null;
   /** S63-93: the discussion's images this message of the person attached (ids of `GET .../files`; `.../files/{id}/content` serves each). */
@@ -2930,6 +2932,59 @@ export type ConversationMessage = {
   phrase?: Phrase | null;
   /** When the message was written: a question, when the person sent it; an answer, when it was complete. Read from the conversation's journal; null when unknown (a conversation older than its journal, or text the journal no longer holds). */
   at?: string | null;
+};
+
+/** An MCP server's own interface for a call an answer's turn made (MCP Apps, ADR 0353): where to open it, never its content. */
+export type MessageInterface = {
+  id: string;
+  /** The connector's name. */
+  connector: string;
+  /** The name people read of it. */
+  connector_title: string;
+  operation: string;
+  /** The tool's title as its server announces it, else the operation's name. */
+  title: string;
+};
+
+/** Where the console frames an MCP server's own interface, and what it feeds it (ADR 0353). Never kept: asked for at each opening. */
+export type ConversationInterfaceOpened = {
+  /** On the deployment's content origin. */
+  url: string;
+  expires_at: string;
+  /** The tool that was called, as MCP describes it: `name`, `title`, `description`, `inputSchema`. */
+  tool: {
+    [key: string]: unknown;
+  };
+  arguments: {
+    [key: string]: unknown;
+  };
+  /** The call's MCP result, whole, its secrets masked. */
+  result: {
+    [key: string]: unknown;
+  };
+  /** The domains its server declares that no administrator approved: the interface does not reach them. */
+  missing_domains?: Array<string>;
+  /** The domains it reaches: what it shows can be sent there. */
+  open_domains?: Array<string>;
+  /** Whether the server wants a border around it (`prefersBorder`). */
+  border?: boolean;
+};
+
+export type ConversationInterfaceCall = {
+  name: string;
+  arguments?: {
+    [key: string]: unknown;
+  };
+};
+
+/** What a call of the interface became: one of the two. */
+export type ConversationInterfaceAnswer = {
+  /** The MCP result, for a read, or a refusal said as one. */
+  result?: {
+    [key: string]: unknown;
+  } | null;
+  /** The proposal the person decides, for a write. */
+  action?: ConversationAction | null;
 };
 
 /** S63-78: what a finished research left in the discussion. The text is untrusted data written by the run's agent from what it read: a client shows it as data, with links only to safe addresses. */
@@ -11222,6 +11277,7 @@ export interface Operations {
   bindAssistantLaunch: { method: "PUT"; path: "/orgs/{org}/assistants/{slug}/launches/{launch}"; body: AssistantLaunchBind; response: Assistant };
   bindAssistantNeed: { method: "PUT"; path: "/orgs/{org}/assistants/{slug}/bindings/{need}"; body: AssistantBind; response: Assistant };
   callAgentSessionTool: { method: "POST"; path: "/internal/agent-sessions/{id}/tools/{name}"; body: AgentSessionToolCall; response: AgentSessionToolAnswer };
+  callFromMyConversationInterface: { method: "POST"; path: "/me/conversations/{conversation_id}/interfaces/{interface_id}/calls"; body: ConversationInterfaceCall; response: ConversationInterfaceAnswer };
   callRunTool: { method: "POST"; path: "/internal/runs/{id}/tools/{name}"; body: {
   [key: string]: unknown;
 }; response: {
@@ -11752,6 +11808,7 @@ export interface Operations {
   openMyAssistantConversation: { method: "POST"; path: "/me/assistants/{org}/{slug}/conversations"; body: AssistantConversationOpen; response: Conversation };
   openMyCodeSession: { method: "POST"; path: "/me/code-sessions"; body: CodeSessionOpen; response: CodeSessionOpened };
   openMyConversation: { method: "POST"; path: "/me/conversations"; body: MyConversationOpen; response: Conversation };
+  openMyConversationInterface: { method: "POST"; path: "/me/conversations/{conversation_id}/interfaces/{interface_id}/open"; body: never; response: ConversationInterfaceOpened };
   openWorkItemArtifactPage: { method: "POST"; path: "/work-items/{id}/artifacts/{ref}/page"; body: never; response: ArtifactPageAddress };
   pauseMyRunner: { method: "POST"; path: "/me/runners/{org}/pause"; body: never; response: PersonalRunner };
   pauseOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/pause"; body: never; response: Outpost };

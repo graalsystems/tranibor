@@ -67,6 +67,7 @@ from .identity_exchange import (
 )
 from .mcp_gateway import RouteRefusal, connector_client, route_of, tool_error
 from .mcp_gateway_identity import identity_of_run
+from .mcp_interfaces import for_the_model, interfaces_on
 from .org_connector_access import may_use
 from .platform_network import (
     WHERE,
@@ -356,6 +357,7 @@ async def tools_of_selection(  # noqa: PLR0913 - one selection: what, where, who
     left_out: dict[str, str] | None = None,
     person: frozenset[str] | None = None,
     service_decides: bool = False,
+    for_an_interface: bool = False,
 ) -> dict[str, BrokerTool]:
     """What a selection reaches in a project: the run's, or a session's agent's (S41-09). `left_out`, when
     given, collects every operation of a named connector that is NOT offered, with why (S90-18): the same
@@ -370,9 +372,10 @@ async def tools_of_selection(  # noqa: PLR0913 - one selection: what, where, who
     (ADR 0279). `service_decides` (ADR 0282, Ask's connectors only) leaves the rights to the service that
     exposes the connector, which applies the person's own: the organisation's and the project's policy, the
     plugin's approval floor, the operations' groups and the approval conditions no longer filter; an
-    undeclared tool and a drifted definition still do (`connectors.held_back`)."""
+    undeclared tool and a drifted definition still do (`connectors.held_back`). `for_an_interface` (ADR 0353)
+    keeps the tools the server reserves to its own interface, which no model is ever offered."""
     tools = await _tools_of_connectors(
-        session, selection, project, None, bound, left_out, person, service_decides
+        session, selection, project, None, bound, left_out, person, service_decides, for_an_interface
     )
     for entry in profiles:
         for name, tool in (await _profile_tools(session, entry, project, report, person)).items():
@@ -425,7 +428,7 @@ async def _profile_tools(
     return {t.name: t for t in ranked}
 
 
-async def _tools_of_connectors(
+async def _tools_of_connectors(  # noqa: PLR0913 - one selection, as `tools_of_selection`
     session: AsyncSession,
     selection: Selection,
     project: Project,
@@ -434,6 +437,7 @@ async def _tools_of_connectors(
     left_out: dict[str, str] | None = None,
     person: frozenset[str] | None = None,
     service_decides: bool = False,
+    for_an_interface: bool = False,
 ) -> dict[str, BrokerTool]:
     """The tools of named connectors; `only` keeps the operations of that set (a profile's tools); a
     connector of `bound` is reached whatever its availability (`tools_of_selection`). `left_out` collects
@@ -467,6 +471,9 @@ async def _tools_of_connectors(
         # ADR 0279: a connector with `user_groups` is for the members of those groups only; `/access` says so
         # once for the connector (`agent_reach._restricted_connectors`), not per operation.
         if not may_use(connector.user_groups, person):
+            continue
+        if not for_an_interface and not for_the_model(operation.interface):
+            skipped[name] = "the server reserves it to its own interface"
             continue
         # ADR 0074: an organisation connector restricted to selected projects reaches only those.
         if (
@@ -1139,6 +1146,17 @@ async def _refuse_without_the_member_token(
     await member_secrets.refuse_missing(instance, sent, org.slug if org is not None else "")
 
 
+#: The last call's result, whole, for its server's interface (ADR 0353): its secrets masked, never cut,
+#: `None` when the connector shows none. `_call` resets it at its start; `result_for_the_interface` reads it.
+_WHOLE_RESULT: ContextVar[dict[str, Any] | None] = ContextVar("whole_result", default=None)
+
+
+def result_for_the_interface() -> dict[str, Any] | None:
+    """What the last call of this task answered, for the interface its server shows of it: the model reads a
+    bounded text, an interface needs the object. `None` when the connector's interfaces are not turned on."""
+    return _WHOLE_RESULT.get()
+
+
 async def _client_for(
     session: AsyncSession,
     tool: BrokerTool,
@@ -1293,6 +1311,7 @@ async def _call(
     instance = tool.connector
     _MEMBER_FIELDS_SENT.set(())
     _IDENTITY_USED.set(None)
+    _WHOLE_RESULT.set(None)
     # ADR 0105, ADR 0149: how the connector is reached is decided first; a refusal of the route (the
     # gateway's, an outpost's) leaves nothing behind.
     try:
@@ -1360,6 +1379,8 @@ async def _call(
     # A job (ADR 0056) has no model to protect: a snapshot's seven years of bars are its input, and a
     # cut answer is no bars at all. It is masked, never cut (S40-13b).
     job = run is not None and run.backend == "job"
+    if interfaces_on(instance):
+        _WHOLE_RESULT.set(_masked(result))
     return (200 if not result.get("isError") else 422), bounded_result(
         result, tool.operation.result_max_bytes, cut=not job
     )

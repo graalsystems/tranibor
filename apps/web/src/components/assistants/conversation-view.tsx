@@ -12,6 +12,7 @@ import { ProposalCard, ProposalReceipt } from "@/components/ask/proposal-card";
 import { Card, ReadState } from "@/components/ui";
 import { assistantsApi } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
+import { useHeldActions } from "@/lib/interface-held";
 import { unsentForAccount } from "@/lib/assistants";
 import { isResearchProposal } from "@/lib/research";
 
@@ -34,10 +35,12 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
   const slug = conversation.data?.assistant ?? hintSlug;
   const known = (mine.data?.items ?? []).find((a) => a.org === org && a.slug === slug);
   const preview = useArtifactPreview(conversation.data);
+  // What a service's card is asking the person now is asked there (ADR 0353), not a second time here.
+  const held = useHeldActions();
   // Research proposals are offered by AskThread itself (the side panel shows them too).
   // A confirmed write the source never received for want of the person's account stays a card (S63-121).
   const waiting = (actions.data?.items ?? []).filter(
-    (a) => (a.status === "proposed" || unsentForAccount(a) !== null) && !isResearchProposal(a),
+    (a) => (a.status === "proposed" || unsentForAccount(a) !== null) && !isResearchProposal(a) && !held.has(a.id),
   );
   const done = (actions.data?.items ?? []).filter((a) => a.status === "executed" && a.receipt && !isResearchProposal(a));
   return (

@@ -36,6 +36,13 @@
       "licence": "Apache-2.0"
     },
     {
+      "name": "interface",
+      "version": "1.0.0",
+      "file": "interface-1.0.0.js",
+      "sha256": "92ebf0efa4ea09708aaf54eb055a641b439023f44d0294665da89fc1ef6b3d10",
+      "licence": "Apache-2.0"
+    },
+    {
       "name": "@fontsource-variable/geist",
       "version": "5.3.0",
       "file": "geist-latin-wght-5.3.0.woff2",

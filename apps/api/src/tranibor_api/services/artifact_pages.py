@@ -455,7 +455,11 @@ async def resolve(token: str) -> ContentPage | None:
     are read, and their digest checked, for the shell as for the page (point 6)."""
     settings = get_settings()
     page = tokens.read(token, settings)
-    if page is None or not OPENED.admits(page.session_id)[0]:
+    if page is None:
+        from . import conversation_interfaces  # a server's own interface (ADR 0353), sealed for its own use
+
+        return await conversation_interfaces.resolve(token)
+    if not OPENED.admits(page.session_id)[0]:
         return None
     try:
         console = console_origin(page.console)

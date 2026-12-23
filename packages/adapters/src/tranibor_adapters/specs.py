@@ -131,10 +131,37 @@ def _check_confirm_argument(name: Any) -> None:
         )
 
 
+#: The most domains one connector's interfaces may name (ADR 0353): each is written in a policy header.
+MAX_INTERFACE_DOMAINS = 32
+#: `https://host` or `https://*.host`: an https origin a policy can name, with no path and no port.
+INTERFACE_DOMAIN_PATTERN = (
+    r"^https://(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+)
+
+
+def _check_interfaces(config: dict[str, Any]) -> None:
+    """`interfaces` and `interface_domains` (ADR 0353): whether the server's own interfaces are shown in
+    discussions, and the domains the administrator lets them load from and call."""
+    if config.get("interfaces") is not None and not isinstance(config["interfaces"], bool):
+        raise ConfigurationError("`interfaces` is true or false")
+    domains = config.get("interface_domains")
+    if domains is None:
+        return
+    if not isinstance(domains, list) or len(domains) > MAX_INTERFACE_DOMAINS:
+        raise ConfigurationError(f"`interface_domains` is a list of at most {MAX_INTERFACE_DOMAINS} domains")
+    for domain in domains:
+        if not isinstance(domain, str) or re.fullmatch(INTERFACE_DOMAIN_PATTERN, domain) is None:
+            raise ConfigurationError(
+                f"`interface_domains`: `{domain}` is not `https://host` or `https://*.host`, in lower case, "
+                "with no path"
+            )
+
+
 def _mcp_check(config: dict[str, Any]) -> None:
     """A direct MCP server's authentication: a known scheme, and for `oauth_client_credentials` a token
     endpoint and a client id (the secret is sealed, never in the configuration)."""
     _check_confirm_argument(config.get("confirm_argument"))
+    _check_interfaces(config)
     if config.get("lists_per_person") is not None and not isinstance(config["lists_per_person"], bool):
         raise ConfigurationError("`lists_per_person` is true or false")
     scheme = config.get("auth_scheme", "bearer")
@@ -1202,6 +1229,22 @@ _SHIPPED_SPECS: dict[tuple[str, str], ConnectorTypeSpec] = {
                     "may not use): Ask then lists it as each person and offers only what it lists for them, "
                     "within the operations in force. Declare it only for such a server: it costs a listing "
                     "per person",
+                },
+                "interfaces": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "show this server's own interfaces (MCP Apps) in discussions: a card the "
+                    "server wrote, in an isolated frame, fed with the result of the call that opened it. It "
+                    "reads this server's tools as the person; a write asks them first",
+                },
+                "interface_domains": {
+                    "type": "array",
+                    "items": {"type": "string", "pattern": INTERFACE_DOMAIN_PATTERN},
+                    "maxItems": MAX_INTERFACE_DOMAINS,
+                    "description": "the domains those interfaces may load from and call "
+                    "(`https://cdn.example.com`, `https://*.example.com`), among those the server "
+                    "declares: a card says which ones it asks for and does not have. What a card shows can "
+                    "be sent there",
                 },
                 "timeout_s": {"type": "number", "default": 30},
             },

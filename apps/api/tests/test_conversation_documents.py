@@ -844,11 +844,12 @@ def test_the_tool_names_the_libraries_a_page_may_load_and_no_other() -> None:
     from tranibor_api.content import libraries
     from tranibor_api.services.conversation_documents import WRITE_TOOL, WRITE_TOOL_WITH_RECORDS
 
-    # The report's renderer is the platform's page, not a script a model's page loads (S97-06).
+    # The report's renderer is the platform's page (S97-06) and the relay is the shell of a server's own
+    # interface (ADR 0353): neither is a script a model's page loads.
     scripts = [
         library
         for library in libraries.load().values()
-        if library.is_script and library.name != libraries.REPORT
+        if library.is_script and library.name not in {libraries.REPORT, libraries.INTERFACE}
     ]
     firsts = {library.name: library for library in reversed(scripts)}
     for tool, records in ((WRITE_TOOL, False), (WRITE_TOOL_WITH_RECORDS, True)):
@@ -857,7 +858,7 @@ def test_the_tool_names_the_libraries_a_page_may_load_and_no_other() -> None:
         told = [library for library in firsts.values() if records or library.name != libraries.RECORDS]
         assert named == {f"/libs/{library.file}" for library in told}, records
         assert not any(library.file in tool.description for library in scripts if library not in told)
-        assert "report-" not in tool.description
+        assert "report-" not in tool.description and "interface-" not in tool.description
         assert "woff2" not in tool.description, "a font is the stylesheet's, not the model's"
 
 

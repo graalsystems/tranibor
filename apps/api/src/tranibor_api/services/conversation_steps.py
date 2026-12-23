@@ -53,6 +53,7 @@ from ..schemas.agent_sessions import (
     AgentTurnUsage,
     Conversation,
     MessageArtifact,
+    MessageInterface,
     SourceKind,
     StepKind,
 )
@@ -73,6 +74,10 @@ JOURNAL_DRAFT = "turn.draft"
 #: A version of an artifact the turn wrote (S95-03, ADR 0295 §5, `conversation_documents`): its head, its
 #: name, its version and its layout, never its content.
 JOURNAL_ARTIFACT = "turn.artifact"
+#: A call whose server shows an interface of it (`conversation_interfaces.note`, ADR 0353), and the most an
+#: answer shows: the last ones its turn opened.
+JOURNAL_INTERFACE = "turn.interface"
+MAX_INTERFACES = 6
 #: What the turn cost (S63-87): model, tokens, tool calls, money, time; written when the turn settles.
 JOURNAL_USAGE = "turn.usage"
 #: The `events` a client may ask for, by the event each one switches on.
@@ -808,6 +813,7 @@ _TURN_ROWS = frozenset(
         JOURNAL_REACH,
         JOURNAL_DRAFT,
         JOURNAL_ARTIFACT,
+        JOURNAL_INTERFACE,
         JOURNAL_USAGE,
         CONTEXT_EVENT,
     }
@@ -824,6 +830,8 @@ def _keep_row(turn: dict[str, Any], type_: str, payload: Any) -> None:
         turn["decisions"].append(AgentDecision.model_validate(payload))
     elif type_ == JOURNAL_ARTIFACT:
         turn["artifacts"].append(dict(payload or {}))
+    elif type_ == JOURNAL_INTERFACE:
+        turn["interfaces"].append(dict(payload or {}))
     elif type_ == JOURNAL_REACH:
         turn["reach"] = AgentReach.model_validate(payload)
     elif type_ == JOURNAL_USAGE:
@@ -832,6 +840,20 @@ def _keep_row(turn: dict[str, Any], type_: str, payload: Any) -> None:
     elif type_ == CONTEXT_EVENT:
         # The meter keeps the last call of a response: the last row is the context the answer left.
         turn["context"] = breakdown_of(payload) or turn["context"]
+
+
+def _interfaces_of(turn: dict[str, Any]) -> list[MessageInterface]:
+    """`messages[].interfaces` (ADR 0353): the last calls of the turn whose server shows an interface."""
+    return [
+        MessageInterface(
+            id=str(row["interface"]),
+            connector=str(row["connector"]),
+            connector_title=str(row.get("connector_title") or row["connector"]),
+            operation=str(row["operation"]),
+            title=str(row.get("title") or row["operation"]),
+        )
+        for row in turn["interfaces"][-MAX_INTERFACES:]
+    ]
 
 
 async def _give_artifacts(
@@ -931,6 +953,7 @@ async def attach_to_messages(
                 "reach": None,
                 "decisions": [],
                 "artifacts": [],
+                "interfaces": [],
                 "text": None,
                 "response": None,
                 "usage": None,
@@ -966,6 +989,7 @@ async def attach_to_messages(
             )
             message.reach = turn["reach"]
             message.decisions = turn["decisions"]
+            message.interfaces = _interfaces_of(turn)
             message.usage = turn["usage"]
             if message.usage is not None:
                 message.usage.context = turn["context"]

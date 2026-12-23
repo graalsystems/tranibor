@@ -26,6 +26,8 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from ..config import Settings
 
 PURPOSE = b"tranibor/artifact-page/v1"
+#: A server's own interface (ADR 0353): sealed under a key of its own, so neither address opens the other.
+INTERFACE_PURPOSE = b"tranibor/mcp-interface/v1"
 _NONCE = 12
 TTL_S = 300
 #: What holds the revision: a person's artifact (`holder_id` is its head), or a work item.
@@ -48,17 +50,31 @@ class PageToken:
     console: str
 
 
-def _cipher(secret: str) -> AESGCM:
-    return AESGCM(HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=PURPOSE).derive(secret.encode()))
+@dataclass(frozen=True, slots=True)
+class InterfaceToken:
+    """The interface of a call kept in a discussion (`services.conversation_interfaces`)."""
+
+    user_id: str
+    session_id: str
+    interface_id: str
+    #: The page's bytes, as the server gave them when the address was asked for.
+    digest: str
+    #: The domains the server asked for them, by what for: what it gets is decided when the page is served.
+    asked: dict[str, list[str]]
+    console: str
 
 
-def _sealed(claims: dict[str, Any], settings: Settings) -> str:
+def _cipher(secret: str, purpose: bytes) -> AESGCM:
+    return AESGCM(HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=purpose).derive(secret.encode()))
+
+
+def _sealed(claims: dict[str, Any], settings: Settings, purpose: bytes = PURPOSE) -> str:
     nonce = os.urandom(_NONCE)
-    sealed = _cipher(settings.session_secret).encrypt(nonce, json.dumps(claims).encode(), PURPOSE)
+    sealed = _cipher(settings.session_secret, purpose).encrypt(nonce, json.dumps(claims).encode(), purpose)
     return base64.urlsafe_b64encode(nonce + sealed).decode().rstrip("=")
 
 
-def _unsealed(token: str, settings: Settings) -> dict[str, Any] | None:
+def _unsealed(token: str, settings: Settings, purpose: bytes) -> dict[str, Any] | None:
     try:
         raw = base64.b64decode(token + "=" * (-len(token) % 4), altchars=b"-_", validate=True)
     except ValueError:
@@ -66,7 +82,8 @@ def _unsealed(token: str, settings: Settings) -> dict[str, Any] | None:
     # Never an empty key: it is one anyone can seal with.
     for secret in filter(None, (settings.session_secret, settings.session_secret_previous)):
         try:
-            claims: dict[str, Any] = json.loads(_cipher(secret).decrypt(raw[:_NONCE], raw[_NONCE:], PURPOSE))
+            opened = _cipher(secret, purpose).decrypt(raw[:_NONCE], raw[_NONCE:], purpose)
+            claims: dict[str, Any] = json.loads(opened)
         except (InvalidTag, ValueError):
             continue
         return claims
@@ -76,13 +93,27 @@ def _unsealed(token: str, settings: Settings) -> dict[str, Any] | None:
 def mint(page: PageToken, settings: Settings) -> tuple[str, int]:
     """The token, and the second (epoch) it stops opening anything."""
     expires = int(time.time()) + TTL_S
-    return _sealed({**asdict(page), "exp": expires}, settings), expires
+    return _sealed({**asdict(page), "exp": expires}, settings, PURPOSE), expires
 
 
 def read(token: str, settings: Settings) -> PageToken | None:
     """What an unexpired token sealed for this purpose says; `None` for anything else."""
-    claims = _unsealed(token, settings)
+    claims = _unsealed(token, settings, PURPOSE)
     if claims is None or claims.get("exp", 0) < time.time():
         return None
     said: dict[str, Any] = {field.name: claims.get(field.name) for field in fields(PageToken)}
     return None if None in said.values() else PageToken(**said)
+
+
+def mint_interface(interface: InterfaceToken, settings: Settings) -> tuple[str, int]:
+    """The token of an interface's address, and the second (epoch) it stops opening anything."""
+    expires = int(time.time()) + TTL_S
+    return _sealed({**asdict(interface), "exp": expires}, settings, INTERFACE_PURPOSE), expires
+
+
+def read_interface(token: str, settings: Settings) -> InterfaceToken | None:
+    claims = _unsealed(token, settings, INTERFACE_PURPOSE)
+    if claims is None or claims.get("exp", 0) < time.time():
+        return None
+    said: dict[str, Any] = {field.name: claims.get(field.name) for field in fields(InterfaceToken)}
+    return None if None in said.values() else InterfaceToken(**said)

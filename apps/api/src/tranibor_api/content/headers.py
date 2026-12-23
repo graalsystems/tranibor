@@ -12,6 +12,7 @@ import re
 from html import escape
 
 from ..theme import Mode
+from .interface_sources import InterfaceSources
 
 #: The powerful features a page never gets, denied twice: by the frame's `allow` attribute and by the
 #: response's `Permissions-Policy`.
@@ -63,6 +64,12 @@ def _source(origin: str) -> str:
     if not _SOURCE.fullmatch(origin):
         raise ValueError(f"`{origin}` is not an origin a policy can name")
     return origin
+
+
+def _script(file: str) -> str:
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*\.js", file):
+        raise ValueError(f"`{file}` is not the name of a script's file")
+    return file
 
 
 def _answer(policy: tuple[str, ...], *, frame_only: bool) -> dict[str, str]:
@@ -159,13 +166,11 @@ def report_headers(content_origin: str, console_origin: str, renderer: str) -> d
     enforces Trusted Types: the renderer has none, and one added by mistake would fail rather than parse a
     text. The renderer draws no image: `img-src` and `media-src` name nothing."""
     origin = _source(content_origin)
-    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*\.js", renderer):
-        raise ValueError(f"`{renderer}` is not the name of a renderer's file")
     return _answer(
         (
             "sandbox allow-scripts",
             "default-src 'none'",
-            f"script-src {origin}/libs/{renderer}",
+            f"script-src {origin}/libs/{_script(renderer)}",
             "style-src 'unsafe-inline'",
             "img-src 'none'",
             "media-src 'none'",
@@ -179,6 +184,62 @@ def report_headers(content_origin: str, console_origin: str, renderer: str) -> d
             "webrtc 'block'",
             "require-trusted-types-for 'script'",
             "trusted-types 'none'",
+            f"frame-ancestors {origin} {_source(console_origin)}",
+        ),
+        frame_only=True,
+    )
+
+
+def interface_shell_headers(content_origin: str, console_origin: str, relay: str) -> dict[str, str]:
+    """The shell of a server's own interface (ADR 0353): the page's shell, plus one script of the platform,
+    which carries messages between the console and the frame and reads none (`page-libs/interface.js`)."""
+    origin = _source(content_origin)
+    return _answer(
+        (
+            "default-src 'none'",
+            f"script-src {origin}/libs/{_script(relay)}",
+            "style-src 'unsafe-inline'",
+            f"frame-src {origin}",
+            f"frame-ancestors {_source(console_origin)}",
+        ),
+        frame_only=True,
+    )
+
+
+#: A domain an interface was granted: `https://host`, `https://*.host`, and the same in `wss` to connect to.
+_GRANTED = re.compile(r"(?:https|wss)://(?:\*\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+")
+
+
+def _granted(domains: tuple[str, ...]) -> str:
+    for domain in domains:
+        if not _GRANTED.fullmatch(domain):
+            raise ValueError(f"`{domain}` is not a domain a policy can name")
+    return "".join(f" {domain}" for domain in domains)
+
+
+def interface_headers(content_origin: str, console_origin: str, sources: InterfaceSources) -> dict[str, str]:
+    """A server's own interface (ADR 0353): a page's walls, and the domains the organisation's administrator
+    approved among the ones the server declared, each for what it was declared for. Without any it reaches no
+    network, as a page. `allow-forms` lets its own script hear a form's `submit`; `form-action 'none'` still
+    sends none."""
+    origin = _source(content_origin)
+    resource, connect = _granted(sources.resource), _granted(sources.connect)
+    return _answer(
+        (
+            "sandbox allow-scripts allow-forms",
+            "default-src 'none'",
+            f"script-src 'unsafe-inline'{resource}",
+            f"style-src 'unsafe-inline'{resource}",
+            f"img-src data: blob:{resource}",
+            f"media-src data: blob:{resource}",
+            f"font-src data:{resource}",
+            f"connect-src{connect or " 'none'"}",
+            f"frame-src{_granted(sources.frame) or " 'none'"}",
+            "form-action 'none'",
+            "base-uri 'none'",
+            "worker-src 'none'",
+            "object-src 'none'",
+            "webrtc 'block'",
             f"frame-ancestors {origin} {_source(console_origin)}",
         ),
         frame_only=True,
@@ -225,6 +286,22 @@ def shell_document(
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Page</title>'
         "<style>html,body{margin:0;height:100%}iframe{display:block;border:0;width:100%;height:100%}</style>"
         f'</head><body><iframe title="Page" src="{address}" sandbox="{sandbox}" '
+        f'referrerpolicy="no-referrer" allow="{escape(ALLOW, quote=True)}"></iframe></body></html>'
+    ).encode()
+
+
+def interface_shell_document(content_origin: str, token: str, console_origin: str, relay: str) -> bytes:
+    """The shell of a server's interface: the relay first, so that no message of the frame is lost, then the
+    frame. The relay reads which console it speaks to from its own element."""
+    origin = _source(content_origin)
+    address, console = escape(f"{origin}/p/{token}", quote=True), escape(_source(console_origin), quote=True)
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Interface</title>'
+        # The frame of a page with no background of its own shows the console's behind it.
+        "<style>html,body{margin:0;height:100%;background:transparent}"
+        "iframe{display:block;border:0;width:100%;height:100%}</style>"
+        f'<script src="{origin}/libs/{_script(relay)}" data-console="{console}"></script></head>'
+        f'<body><iframe title="Interface" src="{address}" sandbox="allow-scripts allow-forms" '
         f'referrerpolicy="no-referrer" allow="{escape(ALLOW, quote=True)}"></iframe></body></html>'
     ).encode()
 

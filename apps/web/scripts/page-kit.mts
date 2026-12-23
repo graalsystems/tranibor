@@ -17,6 +17,8 @@
  * - `records-<RECORDS_VERSION>.js` (S97-09d, ADR 0314 §4): the platform's own script, `scripts/page-libs/records.js`,
  *   which a page loads to reach its records through the console (`Records.list`, `get`, `put`, `delete`, `can`).
  *   Versioned as the kit is: other bytes need a higher RECORDS_VERSION, and a file once served stays.
+ * - `interface-<INTERFACE_VERSION>.js` (ADR 0353): the relay of an MCP server's own interface,
+ *   `scripts/page-libs/interface.js`, which the shell of its frame loads. No page names it.
  *
  * Nothing is copied by hand: bump the packages, run `pnpm page:kit`, commit. The drift test
  * (`tests/page-kit-drift.test.ts`) fails when the committed files differ from what this makes.
@@ -36,8 +38,11 @@ export const REPORT = "report";
 /** The records library's own version (S97-09d): what a page names (`/libs/records-<version>.js`). */
 export const RECORDS_VERSION = "1.0.0";
 export const RECORDS = "records";
+/** The interface relay's own version (ADR 0353), and its name in the manifest (`libraries.INTERFACE`). */
+export const INTERFACE_VERSION = "1.0.0";
+export const INTERFACE = "interface";
 /** The scripts named by version: a former one stays listed when a new one is added (a page or a revision may name it). */
-const VERSIONED: ReadonlySet<string> = new Set([KIT, REPORT, RECORDS]);
+const VERSIONED: ReadonlySet<string> = new Set([KIT, REPORT, RECORDS, INTERFACE]);
 const WEB = resolve(import.meta.dirname, "..");
 export const LIBS = resolve(WEB, "../api/src/tranibor_api/content/libs");
 export const MANIFEST = join(LIBS, "manifest.json");
@@ -177,6 +182,31 @@ async function records(): Promise<{ script: Buffer; licence: Buffer }> {
   return { script, licence: Buffer.from(licence) };
 }
 
+/** The relay of an MCP server's interface: the platform's own source, built like the records library. */
+async function interfaceRelay(): Promise<{ script: Buffer; licence: Buffer }> {
+  const made = await build({
+    entryPoints: [join(WEB, "scripts/page-libs/interface.js")],
+    absWorkingDir: WEB,
+    bundle: true,
+    minify: false,
+    format: "iife",
+    target: "es2020",
+    platform: "browser",
+    charset: "utf8",
+    legalComments: "none",
+    write: false,
+    logLevel: "silent",
+  });
+  const banner = `/*! Tranibor interface relay ${INTERFACE_VERSION} (ADR 0353). Licence: ${licenceFile(`${INTERFACE}-${INTERFACE_VERSION}.js`)} */\n`;
+  const script = Buffer.concat([Buffer.from(banner), Buffer.from(made.outputFiles[0]!.contents)]);
+  const licence = [
+    `The Tranibor interface relay ${INTERFACE_VERSION} is the platform's own code, built from apps/web/scripts/page-libs/interface.js.`,
+    "Copyright GRAAL.SYSTEMS SAS. Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0",
+    "",
+  ].join("\n");
+  return { script, licence: Buffer.from(licence) };
+}
+
 /** Geist and Geist Mono: the variable latin files, as `@graalsystems/fonts` ships them. */
 const FONTS = [
   { name: "@fontsource-variable/geist", source: "geist-latin-wght-normal.woff2", stem: "geist-latin-wght" },
@@ -205,6 +235,12 @@ export async function plannedKit(): Promise<Planned> {
   files.set(recordsFile, own.script);
   files.set(licenceFile(recordsFile), own.licence);
   libraries.push({ name: RECORDS, version: RECORDS_VERSION, file: recordsFile, sha256: sha256(own.script), licence: "Apache-2.0" });
+
+  const relay = await interfaceRelay();
+  const relayFile = `${INTERFACE}-${INTERFACE_VERSION}.js`;
+  files.set(relayFile, relay.script);
+  files.set(licenceFile(relayFile), relay.licence);
+  libraries.push({ name: INTERFACE, version: INTERFACE_VERSION, file: relayFile, sha256: sha256(relay.script), licence: "Apache-2.0" });
 
   const fonts = packageDir("@graalsystems/fonts");
   for (const font of FONTS) {
@@ -270,6 +306,7 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
     [`${KIT}-${KIT_VERSION}.js`, "KIT_VERSION"],
     [`${REPORT}-${REPORT_VERSION}.js`, "REPORT_VERSION"],
     [`${RECORDS}-${RECORDS_VERSION}.js`, "RECORDS_VERSION"],
+    [`${INTERFACE}-${INTERFACE_VERSION}.js`, "INTERFACE_VERSION"],
   ] as const) {
     const committed = join(LIBS, file);
     if (existsSync(committed) && !readFileSync(committed).equals(planned.files.get(file)!)) {

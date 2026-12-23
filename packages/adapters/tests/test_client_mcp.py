@@ -151,3 +151,15 @@ async def test_without_a_user_agent_the_client_keeps_the_httpx_one() -> None:
     server = FakeMcpServer(tools=TOOLS[:1])
     await McpClient("https://supplier.test/mcp", transport=server.transport()).call_tool("lire_commande", {})
     assert all("tranibor" not in e["user-agent"].lower() for _, e, _ in server.received)
+
+
+async def test_it_says_it_shows_the_interfaces_a_server_has() -> None:
+    """ADR 0353: a server gives its `ui://` resources to a client that declares the MCP Apps extension."""
+    from tranibor_adapters.mcp import UI_EXTENSION, UI_MIME_TYPE
+
+    server = FakeMcpServer(tools=[{"name": "read_order", "inputSchema": {"type": "object"}}])
+    client = McpClient("https://orders.test/mcp", transport=server.transport())
+    await client.list_tools()
+    (declared,) = [body["params"] for method, _, body in server.received if method == "initialize"]
+    assert declared["capabilities"]["extensions"] == {UI_EXTENSION: {"mimeTypes": [UI_MIME_TYPE]}}
+    assert (UI_EXTENSION, UI_MIME_TYPE) == ("io.modelcontextprotocol/ui", "text/html;profile=mcp-app")

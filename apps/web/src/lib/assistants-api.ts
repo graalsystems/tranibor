@@ -53,6 +53,9 @@ import type {
   ConversationFileList,
   ConversationActionConfirmation,
   ConversationJob,
+  ConversationInterfaceAnswer,
+  ConversationInterfaceCall,
+  ConversationInterfaceOpened,
   ConversationJobCreate,
   ConversationJobList,
   ConversationActionRefusal,
@@ -594,6 +597,12 @@ export const assistantsApi = {
   /** `edits` is what the person changed on the proposal's form; the server validates it again (S63-61/63). */
   confirmAction: (id: string, action: string, edits?: ConversationActionConfirmation) =>
     request<ConversationAction>(`/me/conversations/${enc(id)}/actions/${enc(action)}/confirm`, post(edits)),
+  /** The address of an MCP server's own interface for a call of an answer, and what it is fed (ADR 0353). */
+  openInterface: (id: string, shown: string) =>
+    request<ConversationInterfaceOpened>(`/me/conversations/${enc(id)}/interfaces/${enc(shown)}/open`, post()),
+  /** A call that interface makes on its own server: its result, or the proposal the person decides. */
+  callFromInterface: (id: string, shown: string, body: ConversationInterfaceCall) =>
+    request<ConversationInterfaceAnswer>(`/me/conversations/${enc(id)}/interfaces/${enc(shown)}/calls`, post(body)),
   /** A refusal says why (ADR 0154 §7): the reason is kept on the action and in the audit log. */
   refuseAction: (id: string, action: string, reason: string) =>
     request<ConversationAction>(

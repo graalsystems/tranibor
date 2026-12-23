@@ -661,6 +661,16 @@ and offers only the discovered operations that listing names. Leave it off for a
 tools to everyone: each person would cost a listing (about five round trips) for nothing. It needs the
 connector to be opened to Ask and to call as the person (`user_exchange` or `user_consent`).
 
+`interfaces` and `interface_domains` (optional, a direct `mcp` connector; S107-01,
+[ADR 0353](adr/0353-a-server-s-own-interface-is-shown-in-a-discussion-from-the-content-origin-and-writes-through-the-person.md)):
+`interfaces: true` shows, in Ask's discussions, the cards the server itself draws of its results (MCP Apps, a
+tool's `_meta.ui.resourceUri`). Press *Discover* after turning it on for a connector discovered before this
+version: that is when a tool's card is read. `interface_domains` lists the domains those cards may load from and
+call, `https://host` or `https://*.host`; a card reaches one only if the server declares it too, and names under
+itself the ones it asks for and does not have. **What a card shows can be sent to a domain you approve.** It needs
+the deployment's content origin (`TRANIBOR_CONTENT_ORIGIN`), the connector open to Ask, and a call as the person.
+A change asked in a card reaches the server only once the person confirmed it in the console.
+
 **For Ask, per person.** A service account makes every reader of the organisation read Jira and Confluence
 with the bot's rights, which Ask never does ([ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)): its servers are read as the person. To give Ask the
 tracker, install "Atlassian Rovo" from the library as a **per-person OAuth** server (ADR 0261: probe, register,
