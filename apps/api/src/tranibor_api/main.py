@@ -176,7 +176,7 @@ from .services.connector_discovery import discovery_loop
 from .services.conversation_gate import set_conversation_source
 from .services.data_retention import DataPruner, data_retention_loop
 from .services.egress_calls import write_calls_forever
-from .services.installed_suites import installed_suite_source
+from .services.installed_suites import installed_suite_source, wrapped_by_suites
 from .services.mcp_catalogue_feed import feed_loop as mcp_catalogue_feed_loop
 from .services.plugin_defaults import check_configuration, reconcile_in_background
 from .services.plugin_supply import index_refresh_loop, warm_shipping
@@ -591,7 +591,7 @@ def create_app() -> FastAPI:
     _check_the_settings(settings)
     # The conversation suites of the assistants an organisation installed count at the promotion gate
     # (S63-17): played by the `SuitePlayer` a deployment (or a test) registers, none without one.
-    set_conversation_source(installed_suite_source)
+    set_conversation_source(installed_suite_source, wraps=wrapped_by_suites)
     app = FastAPI(
         title="Tranibor API",
         # The package's version, not a constant: the API announced itself as `1.0.0` from the first

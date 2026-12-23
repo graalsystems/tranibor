@@ -76,9 +76,8 @@ const english: Translate = (key, values) => translate("en", key, values);
 
 // Skills have their own entry (review of 7 Oct: "there is no direct link in the menu"). The
 // `/integrations` page is where a person connects their AI assistant to Tranibor through the MCP
-// door (inbound, whereas the connectors in the administration are where Tranibor reaches out). It
-// bears the name of the project's own entry, "Integrations", and sits in the Organisation group:
-// it is how the organisation's people plug in, not something agents use (S40-08).
+// door (inbound, whereas the connectors are where Tranibor reaches out). It is a person's own gesture, with
+// their own token, not something one administers: it is opened from the menu under their name (S91-39).
 // `label` is the English one; `key` is its message, translated at render (ADR 0241).
 export const NAV: {
   href: string;
@@ -166,8 +165,8 @@ export const NAV: {
   },
   {
     href: "/integrations",
-    label: "Integrations",
-    key: "shell.nav.integrations",
+    label: "Connect my assistant",
+    key: "shell.nav.connectAssistant",
     icone: Plug,
   },
   { href: "/costs", label: "Spend", key: "shell.nav.spend", icone: Wallet },
@@ -183,8 +182,14 @@ export const FOLDED_INTO: Readonly<Record<string, string>> = {
   "/library/plugins": "/connectors",
 };
 
-/** The organisation's pages the administration lists among its sections (S91-33): what it spends, how its people plug in. */
-export const IN_ADMINISTRATION: readonly string[] = ["/costs", "/integrations"];
+/** The organisation's pages the administration lists among its sections (S91-33): what it spends. */
+export const IN_ADMINISTRATION: readonly string[] = ["/costs"];
+
+/**
+ * The pages opened from the menu under the person's name, not from the sidebar (S91-39, product owner's review of
+ * 2026-12-23): connecting one's own assistant. The sidebar stays the organisation's there, with no current entry.
+ */
+export const IN_ACCOUNT_MENU: readonly string[] = ["/integrations"];
 
 function under(prefix: string, pathname: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -497,7 +502,6 @@ export function adminGroups(
       page("/admin/settings", t("shell.nav.settings"), Settings),
       page("/admin/policy-ceiling", t("shell.nav.policyCeiling"), Gauge),
       pages("/costs", t("shell.nav.spend"), Wallet),
-      pages("/integrations", t("shell.nav.integrations"), Plug),
       ...shown.filter((s) => s.scope !== "platform").map(extension),
     ]),
     group("shell.nav.groupPeople", [
@@ -666,7 +670,16 @@ export function orgSection(
       hue: space?.hue,
     };
   }
-  // Spend and Integrations are listed by the administration: their header wears its hue.
+  // A page of the account menu has no entry in the sidebar: its header wears its own icon (S91-39).
+  const personal = IN_ACCOUNT_MENU.find((page) => under(page, pathname));
+  if (personal) {
+    const own = NAV.find((n) => n.href === personal)!;
+    return {
+      entry: { href: personal, label: t(own.key), icon: own.icone, active: (path: string) => under(personal, path) },
+      hue: GROUP_HUES.configure,
+    };
+  }
+  // Spend is listed by the administration: its header wears its hue.
   // The header of /code wears its entry's icon whatever the setting: the page itself says when it is off (S104-23).
   for (const group of scope === "admin" ? adminGroups([], {}, t) : orgGroups(t, { code: true })) {
     const entry = group.entries.find((e) => e.active(pathname));

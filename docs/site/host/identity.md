@@ -76,7 +76,7 @@ global:
   application does not open the door.
 - `clients` names the clients you registered at your provider, by the console's names
   (`claude-code`, `claude-desktop`, `claude-ai`, `cursor`, `vscode`, `chatgpt`, `other`): the
-  Integrations page then shows each one's exact setup. An unknown name stops the API at start-up.
+  Connect my assistant page then shows each one's exact setup. An unknown name stops the API at start-up.
 - `issuer` is empty by default: the console's own issuer.
 
 The door publishes `/.well-known/oauth-protected-resource/mcp`. For claude.ai and ChatGPT, it and

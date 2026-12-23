@@ -556,7 +556,10 @@ def _states_in_words(data: Mapping[str, Any]) -> str:
     for state, n in sorted((data.get("work_items_by_state") or {}).items()):
         shown = str(names.get(state) or state)
         counts[shown] = counts.get(shown, 0) + int(n)
-    return ", ".join(f"{n} {s}" for s, n in counts.items()) or "no work item"
+    open_ones = ", ".join(f"{n} {s}" for s, n in counts.items())
+    if ended := int(data.get("ended") or 0):
+        return f"{open_ones or 'no open work item'}, {ended} ended"
+    return open_ones or "no work item"
 
 
 def _project_named(data: Mapping[str, Any]) -> str:
@@ -687,9 +690,9 @@ def _in_plain_words(tool: str, text: str, structured: Any) -> str:
         for item in structured.get("work_items") or []:
             shown = item.get("state_display")
             if shown and shown != item.get("state"):
-                text = text.replace(
-                    f"- {item.get('key')} [{item.get('state')}] ", f"- {item.get('key')} [{shown}] ", 1
-                )
+                tail = ", closed] " if item.get("closed") else "] "
+                before = f"- {item.get('key')} [{item.get('state')}{tail}"
+                text = text.replace(before, f"- {item.get('key')} [{shown}{tail}", 1)
     if tool == "get_pending_decision":
         return _decisions_in_words(text, structured)
     if tool == "whats_waiting":
@@ -746,7 +749,7 @@ async def _ticket(session: AsyncSession, ctx: Context, item_id: str) -> list[str
         return ["The work item of this discussion is not readable by you (any more)."]
     lines = [
         f"Ticket {data['key']} — {data['title']} ({_project_named(data)}); "
-        f"state: {data['state_display'] or data['state']}"
+        f"state: {data['state_display'] or data['state']}" + (" (closed)" if data.get("closed") else "")
     ]
     if data.get("pending_decision"):
         pending = data["pending_decision"]

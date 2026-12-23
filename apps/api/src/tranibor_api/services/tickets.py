@@ -1064,6 +1064,8 @@ def _event_entry(event: Event) -> TimelineEntry | None:
         return _code_session_entry(event)
     if event.type in _PUBLICATIONS:
         return _publication_entry(event)
+    if event.type == EventType.WORKITEM_COMMENTED:
+        return _comment_entry(event)
     if event.type == EventType.WORKITEM_STATE_CHANGED:
         return TimelineEntry(
             ts=event.ts,
@@ -1107,6 +1109,22 @@ def _event_entry(event: Event) -> TimelineEntry | None:
             actor_kind="system",
         )
     return None
+
+
+def _comment_entry(event: Event) -> TimelineEntry:
+    """A person's comment (S63-83), with where it went."""
+    said = event.payload
+    kind, ref = str(said.get("tracker") or "internal"), str(said.get("ref") or "")
+    return TimelineEntry(
+        ts=event.ts,
+        kind="comment",
+        title=f"comment by {said.get('by') or '?'}",
+        detail=str(said.get("markdown") or ""),
+        actor=str(said.get("by") or "") or None,
+        actor_kind="user",
+        ref_id=ref or event.id,
+        via=TrackerWrite(type=kind, account=None) if kind != "internal" else None,
+    )
 
 
 def _wait_entry(event: Event) -> TimelineEntry:
@@ -1169,6 +1187,7 @@ _TIMELINE_EVENTS = (
     EventType.WORKITEM_MIGRATION_REFUSED,
     *_PUBLICATIONS,
     CODE_SESSION_EVENT,
+    EventType.WORKITEM_COMMENTED,
 )
 
 

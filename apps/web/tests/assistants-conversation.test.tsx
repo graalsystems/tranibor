@@ -431,6 +431,28 @@ describe("a conversation", () => {
     expect(screen.getAllByTestId("proposal-receipt")).toHaveLength(1);
   });
 
+  it("lists what was done the latest first, each with when, and folds the older ones", async () => {
+    mocks.conversation.mockResolvedValue({ ...summary, messages: [] });
+    const done = (n: number) =>
+      action(`a${n}`, { status: "executed", executed_at: `2026-11-1${n}T08:00:00Z`, receipt: { text: `Started: version ${n}`, href: `/p/me/items/w${n}` } });
+    mocks.conversationActions.mockResolvedValue({ items: [1, 2, 3, 4, 5].map(done) });
+    const { unmount } = wrap(<ConversationView id="c1" />);
+    const receipts = await screen.findAllByTestId("proposal-receipt");
+    expect(receipts.map((r) => r.textContent)).toEqual([5, 4, 3, 2, 1].map((n) => `Started: version ${n} · Open`));
+    expect(receipts[0]!.closest("li")!.querySelector("time")).toHaveAttribute("datetime", "2026-11-15T08:00:00Z");
+    const earlier = screen.getByTestId("receipts-earlier");
+    expect(earlier).not.toHaveAttribute("open");
+    expect(within(earlier).getByText("2 earlier actions")).toBeInTheDocument();
+    expect(within(earlier).getAllByTestId("proposal-receipt")).toHaveLength(2);
+    unmount();
+
+    // One line past the limit is shown, not folded.
+    mocks.conversationActions.mockResolvedValue({ items: [1, 2, 3, 4].map(done) });
+    wrap(<ConversationView id="c1" />);
+    expect(await screen.findAllByTestId("proposal-receipt")).toHaveLength(4);
+    expect(screen.queryByTestId("receipts-earlier")).toBeNull();
+  });
+
   describe("in the person's language (S63-96)", () => {
     // What the server sends for a request in a project (S63-95): the English text and, next to it, the keys.
     const phrased = preview("Create a request in Legal", {

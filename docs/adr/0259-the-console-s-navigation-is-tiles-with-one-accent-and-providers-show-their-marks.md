@@ -54,6 +54,10 @@ view show text. The product owner decided on **the real marks**.
    entry stays current on them, and their headers keep their own icon); **Spend** and **Integrations** are sections
    of the administration, listed after its overview, with their addresses unchanged (`/costs`, `/integrations`), and
    the Organisation group keeps **Admin** alone.
+   *Amended again (S91-39, product owner's review of 2026-12-23)*: **Integrations** leaves the administration. Connecting
+   one's own assistant is a person's gesture, with their own token, and any member makes it: the page is **Connect my
+   assistant**, opened from the menu under the person's name, its address unchanged (`/integrations`). The sidebar stays the
+   organisation's on it, with no current entry. A project keeps its own **Integrations** entry, on the project's door.
 4. **One accent.** The accent is the theme's (`--tranibor-accent` and its roles in `theme.css`); no hex is written
    in a component. A served theme (ADR 0064) changes **colours only**: it recolours the panel, the tiles
    and the active fill through the same tokens, and can never move, resize or remove a tile. Light mode is

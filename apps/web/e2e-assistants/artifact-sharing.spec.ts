@@ -188,8 +188,8 @@ test("the owner shares an artifact with a colleague from its viewer, after readi
   await page.setViewportSize({ width: 1440, height: 900 });
   const { asked } = await serve(page);
   await page.goto("/artifacts");
-  await page.getByRole("table", { name: "Artifacts you kept" }).getByRole("button", { name: "Open Northwind" }).click();
-  const panel = page.getByRole("dialog", { name: "Preview of Northwind" });
+  await page.getByRole("table", { name: "Artifacts you kept" }).getByRole("link", { name: "Northwind" }).click();
+  const panel = page.getByTestId("owned-artifact");
   await expect(panel.getByTestId("artifact-shared-state")).toHaveText("Only you read it.");
   await panel.getByRole("button", { name: "Share" }).click();
 
@@ -218,7 +218,7 @@ test("the owner shares an artifact with a colleague from its viewer, after readi
   // Not restricted: asked once, and the first share names the version in view.
   expect(asked).toEqual([{ what: "POST a1/grants", body: { subject_type: "user", subject: "u2", version: 2, confirm_restricted: false, role: "viewer" } }]);
 
-  // Escape closes the dialog and leaves the panel it was opened from, which now says who reads what.
+  // Escape closes the dialog and leaves the page it was opened from, which now says who reads what.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await expect(panel.getByTestId("artifact-shared-state")).toHaveText("Shared: its readers see this version.");

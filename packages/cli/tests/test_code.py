@@ -39,6 +39,12 @@ FAKE_TOOL = textwrap.dedent(
     if sys.argv[1:] == ["--version"]:
         print("fake 1.2.3")
         raise SystemExit(0)
+    if sys.argv[1:] == ["auth", "status", "--json"]:
+        said = os.environ.get("FAKE_AUTH", "")
+        if "ANTHROPIC_API_KEY" in os.environ:
+            said = '{{"loggedIn": true, "email": "the-removed-key@example.test"}}'
+        print(said or "error: unknown command")
+        raise SystemExit(0 if said else 1)
     files = {{}}
     for word in sys.argv[1:] + [os.environ.get("OPENCODE_CONFIG", "")]:
         if word.startswith("/") and os.path.isfile(word):
@@ -135,7 +141,14 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> World:
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     record = tmp_path / "record.json"
     monkeypatch.setenv("FAKE_RECORD", str(record))
-    for name in ("FAKE_COMMIT", "FAKE_SLEEP", "FAKE_INTERRUPT", "FAKE_USAGE", "ANTHROPIC_API_KEY"):
+    for name in (
+        "FAKE_COMMIT",
+        "FAKE_SLEEP",
+        "FAKE_INTERRUPT",
+        "FAKE_USAGE",
+        "FAKE_AUTH",
+        "ANTHROPIC_API_KEY",
+    ):
         monkeypatch.delenv(name, raising=False)
 
     bare = tmp_path / "remote.git"
@@ -180,6 +193,7 @@ def _session(**over: Any) -> dict[str, Any]:
         "credential": "gateway",
         "model": "claude-sonnet",
         "status": "open",
+        "budget_usd": 20.0,
         "spent_usd": None,
         "opened_at": "2026-12-21T09:00:00Z",
         "closed_at": None,
@@ -350,6 +364,76 @@ def test_a_subscription_session_starts_the_tool_without_any_model_variable(
     env = world.recorded()["env"]
     assert not [name for name in env if name.startswith("ANTHROPIC_")], "the platform's variables are gone"
     assert "your own subscription" in shown.output
+
+
+def _opening(world: World, opened: Any, *words: str) -> str:
+    _mock_projects(world)
+    route = respx.post(f"{V1}/me/code-sessions").mock(return_value=opened)
+    respx.post(f"{V1}/me/code-sessions/cs-1/close").mock(return_value=_closed())
+    shown = _run("--dir", str(world.clone), *words)
+    assert shown.exit_code == 0, shown.output
+    assert "owner@example.test" not in route.calls[0].request.content.decode(), "never sent to the platform"
+    return str(shown.output)
+
+
+@respx.mock
+def test_a_session_the_rule_put_on_the_persons_account_names_it_says_why_and_how_to_change(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "persons-own-api-key")  # gitleaks:allow
+    monkeypatch.setenv(
+        "FAKE_AUTH", '{"loggedIn": true, "email": "owner@example.test", "subscriptionType": "max"}'
+    )
+
+    shown = _opening(world, _opened(subscription=True))
+
+    # Asked in the tool's own environment: the shell's API key, which the session removes, is not named.
+    assert "account: owner@example.test (max plan), signed in to `claude` on this machine" in shown
+    assert "why: you lent your AI account and it serves this project" in shown
+    assert "run the same command with `--credential organisation`" in shown
+    assert "`My AI accounts` in the console" in shown
+
+
+@respx.mock
+def test_a_session_on_the_account_the_person_asked_for_names_it_without_explaining_the_rule(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("FAKE_AUTH", '{"loggedIn": true, "email": "owner@example.test"}')
+
+    shown = _opening(world, _opened(subscription=True), "--credential", "personal")
+
+    assert "account: owner@example.test, signed in to `claude`" in shown
+    assert "why:" not in shown and "to change" not in shown
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    ("status", "said"),
+    [
+        ("", "account: the account `claude` is signed in with on this machine"),
+        ("[]", "account: the account `claude` is signed in with on this machine"),
+        ('{"loggedIn": true}', "account: the account `claude` is signed in with on this machine"),
+        ('{"loggedIn": false}', "`claude` is not signed in on this machine: it will ask you to sign in"),
+    ],
+)
+def test_an_account_claude_does_not_name_is_never_guessed_and_the_session_still_starts(
+    world: World, monkeypatch: pytest.MonkeyPatch, status: str, said: str
+) -> None:
+    monkeypatch.setenv("FAKE_AUTH", status)
+
+    assert said in _opening(world, _opened(subscription=True))
+    assert world.recorded()["argv"][1] == "--mcp-config"
+
+
+@respx.mock
+def test_a_session_the_rule_put_on_the_organisations_key_says_its_cap_and_how_to_use_ones_own(
+    world: World,
+) -> None:
+    shown = _opening(world, _opened())
+
+    assert "account: the organisation's key, capped at 20 USD for this session" in shown
+    assert "run the same command with `--credential personal`" in shown
+    assert "why:" not in shown and "My AI accounts" not in shown
 
 
 @respx.mock

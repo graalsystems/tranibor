@@ -9132,6 +9132,20 @@ export type PendingMigration = {
   at: string;
 };
 
+export type WorkItemCommentCreate = {
+  markdown: string;
+};
+
+export type WorkItemComment = {
+  /** The tracker's comment id; the timeline entry's where the platform keeps the work item. */
+  ref: string;
+  /** The tracker connector's type, or `internal`. */
+  tracker: string;
+  posted_to_tracker: boolean;
+  /** The work item's page in the tracker, else in the console. */
+  url: string;
+};
+
 export type WorkItemAction = {
   action: "pause" | "resume" | "stop" | "migrate" | "rerun_stage" | "mark_agent_ready" | "reroute";
   workflow_def_id?: string | null;
@@ -11502,6 +11516,7 @@ export interface Operations {
   createSkill: { method: "POST"; path: "/orgs/{org}/skills"; body: SkillFiles; response: Skill };
   createTemplate: { method: "POST"; path: "/templates"; body: TemplateUpsert; response: TemplateSummary };
   createWorkItem: { method: "POST"; path: "/projects/{id}/work-items"; body: WorkItemCreate; response: WorkItem };
+  createWorkItemComment: { method: "POST"; path: "/work-items/{id}/comments"; body: WorkItemCommentCreate; response: WorkItemComment };
   deactivateWorkflow: { method: "POST"; path: "/projects/{id}/workflows/{name}/deactivate"; body: never; response: void };
   decideAction: { method: "POST"; path: "/projects/{id}/actions/{action_id}/decision"; body: ActionDecision; response: Action };
   decideAgentRelease: { method: "POST"; path: "/orgs/{org}/agents/{slug}/releases/{release_id}/decision"; body: AgentReleaseDecision; response: AgentRelease };

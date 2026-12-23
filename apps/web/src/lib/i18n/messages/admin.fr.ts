@@ -1889,7 +1889,6 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.home.about.settings": "Nom, devise, langue et règles des exécutions", // lang: fr-ok
   "admin.home.about.policyCeiling": "Budgets, tours et tentatives qu'aucun projet ne dépasse", // lang: fr-ok
   "admin.home.about.costs": "Le coût par projet, agent et modèle", // lang: fr-ok
-  "admin.home.about.integrations": "Connecter un client MCP, la CLI ou l'API", // lang: fr-ok
   "admin.home.about.members": "Inviter, donner un rôle, retirer", // lang: fr-ok
   "admin.home.about.groups": "Les équipes auxquelles un workflow s'adresse", // lang: fr-ok
   "admin.home.about.identity": "Connexion et provisionnement", // lang: fr-ok

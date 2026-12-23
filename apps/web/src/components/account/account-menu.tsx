@@ -8,6 +8,7 @@ import {
   Laptop,
   LogOut,
   MonitorSmartphone,
+  Plug,
   UserRound,
 } from "lucide-react";
 import Link from "next/link";
@@ -68,8 +69,8 @@ const ITEM =
   "flex min-h-9 w-full items-center gap-2 rounded px-2 text-left text-[13px] text-ink no-underline hover:bg-surface-muted pointer-coarse:min-h-11";
 
 /**
- * What concerns the signed-in person, and only them: their account, their access tokens, their
- * preferences (theme, language) and signing out — under their name, in the header. The administration keeps what one
+ * What concerns the signed-in person, and only them: their account, their access tokens, connecting their own
+ * assistant (S91-39), their preferences (theme, language) and signing out — under their name, in the header. The administration keeps what one
  * administers for the organisation.
  *
  * My runner (S89-90) is linked only where the deployment serves personal runners, which `GET /me/runners`
@@ -266,6 +267,20 @@ export function AccountMenu({
                   strokeWidth={1.75}
                 />
                 {t("shell.account.myTokens")}
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/integrations"
+                className={ITEM}
+                onClick={() => setOpen(false)}
+              >
+                <Plug
+                  aria-hidden
+                  className="size-4 text-ink-muted"
+                  strokeWidth={1.75}
+                />
+                {t("shell.nav.connectAssistant")}
               </Link>
             </li>
             {runnersServed && (

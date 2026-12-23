@@ -72,6 +72,7 @@ from ..services.personal_spaces import listed
 from ..services.project_health import project_health
 from ..services.project_notes import notes_block
 from ..services.project_sources import sources_of
+from ..services.tickets import state_read
 from . import docs
 from .caller import Caller
 from .fence import as_data
@@ -585,13 +586,13 @@ def _like(needle: str) -> str:
     return f"%{escaped}%"
 
 
-async def _state_names(ctx: Context, rows: list[WorkItem]) -> dict[str, dict[str, str]]:
-    """Each work item's states in words (state → display), as the workflow it was born in names them.
-    The workflows of the whole page are read at once (`work_item_workflows`, #2285) and each distinct
-    definition is parsed once: not one read per work item."""
+async def _workflow_states(ctx: Context, rows: list[WorkItem]) -> dict[str, dict[str, Any]]:
+    """Each work item's states, as the workflow it was born in declares them. The workflows of the whole
+    page are read at once (`work_item_workflows`, #2285) and each distinct definition is parsed once: not
+    one read per work item."""
     workflows = await work_item_workflows(ctx.session, rows)
-    by_definition: dict[str | None, dict[str, str]] = {}
-    names: dict[str, dict[str, str]] = {}
+    by_definition: dict[str | None, dict[str, Any]] = {}
+    states: dict[str, dict[str, Any]] = {}
     for item in rows:
         row = workflows.get(item.id)
         key = row.id if row is not None else None
@@ -603,15 +604,33 @@ async def _state_names(ctx: Context, rows: list[WorkItem]) -> dict[str, dict[str
                 # and the read still answers (S63-94, after the adversarial review).
                 by_definition[key] = {}
             else:
-                by_definition[key] = {name: s.display for name, s in workflow.states.items() if s.display}
-        names[item.id] = by_definition[key]
-    return names
+                by_definition[key] = dict(workflow.states)
+        states[item.id] = by_definition[key]
+    return states
+
+
+async def _state_names(ctx: Context, rows: list[WorkItem]) -> dict[str, dict[str, str]]:
+    """Each work item's states in words (state → display), as the workflow it was born in names them."""
+    states = await _workflow_states(ctx, rows)
+    return {
+        item_id: {name: s.display for name, s in own.items() if s.display} for item_id, own in states.items()
+    }
 
 
 async def _state_displays(ctx: Context, rows: list[WorkItem]) -> dict[str, str]:
-    """Each work item's state in words, as the workflow it was born in names it, else the state as it is."""
-    names = await _state_names(ctx, rows)
-    return {item.id: names[item.id].get(item.state) or item.state for item in rows}
+    """Each work item's state in words, read as the console reads it (`state_read`): one stopped outside a
+    terminal state reads `Stopped`, not as the step it waited in."""
+    states = await _workflow_states(ctx, rows)
+    return {item.id: state_read(item, states[item.id].get(item.state))[0] or item.state for item in rows}
+
+
+def ending(item: WorkItem) -> dict[str, Any]:
+    """Whether the work item has ended, and when. Its state does not tell: one stopped before it ended in
+    a terminal state keeps its last one (`inbox`, `planned`) and reads as open without this."""
+    return {
+        "closed": item.closed_at is not None,
+        "closed_at": item.closed_at.isoformat() if item.closed_at is not None else None,
+    }
 
 
 async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
@@ -625,6 +644,10 @@ async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[s
     query = select(WorkItem).where(WorkItem.project_id.in_(list(scope)))
     if isinstance(arguments.get("state"), str) and arguments["state"]:
         query = query.where(WorkItem.state == arguments["state"])
+    if isinstance(arguments.get("open"), bool):
+        query = query.where(
+            WorkItem.closed_at.is_(None) if arguments["open"] else WorkItem.closed_at.is_not(None)
+        )
     needle = str(arguments.get("query") or "")
     if needle:
         pattern = _like(needle)
@@ -671,6 +694,7 @@ async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[s
                 "state": item.state,
                 # The state in words, as the project's workflow names it (S63-94): what a person reads.
                 "state_display": displays[item.id],
+                **ending(item),
                 "project": _name(scope[item.project_id][1], project),
                 "waiting_for_human": item.id in waiting,
                 # Listed, but its content is not served to this caller (ADR 0114, point B).
@@ -682,7 +706,7 @@ async def _search_work_items(ctx: Context, arguments: dict[str, Any]) -> tuple[s
     text = _lines(
         f"{len(found)} work item(s) in {label}:",
         [
-            f"{t['key']} [{t['state']}] {t['title']}"
+            f"{t['key']} [{t['state']}{', closed' if t['closed'] else ''}] {t['title']}"
             + (" — waiting for a person" if t["waiting_for_human"] else "")
             for t in found
         ],
@@ -725,6 +749,7 @@ async def _get_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
         "body": item.body_snapshot,
         "state": dto.state,
         "state_display": dto.state_display,
+        **ending(item),
         "workflow": dto.workflow_name,
         "paused": dto.paused,
         "pending_decision": pending_item,
@@ -750,6 +775,7 @@ async def _get_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, 
     }
     text = (
         f"{item.tracker_key} — {item.title}\nstate: {dto.state_display or dto.state}"
+        + (" (closed: the work item has ended)" if item.closed_at is not None else "")
         + (
             f"\nwaiting for a person ({pending_item['kind']}): decide at {pending_item['decision_url']}"
             if pending_item
@@ -1031,10 +1057,16 @@ async def _project_overview(ctx: Context, arguments: dict[str, Any]) -> tuple[st
     truncated = len(rows) > OVERVIEW_ROWS
     rows = rows[:OVERVIEW_ROWS]
     seen = await readable_ids(ctx.session, principal, rows, project.org_id)
+    # An ended work item is counted apart: its last state would inflate what is left to do.
     by_state: dict[str, int] = {}
+    ended = 0
     for item in rows:
-        if item.id in seen:
+        if item.id not in seen:
+            continue
+        if item.closed_at is None:
             by_state[item.state] = by_state.get(item.state, 0) + 1
+        else:
+            ended += 1
 
     requests = (
         await ctx.session.execute(
@@ -1076,7 +1108,7 @@ async def _project_overview(ctx: Context, arguments: dict[str, Any]) -> tuple[st
     names = await _state_names(ctx, [*(i for i in rows if i.id in seen), *(i for i, _ in quiet)])
     states_display: dict[str, str] = {}
     for item in rows:
-        if item.id in seen:
+        if item.id in seen and item.closed_at is None:
             states_display.setdefault(item.state, names[item.id].get(item.state) or item.state)
     stale = [
         {
@@ -1120,7 +1152,8 @@ async def _project_overview(ctx: Context, arguments: dict[str, Any]) -> tuple[st
         "work_items_by_state": by_state,
         # Each counted state in words, as the project's workflow names it (S63-94).
         "states_display": states_display,
-        "work_items_counted": sum(by_state.values()),
+        "ended": ended,
+        "work_items_counted": sum(by_state.values()) + ended,
         "counts_truncated": truncated,
         "waiting_decisions": waiting[:LISTED_AT_MOST],
         "waiting_decisions_total": len(waiting),
@@ -1140,7 +1173,8 @@ async def _project_overview(ctx: Context, arguments: dict[str, Any]) -> tuple[st
         structured["notes"] = notes
     text = (
         f"{_name(org, project)}: "
-        + (", ".join(f"{n} {s}" for s, n in sorted(by_state.items())) or "no work item")
+        + (", ".join(f"{n} {s}" for s, n in sorted(by_state.items())) or "no open work item")
+        + f"; {ended} ended"
         + f"\n{len(waiting)} waiting decision(s); {len(stale)} stale item(s) (no event for "
         f"{STALE_AFTER_DAYS} days)\nspend: {month_usd:.2f} USD this month, {today_usd:.2f} USD today"
         + (f" of a {daily:.2f} USD daily budget" if daily else " (no daily budget)")
@@ -1633,6 +1667,7 @@ async def _get_pending_decision(ctx: Context, arguments: dict[str, Any]) -> tupl
             "due_at": own.request.due_at.isoformat() if own.request.due_at else None,
             "work_item_title": own.item.title,
             "state": own.item.state,
+            **ending(own.item),
             "body": own.item.body_snapshot,
             "fields": dict(own.item.fields or {}),
             "draft": own.request.draft,
@@ -2049,7 +2084,9 @@ def core_tools(ctx: Context) -> list[Tool]:
             "search_work_items",
             "Search work items",
             "Search the work items of a project (of every project you can read, when none is given), "
-            "newest first: by text, by state, or only those waiting for a person.",
+            "newest first: by text, by state, or only those waiting for a person. A work item that has "
+            "ended keeps its last state and is marked `closed`, so `state` alone also returns ended ones: "
+            "pass `open: true` to find work still to do.",
             {
                 "type": "object",
                 "properties": {
@@ -2057,6 +2094,11 @@ def core_tools(ctx: Context) -> list[Tool]:
                     "query": {"type": "string"},
                     "state": {"type": "string"},
                     "waiting_for_human": {"type": "boolean"},
+                    "open": {
+                        "type": "boolean",
+                        "description": "`true`: only work items that have not ended; `false`: only ended "
+                        "ones; absent: both.",
+                    },
                     "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
                 },
                 "required": search_required,

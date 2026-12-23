@@ -8,7 +8,7 @@ the rules empty by age an index on its time. `audit_log.target_id` widens to a r
 Nothing is written or deleted by the upgrade.
 
 Revision ID: 9c4e2a7b1d58
-Revises: 5d1f8b3c9e27
+Revises: 7b2e9c4d1a63
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "9c4e2a7b1d58"
-down_revision: str | None = "5d1f8b3c9e27"
+down_revision: str | None = "7b2e9c4d1a63"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

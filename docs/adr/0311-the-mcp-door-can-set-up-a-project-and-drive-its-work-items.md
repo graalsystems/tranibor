@@ -96,3 +96,23 @@ REST routes already hold the rules, the validation and the audit; the door only 
   one schema line in the tool.
 - Not decided here: Ask offering these writes. Ask's writes are proposals a person confirms (ADR 0158); the
   readers `describe_project` and `validate_workflow` and proposals for the writes are story S100-05.
+
+## Amendment of 2026-12-23 (S63-83): a comment on a work item, open or ended
+
+A session found twelve work items already fixed and already ended, and had no way to leave the proof on them:
+`control_work_item` refuses an ended work item and nothing commented.
+
+- **`createWorkItemComment` (`POST /work-items/{id}/comments`) and the door's `comment_work_item`** post
+  markdown through the project's tracker adapter, whatever the work item's state. The right is the one to act
+  on the work item (`item:control`); no new role. The refused action on an ended work item names the tool.
+- **The tracker's account is the platform's**, so the comment begins with who wrote it, as a filed issue
+  says who filed it. A tracker login is still no principal (ADR 0102): nothing here runs as the person there.
+- **Text written by a person and posted by that account must not command the tracker**: for a tracker outside
+  the platform a line starting `/word` is refused (a `/tranibor` command, a GitLab quick action, a bot's),
+  and the platform's markers are removed from the text.
+- **Restricted content stays inside** (ADR 0114): a marked work item takes no comment on a tracker outside.
+- With nothing outside holding the work item (the internal tracker, a fan-out's child, an imported one) the
+  timeline holds the comment. Everywhere it is a `comment` timeline entry (`tranibor.workitem.commented`,
+  whose text stays on the stored row and never travels on the event bus) and an audit row without the text.
+- **In Ask it is a proposal** (`propose_work_item_comment`, ADR 0235): the card shows the whole text and
+  nothing is posted before the person confirms. In an MCP client the client asks before the call.

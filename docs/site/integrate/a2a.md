@@ -89,7 +89,7 @@ acme:billing-api` shows the ids, never the values). **Remove** ends the applicat
 working at once.
 
 **To try it as yourself first**, take a token that acts with your rights: the console's
-**Integrations** page, card *Another agent, over A2A*, button **Create an A2A token** (30 days, shown
+**Connect my assistant** page, card *Another agent, over A2A*, button **Create an A2A token** (30 days, shown
 once), or:
 
 ```bash

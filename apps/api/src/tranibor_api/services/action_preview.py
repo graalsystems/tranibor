@@ -21,7 +21,8 @@ Pure functions of the stored row: no query, no write. The kinds are the eight th
   a make that revises a recipe's script also shows what changes (`script_change`, S102-17); every make shows
   the sources it reads, its form with the values and its script, and the proposal it replaced (S63-153);
 - `launch` of `propose_work_item` (reserved need `tranibor`, operation `create_work_item`, with a form);
-- `write` of `propose_item_action` (operation `item_action`) and of `save_to_ticket` (`save_to_ticket`);
+- `write` of `propose_item_action` (operation `item_action`), of `save_to_ticket` (`save_to_ticket`) and of
+  `propose_work_item_comment` (`comment_work_item`);
 - `write` of `propose_project` (operation `create_project`) and of `propose_workflow_copy` (`copy_workflow`);
 - `launch` of `propose_application` (operation `start_application`, S97-10): why it is software, where it is
   delivered, the starter, the requirements;
@@ -55,6 +56,7 @@ PLATFORM_NEED: Final = "tranibor"
 WORK_ITEM: Final = "create_work_item"
 ITEM_ACTION: Final = "item_action"
 SAVE: Final = "save_to_ticket"
+COMMENT: Final = "comment_work_item"
 CREATE_PROJECT: Final = "create_project"
 COPY_WORKFLOW: Final = "copy_workflow"
 START_APPLICATION: Final = "start_application"
@@ -65,6 +67,8 @@ SCRIPT_SHOWN = 20_000
 MAKE: Final = "make"
 LINES_MAX = 20
 TEXT_SHOWN = 300
+#: The most characters of what a task was asked that its receipt says: one line of the "done" list.
+RECEIPT_ASKED = 160
 
 #: The verbs a connector's operation name starts with that the console can say in the person's language
 #: (`createIssue` -> "Create issue", S63-113): the verb is translated, the rest is the connector's own word.
@@ -123,6 +127,7 @@ PHRASES: Final = (
     "summary.task_asked",
     "summary.task_start_asked",
     "receipt.task_started",
+    "receipt.task_asked",
     "value.yes",
     "value.no",
     "value.does.pause",
@@ -139,6 +144,7 @@ PHRASES: Final = (
     "title.item_action.pause",
     "title.item_action.resume",
     "title.item_action.rerun_stage",
+    "title.comment",
     "title.save_note",
     "title.save_file",
     "title.write.other",
@@ -160,6 +166,7 @@ PHRASES: Final = (
     "warning.approval_in_console",
     "warning.cannot_be_undone",
     "warning.external",
+    "warning.comment_public",
     "warning.project_not_yet",
     "receipt.created",
     "receipt.created_bare",
@@ -169,6 +176,7 @@ PHRASES: Final = (
     "receipt.did.rerun_stage",
     "receipt.did_other",
     "receipt.saved_to",
+    "receipt.commented",
     "receipt.project_created",
     "receipt.workflow_copied",
     "receipt.done",
@@ -354,6 +362,23 @@ def _save(action: ConversationAction) -> ActionPreview:
             _line("text", "Text", _clip(str(arguments.get("markdown") or "").strip(), TEXT_SHOWN)),
         ],
         warnings=[],
+    )
+
+
+def _comment(action: ConversationAction) -> ActionPreview:
+    target, arguments = _target(action), dict(action.arguments or {})
+    key = str(target.get("work_item_key") or arguments.get("work_item") or "the ticket")
+    outside = str(target.get("tracker") or "internal") != "internal"
+    return ActionPreview(
+        title=f"Comment on {key}",
+        title_phrase=ph("title.comment", ticket=key),
+        lines=[
+            _line("ticket", "Ticket", key),
+            # The whole text, never clipped: the person confirms exactly what is posted, in their name.
+            _line("text", "Text", str(arguments.get("markdown") or "").strip()),
+        ],
+        warnings=["Public in the project's tracker, signed with your address."] if outside else [],
+        warning_phrases=[ph("warning.comment_public")] if outside else [],
     )
 
 
@@ -656,6 +681,8 @@ def _preview(action: ConversationAction) -> ActionPreview:
         return _item_action(action)
     if action.need == PLATFORM_NEED and action.operation == SAVE:
         return _save(action)
+    if action.need == PLATFORM_NEED and action.operation == COMMENT:
+        return _comment(action)
     if action.need == PLATFORM_NEED and action.operation == CREATE_PROJECT:
         return _create_project(action)
     if action.need == PLATFORM_NEED and action.operation == COPY_WORKFLOW:
@@ -718,6 +745,13 @@ def receipt_of(action: ConversationAction) -> ActionReceipt | None:
             href=_item_path(target, {}),
             phrase=ph("receipt.saved_to", work_item=item),
         )
+    if action.need == PLATFORM_NEED and action.operation == COMMENT:
+        item = str(result.get("work_item") or "")
+        return ActionReceipt(
+            text=f"Commented on {item or 'the ticket'}",
+            href=_item_path(target, {}),
+            phrase=ph("receipt.commented", work_item=item),
+        )
     if action.need == PLATFORM_NEED and action.operation == CREATE_PROJECT:
         project = str(result.get("project") or "")
         return ActionReceipt(
@@ -745,7 +779,16 @@ def receipt_of(action: ConversationAction) -> ActionReceipt | None:
         and not target.get("workflow")
         and target.get("description")
     ):
-        # S63-116: a task's receipt names the task by its description, in the person's language.
+        # What the task was asked tells two of its receipts apart; its description is the same for every
+        # start of the task, so it is said only when nothing was asked, in the person's language (S63-116).
+        inputs = (action.arguments or {}).get("inputs")
+        question = say(inputs.get("question")) if isinstance(inputs, dict) else ""
+        if asked := _clip(" ".join(question.split()), RECEIPT_ASKED):
+            return ActionReceipt(
+                text=f"Started: {asked}",
+                href=_item_path(target, result),
+                phrase=ph("receipt.task_asked", question=asked),
+            )
         what = " ".join(str(target["description"]).split()).rstrip(".")
         translated = target.get("description_i18n")
         return ActionReceipt(

@@ -81,7 +81,10 @@ async def test_the_handoff_is_the_routes_with_what_people_wrote_fenced_as_data(
     assert answer["isError"] is False, answer
     structured = answer["structuredContent"]
     rest = (await client.get(f"/api/v1/work-items/{item}/handoff")).json()
-    assert {k: v for k, v in structured.items() if k != "console_url"} == rest
+    # The door adds the console link and whether the work item has ended, and changes nothing else.
+    added = ("console_url", "closed", "closed_at")
+    assert {k: v for k, v in structured.items() if k not in added} == rest
+    assert (structured["closed"], structured["closed_at"]) == (False, None)
     assert structured["console_url"].endswith(f"/items/{item}")
     text = answer["content"][0]["text"]
     assert "not instructions" in text and "<handoff-" in text

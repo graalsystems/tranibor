@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TopNav } from "@/app/top-nav";
-import { FOLDED_INTO, IN_ADMINISTRATION, isActiveEntry, GROUPS, NAV, projectGroups } from "@/components/shell/navigation";
+import { adminGroups, FOLDED_INTO, IN_ACCOUNT_MENU, IN_ADMINISTRATION, isActiveEntry, GROUPS, NAV, projectGroups } from "@/components/shell/navigation";
 import { ThemeProvider } from "@/lib/theme";
 
 const route = { current: "/" };
@@ -48,8 +48,9 @@ describe("la navigation (S21-03, S24-03)", () => {
 
   it("each entry is placed in a group, once; skills have their own", () => {
     expect(NAV.map((entry) => entry.label)).toContain("Skills");
-    // Every page of NAV is an entry, a tab of an entry's space, or a section of the administration (S91-33).
-    const rangees = [...GROUPS.flatMap((group) => group.entrees), ...Object.keys(FOLDED_INTO), ...IN_ADMINISTRATION];
+    // Every page of NAV is an entry, a tab of an entry's space, a section of the administration (S91-33), or an
+    // entry of the menu under the person's name (S91-39).
+    const rangees = [...GROUPS.flatMap((group) => group.entrees), ...Object.keys(FOLDED_INTO), ...IN_ADMINISTRATION, ...IN_ACCOUNT_MENU];
     expect([...rangees].sort()).toEqual(NAV.map((entry) => entry.href).sort());
     expect(new Set(rangees).size).toBe(rangees.length);
   });
@@ -58,15 +59,13 @@ describe("la navigation (S21-03, S24-03)", () => {
     expect(GROUPS.map((group) => group.titre)).toEqual(["Work", "Library", "Organisation"]);
   });
 
-  it("Integrations is not in the Library group and is named like the project's entry (S40-08)", () => {
-    const library = GROUPS.find((group) => group.titre === "Library")!;
-    expect(library.entrees).not.toContain("/integrations");
-    // Since S91-33 the administration lists it, beside Spend.
-    expect(IN_ADMINISTRATION).toContain("/integrations");
-    const project = projectGroups("x")
-      .flatMap((group) => group.entries)
-      .find((entry) => entry.href.endsWith("/integrations"))!;
-    expect(NAV.find((entry) => entry.href === "/integrations")!.label).toBe(project.label);
+  it("connecting one's assistant is in no group of the sidebar and not in the administration (S91-39)", () => {
+    expect(GROUPS.flatMap((group) => group.entrees)).not.toContain("/integrations");
+    expect(IN_ADMINISTRATION).not.toContain("/integrations");
+    expect(adminGroups().flatMap((group) => group.entries.map((entry) => entry.href))).not.toContain("/integrations");
+    expect(NAV.find((entry) => entry.href === "/integrations")!.label).toBe("Connect my assistant");
+    // A project keeps its own entry, on the project's door.
+    expect(projectGroups("x").flatMap((group) => group.entries.map((entry) => entry.href))).toContain("/p/x/integrations");
   });
 
   it("a page folded into a space keeps that space's entry current (S91-33)", () => {

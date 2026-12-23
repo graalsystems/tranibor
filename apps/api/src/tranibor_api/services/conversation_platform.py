@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""What a discussion may propose on the platform itself (S63-62, ADR 0158 amended, ADR 0235): three tools,
-`propose_item_action`, `save_to_ticket` and `propose_work_item` (S63-61, in `conversation_work_items`).
-Proposals only.
+"""What a discussion may propose on the platform itself (S63-62, ADR 0158 amended, ADR 0235): the tools
+`propose_item_action`, `save_to_ticket`, `propose_work_item_comment` (S63-83) and `propose_work_item`
+(S63-61, in `conversation_work_items`). Proposals only.
 
 Calling one executes NOTHING: it stores a `ConversationAction` of kind `write` with the reserved need
 `tranibor` (no new kind: ADR 0168), `proposed`, the arguments as the agent gave them, a plain-language
@@ -25,6 +25,10 @@ gesture: a work item that ended, a pause that is no longer one, a step the work 
   the work item, produced by the assistant (`artifacts.record_note`). The file lives under the work item, so
   the work item's restricted mark governs who reads it: the person must read the work item to save to it.
 
+- `propose_work_item_comment(work_item, markdown)`: confirming posts the comment through
+  `work_item_comments.post_comment`, the path of `POST /work-items/{id}/comments`, open or ended. After a
+  restricted read none is proposed for a tracker outside the platform (ADR 0253).
+
 A discussion opened through the MCP door keeps the restriction of its token (`conversation_origin`, S63-48):
 `person_of` narrows the person to the token's project, and a read-only token proposes nothing.
 
@@ -43,6 +47,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import Workflow
 from tranibor_core import utcnow
 from tranibor_core.prompt_loop import LoopTool
+from tranibor_core.restricted import is_marked
 
 from ..audit import record as audit
 from ..db.models import (
@@ -63,9 +68,16 @@ from ..tenant_host import org_base_url_of_id
 from .agent_sessions import journal
 from .artifacts import handed_artifacts, record_note
 from .conversation_launches import person_of
-from .conversation_web import carry_mark
+from .conversation_web import carry_mark, is_tainted
 from .definitions import work_item_workflow, workflow_model
 from .handed_files import HandedFile, attachments_of, hand_files, is_terminal, slug
+from .work_item_comments import (
+    COMMENT_MAX,
+    outside_tracker,
+    post_comment,
+    refusal_of_text,
+    restricted_refusal,
+)
 from .work_item_controls import apply_control, rerun_stage
 
 #: The reserved need of the platform's own proposals: a manifest's need cannot take this name.
@@ -74,11 +86,14 @@ ITEM_ACTION: Final = "item_action"
 SAVE: Final = "save_to_ticket"
 PROPOSE_ITEM_ACTION: Final = "propose_item_action"
 PROPOSE_WORK_ITEM: Final = "propose_work_item"
+PROPOSE_COMMENT: Final = "propose_work_item_comment"
+#: The operation a confirmed comment is stored under.
+COMMENT: Final = "comment_work_item"
 #: S63-64: `conversation_decision_drafts`, served from `call` like the others.
 DRAFT_DECISION: Final = "draft_decision"
 #: The operation a work item's proposal stores (`conversation_work_items.OPERATION`).
 WORK_ITEM_OPERATION: Final = "create_work_item"
-TOOLS: Final = frozenset({PROPOSE_ITEM_ACTION, SAVE, PROPOSE_WORK_ITEM, DRAFT_DECISION})
+TOOLS: Final = frozenset({PROPOSE_ITEM_ACTION, SAVE, PROPOSE_COMMENT, PROPOSE_WORK_ITEM, DRAFT_DECISION})
 ACTIONS: Final = ("pause", "resume", "rerun_stage")
 TITLE_MAX = 120
 MARKDOWN_MAX = 100_000
@@ -87,7 +102,7 @@ _BY_ITSELF = "the work item's key (REC-12) or its id"
 
 
 def offered(record: AgentSessionRecord) -> dict[str, LoopTool]:
-    """The two tools, to a person's conversation with an installation: the work item is an argument, so a
+    """These tools, to a person's conversation with an installation: the work item is an argument, so a
     ticket in focus or named in the message is all it takes. The rights are read when it is called."""
     if record.kind != "conversation" or not record.installation_id or not record.user_id:
         return {}
@@ -105,6 +120,23 @@ def offered(record: AgentSessionRecord) -> dict[str, LoopTool]:
                     "stage": {"type": "string", "maxLength": 100},
                 },
                 "required": ["work_item", "action"],
+                "additionalProperties": False,
+            },
+        ),
+        PROPOSE_COMMENT: LoopTool(
+            PROPOSE_COMMENT,
+            "Propose to post a comment on a work item, open or ended, through its project's tracker: to "
+            "leave evidence on a ticket (the commit, the pull request, the test) without reopening it. "
+            "Calling it does NOT post anything: the person reads the whole text and confirms or refuses it "
+            "in the console. The comment is public in the tracker and signed by the person. "
+            f"`work_item` is {_BY_ITSELF}.",
+            {
+                "type": "object",
+                "properties": {
+                    "work_item": _REFERENCE,
+                    "markdown": {"type": "string", "minLength": 1, "maxLength": COMMENT_MAX},
+                },
+                "required": ["work_item", "markdown"],
                 "additionalProperties": False,
             },
         ),
@@ -277,6 +309,8 @@ async def call(
     session.add(_read(record, name, item.tracker_key))
     if name == PROPOSE_ITEM_ACTION:
         proposed = await _item_action(session, record, project, item, workflow, arguments)
+    elif name == PROPOSE_COMMENT:
+        proposed = await _comment(session, record, project, item, arguments)
     else:
         proposed = await _save(session, record, project, item, workflow, arguments)
     if isinstance(proposed, str):
@@ -348,6 +382,41 @@ async def _item_action(
     shown = {"work_item": item.tracker_key, "action": action, **({"stage": stage} if stage else {})}
     return _action(
         record, project, item, ITEM_ACTION, shown, _wording(workflow, item, action), state=item.state
+    )
+
+
+async def _comment(
+    session: AsyncSession,
+    record: AgentSessionRecord,
+    project: Project,
+    item: WorkItem,
+    arguments: dict[str, Any],
+) -> ConversationAction | str:
+    markdown = arguments.get("markdown")
+    if not isinstance(markdown, str):
+        return f"not proposed: give the `markdown` to post, {COMMENT_MAX} characters at most"
+    try:
+        kind, adapter = await outside_tracker(session, project, item)
+    except ApiError as refused:
+        return f"not proposed: {refused.detail}. Nothing was proposed."
+    outside = adapter is not None
+    if (why := refusal_of_text(markdown, outside=outside)) is not None:
+        return f"not proposed: {why}. Nothing was proposed."
+    if outside and is_marked(item):
+        return f"not proposed: {restricted_refusal(item)}. Nothing was proposed."
+    if outside and is_tainted(record):
+        return (
+            "not proposed: this comment would leave the platform and the discussion already read "
+            "restricted content (ADR 0253). Nothing was proposed."
+        )
+    return _action(
+        record,
+        project,
+        item,
+        COMMENT,
+        {"work_item": item.tracker_key, "markdown": markdown},
+        f"Comment on {item.tracker_key}",
+        tracker=kind,
     )
 
 
@@ -461,6 +530,9 @@ async def confirm(
             "action": kind,
             "step": _step(workflow, item),
         }
+    elif action.operation == COMMENT:
+        posted = await post_comment(session, principal, project, item, str(arguments["markdown"]))
+        result = {"work_item": item.tracker_key, "tracker": posted.tracker, "url": posted.url}
     else:
         result = await _save_now(session, record, principal, project, item, workflow, arguments)
     now = utcnow()

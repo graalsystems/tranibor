@@ -38,6 +38,9 @@ class MemoryInput:
     last_report_week: int = 0
     #: Cursor of the `run_lessons` source (ISO timestamp): runs touched after it are not yet ingested.
     run_lessons_since: str = ""
+    #: Cursor of the stateful sources (`closed_issues`, `findings`, `deployments`; ISO timestamp): the start
+    #: of the last pass that succeeded. Without it every pass re-sent all of them, unchanged.
+    facts_since: str = ""
     #: The project's organisation (its id): a slug alone may name a project in several organisations. Not
     #: `org`, which also makes the loop post the organisation's weekly report.
     project_org_id: str = ""
@@ -54,6 +57,7 @@ class MemoryIngestion:
         self.last_report_week = 0
         self.last_report: dict[str, Any] = {}
         self.run_lessons_since = ""
+        self.facts_since = ""
 
     @workflow.signal
     def reimport(self, payload: dict[str, Any]) -> None:
@@ -87,6 +91,7 @@ class MemoryIngestion:
         params = MemoryInput(**payload)
         sources = params.sources or DEFAULT_SOURCES
         self.run_lessons_since = params.run_lessons_since
+        self.facts_since = params.facts_since
         while self.cycles < params.max_cycles and not self.stopped:
             with contextlib.suppress(asyncio.TimeoutError):
                 await workflow.wait_condition(
@@ -108,10 +113,13 @@ class MemoryIngestion:
                 request["org"] = params.org
             if self.run_lessons_since and not reimport:  # a requested re-import reads everything again
                 request["run_lessons_since"] = self.run_lessons_since
+            if self.facts_since and not reimport:
+                request["facts_since"] = self.facts_since
             # A failed cycle is recorded by the activity (`memory_ingestions`) and tried again at the next.
             ingest = memory_activities.ingest_sources
             outcome = await self._attempt(ingest, request, timedelta(minutes=15)) or {}
             self.run_lessons_since = str(outcome.get("run_lessons_watermark") or self.run_lessons_since)
+            self.facts_since = str(outcome.get("facts_watermark") or self.facts_since)
             self.ingested += int(outcome.get("facts", 0))
             self.cycles += 1
             await self._weekly_ab_report(params)
@@ -160,6 +168,7 @@ class MemoryIngestion:
             **payload,
             "last_report_week": self.last_report_week,
             "run_lessons_since": self.run_lessons_since,
+            "facts_since": self.facts_since,
         }
 
     async def _weekly_ab_report(self, params: MemoryInput) -> None:

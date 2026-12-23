@@ -6,8 +6,8 @@ agent lists your projects, reads workflows, opens and follows work items, and te
 for a decision. It acts with **your** rights, never more, and it **never decides**: a decision needs
 you, signed in again, in the console ([ADR 0030](adr/0030-an-mcp-door-for-external-clients.md)).
 
-The console has the same instructions, pre-filled with your platform's address: **Integrations**
-(in the sidebar's *Organisation* group; inside a project, *Configure → Integrations*).
+The console has the same instructions, pre-filled with your platform's address: **Connect my
+assistant**, in the menu under your name (inside a project, *Configure → Integrations*).
 
 ## The door
 
@@ -45,6 +45,7 @@ and `2025-03-26`.
 | `set_workflow_routing` | The default workflow and the rules that choose a new work item's workflow (`putWorkflowRouting`); the rules given replace the project's | `mcp:write` and the right to write workflows |
 | `control_work_item` | `postWorkItemAction`: `mark_agent_ready` (start), `pause`, `resume`, `stop`, `rerun_stage`, `reroute` (another workflow) and `migrate` (another version, by `workflow` and `version`); the route's refusals are relayed word for word; when the work item waits for a person, the answer gives the console link and the buttons to press | `mcp:write` and the right to control work items |
 | `update_work_item` | `updateWorkItem`: replaces fields, `null` removes one; checked by the work item's workflow | `mcp:write` and the right to control work items |
+| `comment_work_item` | `createWorkItemComment`: a markdown comment through the project's tracker, on an open or an **ended** work item (to leave evidence without reopening it), signed with your address, public to whoever reads the tracker, on the work item's timeline; with the internal tracker the timeline holds it. A line starting `/word` is refused for a tracker outside, which may run it as a command | `mcp:write` and the right to control work items |
 | `draft_decision` | Deposits a draft of the decision of a request waiting for you; it decides nothing (see below) | `mcp:write` and the right to decide work items |
 | `take_decision` | Takes the decision of a request waiting for you, through the decision route itself; offered only where the deployment's `TRANIBOR_LEGACY_DECISION_ROUTES` names `post_decision` (ADR 0336). A task's attestation is sent only when the client passes `attested`, on the person's word | `mcp:write` and the right to decide work items |
 | `admin_*` (16 tools) | Administration for an organisation's administrator: reads of plugins, connectors, members, policy ceiling and audit; plugin install/upgrade/uninstall, server instances, a connector's non-secret configuration, the policy ceiling and a member's role (see below, ADR 0271) | `mcp:admin` and `org_admin` of the organisation |
@@ -247,6 +248,7 @@ which carry `canal: mcp`; the `mcp.call` row counts it in the day's writes. A re
 | `set_workflow_routing` | `putWorkflowRouting` | `mcp:write`, `workflow:write` |
 | `control_work_item` | `postWorkItemAction` | `mcp:write`, `item:control` |
 | `update_work_item` | `updateWorkItem` | `mcp:write`, `item:control` |
+| `comment_work_item` | `createWorkItemComment` | `mcp:write`, `item:control` |
 
 **What stays in the console**: deciding a human step or a governed action (`draft_decision` prepares it; the
 tools that act on a work item waiting for a person give its link and the buttons to press: **Take the draft**,
@@ -269,7 +271,7 @@ The door takes a bearer token that **you** mint, with an MCP scope:
 - optionally bound to **one project**: the token then sees nothing else.
 
 A token with an MCP scope is refused by the REST API, and the door refuses a full-access (`*`)
-token. Mint one per client, from **Integrations** in the console or from the CLI:
+token. Mint one per client, from **Connect my assistant** in the console or from the CLI:
 
 ```bash
 tranibor tokens create --name claude-code --scope mcp:write --project acme:billing-api --expires-in-days 30
@@ -292,7 +294,7 @@ it reaches a platform behind your VPN.
 
 When the platform accepts the IdP's tokens and names the client the IdP registered for Claude Code
 (`global.mcp.oauth.clients.claude-code`, [below](#claudeai-claude-mobile-chatgpt)), there is no
-token to mint or paste — the Integrations page shows this command first:
+token to mint or paste — the Connect my assistant page shows this command first:
 
 ```bash
 claude mcp add --transport http --client-id choregos-claude-code --callback-port 33418 \
@@ -384,9 +386,9 @@ an OAuth resource server (RFC 9728) once the platform runs with:
 | `audience` | `TRANIBOR_MCP_OAUTH_AUDIENCE` | the audience your IdP puts in the door's tokens — default `choregos-mcp` |
 | `issuer` | `TRANIBOR_MCP_OAUTH_ISSUER` | empty: the console's own OIDC issuer; set it only for another IdP |
 | `adminScope` | `TRANIBOR_MCP_OAUTH_ADMIN_SCOPE` | `false`; `true` announces `mcp:admin` to the clients, once your IdP has that scope and grants it to them |
-| `clients` | `TRANIBOR_MCP_OAUTH_CLIENTS` | the clients your IdP registered, per client of the Integrations page — `{claude-code: {clientId, callbackPort}, claude-ai: {clientId}}` in the chart, `{"claude-code": {"client_id": …, "callback_port": …}}` as JSON; a name the page does not know stops the API at startup |
+| `clients` | `TRANIBOR_MCP_OAUTH_CLIENTS` | the clients your IdP registered, per client of the Connect my assistant page — `{claude-code: {clientId, callbackPort}, claude-ai: {clientId}}` in the chart, `{"claude-code": {"client_id": …, "callback_port": …}}` as JSON; a name the page does not know stops the API at startup |
 
-With `clients`, the Integrations page shows each registered client's exact setup: the
+With `clients`, the Connect my assistant page shows each registered client's exact setup: the
 `claude mcp add --client-id` command for Claude Code, and for claude.ai the URL and client ID to
 enter in *Settings, Connectors, Add custom connector, Advanced settings* — the client secret is
 never shown there; your administrator holds it.
@@ -422,7 +424,7 @@ allows.
 
 ## The CLI
 
-The `tranibor` CLI is installed from the instance itself (S62-08): **Integrations › CLI** shows the
+The `tranibor` CLI is installed from the instance itself (S62-08): **Connect my assistant › CLI** shows the
 one-line install for the browser's system (`curl -fsSL <instance>/cli/install.sh | sh`, or
 `irm <instance>/cli/install.ps1 | iex` on Windows), the version, every file with its sha256, and the
 first commands (`tranibor login --api-url <instance> --token <full-access token> --org <org>`, or the
@@ -515,7 +517,7 @@ the door does:
   expired token ends the registration; so does the final state, once delivered. Registering inline
   in `message/send` is refused: its answer has no place for the secret.
 
-The console walks through the same steps with the instance's own values: **Integrations › An
+The console walks through the same steps with the instance's own values: **Connect my assistant › An
 application or another agent (A2A)** (`/integrations/a2a`, or `/p/<project>/integrations/a2a` for one
 project). It shows the organisation's card and endpoint, then:
 

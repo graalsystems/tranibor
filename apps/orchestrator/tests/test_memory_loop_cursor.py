@@ -28,7 +28,11 @@ async def test_the_second_pass_asks_only_for_what_came_after_the_first() -> None
     @activity.defn(name="ingest_sources")
     async def ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
         asked.append(payload)
-        return {"facts": 1, "run_lessons_watermark": f"2026-11-18T10:0{len(asked)}:00+00:00"}
+        return {
+            "facts": 1,
+            "run_lessons_watermark": f"2026-11-18T10:0{len(asked)}:00+00:00",
+            "facts_watermark": f"2026-12-23T18:0{len(asked)}:00+00:00",
+        }
 
     environment = await WorkflowEnvironment.start_time_skipping()
     try:
@@ -54,3 +58,7 @@ async def test_the_second_pass_asks_only_for_what_came_after_the_first() -> None
     assert "run_lessons_since" not in asked[0], "the first pass reads everything"
     assert asked[1]["run_lessons_since"] == "2026-11-18T10:01:00+00:00"
     assert carried["run_lessons_since"] == "2026-11-18T10:02:00+00:00", "the cursor survives continue-as-new"
+    # The stateful sources' cursor (2026-12-23) travels the same way.
+    assert "facts_since" not in asked[0]
+    assert asked[1]["facts_since"] == "2026-12-23T18:01:00+00:00"
+    assert carried["facts_since"] == "2026-12-23T18:02:00+00:00"

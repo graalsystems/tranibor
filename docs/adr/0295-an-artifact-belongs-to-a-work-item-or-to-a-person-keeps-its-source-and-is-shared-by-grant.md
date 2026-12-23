@@ -5,6 +5,10 @@
 > console's one side panel, as recorded in [ADR 0293](0293-ask-writes-files-the-core-renders-from-markdown.md)'s
 > amendment. On the Artifacts page the list keeps its width while a preview is open, and another title of the list
 > shows that artifact in the same panel.
+>
+> **Amended (S91-38, product owner 2026-12-23)**: a row of the Artifacts page (§6) opens the artifact's own page,
+> `/artifacts/{id}`, in both lists; the panel is no longer used there, and stays beside a discussion. The page opens
+> on the version its address names (`?version=N`, as the links Ask writes do), on the latest otherwise.
 
 - **Status**: proposed, 2026-12-13 (product owner's request of the same day: "artifacts that can be shared,
   produced by an agent or by Ask, as Claude and Onyx offer", and the five arbitrations recorded under

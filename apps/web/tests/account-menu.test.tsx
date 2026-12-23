@@ -82,9 +82,27 @@ describe("the account menu", () => {
     expect(within(panel).getByRole("link", { name: "My account" })).toHaveAttribute("href", "/account");
     expect(within(panel).getByRole("link", { name: "My sessions" })).toHaveAttribute("href", "/account#sessions");
     expect(within(panel).getByRole("link", { name: "My access tokens" })).toHaveAttribute("href", "/account#tokens");
+    expect(within(panel).getByRole("link", { name: "Connect my assistant" })).toHaveAttribute("href", "/integrations");
     expect(within(panel).getByRole("radio", { name: "Light" })).toBeInTheDocument();
     fireEvent.click(within(panel).getByRole("button", { name: "Sign out" }));
     expect(session.deconnecter).toHaveBeenCalledOnce();
+  });
+
+  it("a member who administers nothing connects their assistant from it, narrow screens included (S91-39)", () => {
+    session.me = {
+      id: "u2",
+      display_name: "Ada Lovelace",
+      email: "ada@globex.test",
+      memberships: [{ org: "acme", project: null, role: "viewer" }],
+    };
+    wrap();
+    fireEvent.click(accountButton());
+    expect(within(panel()).getByRole("link", { name: "Connect my assistant" })).toHaveAttribute("href", "/integrations");
+    fireEvent.keyDown(window, { key: "Escape" });
+    // Below 1280 px, the "menu" panel lists the account's entries itself.
+    fireEvent.click(screen.getByRole("button", { name: /^Menu/ }));
+    const narrow = document.getElementById("menu-principal")!;
+    expect(within(narrow).getByRole("link", { name: "Connect my assistant" })).toHaveAttribute("href", "/integrations");
   });
 
   it("closes on Escape, giving the focus back, and on a click outside", () => {
@@ -131,7 +149,7 @@ describe("the account menu's link to My runner", () => {
     expect(link).toHaveAttribute("href", "/me/runners");
     // After the tokens, with the person's other things.
     const names = within(panel()).getAllByRole("link").map((item) => item.textContent);
-    expect(names).toEqual(["My account", "My sessions", "My access tokens", "My runner"]);
+    expect(names).toEqual(["My account", "My sessions", "My access tokens", "Connect my assistant", "My runner"]);
     // The list is kept: closing and opening again does not ask a second time.
     fireEvent.click(accountButton());
     fireEvent.click(accountButton());
@@ -146,7 +164,7 @@ describe("the account menu's link to My runner", () => {
     await settled(client, "error");
     expect(api.myRunners).toHaveBeenCalledTimes(1);
     expect(within(panel()).queryByRole("link", { name: "My runner" })).toBeNull();
-    expect(within(panel()).getAllByRole("link")).toHaveLength(3);
+    expect(within(panel()).getAllByRole("link")).toHaveLength(4);
     expect(panel()).not.toHaveTextContent(/not served|not turned on|could not/i);
     expect(screen.queryByRole("alert")).toBeNull();
   });

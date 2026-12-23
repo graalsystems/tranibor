@@ -49,6 +49,53 @@ describe("a board's columns (ADR 0031, S16-10)", () => {
     expect(columns.filter((c) => c.horsWorkflow).map((c) => c.state)).toEqual(["ancien_etat"]);
   });
 
+  it("move an ended ticket out of the state it was stopped in, into a last column of their own", () => {
+    const ended = (id: string, state: string, extra: Partial<WorkItemDto> = {}) =>
+      ({ ...ticket(id, state), closed_at: "2026-11-02T10:00:00Z", ...extra }) as WorkItemDto;
+    const columns = columnsFromGraph(graph, [
+      ticket("open", "arrivee"),
+      ended("stopped", "arrivee"),
+      ended("done", "fait"),
+      // A demonstration import reads as it was written (ADR 0216).
+      ended("imported", "preparation", { imported: true }),
+    ]);
+    expect(columns.map((c) => [c.stopped ?? false, c.items.map((i) => i.id)])).toEqual([
+      [false, ["open"]],
+      [false, ["imported"]],
+      [false, ["done"]],
+      [true, ["stopped"]],
+    ]);
+  });
+
+  it("leave an ended ticket where it was while the graph is not known", () => {
+    // The graph is loading, or its validation failed: nothing says which states are terminal.
+    const delivered = { ...ticket("done", "fait"), closed_at: "2026-11-02T10:00:00Z" } as WorkItemDto;
+    const columns = columnsFromGraph(undefined, [delivered]);
+    expect(columns.some((c) => c.stopped)).toBe(false);
+    expect(columns.map((c) => [c.state, c.items.map((i) => i.id)])).toEqual([["fait", ["done"]]]);
+  });
+
+  it("leave a ticket delivered in a terminal state since removed in its column outside the workflow", () => {
+    const delivered = {
+      ...ticket("old", "livre"),
+      closed_at: "2026-11-02T10:00:00Z",
+      state_display: "Delivered",
+      state_outcome: "success",
+    } as WorkItemDto;
+    const columns = columnsFromGraph(graph, [delivered]);
+    expect(columns.some((c) => c.stopped)).toBe(false);
+    expect(columns.at(-1)).toMatchObject({ state: "livre", display: "Delivered", horsWorkflow: true });
+  });
+
+  it("never call stopped a ticket the server says ended well, whatever state it kept", () => {
+    const ended = {
+      ...ticket("ok", "preparation"),
+      closed_at: "2026-11-02T10:00:00Z",
+      state_outcome: "success",
+    } as WorkItemDto;
+    expect(columnsFromGraph(graph, [ended]).some((c) => c.stopped)).toBe(false);
+  });
+
   it("show only the workflow's tickets; those from before the pin go to the default", () => {
     const tickets = [ticket("a", "x", "onboarding"), ticket("b", "x", "offboarding"), ticket("c", "x")];
     expect(itemsOf(tickets, "onboarding", true).map((t) => t.id)).toEqual(["a", "c"]);

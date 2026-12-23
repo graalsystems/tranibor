@@ -91,20 +91,21 @@ async def _marked_items(session: Any, ids: set[str | None]) -> set[str]:
     return {item.id for item in rows.scalars() if is_marked(item)}
 
 
-async def _deployment_events(session: Any, bundle: Any) -> list[dict[str, Any]]:
-    """The deployments that ended: a train's batches, and those an approved action made (batch 0)."""
-    releases = (
-        (
-            await session.execute(
-                select(Release).where(
-                    Release.project_id == bundle.project.id,
-                    Release.status.in_(["done", "rolled_back", "failed"]),
-                )
-            )
-        )
-        .scalars()
-        .all()
+def _changed_after(query: Any, model: Any, after: datetime | None) -> Any:
+    """The query, narrowed to the rows touched after the cursor when the loop carries one."""
+    return query if after is None else query.where(model.updated_at > after)
+
+
+async def _deployment_events(
+    session: Any, bundle: Any, since: datetime | None = None
+) -> list[dict[str, Any]]:
+    """The deployments that ended: a train's batches, and those an approved action made (batch 0); only
+    those touched after `since` when the loop carries a cursor."""
+    query = select(Release).where(
+        Release.project_id == bundle.project.id,
+        Release.status.in_(["done", "rolled_back", "failed"]),
     )
+    releases = (await session.execute(_changed_after(query, Release, since))).scalars().all()
     carried: set[str | None] = {
         str(i["work_item_id"]) for r in releases for i in r.items if i.get("work_item_id")
     }
@@ -218,6 +219,18 @@ async def _failed_runs_after(session: Any, project_id: str, cursor: str | None) 
     return list((await session.execute(query.order_by(Run.updated_at))).scalars().all())
 
 
+#: How far back of the previous pass's start the `facts_since` cursor reads again. A row's `updated_at` is
+#: set when its change is flushed, not when it is committed: a transaction still open when the previous
+#: pass read would otherwise land behind the cursor and never be sent. Sending a fact twice is harmless.
+FACTS_OVERLAP = timedelta(minutes=15)
+
+
+def _facts_since(cursor: str | None) -> datetime | None:
+    """Where the stateful sources (`closed_issues`, `findings`, `deployments`) start reading: the previous
+    pass's start, less the overlap; None (everything) on a first pass or a requested re-import."""
+    return datetime.fromisoformat(cursor) - FACTS_OVERLAP if cursor else None
+
+
 @activity.defn(name="ingest_sources")
 async def ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
     """Build facts from the platform state and push them as an idempotent upsert.
@@ -282,23 +295,20 @@ async def _ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
         if not bundle.engine.memory_enabled():
             return {"facts": 0, "skipped": "memory disabled"}
         events: list[dict[str, Any]] = []
-        extra: dict[str, Any] = {}
+        # Every pass used to send every closed work item of the year and every open finding again: 209
+        # unchanged facts every 15 minutes on learning, each one embedded and rewritten by Ecphoria, whose
+        # store grew to 5.7 GB and stalled a batch past its timeout every third pass (2026-12-23). The
+        # stateful sources now send what changed since the previous pass, as `run_lessons` does (#1907).
+        changed_after = _facts_since(payload.get("facts_since"))
+        extra: dict[str, Any] = {"facts_watermark": utcnow().isoformat()}
 
         if "closed_issues" in sources:
-            since = utcnow() - timedelta(days=365)
-            items = (
-                (
-                    await session.execute(
-                        select(WorkItem).where(
-                            WorkItem.project_id == bundle.project.id,
-                            WorkItem.closed_at.is_not(None),
-                            WorkItem.closed_at >= since,
-                        )
-                    )
-                )
-                .scalars()
-                .all()
+            query = select(WorkItem).where(
+                WorkItem.project_id == bundle.project.id,
+                WorkItem.closed_at.is_not(None),
+                WorkItem.closed_at >= utcnow() - timedelta(days=365),
             )
+            items = (await session.execute(_changed_after(query, WorkItem, changed_after))).scalars().all()
             # No shared memory from a marked work item (ADR 0114 §3): later runs would read it unchecked.
             for item in [i for i in items if not is_marked(i)]:
                 cost = float((item.totals or {}).get("cost_usd", 0.0))
@@ -320,20 +330,13 @@ async def _ingest_sources(payload: dict[str, Any]) -> dict[str, Any]:
             events += [_failed_run_lesson(bundle.slug, r) for r in runs if r.work_item_id not in marked]
 
         if "deployments" in sources:
-            events += await _deployment_events(session, bundle)
+            events += await _deployment_events(session, bundle, changed_after)
 
         if "findings" in sources:
-            findings = (
-                (
-                    await session.execute(
-                        select(Finding).where(
-                            Finding.project_id == bundle.project.id, Finding.status == "created"
-                        )
-                    )
-                )
-                .scalars()
-                .all()
+            wanted = select(Finding).where(
+                Finding.project_id == bundle.project.id, Finding.status == "created"
             )
+            findings = (await session.execute(_changed_after(wanted, Finding, changed_after))).scalars().all()
             origines = await _runs_by_id(session, [f.origin_run_id for f in findings if f.origin_run_id])
             marked = await _marked_items(session, {f.origin_work_item_id for f in findings})
             for finding in [f for f in findings if f.origin_work_item_id not in marked]:

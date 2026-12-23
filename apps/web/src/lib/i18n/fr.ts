@@ -813,6 +813,7 @@ export const fr: Messages = {
   "proposal.restricted": "Restreint", // lang: fr-ok
   "proposal.refused": "Refusé", // lang: fr-ok
   "proposal.doneHeading": "Fait depuis cette conversation", // lang: fr-ok
+  "proposal.doneEarlier": "{n} actions précédentes", // lang: fr-ok
   "proposal.open": "Ouvrir", // lang: fr-ok
   "ask.phrase.label.where": "Où", // lang: fr-ok
   "ask.phrase.label.requester": "Demandeur", // lang: fr-ok
@@ -844,11 +845,13 @@ export const fr: Messages = {
   "ask.phrase.summary.task_asked": "{what} : {question}", // lang: fr-ok
   "ask.phrase.summary.task_start_asked": "Lancer une tâche en arrière-plan : {question}", // lang: fr-ok
   "ask.phrase.receipt.task_started": "Lancée : {what}", // lang: fr-ok
+  "ask.phrase.receipt.task_asked": "Lancée : {question}", // lang: fr-ok
   "ask.phrase.warning.restricted_content": "Peut contenir du contenu de {names}. Le nouveau ticket sera marqué restreint.", // lang: fr-ok
   "ask.phrase.warning.restricted_mark": "Rédigé après la lecture de contenu restreint.", // lang: fr-ok
   "ask.phrase.warning.approval_in_console": "Une personne habilitée l'approuve dans la console avant qu'il s'exécute.", // lang: fr-ok
   "ask.phrase.warning.cannot_be_undone": "Irréversible.", // lang: fr-ok
   "ask.phrase.warning.external": "Touche des personnes ou des systèmes extérieurs à l'organisation.", // lang: fr-ok
+  "ask.phrase.warning.comment_public": "Public dans le tracker du projet, signé de votre adresse.", // lang: fr-ok
   "ask.phrase.value.yes": "Oui", // lang: fr-ok
   "ask.phrase.value.no": "Non", // lang: fr-ok
   "ask.phrase.note.moved": "{key} est passé à {state}", // lang: fr-ok
@@ -865,6 +868,7 @@ export const fr: Messages = {
   "ask.phrase.receipt.did.rerun_stage": "Étape relancée sur {work_item}", // lang: fr-ok
   "ask.phrase.receipt.did_other": "Fait sur {work_item}", // lang: fr-ok
   "ask.phrase.receipt.saved_to": "Enregistré dans {work_item}", // lang: fr-ok
+  "ask.phrase.receipt.commented": "Commentaire posté sur {work_item}", // lang: fr-ok
   "ask.phrase.receipt.done": "Fait : {operation}", // lang: fr-ok
   "ask.phrase.label.name": "Nom", // lang: fr-ok
   "ask.phrase.label.project_key": "Clé du projet", // lang: fr-ok
@@ -882,6 +886,7 @@ export const fr: Messages = {
   "ask.phrase.title.item_action.rerun_stage": "Relancer une étape sur {ticket}", // lang: fr-ok
   "ask.phrase.title.save_note": "Enregistrer une note sur {ticket}", // lang: fr-ok
   "ask.phrase.title.save_file": "Enregistrer un fichier sur {ticket}", // lang: fr-ok
+  "ask.phrase.title.comment": "Commenter {ticket}", // lang: fr-ok
   "ask.phrase.title.write.other": "{title}", // lang: fr-ok
   "ask.phrase.title.write.create": "Créer {object}", // lang: fr-ok
   "ask.phrase.title.write.update": "Mettre à jour {object}", // lang: fr-ok

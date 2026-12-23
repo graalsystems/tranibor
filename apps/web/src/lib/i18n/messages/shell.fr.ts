@@ -53,6 +53,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.inbox": "Boîte de réception", // lang: fr-ok
   "shell.nav.activity": "Activité", // lang: fr-ok
   "shell.nav.integrations": "Intégrations", // lang: fr-ok
+  "shell.nav.connectAssistant": "Connecter mon assistant", // lang: fr-ok
   "shell.nav.spend": "Dépenses", // lang: fr-ok
   "shell.nav.admin": "Administration", // lang: fr-ok
   "shell.nav.groupWork": "Travail", // lang: fr-ok
@@ -912,7 +913,6 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.col.version": "Dernière version", // lang: fr-ok
   "shell.artifacts.col.written": "Dernière écriture", // lang: fr-ok
   "shell.artifacts.col.discussion": "Vient de", // lang: fr-ok
-  "shell.artifacts.open": "Ouvrir {name}", // lang: fr-ok
   "shell.artifacts.openDiscussion": "Ouvrir la discussion", // lang: fr-ok
   "shell.artifacts.discussionErased": "Effacée", // lang: fr-ok
   "shell.artifacts.none": "Rien de conservé pour l’instant", // lang: fr-ok

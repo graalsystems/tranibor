@@ -25,7 +25,7 @@ release that follows 0.25.3. On 0.25.3 and earlier, install from the GitHub rele
 :::
 
 Your instance serves the CLI built for its own version, as a single native file for Linux, macOS and
-Windows: **no Python is needed**. The console's **Integrations** page, tab **CLI**, shows the commands
+Windows: **no Python is needed**. The console's **Connect my assistant** page, tab **CLI**, shows the commands
 below with your instance's address filled in.
 
 **Linux and macOS:**
@@ -70,7 +70,7 @@ On macOS, `shasum -a 256` gives the same digest. The same files, a `SHA256SUMS` 
 signatures are also attached to each
 [GitHub release](https://github.com/graalsystems/tranibor/releases), under the same names.
 
-An instance built without the CLI says so on its Integrations page; ask your operator, or use the
+An instance built without the CLI says so on its Connect my assistant page; ask your operator, or use the
 GitHub release.
 
 ## Keep it at your instance's version

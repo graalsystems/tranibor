@@ -12,7 +12,9 @@ note of the work item.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -722,3 +724,73 @@ async def test_a_work_item_proposed_after_a_restricted_read_carries_the_mark(
     assert action["summary"].endswith(MARKED_SUMMARY), action["summary"]
     (event,) = await proposed_events(conversation)
     assert event["tainted_restricted"] is True and event["summary"].endswith(MARKED_SUMMARY)
+
+
+async def _comments(item_id: str) -> list[str]:
+    from tranibor_api.db.models import Event
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        rows = await session.execute(
+            select(Event).where(Event.work_item_id == item_id, Event.type == "tranibor.workitem.commented")
+        )
+        return [str(row.payload["markdown"]) for row in rows.scalars()]
+
+
+async def test_a_comment_is_proposed_with_its_whole_text_and_posted_only_once_confirmed(
+    client: AsyncClient, project: dict[str, Any], offline: Path, upstream: Upstream
+) -> None:
+    """S63-83: an ended work item takes a comment, through the person's confirmation."""
+    item = await _ready(client, project, offline)
+    await _set(item["id"], closed_at=datetime.now(UTC))
+    conversation = await _conversation()
+    text = "Already fixed by 8b57f01. " * 40
+    arguments = {"work_item": item["tracker_key"], "markdown": text}
+    (action,) = await _propose(client, upstream, conversation, "propose_work_item_comment", arguments)
+
+    assert action["summary"] == f"Comment on {item['tracker_key']}" and action["status"] == "proposed"
+    lines = {line["label"]: line["value"] for line in action["preview"]["lines"]}
+    assert lines["Text"] == text.strip(), "the person reads exactly what will be posted"
+    assert "NOTHING was done" in _told(upstream)
+    assert await _comments(item["id"]) == []
+
+    confirmed = await _confirm(client, conversation, action)
+    assert confirmed.status_code == 200, confirmed.text
+    assert confirmed.json()["receipt"]["text"] == f"Commented on {item['tracker_key']}"
+    assert await _comments(item["id"]) == [text.strip()]
+    assert (await _confirm(client, conversation, action)).status_code == 409
+    assert await _comments(item["id"]) == [text.strip()]
+
+
+@pytest.mark.parametrize("tainted", [False, True])
+async def test_a_comment_for_a_tracker_outside_is_not_proposed_after_a_restricted_read(
+    client: AsyncClient,
+    project: dict[str, Any],
+    offline: Path,
+    upstream: Upstream,
+    monkeypatch: pytest.MonkeyPatch,
+    tainted: bool,
+) -> None:
+    from tranibor_adapters.fakes.tracker import FakeTracker
+    from tranibor_api.services import tickets
+
+    from .kits.conversations import taint
+
+    item = await _ready(client, project, offline)
+
+    async def outside(session: Any, project_row: Any) -> Any:
+        return SimpleNamespace(type="github-issues"), FakeTracker("billing-api")
+
+    monkeypatch.setattr(tickets, "project_tracker", outside)
+    conversation = await _conversation()
+    if tainted:
+        await taint(conversation)
+    arguments = {"work_item": item["tracker_key"], "markdown": "Fixed by 8b57f01."}
+    actions = await _propose(client, upstream, conversation, "propose_work_item_comment", arguments)
+
+    if tainted:
+        assert actions == [] and "restricted content" in _told(upstream)
+    else:
+        (action,) = actions
+        assert action["target"]["tracker"] == "github-issues"
+        assert action["preview"]["warnings"] == ["Public in the project's tracker, signed with your address."]

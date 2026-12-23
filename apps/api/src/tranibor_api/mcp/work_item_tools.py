@@ -9,7 +9,10 @@ route's, the rows carry `canal: mcp`, and a refusal leaves nothing.
 
 Nothing here decides: when the work item waits for a person, the answer gives the console link and the buttons
 to press there (ADR 0311 point 6). Money is not granted either: `rerun_stage` on a spent budget is refused by
-the route, and the top-up is the console's."""
+the route, and the top-up is the console's.
+
+`comment_work_item` (S63-83) calls `createWorkItemComment` the same way; it is the one write that an ended
+work item takes."""
 
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ from sqlalchemy import select
 from ..db.models import WorkflowDef
 from ..rbac import Permission
 from ..schemas import WorkItemAction, WorkItemUpdate
+from ..schemas.tickets import WorkItemCommentCreate
 from .fence import as_data, one_line
 from .route_calls import body_of, call_route
 
@@ -30,6 +34,9 @@ if TYPE_CHECKING:
 CONTROL_WORK_ITEM = "control_work_item"
 UPDATE_WORK_ITEM = "update_work_item"
 GET_WORK_ITEM_HANDOFF = "get_work_item_handoff"
+COMMENT_WORK_ITEM = "comment_work_item"
+#: Said after a refused action on an ended work item: what an agent can still do there.
+ENDED_HINT = f"To record something on an ended work item without restarting it, use `{COMMENT_WORK_ITEM}`."
 #: The actions of `postWorkItemAction` the door sends, and what each does, as the tool's description says it.
 ACTIONS = {
     "mark_agent_ready": "start it: its workflow runs from its current state",
@@ -112,7 +119,7 @@ async def _version_id(ctx: Context, project: Project, item: WorkItem, arguments:
 
 async def _control_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     from .admin_tools import _routes
-    from .tools import _url, _work_item
+    from .tools import ToolRefused, _url, _work_item, ending
 
     item, project, _ = await _work_item(ctx, arguments.get("work_item"))
     action = arguments.get("action")
@@ -131,13 +138,19 @@ async def _control_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[s
     body = body_of(WorkItemAction, fields)
     workitems = _routes("workitems")
     principal = ctx.caller.principal
-    await call_route(ctx, lambda: workitems.post_action(item.id, body, ctx.session, principal))
+    try:
+        await call_route(ctx, lambda: workitems.post_action(item.id, body, ctx.session, principal))
+    except ToolRefused as refusal:
+        if item.closed_at is None or not str(refusal).startswith("409"):
+            raise
+        raise _refused(f"{str(refusal).rstrip('.')}. {ENDED_HINT}") from refusal
     await ctx.session.refresh(item)
     waiting = await _waiting(ctx, item, project)
     link = _url(ctx, project, f"/items/{item.id}")
     text = (
         f"`{action}` accepted for {item.tracker_key}: state `{item.state}`"
         + (", paused" if item.paused else "")
+        + (", closed" if item.closed_at is not None else "")
         + f". The workflow acts on it at its next step; follow it at {link}"
         + _said(waiting, item.tracker_key)
     )
@@ -147,6 +160,7 @@ async def _control_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[s
         "action": action,
         "status": "accepted",
         "state": item.state,
+        **ending(item),
         "paused": bool(item.paused),
         "waiting_for_decision": waiting,
         "console_url": link,
@@ -191,6 +205,27 @@ async def _update_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[st
     }
 
 
+async def _comment_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
+    from .admin_tools import _routes
+    from .tools import _work_item
+
+    item, _, _ = await _work_item(ctx, arguments.get("work_item"))
+    body = body_of(WorkItemCommentCreate, {"markdown": arguments.get("markdown")})
+    workitems = _routes("workitems")
+    principal = ctx.caller.principal
+    dto = await call_route(ctx, lambda: workitems.create_comment(item.id, body, ctx.session, principal))
+    where = f"in the {dto.tracker} tracker" if dto.posted_to_tracker else "on its timeline"
+    text = f"Comment posted on {item.tracker_key} {where}, signed by you: {dto.url}"
+    return text, {
+        "work_item": item.id,
+        "key": item.tracker_key,
+        "comment_ref": dto.ref,
+        "tracker": dto.tracker,
+        "posted_to_tracker": dto.posted_to_tracker,
+        "url": dto.url,
+    }
+
+
 def _handoff_text(dto: Any) -> str:
     """What people wrote in the handoff (spec, recap, gate details, log lines), as one block of data."""
     parts: list[str] = []
@@ -210,7 +245,7 @@ async def _get_work_item_handoff(ctx: Context, arguments: dict[str, Any]) -> tup
     from pydantic_core import to_jsonable_python
 
     from .admin_tools import _routes
-    from .tools import _url, _work_item
+    from .tools import _url, _work_item, ending
 
     item, project, _ = await _work_item(ctx, arguments.get("work_item"))
     handoffs = _routes("work_item_handoff")
@@ -218,6 +253,8 @@ async def _get_work_item_handoff(ctx: Context, arguments: dict[str, Any]) -> tup
     dto = await call_route(ctx, lambda: handoffs.get_work_item_handoff(item.id, ctx.session, principal))
     link = _url(ctx, project, f"/items/{item.id}")
     head = f"{item.tracker_key}: state `{dto.state}`" + (", paused" if dto.paused else "")
+    if item.closed_at is not None:
+        head += ", closed: the work item has ended"
     if dto.workspace is not None:
         head += f"; workspace {dto.workspace.url} on `{dto.workspace.work_ref or dto.workspace.base_ref}`"
     if dto.held_by is not None:
@@ -226,7 +263,7 @@ async def _get_work_item_handoff(ctx: Context, arguments: dict[str, Any]) -> tup
         head += f"; waits for a person ({dto.pending_question.kind}): {link}#decision"
     body = _handoff_text(dto)
     text = head + f". Console: {link}" + ("\n" + as_data(body, tag="handoff") if body else "")
-    return text, {**to_jsonable_python(dto), "console_url": link}
+    return text, {**to_jsonable_python(dto), **ending(item), "console_url": link}
 
 
 def work_item_tools() -> list[Tool]:
@@ -288,6 +325,29 @@ def work_item_tools() -> list[Tool]:
             },
             True,
             _control_work_item,
+            needs=Permission.ITEM_CONTROL,
+        ),
+        Tool(
+            COMMENT_WORK_ITEM,
+            "Comment on a work item, open or ended",
+            "Post a markdown comment on a work item through its project's tracker. It works on ENDED work "
+            "items too: to leave evidence on one (the commit, the pull request, the test that shows it is "
+            "done), comment instead of stopping, restarting or reopening it. The comment is public to "
+            "whoever reads the tracker and is signed with the person's address; it cannot be edited or "
+            "removed from "
+            "here, and posting twice writes it twice. A line may not start with a `/command`. With the "
+            "internal tracker it is kept on the work item's timeline.",
+            {
+                "type": "object",
+                "properties": {
+                    "work_item": reference,
+                    "markdown": {"type": "string", "minLength": 1, "maxLength": 10_000},
+                },
+                "required": ["work_item", "markdown"],
+                "additionalProperties": False,
+            },
+            True,
+            _comment_work_item,
             needs=Permission.ITEM_CONTROL,
         ),
         Tool(

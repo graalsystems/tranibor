@@ -1293,6 +1293,173 @@
   ],
   "uniques": []
  },
+ "agent_suite_checks": {
+  "columns": [
+   {
+    "name": "org_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "agent_id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "version",
+    "type": "Integer()",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "previous_version",
+    "type": "Integer()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "requested_by",
+    "type": "String(length=200)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "plugin",
+    "type": "String(length=200)",
+    "nullable": false,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "state",
+    "type": "String(length=16)",
+    "nullable": false,
+    "default": "'pending'",
+    "server_default": "'pending'"
+   },
+   {
+    "name": "detail",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "claim",
+    "type": "String(length=36)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "claimed_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "done_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "id",
+    "type": "String(length=36)",
+    "nullable": false,
+    "default": "<function uuid7>",
+    "server_default": null
+   },
+   {
+    "name": "created_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   },
+   {
+    "name": "updated_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": false,
+    "default": "<function utcnow>",
+    "server_default": "<sqlalchemy.sql.functions.now; now>"
+   }
+  ],
+  "primary_key": [
+   "id"
+  ],
+  "foreign_keys": [
+   [
+    [
+     "agent_id"
+    ],
+    [
+     "agents.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_agent_suite_checks_agent_id_agents"
+   ],
+   [
+    [
+     "org_id"
+    ],
+    [
+     "organizations.id"
+    ],
+    "CASCADE",
+    null,
+    "fk_agent_suite_checks_org_id_organizations"
+   ]
+  ],
+  "uniques": [
+   [
+    "uq_agent_suite_checks_agent_version",
+    [
+     "agent_id",
+     "version"
+    ]
+   ]
+  ],
+  "checks": [
+   [
+    "ck_agent_suite_checks_ck_agent_suite_checks_state",
+    "state IN ('pending', 'moved', 'held', 'superseded')"
+   ]
+  ],
+  "indexes": [
+   [
+    "ix_agent_suite_checks_agent_id",
+    [
+     "agent_suite_checks.agent_id"
+    ],
+    false
+   ],
+   [
+    "ix_agent_suite_checks_org_id",
+    [
+     "agent_suite_checks.org_id"
+    ],
+    false
+   ],
+   [
+    "ix_agent_suite_checks_state",
+    [
+     "agent_suite_checks.state"
+    ],
+    false
+   ]
+  ]
+ },
  "agent_session_events": {
   "checks": [],
   "columns": [

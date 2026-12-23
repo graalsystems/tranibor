@@ -22,7 +22,7 @@ Any client that speaks the Model Context Protocol over Streamable HTTP will do.
 
 ## At the client
 
-The Integrations page of this console is the procedure: it gives the exact snippet for another MCP client, with this
+The **Connect my assistant** page of this console is the procedure: it gives the exact snippet for another MCP client, with this
 platform's address filled in. Open it with the link below the panel.
 
 ## Permissions
@@ -32,7 +32,7 @@ announce only what your role allows.
 
 ## In Tranibor
 
-Open **Integrations**, choose another MCP client and copy the snippet. Point the client at the door with that header; the door has no SSE stream and no session, and a `GET` answers 405, which the protocol allows.
+Open **Connect my assistant** in the menu under your name, choose another MCP client and copy the snippet. Point the client at the door with that header; the door has no SSE stream and no session, and a `GET` answers 405, which the protocol allows.
 
 ## Test it
 

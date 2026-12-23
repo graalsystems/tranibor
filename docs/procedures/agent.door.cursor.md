@@ -16,7 +16,7 @@ Cursor runs on your machine.
 
 ## At the client
 
-The Integrations page of this console is the procedure: it gives the exact snippet for Cursor, with this
+The **Connect my assistant** page of this console is the procedure: it gives the exact snippet for Cursor, with this
 platform's address filled in. Open it with the link below the panel.
 
 ## Permissions
@@ -26,7 +26,7 @@ announce only what your role allows.
 
 ## In Tranibor
 
-Open **Integrations**, choose Cursor and copy the snippet. The snippet goes in `~/.cursor/mcp.json` and reads the token from an environment variable.
+Open **Connect my assistant** in the menu under your name, choose Cursor and copy the snippet. The snippet goes in `~/.cursor/mcp.json` and reads the token from an environment variable.
 
 ## Test it
 

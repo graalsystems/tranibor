@@ -41,6 +41,7 @@ from ..schemas import (
     WorkItemUpdate,
 )
 from ..schemas.person_artifacts import MyArtifactShare, PageAddress, WorkItemArtifactPage
+from ..schemas.tickets import WorkItemComment, WorkItemCommentCreate
 from ..services import (
     active_workflow_named,
     artifact_exports,
@@ -97,6 +98,7 @@ from ..services.sensitive_reads import output_exported
 from ..services.shared_outputs import shares_of
 from ..services.work_item_access import load as _load
 from ..services.work_item_access import readable_item as _readable
+from ..services.work_item_comments import post_comment
 from ..services.work_item_controls import (
     ControlAction,
     apply_control,
@@ -1143,6 +1145,22 @@ async def _start_again(
     why = (body.reason or "").strip() or f"started again by {principal.email}"
     # `None`: another door claimed this pass first, and its interpreter is the one that runs.
     await restart_work_item(session, project, item, door="console", reason=why, where_it_stopped=True)
+
+
+@router.post(
+    "/work-items/{id}/comments",
+    response_model=WorkItemComment,
+    status_code=status.HTTP_201_CREATED,
+    operation_id="createWorkItemComment",
+)
+async def create_comment(id: str, body: WorkItemCommentCreate, session: Db, principal: Me) -> WorkItemComment:
+    """A person's comment through the project's tracker, on an open or an ended work item (S63-83). The
+    right is the one to act on the work item; an item whose content the caller may not read is 404."""
+    item, project = await _load(session, id, principal)
+    _, org_slug = await resolve_project(session, project.id)
+    if not principal.can(Permission.ITEM_CONTROL, org_slug, project.slug):
+        raise forbidden("commenting on a work item needs at least the developer role")
+    return await post_comment(session, principal, project, item, body.markdown)
 
 
 @router.post(

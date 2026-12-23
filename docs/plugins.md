@@ -729,6 +729,16 @@ revisions, so it plays these suites too: those of the version being installed, n
 they refuse is saved and the previous one still answers; the upgrade succeeds and says it (`held`: the agent, its
 version and the reason, also in the console). Once the cause is fixed, release the version from the agent's page.
 
+An upgrade does not play these suites inside its own transaction (ADR 0355): playing them calls a model for
+minutes, and the transaction holds the organisation's plugin rows (and, for the house assistant's automatic
+upgrade, the organisation's lock). The revision is saved with production where it was and a pending check
+(`agent_suite_checks`); once the upgrade has committed the suites are played holding no transaction, and a short
+transaction moves production (exactly as publishing does: release history, approvals, notifications) or holds the
+revision, audited `plugin.upgrade_held`. A verdict that comes after a newer revision, or after production moved,
+moves nothing. `POST /orgs/{org}/plugins/{name}/upgrade` waits for its own checks after its commit, so its answer
+still lists `held`; the house assistant's reconcile and an approved upgrade do not wait. A check a stopped replica
+left pending is played again at the next start.
+
 **The default player.** With no player registered (`set_suite_player`: tests and CI register `scripted_player`
 on a scripted model) the platform's own plays each case through the prompt loop on the platform's model gateway
 (`services/conversation_player.py`): the version's instructions and model, the tools answering from the
@@ -1646,7 +1656,7 @@ The platform's own agents left the core (ADR 0093 §6, S43-09) for the open-sour
 | `software-delivery` | the 19 delivery agents (triage to the production go/no-go), the skill `madr-4` and ten generic skills (`test-first`, `code-review`…); it needs its extension |
 | `netops` | `netops`, through the organisation's pfSense, Cilium and nginx connectors |
 | `authoring` | `agent-drafter` (the agent draft of the console) and `knowledge-distiller` |
-| `mcp-clients` | the six MCP clients of the Integrations page (ChatGPT, Claude, Copilot, Cursor) |
+| `mcp-clients` | the six MCP clients of the Connect my assistant page (ChatGPT, Claude, Copilot, Cursor) |
 | `requests` | `brief-writer` (role `brief`) and `assistant` (role `deliver`), the agents of `default-request` (ADR 0110) |
 
 They are published, signed, to `ghcr.io/graalsystems/tranibor-agents/<plugin>:<version>` with the

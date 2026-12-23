@@ -631,8 +631,8 @@ Options:
   --tool <str>        the coding CLI: claude-code or opencode  [default:
                       claude-code]
   --credential <str>  organisation (the organisation's key) or personal (your
-                      own lent AI account); the platform's rule decides when
-                      omitted
+                      own lent AI account); when omitted, your lent account if
+                      it serves this project, else the organisation's key
   --model <str>       a model the organisation allows; its default otherwise
   --dir <path>        the clone to work in (default: the current directory)
                       [default: .]

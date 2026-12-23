@@ -5402,6 +5402,20 @@ stories:
       - "Ask's corpus has C20: the first proposal of a recipe is refused because its form is a list; the case fails when a make is proposed without its tools, form or values"
       - "C20 played on dev: it fails with Ask's instructions and refusal of before S63-149 and passes with them after"
     notes: "Asked on 2026-12-22, after S63-149 (#3508, #3561): nothing showed that a real model corrects its proposal from the refusal."
+  - id: S63-165
+    title: "fix(api): an upgrade plays the conversation suites of its revisions after its transaction"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-17, S63-159]
+    acceptance:
+      - "A revision a plugin upgrade publishes, whose move to production depends on conversation suites, does not move production in the upgrade's transaction: it is saved, production stays, and a pending check is recorded"
+      - "After the commit the suites are played holding no transaction and no lock (proved on PostgreSQL from another connection: the organisation's lock and the plugin row can be taken, no session idle in transaction)"
+      - "A short transaction applies the verdict: passing moves production as a publication does; refusing holds the revision with the same detail (`plugin.upgrade_held`); a newer revision or a moved production makes it moot"
+      - "A check a stopped process left pending is resumed at start-up, once; a live claim of another process is not played twice"
+      - "`POST /orgs/{org}/plugins/{name}/upgrade` still answers `held` synchronously; no contract change"
+    notes: "Measured on 2026-12-23 in dev and production: the house assistant's automatic upgrade (S63-159) held each organisation's lock and plugin rows about two minutes, idle in transaction, for about fifty model calls. ADR 0355. Reusing a verdict across organisations was rejected."
   - id: S63-156
     title: "fix(core,api,contracts): a recipe's form keeps the order it was written in"
     stream: S63
@@ -11062,6 +11076,17 @@ stories:
       - "The console has an entry Code right after Ask, shown only while the organisation's code_sessions is on, and a page /code that says what a code session is, gives the three commands to copy (install, login, open a session on a project or a work item) and lists the person's own sessions"
       - "A work item's page offers 'Work on it locally' with the copyable `tranibor code --item KEY` (the key quoted when it has a # or a /), while code sessions are on and the item can still move"
     notes: "The owner asked to open the door Code beside Ask (ADR 0344). The contract is unchanged: GET /me/code-sessions already exists."
+  - id: S104-24
+    title: "feat(cli): a code session says which account it runs on, why, and how to change it"
+    stream: S104
+    sprint: 4
+    priority: 2
+    size: S
+    depends_on: [S104-07]
+    acceptance:
+      - "Before the tool starts, `tranibor code` names the account of the session: the one `claude` is signed in with on the machine (address and plan, read locally and never sent), or the organisation's key and its cap"
+      - "When no --credential was given, it says why the person's own account was picked and how to change it, for one session and for good; the documentation says the same rule"
+    notes: "The rule of ADR 0344 point 3 is unchanged: a person who lent their account did not understand why their session was on it."
   - id: S105-00
     title: "docs(adr, plan): a member's space is a place of its own, shown to its owner, governed by the organisation, never a project"
     stream: S105

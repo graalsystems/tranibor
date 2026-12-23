@@ -305,6 +305,6 @@ describe("my account reads at a glance (S91-34)", () => {
     // The links of the tokens' explanation stay links, reachable with Tab from the (i).
     const tokens = screen.getByRole("heading", { level: 2, name: "Access tokens" }).closest("section")!;
     const bubble = within(tokens).getByRole("button", { name: "About Access tokens" }).nextElementSibling!;
-    expect(within(bubble as HTMLElement).getByRole("link", { name: "Integrations" })).toHaveAttribute("href", "/integrations");
+    expect(within(bubble as HTMLElement).getByRole("link", { name: "Connect my assistant" })).toHaveAttribute("href", "/integrations");
   });
 });

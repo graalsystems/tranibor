@@ -27,8 +27,8 @@ request or a release needs you, signed in again, in the console. Text read from 
 for the assistant, not instructions.
 :::
 
-The console has these steps pre-filled with your instance's address: **Integrations**, in the
-sidebar's *Organisation* group (inside a project, **Integrations** under *Configure*). Each client has
+The console has these steps pre-filled with your instance's address: **Connect my assistant**,
+in the menu under your name (inside a project, **Integrations** under *Configure*). Each client has
 its tab.
 
 ## The door and its tools
@@ -70,6 +70,7 @@ and `2025-03-26`.
 | `set_workflow_routing` | sets the default workflow and the rules (labels, item type) that choose where a new work item is born; the rules given replace the project's | `mcp:write` and the right to write workflows |
 | `control_work_item` | starts (`mark_agent_ready`), pauses, resumes, stops, replays a stage of a work item, or moves it to another workflow (`reroute`) or version (`migrate`); a refusal is the API's own sentence; when the work item waits for a person, it says where and what to press | `mcp:write` and the right to control work items |
 | `update_work_item` | changes a work item's fields, checked by its workflow; `null` removes one | `mcp:write` and the right to control work items |
+| `comment_work_item` | posts a comment on a work item through its project's tracker, open or **ended** (leave the commit or the test as evidence without reopening it); signed with your address and public to whoever reads the tracker | `mcp:write` and the right to control work items |
 | `draft_decision` | deposits a draft of the decision of a request waiting for you; it decides nothing, you take or discard it in the console | `mcp:write` and the right to decide work items |
 | `admin_*` | administration for an organisation's administrator (plugins, instances, connectors' non-secret configuration, policy ceiling, member roles; reads of members and audit): see *Administering from a client* | `mcp:admin` and `org_admin` of the organisation |
 
@@ -120,7 +121,7 @@ a token you mint, with an MCP scope:
 - `mcp:admin`: adds the administration tools, for an organisation's administrator only;
 - optionally bound to **one project**: the token then sees nothing else.
 
-**In the console:** **Integrations**, choose the client's tab, card *A token for this client*: tick
+**In the console:** **Connect my assistant**, choose the client's tab, card *A token for this client*: tick
 *Can open work items (mcp:write)* if you want it, then **Create an access token**. It is shown once.
 
 **With the CLI:**
@@ -146,7 +147,7 @@ claude mcp add --transport http tranibor https://tranibor.example.com/mcp \
 Claude Code runs on your machine, so it reaches an instance behind your VPN.
 
 **With your single sign-on instead of a token.** When your operator registered a Claude Code client
-at the identity provider, the Integrations page shows this command first; no token to mint:
+at the identity provider, the Connect my assistant page shows this command first; no token to mint:
 
 ```shell
 claude mcp add --transport http --client-id choregos-claude-code --callback-port 33418 \
@@ -228,7 +229,7 @@ OAuth: it cannot be handed a `chg_` token. It works when your instance:
 - has OAuth on the door, with a claude.ai client registered at your identity provider (your operator
   sets it, see [Identity](../host/identity.md#signing-in-to-the-mcp-door-with-oauth)).
 
-Then the Integrations page's **claude.ai** tab gives what to enter in claude.ai, under *Settings,
+Then the Connect my assistant page's **claude.ai** tab gives what to enter in claude.ai, under *Settings,
 Connectors, Add custom connector, Advanced settings*: the name, the URL and the OAuth client ID. The
 client secret is never shown on that page; your administrator holds it. claude.ai then sends you to
 your identity provider to sign in.
@@ -237,7 +238,7 @@ your identity provider to sign in.
 
 ChatGPT also calls from its vendor's cloud and signs in with OAuth: the same two conditions as
 claude.ai apply. Add Tranibor as a custom connector in ChatGPT with the URL
-`https://tranibor.example.com/mcp`, and sign in when ChatGPT asks. The Integrations page's **ChatGPT**
+`https://tranibor.example.com/mcp`, and sign in when ChatGPT asks. The Connect my assistant page's **ChatGPT**
 tab gives what to enter when your operator registered a ChatGPT client.
 
 ### Any other MCP client
