@@ -20,7 +20,9 @@ import { Textarea } from "@/components/ui";
 import { DISCUSSION_ACCEPT } from "@/lib/discussion-files";
 import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
+import type { Mention } from "@/lib/mentions";
 import { keepUnsent, unsent } from "@/lib/unsent";
+import { useMentions } from "./assist/use-mentions";
 import { FileChips } from "./composer-chips";
 import { Tip } from "./tip";
 import { useComposerFiles, type FileSource, type TicketTarget } from "./use-composer-files";
@@ -47,7 +49,7 @@ export interface ComposerHandle {
   addFiles: (files: File[]) => void;
   focus: () => void;
   /** Puts back a message the API refused before its turn started, unless the person already wrote another. */
-  giveBack: (text: string) => void;
+  giveBack: (text: string, mentions?: readonly Mention[]) => void;
   /** Puts a text in an empty box, for the person to send or not (ADR 0353); false when they wrote something. */
   draft: (text: string) => boolean;
   /**
@@ -55,14 +57,18 @@ export interface ComposerHandle {
    * was, and otherwise goes on a new line under what the person wrote.
    */
   suggest: (text: string) => void;
+  /** Writes `@` at the cursor, which opens the list of what may be named; nothing in a box without `assist`. */
+  mention: () => void;
 }
 
-/** What travels with a message besides its text; a later kind of attachment (mentions) is one more field here. */
+/** What travels with a message besides its text. */
 export interface ComposerSendOptions {
   /** The ids of the discussion's files the message is about (S63-70). */
   files: string[];
   /** Those of `files` that are images (S63-93), shown with the message on its way. */
   images: string[];
+  /** The objects the text names with `@` (ADR 0361 §4); absent when none. */
+  mentions?: Mention[];
 }
 
 /** The text being written, as an `assist` sees it. */
@@ -72,6 +78,22 @@ export interface ComposerBox {
   caret: number;
   /** Writes `insert` over `[start, end)`, and leaves the cursor after it. */
   replaceRange: (start: number, end: number, insert: string) => void;
+  /** Keeps an object the text is about to name; false when the message already names as many as it may. */
+  addMention: (mention: Mention) => boolean;
+  /** The box's Research switch, when it has one. */
+  research?: { on: boolean; onChange: (on: boolean) => void };
+  /** The person is in the text. */
+  focused: boolean;
+  /** The objects the text names already. */
+  named: readonly Mention[];
+  /** The list the assist shows, for the text field to announce; null when it shows none. */
+  describe: (list: ComposerList | null) => void;
+}
+
+export interface ComposerList {
+  id: string;
+  /** The id of the option the arrows are on. */
+  active?: string;
 }
 
 /** What an `assist` answers to: true when the key was its own, so the box neither types it nor sends on it. */
@@ -105,6 +127,7 @@ export function Composer({
   locked = false,
   keepWhileSending = false,
   assist: Assist,
+  initialMentions,
   research,
   placeholder,
   tools,
@@ -144,6 +167,8 @@ export function Composer({
    * text being written. Pass a component defined once, never one created while rendering.
    */
   assist?: ComponentType<ComposerBox & { ref: Ref<ComposerAssistHandle> }>;
+  /** What `initial` already names (the edit of a question). */
+  initialMentions?: readonly Mention[];
   /** The Research switch (S63-78): when it is on, Send starts a research job with the text instead of a turn. */
   research?: { on: boolean; onChange: (on: boolean) => void };
   /** Replaces the usual placeholder (the home's box says what Ask can be asked). */
@@ -220,6 +245,9 @@ export function Composer({
   const suggested = useRef<string | null>(null);
 
   const assisting = useRef<ComposerAssistHandle>(null);
+  const mentions = useMentions(kept, initialMentions);
+  const [list, setList] = useState<ComposerList | null>(null);
+  const [focused, setFocused] = useState(false);
 
   const thread = files && "conversation" in files ? files : null;
   const pending = files && "pending" in files ? files.pending : null;
@@ -234,7 +262,13 @@ export function Composer({
     if (busy) return;
     if (!keepWhileSending) setText("");
     const given = attached.chips.filter((c) => c.state === "ready");
-    const outcome = thread ? onSend(value, { files: attached.readyIds, images: attached.readyImageIds }) : onSend(value);
+    const named = mentions.of(value);
+    const also = named.length > 0 ? { mentions: named } : {};
+    const outcome = thread
+      ? onSend(value, { files: attached.readyIds, images: attached.readyImageIds, ...also })
+      : named.length > 0
+        ? onSend(value, { files: [], images: [], ...also })
+        : onSend(value);
     if (thread) void attached.sent();
     if (!outcome || typeof outcome !== "object") return;
     if (keepWhileSending) {
@@ -265,7 +299,10 @@ export function Composer({
   useImperativeHandle(ref, () => ({
     addFiles: (given) => dropped(given),
     focus: () => field.current?.focus(),
-    giveBack: (value) => setText((now) => (now ?? before) || value),
+    giveBack: (value, named) => {
+      named?.forEach(mentions.keep);
+      setText((now) => (now ?? before) || value);
+    },
     draft: (value) => {
       if (text.trim()) return false;
       setText(value);
@@ -277,6 +314,9 @@ export function Composer({
       const next = replaces ? value : `${text.trimEnd()}\n${value}`;
       suggested.current = replaces ? value : null;
       write(next, next.length);
+    },
+    mention: () => {
+      if (Assist) replaceRange(caret, caret, /(^|\s)$/.test(text.slice(0, caret)) ? "@" : " @");
     },
   }));
 
@@ -336,7 +376,19 @@ export function Composer({
           className="pointer-events-none absolute -inset-1.5 rounded-panel border border-primary-line bg-primary-subtle opacity-70 blur-[2px] motion-safe:animate-pulse motion-safe:[animation-duration:5s]"
         />
       )}
-      {Assist && <Assist ref={assisting} text={text} caret={caret} replaceRange={replaceRange} />}
+      {Assist && (
+        <Assist
+          ref={assisting}
+          text={text}
+          caret={caret}
+          replaceRange={replaceRange}
+          addMention={(mention) => mentions.add(mention, text)}
+          research={research}
+          focused={focused}
+          named={mentions.of(text)}
+          describe={setList}
+        />
+      )}
       <div
         className={cn(
           "relative rounded-panel border bg-raised transition-colors duration-150",
@@ -347,6 +399,11 @@ export function Composer({
         {files && <FileChips chips={source.chips} onRemove={(chip) => source.remove(chip)} testid={testid} disabled={locked} />}
         <Textarea
           aria-label={t("ask.composerLabel")}
+          // A combobox while a list is open (ADR 0361): a plain message field the rest of the time.
+          {...(Assist && { "aria-autocomplete": "list" as const })}
+          {...(list && { role: "combobox", "aria-expanded": true, "aria-controls": list.id, "aria-activedescendant": list.active })}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           aria-describedby={hint ? hintId : undefined}
           placeholder={research?.on ? t("ask.research.placeholder") : (placeholder ?? t("ask.placeholder"))}
           value={text}

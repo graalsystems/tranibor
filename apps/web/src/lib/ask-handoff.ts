@@ -5,12 +5,16 @@
  * sent once, by whoever takes it first.
  */
 
+import type { Mention } from "./mentions";
+
 export interface FirstMessage {
   text: string;
   /** The ids of the discussion's files the message is about, already uploaded and read. */
   files: string[];
   /** Those of `files` that are images (S63-93): shown with the message while its first answer is on its way. */
   images?: string[];
+  /** The objects the text names with `@` (ADR 0361 §4). */
+  mentions?: Mention[];
   /** Research was on when the person sent: the discussion starts a research job with the text, not a turn. */
   research?: boolean;
 }

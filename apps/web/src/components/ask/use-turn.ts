@@ -17,6 +17,7 @@ import {
 } from "@/lib/assistants-api";
 import { askErrorCodeOf, askErrorKey, isBudgetRefusal, refusedCapOf } from "@/lib/ask-errors";
 import { useMessages } from "@/lib/i18n";
+import type { Mention } from "@/lib/mentions";
 import { withSource } from "./source-list";
 import { withStep } from "./step-list";
 
@@ -48,6 +49,8 @@ export interface TurnView {
   pending: string | null;
   /** The images that message attaches (S63-93), shown with it before the server has it. */
   pendingImages: string[];
+  /** The objects it names with `@`. */
+  pendingMentions?: Mention[];
   /** True when this turn replaces the last exchange. */
   replacing: boolean;
   text: string;
@@ -95,7 +98,7 @@ const IDLE: TurnView = {
  */
 export function useTurn(id: string): TurnView & {
   /** Resolves to false when the turn was refused before it started (nothing was said to the model). */
-  send: (text: string, options?: { replaceLast?: boolean; files?: string[]; images?: string[] }) => Promise<boolean>;
+  send: (text: string, options?: { replaceLast?: boolean; files?: string[]; images?: string[]; mentions?: Mention[] }) => Promise<boolean>;
   stop: () => Promise<void>;
   follow: () => Promise<void>;
 } {
@@ -155,12 +158,12 @@ export function useTurn(id: string): TurnView & {
   );
 
   const send = useCallback(
-    async (text: string, { images = [], ...options }: { replaceLast?: boolean; files?: string[]; images?: string[] } = {}) => {
+    async (text: string, { images = [], ...options }: { replaceLast?: boolean; files?: string[]; images?: string[]; mentions?: Mention[] } = {}) => {
       if (running.current) return false;
       running.current = true;
       const controller = new AbortController();
       abort.current = controller;
-      setView({ ...IDLE, pending: text, pendingImages: images, replacing: !!options.replaceLast, busy: true });
+      setView({ ...IDLE, pending: text, pendingImages: images, pendingMentions: options.mentions, replacing: !!options.replaceLast, busy: true });
       try {
         await streamTurn(id, text, handlers({ text: "" }), controller.signal, { ...options, detach: true });
         return true;

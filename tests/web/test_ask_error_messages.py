@@ -33,6 +33,7 @@ CONVERSATION_SOURCES = (
     API / "services" / "agent_sessions.py",
     API / "services" / "assistant_resolution.py",
     API / "services" / "discussion_images.py",
+    API / "services" / "discussion_mentions.py",
     API / "routers" / "conversations.py",
     API / "routers" / "assistant_conversations.py",
     API / "schemas" / "agent_sessions.py",

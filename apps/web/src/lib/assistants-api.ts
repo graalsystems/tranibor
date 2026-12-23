@@ -289,7 +289,7 @@ export async function streamTurn(
   input: string,
   handlers: TurnHandlers,
   signal?: AbortSignal,
-  options: { replaceLast?: boolean; detach?: boolean; files?: string[] } = {},
+  options: { replaceLast?: boolean; detach?: boolean; files?: string[]; mentions?: { kind: string; ref: string }[] } = {},
 ): Promise<void> {
   const response = await fetch(`${API_BASE}/me/conversations/${enc(conversationId)}/messages`, {
     method: "POST",
@@ -305,6 +305,8 @@ export async function streamTurn(
       ...(options.detach ? { detach: true } : {}),
       // The files of the discussion this message is about (S63-70): the turn is told their titles and outlines.
       ...(options.files?.length ? { files: options.files } : {}),
+      // What the message names with `@` (ADR 0361 §4). `[]` counts on a replacement: left out keeps the former ones.
+      ...(options.mentions ? { mentions: options.mentions.map(({ kind, ref }) => ({ kind, ref })) } : {}),
     }),
     signal,
   });

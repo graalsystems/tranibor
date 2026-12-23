@@ -17,7 +17,8 @@ import type { ConversationUpdate } from "@tranibor/contracts/api";
 import { SourcesChip } from "./sources-chip";
 import { isModelRefusal, ModelChip, useConversationModels } from "./model-chip";
 import { SuggestionChips } from "./suggestions";
-import { Composer, type ComposerHandle } from "./composer";
+import { Composer, type ComposerHandle, type ComposerSendOptions } from "./composer";
+import { ComposerAssist } from "./assist/composer-assist";
 import { usePendingFiles } from "./use-pending-files";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -92,7 +93,7 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
   });
 
   /** Opens the discussion and hands it the message; false when it stays here, with the text in its box. */
-  async function start(value: string): Promise<boolean> {
+  async function start(value: string, options?: ComposerSendOptions): Promise<boolean> {
     setOpening(true);
     setError(null);
     try {
@@ -125,6 +126,7 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
         files: sent.map((f) => f.id as string),
         ...(images.length > 0 ? { images } : {}),
         ...(research ? { research: true } : {}),
+        ...(options?.mentions ? { mentions: options.mentions } : {}),
       });
       router.push(`/ask/${encodeURIComponent(id)}`);
       return true;
@@ -151,6 +153,7 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
       <Composer
         ref={composer}
         variant="start"
+        assist={ComposerAssist}
         glow={hero}
         focusOnMount
         kept={org ? `start.${hero ? "home" : "ask"}:${org}` : undefined}
