@@ -15533,6 +15533,14 @@ components:
         language: { type: [string, "null"], enum: [simple, french, english, german, spanish, italian, dutch, portuguese, null], description: "a built-in base's search language (S93-04); a change re-tokenises its indexed chunks in place" }
         data_class: { oneOf: [{ $ref: "#/components/schemas/DataClass" }, { type: "null" }], description: "the class of data it holds; `agent:manage` only; null clears it, and the organisation's default class applies. A restricted base is at least `secret`, whatever this says" }
         ocr: { oneOf: [{ $ref: "#/components/schemas/KnowledgeOcrSetting" }, { type: "null" }], description: "OCR of its pages without a text layer (ADR 0354); an absent field keeps its value. Turning it on, or naming another model, converts again the documents with pages to read" }
+    KnowledgeReadBy:
+      type: object
+      description: The page a passage was read from by OCR, and the model and version that read it (ADR 0354 §4).
+      required: [page, model, version]
+      properties:
+        page: { type: integer }
+        model: { type: string }
+        version: { type: string }
     KnowledgeOcrSetting:
       type: object
       additionalProperties: false
@@ -16237,6 +16245,9 @@ components:
         status: { type: string, enum: [draft, stable, deprecated], description: "the lifecycle its document's OKF header declares (ADR 0174); `stable` without one" }
         stale: { type: boolean, description: "now is past the document's `stale_after` (a date alone lasts its whole day, UTC)" }
         disputed: { type: array, items: { type: object, additionalProperties: { type: string } }, description: "the open conflicts this passage is part of, where the deployment serves them (S88-13): the other side's filename, section and subject" }
+        read_by:
+          oneOf: [{ $ref: "#/components/schemas/KnowledgeReadBy" }, { type: "null" }]
+          description: "a passage of a page OCR read (ADR 0354 §4): its text is the model's reading, not the file's own"
     KnowledgeSearchResult:
       type: object
       required: [mode, hits]

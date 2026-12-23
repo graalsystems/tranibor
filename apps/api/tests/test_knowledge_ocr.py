@@ -349,3 +349,43 @@ async def test_documents_converted_before_ocr_existed_are_in_the_backlog(
     assert scan["status"] == "ready" and "Text read by OCR from page 1." in scan["markdown"]
     mixed = (await client.get(f"{KB}/documents/{mixed['id']}")).json()
     assert mixed["warnings"] == [] and mixed["ocr"]["unread_pages"] == []
+
+
+# The citation says it (S88-28) ------------------------------------------------------------------------------
+
+
+def test_a_chunk_of_a_page_read_by_ocr_carries_where_it_came_from() -> None:
+    from tranibor_api.knowledge.chunking import chunk
+
+    marked = mark_pages("# Policy\n\nAlpha\n\n\f\fGamma\n\n", PageCensus(3, (2,), (1, 3)))
+    assert marked is not None
+    pieces = chunk(splice(marked, 3, _outcome(2)), "Policy")
+    by_body = {piece.body.splitlines()[-1]: piece.read_by for piece in pieces}
+    assert by_body == {
+        "Alpha": None,
+        "Scanned text 2": {"page": 2, "model": "local/tesseract", "version": "5.3.0"},
+        "Gamma": None,
+    }
+
+
+def test_a_line_of_a_scan_never_becomes_a_heading_of_the_document() -> None:
+    from tranibor_api.knowledge.chunking import chunk
+
+    outcome = _outcome()
+    outcome.read[1] = PageReading(1, "# 12 items\nAll good", 90.0)
+    [piece] = chunk(splice("", 1, outcome), "Doc")
+    assert piece.heading_path == [] and "\\# 12 items" in piece.body
+
+
+async def test_a_hit_on_a_scanned_page_is_cited_as_read_by_ocr(client: AsyncClient, admin: str) -> None:
+    await create_base(client, serving_mode="index")
+    await _turn_on(client)
+    FakeOcr.script = {2: PageReading(2, "Visitors badge at the lobby desk before nine", 91.0)}
+    mixed = fx.pdf_pages([["Access policy", "Staff badges are personal"], "image"])
+    await converted(client, "mixed.pdf", mixed)
+    found = await client.post(f"{KB}/search", json={"query": "visitors badge lobby"})
+    assert found.status_code == 200, found.text
+    hits = found.json()["hits"]
+    scanned = [hit for hit in hits if "lobby" in hit["excerpt"]]
+    assert scanned and scanned[0]["read_by"] == {"page": 2, "model": "fake/ocr", "version": "1.0"}
+    assert all(hit["read_by"] is None for hit in hits if "lobby" not in hit["excerpt"])

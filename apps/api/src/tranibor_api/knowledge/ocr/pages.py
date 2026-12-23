@@ -28,6 +28,7 @@ from . import BUILT_IN, OcrError, OcrModel, PageReading, default_model, get_ocr,
 
 logger = get_logger("tranibor.knowledge.ocr")
 
+_MARKDOWN_START = re.compile(r"^(#|```|~~~|<!--)", re.MULTILINE)
 _PAGE_MARK = re.compile(r"^<!-- tranibor:page (\d+) -->$", re.MULTILINE)
 #: A document's pages past this many are not read by OCR, unless the base says another number.
 DEFAULT_MAX_PAGES = 200
@@ -241,10 +242,12 @@ def ocr_block(page: int, total: int, outcome: Outcome) -> str:
     """A page's text as read by OCR, said as such (ADR 0354 §4): a comment the chunker reads, a line people
     and agents read, the text, and the comment that closes it."""
     reading = outcome.read[page]
+    # A line of the scan is text, never a heading or a fence of the document's markdown.
+    text = _MARKDOWN_START.sub(r"\\\1", reading.text.strip())
     return (
         f"<!-- tranibor:ocr page={page} model={outcome.model} version={outcome.version} -->\n\n"
         f"> Page {page} of {total}: text read by OCR ({_model_label(outcome)}), not taken from the file.\n\n"
-        f"{reading.text.strip()}\n\n<!-- /tranibor:ocr -->"
+        f"{text}\n\n<!-- /tranibor:ocr -->"
     )
 
 

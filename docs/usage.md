@@ -3214,7 +3214,9 @@ as shapes) is read by **OCR** in a base that has it turned on (`ocr` on `PATCH /
 off by default): the platform's own model, `local/tesseract`, runs in the API's image, sends nothing anywhere
 and costs nothing. Its text goes where the page was, under a line that says so (`> Page 3 of 7: text read by
 OCR (tesseract 5.3.0, fra+eng), not taken from the file.`), and the document's `ocr` field names the pages and
-the model. A page is read once per file, model and version: converting again pays nothing. A page OCR did not
+the model; a search hit on such a page carries `read_by` (page, model, version), and an agent's
+`knowledge_search` says **read by OCR** beside it. A page is read once per file, model and version: converting
+again pays nothing. A page OCR did not
 read (OCR off, past the base's cap of 200 pages per document, nothing found, a confidence too low to keep) is
 named in a warning with the reason, never dropped in silence; a PDF of scans in a base without OCR fails with a
 message that says to turn it on, and turning it on converts again the documents with pages to read

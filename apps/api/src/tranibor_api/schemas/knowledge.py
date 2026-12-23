@@ -495,6 +495,14 @@ class KnowledgeSearchRequest(Dto):
     knowledge_base: str | None = None
 
 
+class KnowledgeReadBy(Dto):
+    """Where a passage's text came from when it was not the file's: a page read by OCR."""
+
+    page: int
+    model: str
+    version: str
+
+
 class KnowledgeCitation(Dto):
     knowledge_base: str
     document_id: str
@@ -512,6 +520,8 @@ class KnowledgeCitation(Dto):
     #: the open conflicts this passage is part of, when the deployment serves them (S88-13): the other
     #: side's `filename`, `section` and the `subject`
     disputed: list[dict[str, str]] = Field(default_factory=list)
+    #: a passage of a page OCR read (ADR 0354 §4): the page, the model and its version
+    read_by: KnowledgeReadBy | None = None
 
 
 class KnowledgeSearchResult(Dto):
