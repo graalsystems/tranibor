@@ -13,11 +13,24 @@ from temporalio import workflow
 from ..scheduling import execute_on_its_queue
 
 with workflow.unsafe.imports_passed_through():
+    from tranibor_contracts import StageResult, StageStatus
+    from tranibor_core import WorkflowEngine
+    from tranibor_core.run_journal import UNRUN_TESTS_PARTIAL
+
     from ...activities import gates as gate_activities
 
 from ..interpreter import GATES_REREAD_AFTER_WAIT
 from .base import InterpreterBase
 from .helpers import DEFAULT_RETRY, InterpreterInput, wait_signal
+
+#: A step that ends `done` with `tests_not_run`, in a workflow that holds `ci_green` somewhere, waits for the
+#: CI of its pull request before its verdict counts (ADR 0312, amendment of S99-05). Before this marker the
+#: verdict counted at once. Asked only for such a step. Here: `interpreter.py` is at its line cap.
+CI_COMPLETES_UNRUN_TESTS = "ci-completes-unrun-tests"
+#: How long that wait lasts when no `ci_green` transition declares a `timeout_hours`, and how long it looks
+#: for a first check of the project's CI before it takes the project to have none.
+UNRUN_TESTS_CI_HOURS = 24
+UNRUN_TESTS_NO_CHECK_HOURS = 1
 
 
 class GatesMixin(InterpreterBase):
@@ -116,6 +129,63 @@ class GatesMixin(InterpreterBase):
             if received is False:  # wait_condition expired with no signal
                 continue
         return [GateOutcome(name=name, passed=False, detail="timed out") for name in names]
+
+    async def _ci_for_unrun_tests(
+        self,
+        params: InterpreterInput,
+        engine: WorkflowEngine,
+        transition: Any,
+        result: StageResult,
+        run_id: str,
+        outcomes: list[Any],
+    ) -> list[Any]:
+        """The step's verdicts, with the CI's when the step could not run every test (ADR 0312, S99-05).
+
+        `ci_green`, as the workflow declares it elsewhere, asked of this run: green lets the verdict count,
+        red refuses it like any guarantee. A CI that cannot be read (no pull request, a merged one, no check
+        within an hour, no answer within the `ci_green` transition's timeout) leaves the step's own verdicts,
+        partial. A step that fails anyway, or that declares `ci_green` itself, waits for nothing more."""
+        if result.status is not StageStatus.DONE or not result.evidence.value("tests_not_run"):
+            return outcomes
+        declared = [(t, g) for t in engine.wf.transitions for g in t.gates if g.name == "ci_green"]
+        if (
+            not declared
+            or any(g.name == "ci_green" for g in transition.gates)
+            or any(o.blocking or o.pending for o in outcomes)
+            or not workflow.patched(CI_COMPLETES_UNRUN_TESTS)
+        ):
+            return outcomes
+        bound = timedelta(hours=max(t.timeout_hours or UNRUN_TESTS_CI_HOURS for t, _ in declared))
+
+        async def ask(**more: Any) -> Any:
+            gate = declared[0][1]
+            asked = gate.model_copy(update={"params": {**gate.params, "unrun_tests": True, **more}})
+            step = transition.model_copy(update={"gates": [asked], "outputs": []})
+            return (await self._evaluate_all_gates(params, step, run_id))[0]
+
+        moved: list[dict[str, Any]] = []  # a person's moves wait for the next waiting state
+        started = workflow.now()
+        verdict = await ask()
+        while verdict.pending and UNRUN_TESTS_PARTIAL not in verdict.annotations:
+            waited = workflow.now() - started
+            no_check = "no_checks" in verdict.annotations
+            if (
+                self.stopped
+                or waited >= bound
+                or (no_check and waited >= timedelta(hours=UNRUN_TESTS_NO_CHECK_HOURS))
+            ):
+                verdict = await ask(give_up=True)
+                break
+            await wait_signal(lambda: bool(self.inbox) or self.stopped, timedelta(minutes=5))
+            while self.inbox:
+                event = self.inbox.popleft()
+                if event.get("type") == "tracker.item.moved":
+                    moved.append(event)
+                else:
+                    self._absorb(event)
+            verdict = await ask()
+        self.inbox.extend(moved)
+        return outcomes if verdict.pending else [*outcomes, verdict]
 
     def _absorb(self, event: dict[str, Any]) -> None:
         """Translate an incoming event into `last_outcome` for the next selection."""

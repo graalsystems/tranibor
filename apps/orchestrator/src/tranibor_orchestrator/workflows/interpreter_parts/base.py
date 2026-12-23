@@ -75,6 +75,16 @@ class InterpreterBase:
 
         async def _gates(self, params: InterpreterInput, transition: Any, run_id: str) -> list[Any]: ...
 
+        async def _ci_for_unrun_tests(
+            self,
+            params: InterpreterInput,
+            engine: WorkflowEngine,
+            transition: Any,
+            result: Any,
+            run_id: str,
+            outcomes: list[Any],
+        ) -> list[Any]: ...
+
         async def _resume(
             self, why: str, *requests: Any, engine: WorkflowEngine | None = None
         ) -> Decision: ...

@@ -22,6 +22,10 @@ from __future__ import annotations
 
 #: The verdict of one guarantee on the run, as the orchestrator judged it (ADR 0171 for its commit).
 GATE_OUTCOME = "gate.outcome"
+#: The first annotation of a verdict on the CI of a step that could not run every test (ADR 0312, S99-05):
+#: the map reads it; `UNRUN_TESTS_PARTIAL` with it says the CI will not be read and the verdict is partial.
+UNRUN_TESTS_MARK = "unrun_tests"
+UNRUN_TESTS_PARTIAL = "partial"
 
 #: A memory the platform left out of the run's context, and why.
 MEMORY_SKIPPED = "memory.skipped"

@@ -179,9 +179,30 @@ is captured at 390 px, its console errors and its overflow are read, and the out
 (`packages/adapters/tests/test_sandbox_browser_container.py`, with the image present). A real cluster, gVisor and
 the egress gate around it are not proven by these tests.
 
+## Amendment (2026-12-23, S99-05): the verdict waits for the change request's CI
+
+A step that ends `done` with `tests_not_run`, in a workflow that holds `ci_green` on one of its transitions, is
+asked `ci_green` for itself before its verdict counts. It is the same gate, read through the same provider and
+activity, with the same verdict journal: no new gate, no workflow to change.
+
+- **Green** lets the step's verdict count. **Red** refuses it like any guarantee of the step (`on_fail`, then
+  its escalation), and the next attempt is handed the refusal. The map says "waiting for CI", "CI green" or "CI
+  red" beside the tests not run; the count stays, since green does not prove those tests ran in the CI.
+- **Only the project's own checks answer**: the verdicts the platform posts on the pull request
+  (`tranibor/…`) are left out, so a project with no CI is not read as green.
+- **What cannot be read leaves the verdict partial, and never blocks**: no pull request yet (the shipped
+  templates test before they open one), a merged one, no check of the project's CI within one hour, or no answer
+  within the `timeout_hours` of the workflow's `ci_green` transition (24 hours without one). The step then reads
+  "◐ N run, M not runnable here", as before, and the merge's own gates still hold.
+- Nothing changes for a step whose every test ran, a step that fails anyway, a step that declares `ci_green`
+  itself, or a workflow with no `ci_green`.
+
+Limits: the CI is read on the pull request's head when it is the branch's, as for the merge; a CI that has
+registered only some of its checks, all green, reads green; the merge's `ci_green` itself still counts the
+platform's checks.
+
 ## Not decided here
 
-- The test step's verdict waiting for the change request's CI when the sandbox could not run the full suite
-  (#3246's third proposal): a later story (S99-05), which would read `tests_not_run`.
+- Opening the change request earlier so that a test step run before it has a CI to read.
 - A sign-in through a browser flow or an OpenID Connect grant; more than one account per project; other catalogue
   services (Redis, a message broker).

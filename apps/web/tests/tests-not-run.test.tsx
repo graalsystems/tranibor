@@ -115,4 +115,23 @@ describe("tests that could not run here (ADR 0312 §1)", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/Tests not run/i)).toBeNull();
   });
+
+  it.each([
+    ["waiting", "◐ 66 tests not run here, waiting for CI"],
+    ["green", "✓ CI green, 66 tests not run here"],
+    ["red", "✗ CI red, 66 tests not run here"],
+  ])("says what the change request's CI answered for them (%s)", (ci, said) => {
+    const journey = partialJourney();
+    renderMap({
+      ...journey,
+      steps: journey.steps.map((step) =>
+        step.transition_id === "t-test"
+          ? { ...step, evidence: { ...step.evidence, unrun_tests_ci: ci } }
+          : step,
+      ),
+    });
+    expect(screen.getByTestId("step-t-test")).toHaveAccessibleName(
+      new RegExp(`${said}$`),
+    );
+  });
 });

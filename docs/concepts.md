@@ -460,6 +460,11 @@ The tests the project's declared command found and did not run are evidence too
 ones), measured by the runner beside `tests_run` and absent when there are none. A step with integration
 tests that skipped for want of a database reads "◐ 43 run, 66 not runnable here" on the map, not "✓".
 
+Once the change request is open, such a step's verdict waits for its CI, in a workflow that holds `ci_green`:
+green lets it count, red refuses it like any guarantee, and the map says which (ADR 0312, amendment of
+2026-12-23). Only the project's own checks answer. Without a pull request, without a check within an hour or
+without an answer within the `ci_green` transition's timeout, the verdict counts and stays partial.
+
 A drafted agent is a proposal: a model can write a first version from a description, and a person
 reads it, edits it and creates the agent.
 

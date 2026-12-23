@@ -993,6 +993,12 @@ export function saysItsTests(
   return typeof changed === "number" && changed > 0;
 }
 
+const CI_OF_UNRUN: Record<string, MessageKey | undefined> = {
+  waiting: "workflow.journeyMap.unrunWaitingCi",
+  green: "workflow.journeyMap.unrunCiGreen",
+  red: "workflow.journeyMap.unrunCiRed",
+};
+
 function detailOf(
   step: Step,
   state: StepState,
@@ -1003,6 +1009,10 @@ function detailOf(
   const evidence = (last?.evidence ?? {}) as Record<string, unknown>;
   // Tests the declared command found and could not run here (ADR 0312 §1): the step is partial, not ✓.
   const notRun = Number(evidenceValue(evidence, "tests_not_run") ?? 0);
+  // What the pull request's CI says of them, when the step waited for it (ADR 0312, S99-05).
+  const ci = notRun > 0 ? CI_OF_UNRUN[String(evidence.unrun_tests_ci)] : undefined;
+  if (ci && (!state.verdict || state.verdict === "approve"))
+    return t(ci, { notRun });
   if (state.verdict)
     return state.verdict === "approve"
       ? notRun > 0

@@ -180,8 +180,11 @@ async def _facts_of(  # noqa: PLR0913 - one repository's reads, with what the ev
     ci_status = review_state = None
     scans: dict[str, str] = {}
     signed: bool | None = None
+    # Asked for a step that could not run every test (S99-05): no other evaluation reads it.
+    asked = any(g["name"] == "ci_green" and g["params"].get("unrun_tests") for g in gates)
+    project_ci = None if pr_url else "no_pr"
     if any(g["name"] in PULL_REQUEST_GATES for g in gates) and pr_url and repo_config is not None:
-        ci_status, review_state, scans, signed = await _pull_request_state(
+        ci_status, review_state, scans, signed, project_ci = await _pull_request_state(
             scm, repo_slug(repo_config.url), pr_url, head
         )
 
@@ -240,6 +243,7 @@ async def _facts_of(  # noqa: PLR0913 - one repository's reads, with what the ev
         diff_exclude=bounds.excluded(),
         file_lines=file_lines,
         ci_status=ci_status,
+        project_ci=project_ci if asked else None,
         review_state=review_state,
         scans=scans,
         signed=signed,
@@ -435,6 +439,7 @@ def combine(parts: Sequence[tuple[ChangeSetMember, DeliveryFacts]]) -> DeliveryF
             for path, count in facts.file_lines.items()
         },
         ci_status=_worst_ci([facts.ci_status for _, facts in reviewed]),
+        project_ci=_worst_project_ci([facts.project_ci for _, facts in reviewed]),
         review_state=_worst_review([facts.review_state for _, facts in reviewed]),
         scans=_worst_scans([facts for _, facts in reviewed]),
         signed=_worst_signed([facts.signed for _, facts in reviewed]),
@@ -467,6 +472,16 @@ def _worst_ci(statuses: Sequence[str | None]) -> str | None:
     if not statuses:
         return None
     return "success" if "success" in statuses else statuses[0]
+
+
+def _worst_project_ci(states: Sequence[str | None]) -> str | None:
+    """A failure anywhere fails; green only when every member's own CI is."""
+    if not states:
+        return "no_pr"
+    for state in ("failure", None, "pending", "no_checks", "merged"):
+        if state in states:
+            return state
+    return "success"
 
 
 def _worst_review(states: Sequence[str | None]) -> str | None:
@@ -518,7 +533,7 @@ def _worst_pushed(pushed: Sequence[bool | None]) -> bool | None:
 
 async def _pull_request_state(
     scm: Any, repo: str, pr_url: str, head: str | None
-) -> tuple[str | None, str | None, dict[str, str], bool | None]:
+) -> tuple[str | None, str | None, dict[str, str], bool | None, str | None]:
     """The checks, the review, the scans and the provenance of the pull request, when its head is the
     judged commit. A pull request whose head is elsewhere says nothing of it: the guarantees stay
     pending and are read again."""
@@ -527,19 +542,23 @@ async def _pull_request_state(
     last = pr_url.rsplit("/", 1)[-1]
     number = int(last) if last.isdigit() else 0
     if not number:
-        return None, None, {}, None
+        return None, None, {}, None, "no_pr"
     try:
         pr = await scm.get_pr(PrRef(repo=repo, number=number))
     except Exception:
-        return None, None, {}, None
+        return None, None, {}, None, None
     if head is None or pr.head_sha != head:
-        return None, None, {}, None
+        return None, None, {}, None, "merged" if pr.merged else None
     scans = {
         check.name: ("ok" if check.conclusion == "success" else "failed")
         for check in pr.checks
         if check.name in {"semgrep", "trivy", "gitleaks"}
     }
-    return pr.checks_conclusion(), pr.review_conclusion(), scans, provenance(pr.checks)
+    # The platform's own verdicts are checks of the pull request too: they say nothing of the tests.
+    ours = wire.check_name("")
+    theirs = pr.model_copy(update={"checks": [c for c in pr.checks if not c.name.startswith(ours)]})
+    project_ci = "merged" if pr.merged else theirs.checks_conclusion() or "no_checks"
+    return pr.checks_conclusion(), pr.review_conclusion(), scans, provenance(pr.checks), project_ci
 
 
 def _run_cloned(run: Any) -> bool:

@@ -789,6 +789,9 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.journeyMap.testsPass": "✓ {run} tests réussis", // lang: fr-ok
   "workflow.journeyMap.testsPartial": "◐ {run} exécutés, {notRun} impossibles à exécuter ici", // lang: fr-ok
   "workflow.journeyMap.approvedPartial": "✓ approuvé, {notRun} tests non exécutés ici", // lang: fr-ok
+  "workflow.journeyMap.unrunWaitingCi": "◐ {notRun} tests non exécutés ici, en attente de la CI", // lang: fr-ok
+  "workflow.journeyMap.unrunCiGreen": "✓ CI verte, {notRun} tests non exécutés ici", // lang: fr-ok
+  "workflow.journeyMap.unrunCiRed": "✗ CI rouge, {notRun} tests non exécutés ici", // lang: fr-ok
   "workflow.journeyMap.due": "échéance {when}", // lang: fr-ok
   "workflow.journeyMap.statusBy": "{status} par {who}", // lang: fr-ok
   "workflow.journeyMap.approvedBy": "approuvé par {who}", // lang: fr-ok

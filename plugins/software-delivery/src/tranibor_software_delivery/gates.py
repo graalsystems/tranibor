@@ -29,6 +29,7 @@ from tranibor_core.gates import (
     matches_any,
     unchanged_run,
 )
+from tranibor_core.run_journal import UNRUN_TESTS_MARK, UNRUN_TESTS_PARTIAL
 
 from .names import NAME
 
@@ -111,6 +112,9 @@ class DeliveryFacts:
     #: `additions` and `deletions` only, so its lines cannot be left out of the size.
     file_lines: dict[str, int] = field(default_factory=dict)
     ci_status: str | None = None
+    #: The checks of the project's own CI, the platform's verdicts left out (S99-05): `success`, `failure`,
+    #: `pending`, `no_checks`, `merged`, `no_pr`, or `None` when the pull request could not be read.
+    project_ci: str | None = None
     review_state: str | None = None
     scans: dict[str, str] = field(default_factory=dict)
     signed: bool | None = None
@@ -149,6 +153,8 @@ class DeliveryFacts:
         mapping = asdict(self)
         if not self.members:
             del mapping["members"]  # one repository: the facts it always had, key for key
+        if self.project_ci is None:
+            del mapping["project_ci"]  # read only for a step that could not run every test (S99-05)
         return mapping
 
     def where(self, test: Callable[[Mapping[str, Any]], bool]) -> str:
@@ -585,7 +591,34 @@ def _coverage_delta_min(ctx: GateContext, params: dict[str, Any]) -> GateOutcome
     )
 
 
+def _ci_for_unrun_tests(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
+    """`ci_green` asked for a step that could not run every test (ADR 0312, amendment of S99-05): only the
+    project's own checks answer, never the platform's verdicts on the pull request. What will not be read
+    (no pull request, a merged one, no answer in time) stays pending and `partial`: never green."""
+    d = DeliveryFacts.of(ctx)
+    not_run = ctx.result.evidence.value("tests_not_run") if ctx.result is not None else None
+    unrun = f"{not_run} test(s) not run by this step"
+    marks = [UNRUN_TESTS_MARK]
+    if d.project_ci == "success":
+        return GateOutcome("ci_green", True, detail=f"CI green; {unrun}", annotations=marks)
+    if d.project_ci == "failure":
+        return GateOutcome("ci_green", False, detail=f"CI failure; {unrun}", annotations=marks)
+    why = {
+        "no_pr": "no pull request to read the CI from",
+        "merged": "the pull request is already merged",
+        "no_checks": "no check of the project's CI on the pull request",
+    }.get(d.project_ci or "", "waiting for the CI of the pull request")
+    if d.project_ci == "no_checks":
+        marks.append("no_checks")
+    if d.project_ci in ("no_pr", "merged") or params.get("give_up"):
+        marks.append(UNRUN_TESTS_PARTIAL)
+        why = f"{why}: the verdict stays partial"
+    return GateOutcome("ci_green", False, pending=True, detail=f"{why}; {unrun}", annotations=marks)
+
+
 def _ci_green(ctx: GateContext, params: dict[str, Any]) -> GateOutcome:
+    if params.get("unrun_tests"):
+        return _ci_for_unrun_tests(ctx, params)
     d = DeliveryFacts.of(ctx)
     # `pending` is what `checks_conclusion` returns while a check runs: taking it for a
     # failure escalated a work item whose CI, green 13 s later, had not finished (#5 of the

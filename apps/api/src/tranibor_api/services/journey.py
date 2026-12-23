@@ -22,8 +22,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_contracts import EventType, Workflow
 from tranibor_contracts.workflow import AGENT_WILDCARD
 from tranibor_core import to_graph, to_process
+from tranibor_core.run_journal import GATE_OUTCOME, UNRUN_TESTS_MARK, UNRUN_TESTS_PARTIAL
 
-from ..db.models import Action, Event, HumanRequest, Project, Release, Run, WorkItem
+from ..db.models import Action, Event, HumanRequest, Project, Release, Run, RunEvent, WorkItem
 from ..schemas import JourneyMove, JourneyStep, WorkItemJourney
 from .definitions import work_item_workflow, workflow_model
 
@@ -122,6 +123,29 @@ def _moment(*values: datetime | None) -> datetime | None:
     return next((v for v in values if v is not None), None)
 
 
+async def _ci_of_unrun_tests(session: AsyncSession, run_ids: list[str]) -> dict[str, str]:
+    """By run, what the pull request's CI says of the tests its step could not run (ADR 0312, S99-05), from
+    the last verdict journaled for it: `waiting`, `green` or `red`. A run whose verdict stays partial is
+    left out: its box reads as a partial run always did."""
+    rows = await session.execute(
+        select(RunEvent.run_id, RunEvent.payload)
+        .where(RunEvent.run_id.in_(run_ids), RunEvent.type == GATE_OUTCOME)
+        .order_by(RunEvent.run_id, RunEvent.seq)
+    )
+    said: dict[str, str] = {}
+    for run_id, payload in rows.tuples():
+        marks = payload.get("annotations") or []
+        if UNRUN_TESTS_MARK not in marks:
+            continue
+        if UNRUN_TESTS_PARTIAL in marks:
+            said.pop(run_id, None)
+        elif payload.get("pending"):
+            said[run_id] = "waiting"
+        else:
+            said[run_id] = "green" if payload.get("passed") else "red"
+    return said
+
+
 async def journey(session: AsyncSession, item: WorkItem) -> WorkItemJourney:
     """The map of the version the work item is pinned to, its moves, and the steps of its actors."""
     definition = await work_item_workflow(session, item)
@@ -168,10 +192,13 @@ async def journey(session: AsyncSession, item: WorkItem) -> WorkItemJourney:
         .scalars()
         .all()
     )
+    unrun = await _ci_of_unrun_tests(session, [run.id for run in runs])
     for run in runs:
         result = dict(run.result or {})
         outputs = dict(result.get("outputs") or {})
         evidence = {k: v for k, v in dict(result.get("evidence") or {}).items() if v is not None}
+        if run.id in unrun:
+            evidence["unrun_tests_ci"] = unrun[run.id]
         steps.append(
             JourneyStep(
                 id=run.id,
