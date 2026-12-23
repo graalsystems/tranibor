@@ -21,6 +21,7 @@ import { SchedulePicker } from "@/components/schedule/schedule-picker";
 import { fullDate, shortDate } from "@/lib/format";
 import { delegationKey, ReadsInYourName } from "./automation-delegation";
 import { Refusal } from "./refusal";
+import { ScheduleSuspended } from "./schedule-suspended";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { browserTimezone, DEFAULT_CRON, describeSchedule, runDate } from "@/lib/schedule";
 
@@ -179,7 +180,9 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
   return (
     <div className="space-y-2" data-testid="automation-schedule">
       <h3 className={LEGENDE}>{t("shell.automation.schedule.title")}</h3>
-      {schedule ? (
+      {schedule?.suspended ? (
+        <ScheduleSuspended schedule={schedule} />
+      ) : schedule ? (
         <p className="text-sm text-ink" data-testid="automation-schedule-state">
           {schedule.enabled && schedule.next_run_at
             ? t("shell.automation.schedule.next", {
@@ -221,11 +224,11 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
         <Refusal error={failed} />
       )}
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>
+        <Button size="sm" disabled={save.isPending || Boolean(schedule?.suspended)} onClick={() => save.mutate()}>
           {schedule ? t("shell.automation.schedule.save") : t("shell.automation.schedule.set")}
         </Button>
         {schedule && (
-          <Button size="sm" disabled={remove.isPending} onClick={() => remove.mutate()}>
+          <Button size="sm" disabled={remove.isPending || Boolean(schedule.suspended)} onClick={() => remove.mutate()}>
             {t("shell.automation.schedule.remove")}
           </Button>
         )}
@@ -444,7 +447,7 @@ function Revisions({ artifact, recipe, locked }: { artifact: string; recipe: Art
                 </Button>
               )}
               {schedule && revision !== scheduled && (
-                <Button size="sm" disabled={move.isPending || agreeThenMove.isPending} onClick={() => move.mutate(revision.last_version)}>
+                <Button size="sm" disabled={move.isPending || agreeThenMove.isPending || Boolean(schedule.suspended)} onClick={() => move.mutate(revision.last_version)}>
                   {t("shell.automation.revisions.moveHere")}
                 </Button>
               )}

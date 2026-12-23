@@ -8,7 +8,9 @@ Three kinds of row are kept in three places, each with its own switch, and this 
 - **recipe**: an artifact of the person's whose recipe runs on a schedule (`ArtifactSchedule`, ADR 0334 and
   0338; `make_again.run_due` fires it). Its id is `recipe:<artifact id>`: one schedule per artifact, and the
   id survives the schedule being taken off and set again. Its switch is the schedule's `enabled`; `stopped`
-  says why it stopped by itself (its owner lost a right, an input is gone), and such a row is `stopped`.
+  says why it stopped by itself (its owner lost a right, an input is gone), and such a row is `stopped`. One
+  an administrator suspended (ADR 0356 §4) is `stopped` too, saying so, and its owner neither switches nor
+  deletes it (409 `automation_suspended`).
 - **task**: the person's subscription to an assistant's task whose trigger fires without them: a schedule, a
   poll or an event (`TaskSubscription`, ADR 0137; `assistant_tasks.run_due`, `task_events`, an event rule's
   `task` action). An `on_demand`-only subscription is NOT listed: nothing of it runs in the person's name, it
@@ -244,7 +246,8 @@ async def _recipes(session: AsyncSession, space: Space, now: datetime) -> list[t
         title = titles.get(schedule.artifact_id)
         if title is None:  # an artifact its owner no longer reads is not shown through its schedule
             continue
-        running = schedule.enabled and not schedule.stopped
+        held = schedule.suspended_at is not None  # by an administrator (ADR 0356 §4)
+        running = schedule.enabled and not schedule.stopped and not held
         rows.append(
             (
                 _Row(
@@ -256,7 +259,9 @@ async def _recipes(session: AsyncSession, space: Space, now: datetime) -> list[t
                     enabled=schedule.enabled,
                     open_path=f"/artifacts/{schedule.artifact_id}",
                     next_run_at=_fires_next(schedule.cron, schedule.timezone, now) if running else None,
-                    stopped=schedule.stopped,
+                    stopped=f"an administrator suspended it: {schedule.suspended_reason}"
+                    if held
+                    else schedule.stopped,
                     refusal=schedule.last_refusal,
                 ),
                 schedule,
@@ -655,8 +660,11 @@ async def _switch(
     """Writes the kind's own switch. Turned back on, a window that passed while it was off is taken as run: a
     missed fire is not caught up. Idempotent."""
     from .assistant_tasks import latest_window  # not at the top, as `_tasks` says
+    from .make_again import refuse_suspended
 
     held = await _held(session, space, automation_id)
+    if held.schedule is not None:
+        refuse_suspended(held.schedule)
     shown = await _row(session, space, automation_id)
     if shown.state == "stopped":
         raise _stopped(shown.state_detail or "what it needs is gone")
@@ -711,7 +719,9 @@ async def delete(session: AsyncSession, principal: Principal, space: Space, auto
     stay."""
     held = await _held(session, space, automation_id)
     if held.schedule is not None:
-        await session.delete(held.schedule)
+        from .make_again import take_off  # not at the top, as `_tasks` says
+
+        await take_off(session, held.schedule)
     elif held.subscription is not None:
         sub = held.subscription
         if sub.delegation_id:

@@ -12,15 +12,9 @@ PREFIX = "/api/v1"
 # names the story that implements it; an entry the API does serve must be removed from here.
 CONTRACT_ONLY: dict[str, str] = {
     "setAskConnectorScheduledReads": "S108-02 (ADR 0356 §2)",
-    "listOrgAutomations": "S108-03 (ADR 0356 §4)",
-    "suspendOrgAutomation": "S108-03 (ADR 0356 §4)",
-    "resumeOrgAutomation": "S108-03 (ADR 0356 §4)",
 }
 CONTRACT_ONLY_PATHS: set[str] = {
     "/orgs/{org}/ask/connectors/{name}/scheduled-reads",
-    "/orgs/{org}/automations",
-    "/orgs/{org}/automations/{artifact_id}/suspend",
-    "/orgs/{org}/automations/{artifact_id}/resume",
 }
 VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an

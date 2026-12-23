@@ -15,7 +15,7 @@ from typing import Any, Literal, Self
 from pydantic import ConfigDict, Field, field_validator, model_validator
 from tranibor_contracts import Artifact
 
-from .base import Dto, PageMeta
+from .base import Dto, PageMeta, absent
 from .tickets import ArtifactPage
 
 #: How a content is laid out (ADR 0295 §4), or that it is a page or a diagram (ADR 0301 point 10).
@@ -527,6 +527,15 @@ class ArtifactScheduleSet(Dto):
         return self
 
 
+class AutomationSuspension(Dto):
+    """Why and when an administrator suspended a scheduled automation (S108-03, ADR 0356 §4). `by` is for an
+    administrator: its owner is not told it."""
+
+    at: datetime
+    reason: str
+    by: str | None = Field(default=None, exclude_if=absent)
+
+
 class ArtifactSchedule(Dto):
     """An artifact's schedule, as its owner reads it: when it fires next, what it last started, why its last
     window started nothing (`last_refusal`), and why it stopped by itself (`stopped`, with `enabled`
@@ -547,3 +556,5 @@ class ArtifactSchedule(Dto):
     follows_latest: bool = False
     created_at: datetime
     updated_at: datetime
+    #: An administrator suspended it (S108-03): nothing runs, and its owner neither sets nor removes it.
+    suspended: AutomationSuspension | None = None

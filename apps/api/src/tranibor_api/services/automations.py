@@ -605,6 +605,29 @@ async def _run_of(
     return run, made
 
 
+async def last_run_states(
+    session: AsyncSession, schedules: list[ArtifactSchedule]
+) -> dict[str, Literal["running", "succeeded", "failed"]]:
+    """The state of the run each schedule last started, by schedule id, judged as its owner's page judges it;
+    a schedule that started none, or whose run is gone, has none. The caller holds the platform scope and
+    has established who may know it (S108-03: the state only, never why)."""
+    wanted = [s.last_work_item_id for s in schedules if s.last_work_item_id]
+    if not wanted:
+        return {}
+    rows = await session.execute(select(WorkItem).where(WorkItem.id.in_(wanted)))
+    items = {item.id: item for item in rows.scalars()}
+    events, batches = await _calls(session, list(items)), await _batches(session, list(items))
+    states: dict[str, Literal["running", "succeeded", "failed"]] = {}
+    for schedule in schedules:
+        item = items.get(schedule.last_work_item_id or "")
+        if item is None:
+            continue
+        of = _Of(schedule.artifact_id, [], schedule, [item])
+        run, _ = await _run_of(session, of, item, events.get(item.id, []), batches.get(item.id), {})
+        states[schedule.id] = run.state
+    return states
+
+
 async def runs(session: AsyncSession, principal: Principal, artifact_id: str) -> list[Run]:
     """The recipe's runs, newest first, for its owner only (404 otherwise): how each started, the revision and
     the values it ran with, its state and duration, its counts and its batch's state."""
@@ -786,6 +809,27 @@ async def tell_stopped(session: AsyncSession, schedule: ArtifactSchedule) -> boo
     )
 
 
+async def tell_suspension(session: AsyncSession, schedule: ArtifactSchedule, since: datetime) -> bool:
+    """The owner is told in person that an administrator suspended their automation, or resumed it (the
+    schedule no longer says `suspended_at`): once per gesture, `since` being that suspension's instant."""
+    from . import personal_notices
+
+    kind = (
+        personal_notices.AUTOMATION_SUSPENDED
+        if schedule.suspended_at is not None
+        else personal_notices.AUTOMATION_RESUMED
+    )
+    return await _tell(
+        session,
+        kind=kind,
+        org_id=schedule.org_id,
+        user_id=schedule.owner_user_id,
+        reference=f"{schedule.id}@{since.strftime('%Y%m%dT%H%M%S%f')}",
+        path=f"/artifacts/{schedule.artifact_id}",
+        refs={"artifact_id": schedule.artifact_id},
+    )
+
+
 async def tell_batch(session: AsyncSession, batch: WriteBatch, kind: str) -> bool:
     """A batch of writes that waits tells its owner when it is proposed (`batch_proposed`) and the day before
     it expires (`batch_expiring`), once each; the delivery drops it once the batch no longer waits."""
@@ -815,6 +859,7 @@ __all__ = [
     "Revision",
     "Run",
     "RunDetail",
+    "last_run_states",
     "overview",
     "run",
     "run_item",
@@ -824,5 +869,6 @@ __all__ = [
     "tell_batch",
     "tell_failed",
     "tell_stopped",
+    "tell_suspension",
     "trace_calls",
 ]

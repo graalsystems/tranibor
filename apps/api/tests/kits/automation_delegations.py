@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 """Helpers shared by the tests of an automation's delegation (S102-12, S102-25) and of a schedule's
 rehearsal (S102-27): a make that writes the artifact's next version, the owner's agreement, a scheduled
-run's job step and the owner's sign-in forgotten."""
+run's job step, the owner's sign-in forgotten, and what S108's tests read of a schedule and its agreement."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
+from tranibor_adapters.fakes.identity_provider import FakeIdentityProvider
 
 from .conversations import ME
-from .make_again import API
+from .make_again import API, DAILY, _next_seven, _pass
 from .make_jobs import PAGE, QUESTION, _deliver, _job, _makes, _read_in_discussion, _revisions
-from .recipe_tools import READ
+from .recipe_tools import INTERNAL, READ
 from .task_inputs import _actions
 from .task_inputs import _call as propose
+from .user_exchange import EMAIL
 from .write_batches import TOOLS
 
 SCRIPT_A = "open('out/totals.html', 'w').write('<h1>Totals, read in your name</h1>')\n"
@@ -84,3 +89,91 @@ async def _forget_sign_in() -> None:
     user_id, org_id = await _person()
     async with session_scope(orgs="*") as session:
         await forget_refresh_token(session, [org_id], user_id)
+
+
+#: The person's subject at a provider such as Keycloak, once their account is bound to it.
+KC_SUBJECT = "kc-0b1e3d5f"
+
+
+async def _state(client: AsyncClient, artifact: str, **params: Any) -> dict[str, Any]:
+    read = await client.get(f"{API}/artifacts/{artifact}/delegation", params=params)
+    assert read.status_code == 200, read.text
+    return dict(read.json())
+
+
+async def _scheduled(client: AsyncClient, artifact: str, **extra: Any) -> dict[str, str]:
+    """The schedule set, then its first window passed: `{artifact: what it started}`."""
+    set_ = await client.put(f"{API}/artifacts/{artifact}/schedule", json={"cron": DAILY, **extra})
+    assert set_.status_code == 200, set_.text
+    return await _pass(_next_seven())
+
+
+async def _scheduled_item(artifact: str) -> Any:
+    from tranibor_api.services.make_jobs import ON_SCHEDULE, again_of
+
+    found = [i for i in await _makes() if (a := again_of(i)) is not None and a.by == ON_SCHEDULE]
+    (item,) = [i for i in found if again_of(i).artifact == artifact]  # type: ignore[union-attr]
+    return item
+
+
+async def _read(client: AsyncClient, run_id: str, auth: dict[str, str]) -> dict[str, Any]:
+    called = await client.post(f"{INTERNAL}/{run_id}/tools/{READ}", json={"numero": "42"}, headers=auth)
+    assert called.status_code == 200, called.text
+    return dict(called.json())
+
+
+async def _sealed(name: str) -> str | None:
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.secret_store import get_secret_store
+    from tranibor_core.secrets import SecretNotFound
+
+    from .user_exchange import _person
+
+    _, org_id = await _person()
+    async with session_scope(orgs="*") as session:
+        try:
+            return (await get_secret_store().get_many(session, org_id, [name])).get(name)
+        except SecretNotFound:
+            return None
+
+
+async def _delegations() -> list[Any]:
+    from tranibor_api.db.models import Delegation
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        rows = list((await session.execute(select(Delegation).order_by(Delegation.granted_at))).scalars())
+        for row in rows:
+            session.expunge(row)
+        return rows
+
+
+async def _notices() -> list[Any]:
+    from tranibor_api.db.models import PersonalNotice
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        rows = list((await session.execute(select(PersonalNotice))).scalars())
+        for row in rows:
+            session.expunge(row)
+        return rows
+
+
+@pytest.fixture
+def keycloak(monkeypatch: pytest.MonkeyPatch, idp: FakeIdentityProvider) -> Iterator[FakeIdentityProvider]:
+    """The instance's provider behaves as Keycloak 26 did in production on 2026-12-19: it refuses an offline
+    token by exchange, and a person's offline tokens share one offline session."""
+    from tranibor_adapters.fakes import identity_provider as fake
+    from tranibor_api.config import reset_settings_cache
+
+    monkeypatch.setenv("TRANIBOR_OIDC_ISSUER", fake.ISSUER)
+    monkeypatch.setenv("TRANIBOR_OIDC_AUTHORIZATION_ENDPOINT", fake.AUTHORIZATION_ENDPOINT)
+    monkeypatch.setenv("TRANIBOR_OIDC_TOKEN_ENDPOINT", fake.ENDPOINT)
+    monkeypatch.setenv("TRANIBOR_OIDC_USERINFO_ENDPOINT", fake.USERINFO_ENDPOINT)
+    reset_settings_cache()
+    idp.refuse_offline_exchange = True
+    idp.shared_offline_session = True
+    idp.people[KC_SUBJECT] = {"email": EMAIL, "name": "Owner", "email_verified": True}
+    idp.signed_in = KC_SUBJECT
+    yield idp
+    reset_settings_cache()

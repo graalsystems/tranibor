@@ -69,6 +69,15 @@ class AutomationDelegationCreate(Dto):
     expires_in_days: int | None = Field(default=None, ge=1, le=3650)
 
 
+class ScheduleRefusedRead(Dto):
+    """A read a scheduled run cannot make, that a run by hand can (S108-02, ADR 0356 §1, §2)."""
+
+    connector: str
+    operation: str
+    code: Literal["forbidden_by_policy", "connector_off_schedule"]
+    sentence: str
+
+
 class AutomationRead(Dto):
     """The reads of one connector a revision makes, and as whom a scheduled run makes them: in the person's
     name (`person`, under their delegation) or in the connector's own identity (`connector`)."""
