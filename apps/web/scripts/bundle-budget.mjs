@@ -222,7 +222,11 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // viewer loads when a file opens, lazy chunks this total still counts: CodeMirror's stream modes (Python, JSON,
 // JavaScript, TypeScript, TOML, shell, Dockerfile) and a Markdown mode of its own, chosen over the Lezer grammars, which
 // measured 180 kB (Python 40, JavaScript 80, Markdown 36). One new dependency, `@codemirror/legacy-modes`.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4760);
+// 2026-12-23 (console-bundle-budget): 4760 -> 4780 kB. Main measures 4767 kB at e4f89e602, over the budget: the
+// administration's home (#3675), the procedures' panel (#3695) and the ready items' fold (#3679) were each under it
+// when they were checked, on an older main. The network pages (#3688, #3689) bring it to 4772 kB, and the hosts an
+// uninstalled connector closes, then each host's last call, to about 4777 kB. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4780);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
