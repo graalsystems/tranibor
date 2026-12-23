@@ -20,7 +20,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Body, Header, Path, Query, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
-from tranibor_contracts.wire import read_header
+from tranibor_contracts.wire import FORMER_NAME, header, read_header
 
 from ..audit import record
 from ..config import get_settings
@@ -202,6 +202,25 @@ def _token(authorization: str, request: Request) -> str:
     return read_header(request.headers, "Token") or request.query_params.get("token", "")
 
 
+#: GitHub signs a delivery with the same `sha256=<hex>` of the body, and names it with its own id.
+GITHUB_SIGNATURE = "X-Hub-Signature-256"
+GITHUB_DELIVERY = "X-GitHub-Delivery"
+#: A request that carries one of these, even empty, is judged on the platform's own header and nothing else.
+OWN_SIGNATURES = (header("Signature"), f"X-{FORMER_NAME}-Signature")
+
+
+def _check_signature(request: Request, secret: str, body: bytes) -> str:
+    """401 unless the body is signed. Returns the delivery id of a sender authenticated by GitHub's header,
+    else nothing: only a request that passed that way may name its delivery with GitHub's header."""
+    github = not any(name in request.headers for name in OWN_SIGNATURES)
+    signature = (
+        request.headers.get(GITHUB_SIGNATURE, "") if github else read_header(request.headers, "Signature")
+    )
+    if not triggers.verify_signature(secret, body, signature):
+        raise unauthorized("invalid or missing X-Tranibor-Signature")
+    return request.headers.get(GITHUB_DELIVERY, "") if github else ""
+
+
 @router.post(
     "/webhooks/triggers/{org}/{project}/{name}",
     tags=["webhooks"],
@@ -220,20 +239,22 @@ async def trigger_webhook(
 ) -> TriggerAck | JSONResponse:
     """Another system opens a work item. 404: no such trigger, or none with a token; 401: a wrong
     token, or a wrong or missing `X-Tranibor-Signature` for a trigger
-    with `auth: signature` (S56-04); 413: a body over 256 KiB; 422: not a JSON object, or a work item the
-    workflow refuses; 409: the project's tracker is external. A replayed delivery (`Idempotency-Key`, else the
-    body's digest) answers `duplicate` and starts nothing."""
+    with `auth: signature` (S56-04; `X-Hub-Signature-256`, GitHub's, is read only when the request has no
+    `X-Tranibor-Signature` at all); 413: a body over 256 KiB; 422: not a JSON object, or a work item the
+    workflow refuses; 409: the project's tracker is external. A replayed delivery (`Idempotency-Key`, else
+    `X-GitHub-Delivery` for a GitHub-signed one, else the body's digest) answers `duplicate` and starts
+    nothing."""
     target = await _project(session, org, project)
     trigger = triggers.declared(target, name) if target is not None else None
     row = await triggers.token_row(session, target, name) if target is not None else None
     if target is None or trigger is None or row is None or trigger.connector is not None:
         raise not_found("Trigger", f"{org}/{project}/{name}")
     body = await request.body()
+    github_delivery = ""
     if trigger.auth == "signature":
         # Only the signature: a bearer token would let a sender skip what the trigger asks for.
         secret = triggers.signing_secret(row.token_sha256)
-        if not triggers.verify_signature(secret, body, read_header(request.headers, "Signature")):
-            raise unauthorized("invalid or missing X-Tranibor-Signature")
+        github_delivery = _check_signature(request, secret, body)
     elif not await triggers.verify_token(session, target, name, _token(authorization, request)):
         raise unauthorized("invalid trigger token")
     if len(body) > MAX_BODY:
@@ -251,7 +272,7 @@ async def trigger_webhook(
         target,
         trigger,
         payload,
-        delivery_id=idempotency_key[:200] or body_digest(body),
+        delivery_id=idempotency_key[:200] or github_delivery[:200] or body_digest(body),
         principal=SYSTEM,
         initiated_by=initiator("trigger", name),
         event_type="trigger.http",

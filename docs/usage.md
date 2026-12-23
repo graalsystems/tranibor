@@ -5047,8 +5047,8 @@ curl -X POST "$API/api/v1/webhooks/triggers/acme/desk/incident" \
 
 The work item starts in `workflow`, or in the workflow the project's routing picks from its labels
 (`trigger:<name>` and the rendered ones), or in the default. A sender that can only set a URL passes
-`?token=`; `X-Tranibor-Token` works too. A replayed delivery (same `Idempotency-Key`, else the same
-body) answers `duplicate`; with `key`, a second call for the same value answers `already_open` and
+`?token=`; `X-Tranibor-Token` works too. A replayed delivery (same `Idempotency-Key`, else, for a
+GitHub-signed one, the same `X-GitHub-Delivery`, else the same body) answers `duplicate`; with `key`, a second call for the same value answers `already_open` and
 starts nothing while that work item runs. Once it has ended, the same value answers `reopened`: the
 work item starts a new pass (see *A ticket that comes back*, below). A payload without the key, or fields the workflow refuses, answers 422 with the
 reason. `GET /projects/{id}/triggers` lists them a page at a time, in the order the configuration declares them (`q` reads the name, title and workflow). `POST /projects/{id}/triggers/{name}/fire` runs the same trigger with a payload you type, to
@@ -5068,6 +5068,30 @@ the received events: their URL, their workflow, whether a token exists, a button
 once) and a try by hand, with one field per value the trigger reads. A trigger is added, edited and deleted
 there in a form; an example of the sender's message, pasted in the page and never saved, turns each JSON pointer
 into a choice.
+
+##### A GitHub webhook
+
+A trigger with `auth: signature` also takes GitHub's own signature, so an organisation or repository webhook
+(stars, discussions, issues) can call it directly:
+
+```yaml
+triggers:
+  - name: star
+    auth: signature
+    when: { /action: "created" }   # leaves out GitHub's `ping` and the removal of a star
+    title: "Star on {/repository/full_name} by {/sender/login}"
+```
+
+Mint the trigger's token, then add the webhook in GitHub: *Payload URL* is the trigger's URL (no `?token=`),
+*Content type* is `application/json` (the form-encoded default is refused with 422), *Secret* is the signing
+secret shown with the token, and *events* are the ones the trigger is for. `X-Hub-Signature-256` is read only
+when the request carries no `X-Tranibor-Signature`. A redelivery from GitHub's console keeps its
+`X-GitHub-Delivery` and answers `duplicate`. A payload over 256 KiB is refused (413). Minting the token again
+changes the secret: update the webhook.
+
+The signature covers the body only, not the headers: whoever holds a captured signed request can send it again
+under another `X-GitHub-Delivery` or `Idempotency-Key`. Declare a `key` when one payload identifier must not
+open a second work item while the first one runs.
 
 ### Declaring your own finding types
 
