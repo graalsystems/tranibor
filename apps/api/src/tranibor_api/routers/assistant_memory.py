@@ -8,6 +8,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, Query, Response, status
 
+from ..audit import record
 from ..deps import Db, Me
 from ..errors import forbidden, not_found
 from ..schemas.assistant_memory import MemoryAction, MemoryExport, MemorySpace
@@ -43,7 +44,25 @@ async def _spaces(session: Db, principal: Me, org: str, slug: str) -> memory.Spa
 )
 async def export_memory(org: str, slug: Slug, session: Db, principal: Me) -> MemoryExport:
     """Everything the assistant remembers of the caller, as JSON, to keep or to carry elsewhere."""
-    return await page.export(session, await _spaces(session, principal, org, slug))
+    spaces = await _spaces(session, principal, org, slug)
+    exported = await page.export(session, spaces)
+    await _trace(session, principal, spaces, "assistant.memory.export", exported=len(exported.spaces))
+    return exported
+
+
+async def _trace(
+    session: Db, principal: Me, spaces: memory.Spaces, action: str, **payload: str | int | bool
+) -> None:
+    """The gesture on a memory, never what it holds: no text, no subject (ADR 0359)."""
+    await record(
+        session,
+        principal,
+        action,
+        org_id=spaces.organisation.id,
+        target_type="assistant",
+        target_id=spaces.installation.id,
+        **payload,
+    )
 
 
 async def _owner_spaces(session: Db, principal: Me, org: str, slug: str) -> memory.Spaces:
@@ -77,7 +96,11 @@ async def update_installation_memory(
     org: str, slug: Slug, space: Space, body: MemoryAction, session: Db, principal: Me
 ) -> MemorySpace:
     """Confirm or reject what a conversation proposed in an `installation` space, or add. Owners only."""
-    return await owners.act(session, await _owner_spaces(session, principal, org, slug), space, body)
+    spaces = await _owner_spaces(session, principal, org, slug)
+    updated = await owners.act(session, spaces, space, body)
+    # An owner deciding what the installation remembers for everybody: administration, and named.
+    await _trace(session, principal, spaces, "assistant.memory.decide", space=space, change=body.action)
+    return updated
 
 
 @router.get(
@@ -108,7 +131,10 @@ async def get_subject_memory(
 async def update_memory(
     org: str, slug: Slug, space: Space, body: MemoryAction, session: Db, principal: Me
 ) -> MemorySpace:
-    return await page.act(session, await _spaces(session, principal, org, slug), space, None, body)
+    spaces = await _spaces(session, principal, org, slug)
+    updated = await page.act(session, spaces, space, None, body)
+    await _trace(session, principal, spaces, "assistant.memory.edit", space=space, change=body.action)
+    return updated
 
 
 @router.patch(
@@ -119,7 +145,10 @@ async def update_memory(
 async def update_subject_memory(
     org: str, slug: Slug, space: Space, subject: str, body: MemoryAction, session: Db, principal: Me
 ) -> MemorySpace:
-    return await page.act(session, await _spaces(session, principal, org, slug), space, subject, body)
+    spaces = await _spaces(session, principal, org, slug)
+    updated = await page.act(session, spaces, space, subject, body)
+    await _trace(session, principal, spaces, "assistant.memory.edit", space=space, change=body.action)
+    return updated
 
 
 @router.delete(
@@ -135,7 +164,10 @@ async def delete_memory(
     principal: Me,
     fact_id: Annotated[str | None, Query()] = None,
 ) -> Response:
-    await page.forget(session, await _spaces(session, principal, org, slug), space, None, fact_id)
+    spaces = await _spaces(session, principal, org, slug)
+    await page.forget(session, spaces, space, None, fact_id)
+    everything = fact_id is None
+    await _trace(session, principal, spaces, "assistant.memory.erase", space=space, everything=everything)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -153,5 +185,8 @@ async def delete_subject_memory(
     principal: Me,
     fact_id: Annotated[str | None, Query()] = None,
 ) -> Response:
-    await page.forget(session, await _spaces(session, principal, org, slug), space, subject, fact_id)
+    spaces = await _spaces(session, principal, org, slug)
+    await page.forget(session, spaces, space, subject, fact_id)
+    everything = fact_id is None
+    await _trace(session, principal, spaces, "assistant.memory.erase", space=space, everything=everything)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 from tranibor_core.domain import Spend, aware
 
+from ..audit import record as audit
 from ..config import get_settings
 from ..db.models import (
     AgentSessionEvent,
@@ -172,6 +173,16 @@ async def open_conversation(  # noqa: PLR0913 - the terms of a conversation, one
     # A conversation that never had a turn is purged too: its clock starts when it is opened.
     if record.retention_until is None:
         record.retention_until = retention_until(record, utcnow())
+    # One row per discussion, never per turn: the gesture, never a word of it (ADR 0359).
+    await audit(
+        session,
+        principal,
+        "conversation.create",
+        org_id=record.org_id,
+        target_type="conversation",
+        target_id=record.id,
+        installation=installation_id,
+    )
     return record
 
 

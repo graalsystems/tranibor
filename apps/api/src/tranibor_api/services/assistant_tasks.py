@@ -55,6 +55,7 @@ from tranibor_contracts import Role
 from tranibor_core import parse_workflow, utcnow
 from tranibor_core.cron import next_fire
 
+from ..audit import record as audit
 from ..db.models import (
     AssistantInstallation,
     AssistantRead,
@@ -230,7 +231,23 @@ async def put_subscription(
         if window is not None and sub.last_window is None:
             sub.last_window = _stamp(window)
     await session.flush()
+    await _trace(session, principal, row, "assistant.task.update", task)
     return sub, declared
+
+
+async def _trace(
+    session: AsyncSession, principal: Principal, row: AssistantInstallation, action: str, task: str
+) -> None:
+    """The person's own automation: which task of which assistant, never its inputs (ADR 0359)."""
+    await audit(
+        session,
+        principal,
+        action,
+        org_id=row.org_id,
+        target_type="assistant",
+        target_id=row.id,
+        task=task,
+    )
 
 
 async def get_subscription(
@@ -246,9 +263,11 @@ async def get_subscription(
 async def delete_subscription(
     session: AsyncSession, principal: Principal, org: str, slug: str, task: str
 ) -> None:
+    _, row, _, _ = await _task_of(session, principal, org, slug, task)
     sub, _ = await get_subscription(session, principal, org, slug, task)
     await session.delete(sub)
     await session.flush()
+    await _trace(session, principal, row, "assistant.task.delete", task)
 
 
 # -- starting a run ----------------------------------------------------------------------------------------

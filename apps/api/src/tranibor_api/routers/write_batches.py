@@ -11,6 +11,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path
 
+from ..audit import record
 from ..db.models import WriteBatch as BatchRow
 from ..decision_session import require_person_session
 from ..deps import Db, Me
@@ -88,7 +89,17 @@ async def refuse_my_write_batch(batch_id: BatchId, session: Db, principal: Me) -
     """The owner refuses the batch: nothing of it is written."""
     require_person_session(principal, "refusing a batch of writes")
     batch = await service.owned(session, principal, batch_id)
-    return await _dto(session, await service.refuse(session, principal, batch))
+    refused = await service.refuse(session, principal, batch)
+    await record(
+        session,
+        principal,
+        "write_batch.refuse",
+        org_id=refused.org_id,
+        target_type="write_batch",
+        target_id=refused.id,
+        work_item_id=refused.work_item_id,
+    )
+    return await _dto(session, refused)
 
 
 def _fresh(principal: Principal) -> int:

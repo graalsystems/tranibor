@@ -31,8 +31,10 @@ from tranibor_core.data_classes import refusal as refusal_of
 from tranibor_core.models import is_decision_model
 from tranibor_core.permissions import model_refusal
 
+from ..audit import record as audit
 from ..db.models import AgentSessionRecord, ModelCatalogueRow, Organization, Project
 from ..errors import ApiError, unprocessable
+from ..rbac import Principal
 from ..schemas.agent_sessions import ConversationModel, ConversationModelList
 from . import data_policy
 from .data_reach import Reach, conversation_reach
@@ -420,7 +422,9 @@ async def refuse_by_data_class(
     raise unprocessable(refused, [{"loc": ["agent", "model"], "msg": refused}])
 
 
-async def choose(session: AsyncSession, record: AgentSessionRecord, name: str | None) -> None:
+async def choose(
+    session: AsyncSession, principal: Principal, record: AgentSessionRecord, name: str | None
+) -> None:
     """Sets the discussion's model from its next turn on: `name` among `choosable`, or `None` for the
     assistant version's. Refused `422 model_not_choosable` otherwise; journaled when it changes."""
     from .agent_sessions import journal, resolve_model, session_gateway
@@ -461,4 +465,14 @@ async def choose(session: AsyncSession, record: AgentSessionRecord, name: str | 
     record.model = str(resolved.litellm_model)
     await journal(
         session, record, "conversation.model", {"chosen": name, "model": record.model, "before": before}
+    )
+    await audit(
+        session,
+        principal,
+        "conversation.model",
+        org_id=record.org_id,
+        target_type="conversation",
+        target_id=record.id,
+        chosen=name,
+        model=record.model,
     )

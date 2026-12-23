@@ -23,6 +23,7 @@ from sse_starlette.sse import EventSourceResponse
 from tranibor_core import utcnow
 from tranibor_core.domain import aware
 
+from ..audit import record as audit
 from ..db.models import AgentSessionRecord, ConversationAction, Organization
 from ..db.session import release_connection
 from ..deps import Db, Me, Pagination
@@ -253,7 +254,7 @@ async def update_my_conversation(
     if "effort" in body.model_fields_set:
         record.effort = body.effort
     if "model" in body.model_fields_set:  # S63-92: from the next turn on; null: the version's
-        await choose(session, record, body.model)
+        await choose(session, principal, record, body.model)
     await session.flush()
     conversation = conversation_of(record)
     await attach_to_messages(session, conversation, principal)
@@ -267,7 +268,19 @@ async def update_my_conversation(
     operation_id="deleteMyConversation",
 )
 async def delete_my_conversation(conversation_id: str, session: Db, principal: Me) -> Response:
-    await delete_conversation(session, await mine(session, principal, conversation_id), principal)
+    record = await mine(session, principal, conversation_id)
+    org_id, installation = record.org_id, record.installation_id
+    await delete_conversation(session, record, principal)
+    # The person's gesture: retention and erasure call the service, and write their own rows.
+    await audit(
+        session,
+        principal,
+        "conversation.delete",
+        org_id=org_id,
+        target_type="conversation",
+        target_id=conversation_id,
+        installation=installation,
+    )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -290,7 +303,7 @@ async def send_my_conversation_message(
         images = last_images(record.messages or [])
     chosen = "model" in body.model_fields_set
     if chosen:  # S63-92: from this turn on, and kept; refused before anything
-        await choose(session, record, body.model)
+        await choose(session, principal, record, body.model)
     # The model this turn calls, the one just chosen included, must read the images; refused, nothing is kept.
     if images and not await reads_images(session, record.org_id, record.model):
         raise refused_without_vision(record.model)  # said before the turn: nothing is reserved, nothing spent
@@ -426,6 +439,14 @@ async def cancel_my_conversation_turn(
     if not await cancel_turn(conversation_id, session):
         raise conflict(f"no turn of conversation {conversation_id} is running")
     await session.refresh(record)
+    await audit(
+        session,
+        principal,
+        "conversation.stop",
+        org_id=record.org_id,
+        target_type="conversation",
+        target_id=record.id,
+    )
     return (await with_assistant(session, principal, [record], [summary_of(record)]))[0]
 
 

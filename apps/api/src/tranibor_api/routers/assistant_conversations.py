@@ -64,7 +64,9 @@ async def open_my_conversation(
     """A discussion about something; the assistant is resolved by the platform (ADR 0236)."""
     record, reused = await open_about(session, principal, body.org, body.about, body.reuse)
     if "model" in body.model_fields_set:  # S63-92: the discussion's model, on the one opened or reused;
-        await choose(session, record, body.model)  # `null` goes back to the version's, as `PATCH` does
+        await choose(
+            session, principal, record, body.model
+        )  # `null` goes back to the version's, as `PATCH` does
     if reused:
         response.status_code = status.HTTP_200_OK
     return (await with_assistant(session, principal, [record], [conversation_of(record)]))[0]

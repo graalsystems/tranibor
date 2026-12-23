@@ -48,6 +48,7 @@ from ..schemas import (
     SecretsRewrap,
 )
 from ..schemas.network import NetworkActivity, NetworkActivityRow
+from ..services.audit_personal import attributable_to
 from ..services.audit_reading import entry_detail, entry_of, readable_scope
 from ..services.capacity import platform_capacity
 from ..services.responsibility import MEMBERSHIP_REMOVED, ROLE_LOWERED, release_after_membership
@@ -554,6 +555,7 @@ async def list_audit(
         # still bounds which people an e-mail can resolve to.
         by_email = select(User.id).where(func.lower(User.email) == actor.lower())
         query = query.where(or_(AuditLog.actor_id == actor, AuditLog.actor_id.in_(by_email)))
+        query = query.where(attributable_to(principal.user_id))
     if target_type:
         query = query.where(AuditLog.target_type == target_type)
     if action:
@@ -566,7 +568,8 @@ async def list_audit(
     if until:
         query = query.where(AuditLog.ts <= until)
     window, meta = await keyset_page(session, query, sort=AuditLog.ts, tiebreak=AuditLog.id, page=page)
-    return AuditPage(items=[entry_of(row[0], row[1], row[2], row[3]) for row in window], meta=meta)
+    items = [entry_of(row[0], row[1], row[2], row[3], reader=principal.user_id) for row in window]
+    return AuditPage(items=items, meta=meta)
 
 
 @router.get("/audit/{id}", response_model=AuditEntryDetail, operation_id="getAuditEntry")
