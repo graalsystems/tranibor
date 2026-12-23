@@ -2203,7 +2203,7 @@ Test: `apps/api/tests/test_lent_subscriptions.py`; its use, `apps/api/tests/test
 `apps/orchestrator/tests/test_account_check.py` and `packages/runner/tests/test_check_subscription.py`; a turn in Ask,
 `packages/core/tests/test_text_guard.py`, `apps/api/tests/test_ask_on_a_lent_account.py`,
 `apps/orchestrator/tests/test_lent_turn.py` and `packages/runner/tests/test_serve_turn_on_the_platform.py`; the page's card,
-`apps/web/tests/my-lent-subscription.test.tsx`; the administrator's, `apps/web/tests/org-personal-ai-accounts.test.tsx`;
+`apps/web/tests/my-lent-subscription.test.tsx`; the administrator's, `apps/web/tests/org-settings.test.tsx`;
 the table's row-level security, `apps/api/tests/test_rls_postgres.py`; the run's side,
 `packages/core/tests/test_placement_lent.py`, `apps/orchestrator/tests/test_lent_subscription_runs.py`,
 `packages/adapters/tests/test_lent_subscription_executors.py`,
