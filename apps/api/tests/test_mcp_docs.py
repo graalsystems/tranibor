@@ -13,10 +13,12 @@ from typing import Any
 
 import pytest
 from httpx import AsyncClient
+from tranibor_api.mcp.docs import build
 
 from .conftest import SUITE_ON_POSTGRES, login
 from .kits.mcp_docs import rpc as _rpc
 from .kits.mcp_docs import token as _token
+from .site_pages import SITE
 
 ADMIN = "admin@northwind.dev"
 BASE = "https://docs.example.test/choregos"
@@ -549,3 +551,12 @@ async def test_a_knowledge_base_copies_this_documentation_through_the_door(
 
     again = await sync_source("northwind", source.json()["id"])
     assert again["unchanged"] == 2, "the pages' lastModified did not move: nothing read again"
+
+
+def test_the_instance_search_holds_every_page_of_the_user_documentation() -> None:
+    """The pages above are fixtures; this is the tree the image copies. A page the walk leaves out (too
+    large, unreadable) is one no member finds, and `automations` leads to the page about them (S108-09)."""
+    index = build(SITE)
+    for page in (SITE / "use").glob("*.md"):
+        assert f"use/{page.stem}" in index.pages, page.name
+    assert index.search("automations")[0].page.slug == "use/automations"
