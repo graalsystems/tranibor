@@ -119,6 +119,11 @@ NOT_CALLED_BY_A_CLIENT: dict[str, str] = {
 
 #: Paths whose console screen is a story still to come: that story removes its entries.
 NO_CLIENT_YET: dict[str, str] = {
+    # S108-01: the contract of ADR 0356; the administration's page of automations (S108-07) calls them.
+    "/orgs/{org}/ask/connectors/{name}/scheduled-reads": "/admin/automations turns it (S108-07)",
+    "/orgs/{org}/automations": "/admin/automations lists them (S108-07)",
+    "/orgs/{org}/automations/{artifact_id}/suspend": "/admin/automations suspends one (S108-07)",
+    "/orgs/{org}/automations/{artifact_id}/resume": "/admin/automations resumes one (S108-07)",
     "/orgs/{org}/security": "the organisation's re-authentication setting (ADR 0170, D5) is "
     "API-only in the core; the enterprise edition's console section writes it today",
     "/orgs/{org}/members/{email}/sessions/revocation": "ending a member's sessions (ADR 0170, D5) "

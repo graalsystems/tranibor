@@ -5150,6 +5150,10 @@ export type AskConnector = {
   left_out?: Array<AskLeftOut>;
   /** the groups the connector's tools are restricted to (ADR 0279); empty: every member. Ask offers it only to the discussions of a member of one of them */
   user_groups?: Array<string>;
+  /** S108-02 (ADR 0356 §2): whether members' scheduled automations may read it in their owner's name; it counts only while the connector is opened to Ask */
+  scheduled_reads?: boolean;
+  /** S108-02 (ADR 0356 §1): of its read operations, those the organisation's policy forbids: Ask and a run by hand still make them (ADR 0282), a scheduled automation does not */
+  forbidden_reads?: number;
 };
 
 /** One read operation granted, and the JSON Schema its arguments must also satisfy (ADR 0128), if any. */
@@ -8237,6 +8241,10 @@ export type AutomationDelegation = {
   /** What `agreeArtifactDelegation` takes in `agree_to` for this revision. */
   agree_to?: Array<string>;
   reads?: Array<AutomationRead>;
+  /** S108-02 (ADR 0356 §3): the reads of this revision a scheduled run cannot make. While there is one, it is neither agreed to nor scheduled (409 `not_on_schedule`); a run by hand makes them. */
+  refused_reads?: Array<ScheduleRefusedRead>;
+  /** S108-06 (ADR 0356 §8): what `expires_at` comes from: the days agreed to, or how long the identity provider lets the offline session live when that is sooner. Null without an agreement. */
+  bounded_by?: "agreement" | "identity_provider" | null;
   delegation?: Delegation | null;
 };
 
@@ -10040,7 +10048,7 @@ export type MySpace = {
 /** `recipe`, an artifact's scheduled recipe (ADR 0334); `task`, a subscription to an assistant's task (ADR 0137); `event_rule`, an event rule that starts a workflow (ADR 0273) */
 export type SpaceAutomationKind = "recipe" | "task" | "event_rule";
 
-/** `active`: it fires at its trigger; `paused`: its owner paused it; `failing`: it fires and its last runs failed; `stopped`: it cannot fire any more (its assistant, artifact or delegation is gone), and can only be deleted */
+/** `active`: it fires at its trigger; `paused`: its owner paused it; `failing`: it fires and its last runs failed; `stopped`: it cannot fire any more (its assistant, artifact or delegation is gone), and can only be deleted, or an administrator suspended it, and only they resume it */
 export type SpaceAutomationState = "active" | "paused" | "failing" | "stopped";
 
 export type SpaceAutomationLastRun = {
@@ -10842,6 +10850,25 @@ export type ArtifactHead = {
   created_at: string;
   /** When it was last written. */
   updated_at: string;
+  /** S108-04 (ADR 0356 §5): its schedule and what it asks of its owner; null without one. */
+  schedule?: ArtifactHeadSchedule | null;
+};
+
+/** When an artifact is made again on its own, as its owner's list and home show it (S108-04, ADR 0356 §5). */
+export type ArtifactHeadSchedule = {
+  cron: string;
+  timezone: string;
+  /** `on`; `off` by its owner; `stopped` by itself (its page says why); `suspended` by an administrator. */
+  state: "on" | "off" | "stopped" | "suspended";
+  /** Null unless `on`. */
+  next_run_at?: string | null;
+  last_run_at?: string | null;
+  /** Of the last run the schedule started; null before the first. */
+  last_run_state?: "running" | "succeeded" | "failed" | null;
+  /** When the owner's agreement to its reads ends; null when it needs none or none holds. */
+  agreement_ends_at?: string | null;
+  /** The first of these that holds, in this order: what the artifact's page has for its owner to do. `agreement_ends`: within the reminder's delay; `to_publish`: it is shared and its newest version is not the published one. */
+  attention?: "suspended" | "stopped" | "agreement_required" | "last_run_failed" | "agreement_ends" | "to_publish" | null;
 };
 
 /** A version of an artifact an answer's turn wrote (S95-03, ADR 0295 §5): where to read it, never its content. */
@@ -10921,6 +10948,8 @@ export type SharedArtifact = {
   /** The one version the caller reads. */
   published_version: number;
   published_at?: string | null;
+  /** S108-05 (ADR 0356 §6): when the version the caller reads was made, which is how old what it shows is, whenever it was published. */
+  made_at?: string | null;
   /** The type of the published revision. */
   type: string;
   media_type: string;
@@ -10945,6 +10974,8 @@ export type SharedArtifactDetail = {
   owner: ArtifactOwner;
   published_version: number;
   published_at?: string | null;
+  /** S108-05 (ADR 0356 §6): when the version the caller reads was made. */
+  made_at?: string | null;
   type: string;
   media_type: string;
   size: number;
@@ -11029,7 +11060,8 @@ export type ArtifactRecipeReach = {
   connector: string;
   operation: string;
   access: "read" | "write";
-  on_schedule: "reaches" | "proposes" | "needs_you" | "not_offered";
+  /** `not_on_schedule` (S108-02, ADR 0356 §1, §2): a run by hand makes this read, a scheduled one does not. */
+  on_schedule: "reaches" | "proposes" | "needs_you" | "not_offered" | "not_on_schedule";
   sentence: string;
 };
 
@@ -11257,6 +11289,75 @@ export type ArtifactSchedule = {
   follows_latest?: boolean;
   created_at: string;
   updated_at: string;
+  /** S108-03 (ADR 0356 §4): an administrator suspended it: nothing runs, and its owner neither sets nor removes the schedule until an administrator resumes it (409 `automation_suspended`). */
+  suspended?: AutomationSuspension | null;
+};
+
+/** Why and when an administrator suspended a scheduled automation (S108-03, ADR 0356 §4). */
+export type AutomationSuspension = {
+  at: string;
+  reason: string;
+  /** Who suspended it, for an administrator; its owner is not told it. */
+  by?: string | null;
+};
+
+/** A read a scheduled run cannot make, that a run by hand can (S108-02, ADR 0356 §1, §2). */
+export type ScheduleRefusedRead = {
+  connector: string;
+  operation: string;
+  /** `forbidden_by_policy`: the organisation's policy forbids the operation; `connector_off_schedule`: an administrator keeps the connector off schedules. */
+  code: "forbidden_by_policy" | "connector_off_schedule";
+  sentence: string;
+};
+
+/** A member's scheduled automation as the organisation's administrator sees it (S108-03, ADR 0356 §4): who, when, which operations, in what state. Never the artifact's name or title, its request, its script, a parameter's value or a figure. */
+export type OrgAutomation = {
+  /** The artifact's id: what a suspension names. It opens nothing for an administrator. */
+  id: string;
+  owner: OrgAutomationOwner;
+  cron: string;
+  timezone: string;
+  state: "on" | "off" | "stopped" | "suspended";
+  suspended?: AutomationSuspension | null;
+  /** The reads the revision its schedule runs names, by connector, and as whom. */
+  reads: Array<AutomationRead>;
+  /** Of those, the ones its schedule cannot make now. */
+  refused_reads?: Array<ScheduleRefusedRead>;
+  /** The writes it proposes, as a batch its owner confirms. */
+  writes: Array<OrgAutomationWrites>;
+  /** The state of its owner's agreement (`getArtifactDelegation`). */
+  agreement: "not_needed" | "none" | "active" | "expired" | "suspended";
+  agreement_ends_at?: string | null;
+  next_run_at?: string | null;
+  last_run_at?: string | null;
+  last_run_state?: "running" | "succeeded" | "failed" | null;
+};
+
+export type OrgAutomationOwner = {
+  id: string;
+  email: string;
+  display_name?: string | null;
+};
+
+export type OrgAutomationWrites = {
+  connector: string;
+  operations: Array<string>;
+};
+
+/** One page of the organisation's scheduled automations: the suspended and stopped ones, then the next to run first (ADR 0206). */
+export type OrgAutomationPage = {
+  items: Array<OrgAutomation>;
+  meta: PageMeta;
+};
+
+export type OrgAutomationSuspend = {
+  /** Told to its owner as written. */
+  reason: string;
+};
+
+export type AskConnectorScheduledReads = {
+  /** Whether members' scheduled automations may read the connector in their owner's name. */
+  allowed: boolean;
 };
 
 /** A recipe's batch of writes, as its owner reads it (ADR 0334 §4, S102-04): `waiting` once its run ended, decided once (`confirmed`, `refused`), `expired` after 7 days, or `void` when the run proposed nothing (`reason`: it failed, it wanted more than 200 writes, every write was already done). */
@@ -12126,6 +12227,7 @@ export interface Operations {
   listOrgActivity: { method: "GET"; path: "/orgs/{org}/activity"; body: never; response: ActivityList };
   listOrgAgentCredentials: { method: "GET"; path: "/orgs/{org}/agent-credentials"; body: never; response: AgentCredentialPage };
   listOrgAgentReleases: { method: "GET"; path: "/orgs/{org}/agent-releases"; body: never; response: AgentReleasePage };
+  listOrgAutomations: { method: "GET"; path: "/orgs/{org}/automations"; body: never; response: OrgAutomationPage };
   listOrgCodeSessions: { method: "GET"; path: "/orgs/{org}/code-sessions"; body: never; response: CodeSessionPage };
   listOrgConnectors: { method: "GET"; path: "/orgs/{org}/connectors"; body: never; response: OrgConnectorPage };
   listOrgGroupMembers: { method: "GET"; path: "/orgs/{org}/groups/{slug}/members"; body: never; response: OrgGroupMemberList };
@@ -12318,6 +12420,7 @@ export interface Operations {
   resumeAssistant: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/resume"; body: never; response: Assistant };
   resumeMyRunner: { method: "POST"; path: "/me/runners/{org}/resume"; body: never; response: PersonalRunner };
   resumeMySpaceAutomation: { method: "POST"; path: "/orgs/{org}/me/space/automations/{automation_id}/resume"; body: never; response: SpaceAutomation };
+  resumeOrgAutomation: { method: "POST"; path: "/orgs/{org}/automations/{artifact_id}/resume"; body: never; response: OrgAutomation };
   resumeOutpost: { method: "POST"; path: "/orgs/{org}/outposts/{slug}/resume"; body: never; response: Outpost };
   revealAssistantWebhookSecret: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/webhook-secret"; body: WebhookSecretRequest; response: WebhookSecret };
   revealTaskEventKey: { method: "POST"; path: "/orgs/{org}/assistants/{slug}/tasks/{task}/event-key"; body: never; response: TaskEventKey };
@@ -12359,6 +12462,7 @@ export interface Operations {
   setAgentReleasePolicy: { method: "PUT"; path: "/orgs/{org}/agents/{slug}/release-policy"; body: AgentReleasePolicy; response: Agent };
   setArtifactRecipeParams: { method: "PUT"; path: "/artifacts/{id}/recipe/params"; body: ArtifactRecipeParamsSet; response: ArtifactRecipeParams };
   setArtifactSchedule: { method: "PUT"; path: "/artifacts/{id}/schedule"; body: ArtifactScheduleSet; response: ArtifactSchedule };
+  setAskConnectorScheduledReads: { method: "PUT"; path: "/orgs/{org}/ask/connectors/{name}/scheduled-reads"; body: AskConnectorScheduledReads; response: AskConnector };
   setAssistantDefaults: { method: "PUT"; path: "/orgs/{org}/assistant-defaults"; body: AssistantDefaults; response: AssistantDefaults };
   setAssistantNeedOperations: { method: "PUT"; path: "/orgs/{org}/assistants/{slug}/bindings/{need}/operations"; body: AssistantNeedOperations; response: Assistant };
   setConnectorSecret: { method: "PUT"; path: "/projects/{id}/connectors/{kind}/secrets/{field}"; body: SecretValue; response: Connector };
@@ -12394,6 +12498,7 @@ export interface Operations {
   streamOrgActivity: { method: "GET"; path: "/orgs/{org}/activity/stream"; body: never; response: void };
   streamProjectEvents: { method: "GET"; path: "/projects/{id}/events/stream"; body: never; response: void };
   streamWorkItemEvents: { method: "GET"; path: "/work-items/{id}/events/stream"; body: never; response: void };
+  suspendOrgAutomation: { method: "POST"; path: "/orgs/{org}/automations/{artifact_id}/suspend"; body: OrgAutomationSuspend; response: OrgAutomation };
   suspendProject: { method: "POST"; path: "/projects/{id}/suspend"; body: never; response: Project };
   syncKnowledgeBase: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/sync"; body: never; response: KnowledgeBase };
   syncKnowledgeSource: { method: "POST"; path: "/orgs/{org}/knowledge/{slug}/sources/{source_id}/sync"; body: never; response: KnowledgeSource };

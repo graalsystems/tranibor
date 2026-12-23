@@ -11687,3 +11687,93 @@ stories:
       - "The two versions are in the address; a zip file is read through `getAgentSourceFile` on each side, a skill's file at the version each side binds"
       - "A file one side cannot read (binary, over 1 MiB, an unreadable skill) is said so, never compared as garbage"
     notes: "Layout D of the mock-ups reviewed by the owner on 2026-12-22; left out of S90-24 (layouts A, B and C) by the owner's choice."
+  - id: S108-01
+    title: "contract(api), docs(adr): a scheduled automation within the organisation's policy, seen by its owner and its administrators"
+    stream: S108
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: []
+    acceptance:
+      - "ADR 0356 is written; the contract declares every operation and field the stream serves; one migration adds the four columns, and the upgrade changes nothing for a schedule that runs today"
+  - id: S108-02
+    title: "feat(api, web): a scheduled run never makes a read the organisation forbids, nor one of a connector kept off schedules"
+    stream: S108
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: [S108-01]
+    acceptance:
+      - "A read made in the person's name whose policy is forbidden is refused on a schedule (at the agreement, at the schedule, at the window, at the call) and still made by a run by hand and by Ask"
+      - "A connector whose `scheduled_reads` is off is refused the same way; a read an administrator granted in the connector's own identity still runs"
+      - "The automation's page says which reads its schedule cannot make, and why"
+  - id: S108-03
+    title: "feat(api, web): administrators list the organisation's scheduled automations and suspend one"
+    stream: S108
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: [S108-01]
+    acceptance:
+      - "`GET /orgs/{org}/automations` lists every scheduled automation with its owner, hour, operations, agreement and last outcome, and never a name, a title, a script, a parameter or a figure"
+      - "A suspended automation starts at no window, its owner can neither set nor remove its schedule, is told in person at the suspension and at the resume, and no missed window is caught up"
+  - id: S108-04
+    title: "feat(api, web): an owner finds their automations in the Artifacts page and on the home"
+    stream: S108
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: [S108-01]
+    acceptance:
+      - "The Artifacts page has an Automations tab with when each runs next, how its last run ended and what it asks of its owner; each row opens the artifact's page"
+      - "The home shows the person's automations when they have one, and nothing when they have none"
+  - id: S108-05
+    title: "feat(api, web): the owner of an automation is told when a scheduled run wrote a new version"
+    stream: S108
+    sprint: 1
+    priority: 1
+    size: M
+    depends_on: [S108-01]
+    acceptance:
+      - "A scheduled run that wrote a version sends its owner one `artifact_version_ready` notice, readers or not; a newer version closes the older notice; a run that wrote none sends none"
+      - "A reader sees when the version they read was made"
+  - id: S108-06
+    title: "feat(api, web): a live schedule holds its discussion, and an agreement says when it really ends"
+    stream: S108
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: [S108-01]
+    acceptance:
+      - "A discussion whose artifact has a live schedule is not erased by the retention pass, and a scheduled run moves its clock"
+      - "With `TRANIBOR_OFFLINE_SESSION_MAX_DAYS` set, an agreement on an offline token ends at the sooner bound and the page says which; its owner is told in person before, and renews from the page"
+  - id: S108-07
+    title: "feat(web): the administration's page of automations shows both ways to a connector, and what runs"
+    stream: S108
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: [S108-01, S108-02, S108-03]
+    acceptance:
+      - "`/admin/automations` lists the connectors read in the person's name with their schedule switch and a link to `/admin/ask`, apart from the grants of a connector's own identity"
+      - "It lists the scheduled automations and suspends or resumes one with a reason"
+      - "`/admin/ask` says that opening a connector opens it to automations"
+  - id: S108-08
+    title: "feat(web): an administrator limits a granted read with a form, not a JSON Schema"
+    stream: S108
+    sprint: 1
+    priority: 2
+    size: M
+    depends_on: [S108-01]
+    acceptance:
+      - "Each argument an operation declares can be limited from a field that fits its type; the raw JSON Schema stays behind Advanced and is kept as written when the form cannot say it"
+      - "An operation with no description says so, and a grant with no limit is said to be unlimited before it is made and in the list"
+  - id: S108-09
+    title: "docs(site): automations, for the person who has one and for their administrator"
+    stream: S108
+    sprint: 1
+    priority: 2
+    size: S
+    depends_on: [S108-02, S108-03, S108-04, S108-05, S108-06, S108-07]
+    acceptance:
+      - "A page of the user documentation, found by searching `automations`, says how to make, schedule, share and renew one, and which of the three locks lets a connector through"

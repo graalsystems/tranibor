@@ -3077,6 +3077,27 @@
     "server_default": null
    },
    {
+    "name": "suspended_at",
+    "type": "DateTime(timezone=True)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "suspended_by",
+    "type": "String(length=320)",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
+    "name": "suspended_reason",
+    "type": "Text()",
+    "nullable": true,
+    "default": null,
+    "server_default": null
+   },
+   {
     "name": "id",
     "type": "String(length=36)",
     "nullable": false,
@@ -13926,6 +13947,13 @@
     "nullable": false,
     "default": "False",
     "server_default": "<sqlalchemy.sql.elements.False_ object>"
+   },
+   {
+    "name": "scheduled_reads",
+    "type": "Boolean()",
+    "nullable": false,
+    "default": "True",
+    "server_default": "<sqlalchemy.sql.elements.True_ object>"
    },
    {
     "name": "manager_groups",

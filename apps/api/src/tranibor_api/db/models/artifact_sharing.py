@@ -125,3 +125,8 @@ class ArtifactSchedule(Base, PkMixin, TimestampMixin):
     #: The revision whose recipe the schedule runs (ADR 0334 §6): the version of the artifact it was set on,
     #: or moved to. Null for a schedule set before S102-06: it runs the newest revision a make wrote.
     version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: An administrator suspended it (ADR 0356 §4): when, who (their address) and why, as the owner is told.
+    #: Null: not suspended. Apart from `enabled`, which is the owner's: a resume gives back what they had set.
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    suspended_by: Mapped[str | None] = mapped_column(String(320), nullable=True)
+    suspended_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
