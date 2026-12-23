@@ -124,8 +124,8 @@ DOORS = frozenset(
         "copies_of",
         # S95-15: a page's address asks again, for the person it was given to
         "read_again",
-        # S103-02: whether a version still waits for its owner to publish it, when their notice is delivered
-        "awaits_publishing",
+        # S103-02, S108-05: whether a version still waits for its owner, when their notice is delivered
+        "waiting_version",
         # S102-11: the caller's own copies of offered tools, by the offers they follow
         "taken_by",
         # S105-07: the titles of the caller's own scheduled recipes, in the list of what runs in their name
@@ -370,7 +370,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
             {"keep_recipe_params", "made_revision", "owned_head", "recipe_params_of"}
         ),
         # S102-06: an automation's page, from the head the owner's door hands
-        "services/automations.py": frozenset({"made_revisions", "owned_head"}),
+        # S108-05: and the type of a revision its delivery wrote, for the notice of a scheduled run
+        "services/automations.py": frozenset({"Checked", "made_revisions", "owned_head"}),
         # S102-12: the agreement to an automation's reads, on the head the owner's door hands (also to the
         # owner's principal when a scheduled run or a read judges it)
         "services/automation_delegations.py": frozenset(
@@ -381,7 +382,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         "services/conversations.py": frozenset({"erase_of_conversation"}),
         # S95-16: the search's own door, and no other read of a head
         "services/global_search.py": frozenset({"search_heads"}),
-        "services/personal_notices.py": frozenset({"awaits_publishing", "reads_now"}),
+        "services/personal_notices.py": frozenset({"reads_now", "waiting_version"}),
         # S95-11: what was copied from a work item goes before the work item's own rows
         "services/demo_history.py": frozenset({"erase_copies"}),
         "services/task_erasure.py": frozenset({"BY_SUBJECT", "erase_copies"}),

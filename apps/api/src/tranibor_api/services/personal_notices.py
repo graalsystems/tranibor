@@ -9,7 +9,8 @@
   gets `WITHHELD` as its line. `shared_artifact_of` is the same for an artifact shared with the person
   (`artifact_shared`, ADR 0295 §11): its line is a fixed sentence, never the artifact's title or content.
   `version_ready_of` tells an artifact's owner that a later version waits for them to publish it
-  (`artifact_version_ready`, ADR 0335): its line names the task's output and two version numbers.
+  (`artifact_version_ready`, ADR 0335), or that a scheduled run of their automation wrote one (ADR 0356 §6),
+  readers or not: its line names the output and version numbers.
 - **`deliver_due`** is the API loop's: it claims the rows due (`FOR UPDATE SKIP LOCKED`), closes `moot` the
   ones whose thing no longer waits for the person, and tries the person's channels in their order. A channel
   answers `sent`, `not_reachable` (the next channel at once) or fails (retried with a growing delay, five
@@ -76,8 +77,9 @@ ARTIFACT_SHARED: Final = "artifact_shared"
 #: A start asked while a work item was blocked will not happen by itself: one of its blockers ended without
 #: being done (S96-03, ADR 0308 §2). Its reference is the waiting work item's id and the blocker's.
 DEPENDENCY_ABANDONED: Final = "dependency_abandoned"
-#: A later version of an artifact its owner shares waits for them to publish it (S103-02, ADR 0335 point 4):
-#: its reference is the artifact's id and that version, so each version tells its owner once.
+#: A later version of an artifact its owner shares waits for them to publish it (S103-02, ADR 0335 point 4),
+#: or a scheduled run wrote a version, readers or not (S108-05, ADR 0356 §6): its reference is the artifact's
+#: id and that version, so each version tells its owner once.
 ARTIFACT_VERSION_READY: Final = "artifact_version_ready"
 #: An automation's run failed, its schedule stopped, its batch of writes waits, or expires tomorrow (S102-08,
 #: ADR 0334 §9). Their reference is the run's work item, the schedule's stop, and the batch.
@@ -194,19 +196,37 @@ def shared_artifact_of(*, artifact_id: str, url: str) -> dict[str, Any]:
 
 
 def version_ready_of(
-    *, artifact_id: str, url: str, name: str, version: int, published: int
+    *,
+    artifact_id: str,
+    url: str,
+    name: str,
+    version: int,
+    published: int | None,
+    scheduled: bool = False,
+    check_failed: bool = False,
 ) -> dict[str, Any]:
-    """The words of an `artifact_version_ready` notice (ADR 0335 point 4), told to the artifact's OWNER: the
-    closed title, a line that names the output and two version numbers, and a link to the artifact's page,
-    where one button publishes that version. `name` is the task's and the output's, identifiers of a plugin's
-    manifest: never the artifact's content. `refs` holds the artifact's id and the version, which the delivery
-    reads to ask whether that version still waits (`_still_waits`)."""
+    """The words of an `artifact_version_ready` notice (ADR 0335 point 4), told to the artifact's OWNER: a
+    closed title, a line that names the output and version numbers, and a link to the artifact's page, where
+    one button publishes that version. `name` is an output's file name, with its task's for a task's head:
+    never the artifact's content. `published` is the version its readers read, `None` when nobody reads it,
+    which only a `scheduled` run's notice says (ADR 0356 §6). `refs` holds what the delivery reads to ask
+    whether that version still waits, and to say its readers as they are then (`_still_behind`)."""
+    line = f"Version {version} of {name} is ready"
+    if published is not None:
+        line += f"; its readers still read version {published}"
+    line += "."
+    if check_failed:
+        line += " Its check found problems: open it before you use it."
+    refs: dict[str, Any] = {"artifact_id": artifact_id, "version": version}
+    if scheduled:
+        refs.update(scheduled=True, name=name, check_failed=check_failed)
     return {
         "kind": ARTIFACT_VERSION_READY,
-        "title": TITLES[ARTIFACT_VERSION_READY],
-        "line": f"Version {version} of {name} is ready; its readers still read version {published}.",
+        # With no reader there is nothing to publish: the title does not say there is.
+        "title": TITLES[ARTIFACT_VERSION_READY] if published is not None else "A new version is ready",
+        "line": line,
         "url": url,
-        "refs": {"artifact_id": artifact_id, "version": version},
+        "refs": refs,
     }
 
 
@@ -633,9 +653,13 @@ async def _still_reads(session: AsyncSession, notice: PersonalNotice, user: User
 async def _still_behind(
     session: AsyncSession, notice: PersonalNotice, user: User, refs: dict[str, Any]
 ) -> bool:
-    """Whether the version the notice tells of still waits for its owner to publish it (ADR 0335 point 4): the
-    artifact is theirs, shared, its latest version, and not the published one. Erased, unshared, published, or
-    followed by a newer version (which has its notice), and the owner is not told."""
+    """Whether the version the notice tells of still waits for its owner: the artifact is theirs, it is its
+    latest version, and not the one its readers read. Erased, published, or followed by a newer version (which
+    has its own notice), and the owner is not told.
+
+    A task's head also has to be read by someone still (ADR 0335 point 4). A scheduled run's does not (ADR
+    0356 §6): its owner is told of the version whether anyone reads it, and the line says its readers as they
+    are now."""
     from ..knowledge.on_behalf import principal_in_org
     from . import person_artifacts
 
@@ -645,7 +669,24 @@ async def _still_behind(
     principal = await principal_in_org(session, notice.org_id, user.email)
     if principal is None or principal.user_id != user.id:
         return False
-    return await person_artifacts.awaits_publishing(session, principal, artifact_id, version)
+    found = await person_artifacts.waiting_version(session, principal, artifact_id, version)
+    if found is None:
+        return False
+    published = found.head.published_version if found.shared else None
+    if not refs.get("scheduled"):
+        return published is not None
+    now = version_ready_of(
+        artifact_id=artifact_id,
+        url=str(notice.payload.get("url")),
+        name=str(refs.get("name")),
+        version=version,
+        published=published,
+        scheduled=True,
+        check_failed=bool(refs.get("check_failed")),
+    )
+    if now != notice.payload:
+        notice.payload = now
+    return True
 
 
 def _outcome(

@@ -70,6 +70,7 @@ READER_KEYS = {
     "owner",
     "published_version",
     "published_at",
+    "made_at",
     "type",
     "media_type",
     "size",
@@ -504,6 +505,7 @@ async def test_a_reader_reads_the_published_version_its_exports_and_its_provenan
     assert {v for k, v in revision["produced_by"].items() if k != "run_id"} == {None}
     assert revision["produced_by"]["run_id"] == "assistant", "an assistant, and not in which discussion"
     assert revision["storage_url"] is None and revision["created_at"]
+    assert body["made_at"] == revision["created_at"], "when the published version was made, not a later one"
     assert revision["provenance"] == MADE_FROM and revision["restricted"] is False
 
     alone = await reader.get(f"{API}/artifacts/{head}/versions/1")

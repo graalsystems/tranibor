@@ -5974,6 +5974,9 @@ answer carries a *Connect* link. *Memory, accounts and tasks* (one page per assi
   shared ones included, and the outputs of tickets you shared, whichever assistant you ask);
 - *Connected accounts*: connect through the source's own consent page, or revoke;
 - *Tasks*: subscribe to a task on a cron and a time zone, run it now, pause or unsubscribe;
+- *Automations*: each time a run your schedule started writes a new version of the artifact, you get one notice
+  on your own notice channels, readers or not; it leads to the artifact's page, where you publish it if others read
+  it. Nothing publishes by itself;
 - *Inbox*: what your tasks delivered. A task you subscribed to also keeps what it delivers (its
   `deliver_outputs`, else its `report`) in **one artifact of yours** (ADR 0335): each run that ends in success
   writes its next version (the same content makes none), runs started from a discussion excepted. Share it once
