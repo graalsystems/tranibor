@@ -270,6 +270,27 @@ async def test_a_failed_call_is_not_kept_and_the_next_conversion_reads_the_page(
     assert reread["status"] == "ready" and "Text read by OCR from page 1." in reread["markdown"]
 
 
+async def test_a_model_that_fails_a_whole_batch_is_not_asked_for_the_rest(
+    client: AsyncClient, admin: str
+) -> None:
+    """A hung or down model would hold the conversion slot a batch at a time: the rest is left for the next
+    conversion, which reads everything (ADR 0354 §7)."""
+    await create_base(client)
+    await _turn_on(client)
+    down = "the gateway could not be reached: ReadTimeout"
+    FakeOcr.script = {p: PageReading(p, "", None, down, transient=True) for p in range(1, BATCH_PAGES + 1)}
+    total = BATCH_PAGES + 2
+    document = await converted(client, "long.pdf", fx.pdf_pages(["image"] * total))
+    assert FakeOcr.calls == [list(range(1, BATCH_PAGES + 1))]
+    assert document["ocr"]["unread_pages"] == list(range(1, total + 1))
+    assert document["warnings"][-1].endswith(f"failed on pages 1 to {BATCH_PAGES}: {down}")
+    FakeOcr.script = {}
+    await client.post(f"{KB}/documents/{document['id']}/convert")
+    await conversions.drain()
+    reread = (await client.get(f"{KB}/documents/{document['id']}")).json()
+    assert reread["ocr"]["unread_pages"] == [] and len(FakeOcr.calls) == 3
+
+
 async def test_a_long_scan_is_read_in_batches(client: AsyncClient, admin: str) -> None:
     """A batch at a time, each kept before the next: never a whole scan rendered at once (ADR 0354 §7)."""
     await create_base(client)
@@ -280,18 +301,26 @@ async def test_a_long_scan_is_read_in_batches(client: AsyncClient, admin: str) -
 
 
 async def test_documents_converted_before_ocr_existed_are_in_the_backlog(
-    client: AsyncClient, admin: str
+    client: AsyncClient, admin: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A scan failed and a mixed PDF ready with the sentences said before OCR existed, and no `ocr` field:
-    the estimate counts their pages and turning OCR on reads them (ADR 0354 §8)."""
+    the estimate counts their pages, in the OCR child process and never in the API's, and turning OCR on
+    reads them (ADR 0354 §8). A file PDFium cannot open counts no page and does not fail the estimate."""
     from sqlalchemy import update
     from tranibor_api.db.models import KnowledgeDocument
     from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge import pdf_pages
 
     await create_base(client)
     scan = await converted(client, "scan.pdf", fx.pdf_pages(["image", "shapes"]))
     mixed = await converted(client, "mixed.pdf", fx.pdf_pages([["Kept a year"], "image"]))
+    broken = await converted(client, "broken.pdf", fx.pdf_pages(["image"]))
     async with session_scope() as session:
+        await session.execute(
+            update(KnowledgeDocument)
+            .where(KnowledgeDocument.id == broken["id"])
+            .values(error=LEGACY_NO_TEXT, ocr=None, content=b"%PDF-1.7 cut short")
+        )
         await session.execute(
             update(KnowledgeDocument)
             .where(KnowledgeDocument.id == scan["id"])
@@ -305,8 +334,15 @@ async def test_documents_converted_before_ocr_existed_are_in_the_backlog(
                 warnings=[f"Page 2 of 2 holds no text layer and was not read: {LEGACY_UNREAD_SUFFIX}"],
             )
         )
-    estimate = (await client.get(f"{KB}/ocr/estimate")).json()
-    assert (estimate["documents"], estimate["pages"]) == (2, 3)
+
+    def in_the_api(data: bytes) -> None:
+        raise AssertionError("a PDF was opened in the API's process")
+
+    monkeypatch.setattr(pdf_pages, "census", in_the_api)
+    estimate = await client.get(f"{KB}/ocr/estimate")
+    assert estimate.status_code == 200, estimate.text
+    assert (estimate.json()["documents"], estimate.json()["pages"]) == (3, 3)
+    monkeypatch.undo()
     await _turn_on(client)
     assert sorted(map(tuple, FakeOcr.calls)) == [(1, 2), (2,)]
     scan = (await client.get(f"{KB}/documents/{scan['id']}")).json()

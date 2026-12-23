@@ -10,8 +10,8 @@ model, and removes every mark. A page left unread is named in a warning, with th
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
+import json
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -36,6 +36,8 @@ DEFAULT_MAX_USD_PER_MONTH = 5.0
 #: Pages read per call to the model, each batch kept before the next: a scan of 2,000 pages is never held
 #: rendered in memory at once, and a crash loses at most one batch (ADR 0354 §7).
 BATCH_PAGES = 10
+#: How long the estimate waits for the pages of one PDF converted before OCR to be counted.
+CENSUS_TIMEOUT_S = 60
 #: What a PDF of scans failed with before OCR existed, and how a mixed PDF's unread pages were said then
 #: (S88-24): such a document carries no `ocr` field, and turning OCR on must still read it (ADR 0354 §8).
 LEGACY_NO_TEXT = "the document holds no text (a scanned PDF needs OCR, not supported)"
@@ -164,11 +166,17 @@ async def read_missing(
         try:
             fresh = await engine.read(data, batch, outcome.languages)
         except OcrError as exc:
-            outcome.unread.update(dict.fromkeys(batch, f"the OCR model could not run: {exc}"[:300]))
-            continue
+            fresh = [PageReading(p, "", None, f"the OCR model could not run: {exc}"[:300], transient=True)
+                     for p in batch]  # fmt: skip
         # A failed call is not a reading: kept, it would stand for the page until the model changed.
         await _keep(org, org_id, base_id, digest, setting.model, outcome.version, key, _results(fresh))
         readings += fresh
+        if fresh and all(reading.transient for reading in fresh):
+            # A model that failed on a whole batch is down or hung: the rest waits for the next conversion
+            # rather than holding the conversion slot a batch at a time (ADR 0354 §7).
+            why = f"not read, the OCR model failed on pages {batch[0]} to {batch[-1]}: {fresh[0].error}"[:300]
+            outcome.unread.update(dict.fromkeys(missing[start + BATCH_PAGES :], why))
+            break
     if missing:
         logger.info(
             "knowledge.ocr.read",
@@ -315,13 +323,28 @@ async def _unread_pages(session: AsyncSession, document: KnowledgeDocument) -> l
     """The pages without text of a document in the backlog; for one converted before OCR, counted afresh."""
     if not is_legacy(document):
         return [int(p) for p in (document.ocr or {}).get("unread_pages") or []]
-    from ..pdf_pages import census
-
     data = (
         await session.execute(select(KnowledgeDocument.content).where(KnowledgeDocument.id == document.id))
     ).scalar_one_or_none()
-    found = await asyncio.to_thread(census, data or b"")
-    return list(found.without_text) if found else []
+    return await census_apart(data or b"")
+
+
+async def census_apart(data: bytes) -> list[int]:
+    """The pages of `data` without a text layer, counted by PDFium in the OCR child process, never in the
+    API's (ADR 0354 §8): a file that crashes it, or a census past its timeout, counts no page."""
+    from ..conversion import ConversionError, run_child
+
+    if not data:
+        return []
+    try:
+        out = await run_child(
+            "tranibor_api.knowledge.ocr.local", ["--census"], data, timeout_s=CENSUS_TIMEOUT_S,
+            what="counting the pages",
+        )  # fmt: skip
+        return [int(page) for page in json.loads(out).get("without_text") or []]
+    except (ConversionError, ValueError, TypeError, AttributeError) as exc:
+        logger.warning("knowledge.ocr.census_failed", error=str(exc)[:300])
+        return []
 
 
 async def estimate(session: AsyncSession, base: KnowledgeBase, setting: OcrSetting) -> dict[str, Any]:

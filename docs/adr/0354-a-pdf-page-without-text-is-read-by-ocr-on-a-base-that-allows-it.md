@@ -161,14 +161,16 @@ locked (through `pdfplumber`). C (Docling) adds 1.9 GB and about 15 s a page (en
    under the floor. A call that failed (a timeout, a crash, an unreachable or overloaded gateway) is said on the
    page and kept nowhere, so the next conversion asks again; what it cost is still booked. Pages are read by
    batches of ten, each kept before the next, so a scan of two thousand pages is never rendered whole in memory
-   and a crash loses one batch at most.
+   and a crash loses one batch at most. A batch whose every page failed means the model is down or hung: the
+   pages after it are left unread, said so, for the next conversion, rather than held a batch at a time.
 
 8. **The texts that say "no OCR" change with the feature**, not before: the console's upload hint (en, fr),
    `docs/usage.md`, `docs/site/use/knowledge.md` and ADR 0051 §4 (an amendment line). A PDF converted before
    the feature carries the old sentences and no `ocr` field: a scan failed with "the document holds no text (a
    scanned PDF needs OCR, not supported)", a mixed PDF is ready with a warning ending in "needs OCR (not
-   available yet)". Both are in the backlog: the estimate counts their pages from the stored file, and turning
-   OCR on reads them like the others.
+   available yet)". Both are in the backlog: the estimate counts their pages from the stored file in the OCR
+   child process (`local.py --census`, a bare environment and a timeout; no PDF is opened in the API's
+   process), a file it cannot open counting none, and turning OCR on reads them like the others.
 
 ### Decisions
 

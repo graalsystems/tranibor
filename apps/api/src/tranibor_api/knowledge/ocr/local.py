@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The local OCR model `local/tesseract`, in a child process (ADR 0354 §3):
-`python -m tranibor_api.knowledge.ocr.local <pages> <languages>`, or `--version` alone.
+`python -m tranibor_api.knowledge.ocr.local <pages> <languages>`, or `--version` alone, or `--census` (the
+pages without a text layer, `{"total", "without_text"}`, for the estimate of a PDF converted before OCR).
 
 The PDF's bytes come on stdin. `<pages>` are the 1-based numbers of the pages to read (`2,5,6`) and
 `<languages>` are Tesseract's (`fra+eng`). A JSON object goes to stdout:
@@ -39,7 +40,9 @@ COARSE_FLOOR = 80.0
 FINE_DPI, COARSE_DPI, MAX_EDGE_PX = 150, 36, 4000
 #: How long one Tesseract call may take before the page counts as unread.
 TESSERACT_TIMEOUT_S = 60
-_USAGE = "usage: python -m tranibor_api.knowledge.ocr.local (<pages> <languages> | --version) < a.pdf\n"
+_USAGE = (
+    "usage: python -m tranibor_api.knowledge.ocr.local (<pages> <languages> | --version | --census) < a.pdf\n"
+)
 _VERSION = re.compile(r"tesseract\s+v?(\d+(?:\.\d+)*)")
 
 
@@ -213,10 +216,19 @@ def read(data: bytes, pages: list[int], languages: str) -> dict[str, object]:
 
 def main(argv: list[str]) -> int:
     pages_ok = len(argv) == 3 and re.fullmatch(r"\d+(,\d+)*", argv[1])
-    if argv[1:] != ["--version"] and not (pages_ok and re.fullmatch(r"[a-z_]+(\+[a-z_]+)*", argv[2])):
+    alone = argv[1:] in (["--version"], ["--census"])
+    if not alone and not (pages_ok and re.fullmatch(r"[a-z_]+(\+[a-z_]+)*", argv[2])):
         sys.stderr.write(_USAGE)
         return 2
     try:
+        if argv[1] == "--census":
+            from ..pdf_pages import census
+
+            found = census(sys.stdin.buffer.read())
+            if found is None:
+                raise ValueError("PDFium cannot open the file")
+            sys.stdout.write(json.dumps({"total": found.total, "without_text": list(found.without_text)}))
+            return 0
         if argv[1] == "--version":
             sys.stdout.write(json.dumps({"version": tesseract_version()}))
             return 0
