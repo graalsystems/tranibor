@@ -907,7 +907,9 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.egress.revokeOne": "Révoquer cet hôte", // lang: fr-ok
   "admin.egress.requestedBy": "Demandé par", // lang: fr-ok
   "admin.audit.title": "Journal d'audit", // lang: fr-ok
-  "admin.audit.export": "Exporter les {count} lignes (CSV)", // lang: fr-ok
+  "admin.audit.export": "Exporter (CSV)", // lang: fr-ok
+  "admin.audit.exportLimit": "100 000 entrées au plus, les plus récentes. L’export est journalisé.", // lang: fr-ok
+  "admin.audit.searchSince": "Recherche depuis le {date}. Indiquez une date de début pour remonter plus loin.", // lang: fr-ok
   "admin.audit.actor": "Acteur", // lang: fr-ok
   "admin.audit.actorPlaceholder": "Acteur (e-mail, agent)", // lang: fr-ok
   "admin.audit.targetType": "Type de cible", // lang: fr-ok
@@ -917,7 +919,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.action": "Action", // lang: fr-ok
   "admin.audit.target": "Cible", // lang: fr-ok
   "admin.audit.filters": "Filtrer le journal sur le serveur", // lang: fr-ok
-  "admin.audit.search": "Rechercher dans les entrées chargées", // lang: fr-ok
+  "admin.audit.search": "Rechercher dans le journal", // lang: fr-ok
   "admin.audit.trace": "Trace", // lang: fr-ok
   "admin.audit.copyId": "Copier l'identifiant de la trace", // lang: fr-ok
   "admin.audit.outcome": "Résultat", // lang: fr-ok

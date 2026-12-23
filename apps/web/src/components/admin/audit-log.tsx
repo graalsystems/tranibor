@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { useInfiniteQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { OutcomeBadge } from "@/components/admin/audit/outcome-badge";
 import { CopyButton } from "@/components/ask/message-actions";
 import { DataTable, type DataColumn } from "@/components/data-table";
-import { Button, Card, ErrorNote, Input, ReadState, Select, StateBadge } from "@/components/ui";
+import { Button, buttonClasses, Card, ErrorNote, Input, ReadState, Select, StateBadge } from "@/components/ui";
 import { api } from "@/lib/api";
 import {
   FAMILIES,
@@ -17,7 +17,6 @@ import {
   targetName,
   type AuditEntry,
 } from "@/lib/audit";
-import { versCsv } from "@/lib/csv";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 
@@ -28,44 +27,36 @@ const endOfDay = (day: string) => (day ? new Date(`${day}T23:59:59.999`).toISOSt
 /**
  * The audit log (OR-1204A-admin-audit, ADR 0265; OR-1209-audit, ADR 0276): a list the API pages by cursor, newest
  * first. Each row shows the trace's id and opens the entry's own page, whose display depends on the action. The
- * actor (by id or e-mail), the action family, the kind of target and the dates filter on the server; the search
- * box finds words in the entries loaded so far, and Next on the last loaded page asks the server for the
- * following one. It is a log: no tick, no gesture, no Create. The API returns only the organisations where one
- * REALLY may read it (`audit:read`).
+ * actor (by id or e-mail), the action family, the kind of target, the dates and the searched words filter on the
+ * server, and Next on the last loaded page asks it for the following one. The export is the server's file of
+ * the same filters (ADR 0357). It is a log: no tick, no gesture, no Create. The API returns only what one
+ * REALLY may read.
  */
 export function AuditLog() {
   const { t } = useMessages();
   const empty = { actor: "", target_type: "", action: "", since: "", until: "" };
   const [form, setForm] = useState(empty);
   const [filters, setFilters] = useState(empty);
+  const [typed, setTyped] = useState("");
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    // One character is not a search: the API refuses it.
+    const timer = setTimeout(() => setQ(typed.trim().length < 2 ? "" : typed.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  const asked = { ...filters, since: startOfDay(filters.since), until: endOfDay(filters.until), q };
   const pages = useInfiniteQuery({
-    queryKey: ["audit", filters],
-    queryFn: ({ pageParam }) =>
-      api.audit({
-        ...filters,
-        since: startOfDay(filters.since),
-        until: endOfDay(filters.until),
-        cursor: pageParam,
-        limit: 50,
-      }),
+    queryKey: ["audit", filters, q],
+    queryFn: ({ pageParam }) => api.audit({ ...asked, cursor: pageParam, limit: 50 }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) =>
       lastPage.meta.has_more ? (lastPage.meta.next_cursor ?? undefined) : undefined,
+    placeholderData: keepPreviousData,
   });
   const rows = pages.data?.pages.flatMap((page) => page.items) ?? [];
-  const severalOrganisations = new Set(rows.map((e) => e.org ?? "")).size > 1;
-
-  function exportCsv() {
-    const csv = versCsv(
-      ["id", "when", "org", "actor_kind", "actor_id", "actor_email", "action", "target_type", "target_id"],
-      rows.map((e) => [e.id, e.ts, e.org, e.actor_kind, e.actor_id, e.actor_email, e.action, e.target_type, e.target_id]),
-    );
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    link.download = "audit.csv";
-    link.click();
-    URL.revokeObjectURL(link.href);
-  }
+  const searchSince = pages.data?.pages[0]?.search_since;
+  // The column names the organisation, or says an entry is the platform's.
+  const showsOrganisation = rows.some((e) => !e.org) || new Set(rows.map((e) => e.org)).size > 1;
 
   const columns: DataColumn<AuditEntry>[] = [
     {
@@ -130,7 +121,7 @@ export function AuditLog() {
       cell: (e) => <OutcomeBadge entry={e} />,
       sortValue: (e) => outcomeOf(e),
     },
-    ...(severalOrganisations
+    ...(showsOrganisation
       ? [
           {
             key: "org",
@@ -203,38 +194,38 @@ export function AuditLog() {
             {t("admin.gatewayKeys.filter")}
           </Button>
         </form>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <Input
+            type="search"
+            value={typed}
+            maxLength={200}
+            onChange={(event) => setTyped(event.target.value)}
+            aria-label={t("admin.audit.search")}
+            placeholder={t("admin.audit.search")}
+            className="min-w-56 flex-1 sm:max-w-sm"
+          />
+          <a className={buttonClasses("secondary", "sm")} href={api.auditExportUrl(asked)} download>
+            {t("admin.audit.export")}
+          </a>
+          <span className="text-xs text-ink-muted">{t("admin.audit.exportLimit")}</span>
+        </div>
+        {searchSince && (
+          <p className="text-xs text-ink-muted" role="status">
+            {t("admin.audit.searchSince", { date: shortDate(searchSince) })}
+          </p>
+        )}
         {pages.error ? (
           <ErrorNote>{String(pages.error)}</ErrorNote>
         ) : !pages.data ? (
           <ReadState lecture={pages} quoi={t("admin.audit.entries")} />
         ) : (
           <DataTable
+            // Other filters are another list: it starts at its first page.
+            key={JSON.stringify([filters, q])}
             rows={rows}
             columns={columns}
             rowKey={(e) => e.id}
             rowHref={(e) => `/admin/audit/${encodeURIComponent(e.id)}`}
-            searchText={(e) =>
-              [
-                e.id,
-                e.actor_kind,
-                e.actor_id,
-                e.actor_name,
-                e.actor_email,
-                e.action,
-                actionLabel(t, e.action),
-                e.target_type,
-                e.target_id,
-                typeof e.payload?.name === "string" ? e.payload.name : null,
-              ]
-                .filter(Boolean)
-                .join(" ")
-            }
-            searchPlaceholder={t("admin.audit.search")}
-            toolbar={
-              <Button size="sm" onClick={exportCsv} disabled={rows.length === 0}>
-                {t("admin.audit.export", { count: rows.length })}
-              </Button>
-            }
             empty={t("admin.audit.none")}
             caption={t("admin.audit.entries")}
             more={{

@@ -7,7 +7,8 @@ import os
 from datetime import datetime, timedelta
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import contains_eager
 from tranibor_adapters.registry import allowed_executor_kinds
@@ -18,7 +19,6 @@ from tranibor_core.models import KNOWN_BACKEND_CAPABILITIES
 
 from ..audit import record
 from ..db.models import (
-    AuditLog,
     BackendRegistryRow,
     GatewayKeyRow,
     Membership,
@@ -48,8 +48,8 @@ from ..schemas import (
     SecretsRewrap,
 )
 from ..schemas.network import NetworkActivity, NetworkActivityRow
-from ..services.audit_personal import attributable_to
-from ..services.audit_reading import entry_detail, entry_of, readable_scope
+from ..services import audit_download
+from ..services.audit_reading import AuditFilters, audit_access, entry_detail, entry_of, page_of
 from ..services.capacity import platform_capacity
 from ..services.responsibility import MEMBERSHIP_REMOVED, ROLE_LOWERED, release_after_membership
 
@@ -528,48 +528,62 @@ async def remove_member(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-def _like_escape(value: str) -> str:
-    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
-@router.get("/audit", response_model=AuditPage, operation_id="listAudit")
-async def list_audit(
-    session: Db,
-    principal: Me,
-    page: Pagination,
+def _audit_filters(
     actor: Annotated[str | None, Query()] = None,
     target_type: Annotated[str | None, Query()] = None,
     action: Annotated[str | None, Query()] = None,
     since: Annotated[datetime | None, Query()] = None,
     until: Annotated[datetime | None, Query()] = None,
-) -> AuditPage:
-    scope = await readable_scope(session, principal)
-    query = (
-        select(AuditLog, Organization.slug, User.email, User.display_name)
-        .outerjoin(Organization, Organization.id == AuditLog.org_id)
-        .outerjoin(User, User.id == AuditLog.actor_id)
-        .where(scope)
+    q: Annotated[str | None, Query(min_length=2, max_length=200)] = None,
+) -> AuditFilters:
+    return AuditFilters.of(actor=actor, target_type=target_type, action=action, since=since, until=until, q=q)
+
+
+Filters = Annotated[AuditFilters, Depends(_audit_filters)]
+
+
+@router.get("/audit", response_model=AuditPage, operation_id="listAudit")
+async def list_audit(session: Db, principal: Me, page: Pagination, filters: Filters) -> AuditPage:
+    access = await audit_access(session, principal)
+    window, meta = await page_of(session, access, filters, page)
+    return AuditPage(
+        items=[entry_of(*row, reader=access.reader) for row in window],
+        meta=meta,
+        search_since=filters.search_since,
     )
-    if actor:
-        # An id, or an e-mail: the column holds the user's id, which nobody types. The RLS of `users`
-        # still bounds which people an e-mail can resolve to.
-        by_email = select(User.id).where(func.lower(User.email) == actor.lower())
-        query = query.where(or_(AuditLog.actor_id == actor, AuditLog.actor_id.in_(by_email)))
-        query = query.where(attributable_to(principal.user_id))
-    if target_type:
-        query = query.where(AuditLog.target_type == target_type)
-    if action:
-        # The action itself or the family under it: `org.connector` is `org.connector` and `org.connector.*`.
-        query = query.where(
-            or_(AuditLog.action == action, AuditLog.action.like(f"{_like_escape(action)}.%", escape="\\"))
-        )
-    if since:
-        query = query.where(AuditLog.ts >= since)
-    if until:
-        query = query.where(AuditLog.ts <= until)
-    window, meta = await keyset_page(session, query, sort=AuditLog.ts, tiebreak=AuditLog.id, page=page)
-    items = [entry_of(row[0], row[1], row[2], row[3], reader=principal.user_id) for row in window]
-    return AuditPage(items=items, meta=meta)
+
+
+# Before `/audit/{id}`, which would otherwise take `export` for an entry's id.
+@router.get(
+    "/audit/export",
+    operation_id="exportAudit",
+    response_class=Response,
+    responses={200: {"content": {"text/csv": {}, "application/x-ndjson": {}}}},
+)
+async def export_audit(
+    session: Db,
+    principal: Me,
+    filters: Filters,
+    format: Annotated[audit_download.Format, Query()] = "csv",
+) -> StreamingResponse:
+    """The entries the list shows under the same filters, newest first, at most 100 000 of them (ADR 0357):
+    the headers say how many the file holds and whether the cap cut it. The export is audited."""
+    access = await audit_access(session, principal)
+    export = await audit_download.prepare(session, principal, access, filters, format)
+    headers = {
+        "Content-Disposition": f'attachment; filename="audit.{format}"',
+        "X-Content-Type-Options": "nosniff",
+        "X-Audit-Export-Rows": str(export.rows),
+        "X-Audit-Export-Limit": str(audit_download.MAX_ROWS),
+        "X-Audit-Export-Truncated": "true" if export.truncated else "false",
+    }
+    if filters.search_since:
+        headers["X-Audit-Search-Since"] = filters.search_since.isoformat()
+    return StreamingResponse(
+        audit_download.stream(principal, access, export, format),
+        media_type=audit_download.MEDIA_TYPES[format],
+        headers=headers,
+    )
 
 
 @router.get("/audit/{id}", response_model=AuditEntryDetail, operation_id="getAuditEntry")

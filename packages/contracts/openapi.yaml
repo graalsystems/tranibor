@@ -9904,10 +9904,35 @@ paths:
         - { name: action, in: query, schema: { type: string }, description: "An action or a family: `org.connector` matches `org.connector` and `org.connector.*`." }
         - { name: since, in: query, schema: { type: string, format: date-time } }
         - { name: until, in: query, schema: { type: string, format: date-time } }
+        - { name: q, in: query, schema: { type: string, minLength: 2, maxLength: 200 }, description: "Words searched in the action, the target id, the actor's e-mail and name, the payload's `name`, `slug`, `connector`, `operation` and `project`, and the start of the entry's id. Without `since`, the last 90 days only (`search_since`)." }
         - { $ref: "#/components/parameters/Cursor" }
         - { $ref: "#/components/parameters/Limit" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AuditPage" } } } }
+  /audit/export:
+    get:
+      tags: [admin]
+      operationId: exportAudit
+      description: "The entries `listAudit` shows under the same filters, newest first, as a file of at most 100 000 entries, streamed; the export is audited (`audit.export`)."
+      parameters:
+        - { name: actor, in: query, schema: { type: string } }
+        - { name: target_type, in: query, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string }, description: "An action or a family: `org.connector` matches `org.connector` and `org.connector.*`." }
+        - { name: since, in: query, schema: { type: string, format: date-time } }
+        - { name: until, in: query, schema: { type: string, format: date-time } }
+        - { name: q, in: query, schema: { type: string, minLength: 2, maxLength: 200 }, description: "Words searched in the action, the target id, the actor's e-mail and name, the payload's `name`, `slug`, `connector`, `operation` and `project`, and the start of the entry's id. Without `since`, the last 90 days only (`search_since`)." }
+        - { name: format, in: query, schema: { type: string, enum: [csv, ndjson], default: csv } }
+      responses:
+        "200":
+          description: The file; the headers say how many entries it holds and whether the cap cut it.
+          headers:
+            X-Audit-Export-Rows: { schema: { type: integer } }
+            X-Audit-Export-Limit: { schema: { type: integer } }
+            X-Audit-Export-Truncated: { schema: { type: boolean } }
+            X-Audit-Search-Since: { schema: { type: string, format: date-time } }
+          content:
+            text/csv: { schema: { type: string } }
+            application/x-ndjson: { schema: { type: string } }
   /audit/{id}:
     get:
       tags: [admin]
@@ -21971,6 +21996,7 @@ components:
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
         meta: { $ref: "#/components/schemas/PageMeta" }
+        search_since: { type: [string, "null"], format: date-time, description: "A search sent without `since` read only what came after this instant." }
     WebhookAck:
       type: object
       required: [accepted]

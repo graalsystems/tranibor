@@ -824,6 +824,22 @@ async function everyRow<T>(
   }
 }
 
+export type AuditQuery = {
+  actor?: string;
+  target_type?: string;
+  /** An action or a family: `org.connector` is `org.connector` and `org.connector.*`. */
+  action?: string;
+  since?: string;
+  until?: string;
+  /** Words searched by the server, 2 to 200 characters; without `since`, the last 90 days. */
+  q?: string;
+};
+
+function auditQuery(params: object = {}): string {
+  const filled = Object.entries(params).filter(([, value]) => value !== undefined && value !== "");
+  return filled.length ? `?${new URLSearchParams(filled.map(([k, v]) => [k, String(v)]))}` : "";
+}
+
 export const api = {
   me: () => request<MeDto>("/me"),
   /**
@@ -3730,23 +3746,10 @@ export const api = {
     `${API_BASE}/projects/${qualify(id)}/costs.csv${query({ group_by: groupBy, ...compact(filtre) })}`,
   modelMatrix: (id: string) =>
     request<ModelMatrix>(`/projects/${qualify(id)}/models/matrix`),
-  audit: (params?: {
-    actor?: string;
-    target_type?: string;
-    /** An action or a family: `org.connector` is `org.connector` and `org.connector.*`. */
-    action?: string;
-    since?: string;
-    until?: string;
-    cursor?: string;
-    limit?: number;
-  }) => {
-    const filtres = Object.entries(params ?? {}).filter(
-      ([, valeur]) => valeur !== undefined && valeur !== "",
-    );
-    return request<AuditPage>(
-      `/audit${filtres.length ? `?${new URLSearchParams(filtres.map(([k, v]) => [k, String(v)]))}` : ""}`,
-    );
-  },
+  audit: (params?: AuditQuery & { cursor?: string; limit?: number }) =>
+    request<AuditPage>(`/audit${auditQuery(params)}`),
+  /** Where the file of what the list shows is downloaded (ADR 0357): a link, so no byte goes through the page. */
+  auditExportUrl: (params: AuditQuery) => `${API_BASE}/audit/export${auditQuery({ ...params, format: "csv" })}`,
   /** One audit entry with its local integrity check (ADR 0276); 404 when it is not one this person may read. */
   auditEntry: (id: string) =>
     request<AuditEntryDetail>(`/audit/${encodeURIComponent(id)}`),

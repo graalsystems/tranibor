@@ -11258,6 +11258,8 @@ export type AuditEntryDetail = AuditEntry & {
 export type AuditPage = {
   items: Array<AuditEntry>;
   meta: PageMeta;
+  /** A search sent without `since` read only what came after this instant. */
+  search_since?: string | null;
 };
 
 export type WebhookAck = {
@@ -11569,6 +11571,7 @@ export interface Operations {
   exportAgent: { method: "GET"; path: "/orgs/{org}/agents/{slug}/export"; body: never; response: S.AgentExport };
   exportArtifactRecords: { method: "GET"; path: "/artifacts/{id}/record-exports/{collection}"; body: never; response: void };
   exportArtifactVersion: { method: "GET"; path: "/artifacts/{id}/versions/{version}/export"; body: never; response: void };
+  exportAudit: { method: "GET"; path: "/audit/export"; body: never; response: void };
   exportGlobalMemory: { method: "GET"; path: "/orgs/{org}/memories/{slug}/export"; body: never; response: void };
   exportKnowledgeBase: { method: "GET"; path: "/orgs/{org}/knowledge/{slug}/export"; body: never; response: void };
   exportMemory: { method: "GET"; path: "/projects/{id}/memory/export"; body: never; response: void };

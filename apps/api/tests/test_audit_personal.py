@@ -119,6 +119,38 @@ async def test_only_its_person_learns_who_made_a_personal_gesture(
     assert (await _rows("conversation.create"))[0].actor_id == member, "the chain keeps the actor"
 
 
+async def test_neither_the_search_nor_the_file_says_who_made_a_personal_gesture(
+    app: Any, client: AsyncClient, admin: str, upstream: Upstream
+) -> None:
+    await _agent(client)
+    await add_member(client, MEMBER, "contributor")
+    await (await _as(app, MEMBER)).aclose()
+    theirs = await _open("northwind", MEMBER)
+    mine = await _open("northwind", ADMIN)
+    member = await _user_id(MEMBER)
+    client = await _as(app, ADMIN)
+
+    async def found(**params: str) -> set[str]:
+        answer = await client.get("/api/v1/audit", params={"limit": 200, **params})
+        assert answer.status_code == 200, answer.text
+        return {e["target_id"] for e in answer.json()["items"] if e["action"] == "conversation.create"}
+
+    for words in (MEMBER, MEMBER.split("@", maxsplit=1)[0]):
+        assert theirs not in await found(q=words), "a match on the person would name them"
+    assert mine in await found(q=ADMIN), "their own gestures answer to their own name"
+    assert theirs in await found(q=theirs), "the gesture itself is still found by what it is about"
+
+    for kind in ("ndjson", "csv"):
+        file = await client.get(
+            "/api/v1/audit/export", params={"format": kind, "action": "conversation.create"}
+        )
+        assert file.status_code == 200, file.text
+        assert theirs in file.text and mine in file.text and ADMIN in file.text
+        assert member not in file.text and MEMBER not in file.text
+        by_person = await client.get("/api/v1/audit/export", params={"format": kind, "actor": MEMBER})
+        assert theirs not in by_person.text
+
+
 async def test_the_mcp_door_masks_like_the_console(
     client: AsyncClient, admin: str, upstream: Upstream
 ) -> None:

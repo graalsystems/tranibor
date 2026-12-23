@@ -98,6 +98,8 @@ class AuditEntryDetail(AuditEntry):
 class AuditPage(Dto):
     items: list[AuditEntry]
     meta: PageMeta
+    #: A search (`q`) sent without `since` reads only what came after this instant (ADR 0357).
+    search_since: datetime | None = None
 
 
 class WebhookAck(Dto):
