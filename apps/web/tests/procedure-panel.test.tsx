@@ -47,7 +47,8 @@ describe("the setup procedure panel (S39-23b)", () => {
     expect(wasSeen("connector.documents.sharepoint")).toBe(true);
   });
 
-  it("lies over the form without taking the focus when it opened by itself, and a press in the form closes it (S91-36)", async () => {
+  it("lies over the form without taking the focus when it opened by itself, and below 1024 px a press in the form closes it (S91-36)", async () => {
+    vi.spyOn(window, "innerWidth", "get").mockReturnValue(800);
     view(
       <form aria-label="Add a connector">
         <input aria-label="Name" />
@@ -73,6 +74,33 @@ describe("the setup procedure panel (S39-23b)", () => {
     fireEvent.keyDown(document.body, { key: "Escape" });
     expect(screen.queryByTestId("procedure-panel")).toBeNull();
     expect(button).toHaveFocus();
+  });
+
+  it("from 1024 px up keeps the form it explains beside it: the fields clear the panel, and a press in the form leaves it open (S91-37)", async () => {
+    vi.spyOn(window, "innerWidth", "get").mockReturnValue(1280);
+    // The panel is 416 px wide and the form ends at 1250 px: 386 px of the form lie under it, plus the gap.
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.dataset.testid === "procedure-panel" ? 416 : 0;
+    });
+    vi.spyOn(HTMLFormElement.prototype, "getBoundingClientRect").mockReturnValue({ right: 1250 } as DOMRect);
+    view(
+      <form aria-label="Add a connector" style={{ paddingRight: "4px" }}>
+        <input aria-label="Name" />
+        <ProcedurePanel target="connector:documents/sharepoint" />
+      </form>,
+    );
+    await screen.findByTestId("procedure-panel");
+    const form = screen.getByRole("form", { name: "Add a connector" });
+    expect(form.style.paddingRight).toBe(`${1250 - (1280 - 416) + 16}px`);
+    fireEvent.pointerDown(screen.getByLabelText("Name"));
+    expect(screen.getByTestId("procedure-panel")).toBeInTheDocument();
+    // A press outside the form still closes it, and the form gets its own padding back.
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId("procedure-panel")).toBeNull();
+    expect(form.style.paddingRight).toBe("4px");
+    expect(form).not.toHaveAttribute("data-side-panel-keep");
+    vi.restoreAllMocks();
+    serve();
   });
 
   it("does not open again for someone who has seen it, but stays one click away", async () => {

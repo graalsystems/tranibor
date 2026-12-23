@@ -29,6 +29,13 @@
 >   `apps/web/e2e-pages/hostile-page.spec.ts` went red on the three engines (main's full run of 2026-12-22 at ecc039dc4).
 > - A press elsewhere in the discussion still closes the preview, and the page with it: what is typed after reaches no
 >   page (`hostile-page.spec.ts`, "once a press in the discussion closed it").
+>
+> **Amended (S91-37, 2026-12-23)**: the other panels that open over what the person does next.
+> - **The setup procedure** keeps the form it explains beside it from 1024 px up ([ADR 0067](0067-a-procedure-per-connector-and-agent-type.md),
+>   S91-37).
+> - **A work item's step panel** is opened on request and only read. It keeps the rule: measured at 1280 and 1440 px,
+>   it covers the header's Pause, Stop, Change workflow and Decide and the facts column, while the decision card
+>   (Approve, Send back) stays in reach. One press elsewhere or Escape gives them back.
 
 - **Status**: proposed, 2026-12-13 (product owner's request of the same day: "Ask cannot create a PPTX or any
   other document"; story S63-137, reworked as S95-03 before any release carried it; accepted when the owner
