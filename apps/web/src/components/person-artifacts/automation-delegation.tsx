@@ -9,6 +9,7 @@ import { automationConsentOutcome, assistantsApi, offlineConsentUrl, withoutDele
 import { fullDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { Refusal } from "./refusal";
+import { RenewAgreement } from "./renew-agreement";
 import { ScheduleRefused } from "./schedule-refused";
 
 export const delegationKey = (artifact: string) => ["artifact-delegation", artifact];
@@ -69,7 +70,7 @@ export function ReadsInYourName({ artifact }: { artifact: string }) {
           <Badge tone={STATE_TONES[shown.state]}>{t(`shell.automation.delegation.state.${shown.state}`)}</Badge>
           <span className="text-xs text-ink-muted">
             {shown.state === "active" && shown.expires_at
-              ? t("shell.automation.delegation.until", { when: fullDate(shown.expires_at) })
+              ? t(shown.bounded_by === "identity_provider" ? "shell.automation.delegation.untilProvider" : "shell.automation.delegation.until", { when: fullDate(shown.expires_at) })
               : shown.state === "none"
                 ? t("shell.automation.delegation.none")
                 : shown.reason}
@@ -79,6 +80,11 @@ export function ReadsInYourName({ artifact }: { artifact: string }) {
       {arrived?.agreed && (
         <p role="status" className="text-xs text-ink-muted">
           {t("shell.automation.delegation.agreed")}
+        </p>
+      )}
+      {agree.isSuccess && agree.variables.state === "active" && (
+        <p role="status" className="text-xs text-ink-muted">
+          {t("shell.automation.delegation.renewed")}
         </p>
       )}
       {refused ? (
@@ -95,6 +101,7 @@ export function ReadsInYourName({ artifact }: { artifact: string }) {
             {t("shell.automation.delegation.agree", { reads: (shown.agree_to ?? []).join(", ") })}
           </Button>
         )}
+        {shown.state === "active" && (shown.agree_to ?? []).length > 0 && <RenewAgreement shown={shown} pending={agree.isPending || blocked} onRenew={() => agree.mutate(shown)} />}
         {shown.delegation && shown.state !== "not_needed" && shown.state !== "none" && (
           <Button size="sm" disabled={revoke.isPending} onClick={() => revoke.mutate()}>
             {t("shell.automation.delegation.revoke")}

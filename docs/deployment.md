@@ -1303,7 +1303,9 @@ console opens the artifact's page on that run. Its owner is told in person (ADR 
 their notices are) of a run of the artifact that failed (`automation_failed`: a run by hand or on its schedule;
 the make a discussion asked for is told in its discussion), of its schedule stopped (`automation_stopped`), of a
 batch proposed (`batch_proposed`) and of one that expires within a day (`batch_expiring`, queued by the task
-loop's expiry sweep). Each notice is a fixed sentence and a link to the page, never the artifact's title, the
+loop's expiry sweep), and, while the artifact has a schedule that is on, of an agreement that ends soon
+(`automation_agreement_ending`; the assistant's `email` notifier writes too only when none of the person's
+connector channels can carry the notice). Each notice is a fixed sentence and a link to the page, never the artifact's title, the
 script's output or a server's answer; each is queued once per run, stop or batch; and a batch decided, expired
 or voided before its notice leaves is not told of.
 
@@ -1320,6 +1322,22 @@ runners namespace (`proj-<slug>-runners`) gets the same names on its runners' Se
 (`gitops.write_project_manifests`, #1173), so a Tekton run there pulls too. Each secret must exist in the
 namespace the runner pods run in (`runner.namespacePattern`): provisioning writes only the names to Git,
 never a secret, so the tenant's base layer copies the pull secret into each runners namespace.
+
+### How long an offline session lives
+
+A standing delegation that reads by token exchange holds an offline token of your identity provider (ADR 0137),
+and the provider may end its session before the days the person agreed to. Declare that bound and the platform
+ends the delegation then, says so on the automation's page ("your identity provider ends the session then") and
+reminds its owner before (ADR 0356 §8). The platform cannot read it from the provider.
+
+| Setting | Chart value | Default | What it does |
+| :-- | :-- | :-- | :-- |
+| `TRANIBOR_OFFLINE_SESSION_MAX_DAYS` | `tranibor-api.offlineSessionMaxDays` | unset: unbounded | a number of days, at least 1: a delegation that holds an offline token ends at the sooner of its own end and of this many days after it was granted, one granted before the setting included |
+
+With Keycloak it mirrors the realm attribute `offlineSessionMaxLifespan` (in seconds there: divide by 86400 and
+round down), which applies only when `offlineSessionMaxLifespanEnabled` is on; leave the setting empty
+otherwise. A delegation that holds no offline token (a connected account, the member's own token) is not
+concerned. The reminders count from the sooner end.
 
 ### Registries for hosted agents
 
@@ -5434,7 +5452,7 @@ chart's job as usual; what an operator does:
 | :-- | :-- | :-- |
 | `TRANIBOR_TOKEN_EXCHANGE_AUDIENCES` | The audiences a person's token may be exchanged for (`user_exchange`, ADR 0135). Unset, a connector's editor chooses any audience the identity provider allows. | Set it in `global.extraEnv` to a JSON list of your sources' audiences before binding a need under `user_exchange` ([security](security.md), "Review of the person's identity"). |
 | `TRANIBOR_TOKEN_EXCHANGE_SCOPES` | The scope sent with an exchange, by audience (a JSON object, e.g. `{"analytics-mcp": "analytics-mcp"}`). Unset, no scope is sent. | Keycloak grants an audience only through a scope the request names or a default scope of the client: name the scope here and keep it optional on the client, so the source's audience is not in every token the console is issued. |
-| The identity provider | `user_exchange` needs token exchange (RFC 8693) enabled for the API's client and limited to the sources' audiences; a standing delegation (ADR 0137) needs `offline_access`, bounded and revocable offline sessions: with Keycloak, `offline_access` an optional client scope of the API's client (the exchange client), since Keycloak issues no offline token by token exchange and the person agrees at the provider through the console's own sign-in, on the redirect URI it already has; a delegation longer than the realm's offline session maximum (`offlineSessionMaxLifespan`) stops holding at that limit, and the person agrees again. The sign-in token a `user_exchange` source draws from lives as long as the single sign-on session (a Keycloak refresh token dies with it: idle about 30 minutes, at most about 10 hours by default), after which a member signs in again (the link the discussion shows); adding `offline_access` to the sign-in scopes (`TRANIBOR_OIDC_SCOPES`) lengthens it, an operations decision. The tenant-provider sign-in does not seal that token yet: `user_exchange` cannot serve those members. | Configure the realm; nothing changes for deployments without assistants. |
+| The identity provider | `user_exchange` needs token exchange (RFC 8693) enabled for the API's client and limited to the sources' audiences; a standing delegation (ADR 0137) needs `offline_access`, bounded and revocable offline sessions: with Keycloak, `offline_access` an optional client scope of the API's client (the exchange client), since Keycloak issues no offline token by token exchange and the person agrees at the provider through the console's own sign-in, on the redirect URI it already has; a delegation longer than the realm's offline session maximum (`offlineSessionMaxLifespan`) stops holding at that limit, and the person agrees again ([declare the limit](#how-long-an-offline-session-lives)). The sign-in token a `user_exchange` source draws from lives as long as the single sign-on session (a Keycloak refresh token dies with it: idle about 30 minutes, at most about 10 hours by default), after which a member signs in again (the link the discussion shows); adding `offline_access` to the sign-in scopes (`TRANIBOR_OIDC_SCOPES`) lengthens it, an operations decision. The tenant-provider sign-in does not seal that token yet: `user_exchange` cannot serve those members. | Configure the realm; nothing changes for deployments without assistants. |
 | Open sessions of `/responses` | The migration that makes sessions durable closes the sessions open at upgrade time (`reason: migrated`, their spend booked). | Upgrade outside working hours if hosted prompt agents are in use. |
 | Connected accounts | Accounts are now bound to the authorization server the person consented to (`provider_digest`). | Accounts made before 0.26 (none outside a test deployment) are connected again once. |
 | Conversation suites (ADR 0140) | An installed assistant's conversation suites gate the promotion of its agent version: the platform plays them through the gateway and a judge model scores their rubrics (`conversation_judge_model`, else the `strong` model profile). | With no gateway key, a version whose assistant ships suites is refused promotion with the reason; `conversation_suites_require_model=false` opts out (no check then). |

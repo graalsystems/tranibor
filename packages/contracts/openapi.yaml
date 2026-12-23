@@ -7185,7 +7185,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "`code` is `decision_requires_session`, `input_unreadable`, `not_in_audience` or `automations_off`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `not_scheduled` (the artifact has no schedule), `delegation_required` (its revision reads in the owner's name and no agreement holds for it), `no_recipe`, `revision_not_a_recipe`, `taken_tool`, `offer_revoked`, `discussion_gone`, `input_gone`, `assistant_gone`, `assistant_not_ready` or `over_budget`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "409": { description: "`code` is `not_scheduled` (the artifact has no schedule), `automation_suspended` (an administrator suspended it, S108-03), `not_on_schedule` (it names a read a scheduled run may not make, S108-02), `delegation_required` (its revision reads in the owner's name and no agreement holds for it), `no_recipe`, `revision_not_a_recipe`, `taken_tool`, `offer_revoked`, `discussion_gone`, `input_gone`, `assistant_gone`, `assistant_not_ready` or `over_budget`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /artifacts/{id}/delegation:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:

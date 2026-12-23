@@ -100,6 +100,9 @@ class AutomationDelegation(Dto):
     state: Literal["not_needed", "none", "active", "expired", "suspended"]
     expires_at: datetime | None = None
     reason: str | None = None
+    #: What `expires_at` comes from (ADR 0356 §8): the days agreed to, or how long the identity provider lets
+    #: the offline session live when that is sooner. Null without an agreement.
+    bounded_by: Literal["agreement", "identity_provider"] | None = None
     #: What `POST` takes in `agree_to` to agree to this revision's reads in the person's name.
     agree_to: list[str] = Field(default_factory=list)
     reads: list[AutomationRead] = Field(default_factory=list)

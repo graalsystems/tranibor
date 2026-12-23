@@ -73,7 +73,20 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Select, String, and_, cast, delete, exists, func, or_, select, tuple_, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    String,
+    and_,
+    cast,
+    delete,
+    exists,
+    func,
+    or_,
+    select,
+    tuple_,
+    update,
+)
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -2600,6 +2613,19 @@ async def _purge(session: AsyncSession, store: ObjectStore, heads: list[Artifact
             continue
         erased += 1
     return erased
+
+
+def discussion_held_by_a_schedule() -> ColumnElement[bool]:
+    """For the retention's query on `AgentSessionRecord` (ADR 0356 §7): whether a schedule that is on makes an
+    artifact of that discussion again, since each run reads the discussion's files (`make_again.prepared`).
+    `enabled` alone: a suspended schedule is one an administrator may resume. A condition, no head."""
+    return exists().where(
+        ArtifactSchedule.artifact_id == ArtifactHead.id,
+        ArtifactSchedule.enabled.is_(True),
+        ArtifactHead.origin == AgentSessionRecord.id,
+        ArtifactHead.org_id == AgentSessionRecord.org_id,
+        ArtifactHead.owner_user_id == AgentSessionRecord.user_id,
+    )
 
 
 async def purge_orphans(

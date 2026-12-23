@@ -22,6 +22,10 @@ will not issue it by exchange, 409 `offline_consent_required` with a `consent_ur
 artifact and the version instead of a task; the callback grants it with the consented token
 (`grant(consented=…)`), once. A new agreement revokes the automation's previous one.
 
+**Its end.** `assistant_delegations.end_of` (ADR 0356 §8): the days agreed, or the identity provider's
+bound on the offline session when that is sooner; `bounded_by` says which. The owner renews by agreeing
+again while it holds, which leaves the schedule as it is and serves a run already going.
+
 **Reading under it.** `read_under`, from `task_reads.acting_for_read`, for a call of a scheduled run that
 needs a person: the delegation the run started under (named in the run's work item by `make_again` at its
 start) must hold now (`check`), be this automation's, the work item's own `script` must be one of the
@@ -86,6 +90,7 @@ from .assistant_delegations import (
     _seal_offline_token,
     _utc,
     check,
+    end_of,
     max_days_of,
     view_of,
 )
@@ -351,7 +356,7 @@ async def state(
     now = utcnow()
     delegation = next((d for d in latest if not uncovered(d, agreement)), latest[0])
     shown.delegation = view_of(delegation, organisation.slug, row.slug, now)
-    shown.expires_at = delegation.expires_at
+    shown.expires_at, shown.bounded_by = end_of(delegation)
     beyond = uncovered(delegation, agreement)
     if beyond:
         shown.state, shown.reason = (
@@ -363,7 +368,7 @@ async def state(
     reason = await check(session, delegation, now=now)
     if reason is None:
         shown.state = "active" if agreement else "not_needed"
-    elif _utc(delegation.expires_at) <= now:
+    elif end_of(delegation)[0] <= now:
         shown.state, shown.reason = EXPIRED, reason
     else:
         shown.state, shown.reason = "suspended", reason
@@ -636,6 +641,10 @@ async def _judged(
     delegation = await session.get(Delegation, delegation_id)
     if delegation is None or delegation.artifact_id != artifact_id:
         return "the delegation the run started under is gone"
+    if delegation.revoked_at is not None:
+        # Renewed while the run was going (ADR 0356 §8): the agreement that replaced it judges the call.
+        newer = await _latest(session, artifact_id, delegation.user_id)
+        delegation = newer[0] if newer else delegation
     reason = await check(session, delegation)
     if reason is not None:
         return reason

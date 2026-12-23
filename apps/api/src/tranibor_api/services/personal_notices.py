@@ -89,6 +89,9 @@ BATCH_EXPIRING: Final = "batch_expiring"
 #: is the schedule and the suspension's instant, so each gesture tells once.
 AUTOMATION_SUSPENDED: Final = "automation_suspended"
 AUTOMATION_RESUMED: Final = "automation_resumed"
+#: The owner's agreement to an automation's reads ends soon (S108-06, ADR 0356 §8): its reference is the
+#: delegation's id, so each agreement tells them once.
+AUTOMATION_AGREEMENT_ENDING: Final = "automation_agreement_ending"
 AUTOMATION_KINDS: Final = (
     AUTOMATION_FAILED,
     AUTOMATION_STOPPED,
@@ -96,6 +99,7 @@ AUTOMATION_KINDS: Final = (
     BATCH_EXPIRING,
     AUTOMATION_SUSPENDED,
     AUTOMATION_RESUMED,
+    AUTOMATION_AGREEMENT_ENDING,
 )
 #: A code session ended without its person: it stopped beating or reached its expiry (S104-06, ADR 0344 §6).
 #: Its reference is the session's id.
@@ -127,6 +131,7 @@ TITLES: Final = {
     BATCH_EXPIRING: "Your automation's writes expire tomorrow",
     AUTOMATION_SUSPENDED: "An administrator suspended your automation",
     AUTOMATION_RESUMED: "An administrator resumed your automation",
+    AUTOMATION_AGREEMENT_ENDING: "Your agreement to an automation's reads ends soon",
     CODE_SESSION_EXPIRED: "Your code session ended",
     RUN_STALE: "A run in your space was stopped",
     SEVERAL: "Several things are waiting for you",
@@ -142,6 +147,7 @@ AUTOMATION_LINES: Final = {
     BATCH_EXPIRING: "Confirm them in the console today, or they expire unwritten.",
     AUTOMATION_SUSPENDED: "Nothing runs on its schedule. Open it in the console to read why.",
     AUTOMATION_RESUMED: "Its schedule goes on as you set it. Open it in the console to check it.",
+    AUTOMATION_AGREEMENT_ENDING: "Renew it in the console to keep its scheduled runs going.",
 }
 
 #: The installation's own channel; a connector's name holds no underscore, so none can take it.
@@ -341,6 +347,19 @@ async def queue(
     except Exception as error:  # a notice never fails the act
         log.warning("notice.queue_failed", kind=kind, error=f"{type(error).__name__}: {error}"[:200])
         return False
+
+
+async def stands(session: AsyncSession, user_id: str, kind: str, reference: str) -> bool:
+    """Whether the person has a row for this notice, whatever became of it."""
+    async with in_platform_scope(session):
+        found = await session.execute(
+            select(PersonalNotice.id).where(
+                PersonalNotice.user_id == user_id,
+                PersonalNotice.kind == kind,
+                PersonalNotice.reference == reference,
+            )
+        )
+        return found.first() is not None
 
 
 async def member_by_address(session: AsyncSession, org_id: str, address: str) -> User | None:
@@ -592,6 +611,20 @@ async def order_of(session: AsyncSession, organisation: Organization, user_id: s
     return list(row.channels) if row is not None else [WEB_PUSH, *named_connectors(organisation)]
 
 
+async def carried_by_a_connector(session: AsyncSession, org_id: str, user: User) -> bool:
+    """Whether one of the person's channels is a connector that can tell them now. `web_push` does not count:
+    a device is not certain to receive."""
+    async with in_platform_scope(session):
+        organisation = await session.get(Organization, org_id)
+        if organisation is None:
+            return False
+        ready = set(await offered(session, organisation)) - {WEB_PUSH}
+        for name in await order_of(session, organisation, user.id):
+            if name in ready and await reach_of(session, Recipient(organisation, user), name) == "ready":
+                return True
+    return False
+
+
 # ───────────────────────────────── delivery ─────────────────────────────────────
 
 
@@ -607,6 +640,8 @@ async def _still_waits(session: AsyncSession, notice: PersonalNotice, user: User
         return await _still_behind(session, notice, user, refs)
     if notice.kind in (BATCH_PROPOSED, BATCH_EXPIRING):
         return await _batch_waits(session, str(refs.get("batch_id") or ""), user)
+    if notice.kind == AUTOMATION_AGREEMENT_ENDING:
+        return await _agreement_still_ends(session, str(refs.get("delegation_id") or ""), user)
     request_id = refs.get("request_id")
     if not request_id:
         return True
@@ -631,6 +666,21 @@ async def _batch_waits(session: AsyncSession, batch_id: str, user: User) -> bool
 
     batch = await session.get(WriteBatch, batch_id) if batch_id else None
     return batch is not None and batch.state == WAITING and batch.owner_user_id == user.id
+
+
+async def _agreement_still_ends(session: AsyncSession, delegation_id: str, user: User) -> bool:
+    """Whether the agreement the notice tells of still stands and has not ended: one renewed or revoked since
+    is not told of."""
+    from ..db.models import Delegation
+    from .assistant_delegations import end_of
+
+    found = await session.get(Delegation, delegation_id) if delegation_id else None
+    return (
+        found is not None
+        and found.user_id == user.id
+        and found.revoked_at is None
+        and end_of(found)[0] > utcnow()
+    )
 
 
 async def _still_reads(session: AsyncSession, notice: PersonalNotice, user: User, artifact_id: str) -> bool:

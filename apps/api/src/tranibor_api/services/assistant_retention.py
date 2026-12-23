@@ -6,7 +6,10 @@ every replica; the work is idempotent, so no lock). `retention_loop` is one more
 
 - the conversations past `retention_until` (set at each turn from the installation's policy) with their
   transcript events, through the same `delete_conversation` a person's deletion uses (the ledger lines stay);
-  one whose artifacts the object store will not delete is kept whole for the next pass (S95-02);
+  one whose artifacts the object store will not delete is kept whole for the next pass (S95-02). One whose
+  artifact has a schedule that is on, suspended by an administrator or not, is held (S108-06, ADR 0356 §7):
+  each run moves its clock (`make_again`), and removing or stopping the schedule gives it back. An erasure
+  somebody asks for is not concerned;
 - the memory facts of a `user`, `user_subject` or `installation` store older than the store's
   `retention_days`, pinned ones excepted as in `assistant_memory._expire`;
 - the old versions of a profile past the newest ten (the live ones stay), `purge_profile_versions`;
@@ -61,6 +64,8 @@ async def purge_conversations(session: AsyncSession, now: datetime, *, batch: in
                     AgentSessionRecord.kind == "conversation",
                     AgentSessionRecord.retention_until.is_not(None),
                     AgentSessionRecord.retention_until <= now,
+                    # In the query, so held discussions never fill the batch and starve the others.
+                    ~person_artifacts.discussion_held_by_a_schedule(),
                 )
                 .order_by(AgentSessionRecord.retention_until)
                 .limit(batch)
@@ -76,6 +81,7 @@ async def purge_conversations(session: AsyncSession, now: datetime, *, batch: in
                 AgentSessionRecord.kind == "conversation",
                 AgentSessionRecord.retention_until.is_(None),
                 AgentSessionRecord.turns == 0,
+                ~person_artifacts.discussion_held_by_a_schedule(),
             )
             .limit(batch)
         )

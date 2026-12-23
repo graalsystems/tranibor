@@ -185,6 +185,8 @@ INTERNAL: dict[str, dict[str, str]] = {
         # S105-09: a frozen space erased past its organisation's window, or its owner's account deleted
         "erase_of_space": "every head of a former member in the organisation, at the platform scope; counts",
         "count_of_subject": "how many revisions that erasure would take: a count",
+        "discussion_held_by_a_schedule": "the retention's: an SQL condition on the discussions it purges; "
+        "no head",
         "purge_orphans": "the retention's: heads nobody kept whose discussion is gone; a count",
         "purge_left_copies": "the retention's: copies whose owner left the organisation; a count",
         "purge_kept": "the retention's: what people kept, past the time an extension says; a count",
@@ -298,7 +300,13 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         # S97-09b: an artifact's records sit behind the reader's door; the owner's manifest is the latest one
         "services/artifact_records.py": frozenset({"Opened", "latest_of", "readable_head"}),
         "services/assistant_retention.py": frozenset(
-            {"BytesNotErasedError", "purge_kept", "purge_left_copies", "purge_orphans"}
+            {
+                "BytesNotErasedError",
+                "discussion_held_by_a_schedule",
+                "purge_kept",
+                "purge_left_copies",
+                "purge_orphans",
+            }
         ),
         # S105-09: the erasure of a frozen space (ADR 0348 §10)
         "services/space_erasure.py": frozenset({"erase_of_space"}),

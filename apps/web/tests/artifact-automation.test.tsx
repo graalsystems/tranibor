@@ -474,6 +474,7 @@ describe("the page of an automation", () => {
     expect(notice).toHaveTextContent("only an administrator can resume it. You can still run it by hand.");
     const schedule = screen.getByTestId("automation-schedule");
     expect(within(schedule).queryByText(/The schedule is off/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId("automation-rehearse"), "a test would run as the schedule the administrator holds").toBeNull();
     expect(within(schedule).getByRole("button", { name: "Save the schedule" })).toBeDisabled();
     expect(within(schedule).getByRole("button", { name: "Remove the schedule" })).toBeDisabled();
     for (const move of screen.getAllByRole("button", { name: "Move the schedule here" })) expect(move).toBeDisabled();

@@ -5366,8 +5366,13 @@ reads nothing on its schedule until you agree to those reads (ADR 0338 §2). Its
 scheduled run reads in your name or as the connector's own account, and the state of your agreement: none, active
 until a date, expired, or no longer holding and why. **Agree to the reads in my name** agrees to the exact list of
 the revision its schedule runs, never a write (writes are still proposed in a batch you confirm); the identity
-provider may ask you to agree there first, and you come back to the page. The agreement lasts 90 days at most, you are
-reminded before it ends, and **Revoke the agreement** ends it at once. Without one, a scheduled
+provider may ask you to agree there first, and you come back to the page. The agreement lasts 90 days at most, and
+less when your identity provider ends the session sooner: the page then says "Until …: your identity provider ends
+the session then". While the automation is scheduled you are told in person before it ends; **Renew the agreement**,
+there while it still holds, replaces it and leaves the schedule as it is. **Revoke the agreement** ends it at once.
+A discussion whose artifact has a schedule that is on is not erased by its retention, and each scheduled run counts
+as activity in it: once the schedule is removed or stops, the discussion has its full retention after the last run.
+Deleting it yourself, or an erasure, is not held back. Without an agreement, a scheduled
 run does not start: the schedule stops with "agree to the reads on its page" and you are told. An agreement covers
 reads, not one script: every revision of the automation that reads no more in your name, in the same way, runs
 under it, so a new revision made with Ask needs no new agreement as long as it reads what you already agreed to. A
@@ -5390,7 +5395,8 @@ the window will too. It is a real run: it writes the artifact's next version and
 a window does, and its runs list it as a *Test of the scheduled run*. It leaves the schedule as it was, whatever
 happens: refused before it starts (no agreement that holds: `delegation_required`), it says why and starts nothing;
 a read refused under your agreement while it runs is said on its run; neither stops the schedule nor moves its next
-run. It works on a stopped schedule too, so you can check your agreement before setting the schedule again.
+run. It works on a stopped schedule too, so you can check your agreement before setting the schedule again; not on
+one an administrator suspended (`automation_suspended`).
 
 ### Finding your automations
 
