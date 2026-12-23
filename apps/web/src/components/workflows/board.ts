@@ -12,13 +12,20 @@ export interface Column {
   items: WorkItemDto[];
   /** The state is not in this workflow (migrated, old work item): the column says so (S23-04). */
   horsWorkflow?: boolean;
+  /** The column of the work items stopped outside a terminal state: it is no state of the workflow. */
+  stopped?: boolean;
 }
+
+/** The id of the column of stopped work items: no workflow state can hold a `:`. */
+export const STOPPED_COLUMN = "platform:stopped";
 
 /**
  * A board's columns: the workflow's states, in its order, as the VALIDATOR reads them (the
  * orchestrator's code). A regex on the YAML used to read them: a YAML indented by four spaces, or
  * written as a block, gave zero columns (ADR 0031, S16-10). A work item in a state the workflow
- * does not know (migrated, old) stays visible, in a column of its own.
+ * does not know (migrated, old) stays visible, in a column of its own. A work item that ended outside a
+ * terminal state (stopped, ADR 0308 §6) keeps that state's name: it leaves its column for a last one, or it
+ * reads as still to do. An imported demonstration ticket (ADR 0216) reads as it was written.
  */
 export function columnsFromGraph(graph: WorkflowGraph | undefined, items: WorkItemDto[]): Column[] {
   const declared = (graph?.nodes ?? []).map((node) => ({
@@ -28,12 +35,38 @@ export function columnsFromGraph(graph: WorkflowGraph | undefined, items: WorkIt
     terminal: Boolean(node.terminal),
   }));
   const byState = new Map<string, WorkItemDto[]>();
-  for (const item of inProjectOrder(items)) byState.set(item.state, [...(byState.get(item.state) ?? []), item]);
+  // Only a state the graph declares and does not end in: without a graph (loading, refused) or for a state
+  // the workflow no longer declares, nothing says the ticket stopped, and a ticket delivered in a terminal
+  // state since removed must not read as stopped. The server's outcome is checked too: it reads the
+  // workflow the ticket was born in.
+  const openStates = new Set(declared.filter((entry) => !entry.terminal).map((entry) => entry.state));
+  const stopped: WorkItemDto[] = [];
+  for (const item of inProjectOrder(items)) {
+    const stoppedOutside =
+      Boolean(item.closed_at) &&
+      !item.imported &&
+      openStates.has(item.state) &&
+      item.state_outcome !== "success" &&
+      item.state_outcome !== "declined";
+    if (stoppedOutside) stopped.push(item);
+    else byState.set(item.state, [...(byState.get(item.state) ?? []), item]);
+  }
   const columns: Column[] = declared.map((entry) => ({ ...entry, items: byState.get(entry.state) ?? [] }));
   for (const [state, stateItems] of byState) {
     if (!columns.some((column) => column.state === state)) {
       columns.push({ state, display: stateItems[0]?.state_display ?? state, items: stateItems, horsWorkflow: true });
     }
+  }
+  if (stopped.length > 0) {
+    // Its heading is the reader's language, said where the column is drawn.
+    columns.push({
+      state: STOPPED_COLUMN,
+      display: "",
+      kind: kindOfOutcome("cancelled"),
+      terminal: true,
+      items: stopped,
+      stopped: true,
+    });
   }
   return columns;
 }
@@ -98,9 +131,14 @@ function recency(item: WorkItemDto): number {
   return when ? Date.parse(when) : 0;
 }
 
+/** Paused and still to resume: an ended ticket is not, whatever its flag says. */
+export function isPaused(item: WorkItemDto): boolean {
+  return Boolean(item.paused) && !item.closed_at;
+}
+
 /** A paused ticket waits for nobody: whatever it asked, nothing moves until it is resumed. */
 export function waitsForAPerson(item: WorkItemDto): boolean {
-  return Boolean(item.pending_request) && !item.paused;
+  return Boolean(item.pending_request) && !item.paused && !item.closed_at;
 }
 
 /** Filed without being started (ADR 0201 §7): nothing runs until a person starts it. */

@@ -237,3 +237,33 @@ describe("a paused ticket and one never started, on the board (2026-12-16)", () 
     expect(cards[2]).not.toHaveTextContent(/Paused|Not started|Ready to start/);
   });
 });
+
+describe("a ticket stopped before it ended in a terminal state", () => {
+  it("is not listed as still to take: it sits in a last column named Stopped, with no gesture", async () => {
+    search = new URLSearchParams("workflow=fon-access");
+    vi.mocked(api.workItems).mockResolvedValue({
+      items: [
+        item({ id: "w1", tracker_key: "FON-1", title: "Still to take", state: "inbox", workflow_name: "fon-access" }),
+        item({
+          id: "w2",
+          tracker_key: "FON-2",
+          title: "Planned twice",
+          state: "inbox",
+          state_display: "Stopped",
+          state_outcome: "cancelled",
+          closed_at: "2026-11-02T10:00:00Z",
+          paused: true,
+          workflow_name: "fon-access",
+        }),
+      ],
+      meta: { has_more: false },
+    });
+    board();
+    const stopped = await screen.findByRole("region", { name: "Stopped, 1 ticket" });
+    expect(within(stopped).getByText("Planned twice")).toBeInTheDocument();
+    expect(within(stopped).queryByRole("button", { name: "Resume" })).toBeNull();
+    const open = screen.getByRole("region", { name: "To take, 1 ticket" });
+    expect(within(open).getByText("Still to take")).toBeInTheDocument();
+    expect(within(open).queryByText("Planned twice")).toBeNull();
+  });
+});

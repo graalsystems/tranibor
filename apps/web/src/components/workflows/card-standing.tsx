@@ -53,6 +53,8 @@ export function CardStanding({
       setBusy(false);
     }
   };
+  // An ended ticket waits for nothing and takes no gesture: no blocker, no Resume.
+  if (item.closed_at) return null;
   const refused = refusal && (
     <p role="alert" className="text-xs text-danger-text" data-testid="card-refusal">
       {refusal}
