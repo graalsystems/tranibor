@@ -219,6 +219,9 @@ class EventType(StrEnum):
     #: carries the gesture (`opened`, `closed`, `revoked`, `expired`), the session's id, the tool and the
     #: credential. Never a key, a token or any content of the session.
     WORKITEM_CODE_SESSION = "tranibor.workitem.code_session"
+    #: A person commented on a work item through the platform (S63-83). Its data says who, on which tracker
+    #: and the comment's reference, never the text: that stays on the stored row, read through the timeline.
+    WORKITEM_COMMENTED = "tranibor.workitem.commented"
     #: The workflow shared one of the work item's outputs with the audience it declares (S95-12). Its data
     #: names the output, its version, the audience and for whom the platform acted.
     WORKITEM_OUTPUT_PUBLISHED = "tranibor.workitem.output_published"

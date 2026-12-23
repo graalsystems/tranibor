@@ -45,6 +45,7 @@ and `2025-03-26`.
 | `set_workflow_routing` | The default workflow and the rules that choose a new work item's workflow (`putWorkflowRouting`); the rules given replace the project's | `mcp:write` and the right to write workflows |
 | `control_work_item` | `postWorkItemAction`: `mark_agent_ready` (start), `pause`, `resume`, `stop`, `rerun_stage`, `reroute` (another workflow) and `migrate` (another version, by `workflow` and `version`); the route's refusals are relayed word for word; when the work item waits for a person, the answer gives the console link and the buttons to press | `mcp:write` and the right to control work items |
 | `update_work_item` | `updateWorkItem`: replaces fields, `null` removes one; checked by the work item's workflow | `mcp:write` and the right to control work items |
+| `comment_work_item` | `createWorkItemComment`: a markdown comment through the project's tracker, on an open or an **ended** work item (to leave evidence without reopening it), signed with your address, public to whoever reads the tracker, on the work item's timeline; with the internal tracker the timeline holds it. A line starting `/word` is refused for a tracker outside, which may run it as a command | `mcp:write` and the right to control work items |
 | `draft_decision` | Deposits a draft of the decision of a request waiting for you; it decides nothing (see below) | `mcp:write` and the right to decide work items |
 | `take_decision` | Takes the decision of a request waiting for you, through the decision route itself; offered only where the deployment's `TRANIBOR_LEGACY_DECISION_ROUTES` names `post_decision` (ADR 0336). A task's attestation is sent only when the client passes `attested`, on the person's word | `mcp:write` and the right to decide work items |
 | `admin_*` (16 tools) | Administration for an organisation's administrator: reads of plugins, connectors, members, policy ceiling and audit; plugin install/upgrade/uninstall, server instances, a connector's non-secret configuration, the policy ceiling and a member's role (see below, ADR 0271) | `mcp:admin` and `org_admin` of the organisation |
@@ -247,6 +248,7 @@ which carry `canal: mcp`; the `mcp.call` row counts it in the day's writes. A re
 | `set_workflow_routing` | `putWorkflowRouting` | `mcp:write`, `workflow:write` |
 | `control_work_item` | `postWorkItemAction` | `mcp:write`, `item:control` |
 | `update_work_item` | `updateWorkItem` | `mcp:write`, `item:control` |
+| `comment_work_item` | `createWorkItemComment` | `mcp:write`, `item:control` |
 
 **What stays in the console**: deciding a human step or a governed action (`draft_decision` prepares it; the
 tools that act on a work item waiting for a person give its link and the buttons to press: **Take the draft**,
