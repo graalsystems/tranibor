@@ -20,6 +20,7 @@ from typing import Any
 from httpx import AsyncClient
 from tranibor_adapters.token_exchange import claims_of
 
+from .kits.automation_delegations import SCRIPT_A, _agree, _forget_sign_in, _made, _the_run
 from .kits.discussion_offers import plugins  # noqa: F401
 from .kits.make_again import API, DAILY, _next_seven, _pass, _schedule
 from .kits.make_jobs import _makes, checker, store  # noqa: F401
@@ -27,7 +28,6 @@ from .kits.recipe_tools import INTERNAL, READ
 from .kits.user_exchange import SUBJECT, _calls, idp, source  # noqa: F401
 from .kits.write_batches import ready  # noqa: F401
 from .test_agent_sessions import upstream  # noqa: F401
-from .test_automation_delegations import SCRIPT_A, _agree, _forget_sign_in, _made, _the_run
 
 
 async def _set(client: AsyncClient, artifact: str) -> dict[str, Any]:
