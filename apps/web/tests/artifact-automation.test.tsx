@@ -150,7 +150,20 @@ describe("the page of an automation", () => {
     expect(within(schedule).getByText("It runs only when you run it.")).toBeInTheDocument();
     fireEvent.change(within(schedule).getByLabelText("Revision it runs"), { target: { value: "1" } });
     fireEvent.click(within(schedule).getByRole("button", { name: "Set the schedule" }));
-    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledWith("a9", { cron: DEFAULT_CRON, timezone: browserTimezone(), enabled: true, version: 1 }));
+    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledWith("a9", { cron: DEFAULT_CRON, timezone: browserTimezone(), enabled: true, version: 1, follow_latest: false }));
+  });
+
+  it("sets a schedule that follows the newest revision, and says so (S102-26)", async () => {
+    draw();
+    let schedule = await screen.findByTestId("automation-schedule");
+    fireEvent.change(within(schedule).getByLabelText("Revision it runs"), { target: { value: "latest" } });
+    expect(within(schedule).getByText(/Each run takes the newest revision/)).toBeInTheDocument();
+    mocks.setArtifactSchedule.mockResolvedValue({ ...SCHEDULE, version: null, follows_latest: true });
+    fireEvent.click(within(schedule).getByRole("button", { name: "Set the schedule" }));
+    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledWith("a9", { cron: DEFAULT_CRON, timezone: browserTimezone(), enabled: true, follow_latest: true }));
+    schedule = await screen.findByTestId("automation-schedule");
+    expect(await within(schedule).findByText(/It runs the newest revision, each time/)).toBeInTheDocument();
+    expect((within(schedule).getByLabelText("Revision it runs") as HTMLSelectElement).value).toBe("latest");
   });
 
   it("sets the schedule as a sentence: days of the week or a day of the month, a time, a time zone (S102-13)", async () => {
@@ -162,7 +175,7 @@ describe("the page of an automation", () => {
     fireEvent.change(within(schedule).getByLabelText("Time zone"), { target: { value: "Europe/Paris" } });
     expect(within(schedule).getByTestId("schedule-picker-sentence")).toHaveTextContent("Every Monday and Thursday at 13:00 (Europe/Paris)");
     fireEvent.click(within(schedule).getByRole("button", { name: "Set the schedule" }));
-    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 13 * * 1,4", timezone: "Europe/Paris", enabled: true, version: 3 }));
+    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 13 * * 1,4", timezone: "Europe/Paris", enabled: true, version: 3, follow_latest: false }));
 
     // Saved, the form is drawn again from the schedule the API gave back: it opens on the same choice.
     const again = await screen.findByTestId("automation-schedule-state");
@@ -174,7 +187,7 @@ describe("the page of an automation", () => {
     fireEvent.change(within(schedule).getByLabelText("At"), { target: { value: "09:00" } });
     expect(within(schedule).getByTestId("schedule-picker-sentence")).toHaveTextContent("On the 1st of every month at 9:00 (Europe/Paris)");
     fireEvent.click(within(schedule).getByRole("button", { name: "Save the schedule" }));
-    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 9 1 * *", timezone: "Europe/Paris", enabled: true, version: 3 }));
+    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 9 1 * *", timezone: "Europe/Paris", enabled: true, version: 3, follow_latest: false }));
   });
 
   it("shows the schedule as a sentence with its next run in its zone, and a cron set through the API as is (S102-13)", async () => {
@@ -204,7 +217,7 @@ describe("the page of an automation", () => {
     const revisions = screen.getByTestId("automation-revisions");
     expect(within(within(revisions).getByTestId("revision-1")).getByText("On the schedule")).toBeInTheDocument();
     fireEvent.click(within(within(revisions).getByTestId("revision-2")).getByRole("button", { name: "Move the schedule here" }));
-    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledWith("a9", { cron: "0 7 * * 1", timezone: "Europe/Paris", enabled: true, version: 3 }));
+    await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledWith("a9", { cron: "0 7 * * 1", timezone: "Europe/Paris", enabled: true, version: 3, follow_latest: false }));
   });
 
   it("moved to a revision its agreement does not cover, agrees to that revision's reads, then moves there", async () => {
@@ -217,13 +230,13 @@ describe("the page of an automation", () => {
     const newest = within(revisions).getByTestId("revision-2");
     fireEvent.click(within(newest).getByRole("button", { name: "Move the schedule here" }));
     const asked = await within(newest).findByTestId("move-needs-agreement");
-    expect(asked).toHaveTextContent("Version 3 reads ledger__list_expenses in your name, and your agreement covers another revision");
+    expect(asked).toHaveTextContent("Version 3 reads ledger__list_expenses in your name, which your agreement does not cover");
     // The server's own sentence is not repeated under it: the page says it in the person's language.
     expect(within(revisions).queryByRole("alert")).toBeNull();
     fireEvent.click(within(asked).getByRole("button", { name: "Agree to the reads of version 3 and move the schedule there" }));
     await waitFor(() => expect(mocks.agreeArtifactDelegation).toHaveBeenCalledWith("a9", { version: 3, agree_to: ["ledger__list_expenses"] }));
     await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledTimes(2));
-    expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 7 * * 1", timezone: "Europe/Paris", enabled: true, version: 3 });
+    expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 7 * * 1", timezone: "Europe/Paris", enabled: true, version: 3, follow_latest: false });
     await waitFor(() => expect(within(revisions).queryByTestId("move-needs-agreement")).toBeNull());
   });
 
@@ -259,7 +272,7 @@ describe("the page of an automation", () => {
     vi.stubGlobal("location", { ...window.location, assign, search: "?delegation=agreed&artifact=a9" });
     draw();
     await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledTimes(2));
-    expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 7 * * 1", timezone: "Europe/Paris", enabled: true, version: 3 });
+    expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 7 * * 1", timezone: "Europe/Paris", enabled: true, version: 3, follow_latest: false });
     expect(window.sessionStorage.getItem("tranibor.move-after-agreement.a9")).toBeNull();
     vi.unstubAllGlobals();
   });
@@ -277,7 +290,7 @@ describe("the page of an automation", () => {
     fireEvent.click(within(asked).getByRole("button", { name: "Agree to the reads of version 3 and move the schedule there" }));
     await waitFor(() => expect(mocks.agreeArtifactDelegation).toHaveBeenCalledWith("a9", { version: 3, agree_to: ["ledger__list_expenses"] }));
     await waitFor(() => expect(mocks.setArtifactSchedule).toHaveBeenCalledTimes(2));
-    expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 13 * * 4", timezone: "Europe/Paris", enabled: true, version: 3 });
+    expect(mocks.setArtifactSchedule).toHaveBeenLastCalledWith("a9", { cron: "0 13 * * 4", timezone: "Europe/Paris", enabled: true, version: 3, follow_latest: false });
   });
 
   it("refreshes as whom a scheduled run reads once the schedule is set or removed", async () => {

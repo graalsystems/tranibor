@@ -5247,10 +5247,17 @@ the revision its schedule runs, never a write (writes are still proposed in a ba
 provider may ask you to agree there first, and you come back to the page. The agreement lasts 90 days at most, you are
 reminded before it ends, and **Revoke the agreement** ends it at once. Without one, a scheduled
 run does not start: the schedule stops with "agree to the reads on its page" and you are told. An agreement covers
-one revision: **Move the schedule here** on a revision your agreement does not cover says so under it, and **Agree to
-the reads of version N and move the schedule there** agrees to that revision's reads (through the identity provider
-when it asks) and then moves the schedule, also on your way back from the provider; saving the schedule's form on such a revision offers the same. That
-agreement replaces the one of the revision the schedule ran.
+reads, not one script: every revision of the automation that reads no more in your name, in the same way, runs
+under it, so a new revision made with Ask needs no new agreement as long as it reads what you already agreed to. A
+revision that reads more says so: **Move the schedule here** on it names the reads your agreement does not cover,
+and **Agree to the reads of version N and move the schedule there** agrees to that revision's reads (through the
+identity provider when it asks) and then moves the schedule, also on your way back from the provider; saving the
+schedule's form on such a revision offers the same. That agreement replaces your previous one.
+
+In the schedule's form, **Revision it runs** may be **The newest revision, each time**: each scheduled run then takes
+the newest revision a make wrote, and the page says "It runs the newest revision, each time." A newest revision that
+reads more than you agreed to is not started: the schedule stops and asks you to agree to its reads on the page.
+Choosing a version number again pins the schedule to it.
 
 ### Offering a tool to groups
 

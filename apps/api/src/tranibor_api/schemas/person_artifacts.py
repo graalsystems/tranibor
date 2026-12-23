@@ -509,12 +509,21 @@ class ArtifactScheduleSet(Dto):
     """When an artifact a make wrote is made again (S97-11): a five-field cron read in `timezone` (an IANA
     name), at most once an hour; `0 7 * * *` every day at seven, `0 7 * * 1` every Monday. `version` is the
     revision whose recipe it runs (ADR 0334 §6): named, the schedule moves to it; absent, it keeps the one it
-    was set on, and a new schedule takes the newest revision a make wrote."""
+    was set on, and a new schedule takes the newest revision a make wrote. `follow_latest` (S102-26): true,
+    each run takes the newest revision a make wrote, `version` absent; false, it runs one revision; absent, a
+    schedule keeps its way."""
 
     cron: str = Field(min_length=9, max_length=128)
     timezone: str = Field(default="UTC", min_length=1, max_length=64)
     enabled: bool = True
     version: int | None = Field(default=None, ge=1)
+    follow_latest: bool | None = None
+
+    @model_validator(mode="after")
+    def _one_way(self) -> Self:
+        if self.follow_latest and self.version is not None:
+            raise ValueError("a schedule that follows the newest revision names no `version`")
+        return self
 
 
 class ArtifactSchedule(Dto):
@@ -531,7 +540,9 @@ class ArtifactSchedule(Dto):
     last_work_item_id: str | None = None
     last_refusal: str | None = None
     stopped: str | None = None
-    #: The revision whose recipe it runs; null for a schedule set before S102-06, which runs the newest.
+    #: The revision whose recipe it runs; null when it follows the newest one (`follows_latest`).
     version: int | None = None
+    #: S102-26: each run takes the newest revision a make wrote.
+    follows_latest: bool = False
     created_at: datetime
     updated_at: datetime

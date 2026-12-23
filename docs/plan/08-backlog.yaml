@@ -10479,6 +10479,31 @@ stories:
       - "A refusal of the automation's page whose `code` the console knows (delegation, connected account, recipe, assistant, audience, organisation setting, batch already decided) is said in the person's language; `account_not_connected` links to the page that connects the account"
       - "A refusal with any other code keeps the server's sentence"
     notes: "Found in production on 2026-12-22: the page showed the server's English sentences, with internal names, in a French console."
+  - id: S102-25
+    title: "feat(api): an automation's agreement covers its reads, not one script"
+    stream: S102
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: [S102-12]
+    acceptance:
+      - "A delegation of an automation covers every revision of the same automation whose reads in the person's name are among those agreed to, in the same mode; a revision that reads more is not covered and names the reads it adds"
+      - "A scheduled run starts and reads under it for any covered revision; a run whose script is none of the automation's revisions reads nothing in the person's name and stops the schedule"
+      - "Moving the schedule to a covered revision asks for no new agreement; to one that reads more, 409 `agreement_required` with the revision's list"
+      - "ADR 0338 §2 amended (2026-12-23), with why the script's digest was not the right bound"
+    notes: "Asked by the owner on 2026-12-23 after a week of iterating on a tool with Ask: each new revision asked for a new agreement through the identity provider, then a schedule move, with nothing gained, since only the owner's own makes write revisions of their automation."
+  - id: S102-26
+    title: "feat(api, web): a schedule may follow the newest revision of its automation"
+    stream: S102
+    sprint: 2
+    priority: 2
+    size: S
+    depends_on: [S102-25]
+    acceptance:
+      - "`PUT /artifacts/{id}/schedule` takes `follow_latest`: true runs the newest revision a make wrote at each window (no `version`, 422 with both), false pins one revision, absent keeps the schedule's way; the schedule says `follows_latest`"
+      - "The schedule's form offers The newest revision, each time, and the page says the schedule runs the newest revision"
+      - "A newest revision that reads more than the agreement covers is not started and stops the schedule with the sentence that asks to agree on its page"
+    notes: "Asked by the owner on 2026-12-23: the Thursday review kept running an old revision until someone moved the schedule by hand."
   - id: S90-23
     title: "feat(web): an agent's Contents tab shows everything a version is made of, as text"
     stream: S90

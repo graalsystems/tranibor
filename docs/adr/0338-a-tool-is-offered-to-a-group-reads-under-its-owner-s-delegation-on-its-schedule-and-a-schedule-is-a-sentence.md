@@ -110,6 +110,25 @@ options are a form (§5), and it writes a page dressed in the organisation's loo
 - **A scheduled run with the connector's own identity.** It would read beyond what the member may read; ADR 0135
   §3 forbids that fallback. Rejected.
 
+## Amendment, 2026-12-23: an agreement covers reads, not one script; a schedule may follow the newest revision
+
+Read in production on 2026-12-22 and 23, after the first week of a tool built by talking with Ask: each new revision
+(six in two days) asked its owner for a new agreement through the identity provider, then a move of the schedule,
+while the Thursday run kept the old revision until both were done. The script's digest in §2 bound the agreement to
+something the person does not judge, and it protected nothing: only the owner's own makes, each a card they confirmed
+in their session, write a revision of their automation (a taken copy's revisions are the offer's, approved by an
+administrator, §1), and a revision's reads are made as the person, within what they may read.
+
+1. **An agreement covers reads** (amends §2). A delegation of an automation keeps the revision it was agreed at, and
+   covers every revision of the same automation whose reads in a person's mode are among those agreed to, for the same
+   connector, operation and mode. A revision that reads more is not covered: moving the schedule to it, or running it
+   on the schedule, asks for its reads first, and says which it adds. A call of a scheduled run goes through only when
+   the run's script is one of the automation's revisions and the call's operation is covered. A write is still never
+   covered, and an agreement whose own revision's reads changed still stops holding.
+2. **A schedule may follow the newest revision** (amends ADR 0334 §6). Its owner may set it to run the newest revision
+   a make wrote at each window, instead of one revision; the newest is then judged against the agreement at each start
+   like any other. Pinning one revision stays the default.
+
 ## Delivery
 
 Four stories, each a pull request with its tests, in the stream that carries ADR 0334's follow-ups: the offer and the
