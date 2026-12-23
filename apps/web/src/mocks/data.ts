@@ -2572,7 +2572,7 @@ const USABLE_EXTRA: UsableModel[] = [
     output_cost_per_1k: null,
     free: true,
     tiers: [],
-    data_handling: { retention_days: null, training_use: null, hosting: "on_premise", region: "FR", assurance: "declared" },
+    data_handling: { retention_days: null, training_use: null, hosting: "aggregator", region: null, assurance: "declared" },
     allowed_classes: ["public"],
   },
   {

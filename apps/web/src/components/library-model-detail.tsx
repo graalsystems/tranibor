@@ -117,7 +117,9 @@ export function ModelDetail({ segments }: { segments: readonly string[] }) {
             {model.model_name}
           </code>
           <CopyButton text={model.model_name} label={t(key("copyName"), { name: model.model_name })} />
-          {alias && <Badge tone="info">{t(key("isAlias"), { name: real })}</Badge>}
+          {alias && (model.provider_model || model.upstream_model) && (
+            <Badge tone="info">{t(key("isAlias"), { name: real })}</Badge>
+          )}
         </p>
         {tags.length > 0 && (
           <ul aria-label={t(key("tags"))} className="flex flex-wrap gap-1" data-testid="model-tags">
