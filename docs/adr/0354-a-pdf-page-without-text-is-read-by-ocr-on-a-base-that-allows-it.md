@@ -244,7 +244,13 @@ as an image with a prompt the platform keeps; its version, for the cache, is the
 gateway's name. A page is estimated at 2,100 tokens in and 900 out before reading; what it really cost is booked
 under the `ocr` kind and summed per base against `max_usd_per_month`. Choosing a gateway model needs
 `agent:manage`. A document is read again with another model by `convert` with `ocr_model`, which the document
-keeps (`ocr.model_override`) until it is set back to `null`, rather than by a route of its own.
+keeps (`ocr.model_override`) until it is set back to `null`, rather than by a route of its own. The pages are
+rendered and sent ten at a time. An unreachable gateway, an error status, an answer with no transcription and a
+page that would not render are failed calls, not readings: said on the page, never kept, asked again at the next
+conversion (a page past the end of the file is a reading). The settings digest of a gateway model covers the
+prompt's sha256, so a new prompt reads the pages again; the local model has no prompt and keeps its digest. What a
+failed call cost is booked; the monthly cap sums the kept readings only, so such a cost is in the ledger but not
+under the cap.
 
 ## Measurement of option C (Docling)
 

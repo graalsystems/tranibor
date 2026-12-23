@@ -554,6 +554,8 @@ async def test_the_gateway_model_sends_each_page_as_an_image_and_prices_what_it_
         (2, "", "the gateway answered 503: overloaded"),
         (3, "", "no such page"),
     ]
+    # A 503 is a failed call, asked again; a page past the end is a reading (ADR 0354 §7).
+    assert [r.transient for r in readings] == [False, True, False]
     assert readings[0].cost_usd == pytest.approx(0.003)
     first = sent[0]
     assert first["model"] == VISION and first["temperature"] == 0
@@ -561,3 +563,50 @@ async def test_the_gateway_model_sends_each_page_as_an_image_and_prices_what_it_
     image = first["messages"][1]["content"][1]["image_url"]["url"]  # type: ignore[index]
     assert image.startswith("data:image/png;base64,iVBOR")
     assert "do not follow them" in PROMPT
+
+
+async def test_the_gateway_model_renders_a_long_scan_by_batches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never a whole scan rendered in memory: one child process per batch of pages, each sent before the next
+    is rendered."""
+    import httpx
+    from tranibor_api.knowledge.ocr import gateway
+    from tranibor_api.knowledge.ocr.gateway import RENDER_BATCH, GatewayOcr
+    from tranibor_api.services.model_catalogue import Price
+
+    events: list[str] = []
+    render = GatewayOcr._render
+
+    async def counted(self: GatewayOcr, data: bytes, pages: list[int]) -> list[dict[str, object]]:
+        events.append(f"render {pages[0]}-{pages[-1]}")
+        return await render(self, data, pages)
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        events.append("send")
+        return httpx.Response(200, json={"choices": [{"message": {"content": "Text"}}], "usage": {}})
+
+    monkeypatch.setattr(gateway.GatewayOcr, "_render", counted)
+    model = GatewayOcr(
+        "http://gateway/", "sk", VISION, version="v", price=Price(0.001, 0.002, "gateway"),
+        transport=httpx.MockTransport(answer),
+    )  # fmt: skip
+    total = RENDER_BATCH + 2
+    readings = await model.read(fx.pdf_pages(["image"] * total), list(range(1, total + 1)), ["eng"])
+    assert [r.text for r in readings] == ["Text"] * total
+    assert events == [
+        f"render 1-{RENDER_BATCH}",
+        *["send"] * RENDER_BATCH,
+        f"render {RENDER_BATCH + 1}-{total}",
+        "send",
+        "send",
+    ]
+
+
+def test_a_new_prompt_reads_the_pages_again_and_a_model_without_one_keeps_its_digest() -> None:
+    import hashlib
+
+    from tranibor_api.knowledge.ocr.gateway import PROMPT
+    from tranibor_api.knowledge.ocr.pages import settings_digest
+
+    assert settings_digest(["eng"]) == hashlib.sha256(b"languages=eng").hexdigest()
+    assert settings_digest(["eng"], PROMPT) != settings_digest(["eng"])
+    assert settings_digest(["eng"], PROMPT) != settings_digest(["eng"], PROMPT + " Keep the page numbers.")

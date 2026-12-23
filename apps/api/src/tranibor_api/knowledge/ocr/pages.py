@@ -109,8 +109,13 @@ class Outcome:
         }
 
 
-def settings_digest(languages: list[str]) -> str:
-    return hashlib.sha256(("languages=" + "+".join(languages)).encode()).hexdigest()
+def settings_digest(languages: list[str], prompt: str = "") -> str:
+    """What a reading depends on besides the file, the page and the model: the languages, and the prompt of a
+    gateway model (ADR 0354 §7). A model with no prompt keeps the digest it always had."""
+    settings = "languages=" + "+".join(languages)
+    if prompt:
+        settings += ";prompt=" + hashlib.sha256(prompt.encode()).hexdigest()
+    return hashlib.sha256(settings.encode()).hexdigest()
 
 
 def _unread_reason(reading: PageReading) -> str:
@@ -162,7 +167,7 @@ async def read_missing(
     except OcrError as exc:
         outcome.unread.update(dict.fromkeys(wanted, f"the OCR model could not run: {exc}"[:300]))
         return outcome
-    key = settings_digest(outcome.languages)
+    key = settings_digest(outcome.languages, getattr(engine, "prompt", ""))
     cached = await _cached(org, base_id, digest, name, outcome.version, key, wanted)
     readings = [PageReading(p, r.text, r.confidence, r.error, 0.0) for p, r in cached.items()]
     missing = [p for p in wanted if p not in cached]
