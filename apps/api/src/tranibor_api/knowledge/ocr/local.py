@@ -173,8 +173,8 @@ def _png(page: object, scale: float) -> bytes:
     return buffer.getvalue()
 
 
-def _unread(number: int, why: str) -> dict[str, object]:
-    return {"page": number, "text": "", "confidence": None, "words": 0, "error": why}
+def _unread(number: int, why: str, *, transient: bool = False) -> dict[str, object]:
+    return {"page": number, "text": "", "confidence": None, "words": 0, "error": why, "transient": transient}
 
 
 def read(data: bytes, pages: list[int], languages: str) -> dict[str, object]:
@@ -202,8 +202,8 @@ def read(data: bytes, pages: list[int], languages: str) -> dict[str, object]:
                 else:
                     entry["text"] = text
                 out.append(entry)
-            except Exception as exc:  # one page's failure is that page's
-                out.append(_unread(number, str(exc)[:300]))
+            except Exception as exc:  # one page's failure is that page's, and the next conversion tries again
+                out.append(_unread(number, str(exc)[:300], transient=True))
             finally:
                 page.close()
     finally:

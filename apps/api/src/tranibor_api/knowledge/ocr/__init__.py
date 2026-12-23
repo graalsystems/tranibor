@@ -46,6 +46,9 @@ class PageReading:
     confidence: float | None = None
     error: str | None = None
     cost_usd: float = 0.0
+    #: the call failed (a timeout, a crash, an unreachable gateway): not a reading, so it is never kept and
+    #: the next conversion asks again; a page with no text or a confidence under the floor is a reading
+    transient: bool = False
 
 
 class OcrError(RuntimeError):
@@ -107,6 +110,7 @@ class LocalTesseract:
                 text=str(entry.get("text") or ""),
                 confidence=entry.get("confidence"),
                 error=entry.get("error"),
+                transient=bool(entry.get("transient")),
             )
             for entry in answer.get("pages") or []
         ]

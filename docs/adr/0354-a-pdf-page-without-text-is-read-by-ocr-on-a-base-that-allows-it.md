@@ -157,10 +157,18 @@ locked (through `pdfplumber`). C (Docling) adds 1.9 GB and about 15 s a page (en
    digest covers the dpi, the languages and the prompt's digest. A conversion or a reindex
    with an unchanged key makes no call and costs nothing. Deleting a document deletes its readings. Changing the
    model, its version or the prompt reads again, and the estimate says so; going back to a model already used
-   reads nothing, its readings are still there.
+   reads nothing, its readings are still there. Only a reading is kept: a text, "no text found", or a confidence
+   under the floor. A call that failed (a timeout, a crash, an unreachable or overloaded gateway) is said on the
+   page and kept nowhere, so the next conversion asks again; what it cost is still booked. Pages are read by
+   batches of ten, each kept before the next, so a scan of two thousand pages is never rendered whole in memory
+   and a crash loses one batch at most.
 
 8. **The texts that say "no OCR" change with the feature**, not before: the console's upload hint (en, fr),
-   `docs/usage.md`, `docs/site/use/knowledge.md` and ADR 0051 §4 (an amendment line).
+   `docs/usage.md`, `docs/site/use/knowledge.md` and ADR 0051 §4 (an amendment line). A PDF converted before
+   the feature carries the old sentences and no `ocr` field: a scan failed with "the document holds no text (a
+   scanned PDF needs OCR, not supported)", a mixed PDF is ready with a warning ending in "needs OCR (not
+   available yet)". Both are in the backlog: the estimate counts their pages from the stored file, and turning
+   OCR on reads them like the others.
 
 ### Decisions
 

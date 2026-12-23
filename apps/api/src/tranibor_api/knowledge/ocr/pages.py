@@ -10,6 +10,7 @@ model, and removes every mark. A page left unread is named in a warning, with th
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import re
 from dataclasses import dataclass, field
@@ -32,6 +33,13 @@ _PAGE_MARK = re.compile(r"^<!-- tranibor:page (\d+) -->$", re.MULTILINE)
 DEFAULT_MAX_PAGES = 200
 #: A base's OCR spend per month, in US dollars, unless the base says another (ADR 0354, decision 3).
 DEFAULT_MAX_USD_PER_MONTH = 5.0
+#: Pages read per call to the model, each batch kept before the next: a scan of 2,000 pages is never held
+#: rendered in memory at once, and a crash loses at most one batch (ADR 0354 §7).
+BATCH_PAGES = 10
+#: What a PDF of scans failed with before OCR existed, and how a mixed PDF's unread pages were said then
+#: (S88-24): such a document carries no `ocr` field, and turning OCR on must still read it (ADR 0354 §8).
+LEGACY_NO_TEXT = "the document holds no text (a scanned PDF needs OCR, not supported)"
+LEGACY_UNREAD_SUFFIX = "needs OCR (not available yet)"
 #: Above this many pages a document is not read, whatever the base says: a request, not a policy.
 MAX_PAGES_CEILING = 2000
 
@@ -151,14 +159,17 @@ async def read_missing(
         }
     readings = [PageReading(p, r.text, r.confidence, r.error, 0.0) for p, r in cached.items()]
     missing = [p for p in wanted if p not in cached]
-    if missing:
+    for start in range(0, len(missing), BATCH_PAGES):
+        batch = missing[start : start + BATCH_PAGES]
         try:
-            fresh = await engine.read(data, missing, outcome.languages)
+            fresh = await engine.read(data, batch, outcome.languages)
         except OcrError as exc:
-            outcome.unread.update(dict.fromkeys(missing, f"the OCR model could not run: {exc}"[:300]))
-            fresh = []
-        await _keep(org, org_id, base_id, digest, setting.model, outcome.version, key, fresh)
+            outcome.unread.update(dict.fromkeys(batch, f"the OCR model could not run: {exc}"[:300]))
+            continue
+        # A failed call is not a reading: kept, it would stand for the page until the model changed.
+        await _keep(org, org_id, base_id, digest, setting.model, outcome.version, key, _results(fresh))
         readings += fresh
+    if missing:
         logger.info(
             "knowledge.ocr.read",
             org=org,
@@ -174,6 +185,10 @@ async def read_missing(
         else:
             outcome.unread[reading.page] = _unread_reason(reading)
     return outcome
+
+
+def _results(readings: list[PageReading]) -> list[PageReading]:
+    return [reading for reading in readings if not reading.transient]
 
 
 async def _keep(
@@ -258,10 +273,26 @@ def unread_warnings(total: int, unread: dict[int, str]) -> list[str]:
     return out
 
 
+def is_legacy(document: KnowledgeDocument) -> bool:
+    """A PDF converted before OCR existed whose pages without text were said then: it has no `ocr` field."""
+    from ..conversion import FAILED, READY
+
+    if document.ocr is not None or not document.filename.lower().endswith(".pdf"):
+        return False
+    if document.status == FAILED:
+        return document.error == LEGACY_NO_TEXT
+    return document.status == READY and any(
+        str(warning).endswith(LEGACY_UNREAD_SUFFIX) for warning in document.warnings or []
+    )
+
+
 def needs_reading(document: KnowledgeDocument) -> bool:
-    """Pages for OCR to read: a PDF that failed for want of OCR, or a ready one with pages unread."""
+    """Pages for OCR to read: a PDF that failed for want of OCR, a ready one with pages unread, or either
+    converted before OCR existed."""
     from ..conversion import FAILED, NO_TEXT_OCR_OFF, READY
 
+    if is_legacy(document):
+        return True
     if document.status == FAILED:
         return document.error == NO_TEXT_OCR_OFF
     return document.status == READY and bool((document.ocr or {}).get("unread_pages"))
@@ -273,11 +304,24 @@ async def backlog(session: AsyncSession, base: KnowledgeBase) -> list[KnowledgeD
             select(KnowledgeDocument).where(
                 KnowledgeDocument.knowledge_base_id == base.id,
                 KnowledgeDocument.status.in_(("ready", "failed")),
-                KnowledgeDocument.ocr.is_not(None),
+                KnowledgeDocument.ocr.is_not(None) | KnowledgeDocument.filename.ilike("%.pdf"),
             )
         )
     ).scalars()
     return [document for document in rows if needs_reading(document)]
+
+
+async def _unread_pages(session: AsyncSession, document: KnowledgeDocument) -> list[int]:
+    """The pages without text of a document in the backlog; for one converted before OCR, counted afresh."""
+    if not is_legacy(document):
+        return [int(p) for p in (document.ocr or {}).get("unread_pages") or []]
+    from ..pdf_pages import census
+
+    data = (
+        await session.execute(select(KnowledgeDocument.content).where(KnowledgeDocument.id == document.id))
+    ).scalar_one_or_none()
+    found = await asyncio.to_thread(census, data or b"")
+    return list(found.without_text) if found else []
 
 
 async def estimate(session: AsyncSession, base: KnowledgeBase, setting: OcrSetting) -> dict[str, Any]:
@@ -286,7 +330,7 @@ async def estimate(session: AsyncSession, base: KnowledgeBase, setting: OcrSetti
     documents = await backlog(session, base)
     pages = cached = over = 0
     for document in documents:
-        unread = [int(p) for p in (document.ocr or {}).get("unread_pages") or []]
+        unread = await _unread_pages(session, document)
         over += max(0, len(unread) - setting.max_pages_per_document)
         unread = unread[: setting.max_pages_per_document]
         pages += len(unread)

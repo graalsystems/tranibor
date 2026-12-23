@@ -14,7 +14,15 @@ from httpx import AsyncClient
 from tranibor_api.knowledge.conversion import NO_TEXT_OCR_OFF, conversions
 from tranibor_api.knowledge.ocr import FakeOcr, PageReading, languages_for
 from tranibor_api.knowledge.ocr.local import PAGE_FLOOR, Word, page_text, parse_tsv
-from tranibor_api.knowledge.ocr.pages import Outcome, check_setting, splice, unread_warnings
+from tranibor_api.knowledge.ocr.pages import (
+    BATCH_PAGES,
+    LEGACY_NO_TEXT,
+    LEGACY_UNREAD_SUFFIX,
+    Outcome,
+    check_setting,
+    splice,
+    unread_warnings,
+)
 from tranibor_api.knowledge.pdf_pages import PageCensus, mark_pages
 
 from . import knowledge_fixtures as fx
@@ -239,3 +247,69 @@ async def test_a_base_refuses_a_model_that_does_not_read_pages(client: AsyncClie
     refused = await client.patch(KB, json={"ocr": {"enabled": True, "model": "platform/standard"}})
     assert refused.status_code == 422 and "not an OCR model" in refused.text
     assert (await client.get(f"{KB}/ocr/estimate", params={"model": "platform/standard"})).status_code == 422
+
+
+async def test_a_failed_call_is_not_kept_and_the_next_conversion_reads_the_page(
+    client: AsyncClient, admin: str
+) -> None:
+    """A gateway that answered 503 read nothing: kept, its error would stand for the page until the model
+    changed (ADR 0354 §7)."""
+    await create_base(client)
+    await _turn_on(client)
+    FakeOcr.script = {1: PageReading(1, "", None, "the gateway answered 503: overloaded", transient=True)}
+    document = await converted(client, "scan.pdf", fx.pdf_pages(["image"]))
+    assert document["ocr"]["unread_pages"] == [1]
+    assert document["warnings"] == [
+        "Page 1 of 1 holds no text layer and was not read: the gateway answered 503: overloaded"
+    ]
+    FakeOcr.script = {}
+    await client.post(f"{KB}/documents/{document['id']}/convert")
+    await conversions.drain()
+    reread = (await client.get(f"{KB}/documents/{document['id']}")).json()
+    assert FakeOcr.calls == [[1], [1]]
+    assert reread["status"] == "ready" and "Text read by OCR from page 1." in reread["markdown"]
+
+
+async def test_a_long_scan_is_read_in_batches(client: AsyncClient, admin: str) -> None:
+    """A batch at a time, each kept before the next: never a whole scan rendered at once (ADR 0354 §7)."""
+    await create_base(client)
+    await _turn_on(client)
+    document = await converted(client, "long.pdf", fx.pdf_pages(["image"] * (BATCH_PAGES + 2)))
+    assert FakeOcr.calls == [list(range(1, BATCH_PAGES + 1)), [BATCH_PAGES + 1, BATCH_PAGES + 2]]
+    assert document["status"] == "ready" and document["ocr"]["unread_pages"] == []
+
+
+async def test_documents_converted_before_ocr_existed_are_in_the_backlog(
+    client: AsyncClient, admin: str
+) -> None:
+    """A scan failed and a mixed PDF ready with the sentences said before OCR existed, and no `ocr` field:
+    the estimate counts their pages and turning OCR on reads them (ADR 0354 §8)."""
+    from sqlalchemy import update
+    from tranibor_api.db.models import KnowledgeDocument
+    from tranibor_api.db.session import session_scope
+
+    await create_base(client)
+    scan = await converted(client, "scan.pdf", fx.pdf_pages(["image", "shapes"]))
+    mixed = await converted(client, "mixed.pdf", fx.pdf_pages([["Kept a year"], "image"]))
+    async with session_scope() as session:
+        await session.execute(
+            update(KnowledgeDocument)
+            .where(KnowledgeDocument.id == scan["id"])
+            .values(error=LEGACY_NO_TEXT, ocr=None)
+        )
+        await session.execute(
+            update(KnowledgeDocument)
+            .where(KnowledgeDocument.id == mixed["id"])
+            .values(
+                ocr=None,
+                warnings=[f"Page 2 of 2 holds no text layer and was not read: {LEGACY_UNREAD_SUFFIX}"],
+            )
+        )
+    estimate = (await client.get(f"{KB}/ocr/estimate")).json()
+    assert (estimate["documents"], estimate["pages"]) == (2, 3)
+    await _turn_on(client)
+    assert sorted(map(tuple, FakeOcr.calls)) == [(1, 2), (2,)]
+    scan = (await client.get(f"{KB}/documents/{scan['id']}")).json()
+    assert scan["status"] == "ready" and "Text read by OCR from page 1." in scan["markdown"]
+    mixed = (await client.get(f"{KB}/documents/{mixed['id']}")).json()
+    assert mixed["warnings"] == [] and mixed["ocr"]["unread_pages"] == []
