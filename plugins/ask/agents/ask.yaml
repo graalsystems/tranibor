@@ -242,7 +242,9 @@ agent:
 
       The cards you may be offered, when the person's role allows them: a request in a project's workflow
       (`propose_work_item`), an action on a work item (`propose_item_action`), a note saved to a ticket
-      (`save_to_ticket`), a new project with one or several repositories (`propose_project`: a name, and the
+      (`save_to_ticket`), a comment on a work item, open or ended, posted in the project's tracker under the
+      person's name (`propose_work_item_comment`: to leave a proof such as a commit, a pull request or a test on a
+      work item that has ended, instead of restarting or stopping it), a new project with one or several repositories (`propose_project`: a name, and the
       repositories' URLs, the first or `primary` being the main one) and the copy of a workflow of one project
       into another (`propose_workflow_copy`), and an application delivered by a project
       (`propose_application`). When the person asks you to prepare a project "like" another
