@@ -3571,11 +3571,13 @@ paths:
         Removes the row the way its kind is removed: a recipe's schedule is taken off its artifact (the artifact
         and its versions stay), a task subscription is ended (with the delegation it held), an event rule is
         deleted. Its past runs and their spend stay. The caller's own; 404 for anyone else's or an unknown id.
-        Audited as `space_automation.delete`.
+        409 `automation_suspended` for a recipe an administrator suspended (ADR 0356 §4). Audited as
+        `space_automation.delete`.
       responses:
         "204": { description: Removed }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `automation_suspended`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /orgs/{org}/me/space/automations/{automation_id}/pause:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -3594,7 +3596,7 @@ paths:
         "200": { description: Paused, content: { application/json: { schema: { $ref: "#/components/schemas/SpaceAutomation" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `automation_stopped`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "409": { description: "`code` is `automation_stopped`, or `automation_suspended` (an administrator suspended it, ADR 0356 §4).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /orgs/{org}/me/space/automations/{automation_id}/resume:
     parameters:
       - { $ref: "#/components/parameters/Org" }
@@ -3612,7 +3614,7 @@ paths:
         "200": { description: Resumed, content: { application/json: { schema: { $ref: "#/components/schemas/SpaceAutomation" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `automation_stopped` or `space_frozen`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "409": { description: "`code` is `automation_stopped`, `automation_suspended` (an administrator suspended it, ADR 0356 §4) or `space_frozen`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /orgs/{org}/me/space/runs:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -6893,6 +6895,7 @@ paths:
         - { $ref: "#/components/parameters/Limit" }
         - { name: conversation, in: query, required: false, schema: { type: string, maxLength: 64 }, description: "Only those this discussion wrote (its id)." }
         - { name: kept, in: query, required: false, schema: { type: boolean }, description: "S95-04: only those the caller kept (`true`) or did not keep (`false`); every one when absent." }
+        - { name: scheduled, in: query, required: false, schema: { type: boolean }, description: "S108-04 (ADR 0356 §5): only those with a schedule (`true`), whether it is on, stopped or suspended, or only those without one (`false`); every one when absent." }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactHeadPage" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -7186,7 +7189,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "`code` is `decision_requires_session`, `input_unreadable`, or `automations_off` (the recipe names tools and the organisation's `automations` is not `on`, S102-10).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `no_recipe`, `revision_not_a_recipe`, `discussion_gone`, `input_gone`, `assistant_gone`, or `agreement_required` (moved to a revision whose reads in the owner's name the standing delegation does not cover: agree to them first, S102-12; the body carries `version` and `agree_to`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "409": { description: "`code` is `no_recipe`, `revision_not_a_recipe`, `discussion_gone`, `input_gone`, `assistant_gone`, `not_on_schedule` (it names reads a scheduled run cannot make, S108-02, ADR 0356 §3; the body carries `refused_reads`), `automation_suspended` (an administrator suspended it, S108-03), or `agreement_required` (moved to a revision whose reads in the owner's name the standing delegation does not cover: agree to them first, S102-12; the body carries `version` and `agree_to`).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
     delete:
       tags: [agents]
@@ -7196,6 +7199,7 @@ paths:
         "204": { description: Removed }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`code` is `automation_suspended`: an administrator suspended it, and resumes it first (S108-03, ADR 0356 §4).", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /artifacts/{id}/schedule/rehearse:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     post:
@@ -7219,7 +7223,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "`code` is `decision_requires_session`, `input_unreadable`, `not_in_audience` or `automations_off`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `not_scheduled` (the artifact has no schedule), `delegation_required` (its revision reads in the owner's name and no agreement holds for it), `no_recipe`, `revision_not_a_recipe`, `taken_tool`, `offer_revoked`, `discussion_gone`, `input_gone`, `assistant_gone`, `assistant_not_ready` or `over_budget`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "409": { description: "`code` is `not_scheduled` (the artifact has no schedule), `automation_suspended` (an administrator suspended it, S108-03), `not_on_schedule` (it names a read a scheduled run may not make, S108-02), `delegation_required` (its revision reads in the owner's name and no agreement holds for it), `no_recipe`, `revision_not_a_recipe`, `taken_tool`, `offer_revoked`, `discussion_gone`, `input_gone`, `assistant_gone`, `assistant_not_ready` or `over_budget`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /artifacts/{id}/delegation:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -7263,7 +7267,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { description: "`code` is `decision_requires_session` or `not_in_audience`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: "`code` is `agree_to_differs`, `nothing_to_delegate`, `account_not_connected`, `offline_consent_required`, `no_recipe`, `revision_not_a_recipe` or `assistant_gone`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+        "409": { description: "`code` is `agree_to_differs`, `nothing_to_delegate`, `not_on_schedule` (S108-02, ADR 0356 §3; the body carries `refused_reads`), `account_not_connected`, `offline_consent_required`, `no_recipe`, `revision_not_a_recipe` or `assistant_gone`.", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
         "422": { $ref: "#/components/responses/ValidationError" }
     delete:
       tags: [agents]
@@ -9492,6 +9496,86 @@ paths:
       description: "S63-118, ADR 0277: the MCP servers Ask can use, for the organisation's administrator (`tools:grant`). Every connector of the organisation, whether an administrator opened it to Ask, how Ask would call it (`identity`: always as the person, `user_exchange` or `user_consent`), why it cannot be opened (`not_offerable`), how many read operations the organisation's policy leaves `allowed` and how many of them Ask is offered, and what the cap (`tool_cap`) or a name the model APIs refuse leaves out."
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskConnectorList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /orgs/{org}/ask/connectors/{name}/scheduled-reads:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: name, in: path, required: true, schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,62}$" } }
+    put:
+      tags: [assistants]
+      operationId: setAskConnectorScheduledReads
+      description: >-
+        ADR 0356 §2, S108-02: whether members' scheduled automations may read this connector in their owner's name
+        (idempotent). Off, an agreement or a schedule that needs one of its reads is refused (409
+        `not_on_schedule`), a schedule that meets one stops and tells its owner, and a call of a run already started
+        is refused. Ask, runs by hand and the grants of a connector's own identity are untouched. The organisation's
+        administrator only (the right to open a connector to Ask); audited as `ask.connector.scheduled_reads`. 422
+        `not_offerable` for a connector that cannot call as the person.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AskConnectorScheduledReads" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AskConnector" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { description: "Not offerable (`code: not_offerable`), or the body is invalid", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orgs/{org}/automations:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+    get:
+      tags: [assistants]
+      operationId: listOrgAutomations
+      description: >-
+        ADR 0356 §4, S108-03: the scheduled automations of the organisation's members, for its administrators
+        (`tools:grant`; 403 otherwise), one page at a time: who owns each, when it runs, which operations it names and
+        as whom, the state of its owner's agreement and of its last run. Never the artifact's name or title, its
+        request, its script, a parameter's value or a figure. One without a schedule is not listed.
+      parameters:
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/OrgAutomationPage" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/automations/{artifact_id}/suspend:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: artifact_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+    post:
+      tags: [assistants]
+      operationId: suspendOrgAutomation
+      description: >-
+        ADR 0356 §4, S108-03: an administrator (`tools:grant`) suspends a member's scheduled automation, saying why:
+        no window starts it, and its owner, told in person, neither sets nor removes its schedule until an
+        administrator resumes it. A run already started goes on; a run by hand stays its owner's. Suspending one that
+        is suspended changes nothing. Audited as `automation.suspended`. 404 for an artifact with no schedule.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/OrgAutomationSuspend" } } }
+      responses:
+        "200": { description: Suspended, content: { application/json: { schema: { $ref: "#/components/schemas/OrgAutomation" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /orgs/{org}/automations/{artifact_id}/resume:
+    parameters:
+      - { $ref: "#/components/parameters/Org" }
+      - { name: artifact_id, in: path, required: true, schema: { type: string, minLength: 1, maxLength: 36 } }
+    post:
+      tags: [assistants]
+      operationId: resumeOrgAutomation
+      description: >-
+        ADR 0356 §4, S108-03: an administrator (`tools:grant`) lifts a suspension (idempotent), its owner told in
+        person. The schedule goes on as it was set, on or off, from its next window: one that passed while it was
+        suspended is never caught up. Audited as `automation.resumed`. 404 for an artifact with no schedule.
+      responses:
+        "200": { description: Resumed, content: { application/json: { schema: { $ref: "#/components/schemas/OrgAutomation" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -16143,6 +16227,8 @@ components:
         offered_operations: { type: integer, description: "of those, the ones Ask is offered: all of them except an undeclared tool or a drifted definition held back (0 when not offered)" }
         left_out: { type: array, items: { $ref: "#/components/schemas/AskLeftOut" } }
         user_groups: { type: array, items: { type: string }, description: "the groups the connector's tools are restricted to (ADR 0279); empty: every member. Ask offers it only to the discussions of a member of one of them" }
+        scheduled_reads: { type: boolean, default: true, description: "S108-02 (ADR 0356 §2): whether members' scheduled automations may read it in their owner's name; it counts only while the connector is opened to Ask" }
+        forbidden_reads: { type: integer, default: 0, description: "S108-02 (ADR 0356 §1): of its read operations, those the organisation's policy forbids: Ask and a run by hand still make them (ADR 0282), a scheduled automation does not" }
     AutomationGrantOperation:
       type: object
       required: [name]
@@ -19204,6 +19290,8 @@ components:
         reason: { type: [string, "null"] }
         agree_to: { type: array, items: { type: string }, description: "What `agreeArtifactDelegation` takes in `agree_to` for this revision." }
         reads: { type: array, items: { $ref: "#/components/schemas/AutomationRead" } }
+        refused_reads: { type: array, items: { $ref: "#/components/schemas/ScheduleRefusedRead" }, description: "S108-02 (ADR 0356 §3): the reads of this revision a scheduled run cannot make. While there is one, it is neither agreed to nor scheduled (409 `not_on_schedule`); a run by hand makes them." }
+        bounded_by: { type: [string, "null"], enum: [agreement, identity_provider, null], description: "S108-06 (ADR 0356 §8): what `expires_at` comes from: the days agreed to, or how long the identity provider lets the offline session live when that is sooner. Null without an agreement." }
         delegation:
           oneOf:
             - { $ref: "#/components/schemas/Delegation" }
@@ -21179,7 +21267,7 @@ components:
         counts: { $ref: "#/components/schemas/MySpaceCounts" }
         policy: { $ref: "#/components/schemas/MySpacePolicy" }
     SpaceAutomationKind: { type: string, enum: [recipe, task, event_rule], description: "`recipe`, an artifact's scheduled recipe (ADR 0334); `task`, a subscription to an assistant's task (ADR 0137); `event_rule`, an event rule that starts a workflow (ADR 0273)" }
-    SpaceAutomationState: { type: string, enum: [active, paused, failing, stopped], description: "`active`: it fires at its trigger; `paused`: its owner paused it; `failing`: it fires and its last runs failed; `stopped`: it cannot fire any more (its assistant, artifact or delegation is gone), and can only be deleted" }
+    SpaceAutomationState: { type: string, enum: [active, paused, failing, stopped], description: "`active`: it fires at its trigger; `paused`: its owner paused it; `failing`: it fires and its last runs failed; `stopped`: it cannot fire any more (its assistant, artifact or delegation is gone), and can only be deleted, or an administrator suspended it, and only they resume it" }
     SpaceAutomationLastRun:
       type: object
       required: [at, outcome, work_item_id]
@@ -22003,6 +22091,20 @@ components:
         published_at: { type: [string, "null"], format: date-time, description: "When `published_version` last moved." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time, description: "When it was last written." }
+        schedule: { anyOf: [{ $ref: "#/components/schemas/ArtifactHeadSchedule" }, { type: "null" }], description: "S108-04 (ADR 0356 §5): its schedule and what it asks of its owner; null without one." }
+    ArtifactHeadSchedule:
+      type: object
+      description: "When an artifact is made again on its own, as its owner's list and home show it (S108-04, ADR 0356 §5)."
+      required: [cron, timezone, state]
+      properties:
+        cron: { type: string }
+        timezone: { type: string }
+        state: { type: string, enum: ["on", "off", stopped, suspended], description: "`on`; `off` by its owner; `stopped` by itself (its page says why); `suspended` by an administrator." }
+        next_run_at: { type: [string, "null"], format: date-time, description: "Null unless `on`." }
+        last_run_at: { type: [string, "null"], format: date-time }
+        last_run_state: { type: [string, "null"], enum: [running, succeeded, failed, null], description: "Of the last run the schedule started; null before the first." }
+        agreement_ends_at: { type: [string, "null"], format: date-time, description: "When the owner's agreement to its reads ends; null when it needs none or none holds." }
+        attention: { type: [string, "null"], enum: [suspended, stopped, agreement_required, last_run_failed, agreement_ends, to_publish, null], description: "The first of these that holds, in this order: what the artifact's page has for its owner to do. `agreement_ends`: within the reminder's delay; `to_publish`: it is shared and its newest version is not the published one." }
     MessageArtifact:
       type: object
       description: "A version of an artifact an answer's turn wrote (S95-03, ADR 0295 §5): where to read it, never its content."
@@ -22067,6 +22169,7 @@ components:
         owner: { $ref: "#/components/schemas/ArtifactOwner" }
         published_version: { type: integer, minimum: 1, description: "The one version the caller reads." }
         published_at: { type: [string, "null"], format: date-time }
+        made_at: { type: [string, "null"], format: date-time, description: "S108-05 (ADR 0356 §6): when the version the caller reads was made, which is how old what it shows is, whenever it was published." }
         type: { type: string, description: "The type of the published revision." }
         media_type: { type: string }
         size: { type: integer, description: "The size of the published revision, in bytes." }
@@ -22090,6 +22193,7 @@ components:
         owner: { $ref: "#/components/schemas/ArtifactOwner" }
         published_version: { type: integer, minimum: 1 }
         published_at: { type: [string, "null"], format: date-time }
+        made_at: { type: [string, "null"], format: date-time, description: "S108-05 (ADR 0356 §6): when the version the caller reads was made." }
         type: { type: string }
         media_type: { type: string }
         size: { type: integer }
@@ -22161,7 +22265,7 @@ components:
         connector: { type: string }
         operation: { type: string }
         access: { type: string, enum: [read, write] }
-        on_schedule: { type: string, enum: [reaches, proposes, needs_you, not_offered] }
+        on_schedule: { type: string, enum: [reaches, proposes, needs_you, not_offered, not_on_schedule], description: "`not_on_schedule` (S108-02, ADR 0356 §1, §2): a run by hand makes this read, a scheduled one does not." }
         sentence: { type: string }
     ArtifactRecipeRevision:
       type: object
@@ -22365,6 +22469,78 @@ components:
         follows_latest: { type: boolean, default: false, description: "S102-26: each run takes the newest revision a make wrote." }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        suspended: { anyOf: [{ $ref: "#/components/schemas/AutomationSuspension" }, { type: "null" }], description: "S108-03 (ADR 0356 §4): an administrator suspended it: nothing runs, and its owner neither sets nor removes the schedule until an administrator resumes it (409 `automation_suspended`)." }
+    AutomationSuspension:
+      type: object
+      description: "Why and when an administrator suspended a scheduled automation (S108-03, ADR 0356 §4)."
+      required: [at, reason]
+      properties:
+        at: { type: string, format: date-time }
+        reason: { type: string }
+        by: { type: [string, "null"], description: "Who suspended it, for an administrator; its owner is not told it." }
+    ScheduleRefusedRead:
+      type: object
+      description: "A read a scheduled run cannot make, that a run by hand can (S108-02, ADR 0356 §1, §2)."
+      required: [connector, operation, code, sentence]
+      properties:
+        connector: { type: string }
+        operation: { type: string }
+        code: { type: string, enum: [forbidden_by_policy, connector_off_schedule], description: "`forbidden_by_policy`: the organisation's policy forbids the operation; `connector_off_schedule`: an administrator keeps the connector off schedules." }
+        sentence: { type: string }
+    OrgAutomation:
+      type: object
+      description: "A member's scheduled automation as the organisation's administrator sees it (S108-03, ADR 0356 §4): who, when, which operations, in what state. Never the artifact's name or title, its request, its script, a parameter's value or a figure."
+      required: [id, owner, cron, timezone, state, reads, writes, agreement]
+      additionalProperties: false
+      properties:
+        id: { type: string, description: "The artifact's id: what a suspension names. It opens nothing for an administrator." }
+        owner: { $ref: "#/components/schemas/OrgAutomationOwner" }
+        cron: { type: string }
+        timezone: { type: string }
+        state: { type: string, enum: ["on", "off", stopped, suspended] }
+        suspended: { anyOf: [{ $ref: "#/components/schemas/AutomationSuspension" }, { type: "null" }] }
+        reads: { type: array, items: { $ref: "#/components/schemas/AutomationRead" }, description: "The reads the revision its schedule runs names, by connector, and as whom." }
+        refused_reads: { type: array, items: { $ref: "#/components/schemas/ScheduleRefusedRead" }, description: "Of those, the ones its schedule cannot make now." }
+        writes: { type: array, items: { $ref: "#/components/schemas/OrgAutomationWrites" }, description: "The writes it proposes, as a batch its owner confirms." }
+        agreement: { type: string, enum: [not_needed, none, active, expired, suspended], description: "The state of its owner's agreement (`getArtifactDelegation`)." }
+        agreement_ends_at: { type: [string, "null"], format: date-time }
+        next_run_at: { type: [string, "null"], format: date-time }
+        last_run_at: { type: [string, "null"], format: date-time }
+        last_run_state: { type: [string, "null"], enum: [running, succeeded, failed, null] }
+    OrgAutomationOwner:
+      type: object
+      required: [id, email]
+      additionalProperties: false
+      properties:
+        id: { type: string }
+        email: { type: string }
+        display_name: { type: [string, "null"] }
+    OrgAutomationWrites:
+      type: object
+      required: [connector, operations]
+      additionalProperties: false
+      properties:
+        connector: { type: string }
+        operations: { type: array, items: { type: string } }
+    OrgAutomationPage:
+      type: object
+      description: "One page of the organisation's scheduled automations: the suspended and stopped ones, then the next to run first (ADR 0206)."
+      required: [items, meta]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/OrgAutomation" } }
+        meta: { $ref: "#/components/schemas/PageMeta" }
+    OrgAutomationSuspend:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500, description: "Told to its owner as written." }
+    AskConnectorScheduledReads:
+      type: object
+      required: [allowed]
+      additionalProperties: false
+      properties:
+        allowed: { type: boolean, description: "Whether members' scheduled automations may read the connector in their owner's name." }
     WriteBatch:
       type: object
       description: "A recipe's batch of writes, as its owner reads it (ADR 0334 §4, S102-04): `waiting` once its run ended, decided once (`confirmed`, `refused`), `expired` after 7 days, or `void` when the run proposed nothing (`reason`: it failed, it wanted more than 200 writes, every write was already done)."
