@@ -53,7 +53,6 @@ from . import (
     scheduled_reads,
 )
 from .assistant_tasks import latest_window
-from .spaces import space_of
 
 #: The order (ADR 0356 §4): what an administrator or its owner holds still, then the next to run, then the
 #: schedules their owner turned off.
@@ -109,7 +108,7 @@ async def _owner(
         principal = await principal_for_user(session, user, narrow=False)
         space: Project | None = None
         with suppress(ApiError):  # they left the organisation: their space is frozen, nothing of it runs
-            space = await space_of(session, organisation, user)
+            space = await recipe_tools.owner_space(session, organisation, user)
         reach = await recipe_tools.owner_reach(session, space, user.id) if space is not None else {}
         known[user.id] = _Owner(user, principal, space, reach)
     return known[user.id]
@@ -174,19 +173,19 @@ async def _views(
         recipe = await _recipe(session, owner, found)
         if recipe is not None:
             view.writes = _writes(owner, recipe)
-            if owner.space is not None:
-                view.refused_reads = await scheduled_reads.refused_reads(
-                    session, owner.space, tool_names(list(recipe.tools))
-                )
             if not recipe.tools:
                 view.agreement = "not_needed"
             else:
                 try:
                     agreed = await automation_delegations.state(session, owner.principal, found.artifact_id)
                 except ApiError:  # the assistant is gone: nothing is read, and no agreement holds
-                    pass
+                    if owner.space is not None:
+                        view.refused_reads = await scheduled_reads.refused_reads(
+                            session, owner.space, tool_names(list(recipe.tools))
+                        )
                 else:
                     view.reads = agreed.reads
+                    view.refused_reads = agreed.refused_reads
                     view.agreement = agreed.state
                     view.agreement_ends_at = agreed.expires_at
         shown.append(view)
@@ -212,7 +211,8 @@ async def listing(session: AsyncSession, organisation: Organization, page: Page)
         keyed = sorted((_key(found, now), found, user) for found, user in rows)
         remaining = [row for row in keyed if after is None or row[0] > after]
         window = remaining[: page.limit]
-        items = await _views(session, organisation, [(found, user) for _, found, user in window])
+        with recipe_tools.reach_read_once():
+            items = await _views(session, organisation, [(found, user) for _, found, user in window])
     has_more = len(remaining) > page.limit
     return OrgAutomationPage(
         items=items,

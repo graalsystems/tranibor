@@ -16,7 +16,7 @@ VERBS = {"get", "post", "put", "patch", "delete"}
 #: Contract-first for an input (ADR 0001): a body property or a query parameter the contract declares on an
 #: operation the API already serves, before the API honours it. Until the story named serves it, the API
 #: refuses it (422) rather than ignore it. The story that serves it removes the entry and the refusal.
-CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {("listMyArtifacts", "scheduled"): "S108-04 (ADR 0356 §5)"}
+CONTRACT_ONLY_INPUTS: dict[tuple[str, str], str] = {}
 
 
 def _absent_plugins() -> set[str]:

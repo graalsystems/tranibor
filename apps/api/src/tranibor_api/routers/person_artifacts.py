@@ -55,6 +55,7 @@ from ..schemas.person_artifacts import (
     ArtifactHeadDetail,
     ArtifactHeadDto,
     ArtifactHeadPage,
+    ArtifactHeadSchedule,
     ArtifactMadeAgain,
     ArtifactOwner,
     ArtifactPublish,
@@ -98,6 +99,7 @@ from ..services import (
     make_again,
     person_artifacts,
     recipe_params,
+    scheduled_heads,
     shared_outputs,
 )
 from ..services.artifacts import content_headers, content_or_conflict, to_contract
@@ -117,14 +119,19 @@ async def _dtos(
 ) -> list[ArtifactHeadDto]:
     """Heads as their OWNER is shown them, with the ticket each copy comes from while they read it."""
     sources = await shared_outputs.sources_of(session, principal, listed)
-    return [_dto(each, sources.get(each.head.id)) for each in listed]
+    schedules = await scheduled_heads.of_heads(session, principal, listed)
+    return [_dto(each, sources.get(each.head.id), schedules.get(each.head.id)) for each in listed]
 
 
 async def _owned_dto(session: Db, principal: Me, listed: person_artifacts.Listed) -> ArtifactHeadDto:
     return (await _dtos(session, principal, [listed]))[0]
 
 
-def _dto(listed: person_artifacts.Listed, source: shared_outputs.SourceNow | None) -> ArtifactHeadDto:
+def _dto(
+    listed: person_artifacts.Listed,
+    source: shared_outputs.SourceNow | None,
+    schedule: ArtifactHeadSchedule | None,
+) -> ArtifactHeadDto:
     head = listed.head
     return ArtifactHeadDto(
         id=head.id,
@@ -147,6 +154,7 @@ def _dto(listed: person_artifacts.Listed, source: shared_outputs.SourceNow | Non
         published_at=head.published_at if listed.shared else None,
         created_at=head.created_at,
         updated_at=head.updated_at,
+        schedule=schedule,
     )
 
 
@@ -192,10 +200,13 @@ async def list_my_artifacts(
     kept: Annotated[
         bool | None, Query(description="only those the caller kept (true) or did not (false)")
     ] = None,
+    scheduled: Annotated[
+        bool | None, Query(description="only those with a schedule (true) or without one (false)")
+    ] = None,
 ) -> ArtifactHeadPage:
     """The caller's own artifacts, the last written first, one page at a time (ADR 0206)."""
     listed, meta = await person_artifacts.list_heads(
-        session, principal, page, conversation=conversation, kept=kept
+        session, principal, page, conversation=conversation, kept=kept, scheduled=scheduled
     )
     return ArtifactHeadPage(items=await _dtos(session, principal, listed), meta=meta)
 

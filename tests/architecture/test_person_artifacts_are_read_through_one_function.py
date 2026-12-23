@@ -210,6 +210,7 @@ INTERNAL: dict[str, dict[str, str]] = {
         # S102-06: the revisions of a recipe, of the head the owner's door returned, to run or schedule one
         "made_revision_at": "one revision a make wrote of the head a door returned to its owner",
         "made_revisions": "the revisions a make wrote of the head a door returned to its owner",
+        "scheduled_revisions": "the revision each schedule runs, of heads a door returned to their owner",
         # S102-11: a tool taken from an offer (ADR 0338 §1)
         "taken_offer_of": "a field of the head it is handed",
         "write_taken_revision": "a write under the member who takes an offer, for themself: `tool_offers` "
@@ -384,6 +385,7 @@ USES: dict[str, dict[str, frozenset[str]]] = {
         # S102-06: an automation's page, from the head the owner's door hands
         # S108-05: and the type of a revision its delivery wrote, for the notice of a scheduled run
         "services/automations.py": frozenset({"Checked", "made_revisions", "owned_head"}),
+        "services/scheduled_heads.py": frozenset({"Listed", "scheduled_revisions"}),
         # S102-12: the agreement to an automation's reads, on the head the owner's door hands (also to the
         # owner's principal when a scheduled run or a read judges it)
         "services/automation_delegations.py": frozenset(
