@@ -127,6 +127,8 @@ import type {
   AutomationGrant,
   AutomationGrantCreate,
   AutomationGrantList,
+  OrgAutomation,
+  OrgAutomationPage,
   ToolOffer,
   ToolOfferDecision,
   ToolOfferList,
@@ -1816,6 +1818,28 @@ export const api = {
   withdrawAskConnector: (org: string, name: string) =>
     request<void>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}`, {
       method: "DELETE",
+    }),
+  /** Whether members' scheduled automations may read a connector in their name (ADR 0356 §2); idempotent. */
+  setAskConnectorScheduledReads: (org: string, name: string, allowed: boolean) =>
+    request<AskConnector>(`/orgs/${org}/ask/connectors/${encodeURIComponent(name)}/scheduled-reads`, {
+      method: "PUT",
+      body: JSON.stringify({ allowed }),
+    }),
+  /** The organisation's scheduled automations, one page at a time (ADR 0356 §4): administrators only. */
+  orgAutomations: (org: string, cursor?: string) =>
+    request<OrgAutomationPage>(
+      `/orgs/${org}/automations${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+    ),
+  /** Suspends a member's scheduled automation; the reason is told to its owner. */
+  suspendOrgAutomation: (org: string, artifactId: string, reason: string) =>
+    request<OrgAutomation>(`/orgs/${org}/automations/${encodeURIComponent(artifactId)}/suspend`, {
+      method: "POST",
+      body: JSON.stringify({ reason }),
+    }),
+  /** Lifts a suspension (idempotent); the owner is told. */
+  resumeOrgAutomation: (org: string, artifactId: string) =>
+    request<OrgAutomation>(`/orgs/${org}/automations/${encodeURIComponent(artifactId)}/resume`, {
+      method: "POST",
     }),
   /** The grants of a connector's reads to members' automations (ADR 0334 §10): administrators only. */
   automationGrants: (org: string) =>

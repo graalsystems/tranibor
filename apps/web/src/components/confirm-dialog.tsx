@@ -20,6 +20,7 @@ export function ConfirmDialog({
   cancel,
   action,
   failed,
+  blocked,
   onClose,
   onDone,
 }: {
@@ -32,6 +33,8 @@ export function ConfirmDialog({
   action: () => Promise<unknown>;
   /** What the person reads when the gesture is refused, in their language; the catalogue's generic one if absent. */
   failed?: string;
+  /** The confirming button waits: a field the dialog asks for is still empty. */
+  blocked?: boolean;
   onClose: () => void;
   onDone?: () => void;
 }) {
@@ -114,7 +117,7 @@ export function ConfirmDialog({
                 {cancel}
               </Button>
             </span>
-            <Button tone="danger" onClick={() => void run()} disabled={busy}>
+            <Button tone="danger" onClick={() => void run()} disabled={busy || blocked}>
               {busy ? `${confirm}…` : confirm}
             </Button>
           </div>
