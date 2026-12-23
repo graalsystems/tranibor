@@ -44,6 +44,7 @@ from ..db.models import (
 )
 from ..rbac import Principal
 from ..services.org_groups import groups_of
+from ..services.spaces import owner_of
 from .access import served_to_project, visible_to
 from .principals import Reader
 
@@ -180,8 +181,9 @@ async def work_owner_of(
     """Whose run this is (ADR 0248 §1): the owner of a personal space; in any other project the item's
     accepted responsible person; otherwise nobody. `holder` is `accepted_holder` when already read, so that
     a run's owner and its subject are one snapshot."""
-    if project.kind == "personal" and project.owner_user_id:
-        return str(project.owner_user_id)
+    owner = owner_of(project)
+    if owner is not None:
+        return owner
     if holder is UNREAD:
         holder = await accepted_holder(session, project, item)
     return str(holder.id) if holder is not None else None

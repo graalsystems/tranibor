@@ -21,7 +21,7 @@ from tranibor_core.policy_ceiling import PolicyCeiling, ceiling_preset, widening
 from ..audit import record
 from ..config import get_settings
 from ..db.models import Organization, PolicyDef, Project, WorkflowDef, WorkItem
-from ..deps import Db, Me, Pagination, ProjectCtx, current_principal
+from ..deps import Db, Me, Pagination, ProjectCtx, SpaceCapableProjectCtx, current_principal
 from ..errors import conflict, forbidden, not_found, unprocessable
 from ..keyset import keyset_page
 from ..rbac import Permission, Principal
@@ -337,7 +337,7 @@ async def _active(session: Any, ctx: Any, name: str) -> WorkflowDef:
 
 
 @router.get("/projects/{id}/workflows/{name}", response_model=WorkflowDefDto, operation_id="getNamedWorkflow")
-async def get_named_workflow(name: str, ctx: ProjectCtx, session: Db) -> WorkflowDefDto:
+async def get_named_workflow(name: str, ctx: SpaceCapableProjectCtx, session: Db) -> WorkflowDefDto:
     return workflow_dto(await _active(session, ctx, name), ctx.project)
 
 
@@ -654,7 +654,7 @@ async def preview_routing(ctx: ProjectCtx, body: RoutingPreviewRequest, session:
 
 
 @router.get("/projects/{id}/policy", response_model=PolicyDto, operation_id="getPolicy")
-async def get_policy(ctx: ProjectCtx, session: Db) -> PolicyDto:
+async def get_policy(ctx: SpaceCapableProjectCtx, session: Db) -> PolicyDto:
     """The project's policy as written, and what the organisation's ceiling brings down in it."""
     row = await active_policy(session, ctx.id)
     if row is None:
@@ -696,7 +696,7 @@ async def get_project_network(ctx: ProjectCtx, session: Db) -> ProjectNetwork:
 
 
 @router.put("/projects/{id}/policy", response_model=PolicyDto, operation_id="putPolicy")
-async def put_policy(ctx: ProjectCtx, body: PolicyPut, session: Db) -> PolicyDto:
+async def put_policy(ctx: SpaceCapableProjectCtx, body: PolicyPut, session: Db) -> PolicyDto:
     ctx.require(Permission.POLICY_WRITE)
     policy = parse_policy(body.yaml)
     # A guard nobody applies is refused when written, not warned about (ADR 0101).

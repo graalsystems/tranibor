@@ -42,6 +42,7 @@ from ..rbac import rank_of
 from ..schemas.actions import ActionCreate, ActionDto, ActionEffectDto, ActionSettlementBody, ApprovalSpec
 from .events import persist_event
 from .human_groups import groups_for_org
+from .spaces import capabilities
 
 
 def _rank_asked(rule: dict[str, Any]) -> int:
@@ -541,7 +542,7 @@ async def _runner_of_the_proposal_is(
     """Whether `principal` owns the personal runner that executed the run which proposed `action` (ADR 0248
     §9). Never in a personal space, whose runs are its owner's own work (ADR 0240 §8) and which nobody else
     reads; a run placed on the platform, or none, names no runner."""
-    if action.run_id is None or project.kind == "personal":
+    if action.run_id is None or not capabilities(project).separation_of_duties:
         return False
     executed_at = (
         await session.execute(select(Run.executed_at).where(Run.id == action.run_id))

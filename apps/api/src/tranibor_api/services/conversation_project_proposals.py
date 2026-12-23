@@ -53,8 +53,8 @@ from .agent_sessions import journal
 from .conversation_launches import person_of
 from .conversation_web import carry_mark
 from .definitions import active_workflow_named, publish_workflow
-from .personal_spaces import is_reserved_slug
 from .project_creation import create_project_as
+from .spaces import is_reserved_slug
 
 NEED: Final = "tranibor"
 PROPOSE_PROJECT: Final = "propose_project"

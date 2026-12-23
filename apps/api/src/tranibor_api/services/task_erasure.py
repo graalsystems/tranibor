@@ -57,7 +57,7 @@ from .assistant_retention import PURGERS
 from .connected_accounts import refresh_secret_name, revoke_at_source
 from .conversation_turns import DEFAULT_RETENTION_DAYS
 from .identity_exchange import USER_CONSENT
-from .personal_spaces import PERSONAL
+from .spaces import spaces_only
 
 BATCH = 500
 log = get_logger("choregos.assistants.task_erasure")
@@ -71,7 +71,7 @@ def _task_of(item: WorkItem) -> dict[str, Any] | None:
 async def _personal_items(
     session: AsyncSession, installation_id: str, *, user_id: str | None = None
 ) -> list[WorkItem]:
-    query = select(WorkItem).join(Project, Project.id == WorkItem.project_id).where(Project.kind == PERSONAL)
+    query = select(WorkItem).join(Project, Project.id == WorkItem.project_id).where(spaces_only())
     if user_id is not None:
         query = query.where(Project.owner_user_id == user_id)
     items = (await session.execute(query)).scalars()
@@ -310,7 +310,7 @@ async def purge_task_artifacts(session: AsyncSession, now: datetime) -> int:
                 .join(WorkItem, WorkItem.id == ArtifactRecord.work_item_id)
                 .join(Project, Project.id == WorkItem.project_id)
                 .where(
-                    Project.kind == PERSONAL,
+                    spaces_only(),
                     Project.org_id == installation.org_id,
                     ArtifactRecord.created_at < horizon,
                 )

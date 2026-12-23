@@ -69,19 +69,27 @@ of the answer until S105-05 and S105-11 fill them.
 
 ## S105-02 — one module, one table, one gate
 
-- Rename `services/personal_spaces.py` to `services/spaces.py`; keep `personal_spaces` as a one-line re-export until
-  the last caller moves, then delete it in the same story.
+- Rename `services/personal_spaces.py` to `services/spaces.py`; every caller moved in the same change, no
+  re-export left.
 - `Capabilities` (frozen dataclass) per kind: `members`, `routing`, `default_workflow`, `repositories`,
   `project_triggers`, `launches`, `project_erasure`, `project_grants`, `hand_over`, `separation_of_duties`.
-  `capabilities(project)` is the only reader of `Project.kind` for behaviour.
+  `capabilities(project)` is the only reader of `Project.kind` for behaviour; the module's named helpers answer
+  the rest: `owner_of` (whose own work a run is), `is_space` (the gate, a gauge's label), `label` (the gauges'
+  `personal`), and the SQL predicates `listed` (a listing or a lookup of a team's project) and `spaces_only`.
 - Migrate the call sites the code inventory of 2026-12-21 lists (responsibility, tracker assignee, launches,
   event proposals, triggers, artifact grants, workflow publications, project erasure, actions, outpost runs,
   placement in `packages/core` and the orchestrator).
 - `definitions.publish_workflow`: no default workflow when `capabilities(project).default_workflow` is false.
-- `deps.project_context`: 404 for a space unless the route is declared space-capable (`space_capable=True` on the
-  route's dependency); the work item, run, decision, action and write batch routes declare it.
-- Ratchet: `apps/api/tests/test_space_kind_ratchet.py` counts `kind == "personal"`, `kind != "personal"`,
-  `is_personal(` and `listed()` outside `spaces.py`; ceiling set at the count after the migration, only lowered.
+- `deps.project_context`: 404 for a space, its owner included, unless the route depends on
+  `SpaceCapableProjectCtx` instead of `ProjectCtx`. The work item, run, decision and write batch routes
+  (`/work-items/{id}…`, `/runs/{id}…`, `/me/write-batches…`) never went through the project frame; under
+  `/projects/{id}` the declared ones are a space's work items (list, create), its live events, the definition of a
+  workflow by name (the item page reads it), its actions (all five) and its policy (GET, PUT: a personal
+  installation's owner edits it, ADR 0242, until S105-05 derives it). `GET /projects/{id}` is not declared: the
+  console tells a space by its reserved slug prefix, which no team project may take.
+- Ratchet: `apps/api/tests/test_space_kind_ratchet.py` counts, outside `spaces.py` and the migrations, the
+  comparisons of a `kind` with `personal` or `standard`, the reads of `Project.kind` and the imports of the
+  module's kinds; `listed()` is the module's sanctioned listing predicate and is not counted. Ceiling 0.
 - **Proves**: the ratchet; one test per capability that a space refuses it; the gate answers 404 on `/projects/{id}`
   and 200 on a space's work item for its owner. **Does not prove** any console change.
 

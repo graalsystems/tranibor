@@ -35,6 +35,7 @@ from ..db.models import (
 )
 from ..errors import conflict, unprocessable
 from ..logging import get_logger
+from .spaces import capabilities
 
 DEFAULT_WORKFLOW = "default-simple"
 DEFAULT_POLICY_PRESET = "solo"
@@ -405,7 +406,13 @@ async def publish_workflow(  # noqa: PLR0913 - the only write path: its options 
             ) from failure
     else:
         session.add(row)
-    if activate and (becomes_default or not project.default_workflow):
+    # A space has no default workflow (ADR 0348 §2): what runs there names its own, and the first task
+    # published in it must not become what every other item of the space runs.
+    if (
+        activate
+        and capabilities(project).default_workflow
+        and (becomes_default or not project.default_workflow)
+    ):
         project.default_workflow = name
     await session.flush()
     # A catalogue agent this workflow names, absent from the organisation, is installed (ADR 0040):

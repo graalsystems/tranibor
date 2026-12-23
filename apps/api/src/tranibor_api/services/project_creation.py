@@ -22,9 +22,9 @@ from ..schemas import ProjectCreate, ProjectDto
 from . import notice_routes
 from .definitions import ensure_defaults, require_active_workflows
 from .organisations import organisation_by_slug
-from .personal_spaces import is_reserved_slug
 from .project_connectors import connect_repositories
 from .projects import project_dto
+from .spaces import is_reserved_slug
 from .templates import apply_template_start_rules
 
 

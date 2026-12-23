@@ -171,7 +171,7 @@ async def test_made_of_tells_the_agent_caps_limits_and_guardrails_to_its_manager
     from sqlalchemy import select
     from tranibor_api.db.models import Organization, User
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
 
     await _member(client, "owner@northwind.dev", [OWNERS])
     await _member(client, "other@northwind.dev", ["somebody-else"])

@@ -156,7 +156,7 @@ async def test_a_restriction_set_after_the_binding_is_a_warning_that_never_block
     from tranibor_api.db.models import Organization, OrgConnector, User
     from tranibor_api.db.models.connectors import OrgConnectorProject
     from tranibor_api.db.session import session_scope
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
 
     await _member(client, "reader@northwind.dev", ["investors"])
     await _ready_install(client, audience_groups=["investors"])
@@ -245,7 +245,7 @@ async def test_an_administrator_sees_every_member_s_space_and_what_it_reaches(
         governed_by_service,
         unproposable_item,
     )
-    from tranibor_api.services.personal_spaces import personal_space
+    from tranibor_api.services.spaces import personal_space
 
     people = ("admin@a.test", "dev@a.test", "ops@a.test")
     async with AsyncClient(transport=ASGITransport(app=pg_app), base_url="http://test") as client:

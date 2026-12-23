@@ -63,6 +63,7 @@ from ..config import get_settings
 from ..db.models import AgentSessionRecord, Outpost, OutpostRun, Project, Run, WorkItem
 from ..db.session import in_outpost_scope
 from ..logging import get_logger
+from .spaces import capabilities
 
 logger = get_logger("tranibor.outposts.runs")
 
@@ -338,7 +339,7 @@ async def _refuse_another_persons_work(
         theirs = project is not None and (
             project.owner_user_id == owner
             or (
-                project.kind != "personal"
+                capabilities(project).members
                 and placed is not None
                 and placed.work_owner_user_id == owner
                 and at_this_runner

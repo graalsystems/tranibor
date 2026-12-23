@@ -28,7 +28,7 @@ from ..db.models import (
 from ..knowledge.access import PERSONAL as PERSONAL_BASE
 from ..schemas.egress import EgressUse
 from .egress import Target, knowledge_source_targets, targets_of_connector, to_rule
-from .personal_spaces import PERSONAL_PREFIX
+from .spaces import is_reserved_slug
 
 #: The origins whose callers are read here. For any other, "no use found" proves nothing, and nothing is
 #: said: a skill import, a model provider, a remote agent, a rule written by hand; and `mcp-server`, which
@@ -48,7 +48,7 @@ class RuleUses(NamedTuple):
 
 def _is_private(base: KnowledgeBase) -> bool:
     """A person's base, or one made in a member's space (ADR 0237, ADR 0348 §3): never named to others."""
-    return base.kind == PERSONAL_BASE or (base.owner_project or "").startswith(PERSONAL_PREFIX)
+    return base.kind == PERSONAL_BASE or is_reserved_slug(base.owner_project or "")
 
 
 def _connector_targets(kind: str, type_name: str, config: dict[str, Any] | None) -> list[Target] | None:

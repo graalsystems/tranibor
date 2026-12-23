@@ -57,7 +57,7 @@ from . import event_proposals
 from .assistant_tasks import gate, start_run
 from .definitions import active_workflow_named
 from .initiator import initiator
-from .personal_spaces import personal_space
+from .spaces import personal_space
 from .tickets import create_work_item, start_work_item
 
 if TYPE_CHECKING:

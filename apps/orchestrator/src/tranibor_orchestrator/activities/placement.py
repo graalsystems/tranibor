@@ -36,7 +36,7 @@ import structlog
 from sqlalchemy import select
 from temporalio.exceptions import ApplicationError
 from tranibor_api.db.models import WorkItem
-from tranibor_api.services import lent_subscriptions
+from tranibor_api.services import lent_subscriptions, spaces
 from tranibor_api.services.run_placement import (
     accepted_holder,
     acting_for,
@@ -100,9 +100,7 @@ def work_owner(project: Any) -> str | None:
     """The owner of the personal space the run belongs to, never its initiator, who may be a token, an
     automation or a teammate; None for any other project, whose work owner is its item's accepted
     responsible person (`work_owner_of`, ADR 0248 §1)."""
-    if getattr(project, "kind", None) != "personal" or not getattr(project, "owner_user_id", None):
-        return None
-    return str(project.owner_user_id)
+    return spaces.owner_of(project)
 
 
 async def _acting_for(session: Any, bundle: Any, item: Any, holder: Any) -> str | None:
@@ -148,7 +146,7 @@ async def place_run(  # noqa: PLR0913 - the step's facts, keyword-only after the
     # person (ADR 0248 §1). The runner is the work owner's: never the initiator's, never a teammate's.
     holder = await accepted_holder(session, bundle.project, item)
     owner = await work_owner_of(session, bundle.project, item, holder)
-    shared = getattr(bundle.project, "kind", None) != "personal"
+    shared = spaces.capabilities(bundle.project).members
     on_a_runner = owner is not None and policy.placement != NEVER
     runner = await runner_of(session, bundle.project.org_id, owner) if on_a_runner and owner else None
     facts = RunFacts(
@@ -232,7 +230,7 @@ async def hold_the_holder(session: Any, bundle: Any, item: Any, placement: Place
     A hand-over's write waits for the `FOR SHARE` taken here, then sweeps the runs in flight and finds this
     one; one committed first is seen here, and the stage is retried to be placed for the new holder. So no run
     outlives the hand-over on the previous holder's runner. A personal space has one owner: not checked."""
-    if placement.work_owner_user_id is None or getattr(bundle.project, "kind", None) == "personal":
+    if placement.work_owner_user_id is None or not spaces.capabilities(bundle.project).hand_over:
         return
     row = (
         await session.execute(
