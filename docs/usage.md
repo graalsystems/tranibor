@@ -1773,6 +1773,13 @@ Agents get their platform tools over MCP on localhost — `report_finding`, `ask
 `request_scope_change` — and, if the deployment declares one, the **tool catalogue**: third
 party APIs and MCP servers the platform calls *for* them.
 
+A scope change or a capability a run asked a person for lasts as long as the run: when the run ends, however
+it ends, and when the work item parks, what is still unanswered is closed as superseded, and deciding it
+answers 409 "already decided". The request that says why the work item waits lists the paths that had been
+asked for and not granted; the replayed step asks again for what it still needs. A request of a run that is
+still waiting stays open, and so does a scope change a finished step left in its result while the work item
+goes on: approving it widens the scope of the steps that follow.
+
 A question that offers options names the one the agent would pick (`recommended`, word for word
 one of the options) and why (`reason`), in `ask_human` as in the `questions` of its result. The
 console lists the options one per line, marks the recommended one and shows its reason under it;

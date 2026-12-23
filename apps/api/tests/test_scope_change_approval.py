@@ -267,3 +267,28 @@ async def test_asking_again_before_an_answer_joins_the_open_request(
     assert scope_rows[0].payload["paths"] == ["README.md", "docs/guide.md"]
     assert scope_rows[0].payload["run_id"] == run_id
     assert "the guide" in scope_rows[0].payload["justification"]
+
+
+async def test_a_decision_on_a_request_its_run_left_behind_is_refused(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """#3492: it used to answer 202 and move nothing. The request of a run that ended is superseded."""
+    from tranibor_api.db.models import Project, Run
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services.pending_requests import end_run_requests
+
+    item_id, run_id, request_id = await _asking(client, project["id"], ["README.md"])
+    async with session_scope() as session:
+        run = await session.get(Run, run_id)
+        owner = await session.get(Project, project["id"])
+        assert run is not None and owner is not None
+        run.status = "failed"
+        await end_run_requests(session, run, owner)
+
+    refused = await client.post(
+        f"/api/v1/work-items/{item_id}/decisions", json={"kind": "approve", "request_id": request_id}
+    )
+
+    assert refused.status_code == 409, refused.text
+    assert "already been decided" in refused.text
+    assert await _scopes(item_id, run_id) == (["src/a.py"], ["src/a.py"], ["src/a.py"])

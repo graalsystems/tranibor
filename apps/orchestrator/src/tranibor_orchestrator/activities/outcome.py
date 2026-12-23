@@ -24,7 +24,7 @@ from tranibor_api.db.models import Finding as FindingRow
 from tranibor_api.services import (
     DecidedBy,
     declared_by_the_run,
-    expire_pending,
+    end_run_requests,
     lent_subscriptions,
     outputs_to_store,
     persist_event,
@@ -401,7 +401,17 @@ async def close_run_spend(project_id: str, run_id: str) -> None:
 
     `collect_spend` first, because a revoked key may no longer tell its spend; if the gateway
     cannot answer, the key is still revoked and scrubbed, and its spend is not booked.
+
+    What the run asked for itself is closed too (#3492): `record_run_outcome` will not.
     """
+    try:
+        async with db() as session:
+            run = await session.get(Run, run_id)
+            project = await session.get(Project, run.project_id) if run is not None else None
+            if run is not None and project is not None:
+                await end_run_requests(session, run, project)
+    except Exception as error:  # a cleanup: a decision on what stays open moves nothing
+        logger.warning("requests of an abandoned run not closed", run_id=run_id, error=str(error)[:300])
     try:
         await collect_spend({"project_id": project_id, "run_id": run_id})
         return
@@ -471,7 +481,7 @@ async def record_run_outcome(payload: dict[str, Any]) -> dict[str, Any]:
         project = await session.get(Project, run.project_id)
         versions: dict[str, int] = {}
         if project is not None:
-            await expire_pending(session, run, project)  # a request nobody answered ends with its run
+            await end_run_requests(session, run, project)  # what it asked for itself ends with it
             types = dict(((run.stage_input or {}).get("transition") or {}).get("output_types") or {})
             rows = await record_inline_outputs(
                 session,
