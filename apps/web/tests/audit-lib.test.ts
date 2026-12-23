@@ -25,6 +25,8 @@ describe("the audit helpers (ADR 0276)", () => {
     expect(actionFamily("outpost.poll_conflict")).toBe("chain");
     expect(actionFamily("outpost.revoke")).toBe("project");
     expect(actionFamily("org.connectorx")).toBe("policy");
+    expect(actionFamily("connected_account.connect")).toBe("member");
+    expect(actionFamily("project.operation.relax")).toBe("connector");
     expect(actionFamily("zz.unknown")).toBe("other");
   });
 

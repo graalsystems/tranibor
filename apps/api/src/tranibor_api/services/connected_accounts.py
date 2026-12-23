@@ -43,6 +43,7 @@ from tranibor_core import utcnow
 from tranibor_core.redaction import remember_secret
 from tranibor_core.secrets import SecretNotFound, is_store_reference
 
+from ..audit import record
 from ..config import Settings, get_settings
 from ..db.models import ConnectedAccount, Organization, OrgConnector
 from ..errors import conflict, not_found, unprocessable
@@ -391,6 +392,18 @@ async def complete(
         utcnow() + timedelta(seconds=int(body.get("expires_in") or 0)) if body.get("expires_in") else None
     )
     await session.flush()
+    # The person gave the platform a way into their own data: who, which source, which rights. Never the
+    # token, nor the account's name at the source, which the chain could not forget.
+    await record(
+        session,
+        principal,
+        "connected_account.connect",
+        org_id=organisation.id,
+        target_type="connected_account",
+        target_id=row.id,
+        name=name,
+        scopes=granted,
+    )
     return row
 
 
@@ -441,7 +454,17 @@ async def disconnect(session: AsyncSession, principal: Principal, org: str, conn
     row = await _account(session, organisation.id, principal.user_id, connector_name)
     if row is None:
         raise not_found("Connected account", connector_name)
+    account_id = row.id
     await forget_account(session, organisation.id, principal.user_id, row)
+    await record(
+        session,
+        principal,
+        "connected_account.disconnect",
+        org_id=organisation.id,
+        target_type="connected_account",
+        target_id=account_id,
+        name=connector_name,
+    )
 
 
 async def forget_account(session: AsyncSession, org_id: str, user_id: str, row: ConnectedAccount) -> None:

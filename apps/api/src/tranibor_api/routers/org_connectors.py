@@ -1223,6 +1223,21 @@ async def relax_operation(ctx: ProjectCtx, connector: Name, operation: str, sess
     ).scalars()
     for op_row in op_rows:
         await session.delete(op_row)
+        # What was removed, as `project.operation.tighten` had written it: a loosened rule is the change an
+        # auditor looks for first. Nothing tightened, nothing written.
+        await record(
+            session,
+            ctx.principal,
+            "project.operation.relax",
+            org_id=ctx.project.org_id,
+            target_type="connector_operation",
+            target_id=op_row.operation_id,
+            connector=connector,
+            operation=operation,
+            policy=op_row.policy,
+            arguments=op_row.arguments,
+            approval_when=op_row.approval_when,
+        )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

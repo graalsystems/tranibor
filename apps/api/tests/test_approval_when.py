@@ -342,3 +342,30 @@ async def test_an_agent_session_refuses_a_matching_call_and_proposes_nothing(
 
     assert refused.status_code == 403 and refused.text.startswith("approval_required"), refused.text
     assert argo.calls == [] and await _actions() == []
+
+
+async def test_loosening_what_a_project_tightened_is_audited_with_the_rule_that_went(
+    client: AsyncClient, project: dict[str, Any], argo: Any
+) -> None:
+    from sqlalchemy import select
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.db.session import session_scope
+
+    await _connector(client)
+    rule = f"/api/v1/projects/{project['id']}/operations/argo/sync_application"
+    put = await client.put(rule, json={"policy": "approval", "approval_when": None})
+    assert put.status_code == 200, put.text
+
+    async def relaxed() -> list[AuditLog]:
+        async with session_scope(orgs="*") as session:
+            asked = select(AuditLog).where(AuditLog.action == "project.operation.relax")
+            return list((await session.execute(asked)).scalars())
+
+    assert (await client.delete(rule)).status_code == 204
+    [entry] = await relaxed()
+    assert entry.actor_kind == "user" and entry.actor_id and entry.org_id
+    assert (entry.payload["connector"], entry.payload["operation"]) == ("argo", "sync_application")
+    assert entry.payload["policy"] == "approval"
+    # Nothing left to loosen: nothing more is written.
+    assert (await client.delete(rule)).status_code == 204
+    assert len(await relaxed()) == 1

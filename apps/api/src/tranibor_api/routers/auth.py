@@ -75,7 +75,7 @@ from ..keyset import keyset_page
 from ..logging import get_logger
 from ..owner_sign_in import on_the_loopback_door, owner_key_configured, take_owner_ticket
 from ..passkeys import relying_party
-from ..rbac import Permission
+from ..rbac import Permission, Principal
 from ..schemas import ApiTokenCreate, ApiTokenCreated, ApiTokenPage, MeDto, MembershipDto
 from ..schemas.identity import AuthMethodsDto, OwnerTicketExchangeDto, SignInMethod
 from ..security import generate_api_token, read_session, sign_session
@@ -1345,6 +1345,11 @@ async def signed_session(
     return cookie
 
 
+def _as_actor(user_id: str) -> Principal:
+    """The person as the actor of an audit row written before any principal is resolved."""
+    return Principal(user_id=user_id, email="")
+
+
 async def open_signed_session(
     session: Any,
     user: User,
@@ -1356,8 +1361,17 @@ async def open_signed_session(
 ) -> tuple[UserSession, str]:
     """`signed_session`, with the recorded session it opened: for a sign-in that describes it further (a
     paired phone's name and the authentication time it inherits, ADR 0242 §4)."""
-    # a sign-in precedes the organisation resolution: a platform event
-    await record(session, None, "auth.login", org_id=None, target_type="user", target_id=user.id, canal=canal)
+    # a sign-in precedes the organisation resolution: a platform event. The person is its actor, so that a
+    # search by person finds it.
+    await record(
+        session,
+        _as_actor(user.id),
+        "auth.login",
+        org_id=None,
+        target_type="user",
+        target_id=user.id,
+        canal=canal,
+    )
     # `iat`: the authentication time. It is what a door demanding a RECENT authentication reads
     # (`reauth=1`), and a server-side revocation ("any session older than …").
     issued_at = int(time.time())
@@ -1436,7 +1450,16 @@ async def logout(request: Request, session: PlatformDb, settings: Config, respon
     so a copy of the cookie no longer opens anything."""
     payload = read_session_cookie(request, settings)
     if payload and isinstance(payload.get("sid"), str) and isinstance(payload.get("sub"), str):
-        await end_session(session, payload["sub"], payload["sid"])
+        # Only a session this call ended: a cookie sent again after the sign-out writes nothing more.
+        if await end_session(session, payload["sub"], payload["sid"]):
+            await record(
+                session,
+                _as_actor(payload["sub"]),
+                "auth.logout",
+                org_id=None,
+                target_type="user",
+                target_id=payload["sub"],
+            )
         from ..services.identity_exchange import forget_refresh_token
 
         await forget_refresh_token(session, await _org_ids_of(session, payload["sub"]), payload["sub"])

@@ -975,6 +975,11 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.verb.register": "Enregistrer", // lang: fr-ok
   "admin.audit.verb.verify": "Vérifier", // lang: fr-ok
   "admin.audit.verb.login": "Connexion", // lang: fr-ok
+  "admin.audit.verb.logout": "Déconnexion", // lang: fr-ok
+  "admin.audit.verb.connect": "Brancher", // lang: fr-ok
+  "admin.audit.verb.disconnect": "Débrancher", // lang: fr-ok
+  "admin.audit.verb.tighten": "Durcir", // lang: fr-ok
+  "admin.audit.verb.relax": "Desserrer", // lang: fr-ok
   "admin.audit.verb.cancel": "Annuler", // lang: fr-ok
   "admin.audit.verb.reroute": "Réorienter", // lang: fr-ok
   "admin.audit.verb.transfer": "Transférer", // lang: fr-ok

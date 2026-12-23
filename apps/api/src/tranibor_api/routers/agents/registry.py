@@ -50,6 +50,7 @@ from ...services.agent_releases import (
 from ...services.agent_social import auto_watch
 from ...services.agent_views import agent_dto
 from ...services.agents import (
+    created_with,
     digest,
     require_complete,
     version_errors,
@@ -231,6 +232,7 @@ async def create_agent(
         scope=agent.scope,
         project=body.project,
         tags=agent.tags,
+        **created_with(agent.slug, body.spec),
     )
     return await agent_dto(session, agent, principal, org, with_versions=True)
 

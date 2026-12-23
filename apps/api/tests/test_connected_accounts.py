@@ -930,3 +930,44 @@ def _fresh_catalogue_cache() -> Iterator[None]:
     mcp_catalogue.load_with_site.cache_clear()
     yield
     mcp_catalogue.load_with_site.cache_clear()
+
+
+async def test_connecting_and_disconnecting_an_account_are_audited_without_its_name_at_the_source(
+    client: AsyncClient,
+    project: dict[str, Any],
+    upstream: Upstream,
+    source: Any,
+    provider: FakeOAuthProvider,
+    sealed_store: None,
+) -> None:
+    """The person opened a way into their own data, then closed it: both gestures leave a trace, theirs."""
+    from tranibor_api.db.models import AuditLog
+    from tranibor_api.db.session import ALL_ORGS, session_scope
+
+    await _declare(client)
+    await _consent(client, provider, [])
+    (refresh,) = provider.refresh_tokens
+    gone = await client.delete("/api/v1/me/connected-accounts/fournisseur", params={"org": "northwind"})
+    assert gone.status_code == 204
+
+    async with session_scope(orgs=ALL_ORGS) as session:
+        rows = (
+            (
+                await session.execute(
+                    select(AuditLog)
+                    .where(AuditLog.action.like("connected_account.%"))
+                    .order_by(AuditLog.ts, AuditLog.id)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert {row.action for row in rows} == {"connected_account.connect", "connected_account.disconnect"}
+    assert len(rows) == 2 and len({row.target_id for row in rows}) == 1
+    for row in rows:
+        assert row.actor_kind == "user" and row.actor_id and row.org_id
+        assert row.payload["name"] == "fournisseur"
+        written = json.dumps(row.payload)
+        assert refresh not in written and PROVIDER_USER not in written
+    (connected,) = [row for row in rows if row.action.endswith(".connect")]
+    assert connected.payload["scopes"] == ["read", "offline_access"]

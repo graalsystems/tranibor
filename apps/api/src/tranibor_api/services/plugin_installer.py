@@ -481,7 +481,12 @@ async def _skill_and_versions(
 
 
 async def _install_skill(
-    session: AsyncSession, org_id: str, prepared: _Prepared, name: str, skipped: list[str]
+    session: AsyncSession,
+    org_id: str,
+    prepared: _Prepared,
+    name: str,
+    skipped: list[str],
+    principal: Principal,
 ) -> bool:
     """`True` when the skill is the plugin's (installed now, or earlier by it)."""
     skill, versions = await _skill_and_versions(session, org_id, name)
@@ -489,6 +494,7 @@ async def _install_skill(
         await install_skills_and_agents(
             session, org_id, [prepared.skills[name]], [],
             provenance(prepared.name, name, prepared.plugin.version), what=f"the plugin `{prepared.name}`",
+            principal=principal,
         )  # fmt: skip
         return True
     if versions and _ours(versions[0].created_by, prepared.name):
@@ -498,7 +504,12 @@ async def _install_skill(
 
 
 async def _install_agent(
-    session: AsyncSession, org_id: str, prepared: _Prepared, slug: str, skipped: list[str]
+    session: AsyncSession,
+    org_id: str,
+    prepared: _Prepared,
+    slug: str,
+    skipped: list[str],
+    principal: Principal,
 ) -> bool:
     agent, versions = await _agent_and_versions(session, org_id, slug)
     if agent is None:
@@ -506,7 +517,7 @@ async def _install_agent(
         await install_skills_and_agents(
             session, org_id, [], [entry.document], f"{PREFIX}{prepared.name}@{prepared.plugin.version}",
             what=f"the plugin `{prepared.name}`",
-            catalogue_provenance={slug: provenance(prepared.name, slug, entry.version)},
+            catalogue_provenance={slug: provenance(prepared.name, slug, entry.version)}, principal=principal,
         )  # fmt: skip
         return True
     if versions and _ours(versions[0].created_by, prepared.name):
@@ -645,12 +656,12 @@ async def _write(
     skills = [
         n
         for n in sorted(prepared.skills)
-        if await _install_skill(session, org_id, prepared, n, skipped["skills"])
+        if await _install_skill(session, org_id, prepared, n, skipped["skills"], principal)
     ]
     agents = [
         s
         for s in sorted(prepared.agents)
-        if await _install_agent(session, org_id, prepared, s, skipped["agents"])
+        if await _install_agent(session, org_id, prepared, s, skipped["agents"], principal)
     ]
     await _store_files(session, org_id, prepared.plugin.digest, prepared.files)
     servers, _ = _servers_and_status(prepared.plugin)
@@ -822,14 +833,14 @@ async def upgrade(
     skills = await _upgrade_each(
         sorted(prepared.skills),
         lambda n: _upgrade_skill(session, org_id, prepared, n),
-        lambda n: _install_skill(session, org_id, prepared, n, skipped["skills"]),
+        lambda n: _install_skill(session, org_id, prepared, n, skipped["skills"], principal),
         skipped["skills"],
         kept["skills"],
     )
     agents = await _upgrade_each(
         sorted(prepared.agents),
         lambda s: _upgrade_agent(session, org_id, prepared, s, principal, held),
-        lambda s: _install_agent(session, org_id, prepared, s, skipped["agents"]),
+        lambda s: _install_agent(session, org_id, prepared, s, skipped["agents"], principal),
         skipped["agents"],
         offered,
     )
@@ -895,11 +906,11 @@ async def _install_what_is_missing(
     added: dict[str, list[str]] = {"skills": [], "agents": []}
     for name in sorted(prepared.skills):
         if name not in contents.skills and (await _skill_and_versions(session, org_id, name))[0] is None:
-            await _install_skill(session, org_id, prepared, name, [])
+            await _install_skill(session, org_id, prepared, name, [], principal)
             added["skills"].append(name)
     for slug in sorted(prepared.agents):
         if slug not in contents.agents and (await _agent_and_versions(session, org_id, slug))[0] is None:
-            await _install_agent(session, org_id, prepared, slug, [])
+            await _install_agent(session, org_id, prepared, slug, [], principal)
             added["agents"].append(slug)
     if not (added["skills"] or added["agents"]):
         return
