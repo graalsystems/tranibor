@@ -7455,7 +7455,7 @@ export type ConversationModel = {
 
 export type ConversationModelList = {
   items: Array<ConversationModel>;
-  /** the model the discussion's assistant version calls when nothing is chosen; null without `conversation` */
+  /** the model the discussion's assistant version calls when nothing is chosen; without `conversation`, the one the assistant Ask opens would call, when it is among `items`; null when none can be resolved */
   default?: string | null;
 };
 
@@ -9752,8 +9752,8 @@ export type PendingList = {
 
 /** One question Ask proposes: a key the client has the sentence of, and the values it needs (S63-57). */
 export type Suggestion = {
-  key: "waiting" | "project_changed" | "summarise_item" | "find_in_documents" | "changed_everywhere" | "stuck" | "changed_week" | "decisions_waiting" | "status_update" | "why_waiting" | "what_next" | "last_step" | "summarise_this" | "find_similar";
-  /** `count`, `project`, `key` */
+  key: "waiting" | "item_moved" | "project_changed" | "summarise_item" | "find_in_documents" | "changed_everywhere" | "stuck" | "changed_week" | "decisions_waiting" | "status_update" | "why_waiting" | "what_next" | "last_step" | "summarise_this" | "find_similar";
+  /** `count`, `project`, `key`; `item_moved` carries the work item's `key` and its project's name as `project`. `project_changed` and `find_in_documents` are no longer proposed: they stay for older servers */
   params: {
     [key: string]: string | number;
   };

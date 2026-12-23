@@ -804,6 +804,7 @@ export const en = {
   "ask.home.source.event_proposal": "Event to confirm",
   "ask.home.since": "Waiting {when}",
   "ask.suggest.waiting": "What is waiting for my OK?",
+  "ask.suggest.item_moved": "Where is {key} at?",
   "ask.suggest.project_changed": "What changed in {project} this week?",
   "ask.suggest.summarise_item": "Summarise {key}",
   "ask.suggest.find_in_documents": "Which documents can you search?",
