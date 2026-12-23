@@ -639,6 +639,14 @@ def test_what_a_workflow_publishes_is_an_event_of_the_work_item() -> None:
         assert member.value == name and name in said
 
 
+def test_a_comment_on_a_work_item_is_an_event_of_it() -> None:
+    from tranibor_contracts.enums import EventType
+
+    assert EventType.WORKITEM_COMMENTED.value == "tranibor.workitem.commented"
+    said = contracts.load_schema("event.schema.json")["properties"]["type"]["description"]
+    assert EventType.WORKITEM_COMMENTED.value in said
+
+
 def test_the_network_denied_event_is_declared_and_the_openapi_names_the_four_operations() -> None:
     from tranibor_contracts.enums import EventType
 

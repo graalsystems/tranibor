@@ -2852,6 +2852,32 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /work-items/{id}/comments:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [work-items]
+      operationId: createWorkItemComment
+      description: >-
+        Posts the caller's markdown as a comment on the work item through the project's tracker, whatever the
+        work item's state, ended included (S63-83). It needs the right to act on the work item
+        (`item:control`); a work item whose content the caller may not read is 404. The tracker's account is
+        the platform's, so the comment starts with who wrote it. It is recorded in the audit log
+        (`workitem.comment`, without the text) and on the timeline (`comment`). Where nothing outside holds
+        the work item (the internal tracker, a fan-out's child, an imported work item) the timeline holds
+        it. 422: empty, over 10000 characters, or, for a tracker outside, a line starting with `/word`,
+        which the tracker may run as a command. 409: the work item carries restricted content and its tracker
+        is outside the platform. 502: the tracker did not take it, and nothing is recorded. It is not
+        idempotent: posted twice, written twice.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemCommentCreate" } } }
+      responses:
+        "201": { description: The comment as it was taken, content: { application/json: { schema: { $ref: "#/components/schemas/WorkItemComment" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "502": { description: The tracker did not take the comment }
   /work-items/{id}/runs:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -19842,6 +19868,19 @@ components:
         action: { type: string, enum: [migrate, reroute] }
         by: { type: [string, "null"] }
         at: { type: string, format: date-time }
+    WorkItemCommentCreate:
+      type: object
+      required: [markdown]
+      properties:
+        markdown: { type: string, minLength: 1, maxLength: 10000 }
+    WorkItemComment:
+      type: object
+      required: [ref, tracker, posted_to_tracker, url]
+      properties:
+        ref: { type: string, description: "The tracker's comment id; the timeline entry's where the platform keeps the work item." }
+        tracker: { type: string, description: "The tracker connector's type, or `internal`." }
+        posted_to_tracker: { type: boolean }
+        url: { type: string, description: "The work item's page in the tracker, else in the console." }
     WorkItemAction:
       type: object
       required: [action]

@@ -555,6 +555,22 @@ class WorkItemAction(Dto):
     force: bool = False
 
 
+class WorkItemCommentCreate(Dto):
+    """A person's comment on a work item (S63-83): markdown, posted through the project's tracker."""
+
+    markdown: str = Field(min_length=1, max_length=10_000)
+
+
+class WorkItemComment(Dto):
+    """The comment as it was taken. `ref` is the tracker's comment id, or the timeline entry's when the
+    platform keeps the work item (`posted_to_tracker` false)."""
+
+    ref: str
+    tracker: str
+    posted_to_tracker: bool
+    url: str
+
+
 class StopRequest(Dto):
     """A stop and why (ADR 0142): the reason is audited and shown on the work item."""
 

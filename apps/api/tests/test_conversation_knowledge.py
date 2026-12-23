@@ -40,6 +40,7 @@ async def test_the_agent_searches_its_installations_knowledge_and_cites_it(
         "knowledge_search",
         "knowledge_get",
         "propose_item_action",
+        "propose_work_item_comment",
         "save_to_ticket",
         "propose_work_item",
     }
@@ -48,6 +49,7 @@ async def test_the_agent_searches_its_installations_knowledge_and_cites_it(
         "knowledge_search",
         "knowledge_get",
         "propose_item_action",
+        "propose_work_item_comment",
         "save_to_ticket",
         "propose_work_item",
         "propose_project",

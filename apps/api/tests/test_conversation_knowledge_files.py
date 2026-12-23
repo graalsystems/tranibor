@@ -79,6 +79,7 @@ async def test_a_files_base_is_listed_and_read_whole_and_a_restricted_one_is_ser
         t["function"]["name"] for t in first["tools"] if not t["function"]["name"].startswith("platform_")
     } - {
         "propose_item_action",
+        "propose_work_item_comment",
         "save_to_ticket",
         "propose_work_item",
         "propose_project",

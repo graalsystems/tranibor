@@ -5560,6 +5560,15 @@ opened: turned to `all`, the same page runs its scripts; to `off`, its address c
 /artifacts/{id}/versions/{n}/page` and `POST /work-items/{id}/artifacts/{ref}/page` answer `inert: true` for such a page.
 A report is the platform's own page and is not affected.
 
+### Commenting on a work item
+
+`POST /work-items/{id}/comments` with `{"markdown": "..."}` (up to 10,000 characters; `item:control` on the
+project) posts a comment through the project's tracker, on an open or an **ended** work item: the way to leave
+evidence on one without reopening it. An MCP client has it as `comment_work_item`; Ask proposes it and posts
+only once you confirm. The comment starts with your address and is public to whoever reads the tracker. With the
+internal tracker it is kept on the work item's timeline. For a tracker outside the platform a line starting
+`/word` is refused, since the tracker may run it as a command, and a work item with restricted content takes none.
+
 ### What is running, and stopping it
 
 **Activity** (in the *Work* group of the navigation, `/activity`) lists what is running in the

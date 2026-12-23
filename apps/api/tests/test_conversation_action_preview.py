@@ -51,6 +51,7 @@ BANNED = (
     "create_work_item",
     "item_action",
     "save_to_ticket",
+    "comment_work_item",
     "tranibor",
 )
 
