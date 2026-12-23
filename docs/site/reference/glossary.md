@@ -25,7 +25,7 @@ sidebar_position: 5
 | **Extension seam** | a named interface of the core an extension calls when it loads (`edition.declare`, `extensions.declare_router`, `worker_parts.declare_worker_parts` …) |
 | **First-party plugin** | a plugin GRAAL.SYSTEMS publishes, with the same formats and seams as anyone's (`software-delivery`) |
 | **Gate** | a check a transition requires, read from evidence rather than from what an agent says ([list](workflow-yaml.md#gates)) |
-| **Integrations page** | the console page that gives each client (assistants, CLI, REST, A2A) its exact setup |
+| **Connect my assistant** | the console page, in the menu under your name, that gives each client (assistants, CLI, REST, A2A) its exact setup |
 | **MCP door** | the endpoint that serves Tranibor to AI assistants over the Model Context Protocol ([guide](../integrate/mcp.md)) |
 | **MCP server** | a server of tools an agent may call, added by the organisation and governed tool by tool |
 | **Organisation** | the tenant: its members, projects, agents, skills and connectors, isolated from the others |

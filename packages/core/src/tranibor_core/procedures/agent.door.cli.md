@@ -18,7 +18,7 @@ not go through the MCP door.
 
 ## At the client
 
-Install the CLI (`tranibor`). The Integrations page of this console gives the exact commands with this
+Install the CLI (`tranibor`). The **Connect my assistant** page of this console gives the exact commands with this
 platform's address filled in; open it with the link below the panel.
 
 ## Permissions
@@ -28,7 +28,7 @@ refuses it. Keep it off shared machines and give it an expiry.
 
 ## In Tranibor
 
-Mint a token (Integrations, or `tranibor-admin tokens create` for the very first one), then
+Mint a token (**Connect my assistant**, or `tranibor-admin tokens create` for the very first one), then
 `tranibor login --api-url {{api_url}} --token <token> --org <org>`.
 
 ## Test it

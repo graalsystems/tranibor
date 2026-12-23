@@ -6,8 +6,8 @@ agent lists your projects, reads workflows, opens and follows work items, and te
 for a decision. It acts with **your** rights, never more, and it **never decides**: a decision needs
 you, signed in again, in the console ([ADR 0030](adr/0030-an-mcp-door-for-external-clients.md)).
 
-The console has the same instructions, pre-filled with your platform's address: **Integrations**
-(in the sidebar's *Organisation* group; inside a project, *Configure → Integrations*).
+The console has the same instructions, pre-filled with your platform's address: **Connect my
+assistant**, in the menu under your name (inside a project, *Configure → Integrations*).
 
 ## The door
 
@@ -271,7 +271,7 @@ The door takes a bearer token that **you** mint, with an MCP scope:
 - optionally bound to **one project**: the token then sees nothing else.
 
 A token with an MCP scope is refused by the REST API, and the door refuses a full-access (`*`)
-token. Mint one per client, from **Integrations** in the console or from the CLI:
+token. Mint one per client, from **Connect my assistant** in the console or from the CLI:
 
 ```bash
 tranibor tokens create --name claude-code --scope mcp:write --project acme:billing-api --expires-in-days 30
@@ -294,7 +294,7 @@ it reaches a platform behind your VPN.
 
 When the platform accepts the IdP's tokens and names the client the IdP registered for Claude Code
 (`global.mcp.oauth.clients.claude-code`, [below](#claudeai-claude-mobile-chatgpt)), there is no
-token to mint or paste — the Integrations page shows this command first:
+token to mint or paste — the Connect my assistant page shows this command first:
 
 ```bash
 claude mcp add --transport http --client-id choregos-claude-code --callback-port 33418 \
@@ -386,9 +386,9 @@ an OAuth resource server (RFC 9728) once the platform runs with:
 | `audience` | `TRANIBOR_MCP_OAUTH_AUDIENCE` | the audience your IdP puts in the door's tokens — default `choregos-mcp` |
 | `issuer` | `TRANIBOR_MCP_OAUTH_ISSUER` | empty: the console's own OIDC issuer; set it only for another IdP |
 | `adminScope` | `TRANIBOR_MCP_OAUTH_ADMIN_SCOPE` | `false`; `true` announces `mcp:admin` to the clients, once your IdP has that scope and grants it to them |
-| `clients` | `TRANIBOR_MCP_OAUTH_CLIENTS` | the clients your IdP registered, per client of the Integrations page — `{claude-code: {clientId, callbackPort}, claude-ai: {clientId}}` in the chart, `{"claude-code": {"client_id": …, "callback_port": …}}` as JSON; a name the page does not know stops the API at startup |
+| `clients` | `TRANIBOR_MCP_OAUTH_CLIENTS` | the clients your IdP registered, per client of the Connect my assistant page — `{claude-code: {clientId, callbackPort}, claude-ai: {clientId}}` in the chart, `{"claude-code": {"client_id": …, "callback_port": …}}` as JSON; a name the page does not know stops the API at startup |
 
-With `clients`, the Integrations page shows each registered client's exact setup: the
+With `clients`, the Connect my assistant page shows each registered client's exact setup: the
 `claude mcp add --client-id` command for Claude Code, and for claude.ai the URL and client ID to
 enter in *Settings, Connectors, Add custom connector, Advanced settings* — the client secret is
 never shown there; your administrator holds it.
@@ -424,7 +424,7 @@ allows.
 
 ## The CLI
 
-The `tranibor` CLI is installed from the instance itself (S62-08): **Integrations › CLI** shows the
+The `tranibor` CLI is installed from the instance itself (S62-08): **Connect my assistant › CLI** shows the
 one-line install for the browser's system (`curl -fsSL <instance>/cli/install.sh | sh`, or
 `irm <instance>/cli/install.ps1 | iex` on Windows), the version, every file with its sha256, and the
 first commands (`tranibor login --api-url <instance> --token <full-access token> --org <org>`, or the
@@ -517,7 +517,7 @@ the door does:
   expired token ends the registration; so does the final state, once delivered. Registering inline
   in `message/send` is refused: its answer has no place for the secret.
 
-The console walks through the same steps with the instance's own values: **Integrations › An
+The console walks through the same steps with the instance's own values: **Connect my assistant › An
 application or another agent (A2A)** (`/integrations/a2a`, or `/p/<project>/integrations/a2a` for one
 project). It shows the organisation's card and endpoint, then:
 

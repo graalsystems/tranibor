@@ -388,7 +388,6 @@ export const assistants: Record<keyof typeof english, string> = {
   "assistants.detail.uninstallQuestion":
     "Désinstaller cet assistant ? Ses conversations et ses souvenirs restent jusqu'à la fin de leur conservation.", // lang: fr-ok
   "assistants.detail.uninstall": "Désinstaller", // lang: fr-ok
-  "assistants.integrations.title": "Intégrations", // lang: fr-ok
   "assistants.integrations.description":
     "Branchez Claude, tout client MCP, une application ou un autre agent sur Tranibor. Votre agent liste vos projets, ouvre et suit les dossiers, et vous dit ce qui attend votre décision — avec vos droits, jamais plus. Il ne décide jamais : c'est vous qui décidez, dans la console.", // lang: fr-ok
   "assistants.integrations.unknownTitle": "Client inconnu", // lang: fr-ok

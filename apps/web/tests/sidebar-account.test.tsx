@@ -80,6 +80,7 @@ describe("the sidebar's account block", () => {
     fireEvent.click(within(bar).getByRole("button", { name: BLOCK }));
     expect(within(bar).getByRole("link", { name: "My account" })).toHaveAttribute("href", "/account");
     expect(within(bar).getByRole("link", { name: "My access tokens" })).toHaveAttribute("href", "/account#tokens");
+    expect(within(bar).getByRole("link", { name: "Connect my assistant" })).toHaveAttribute("href", "/integrations");
     expect(within(bar).getByRole("radio", { name: "Light" })).toBeInTheDocument();
     fireEvent.click(within(bar).getByRole("button", { name: "Sign out" }));
     expect(deconnecter).toHaveBeenCalledTimes(1);

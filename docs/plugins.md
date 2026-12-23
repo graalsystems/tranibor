@@ -1656,7 +1656,7 @@ The platform's own agents left the core (ADR 0093 §6, S43-09) for the open-sour
 | `software-delivery` | the 19 delivery agents (triage to the production go/no-go), the skill `madr-4` and ten generic skills (`test-first`, `code-review`…); it needs its extension |
 | `netops` | `netops`, through the organisation's pfSense, Cilium and nginx connectors |
 | `authoring` | `agent-drafter` (the agent draft of the console) and `knowledge-distiller` |
-| `mcp-clients` | the six MCP clients of the Integrations page (ChatGPT, Claude, Copilot, Cursor) |
+| `mcp-clients` | the six MCP clients of the Connect my assistant page (ChatGPT, Claude, Copilot, Cursor) |
 | `requests` | `brief-writer` (role `brief`) and `assistant` (role `deliver`), the agents of `default-request` (ADR 0110) |
 
 They are published, signed, to `ghcr.io/graalsystems/tranibor-agents/<plugin>:<version>` with the

@@ -214,7 +214,7 @@ test("administration: in community, what the enterprise edition adds, without a 
 
 test("integrations: a token for Claude Code, slipped into the snippet", async ({ page }) => {
   await page.goto("/integrations");
-  await expect(page.getByRole("heading", { name: "Integrations", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connect my assistant", level: 1 })).toBeVisible();
   await expect(page.getByTestId("mcp-url")).toHaveText("http://localhost:3000/mcp");
   await expect(page.getByTestId("snippet")).toContainText("claude mcp add --transport http tranibor");
   await page.getByRole("button", { name: "Create an access token" }).click();
@@ -348,7 +348,7 @@ test("agents: the registry, and a connected Claude Code that acts as an external
   // AI clients live on their own page now (S30-04).
   await expect(page.getByTestId("client-tok-claude")).toHaveCount(0);
   await page.goto("/integrations");
-  await expect(page.getByRole("heading", { name: "Integrations", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Connect my assistant", level: 1 })).toBeVisible();
   // Lea's Claude Code token called the door: connected, and attached to its external agent.
   const claude = page.getByTestId("client-tok-claude");
   await expect(claude).toContainText("Connected");

@@ -22,7 +22,7 @@ claude.ai calls from the vendor's cloud and signs in with OAuth: it cannot be ha
 
 ## At the client
 
-The Integrations page of this console is the procedure: it gives the exact snippet for claude.ai, with this
+The **Connect my assistant** page of this console is the procedure: it gives the exact snippet for claude.ai, with this
 platform's address filled in. Open it with the link below the panel.
 
 ## Permissions
@@ -32,7 +32,7 @@ announce only what your role allows.
 
 ## In Tranibor
 
-Open **Integrations**, choose claude.ai and copy the snippet. When the platform names a claude.ai client, the page shows the URL and client ID to enter in Settings, Connectors, Add custom connector; the client secret is never shown there.
+Open **Connect my assistant** in the menu under your name, choose claude.ai and copy the snippet. When the platform names a claude.ai client, the page shows the URL and client ID to enter in Settings, Connectors, Add custom connector; the client secret is never shown there.
 
 ## Test it
 

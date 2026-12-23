@@ -3410,7 +3410,7 @@ tranibor items create staffing --title "Data PM for 6 months" --size M
 An instance has **one host**: `global.publicUrl` (the console) and `global.apiUrl` (the API) are
 what the API builds everything from, namely the OIDC `redirect_uri`
 (`<apiUrl>/api/v1/auth/callback`), the MCP OAuth resource metadata, the commands on the
-Integrations page and the links in notifications. Serve it over HTTPS by putting TLS on the
+Connect my assistant page and the links in notifications. Serve it over HTTPS by putting TLS on the
 ingress (the certificate comes from the platform, or from cert-manager) and by setting both
 URLs to `https://…`. With `kind: httproute` the TLS is the Gateway's listener's; with `kind: ingress`,
 `tranibor-api.ingress.tls` and `tranibor-web.ingress.tls` are each Ingress's `spec.tls`, as written
