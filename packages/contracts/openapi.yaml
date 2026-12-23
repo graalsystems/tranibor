@@ -13237,12 +13237,12 @@ components:
       description: "Content guardrails as floors a lower level only raises (ADR 0257 §7). `injection` and `secrets` are the readable names of `sandbox.prompt_injection` and `sandbox.llm_security_analyzer`; a policy that writes both differently is refused 422."
       properties:
         injection: { type: [string, "null"], enum: [ignore, warn, block, null] }
-        secrets: { type: [string, "null"], enum: [off, mask, null] }
+        secrets: { type: [string, "null"], enum: ["off", mask, null] }
         pii:
           type: [object, "null"]
           additionalProperties: false
           properties:
-            mode: { type: string, enum: [off, mask, block], default: "off" }
+            mode: { type: string, enum: ["off", mask, block], default: "off" }
             types: { type: array, items: { type: string, enum: [email, phone, iban, card, national_id, address, name] } }
         moderation:
           type: [object, "null"]
