@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import ipaddress
 import pathlib
+import re
 import shutil
 import subprocess
 from dataclasses import dataclass, field
@@ -297,6 +298,22 @@ def test_an_agent_does_not_reach_the_apis_public_port(
     """#1061 (ADR 0319): the public port's rate limit believes the `X-Forwarded-For` of any private address,
     a runner's included. The agent reaches the run's API port, never that one."""
     assert not _reaches(policies, agent, pods["api"], 8000), f"{agent.name} reaches the API's public port"
+
+
+def test_the_proof_expects_what_the_rendered_policies_do(
+    policies: list[dict[str, Any]], pods: dict[str, Pod]
+) -> None:
+    """`tools/single-node/proof.sh` probes the same paths on a real k3s, at night only. When the run's API
+    moved to its own port (ADR 0319), it kept expecting the public one open, and failed every night."""
+    script = (CHART.parents[1] / "tools" / "single-node" / "proof.sh").read_text(encoding="utf-8")
+    targets = re.findall(r"([a-z-]+):(\d+):(open|closed)\b", script)
+    # Every Service is named `<release or product>-<role>`, the role being the `pods` fixture's.
+    roles = [(host.split("-", 1)[1], host, int(port), expected) for host, port, expected in targets]
+    assert {role for role, *_ in roles} == {"api", "litellm", "ecphoria", "egress", "postgresql", "temporal"}
+    runner = Pod("probe", dict(RUNNER_POD_LABELS), "10.42.0.99")
+    for role, host, port, expected in roles:
+        reached = _reaches(policies, runner, pods[role], port)
+        assert reached == (expected == "open"), f"the proof expects {host}:{port} {expected}"
 
 
 def test_an_agent_resolves_names(policies: list[dict[str, Any]], pods: dict[str, Pod], agent: Pod) -> None:
