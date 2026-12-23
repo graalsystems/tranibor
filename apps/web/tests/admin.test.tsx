@@ -3,7 +3,6 @@ import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { fillPath } from "@/components/admin/section";
 import { SchemaForm, missingFields, parseMapping, type JsonSchema } from "@/components/schema-form";
-import { versCsv } from "@/lib/csv";
 
 const schema: JsonSchema = {
   type: "object",
@@ -126,12 +125,5 @@ describe("a section's paths", () => {
   it("take the organisation and the row's key, whatever the parameter's name", () => {
     expect(fillPath("/orgs/{org}/scim/tokens/{id}", "acme", "t 1")).toBe("/orgs/acme/scim/tokens/t%201");
     expect(fillPath("/orgs/{org}/saml/providers/{provider_id}", "acme", "p1")).toBe("/orgs/acme/saml/providers/p1");
-  });
-});
-
-describe("the audit CSV export", () => {
-  it("quotes what has to be, and disarms formulas", () => {
-    const csv = versCsv(["a", "b"], [["x,y", 'il a dit "non"'], ["=HYPERLINK(1)", null]]);
-    expect(csv).toBe('a,b\r\n"x,y","il a dit ""non"""\r\n\'=HYPERLINK(1),\r\n');
   });
 });

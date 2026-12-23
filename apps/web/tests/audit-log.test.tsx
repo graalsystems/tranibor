@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuditLog } from "@/components/admin/audit-log";
 import { api } from "@/lib/api";
@@ -36,7 +36,6 @@ function show() {
   );
 }
 
-const bodyRows = () => within(screen.getAllByRole("rowgroup")[1]!).getAllByRole("row");
 
 /** The audit log is a list (OR-1204A-admin-audit, ADR 0265): server filters and pages, a search, no gesture. */
 describe("the audit log", () => {
@@ -45,7 +44,7 @@ describe("the audit log", () => {
     push.mockReset();
   });
 
-  it("searches the loaded entries, pages through the server's, and has no tick nor Create", async () => {
+  it("pages through the server's entries, and has no tick nor Create", async () => {
     vi.mocked(api.audit).mockImplementation(async (params = {}) =>
       params.cursor
         ? { items: [entry("3", "carol@acme.example", "project.delete")], meta: meta(null) }
@@ -56,11 +55,6 @@ describe("the audit log", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(screen.queryByRole("link", { name: /create/i })).toBeNull();
 
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "revoke" } });
-    expect(bodyRows()).toHaveLength(1);
-    expect(screen.getByTestId("search-loaded-only")).toHaveTextContent("2 rows loaded");
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
-
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(screen.getByText("carol@acme.example")).toBeInTheDocument());
     expect(api.audit).toHaveBeenLastCalledWith({
@@ -69,10 +63,10 @@ describe("the audit log", () => {
       action: "",
       since: "",
       until: "",
+      q: "",
       cursor: "c1",
       limit: 50,
     });
-    expect(screen.getByRole("button", { name: /Export the 3 rows/ })).toBeEnabled();
   });
 
   it("filters on the server by actor and target type", async () => {
@@ -89,6 +83,7 @@ describe("the audit log", () => {
         action: "",
         since: "",
         until: "",
+        q: "",
         cursor: undefined,
         limit: 50,
       }),
@@ -162,14 +157,42 @@ describe("the audit log", () => {
     expect(sent?.until).toBe(new Date("2026-12-02T23:59:59.999").toISOString());
   });
 
-  it("finds an entry by its id in the loaded rows", async () => {
-    vi.mocked(api.audit).mockResolvedValue({
-      items: [entry("1", "u", "a.b"), entry("2", "u", "a.b")],
+  it("asks the server for the searched words once two are typed, and says how far back it looked", async () => {
+    vi.mocked(api.audit).mockImplementation(async (params = {}) => ({
+      items: [entry("1", "u", "a.b")],
       meta: meta(null),
-    });
+      search_since: params.q ? "2026-09-24T00:00:00Z" : null,
+    }));
     show();
     await screen.findByText("00000001");
-    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "00000002-aaaa" } });
-    expect(bodyRows()).toHaveLength(1);
+    const box = screen.getByRole("searchbox", { name: "Search the log" });
+    fireEvent.change(box, { target: { value: "j" } });
+    fireEvent.change(box, { target: { value: " jira " } });
+    await waitFor(() => expect(api.audit).toHaveBeenLastCalledWith(expect.objectContaining({ q: "jira" })));
+    expect(vi.mocked(api.audit).mock.calls.map(([params]) => params?.q)).toEqual(["", "jira"]);
+    expect(await screen.findByText(/Searching since/)).toBeInTheDocument();
+    expect(box).toHaveValue(" jira ");
+  });
+
+  it("downloads the server's file of what the filters show", async () => {
+    vi.mocked(api.audit).mockResolvedValue({ items: [entry("1", "u", "a.b")], meta: meta(null) });
+    show();
+    await screen.findByText("00000001");
+    const link = () => screen.getByRole("link", { name: "Export (CSV)" });
+    expect(link()).toHaveAttribute("href", "/api/v1/audit/export?format=csv");
+    fireEvent.change(screen.getByLabelText("Action family"), { target: { value: "org.connector" } });
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "jira" } });
+    await waitFor(() =>
+      expect(link()).toHaveAttribute("href", "/api/v1/audit/export?action=org.connector&q=jira&format=csv"),
+    );
+    expect(screen.getByText(/At most 100,000 entries/)).toBeInTheDocument();
+  });
+
+  it("names the platform on an entry of no organisation", async () => {
+    vi.mocked(api.audit).mockResolvedValue({ items: [entry("1", "u", "auth.login")], meta: meta(null) });
+    show();
+    expect(await screen.findByRole("columnheader", { name: /Organisation/ })).toBeInTheDocument();
+    expect(screen.getByText("Platform")).toBeInTheDocument();
   });
 });
