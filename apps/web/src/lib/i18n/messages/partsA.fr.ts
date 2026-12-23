@@ -397,7 +397,7 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.knowledgeBase.upload": "Téléverser des documents", // lang: fr-ok
   "partsA.knowledgeBase.toUpload": "Documents à téléverser", // lang: fr-ok
   "partsA.knowledgeBase.formats":
-    "Office, PDF, HTML, markdown ou texte, convertis en arrière-plan ; un PDF scanné échoue (pas d'OCR).", // lang: fr-ok
+    "Office, PDF, HTML, markdown ou texte, convertis en arrière-plan ; les pages scannées d'un PDF sont lues une fois l'OCR activé pour la base.", // lang: fr-ok
   "partsA.knowledgeBase.readOnly":
     "Vous pouvez lire cette base de connaissances, mais pas la modifier.", // lang: fr-ok
   "partsA.knowledgeBase.noDocument": "Aucun document pour l'instant", // lang: fr-ok
@@ -700,6 +700,40 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.knowledgeIndex.languageSave": "Changer la langue", // lang: fr-ok
   "partsA.knowledgeIndex.languageReindex":
     "Réindexation en arrière-plan : les résultats peuvent changer un instant.", // lang: fr-ok
+  "partsA.knowledgeOcr.title":
+    "Lecture des pages scannées (OCR)", // lang: fr-ok
+  "partsA.knowledgeOcr.help":
+    "Une page de PDF sans couche de texte (un scan, une diapositive dont le texte a été vectorisé) est lue par un modèle, page par page, une fois l'OCR activé. Le texte lu est signalé comme tel dans le document et dans chaque citation. Désactivé par défaut.", // lang: fr-ok
+  "partsA.knowledgeOcr.enabled":
+    "Lire les pages sans texte des PDF de cette base", // lang: fr-ok
+  "partsA.knowledgeOcr.model":
+    "Modèle", // lang: fr-ok
+  "partsA.knowledgeOcr.localHint":
+    "Celui de la plateforme : tourne dans l'API, n'envoie rien nulle part, ne coûte rien.", // lang: fr-ok
+  "partsA.knowledgeOcr.gatewayHint":
+    "Un modèle de la passerelle : payant, il reçoit chaque page en image, sous la classe de données de la base. Au choix d'un administrateur.", // lang: fr-ok
+  "partsA.knowledgeOcr.maxPages":
+    "Pages lues par document, au plus", // lang: fr-ok
+  "partsA.knowledgeOcr.maxUsd":
+    "Budget par mois (dollars US)", // lang: fr-ok
+  "partsA.knowledgeOcr.estimate":
+    "Estimer", // lang: fr-ok
+  "partsA.knowledgeOcr.save":
+    "Enregistrer l'OCR", // lang: fr-ok
+  "partsA.knowledgeOcr.estimated":
+    "{pages} pages à lire dans {documents} documents avec {model} ({cached} déjà lues, {over} au-delà du plafond) : environ {cost}.", // lang: fr-ok
+  "partsA.knowledgeOcr.saved":
+    "Enregistré : les documents qui ont des pages à lire sont reconvertis en arrière-plan.", // lang: fr-ok
+  "partsA.knowledgeOcr.readBy":
+    "Pages {pages} sur {total} lues par OCR ({model}), non tirées du fichier.", // lang: fr-ok
+  "partsA.knowledgeOcr.unread":
+    "Les pages {pages} n'ont pas de couche de texte et n'ont pas été lues : les avertissements disent pourquoi.", // lang: fr-ok
+  "partsA.knowledgeOcr.readAgainWith":
+    "Relire les pages avec", // lang: fr-ok
+  "partsA.knowledgeOcr.baseModel":
+    "Le modèle de la base", // lang: fr-ok
+  "partsA.knowledgeOcr.readAgain":
+    "Relire", // lang: fr-ok
   "partsA.picker.suggestions": "Suggestions", // lang: fr-ok
   "partsA.picker.loading": "Chargement…", // lang: fr-ok
   "partsA.picker.failed": "La liste n'a pas pu être lue.", // lang: fr-ok
@@ -729,7 +763,7 @@ export const partsA: Record<keyof typeof english, string> = {
   "partsA.knowledgeHealth.level.blocking": "À corriger : non servi, ou plus suivi", // lang: fr-ok
   "partsA.knowledgeHealth.level.improve": "À améliorer", // lang: fr-ok
   "partsA.knowledgeHealth.level.info": "Pour information", // lang: fr-ok
-  "partsA.knowledgeHealth.needsNewFile": "Ce fichier ne contient aucun texte à lire (un scan, ou un texte vectorisé). Le convertir à nouveau n'y change rien : remplacez-le par une version dont le texte se sélectionne.", // lang: fr-ok
+  "partsA.knowledgeHealth.needsNewFile": "Ce fichier ne contient aucun texte à lire (un scan, ou un texte vectorisé), et l'OCR ne lit que les pages d'un PDF. Le convertir à nouveau n'y change rien : remplacez-le par une version dont le texte se sélectionne.", // lang: fr-ok
   "partsA.knowledgeHealth.goDocuments": "Les voir dans les documents", // lang: fr-ok
   "partsA.knowledgeHealth.goSources": "Aller aux sources", // lang: fr-ok
   "partsA.knowledgeHealth.line.index_failed": "Documents convertis mais refusés par l'index de recherche", // lang: fr-ok

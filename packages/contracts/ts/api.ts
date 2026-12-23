@@ -4966,7 +4966,7 @@ export type KnowledgeReadBy = {
 
 export type KnowledgeOcrSetting = {
   enabled?: boolean | null;
-  /** the OCR model; null: the organisation's default (`local/tesseract`). Any other is refused until gateway vision models read pages (ADR 0354, S88-29) */
+  /** the OCR model; null: the organisation's default (`local/tesseract`). Another is a catalogue model enabled for `ocr` that reads images and that the base's data class admits; choosing it needs `agent:manage` (ADR 0354) */
   model?: string | null;
   max_pages_per_document?: number | null;
   max_usd_per_month?: number | null;

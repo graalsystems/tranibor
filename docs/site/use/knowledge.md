@@ -132,6 +132,15 @@ table with the values Excel last saved. What it loses: **images and charts are n
 PDF page is read by OCR only in a base that has it turned on; elsewhere a scanned PDF fails, and a scanned page
 inside another PDF is named in the document's warnings.
 
+**Turning OCR on.** In the **Documents** tab, the **Reading scanned pages (OCR)** card turns OCR on for the base,
+chooses the model, and caps the pages read per document and the spend per month. **Estimate** says how many pages
+the base would read, and what it would cost, before anything is spent; saving converts again the documents that
+have pages to read. The platform's own model, `local/tesseract`, sends nothing anywhere and costs nothing. A
+gateway model enabled for OCR in **Models** reads harder pages, but it is paid and receives each page as an
+image, so only an administrator chooses it, and only if the base's data class admits it. A document's viewer says
+which pages were read by OCR and by which model, and **Read again** reads them with another model for that
+document alone. Text read by OCR may hold misread words: every passage taken from it says so where it is cited.
+
 ## Choose how runs read it
 
 On the base's page, the **How runs read it** card sets the **Serving mode**:
@@ -228,7 +237,7 @@ not list are left alone. These commands need an organisation admin's token.
 
 | Symptom | What to do |
 | :-- | :-- |
-| A document reads **Failed** | Read its reason: a scanned PDF, a file too large, a format the converter does not read. Fix the file and upload it again |
+| A document reads **Failed** | Read its reason: a file too large, a format the converter does not read. Fix the file and upload it again. A scanned PDF fails only while OCR is off: turn it on for the base (**Documents** tab) |
 | A source cannot be added: the host is not allowed | The organisation must open that host for its network. An admin presses **Allow and continue**; anyone else presses **Ask an administrator** |
 | A Confluence or SharePoint source cannot sync | The organisation has no connector of that kind yet; ask an organisation admin |
 | An MCP source fails with "answers people only" | The connector has no credential of its own; a sync acts for nobody. Ask an admin to give it one |

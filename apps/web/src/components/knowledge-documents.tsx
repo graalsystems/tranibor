@@ -16,6 +16,7 @@ import {
   type Tone,
 } from "@/components/ui";
 import { Download, FileText, Upload } from "lucide-react";
+import { KnowledgeDocumentOcrLine } from "@/components/knowledge-ocr";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { relative } from "@/lib/format";
@@ -521,6 +522,18 @@ export function KnowledgeDocuments({
         title={document.data?.title ?? t("partsA.knowledgeBase.document")}
       >
         <div data-testid="knowledge-document-viewer">
+          {document.data && (
+            <KnowledgeDocumentOcrLine
+              org={org}
+              slug={slug}
+              document={document.data}
+              canEdit={can.edit}
+              onChange={() => {
+                void document.refetch();
+                void onChange();
+              }}
+            />
+          )}
           {document.error ? (
             <ErrorNote>{String(document.error)}</ErrorNote>
           ) : !document.data ? (

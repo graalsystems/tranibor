@@ -9,6 +9,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { KnowledgeAccess } from "@/components/knowledge-access";
 import { KnowledgeDataClass } from "@/components/knowledge-data-class";
+import { KnowledgeOcr } from "@/components/knowledge-ocr";
 import { KnowledgeDistill } from "@/components/knowledge-distill";
 import { KnowledgeConflictsCard } from "@/components/knowledge-conflicts";
 import { KnowledgeDocuments } from "@/components/knowledge-documents";
@@ -320,12 +321,23 @@ export function KnowledgeBaseView({
           </>
         ))}
       {tab === "documents" && (
-        <KnowledgeDocuments
-          org={org}
-          slug={slug}
-          base={data}
-          onChange={refresh}
-        />
+        <>
+          {/* OCR (ADR 0354) reads the files of a built-in base: an external one has no `ocr`. */}
+          {data.ocr && (
+            <KnowledgeOcr
+              org={org}
+              base={data}
+              canEdit={can.edit}
+              onChange={() => void refresh()}
+            />
+          )}
+          <KnowledgeDocuments
+            org={org}
+            slug={slug}
+            base={data}
+            onChange={refresh}
+          />
+        </>
       )}
       {tab === "sources" && (
         <KnowledgeSources

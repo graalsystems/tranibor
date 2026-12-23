@@ -379,7 +379,7 @@ export const partsA = {
   "partsA.knowledgeBase.upload": "Upload documents",
   "partsA.knowledgeBase.toUpload": "Documents to upload",
   "partsA.knowledgeBase.formats":
-    "Office, PDF, HTML, markdown or text, converted in the background; a scanned PDF fails (no OCR).",
+    "Office, PDF, HTML, markdown or text, converted in the background; the scanned pages of a PDF are read once OCR is on for the base.",
   "partsA.knowledgeBase.readOnly":
     "You can read this knowledge base but not change it.",
   "partsA.knowledgeBase.noDocument": "No document yet",
@@ -677,6 +677,40 @@ export const partsA = {
   "partsA.knowledgeIndex.languageSave": "Change language",
   "partsA.knowledgeIndex.languageReindex":
     "Re-indexing in the background: results may change for a moment.",
+  "partsA.knowledgeOcr.title":
+    "Reading scanned pages (OCR)",
+  "partsA.knowledgeOcr.help":
+    "A PDF page without a text layer (a scan, a slide whose text was drawn as shapes) is read by a model, page by page, once OCR is on. The text read is marked as such in the document and in every citation. Off by default.",
+  "partsA.knowledgeOcr.enabled":
+    "Read the pages without text of this base's PDFs",
+  "partsA.knowledgeOcr.model":
+    "Model",
+  "partsA.knowledgeOcr.localHint":
+    "The platform's own: runs in the API, sends nothing anywhere, costs nothing.",
+  "partsA.knowledgeOcr.gatewayHint":
+    "A gateway model: paid, it receives each page as an image, under the base's data class. An administrator's to choose.",
+  "partsA.knowledgeOcr.maxPages":
+    "Pages read per document, at most",
+  "partsA.knowledgeOcr.maxUsd":
+    "Budget per month (US dollars)",
+  "partsA.knowledgeOcr.estimate":
+    "Estimate",
+  "partsA.knowledgeOcr.save":
+    "Save OCR",
+  "partsA.knowledgeOcr.estimated":
+    "{pages} pages to read in {documents} documents with {model} ({cached} already read, {over} past the cap): about {cost}.",
+  "partsA.knowledgeOcr.saved":
+    "Saved: the documents with pages to read are converted again in the background.",
+  "partsA.knowledgeOcr.readBy":
+    "Pages {pages} of {total} read by OCR ({model}), not taken from the file.",
+  "partsA.knowledgeOcr.unread":
+    "Pages {pages} hold no text layer and were not read: the warnings say why.",
+  "partsA.knowledgeOcr.readAgainWith":
+    "Read the pages again with",
+  "partsA.knowledgeOcr.baseModel":
+    "The base's model",
+  "partsA.knowledgeOcr.readAgain":
+    "Read again",
   "partsA.picker.suggestions": "Suggestions",
   "partsA.picker.loading": "Loading…",
   "partsA.picker.failed": "The list could not be read.",
@@ -706,7 +740,7 @@ export const partsA = {
   "partsA.knowledgeHealth.level.blocking": "To fix: not served, or no longer followed",
   "partsA.knowledgeHealth.level.improve": "Could be better",
   "partsA.knowledgeHealth.level.info": "For information",
-  "partsA.knowledgeHealth.needsNewFile": "This file holds no text to read (a scan, or text turned into shapes). Converting it again changes nothing: replace it with a version whose text can be selected.",
+  "partsA.knowledgeHealth.needsNewFile": "This file holds no text to read (a scan, or text turned into shapes), and OCR reads only the pages of a PDF. Converting it again changes nothing: replace it with a version whose text can be selected.",
   "partsA.knowledgeHealth.goDocuments": "Show them in the documents",
   "partsA.knowledgeHealth.goSources": "Go to the sources",
   "partsA.knowledgeHealth.line.index_failed": "Documents converted but refused by the search index",
