@@ -270,7 +270,8 @@ async def test_a_discussion_that_carries_an_enabled_schedule_is_not_erased(
         await purge_conversations(session, later)
     async with session_scope(orgs="*") as session:
         kept = await session.get(AgentSessionRecord, conversation)
-        assert kept is not None and aware(kept.retention_until) > later
+        assert kept is not None, "held by its schedule, though no run has moved its date yet"
+        assert aware(kept.retention_until) <= later
 
     assert (await client.delete(f"{API}/artifacts/{artifact}/schedule")).status_code == 204
     async with session_scope(orgs="*") as session:

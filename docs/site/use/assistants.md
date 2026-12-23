@@ -166,7 +166,8 @@ Mermaid's usual kinds; mind maps and architecture diagrams are not drawn.
 #### Keep an artifact
 
 An artifact is yours alone, and it lives as long as its discussion: when the discussion is deleted, by you or
-at the end of its retention, the artifact is erased with it. To hold on to one, keep it.
+at the end of its retention, the artifact is erased with it. To hold on to one, keep it. While an artifact of the
+discussion is made again on a schedule, the retention leaves the discussion; deleting it yourself still erases it.
 
 1. Open the artifact's preview and press **Keep**. The button stays pressed, and the line beside it says that
    the artifact is kept.

@@ -1074,6 +1074,10 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.delegation.state.not_needed": "Inutile", // lang: fr-ok
   "shell.automation.delegation.none": "Une exécution planifiée ne démarre pas tant que vous n'avez pas accepté les lectures qu'elle fait en votre nom.", // lang: fr-ok
   "shell.automation.delegation.until": "Jusqu'au {when}.", // lang: fr-ok
+  "shell.automation.delegation.untilProvider": "Jusqu'au {when} : votre fournisseur d'identité met alors fin à la session.", // lang: fr-ok
+  "shell.automation.delegation.renew": "Renouveler l'accord", // lang: fr-ok
+  "shell.automation.delegation.endsSoon": "Il se termine bientôt : renouvelez-le pour que les exécutions planifiées continuent.", // lang: fr-ok
+  "shell.automation.delegation.renewed": "Accord renouvelé. La planification reste telle quelle.", // lang: fr-ok
   "shell.automation.delegation.agree": "Accepter les lectures en mon nom ({reads})", // lang: fr-ok
   "shell.automation.delegation.revoke": "Révoquer l'accord", // lang: fr-ok
   "shell.automation.delegation.agreed": "Accepté auprès du fournisseur d'identité : les exécutions planifiées lisent en votre nom.", // lang: fr-ok

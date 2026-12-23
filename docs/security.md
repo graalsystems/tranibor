@@ -1279,7 +1279,9 @@ is narrow and visible:
   once: a delegation of the task granted since it was asked refuses it, and the handshake cookie goes with the
   first answer. A delegation agreed for longer than the provider's offline session maximum (Keycloak's
   `offlineSessionMaxLifespan`) stops holding at that limit: the provider no longer renews the token, each delegated
-  read is refused (`identity_unavailable`), and the person agrees again; the console still shows the expiry chosen.
+  read is refused (`identity_unavailable`), and the person agrees again. A deployment that declares that maximum
+  (`TRANIBOR_OFFLINE_SESSION_MAX_DAYS`, ADR 0356) has the delegation end then, and the console say so; without it,
+  the console shows the expiry chosen.
 - **Refused at every read and every run** (`assistant_delegations.check`, nothing cached): revoked, expired,
   the person left the audience (their groups, from their user row) or the organisation, or the digest of the
   task's needs in the installed manifest changed (a new agreement is then needed). A refused delegation is

@@ -95,6 +95,52 @@ describe("ReadsInYourName", () => {
     await waitFor(() => expect(mocks.revokeArtifactDelegation).toHaveBeenCalledWith("a9"));
   });
 
+  it("says which bound ends the agreement", async () => {
+    mocks.artifactDelegation.mockResolvedValue({ ...ACTIVE, bounded_by: "identity_provider" });
+    draw();
+    expect(await screen.findByTestId("automation-delegation-state")).toHaveTextContent("your identity provider ends the session then");
+  });
+
+  it("does not put it on the provider when the days agreed end it", async () => {
+    mocks.artifactDelegation.mockResolvedValue({ ...ACTIVE, bounded_by: "agreement" });
+    draw();
+    expect(await screen.findByTestId("automation-delegation-state")).toHaveTextContent("Until");
+    expect(screen.getByTestId("automation-delegation-state")).not.toHaveTextContent("identity provider");
+  });
+
+  it("renews an agreement that still holds, with the reads shown, and says so", async () => {
+    mocks.artifactDelegation.mockResolvedValue({ ...ACTIVE, expires_at: new Date(Date.now() + 40 * 86_400_000).toISOString() });
+    draw();
+    const renew = await screen.findByRole("button", { name: "Renew the agreement" });
+    expect(screen.queryByText(/It ends soon/)).toBeNull();
+    fireEvent.click(renew);
+    await waitFor(() => expect(mocks.agreeArtifactDelegation).toHaveBeenCalledWith("a9", { version: 2, agree_to: ["ledger__list_expenses"] }));
+    expect(await screen.findByText(/Agreement renewed/)).toBeInTheDocument();
+  });
+
+  it("keeps the renewal from being pressed while a read is refused to the schedule", async () => {
+    const refused = [{ connector: "ledger", operation: "list_expenses", code: "connector_off_schedule" as const, sentence: "Off schedules." }];
+    mocks.artifactDelegation.mockResolvedValue({ ...ACTIVE, refused_reads: refused });
+    draw();
+    expect(await screen.findByRole("button", { name: "Renew the agreement" })).toBeDisabled();
+  });
+
+  it.each([
+    ["within the reminder's default delay", { expires_at: new Date(Date.now() + 3 * 86_400_000).toISOString() }],
+    ["once its owner was reminded", { expires_at: new Date(Date.now() + 20 * 86_400_000).toISOString(), delegation: { ...ACTIVE.delegation, reminded_at: "2026-12-20T08:00:00Z" } }],
+  ])("puts the renewal forward %s", async (_, over) => {
+    mocks.artifactDelegation.mockResolvedValue({ ...ACTIVE, ...over });
+    draw();
+    expect(await screen.findByText(/It ends soon/)).toBeInTheDocument();
+  });
+
+  it("offers no renewal of an agreement that does not hold", async () => {
+    mocks.artifactDelegation.mockResolvedValue({ ...ACTIVE, state: "expired", reason: "the delegation has expired" });
+    draw();
+    expect(await screen.findByRole("button", { name: /Agree to the reads/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Renew the agreement" })).toBeNull();
+  });
+
   it("draws nothing for a recipe that reads nothing", async () => {
     mocks.artifactDelegation.mockResolvedValue({ ...NONE, state: "not_needed", agree_to: [], reads: [] });
     const { container } = draw();

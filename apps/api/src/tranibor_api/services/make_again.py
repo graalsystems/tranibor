@@ -42,6 +42,8 @@ stops saying "agree to the reads on its page"; the run's work item names the del
 its reads in their name is judged. Moving the schedule to a revision the delegation does not cover asks for a
 new agreement first. A revision that names a read the organisation's policy forbids, or one of a connector
 kept off schedules, is neither scheduled nor started (409 `not_on_schedule`, S108-02, ADR 0356 §3).
+A schedule that is on holds its discussion against the retention (`assistant_retention`), and each run it
+starts moves the discussion's clock (ADR 0356 §7).
 
 **Testing the schedule now.** `rehearse` (S102-27, ADR 0338 §2): the owner, in their session, starts now the
 run the schedule would start at its next window, by the same path (the revision the schedule runs, as the
@@ -54,9 +56,9 @@ call of it refused under the delegation is said on the run (`make_jobs.REHEARSAL
 the schedule.
 
 **Suspended** (S108-03, ADR 0356 §4, `services.org_automations`). An administrator's suspension starts no
-window and refuses the owner's `put_schedule` and `delete_schedule`, and its pause, resume and deletion from
-My space (409 `automation_suspended`); a run by hand stays theirs, and what stops a schedule by itself still
-stops a suspended one.
+window and refuses the owner's `put_schedule`, `delete_schedule` and `rehearse`, and its pause, resume and
+deletion from My space (409 `automation_suspended`); a run by hand stays theirs, and what stops a schedule by
+itself still stops a suspended one.
 """
 
 from __future__ import annotations
@@ -90,6 +92,7 @@ from ..rbac import Permission, Principal
 from . import assistants, discussion_files, make_jobs, person_artifacts, recipe_tools, scheduled_reads
 from .assistant_access import holds
 from .assistant_tasks import ON_DEMAND, latest_window, over_budget, start_run, task_declaration
+from .conversation_turns import retention_until
 from .conversation_web import is_tainted
 from .handed_files import HandedFile, slug
 
@@ -830,6 +833,9 @@ async def _fire(session: AsyncSession, found: ArtifactSchedule, now: datetime) -
             logger.info("artifact.schedule_refused", artifact=found.artifact_id, reason=reason[:200])
         return None
     found.last_run_at, found.last_work_item_id, found.last_refusal = now, item.id, None
+    # A run moves the discussion's clock as a turn does (ADR 0356 §7), once per window (`_claim`): a schedule
+    # that ends leaves the discussion its full retention after its last run.
+    ready.record.retention_until = retention_until(ready.record, now)
     return f"again:{taken}" if created else None
 
 
@@ -840,8 +846,9 @@ async def rehearse(
     next window would (`_fire`), as the owner with their rights now, under the delegation that holds for it,
     its initiator `subscriber:`, so that its reads in their name go through the delegation and not through
     their session. Their session only (403 `decision_requires_session`); 404 for anyone else; 409
-    `not_scheduled` without a schedule; refused, before anything starts, as the window would be (409
-    `delegation_required`, `no_recipe`, `assistant_not_ready`, …; 403 `automations_off`, …), and then nothing
+    `not_scheduled` without a schedule, `automation_suspended` while an administrator holds it; refused,
+    before anything starts, as the window would be (409 `delegation_required`,
+    `no_recipe`, `assistant_not_ready`, …; 403 `automations_off`, …), and then nothing
     else happens: the schedule is left as it was (no window claimed, no `stopped`, no `last_refusal`, no last
     run), whether it is on or stopped."""
     require_person_session(principal, "testing an artifact's schedule")
@@ -850,6 +857,7 @@ async def rehearse(
     found = await schedule_of(session, head.id)
     if found is None:
         raise _refused(NOT_SCHEDULED, "this artifact has no schedule: set one, then test it")
+    refuse_suspended(found)  # it would run as the schedule an administrator holds (ADR 0356 §4)
     user = await session.get(User, found.owner_user_id)
     if user is None:
         raise not_found("Artifact", artifact_id)

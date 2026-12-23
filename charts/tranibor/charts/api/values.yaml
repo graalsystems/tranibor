@@ -49,6 +49,11 @@ trustedProxyHops: 0
 # runners can reach the public port again (#1061).
 internalListener:
   alsoOnPublicPort: false
+# How long the identity provider lets an offline session live, in days (`TRANIBOR_OFFLINE_SESSION_MAX_DAYS`,
+# ADR 0356). Keycloak: the realm's `offlineSessionMaxLifespan` (in seconds there), only when its
+# `offlineSessionMaxLifespanEnabled` is on. A standing delegation that holds an offline token then ends at
+# the sooner of this and of the days agreed, and the console says so. Empty: unbounded.
+offlineSessionMaxDays: ""
 # The run's API (`/api/v1/internal/*`, ADR 0144) is what a run's pod calls with its run token. The
 # route below sends the whole `/api` prefix of the public hostnames to the API, so it answered there
 # too. `internalApiGuard` (`TRANIBOR_INTERNAL_API_GUARD`) says what the API does with such a request
