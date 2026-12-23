@@ -48,8 +48,10 @@ def upgrade() -> None:
     )
     for name, table, column in INDEXES:
         op.create_index(name, table, [column])
-    if op.get_bind().dialect.name == "postgresql":  # SQLite enforces no length
-        op.alter_column("audit_log", "target_id", type_=sa.String(length=128), existing_nullable=True)
+    with op.batch_alter_table("audit_log") as batch:
+        batch.alter_column(
+            "target_id", type_=sa.String(length=128), existing_type=sa.String(length=64), existing_nullable=True
+        )
 
 
 def downgrade() -> None:

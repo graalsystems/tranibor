@@ -26,7 +26,7 @@ from tranibor_api.services import data_retention, run_audit
 from tranibor_api.services.data_retention import KINDS, DataPruner, rules_from
 from tranibor_core import utcnow
 
-from .conftest import login
+from .conftest import SUITE_ON_POSTGRES, login
 from .kits.closed_runs import a_run, token_of
 
 OLD = timedelta(days=200)
@@ -135,6 +135,27 @@ async def test_a_run_detail_goes_only_behind_its_summary(project: dict[str, Any]
     assert again.rows["run_detail"] == 0 and again.backfilled == 0
 
 
+async def test_a_run_id_longer_than_64_characters_is_the_entry_s_target(project: dict[str, Any]) -> None:
+    run_id = await a_past_run(project)
+    long_id = f"{run_id}-{'x' * 70}"
+    async with session_scope(orgs="*") as session:
+        run = await session.get(Run, run_id)
+        assert run is not None
+        session.add(
+            Run(
+                id=long_id,
+                work_item_id=run.work_item_id,
+                project_id=run.project_id,
+                stage_role="implement",
+                status="succeeded",
+                ended_at=utcnow() - OLD,
+            )
+        )
+    result = await DataPruner(every_rule(), pause_s=0).run_pass()
+    assert result.backfilled == 2 and not result.failed
+    assert await count(AuditLog, AuditLog.target_id == long_id) == 1
+
+
 async def test_a_run_whose_summary_fails_keeps_its_detail(
     project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -202,14 +223,16 @@ async def test_the_platform_administrator_reads_each_kind(
     before = (await client.get("/api/v1/platform/data-retention")).json()
     detail = {item["kind"]: item for item in before["items"]}["run_detail"]
     assert [item["kind"] for item in before["items"]] == [kind.key for kind in data_retention.KINDS]
-    assert detail["days"] == 90 and detail["rows"] == 4 and detail["last_pass_at"] is None
+    assert detail["days"] == 90 and detail["last_pass_at"] is None
     assert detail["oldest"] is not None
     assert before["compaction"]["enabled"] is False
 
     await DataPruner(every_rule(90), pause_s=0).run_pass()
     after = (await client.get("/api/v1/platform/data-retention")).json()
     detail = {item["kind"]: item for item in after["items"]}["run_detail"]
-    assert detail["rows"] == 1 and detail["last_deleted"] == 3 and detail["last_pass_at"] is not None
+    assert detail["last_deleted"] == 3 and detail["last_pass_at"] is not None
+    if not SUITE_ON_POSTGRES:  # there the rows are `pg_class`'s estimate, stale until an analyze
+        assert detail["rows"] == 1
 
     await login(client, "someone@northwind.dev")
     assert (await client.get("/api/v1/platform/data-retention")).status_code == 403
