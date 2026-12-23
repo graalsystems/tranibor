@@ -23,6 +23,7 @@ from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Literal
 
 from .errors import TraniborError
@@ -325,6 +326,33 @@ def use_policy(policy: EgressPolicy, family: str = "api", origin: str = "") -> I
         _SCOPE.reset(token)
 
 
+#: When this process last called a host under an organisation's rule: (organisation, the rule's host) -> when.
+#: Memory only, and one entry a rule at most: the API and the workers write it down from time to time
+#: (`take_calls`), so that a call never waits for the database, nor fails with it.
+_CALLS: dict[tuple[str, str], datetime] = {}
+
+
+def note_call(scope: EgressScope, host: str, port: int = 443) -> None:
+    """A call the policy let through is about to leave: remember when, for each rule that opens it."""
+    name, now = normalize_host(host, allow_wildcard=True), datetime.now(UTC)
+    for rule in scope.policy.rules:
+        if rule.covers(name, port, scope.family):
+            _CALLS[scope.policy.org, rule.host] = now
+
+
+def take_calls() -> dict[tuple[str, str], datetime]:
+    """What `note_call` remembered since the last time, forgotten here."""
+    taken = dict(_CALLS)
+    _CALLS.clear()
+    return taken
+
+
+def put_back_calls(calls: Mapping[tuple[str, str], datetime]) -> None:
+    """Remember again what `take_calls` gave and nobody could write down; a later call noted since wins."""
+    for key, at in calls.items():
+        _CALLS[key] = max(at, _CALLS.get(key, at))
+
+
 def check_current(host: str, port: int = 443) -> None:
     """The host pre-check for a call that cannot go through the guarded transport (a subprocess)."""
     scope = _SCOPE.get()
@@ -333,6 +361,7 @@ def check_current(host: str, port: int = 443) -> None:
             raise EgressRefusedError(normalize_host(host), port, "api", "no_policy_in_context")
         return
     scope.policy.check(host, port, scope.family, scope.origin)
+    note_call(scope, host, port)
 
 
 def ceiling_from(raw: Mapping[str, Iterable[str]] | None) -> dict[str, tuple[str, ...]]:

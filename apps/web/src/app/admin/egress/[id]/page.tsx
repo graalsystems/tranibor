@@ -33,6 +33,7 @@ import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import type { EgressRule } from "@/lib/types";
 import {
+  LastCall,
   RuleOrigin,
   RuleUses,
   statusTone,
@@ -165,6 +166,14 @@ function RuleView({
           <dd>
             <RuleOrigin origin={rule.origin} />
           </dd>
+          {(rule.last_called_at || rule.calls_recorded_since) && (
+            <>
+              <dt className="text-ink-muted">{t("admin.egress.lastCall")}</dt>
+              <dd>
+                <LastCall rule={rule} />
+              </dd>
+            </>
+          )}
           {(rule.unused || !!rule.uses?.length) && (
             <>
               <dt className="text-ink-muted">{t("admin.egress.usedBy")}</dt>

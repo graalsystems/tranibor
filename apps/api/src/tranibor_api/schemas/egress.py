@@ -48,6 +48,11 @@ class EgressRule(Dto):
     unused: bool = False
     #: the one use in `uses` is the only known one: without it, nothing would name this host
     sole_use: bool = False
+    #: When the platform last called this host under this rule, the agents' runs included; to a few minutes.
+    #: For whoever decides, read by the overview; `None` elsewhere, or when no call was recorded.
+    last_called_at: datetime | None = None
+    #: since when the calls are recorded: no call before it means nothing
+    calls_recorded_since: datetime | None = None
 
 
 class EgressTarget(Dto):

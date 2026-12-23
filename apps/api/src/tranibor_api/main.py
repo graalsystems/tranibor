@@ -172,6 +172,7 @@ from .services.assistant_retention import retention_loop
 from .services.assistant_tasks import task_loop
 from .services.connector_discovery import discovery_loop
 from .services.conversation_gate import set_conversation_source
+from .services.egress_calls import write_calls_forever
 from .services.installed_suites import installed_suite_source
 from .services.mcp_catalogue_feed import feed_loop as mcp_catalogue_feed_loop
 from .services.plugin_defaults import check_configuration, reconcile_in_background
@@ -317,8 +318,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     # Slack's Socket Mode (ADR 0273 §6): one connection per chat connector in mode `socket`; no task when off.
     chat_socket = chat_socket_service.start(settings)
-    # Calls through an outpost that ran out of time where nobody polls or calls any more (ADR 0149 §5).
-    background = [asyncio.create_task(outpost_rendezvous.sweep_loop())] if settings.outposts else []
+    # When each opened host was last called (ADR 0066); and the calls through an outpost that ran out of time
+    # where nobody polls or calls any more (ADR 0149 §5).
+    background = [
+        asyncio.create_task(loop)
+        for loop in (write_calls_forever(), *([outpost_rendezvous.sweep_loop()] if settings.outposts else []))
+    ]
     yield
     if settings.demo_plugin_servers:
         from .services.plugin_servers import stop_in_process_servers

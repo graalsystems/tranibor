@@ -854,6 +854,8 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.egress.status.requested": "demandé", // lang: fr-ok
   "admin.egress.status.refused": "refusé", // lang: fr-ok
   "admin.egress.status.revoked": "révoqué", // lang: fr-ok
+  "admin.egress.lastCall": "Dernier appel", // lang: fr-ok
+  "admin.egress.noCallSince": "Aucun relevé ; suivi commencé {when}", // lang: fr-ok
   "admin.egress.usedBy": "Utilisé par", // lang: fr-ok
   "admin.egress.moreUses": "et {count} de plus", // lang: fr-ok
   "admin.egress.unused": "Aucun usage connu", // lang: fr-ok

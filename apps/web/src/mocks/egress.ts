@@ -27,9 +27,11 @@ export const egressRules: EgressRule[] = [
 ];
 
 /** What names the demo's hosts, for whoever decides (as the API: nobody else is told). */
-const USES: Record<string, Pick<EgressRule, "uses" | "unused" | "sole_use">> = {
-  "eg-4": { uses: [{ kind: "connector", name: "entra-acme", ref: "entra-acme" }], sole_use: true },
-  "eg-5": { uses: [], unused: true },
+const USES: Record<string, Pick<EgressRule, "uses" | "unused" | "sole_use" | "last_called_at" | "calls_recorded_since">> = {
+  "eg-1": { last_called_at: iso(3), calls_recorded_since: iso(60 * 24) },
+  "eg-2": { calls_recorded_since: iso(60 * 24) },
+  "eg-4": { uses: [{ kind: "connector", name: "entra-acme", ref: "entra-acme" }], sole_use: true, last_called_at: iso(45), calls_recorded_since: iso(60 * 20) },
+  "eg-5": { uses: [], unused: true, calls_recorded_since: iso(60 * 24 * 40) },
 };
 
 let counter = 5;
