@@ -348,10 +348,10 @@ async def test_network_activity_groups_by_host_and_is_refused_without_audit_read
             __import__("datetime").datetime.now(__import__("datetime").UTC) + timedelta(days=1)
         ).isoformat()
     }
-    assert (await client.get("/api/v1/orgs/northwind/network-activity", params=future)).json() == {"rows": []}
+    assert (await client.get("/api/v1/orgs/northwind/network-activity", params=future)).json()["rows"] == []
     assert (
         await client.get("/api/v1/orgs/northwind/network-activity", params={"project": "nope"})
-    ).json() == {"rows": []}
+    ).json() == {"rows": [], "has_more": False}
 
     added = await client.post(
         "/api/v1/orgs/northwind/members", json={"email": "dev@northwind.dev", "role": "contributor"}

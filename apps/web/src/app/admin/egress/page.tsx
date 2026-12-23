@@ -20,7 +20,7 @@ import {
   ReadState,
 } from "@/components/ui";
 import { api } from "@/lib/api";
-import { familyLabel, outsideCeiling } from "@/lib/egress";
+import { boundsLine, familyLabel, outsideCeiling, seenIn } from "@/lib/egress";
 import { relative } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -49,7 +49,6 @@ export default function EgressPage() {
     setError(null);
     try {
       await gesture();
-      await refresh();
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -57,6 +56,8 @@ export default function EgressPage() {
           : t("admin.policyCeiling.refused"),
       );
     }
+    // Refused too: a request widened since is shown as it is now.
+    await refresh();
   }
   /** Revokes each host, then says which ones the API refused (the confirmation shows it, open). */
   async function revokeAll(rules: EgressRule[]) {
@@ -127,9 +128,20 @@ export default function EgressPage() {
                   {rule.host}
                 </Link>
                 <span className="text-xs text-ink-muted">
-                  {who(rule, t)} ·{" "}
+                  <span className="text-ink" data-testid="egress-opens">
+                    {t(rule.ports.length === 1 ? "admin.egress.opensOne" : "admin.egress.opens", {
+                      ports: rule.ports.join(", "),
+                      families: rule.used_by
+                        .map((f) => familyLabel(f))
+                        .join(", "),
+                    })}
+                  </span>{" "}
+                  · {who(rule, t)} ·{" "}
                   {rule.reason || <RuleOrigin origin={rule.origin} />}
                 </span>
+                {boundsLine(rule) && (
+                  <span className="text-xs text-warn">{boundsLine(rule)}</span>
+                )}
                 {canDecide ? (
                   <span className="flex gap-2">
                     <Button
@@ -137,7 +149,11 @@ export default function EgressPage() {
                       tone="primary"
                       onClick={() =>
                         void act(() =>
-                          api.approveOrgEgressRequest(org, rule.id),
+                          api.approveOrgEgressRequest(
+                            org,
+                            rule.id,
+                            seenIn(rule),
+                          ),
                         )
                       }
                     >
@@ -193,7 +209,9 @@ export default function EgressPage() {
           action={
             <span className="text-xs text-ink-muted">
               {allowedCount(
-                data.rules.filter((r) => r.status === "allowed").length,
+                data.rules.filter(
+                  (r) => r.status === "allowed" && !r.refused_by_bounds,
+                ).length,
                 t,
               )}
             </span>

@@ -72,9 +72,21 @@ describe("a network access request in the inbox (S39-22)", () => {
     vi.mocked(api.orgEgress).mockResolvedValueOnce(overview([request()], true)).mockResolvedValue(overview([], true));
     view();
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(api.approveOrgEgressRequest).toHaveBeenCalledWith("acme", "eg-1"));
+    await waitFor(() => expect(api.approveOrgEgressRequest).toHaveBeenCalledWith("acme", "eg-1", { ports: [443], used_by: ["api"] }));
     await waitFor(() => expect(screen.queryByTestId("egress-eg-1")).toBeNull());
     expect(screen.getByText("Nothing waits for you")).toBeInTheDocument();
+  });
+
+  it("says the ports, and why an approval was refused, with the request as it is now", async () => {
+    vi.mocked(api.orgEgress)
+      .mockResolvedValueOnce(overview([request()], true))
+      .mockResolvedValue(overview([request({ ports: [22, 443], used_by: ["api", "runners"] })], true));
+    vi.mocked(api.approveOrgEgressRequest).mockRejectedValueOnce(new Error("the request was widened since you read it"));
+    view();
+    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    expect(await screen.findByText(/widened since you read it/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("egress-eg-1").textContent).toContain("22, 443"));
+    expect(screen.getByTestId("egress-eg-1").textContent).toContain("agent pods");
   });
 
   it("an administrator can refuse", async () => {

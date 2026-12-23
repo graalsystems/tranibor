@@ -3553,6 +3553,8 @@ export type NetworkActivityRow = {
 
 export type NetworkActivity = {
   rows: Array<NetworkActivityRow>;
+  /** the period holds more than these rows */
+  has_more?: boolean;
 };
 
 /** A deterministic case (ADR 0020, level 1) — the instructions rendered on its sample input contain what they must, and nothing they must not. */
@@ -9361,6 +9363,8 @@ export type EgressRule = {
   decided_by?: string | null;
   decided_at?: string | null;
   decision_note?: string | null;
+  /** why the organisation's own network bounds (ADR 0070) refuse this host whatever its status: `denied:<pattern>` or `not_allowed`; set by `getOrgEgress` only */
+  refused_by_bounds?: string | null;
 };
 
 /** A host to check — a `url` (its host and port are read) or a `host` and `port`. */
@@ -9477,6 +9481,10 @@ export type EgressRequestCreate = EgressRuleCreate;
 
 export type EgressDecision = {
   note?: string | null;
+  /** approving: the ports the person saw; a request widened since is a 409 */
+  ports?: Array<number> | null;
+  /** approving: the pod families the person saw; a request widened since is a 409 */
+  used_by?: Array<"api" | "workers" | "runners"> | null;
 };
 
 export type EgressOverview = {

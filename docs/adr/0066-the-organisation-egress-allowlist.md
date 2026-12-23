@@ -34,7 +34,8 @@ application must not hold a credential to it, and must not try to patch it.
    `api`, `workers`, `runners`), `status` (`requested`, `allowed`, `refused`, `revoked`), `reason`,
    `origin`, who and when for the request and the decision. At most one live row per host; forced
    RLS like `org_secrets`. Every change is audited (`egress.rule.create`, `egress.rule.revoke`,
-   `egress.request.create|approve|refuse`).
+   `egress.request.create|widen|approve|refuse`; `widen` names who asked for more on a request that
+   already waited, since 2026-12-22).
 2. **Decided in the app, by the administrator.** Opening a host needs `tools:grant`, which only the
    organisation administrator holds. Anyone in the organisation may *request* a host; the request
    waits in the inbox of those who can decide (20 open requests per person at most).

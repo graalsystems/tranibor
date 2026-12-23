@@ -53,7 +53,7 @@ import {
 import { api } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { relative } from "@/lib/format";
-import { familyLabel } from "@/lib/egress";
+import { familyLabel, seenIn } from "@/lib/egress";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
@@ -164,7 +164,11 @@ export function InboxView({
     if (entry.kind === "ticket" && entry.need === "decide")
       call = api.decide(entry.waiting.item.id, { kind: "approve" });
     if (entry.kind === "egress" && inbox.canDecideEgress)
-      call = api.approveOrgEgressRequest(org, entry.rule.id);
+      call = api.approveOrgEgressRequest(
+        org,
+        entry.rule.id,
+        seenIn(entry.rule),
+      );
     if (!call) return false;
     busy.current = true;
     setRefus(null);
@@ -817,9 +821,15 @@ function EntryDetail({
   if (entry.kind === "egress") {
     const { rule } = entry;
     const decideEgress = async (verdict: "approve" | "refuse") => {
-      if (verdict === "approve")
-        await api.approveOrgEgressRequest(org, rule.id);
-      else await api.refuseOrgEgressRequest(org, rule.id);
+      onRefused(null);
+      try {
+        await (verdict === "approve"
+          ? api.approveOrgEgressRequest(org, rule.id, seenIn(rule))
+          : api.refuseOrgEgressRequest(org, rule.id));
+      } catch (error) {
+        onRefused(error instanceof Error ? error.message : String(error));
+      }
+      // Refused too: a request widened since is shown as it is now.
       onDone();
     };
     return (
@@ -840,6 +850,9 @@ function EntryDetail({
             <Badge tone="neutral">
               {rule.used_by.map((f) => familyLabel(f)).join(", ")}
             </Badge>
+          </Fact>
+          <Fact label={t("admin.egress.portsField")}>
+            {rule.ports.join(", ")}
           </Fact>
           <Fact label="Why">{rule.reason ?? "—"}</Fact>
           <Fact label="Origin">

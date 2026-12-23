@@ -28,6 +28,10 @@ class EgressRule(Dto):
     decided_by: str | None = None
     decided_at: datetime | None = None
     decision_note: str | None = None
+    #: why the organisation's own network bounds (ADR 0070) refuse this host whatever its status:
+    #: `denied:<pattern>` or `not_allowed`. A deny added after the host was opened closes it, and the
+    #: list said "allowed". Read by the overview; `None` elsewhere.
+    refused_by_bounds: str | None = None
 
 
 class EgressTarget(Dto):
@@ -125,6 +129,10 @@ class EgressRuleUpdate(Dto):
 
 class EgressDecision(Dto):
     note: str | None = Field(default=None, max_length=500)
+    #: What the person saw when they approved: a request widened since is a 409, never an approval of
+    #: more than was read. Absent: the request is approved as it stands.
+    ports: list[Port] | None = Field(default=None, min_length=1, max_length=10)
+    used_by: list[Family] | None = Field(default=None, min_length=1)
 
 
 class EgressOverview(Dto):

@@ -266,6 +266,13 @@ export const admin = {
   "admin.networkActivity.projects": "Projects",
   "admin.networkActivity.lastSeen": "Last seen",
   "admin.networkActivity.open": "Open this host",
+  "admin.networkActivity.cut": "Only the {count} most recent are shown.",
+  "admin.networkActivity.agents": "by {names}",
+  "admin.networkActivity.reason.notAllowed": "No list opens it",
+  "admin.networkActivity.reason.denied": "Denied by {pattern}",
+  "admin.networkActivity.reason.perHost": "More than {count} calls a minute to this host",
+  "admin.networkActivity.reason.port": "This port is not open",
+  "admin.networkActivity.reason.privateAddress": "A private address",
   "admin.common.onlyOrgAdmin":
     "Only an organisation administrator changes this setting.",
   "admin.startWorkflows.option.person": "Anyone who may start the workflow",
@@ -788,6 +795,13 @@ export const admin = {
   "admin.egress.ceilingNote":
     "The ceiling is what the cluster's network lets through, as the operator declares it. A family without one is not checked here: the cluster still decides.",
   "admin.egress.requests": "Requests",
+  "admin.egress.opensOne": "port {ports}, called by {families}",
+  "admin.egress.opens": "ports {ports}, called by {families}",
+  "admin.egress.closedByBounds": "closed by the settings",
+  "admin.egress.boundsDenied":
+    "The organisation's settings deny {pattern}, so every call to this host is refused, whatever is decided here.",
+  "admin.egress.boundsNotAllowed":
+    "The organisation's settings allow only the hosts they list, and this one is not listed: every call to it is refused.",
   "admin.egress.waiting": "{count} waiting",
   "admin.egress.approve": "Approve",
   "admin.egress.refuse": "Refuse",

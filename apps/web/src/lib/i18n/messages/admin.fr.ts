@@ -272,6 +272,14 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.networkActivity.projects": "Projets", // lang: fr-ok
   "admin.networkActivity.lastSeen": "Vu en dernier", // lang: fr-ok
   "admin.networkActivity.open": "Ouvrir cet hôte", // lang: fr-ok
+  "admin.networkActivity.cut":
+    "Seules les {count} lignes les plus récentes sont affichées.", // lang: fr-ok
+  "admin.networkActivity.agents": "par {names}", // lang: fr-ok
+  "admin.networkActivity.reason.notAllowed": "Aucune liste ne l'ouvre", // lang: fr-ok
+  "admin.networkActivity.reason.denied": "Interdit par {pattern}", // lang: fr-ok
+  "admin.networkActivity.reason.perHost": "Plus de {count} appels par minute vers cet hôte", // lang: fr-ok
+  "admin.networkActivity.reason.port": "Ce port n'est pas ouvert", // lang: fr-ok
+  "admin.networkActivity.reason.privateAddress": "Une adresse privée", // lang: fr-ok
   "admin.common.onlyOrgAdmin":
     "Seul un administrateur de l'organisation modifie ce réglage.", // lang: fr-ok
   "admin.startWorkflows.option.person":
@@ -807,6 +815,13 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.egress.ceilingNote":
     "Le plafond est ce que le réseau du cluster laisse passer, tel que l'opérateur le déclare. Une famille sans plafond n'est pas vérifiée ici : le cluster décide toujours.", // lang: fr-ok
   "admin.egress.requests": "Demandes", // lang: fr-ok
+  "admin.egress.opensOne": "port {ports}, appelé par {families}", // lang: fr-ok
+  "admin.egress.opens": "ports {ports}, appelé par {families}", // lang: fr-ok
+  "admin.egress.closedByBounds": "fermé par les réglages", // lang: fr-ok
+  "admin.egress.boundsDenied":
+    "Les réglages de l'organisation interdisent {pattern} : tout appel à cet hôte est refusé, quelle que soit la décision prise ici.", // lang: fr-ok
+  "admin.egress.boundsNotAllowed":
+    "Les réglages de l'organisation n'autorisent que les hôtes qu'ils nomment, et celui-ci n'y est pas : tout appel est refusé.", // lang: fr-ok
   "admin.egress.waiting": "{count} en attente", // lang: fr-ok
   "admin.egress.approve": "Approuver", // lang: fr-ok
   "admin.egress.refuse": "Refuser", // lang: fr-ok

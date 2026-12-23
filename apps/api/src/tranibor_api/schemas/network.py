@@ -77,6 +77,8 @@ class NetworkActivityRow(Dto):
 
 class NetworkActivity(Dto):
     rows: list[NetworkActivityRow] = Field(default_factory=list)
+    #: the period holds more than these rows
+    has_more: bool = False
 
 
 class EgressToken(Dto):

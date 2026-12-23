@@ -89,10 +89,11 @@ async def get_org_egress(org: str, session: Db, principal: Me, settings: Config)
             .order_by(OrgEgressRule.host, OrgEgressRule.created_at)
         )
     ).scalars()
+    bounds = service.organisation_bounds(organisation)
     rules: list[EgressRule] = []
     requests: list[EgressRule] = []
     for row in rows:
-        (requests if row.status == "requested" else rules).append(service.rule_dto(row))
+        (requests if row.status == "requested" else rules).append(service.rule_dto(row, bounds))
     return EgressOverview(
         mode=service.mode_of(settings),
         ceiling={family: list(patterns) for family, patterns in service.ceiling_of(settings).items()},
@@ -302,8 +303,7 @@ async def request_org_egress(org: str, body: EgressRequestCreate, session: Db, p
     ):
         raise conflict(f"`{host}` is already allowed in {org}")
     if live is not None and live.status == "requested":
-        service._merge(live, body.ports, body.used_by)
-        await session.flush()
+        await service.widen_request(session, principal, live, body.ports, body.used_by)
         return service.rule_dto(live)
     if (
         await service.count_open_requests(session, organisation.id, principal.email)
@@ -348,6 +348,18 @@ async def request_org_egress(org: str, body: EgressRequestCreate, session: Db, p
     return service.rule_dto(row)
 
 
+def _still_what_was_seen(row: OrgEgressRule, body: EgressDecision) -> None:
+    """An approval that says the ports and families it saw does not open more than that."""
+    ports, used_by = list(row.ports or []), list(row.used_by or [])
+    if (body.ports is not None and set(ports) - set(body.ports)) or (
+        body.used_by is not None and set(used_by) - set(body.used_by)
+    ):
+        raise conflict(
+            f"the request for `{row.host}` was widened since you read it: it now asks for the ports "
+            f"{', '.join(map(str, ports))}, called by {', '.join(used_by)}. Read it again, then decide"
+        )
+
+
 async def _decision(
     org: str,
     rule_id: str,
@@ -366,6 +378,7 @@ async def _decision(
     if row.status != "requested":
         raise conflict(f"the request is already {row.status}")
     if approve:
+        _still_what_was_seen(row, body)
         service.refuse_runners_for_the_gateway(organisation, row.host, row.used_by)
         service.check_opening(organisation, [row.host])
     row.status = "allowed" if approve else "refused"
