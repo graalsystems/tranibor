@@ -53,14 +53,19 @@ test("the bar folds into a rail, the fold is kept, and applies without the appli
   expect((await barre.boundingBox())?.width).toBe(52);
 });
 
-test("Integrations is in the administration's sections, not in the Library (S40-08, S91-33)", async ({ page }) => {
+test("connecting one's assistant is in the menu under the person's name, not in the administration (S91-39)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/projects");
   const navigation = page.getByRole("complementary", { name: "Sidebar" }).getByRole("navigation", { name: "Main navigation" });
-  await expect(navigation.getByRole("list", { name: "Library" }).getByRole("link", { name: "Integrations" })).toHaveCount(0);
   await navigation.getByRole("link", { name: "Admin" }).click();
-  const lien = navigation.getByRole("list", { name: "Organisation" }).getByRole("link", { name: "Integrations" });
-  await expect(lien).toHaveAttribute("href", "/integrations");
+  await expect(navigation.getByRole("link", { name: "Spend" })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: /Integrations|Connect my assistant/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Account of / }).click();
+  await page.getByRole("link", { name: "Connect my assistant" }).click();
+  await expect(page).toHaveURL(/\/integrations$/);
+  await expect(page.getByRole("heading", { name: "Connect my assistant", level: 1 })).toBeVisible();
+  // The sidebar is the organisation's again.
+  await expect(navigation.getByRole("list", { name: "Library" })).toBeVisible();
 });
 
 test("About opens a panel with the deployed version, from the sidebar and from the rail (S42-12)", async ({ page }) => {

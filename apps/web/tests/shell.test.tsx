@@ -67,7 +67,6 @@ describe("the sidebar (S24-03, ADR 0043)", () => {
     ["/p/billing-api/workflows/default-simple/map", "Workflows"],
     ["/p/billing-api", "Overview"],
     ["/skills/onboarding-procedure", "Skills"],
-    ["/integrations/cursor", "Integrations"],
     ["/connectors/installed", "Connectors"],
     ["/connectors/types", "Connectors"],
     ["/admin", "Overview"],

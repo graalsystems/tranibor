@@ -53,6 +53,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.nav.inbox": "Boîte de réception", // lang: fr-ok
   "shell.nav.activity": "Activité", // lang: fr-ok
   "shell.nav.integrations": "Intégrations", // lang: fr-ok
+  "shell.nav.connectAssistant": "Connecter mon assistant", // lang: fr-ok
   "shell.nav.spend": "Dépenses", // lang: fr-ok
   "shell.nav.admin": "Administration", // lang: fr-ok
   "shell.nav.groupWork": "Travail", // lang: fr-ok

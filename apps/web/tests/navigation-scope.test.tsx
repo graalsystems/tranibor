@@ -104,16 +104,22 @@ describe("the sidebar switches scope", () => {
     expect(within(within(bar).getByRole("list", { name: "People and access" })).getByRole("link", { name: "Members" })).toHaveAttribute("aria-current", "page");
   });
 
-  it("Spend and Integrations open the administration's list, where they are the current section (S91-33)", () => {
-    for (const [path, name] of [["/costs", "Spend"], ["/integrations/codex", "Integrations"]] as const) {
-      document.body.innerHTML = "";
-      const bar = sidebar(path);
-      const list = within(bar).getByRole("list", { name: "Organisation" });
-      expect(within(list).getByRole("link", { name })).toHaveAttribute("aria-current", "page");
-      expect(bar.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
-      expect(within(bar).queryByRole("list", { name: "Library" })).toBeNull();
-    }
+  it("Spend opens the administration's list, where it is the current section (S91-33)", () => {
+    const bar = sidebar("/costs");
+    const list = within(bar).getByRole("list", { name: "Organisation" });
+    expect(within(list).getByRole("link", { name: "Spend" })).toHaveAttribute("aria-current", "page");
+    expect(bar.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    expect(within(bar).queryByRole("list", { name: "Library" })).toBeNull();
     expect(orgSection("/costs")?.entry.label).toBe("Spend");
+  });
+
+  it("connecting one's assistant keeps the organisation's list, not the administration's (S91-39)", () => {
+    const bar = sidebar("/integrations/codex");
+    expect(within(bar).getByRole("list", { name: "Work" })).toBeInTheDocument();
+    expect(within(bar).getByRole("list", { name: "Library" })).toBeInTheDocument();
+    expect(within(bar).queryByRole("link", { name: "Members" })).toBeNull();
+    expect(bar.querySelectorAll('[aria-current="page"]')).toHaveLength(0);
+    expect(orgSection("/integrations/codex")?.entry.label).toBe("Connect my assistant");
     expect(orgSection("/integrations")?.hue).toBe(GROUP_HUES.configure);
   });
 

@@ -22,7 +22,7 @@ ChatGPT calls from the vendor's cloud and signs in with OAuth, so it needs a pub
 
 ## At the client
 
-The Integrations page of this console is the procedure: it gives the exact snippet for ChatGPT, with this
+The **Connect my assistant** page of this console is the procedure: it gives the exact snippet for ChatGPT, with this
 platform's address filled in. Open it with the link below the panel.
 
 ## Permissions
@@ -32,7 +32,7 @@ announce only what your role allows.
 
 ## In Tranibor
 
-Open **Integrations**, choose ChatGPT and copy the snippet. The page gives what to enter when the platform names a ChatGPT client.
+Open **Connect my assistant** in the menu under your name, choose ChatGPT and copy the snippet. The page gives what to enter when the platform names a ChatGPT client.
 
 ## Test it
 

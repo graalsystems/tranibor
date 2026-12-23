@@ -63,7 +63,7 @@ global:
         claude-ai: { clientId: choregos-claude-ai }
 ```
 
-`clients` names the clients the realm registered, under the Integrations page's names
+`clients` names the clients the realm registered, under the Connect my assistant page's names
 (`claude-code`, `claude-ai`, `claude-desktop`, `cursor`, `vscode`, `chatgpt`, `other`): the page then
 shows the exact setup instead of a token. A name it does not know stops the API at startup — a typo
 would otherwise hide the client without a word. Never put a client secret here: the door checks

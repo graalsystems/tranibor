@@ -20,7 +20,8 @@ import { ClientTabs, IntegrationsPanel } from "./panel";
  *
  * "How do I connect to Tranibor from my Claude?" The product owner's question on
  * 2026-10-05. The answer fits on this page: a tab per client, a token minted for it,
- * the snippet to paste, and the finding that it connected.
+ * the snippet to paste, and the finding that it connected. At the organisation's scale it is "Connect my
+ * assistant", opened from the menu under the person's name (S91-39); a project keeps its Integrations entry.
  */
 export function IntegrationsPage({
   client,
@@ -37,7 +38,7 @@ export function IntegrationsPage({
       {!projet && (
         <div className="space-y-2">
           <OrgPageHeader
-            title={t("assistants.integrations.title")}
+            title={t("shell.nav.connectAssistant")}
             description={t("assistants.integrations.description")}
           />
           <Glossary ici="clients" />

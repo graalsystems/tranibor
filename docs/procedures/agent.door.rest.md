@@ -13,7 +13,7 @@ listed with the door's clients because it is set up the same way, but it does no
 
 ## At the client
 
-Nothing to install. Any HTTP client works. The Integrations page of this console has a `curl` example
+Nothing to install. Any HTTP client works. The **Connect my assistant** page of this console has a `curl` example
 with this platform's address filled in; open it with the link below the panel.
 
 ## Permissions
@@ -23,7 +23,7 @@ token with an MCP scope is refused here. The API applies **your** rights to ever
 
 ## In Tranibor
 
-Mint a token from Integrations, store it where your program keeps secrets, and give it an expiry.
+Mint a token from **Connect my assistant**, store it where your program keeps secrets, and give it an expiry.
 
 ## Test it
 

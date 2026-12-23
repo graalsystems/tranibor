@@ -51,7 +51,7 @@ tranibor-web:
 ```
 
 - `publicUrl` and `apiUrl` are what the API builds every address from: the sign-in callback, the
-  Integrations page's commands, the links in notifications. Set both to `https://…`.
+  Connect my assistant page's commands, the links in notifications. Set both to `https://…`.
 - `bootstrap` creates the first organisation and makes those people its administrators at every
   start, never changing what exists. There is no default organisation.
 - In `staging` and `prod`, the chart refuses to render with a bench dependency (the embedded PostgreSQL,

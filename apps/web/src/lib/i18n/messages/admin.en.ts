@@ -1834,7 +1834,6 @@ export const admin = {
   "admin.home.about.settings": "Name, currency, language and rules for runs",
   "admin.home.about.policyCeiling": "The budgets, turns and attempts no project exceeds",
   "admin.home.about.costs": "What runs cost, by project, agent and model",
-  "admin.home.about.integrations": "Connect an MCP client, the CLI or the API",
   "admin.home.about.members": "Invite, give a role, remove",
   "admin.home.about.groups": "Teams a workflow can address",
   "admin.home.about.identity": "Sign-in and provisioning",

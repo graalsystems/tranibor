@@ -374,7 +374,6 @@ export const assistants = {
   "assistants.detail.uninstallQuestion":
     "Uninstall this assistant? Its conversations and memories stay until their retention ends.",
   "assistants.detail.uninstall": "Uninstall",
-  "assistants.integrations.title": "Integrations",
   "assistants.integrations.description":
     "Plug Claude, any MCP client, an application or another agent into Tranibor. Your agent lists your projects, opens and follows work items, and tells you what waits for your decision — with your rights, never more. It never decides: you do, in the console.",
   "assistants.integrations.unknownTitle": "Unknown client",

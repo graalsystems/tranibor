@@ -116,6 +116,9 @@ export function TopNav({ demo = false }: { demo?: boolean }) {
       <Link href="/account#tokens" className="text-ink-muted hover:text-ink">
         {t("shell.account.myTokens")}
       </Link>
+      <Link href="/integrations" className="text-ink-muted hover:text-ink">
+        {t("shell.nav.connectAssistant")}
+      </Link>
       <button
         type="button"
         onClick={() => void deconnecter()}

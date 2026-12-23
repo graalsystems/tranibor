@@ -122,7 +122,7 @@ export function AccessTokensCard({ className }: { className?: string }) {
       info={
         <>
           {t("shell.tokensCard.introBefore")}{" "}
-          <Link href="/integrations">{t("shell.nav.integrations")}</Link>{" "}
+          <Link href="/integrations">{t("shell.nav.connectAssistant")}</Link>{" "}
           {t("shell.tokensCard.or")}{" "}
           <Link href="/agents">{t("shell.nav.agents")}</Link>).
         </>
