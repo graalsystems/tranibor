@@ -92,7 +92,6 @@ from .assistant_delegations import (
 from .broker import BrokerTool
 from .connected_accounts import CONNECTED, connect_url
 from .identity_exchange import SERVICE, USER_CONSENT, USER_EXCHANGE, Acting
-from .spaces import space_of
 
 logger = get_logger("tranibor.automation_delegations")
 
@@ -137,7 +136,7 @@ async def _reach(session: AsyncSession, head: Any) -> tuple[Any, dict[str, Broke
     user = await session.get(User, head.owner_user_id)
     if organisation is None or user is None:
         return None, {}  # the artifact's organisation or owner is gone: nothing reached
-    space = await space_of(session, organisation, user)
+    space = await recipe_tools.owner_space(session, organisation, user)
     return space, await recipe_tools.owner_reach(session, space, user.id)
 
 
@@ -147,9 +146,11 @@ async def _refused_reads(session: AsyncSession, head: Any, recipe: Recipe) -> li
     owner = await session.get(User, head.owner_user_id)
     if organisation is None or owner is None:
         return []
-    return await scheduled_reads.refused_for_owner(
-        session, organisation, owner, tool_names(list(recipe.tools))
-    )
+    try:
+        space = await recipe_tools.owner_space(session, organisation, owner)
+    except ApiError:  # no member any more: their space is frozen, and refuses every run itself
+        return []
+    return await scheduled_reads.refused_reads(session, space, tool_names(list(recipe.tools)))
 
 
 async def reads_of(

@@ -932,6 +932,30 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.tabs": "À qui sont les artefacts", // lang: fr-ok
   "shell.artifacts.tab.mine": "Les miens", // lang: fr-ok
   "shell.artifacts.tab.shared": "Partagés avec moi", // lang: fr-ok
+  "shell.artifacts.tab.automations": "Automatisations", // lang: fr-ok
+  "shell.automations.col.when": "Quand", // lang: fr-ok
+  "shell.automations.col.next": "Prochaine exécution", // lang: fr-ok
+  "shell.automations.col.last": "Dernière exécution", // lang: fr-ok
+  "shell.automations.col.attention": "À faire", // lang: fr-ok
+  "shell.automations.label": "Vos automatisations", // lang: fr-ok
+  "shell.automations.read": "vos automatisations", // lang: fr-ok
+  "shell.automations.search": "Rechercher dans vos automatisations", // lang: fr-ok
+  "shell.automations.nothing": "Rien", // lang: fr-ok
+  "shell.automations.none": "Vous n'avez pas encore d'automatisation.", // lang: fr-ok
+  "shell.automations.noneHint": "Une automatisation est un rapport refait selon une planification. Demandez un rapport à Ask, puis planifiez-le depuis la page de l'artefact.", // lang: fr-ok
+  "shell.automations.state.off": "Désactivée", // lang: fr-ok
+  "shell.automations.state.stopped": "Arrêtée", // lang: fr-ok
+  "shell.automations.state.suspended": "Suspendue", // lang: fr-ok
+  "shell.automations.last.none": "Pas encore exécutée", // lang: fr-ok
+  "shell.automations.last.running": "En cours", // lang: fr-ok
+  "shell.automations.last.succeeded": "Réussie", // lang: fr-ok
+  "shell.automations.last.failed": "Échouée", // lang: fr-ok
+  "shell.automations.attention.suspended": "Un administrateur l'a suspendue. Ouvrez-la pour savoir pourquoi.", // lang: fr-ok
+  "shell.automations.attention.stopped": "Elle s'est arrêtée. Ouvrez-la pour savoir pourquoi, puis planifiez-la à nouveau.", // lang: fr-ok
+  "shell.automations.attention.agreement_required": "Acceptez ce qu'elle lit pour qu'elle puisse s'exécuter.", // lang: fr-ok
+  "shell.automations.attention.last_run_failed": "La dernière exécution a échoué. Ouvrez-la pour savoir pourquoi.", // lang: fr-ok
+  "shell.automations.attention.agreement_ends": "Votre accord prend fin le {date}. Renouvelez-le.", // lang: fr-ok
+  "shell.automations.attention.to_publish": "Les lecteurs voient encore une version antérieure. Publiez la nouvelle.", // lang: fr-ok
   "shell.artifacts.shared": "Artefacts partagés avec vous", // lang: fr-ok
   "shell.artifacts.sharedRead": "ce qui est partagé avec vous", // lang: fr-ok
   "shell.artifacts.sharedSearch": "Rechercher dans ce qui est partagé avec vous", // lang: fr-ok

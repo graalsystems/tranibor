@@ -11,13 +11,14 @@ import { relative } from "@/lib/format";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { STORED_MAX } from "@/lib/recents";
 import { useRecents } from "@/lib/use-recents";
+import { AutomationsColumn, useMyAutomations } from "./automations-column";
 
 /** Each column lists this many rows. */
 export const COLUMN_ROWS = 5;
 /** Knowledge is filled up from the organisation's bases when fewer than this many were visited. */
 export const KNOWLEDGE_MIN = 3;
 
-function Column({
+export function Column({
   id,
   title,
   allHref,
@@ -242,13 +243,18 @@ function KnowledgeColumn({ org }: { org: string }) {
   );
 }
 
-/** The three columns under the recents: discussions, projects, knowledge. One column under `md`. */
+/**
+ * The columns under the recents: discussions, projects, knowledge, and the person's automations when they have some
+ * (S108-04): three or four across, one under `md`.
+ */
 export function HomeColumns({ org }: { org: string }) {
+  const automations = useMyAutomations();
   return (
-    <div className="grid gap-8 md:grid-cols-3">
+    <div className={automations.length ? "grid gap-8 md:grid-cols-2 lg:grid-cols-4" : "grid gap-8 md:grid-cols-3"}>
       <DiscussionsColumn />
       <ProjectsColumn org={org} />
       <KnowledgeColumn org={org} />
+      {automations.length > 0 && <AutomationsColumn rows={automations} />}
     </div>
   );
 }

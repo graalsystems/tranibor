@@ -236,6 +236,8 @@ createServer(async (req, res) => {
       ],
     });
   }
+  // The home asks for the person's automations (S108-04): they have none here.
+  if (path === "/me/artifacts") return json(res, 200, { items: [], meta: { has_more: false } });
   if (path === "/orgs/acme/plugins") return json(res, 200, { items: [{ name: "coaching", version: "1.0.0" }] });
   if (path === "/orgs/acme/plugins/coaching/assistants") return json(res, 200, shipped);
   if (path === "/me/conversations/c1/messages") {

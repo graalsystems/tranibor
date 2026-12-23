@@ -4741,8 +4741,10 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   // The artifacts the person holds (S95-03, S95-04): the list of those kept, a head with the versions the server
   // numbered, keeping and erasing. Stopping to keep one whose discussion is gone is refused, as the API does.
   if (method === "GET" && bare === "/me/artifacts") {
-    const kept = new URLSearchParams(path.split("?")[1] ?? "").get("kept");
-    const items = mockArtifacts.filter((a) => kept === null || String(a.kept) === kept).map(mockHeadOf);
+    const asked = new URLSearchParams(path.split("?")[1] ?? "");
+    const [kept, scheduled] = [asked.get("kept"), asked.get("scheduled")];
+    // No demo artifact has a schedule (S108-04).
+    const items = scheduled === "true" ? [] : mockArtifacts.filter((a) => kept === null || String(a.kept) === kept).map(mockHeadOf);
     return structuredClone({ items, meta: { has_more: false } }) as T;
   }
   // Sharing by grant (S95-07): who reads an artifact, the version they read, and what is shared with the person.

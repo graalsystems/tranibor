@@ -472,11 +472,11 @@ export const assistantsApi = {
     request<ArtifactPageAddress>(`/artifacts/${enc(id)}/versions/${version}/page`, { method: "POST" }),
   /**
    * The person's own artifacts, the last written first (S95-04, ADR 0295 §6): `kept` narrows to those they kept
-   * (or did not), `cursor` asks for the next page.
+   * (or did not), `scheduled` to those with a schedule (S108-04), `cursor` asks for the next page.
    */
-  myArtifacts: (filter: { kept?: boolean; cursor?: string; limit?: number } = {}) =>
+  myArtifacts: (filter: { kept?: boolean; scheduled?: boolean; cursor?: string; limit?: number } = {}) =>
     request<ArtifactHeadPage>(
-      `/me/artifacts${query({ kept: filter.kept === undefined ? undefined : String(filter.kept), cursor: filter.cursor, limit: filter.limit?.toString() })}`,
+      `/me/artifacts${query({ kept: filter.kept === undefined ? undefined : String(filter.kept), scheduled: filter.scheduled === undefined ? undefined : String(filter.scheduled), cursor: filter.cursor, limit: filter.limit?.toString() })}`,
     ),
   /** Keeps the artifact: it stays after its discussion is erased. Asked again, nothing changes. */
   keepArtifact: (id: string) => request<ArtifactHead>(`/artifacts/${enc(id)}/keep`, { method: "PUT" }),

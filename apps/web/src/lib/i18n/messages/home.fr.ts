@@ -36,6 +36,9 @@ export const home: Record<keyof typeof english, string> = {
   "home.col.knowledge": "Connaissances", // lang: fr-ok
   "home.col.all": "Tout", // lang: fr-ok
   "home.col.allAria": "Tout voir : {what}", // lang: fr-ok
+  "home.col.automations": "Automatisations", // lang: fr-ok
+  "home.col.automationNext": "Prochaine : {when}", // lang: fr-ok
+  "home.col.automationLast": "Dernière exécution : {outcome}", // lang: fr-ok
   "home.col.loading": "Chargement…", // lang: fr-ok
   "home.col.noDiscussions": "Aucune discussion pour le moment.", // lang: fr-ok
   "home.col.noProjects": "Aucun projet pour le moment.", // lang: fr-ok

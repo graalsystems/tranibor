@@ -73,7 +73,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Select, and_, delete, exists, func, or_, select, tuple_, update
+from sqlalchemy import Select, String, and_, cast, delete, exists, func, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -100,6 +100,7 @@ from ..db.models import (
     ArtifactHead,
     ArtifactRead,
     ArtifactRecord,
+    ArtifactSchedule,
     AssistantInstallation,
     Membership,
     Organization,
@@ -1200,13 +1201,18 @@ async def list_heads(
     *,
     conversation: str | None = None,
     kept: bool | None = None,
+    scheduled: bool | None = None,
 ) -> tuple[list[Listed], PageMeta]:
     """One page of the heads `principal` reads, the last written first (ADR 0206); `conversation` keeps those
-    one discussion wrote, `kept` those the person kept (`True`) or did not (`False`). Each comes with what its
-    latest revision is."""
+    one discussion wrote, `kept` those the person kept (`True`) or did not (`False`), `scheduled` those with
+    a schedule in any state (`True`) or without one (`False`, ADR 0356 §5). Each comes with what its latest
+    revision is."""
     query = _own_heads(principal, kept=kept)
     if conversation is not None:
         query = query.where(ArtifactHead.origin == conversation)
+    if scheduled is not None:
+        has_one = exists().where(ArtifactSchedule.artifact_id == ArtifactHead.id)
+        query = query.where(has_one if scheduled else ~has_one)
 
     async def keep(heads: list[ArtifactHead]) -> list[ArtifactHead]:
         return [head for head in heads if artifact_access.readable(principal, head)]
@@ -1564,6 +1570,36 @@ async def made_revisions(
         .limit(limit)
     )
     return [row for row in reversed(list(rows.scalars())) if row.recipe]
+
+
+async def scheduled_revisions(
+    session: AsyncSession, wanted: Sequence[tuple[ArtifactHead, int | None]]
+) -> dict[str, ArtifactRecord]:
+    """The revision each schedule runs, by head id, of heads a door returned to their owner, without their
+    content, in one query (S108-04): the version named, else the newest a make wrote."""
+    # A revision no make wrote holds SQL's null or JSON's `null`.
+    made = and_(ArtifactRecord.recipe.is_not(None), cast(ArtifactRecord.recipe, String) != "null")
+    newest = (
+        select(ArtifactRecord.head_id, func.max(ArtifactRecord.version).label("version"))
+        .where(ArtifactRecord.head_id.in_([head.id for head, version in wanted if version is None]), made)
+        .group_by(ArtifactRecord.head_id)
+        .subquery()
+    )
+    following = select(ArtifactRecord.id).join(
+        newest,
+        and_(newest.c.head_id == ArtifactRecord.head_id, newest.c.version == ArtifactRecord.version),
+    )
+    pinned = [
+        and_(ArtifactRecord.head_id == head.id, ArtifactRecord.version == version)
+        for head, version in wanted
+        if version is not None
+    ]
+    rows = await session.execute(
+        select(ArtifactRecord)
+        .options(defer(ArtifactRecord.content))
+        .where(or_(ArtifactRecord.id.in_(following), *pinned))
+    )
+    return {str(row.head_id): row for row in rows.scalars()}
 
 
 # -- a tool taken from an offer (S102-11, ADR 0338 §1) -------------------------------------------------------
