@@ -92,10 +92,14 @@ export function useComposerFiles(conversation: string | null, ticket: TicketTarg
     setChips((all) => [...given.filter((c) => !all.some((a) => a.key === c.key)), ...all]);
   }, []);
 
-  /** The message went with the ready files: copy them to the ticket if asked, then empty the chips. */
-  const sent = useCallback(async () => {
-    const ready = chips.filter((c) => c.state === "ready");
+  /** The message leaves the box with its ready files: they are returned, and the settled chips go. */
+  const take = () => {
     setChips((all) => all.filter((c) => c.state === "uploading" || c.state === "reading"));
+    return chips.filter((c) => c.state === "ready");
+  };
+
+  /** The message went with these files: copy them to the ticket if asked. */
+  const sent = useCallback(async (ready: FileChip[]) => {
     if (!alsoAdd || !ticket || ready.length === 0) return;
     const skipped: string[] = [];
     const fits = ready.filter((c) => {
@@ -114,7 +118,7 @@ export function useComposerFiles(conversation: string | null, ticket: TicketTarg
       }
     }
     setNotes(result);
-  }, [alsoAdd, chips, client, t, ticket]);
+  }, [alsoAdd, client, t, ticket]);
 
   return {
     chips,
@@ -123,6 +127,7 @@ export function useComposerFiles(conversation: string | null, ticket: TicketTarg
     setAlsoAdd,
     add,
     remove,
+    take,
     sent,
     restore,
     /** Ids of the files the message is about. */

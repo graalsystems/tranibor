@@ -13,16 +13,38 @@ import {
   type AgentSource,
   type AgentStep,
   type Conversation,
+  type ConversationAction,
+  type ConversationMessage,
   type TurnHandlers,
 } from "@/lib/assistants-api";
 import { askErrorCodeOf, askErrorKey, isBudgetRefusal, refusedCapOf } from "@/lib/ask-errors";
 import { useMessages } from "@/lib/i18n";
 import type { Mention } from "@/lib/mentions";
+import { hasReport } from "@/lib/research";
 import { withSource } from "./source-list";
 import { withStep } from "./step-list";
 
 /** How often a turn that cannot be followed is looked at again. */
 export const POLL_MS = 2000;
+
+/** How long the server holds a conversation for one turn (the API's `LEASE_S`): a turn started that long before its lease ends. */
+export const LEASE_MS = 1_800_000;
+
+/**
+ * When the running turn started: the question's own time when the conversation already has it, else from the
+ * lease, taken once when the turn is claimed; else unknown.
+ */
+export function startOf(conversation: Conversation | undefined, now = Date.now()): number | null {
+  const last = conversation?.messages?.at(-1);
+  if (last?.role === "user" && last.at) return Date.parse(last.at);
+  const at = Date.parse(conversation?.turn_lease_until ?? "") - LEASE_MS;
+  return at <= now && now - at < LEASE_MS ? at : null;
+}
+
+/** The last thing said, the platform's notes and reports aside. */
+const lastSaid = (conversation: Conversation | undefined) => conversation?.messages?.filter((m) => m.role !== "note" && !hasReport(m)).at(-1);
+
+const identity = (m: ConversationMessage | undefined) => m && JSON.stringify([m.response, m.at, m.content]);
 
 /** True while the conversation says a turn holds it. */
 export function isHeld(conversation: Pick<Conversation, "turn_lease_until"> | undefined): boolean {
@@ -51,6 +73,8 @@ export interface TurnView {
   pendingImages: string[];
   /** The objects it names with `@`. */
   pendingMentions?: Mention[];
+  /** When the turn started (epoch ms), when this page or the conversation knows it. */
+  since: number | null;
   /** True when this turn replaces the last exchange. */
   replacing: boolean;
   text: string;
@@ -75,6 +99,7 @@ function budgetOf(code: string | null | undefined, cap?: string | null): TurnVie
 const IDLE: TurnView = {
   pending: null,
   pendingImages: [],
+  since: null,
   replacing: false,
   text: "",
   steps: [],
@@ -95,8 +120,14 @@ const IDLE: TurnView = {
  * Every turn is sent `detach`ed (ADR 0154 §4): it keeps running on the server when this client goes away (another
  * discussion opened, the page reloaded, the tab closed), and is followed again when the discussion is shown. A turn
  * that died with its page cost the person the minutes and the money it had spent (found in production, 2026-12-21).
+ *
+ * `onEnd` is told once a turn is over and the conversation read again: `true` only when it left a new answer that
+ * asks the person for no decision; `false` when it failed, was stopped or refused, or waits for one.
  */
-export function useTurn(id: string): TurnView & {
+export function useTurn(
+  id: string,
+  onEnd?: (ok: boolean) => void,
+): TurnView & {
   /** Resolves to false when the turn was refused before it started (nothing was said to the model). */
   send: (text: string, options?: { replaceLast?: boolean; files?: string[]; images?: string[]; mentions?: Mention[] }) => Promise<boolean>;
   stop: () => Promise<void>;
@@ -107,8 +138,38 @@ export function useTurn(id: string): TurnView & {
   const [view, setView] = useState<TurnView>(IDLE);
   const abort = useRef<AbortController | null>(null);
   const running = useRef(false);
+  // The read that follows a sent turn, while it is under way: what the cache says of a lease is stale until then.
+  const settling = useRef<Promise<void> | null>(null);
+  // The turn under way failed (said by the stream or by the API), or the person stopped it.
+  const bad = useRef(false);
+  const shown = useRef({ id, onEnd });
+  useEffect(() => {
+    shown.current = { id, onEnd };
+  });
 
   useEffect(() => () => abort.current?.abort(), []);
+
+  const report = useCallback(
+    (before: ConversationMessage | undefined) => {
+      // Another discussion is shown by now: this end is not its box's.
+      if (shown.current.id !== id) return;
+      let ok = !bad.current;
+      if (ok) {
+        const conversation = client.getQueryData<Conversation>(["conversation", id]);
+        // The stream was lost but the turn goes on: it is followed, and reported then.
+        if (isHeld(conversation)) return;
+        const last = lastSaid(conversation);
+        const proposed = client.getQueryData<{ items: ConversationAction[] }>(["conversation-actions", id])?.items ?? [];
+        ok =
+          last?.role === "assistant" &&
+          identity(last) !== identity(before) &&
+          !last.decisions?.length &&
+          !proposed.some((a) => a.status === "proposed" && (!before?.at || Date.parse(a.created_at) > Date.parse(before.at)));
+      }
+      shown.current.onEnd?.(ok);
+    },
+    [client, id],
+  );
 
   const settle = useCallback(async () => {
     await Promise.all([
@@ -135,6 +196,7 @@ export function useTurn(id: string): TurnView & {
                 cost: new Intl.NumberFormat(locale, { style: "currency", currency: "USD", maximumFractionDigits: 4 }).format(spent.cost_usd),
               })
             : null;
+        if (answer.status !== "completed") bad.current = true;
         const why = answer.status === "failed" ? (answer.error?.code ? t(askErrorKey(answer.error.code)) : t("ask.failed")) : null;
         setView((v) => ({
           ...v,
@@ -144,7 +206,10 @@ export function useTurn(id: string): TurnView & {
           missing: connectLinksOf(acc.text || answer.output_text || "", answer.missing_accounts ?? []),
         }));
       },
-      onError: (_message, code, cap) => setView((v) => ({ ...v, error: t(askErrorKey(code)), budget: budgetOf(code, cap) })),
+      onError: (_message, code, cap) => {
+        bad.current = true;
+        setView((v) => ({ ...v, error: t(askErrorKey(code)), budget: budgetOf(code, cap) }));
+      },
       // What streamed before a tool was called is the model's working, not its answer: the stored conversation
       // leaves it out too (found in production, 2026-12-17: "The routes themselves must be in app.py.").
       onStep: (step) => {
@@ -163,7 +228,9 @@ export function useTurn(id: string): TurnView & {
       running.current = true;
       const controller = new AbortController();
       abort.current = controller;
-      setView({ ...IDLE, pending: text, pendingImages: images, pendingMentions: options.mentions, replacing: !!options.replaceLast, busy: true });
+      bad.current = false;
+      const before = lastSaid(client.getQueryData<Conversation>(["conversation", id]));
+      setView({ ...IDLE, pending: text, pendingImages: images, pendingMentions: options.mentions, since: Date.now(), replacing: !!options.replaceLast, busy: true });
       try {
         await streamTurn(id, text, handlers({ text: "" }), controller.signal, { ...options, detach: true });
         return true;
@@ -173,14 +240,19 @@ export function useTurn(id: string): TurnView & {
           setView((v) => ({ ...v, error: t(askErrorKey(code)), budget: budgetOf(code, refusedCapOf(cause)) }));
         }
         // An answer the API refused (4xx) never started: the message may be given back to the box.
-        return !(cause instanceof ApiError && cause.status >= 400 && cause.status < 500);
+        const refused = cause instanceof ApiError && cause.status >= 400 && cause.status < 500;
+        if (refused) bad.current = true;
+        return !refused;
       } finally {
         running.current = false;
         setView((v) => ({ ...IDLE, error: v.error, budget: v.budget, missing: v.missing }));
-        await settle();
+        settling.current = settle();
+        await settling.current;
+        settling.current = null;
+        report(before);
       }
     },
-    [handlers, id, settle, t],
+    [client, handlers, id, report, settle, t],
   );
 
   const poll = useCallback(
@@ -196,11 +268,21 @@ export function useTurn(id: string): TurnView & {
   );
 
   const follow = useCallback(async () => {
+    const read = settling.current;
+    if (read) {
+      // A conversation read again during the turn still shows its lease: following it would hold this page busy
+      // as the turn's end is told, and the waiting question could not be sent.
+      await read;
+      if (!isHeld(client.getQueryData<Conversation>(["conversation", id]))) return;
+    }
     if (running.current) return;
     running.current = true;
     const controller = new AbortController();
     abort.current = controller;
-    setView({ ...IDLE, following: true });
+    bad.current = false;
+    const conversation = client.getQueryData<Conversation>(["conversation", id]);
+    const before = lastSaid(conversation);
+    setView({ ...IDLE, following: true, since: startOf(conversation) });
     try {
       try {
         await followTurn(id, handlers({ text: "" }), controller.signal);
@@ -211,16 +293,19 @@ export function useTurn(id: string): TurnView & {
       }
     } catch (cause) {
       if (!(cause instanceof DOMException && cause.name === "AbortError")) {
+        bad.current = true;
         setView((v) => ({ ...v, error: t(askErrorKey(askErrorCodeOf(cause))) }));
       }
     } finally {
       running.current = false;
       setView((v) => ({ ...IDLE, error: v.error, budget: v.budget }));
       await settle();
+      report(before);
     }
-  }, [handlers, id, poll, settle, t]);
+  }, [client, handlers, id, poll, report, settle, t]);
 
   const stop = useCallback(async () => {
+    bad.current = true;
     abort.current?.abort();
     try {
       await assistantsApi.cancelTurn(id);

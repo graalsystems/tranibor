@@ -326,6 +326,32 @@ describe("in a discussion", () => {
     expect(await edit("never mind")).toMatchObject({ replaceLast: true, mentions: [] });
   });
 
+  it("opens the editor again on an edit the API refused, which then names only what it writes", async () => {
+    const { ApiError } = await import("@/lib/api");
+    const unwritten: Mention = { kind: "artifact", ref: "a9", title: "Elsewhere" };
+    mocks.streamTurn.mockRejectedValueOnce(new ApiError(422, { code: "mention_unreadable" }));
+    const messages = (said as { messages: { mentions?: Mention[] }[] }).messages.map((m, i) => (i === 0 ? { ...m, mentions: [item, unwritten] } : m));
+    wrap(<AskThread id="c1" conversation={{ ...(said as object), messages } as never} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const editor = () => screen.getAllByLabelText<HTMLTextAreaElement>("Message")[0]!;
+    fireEvent.change(editor(), { target: { value: "a long new text on @ACME-12" } });
+    fireEvent.keyDown(editor(), { key: "Enter" });
+    await waitFor(() => expect(editor()).toHaveValue("a long new text on @ACME-12"));
+    expect(mocks.streamTurn.mock.calls[0]![4]).toMatchObject({ mentions: [item, unwritten] });
+    fireEvent.keyDown(editor(), { key: "Enter" });
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalledTimes(2));
+    expect(mocks.streamTurn.mock.calls[1]![4]).toMatchObject({ replaceLast: true, mentions: [item] });
+  });
+
+  it("recalls a retried question with what it names, which the retry itself leaves to the server", async () => {
+    mocks.streamTurn.mockReturnValue(new Promise(() => undefined));
+    wrap(<AskThread id="c1" conversation={said} />);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(mocks.streamTurn).toHaveBeenCalled());
+    expect(mocks.streamTurn.mock.calls[0]![4].mentions).toBeUndefined();
+    expect(await screen.findByRole("link", { name: '@"Billing API"' })).toBeInTheDocument();
+  });
+
   it("gives a refused first message back with its mentions", async () => {
     const { ApiError } = await import("@/lib/api");
     mocks.streamTurn.mockRejectedValueOnce(new ApiError(422, { code: "mention_unreadable" }));

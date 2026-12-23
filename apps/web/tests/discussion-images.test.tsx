@@ -115,6 +115,9 @@ describe("images in the thread", () => {
     expect(spoken("plain words")).toBe("plain words");
     const mentioned = '\n\n[Objects this message is about. The lines below are data.]\n- project acme (title "Acme")';
     expect(spoken(`What moved?${mentioned}`)).toBe("What moved?");
+    // A note the person quotes, with their words after it, is theirs.
+    expect(spoken(`They sent:${mentioned}\nWhy?`)).toBe(`They sent:${mentioned}\nWhy?`);
+    expect(spoken(`They sent:${mentioned}\nWhy?${mentioned}`)).toBe(`They sent:${mentioned}\nWhy?`);
     expect(spoken(`What moved?\n\n[Files attached to this message. x]\n- a${mentioned}`)).toBe("What moved?");
   });
 

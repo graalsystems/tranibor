@@ -27,6 +27,7 @@ import { FileChips } from "./composer-chips";
 import { PlusMenu, type SourcesOf } from "./plus-menu";
 import { Tip } from "./tip";
 import { useComposerFiles, type FileSource, type TicketTarget } from "./use-composer-files";
+import { useWaitingQuestion, WaitingQuestion, type Waiting } from "./waiting-question";
 
 /** The share of the window the box may take before it scrolls inside (S63-91: about 40 %). */
 export const COMPOSER_MAX_SHARE = 0.4;
@@ -58,6 +59,8 @@ export interface ComposerHandle {
    * was, and otherwise goes on a new line under what the person wrote.
    */
   suggest: (text: string) => void;
+  /** A turn ended: the waiting question is sent when `ok`, else it goes back to the box (ADR 0361 §7). */
+  ended: (ok: boolean) => void;
 }
 
 /** What travels with a message besides its text. */
@@ -68,6 +71,8 @@ export interface ComposerSendOptions {
   images: string[];
   /** The objects the text names with `@` (ADR 0361 §4); absent when none. */
   mentions?: Mention[];
+  /** Research was on when the text was written: it starts a job, even when it waited for an answer first. */
+  research?: true;
 }
 
 /** The text being written, as an `assist` sees it. */
@@ -103,11 +108,13 @@ export interface ComposerAssistHandle {
 /**
  * The box a person writes in (S63-91), the same on the Ask home and in a discussion (ADR 0361 §1): one
  * rounded box with the text, the attached files as chips, a + menu (files, an object, sources, research; S63-173),
- * the discussion's own controls (`tools`: the mode, and a slot for more) and a round Send button. Enter sends, Shift+Enter starts a new line (and Enter while an input method is composing, or on an empty box, does
+ * the discussion's own controls (`tools`: the mode, and a slot for more) and a round Send button. Enter
+ * sends, Shift+Enter starts a new line (and Enter while an input method is composing, or on an empty box, does
  * nothing); the hint is the Send button's tooltip and the box's description for a screen reader. The box grows
  * with what is written up to about 40 % of the window (`composerMaxPx`), then scrolls inside. `sticky` keeps it
- * at the bottom of the scrolling area, over a fade. While a turn runs the box stays editable but Send becomes
- * Stop. A page passes `ref` to hand it files dropped or pasted anywhere on the thread.
+ * at the bottom of the scrolling area, over a fade. While a turn runs the box stays editable and Send becomes
+ * Stop; with a text written, Enter or a second button holds it until the answer ends (ADR 0361 §7).
+ * A page passes `ref` to hand it files dropped or pasted anywhere on the thread.
  */
 export function Composer({
   onSend,
@@ -132,6 +139,7 @@ export function Composer({
   placeholder,
   tools,
   above,
+  recall,
   ref,
 }: {
   /**
@@ -179,6 +187,8 @@ export function Composer({
   tools?: ReactNode;
   /** Shown just above the box, inside the sticky area: what waits for the person, the jump to the end. */
   above?: ReactNode;
+  /** The person's last question, which the up arrow writes in an empty box, and what it named. */
+  recall?: { text: string; mentions?: readonly Mention[] };
   ref?: Ref<ComposerHandle>;
 }) {
   const { t } = useMessages();
@@ -251,6 +261,8 @@ export function Composer({
   const mentions = useMentions(kept, initialMentions);
   const [list, setList] = useState<ComposerList | null>(null);
   const [focused, setFocused] = useState(false);
+  // The question the up arrow wrote, while it is left as it was.
+  const recalled = useRef<string | null>(null);
 
   const thread = files && "conversation" in files ? files : null;
   const pending = files && "pending" in files ? files.pending : null;
@@ -258,21 +270,19 @@ export function Composer({
   const source: FileSource = pending ?? attached;
   const ticket = thread?.ticket ?? null;
 
-  function submit() {
-    const value = text.trim();
-    if (!value || locked || attached.waiting) return;
-    // The one place that decides what Enter does while an answer is being written: today, nothing.
-    if (busy) return;
-    if (!keepWhileSending) setText("");
-    const given = attached.chips.filter((c) => c.state === "ready");
-    const named = mentions.of(value);
-    const also = named.length > 0 ? { mentions: named } : {};
-    const outcome = thread
-      ? onSend(value, { files: attached.readyIds, images: attached.readyImageIds, ...also })
-      : named.length > 0
-        ? onSend(value, { files: [], images: [], ...also })
-        : onSend(value);
-    if (thread) void attached.sent();
+  /** Gives a text back under what is written, so that neither is lost. */
+  const back = (value: string) =>
+    setText((now) => {
+      // Read again, not `before`: a reload gives the waiting text back before the hydrated render has it.
+      const written = now ?? (kept ? unsent(kept) : "");
+      return written.trim() ? `${written.trimEnd()}\n${value}` : value;
+    });
+  const queue = useWaitingQuestion(kept, back);
+
+  /** Sends a message by the one path, typed now or `waited` since the last answer. */
+  function deliver({ text: value, options, files: given }: Waiting, waited = false) {
+    const outcome = options ? onSend(value, options) : onSend(value);
+    if (thread) void attached.sent(given);
     if (!outcome || typeof outcome !== "object") return;
     if (keepWhileSending) {
       void outcome.then(
@@ -289,10 +299,43 @@ export function Composer({
     }
     // A send that fails (false, or a rejection) gives the question back with its files: nobody retypes a long one.
     const restore = () => {
-      setText((now) => (now ?? before) || value);
+      if (waited) {
+        back(value);
+        queue.setNote("back");
+      } else setText((now) => (now ?? before) || value);
       if (given.length > 0) attached.restore(given);
     };
     void outcome.then((ok) => (ok === false ? restore() : undefined), restore);
+  }
+
+  /** The waiting question returns to the box, its files with it. */
+  function unqueue() {
+    const item = queue.take();
+    if (!item) return;
+    back(item.text);
+    attached.restore(item.files);
+    if (item.options?.research) research?.onChange(true);
+  }
+
+  function submit() {
+    const value = text.trim();
+    if (!value || locked || attached.waiting) return;
+    const named = mentions.of(value);
+    const also = { ...(named.length > 0 && { mentions: named }), ...(research?.on && { research: true as const }) };
+    const options = thread
+      ? { files: attached.readyIds, images: attached.readyImageIds, ...also }
+      : Object.keys(also).length > 0
+        ? { files: [], images: [], ...also }
+        : undefined;
+    const item: Waiting = { text: value, options, files: [] };
+    // While an answer is being written the question waits, one at most (ADR 0361 §7).
+    const wait = busy || !!queue.waiting;
+    if (wait && !queue.queue(item)) return;
+    if (!wait) queue.setNote(null);
+    else if (research?.on) research.onChange(false); // it left with the waiting question
+    if (!keepWhileSending) setText("");
+    item.files = thread ? attached.take() : [];
+    if (!wait) deliver(item);
   }
 
   // The + menu's way to `@`: the list of what may be named opens on it.
@@ -323,10 +366,21 @@ export function Composer({
       suggested.current = replaces ? value : null;
       write(next, next.length);
     },
+    ended: (ok) => {
+      if (!queue.waiting) return;
+      if (ok && !locked) {
+        const item = queue.take();
+        if (item) deliver(item, true);
+      } else {
+        unqueue();
+        queue.setNote("back");
+      }
+    },
   }));
 
   const empty = !text.trim();
-  const send = attached.waiting ? t("ask.fileWait") : (sendLabel ?? (research?.on ? t("ask.research.send") : t("ask.send")));
+  const wait = busy || !!queue.waiting;
+  const send = attached.waiting ? t("ask.fileWait") : wait ? t("ask.queue") : (sendLabel ?? (research?.on ? t("ask.research.send") : t("ask.send")));
   const testid = variant === "start" ? "start" : "composer";
   const start = variant === "start";
   // The start box is the page's own gesture: its paperclip and Send are 44 px under a finger.
@@ -373,6 +427,15 @@ export function Composer({
       }}
     >
       {above}
+      <WaitingQuestion
+        waiting={queue.waiting}
+        note={queue.note}
+        onCancel={unqueue}
+        onEdit={() => {
+          unqueue();
+          field.current?.focus();
+        }}
+      />
       <div className="relative">
       {glow && (
         <span
@@ -403,6 +466,7 @@ export function Composer({
       >
         {files && <FileChips chips={source.chips} onRemove={(chip) => source.remove(chip)} testid={testid} disabled={locked} />}
         {/* Research changes what Send does: it is said in the box, and taken off there (S63-173). */}
+        {research?.on && source.chips.length > 0 && <p className="px-3.5 pt-2 text-xs text-ink-muted">{t("ask.research.textOnly")}</p>}
         {research?.on && (
           <button
             type="button"
@@ -438,6 +502,8 @@ export function Composer({
             start ? "min-h-16 pt-3 pb-1 pointer-coarse:min-h-16" : "min-h-0 pt-3.5 pb-1.5 pointer-coarse:min-h-0",
           )}
           onChange={(event) => {
+            recalled.current = null;
+            queue.setNote(null);
             setText(event.target.value);
             setCaret(event.target.selectionStart);
           }}
@@ -457,7 +523,25 @@ export function Composer({
               event.preventDefault();
               return;
             }
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+            const composing = event.nativeEvent.isComposing;
+            // Right after a recall, left untouched, the down arrow or Escape takes it away again.
+            const untouched = recalled.current !== null && recalled.current === text;
+            recalled.current = null;
+            if (untouched && (event.key === "ArrowDown" || event.key === "Escape")) {
+              event.preventDefault();
+              event.stopPropagation();
+              setText("");
+              return;
+            }
+            const bare = !composing && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+            if (event.key === "ArrowUp" && bare && recall && !text && source.chips.length === 0) {
+              event.preventDefault();
+              recall.mentions?.forEach(mentions.keep);
+              write(recall.text, recall.text.length);
+              recalled.current = recall.text;
+              return;
+            }
+            if (event.key === "Enter" && !event.shiftKey && !composing) {
               event.preventDefault();
               submit();
             }
@@ -512,7 +596,7 @@ export function Composer({
               {t("ask.editCancel")}
             </button>
           )}
-          {busy ? (
+          {busy && (
             <Tip label={t("ask.stop")} align="end">
               <button
                 type="button"
@@ -523,8 +607,10 @@ export function Composer({
                 <Square size={12} fill="currentColor" aria-hidden />
               </button>
             </Tip>
-          ) : (
-            <Tip label={hint ? `${send} · ${t("ask.hint")}` : send} align="end">
+          )}
+          {/* With a text written during an answer, both: Stop, and the way to make the question wait. */}
+          {(!busy || !empty) && (
+            <Tip label={hint && !wait ? `${send} · ${t("ask.hint")}` : send} align="end">
               <button
                 type="submit"
                 aria-label={send}

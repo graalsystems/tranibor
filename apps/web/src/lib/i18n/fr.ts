@@ -121,6 +121,11 @@ export const fr: Messages = {
   "ask.slash.waiting": "attente", // lang: fr-ok
   "ask.slash.waiting.text": "Qu'est-ce qui m'attend ?", // lang: fr-ok
   "ask.stop": "Arrêter", // lang: fr-ok
+  "ask.queue": "Envoyer à la fin de la réponse", // lang: fr-ok
+  "ask.queued": "En attente : envoyée à la fin de la réponse", // lang: fr-ok
+  "ask.queued.already": "Une question attend déjà.", // lang: fr-ok
+  "ask.queued.back": "Non envoyée : elle est revenue dans la zone de saisie.", // lang: fr-ok
+  "ask.mayLeave": "Vous pouvez quitter cette page : la réponse continue.", // lang: fr-ok
   "ask.stopped": "Arrêté.", // lang: fr-ok
   "ask.copy": "Copier", // lang: fr-ok
   "ask.copied": "Copié", // lang: fr-ok
@@ -627,6 +632,7 @@ export const fr: Messages = {
   "ask.research.switchHint": "Envoyer cette question comme une recherche : elle prend quelques minutes et finit par un rapport.", // lang: fr-ok
   "ask.research.send": "Lancer la recherche", // lang: fr-ok
   "ask.research.placeholder": "Que doit trouver la recherche ?", // lang: fr-ok
+  "ask.research.textOnly": "La recherche part du texte : les fichiers restent dans la discussion.", // lang: fr-ok
   "ask.research.startFailed": "La recherche n'a pas pu démarrer.", // lang: fr-ok
   "ask.research.suggestTitle": "Envie d'aller plus loin ?", // lang: fr-ok
   "ask.research.suggestBody": "La recherche lit le web et vos documents, et rédige un rapport.", // lang: fr-ok

@@ -53,14 +53,15 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("the Composer", () => {
-  it("keeps what is written when Enter is pressed while an answer is on its way", () => {
+  it("sends nothing when Enter is pressed while an answer is on its way: the question waits", () => {
     const onSend = vi.fn();
     wrap(<Composer onSend={onSend} busy />);
     const box = screen.getByLabelText("Message");
     fireEvent.change(box, { target: { value: "next one" } });
     fireEvent.keyDown(box, { key: "Enter" });
     expect(onSend).not.toHaveBeenCalled();
-    expect(box).toHaveValue("next one");
+    expect(box).toHaveValue("");
+    expect(screen.getByTestId("waiting-question")).toHaveTextContent("next one");
   });
 
   it("gives an assist the text, the cursor, a way to rewrite a range, and the keys first", () => {
@@ -103,7 +104,7 @@ describe("the Composer", () => {
     expect(onSend).toHaveBeenCalledTimes(1);
   });
 
-  it("shows Stop instead of Send while a turn runs, and ignores Enter then", () => {
+  it("shows Stop instead of Send while a turn runs, and sends nothing on Enter then", () => {
     const onSend = vi.fn();
     const onStop = vi.fn();
     wrap(<Composer onSend={onSend} onStop={onStop} busy />);
