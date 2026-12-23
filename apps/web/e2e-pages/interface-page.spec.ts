@@ -195,6 +195,9 @@ start().then(() => { out.on = true; if (${from === "the start"}) begin(); });`,
     const stopped = page.getByText("This card kept taking the keyboard");
     await expect.poll(async () => (await out(page))?.on === true || (await stopped.isVisible()), { timeout: 30_000 }).toBe(true);
     if (from === "a press") {
+      // Ask's box lies over the bottom of the card until the page is scrolled. Scrolled before the person goes in it,
+      // not with the press (`click` on the frame): on Chromium a press that follows a scroll at once may be lost.
+      await page.getByTestId("interface-frame").evaluate((frame) => frame.scrollIntoView({ block: "center" }));
       await enter(page);
       const place = (await page.getByTestId("interface-frame").boundingBox())!;
       await page.mouse.click(place.x + place.width / 2, place.y + place.height - 8);
