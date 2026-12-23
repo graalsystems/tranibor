@@ -5254,6 +5254,10 @@ levels; a pair that is none of the three modes reads **Custom** with the model's
 answer; once a discussion has begun, the menu says that it can make the whole discussion be read again. The API and
 the terminal keep `model` and `effort`.
 
+The **+** beside the mode holds what a message can be given: **Add files** (dropping and pasting work as before),
+**Sources**, **Research**, which shows as a chip in the box while it is on and is taken off there, and, where the
+screen offers it, **Mention an object**. A source that needs a connection puts a dot on the **+**.
+
 ### The MCP servers Ask can use
 
 *Administration › Ask* lists the organisation's connectors under **MCP servers Ask can use** ([ADR 0277](adr/0277-ask-uses-the-mcp-servers-an-administrator-opens-to-it-each-member-as-themselves.md)). An
@@ -5271,9 +5275,9 @@ undone or reaches outside the organisation), and the source then writes as that 
 **Not sent** asks the member to connect their account, then confirm again. To keep a write out of Ask, leave it
 under `approval` or `forbidden`.
 
-A member sees, in the composer next to the mode, a **Sources** chip: the number of sources Ask can use, a dot when
-one needs a connection, and a list with a **Connect**, **Sign in again** or **Reconnect** button for it; the same
-table, **Sources Ask can use**, is on *My connected accounts*. The chip is absent when no source is open. A source's name
+A member sees, in the composer's **+** menu, a **Sources** entry: the number of sources Ask can use (and a dot on the
+**+** when one needs a connection), which opens a list with a **Connect**, **Sign in again** or **Reconnect** button for it; the same
+table, **Sources Ask can use**, is on *My connected accounts*. The entry is absent when no source is open. A source's name
 opens its application in a new tab when it has an address. Both are what its server announces, unless the administrator
 wrote others on the connector's page (**Name**, *Rename or link*: an alias such as "Keystone" for the connector
 `ophelie`, [ADR 0292](adr/0292-a-connector-has-a-name-people-read-and-a-link.md)); the technical name never changes. A source that reads with the person's own account (`user_consent`) is

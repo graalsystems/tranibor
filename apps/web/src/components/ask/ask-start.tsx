@@ -11,7 +11,6 @@ import { assistantsApi } from "@/lib/assistants-api";
 import { cn } from "@/lib/cn";
 import { isImageName } from "@/lib/discussion-files";
 import type { ConversationUpdate } from "@tranibor/contracts/api";
-import { SourcesChip } from "./sources-chip";
 import { isModelRefusal, ModeChip, useConversationModels, type Choice } from "./mode-chip";
 import { SuggestionChips } from "./suggestions";
 import { Composer, type ComposerHandle, type ComposerSendOptions } from "./composer";
@@ -154,12 +153,12 @@ export function AskStart({ variant = "page", focus = EVERYTHING, controls }: Ask
         locked={opening}
         files={{ pending: files }}
         research={{ on: research, onChange: setResearch }}
+        sources={{ disabled: opening }}
         placeholder={t("ask.home.placeholder")}
         onSend={start}
         tools={
           <>
             <ModeChip models={models.data} {...choice} disabled={opening} onChange={(change) => setChoice((now) => ({ ...now, ...change }))} />
-            <SourcesChip disabled={opening} />
             {controls}
           </>
         }

@@ -384,7 +384,11 @@ export const fr: Messages = {
   "ask.allConversations": "Toutes les conversations", // lang: fr-ok
   "ask.thisConversation": "cette conversation", // lang: fr-ok
   "ask.citations": "Citations", // lang: fr-ok
-  "ask.attach": "Joindre des fichiers", // lang: fr-ok
+  "ask.attach": "Ajouter des fichiers", // lang: fr-ok
+  "ask.plus": "Ajouter", // lang: fr-ok
+  "ask.plusWarn": "Ajouter, {missing} à connecter", // lang: fr-ok
+  "ask.plusMention": "Mentionner un objet", // lang: fr-ok
+  "ask.research.off": "Retirer Recherche", // lang: fr-ok
   "ask.attachHint": "Déposez, collez ou joignez des documents et des images (PNG, JPEG, WebP, GIF) : 10 Mo au plus chacun, 20 par discussion.", // lang: fr-ok
   "ask.dropHere": "Déposez les fichiers pour les joindre", // lang: fr-ok
   "ask.fileUploading": "Envoi…", // lang: fr-ok
@@ -959,7 +963,6 @@ export const fr: Messages = {
   ...lib,
   ...home,
   ...statusbar,
-  "ask.sourcesChipWord": "Sources", // lang: fr-ok
   "ask.sourcesChip": "Sources {n}, utilisables par Ask", // lang: fr-ok
   "ask.sourcesChipWarn": "Sources {n}, utilisables par Ask, {missing} à connecter", // lang: fr-ok
   "ask.sourcesTitle": "Sources que Ask peut utiliser", // lang: fr-ok

@@ -18,7 +18,6 @@ import { carriesFiles, Composer, type ComposerHandle } from "./composer";
 import { ComposerAssist, MentionOrg } from "./assist/composer-assist";
 import { Mentioned } from "./assist/mentioned";
 import { mentionsIn, type Mention, MENTIONS_MAX } from "@/lib/mentions";
-import { SourcesChip } from "./sources-chip";
 import { isModelRefusal, ModeChip, useConversationModels, type Choice } from "./mode-chip";
 import { SuggestionChips, useDiscussionSuggestions } from "./suggestions";
 import { useFocusTicket } from "./use-focus-ticket";
@@ -443,7 +442,7 @@ export function AskThread({
 
   return (
     <MentionOrg.Provider value={conversation?.org ?? undefined}>
-    {/* Dropping and pasting files on the thread are shortcuts; the paperclip is the keyboard path. */}
+    {/* Dropping and pasting files on the thread are shortcuts; the box's + menu is the keyboard path. */}
     {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions */}
     <div
       className={cn("relative mx-auto flex w-full max-w-3xl flex-1 flex-col", dragging && "rounded-md outline-2 outline-offset-4 outline-primary outline-dashed")}
@@ -592,6 +591,7 @@ export function AskThread({
         busy={turn.busy || turn.following}
         onStop={() => void turn.stop()}
         research={{ on: research, onChange: setResearch }}
+        sources={{ conversation: id, returnTo: `/ask/${id}`, disabled: !idle }}
         onSend={(text, options) => {
           pin();
           if (research) return startResearch(text);
@@ -607,7 +607,6 @@ export function AskThread({
               disabled={!idle}
               onChange={(change) => void choose(change)}
             />
-            <SourcesChip conversation={id} returnTo={`/ask/${id}`} disabled={!idle} />
           </>
         }
         above={
