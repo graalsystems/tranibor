@@ -21,6 +21,7 @@ from fastapi.responses import JSONResponse
 from tranibor_core.plugins import Plugin, PluginError
 
 from ..db.models import OrgConnector, OrgPlugin, OrgPluginApproval
+from ..db.session import release_connection
 from ..decision_session import PLUGIN_INSTALLS, holds_a_person_session, require_person_session
 from ..deps import Config, Db, Me
 from ..errors import ApiError, conflict, forbidden, not_found, unprocessable
@@ -47,7 +48,7 @@ from ..schemas.plugins import (
 )
 from ..services import plugin_approvals as approvals
 from ..services import plugin_installer as installer
-from ..services import plugin_profile_view, plugin_servers
+from ..services import plugin_profile_view, plugin_servers, suite_checks
 from ..services import plugin_requirements as requirements
 from ..services.catalogue_rights import CatalogueAction, decide
 from ..services.plugin_sources import PluginGate
@@ -281,6 +282,10 @@ async def upgrade_plugin(
         from ..services import ask_install
 
         await ask_install.set_hold(session, org_id, row.version if body.hold else None, principal)
+    # The suites of the new revisions are played after the upgrade has committed, holding no transaction
+    # (S63-165, ADR 0355); the answer waits for them so that it still says which agents are held.
+    await release_connection(session)
+    held = [*held, *await suite_checks.verdicts(session, principal)]
     return PluginUpgradeResult(
         plugin=await installer.to_dto(row, supply),
         previous_version=previous,
