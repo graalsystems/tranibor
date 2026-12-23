@@ -10,6 +10,7 @@ import { useMessages, type MessageKey } from "@/lib/i18n";
  * refusal keeps the server's words, which is never worse than before.
  */
 const SAID: Record<string, MessageKey> = {
+  not_on_schedule: "shell.automation.refusal.not_on_schedule",
   delegation_required: "shell.automation.refusal.delegation_required",
   agree_to_differs: "shell.automation.refusal.agree_to_differs",
   nothing_to_delegate: "shell.automation.refusal.nothing_to_delegate",

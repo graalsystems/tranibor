@@ -9,6 +9,7 @@ import { automationConsentOutcome, assistantsApi, offlineConsentUrl, withoutDele
 import { fullDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { Refusal } from "./refusal";
+import { ScheduleRefused } from "./schedule-refused";
 
 export const delegationKey = (artifact: string) => ["artifact-delegation", artifact];
 
@@ -46,6 +47,8 @@ export function ReadsInYourName({ artifact }: { artifact: string }) {
   if (!shown || !Array.isArray(shown.reads) || shown.reads.length === 0) return null;
   const failed = (agree.error && !offlineConsentUrl(agree.error) ? agree.error : null) ?? revoke.error;
   const refused = arrived && !arrived.agreed ? arrived.reason || t("shell.automation.delegation.refused") : null;
+  // S108-02: nothing is agreed to for a schedule that could not be set; the schedule's form says why.
+  const blocked = (shown.refused_reads ?? []).length > 0;
   return (
     <div className="space-y-2" data-testid="automation-delegation" data-state={shown.state}>
       <h3 className={LEGENDE}>{t("shell.automation.delegation.title")}</h3>
@@ -85,9 +88,10 @@ export function ReadsInYourName({ artifact }: { artifact: string }) {
       ) : (
         failed && <Refusal error={failed} />
       )}
+      {blocked && <ScheduleRefused id="agreement-refused" reads={shown.refused_reads ?? []} />}
       <div className="flex flex-wrap gap-2">
         {shown.state !== "not_needed" && shown.state !== "active" && (shown.agree_to ?? []).length > 0 && (
-          <Button size="sm" tone="accent" disabled={agree.isPending} onClick={() => agree.mutate(shown)}>
+          <Button size="sm" tone="accent" disabled={agree.isPending || blocked} onClick={() => agree.mutate(shown)}>
             {t("shell.automation.delegation.agree", { reads: (shown.agree_to ?? []).join(", ") })}
           </Button>
         )}
