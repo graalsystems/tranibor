@@ -209,8 +209,9 @@ export interface TurnHandlers {
     /** S63-161: what a turn that ended without a result cost, when its spend was booked before the answer. */
     turn_usage?: { without_result?: boolean; cost_usd?: number | null; credential?: string | null } | null;
   }) => void;
-  /** `code` is the stable reason the server gave, when it gave one (see `lib/ask-errors.ts`). */
-  onError: (message: string, code?: string) => void;
+  /** `code` is the stable reason the server gave, when it gave one (see `lib/ask-errors.ts`); `cap`, the cap a
+   * budget refusal names (S102-28: `conversation`, `person_month`, `installation_month`). */
+  onError: (message: string, code?: string, cap?: string) => void;
   /** Asking for these is the opt-in: the server sends `step`, `source` and `proposal` events only then. */
   onStep?: (step: AgentStep) => void;
   onSource?: (source: AgentSource) => void;
@@ -236,7 +237,11 @@ export function dispatchEvent(event: string, payload: Record<string, unknown>, h
       handlers.onDelta(String(payload.delta ?? ""));
       break;
     case "error":
-      handlers.onError(String(payload.detail ?? "the turn failed"), typeof payload.code === "string" ? payload.code : undefined);
+      handlers.onError(
+        String(payload.detail ?? "the turn failed"),
+        typeof payload.code === "string" ? payload.code : undefined,
+        typeof payload.cap === "string" ? payload.cap : undefined,
+      );
       break;
     case "response.completed":
     case "response.failed":

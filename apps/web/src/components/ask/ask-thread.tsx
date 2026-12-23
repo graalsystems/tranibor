@@ -28,6 +28,7 @@ import { ConnectCards, withoutLinks } from "./connect-card";
 import { ArtifactCards } from "./artifact-cards";
 import { InterfaceCards } from "./interface-card";
 import { AnswerDetails } from "./answer-details";
+import { BudgetLine, budgetRefusalKey } from "./budget-line";
 import { MessageActions } from "./message-actions";
 import { ResearchCards, ReportSummary, SuggestedResearch, jobsKey } from "./research-card";
 import { ReachLine, SourceList } from "./source-list";
@@ -321,6 +322,8 @@ export function AskThread({
   const idle = !turn.busy && !turn.following;
   useLateDetails(id, idle && lastAnswer > lastUser ? messages[lastAnswer] : undefined);
   const decisionsShown = useMemo(() => latestDecisions(shown), [shown]);
+  // S102-28: a turn its budget stopped says which cap, and what to do (a new discussion, next month, an administrator).
+  const refusedFor = turn.budget ? budgetRefusalKey(turn.budget.cap, conversation?.budget) : null;
 
   // A turn this page did not start: follow it once per hold.
   const followed = useRef<string | null>(null);
@@ -546,7 +549,7 @@ export function AskThread({
         <SuggestedResearch key={a.id} action={a} conversation={id} onDecided={() => void actions.refetch()} />
       ))}
       <ResearchCards id={id} />
-      {turn.error && <ErrorNote>{turn.error}</ErrorNote>}
+      {turn.error && <ErrorNote>{refusedFor ? t(refusedFor) : turn.error}</ErrorNote>}
       {startError && <ErrorNote>{startError}</ErrorNote>}
       <div ref={end} />
       {empty && (
@@ -598,6 +601,7 @@ export function AskThread({
               </div>
             )}
             {idle && <PrepareAnswer onPrepare={prepare} />}
+            <BudgetLine budget={conversation?.budget} />
             {effortError && (
               <p className="px-3 text-xs text-danger-text" role="alert">
                 {effortError}

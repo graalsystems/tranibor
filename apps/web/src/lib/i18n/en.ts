@@ -186,6 +186,17 @@ export const en = {
     "The monthly allowance for this assistant is used up. Ask an administrator to raise it, or try again next month.",
   "ask.error.budget_exhausted":
     "The monthly allowance for this assistant is used up, so this question was not started. Ask an administrator to raise it, or try again next month.",
+  "ask.budget.line": "{spent} of {cap} spent in this discussion",
+  "ask.budget.lineMonth": "{spent} of {cap} spent in this discussion · {monthSpent} of {monthCap} this month",
+  "ask.budget.nearConversation": "This discussion is close to its limit: start a new one to keep going.",
+  "ask.budget.nearMonth":
+    "Your month with this assistant is close to its limit: an administrator can raise it, or it starts again on the 1st.",
+  "ask.budget.refused.conversation":
+    "This discussion has reached its spending limit, so this question was not started. Start a new discussion to keep going.",
+  "ask.budget.refused.person_month":
+    "You have reached your monthly limit for this assistant, so this question was not started. Wait until next month, or ask an administrator to raise it.",
+  "ask.budget.refused.installation_month":
+    "This assistant has reached its monthly limit for the organisation, so this question was not started. Wait until next month, or ask an administrator to raise it.",
   "ask.error.model_error":
     "The assistant could not finish this answer. Try again in a moment; if it keeps happening, tell an administrator.",
   "ask.error.max_turns":

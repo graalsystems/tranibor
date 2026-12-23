@@ -78,3 +78,15 @@ export function askErrorCodeOf(cause: unknown): string | undefined {
   if (cause instanceof TypeError && NETWORK_FAILURE.test(cause.message)) return "network_lost";
   return undefined;
 }
+
+/** S102-28: the codes of a turn its budget stopped, refused before it started or cut on its way. */
+export function isBudgetRefusal(code: string | null | undefined): boolean {
+  return code === "budget_exhausted" || code === "budget_exceeded";
+}
+
+/** The cap a refusal names (`cap` of the problem), when it names one. */
+export function refusedCapOf(cause: unknown): string | undefined {
+  if (!(cause instanceof ApiError)) return undefined;
+  const cap = (cause.problem as { cap?: unknown }).cap;
+  return typeof cap === "string" ? cap : undefined;
+}

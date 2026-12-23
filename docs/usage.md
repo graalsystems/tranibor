@@ -5180,6 +5180,21 @@ after it the person is brought back to their discussion. Until then Ask says wha
 without that source. To prepare a product's tickets, Ask reads the tracker and the documents as the member, then
 proposes the request with the card the member confirms.
 
+**What a discussion has left to spend** (S102-28). An installation caps what one discussion and one person's month
+may spend (`policy_overrides.budget`: `per_conversation_usd`, `per_user_month_usd`, `per_installation_month_usd`,
+over the manifest's; Ask ships 5 $, 50 $ and 500 $). Above the box, a discreet line says where the discussion
+stands: *2.54 $ of 5 $ spent in this discussion · 12 $ of 50 $ this month* (the month part only when the
+installation caps it; a discussion always has a cap, the platform's default of 5 $ when its installation names
+none). From 80 % of either cap the line turns to a warning: *This discussion is close to its limit: start a new
+one to keep going*, or that the month is. The figures are the API's `budget` on the conversation
+(`GET /me/conversations/{id}`: `conversation_spent_usd`, `conversation_cap_usd`, `month_spent_usd`,
+`month_cap_usd`), read by the code that refuses a turn, so the line reaches its cap exactly when the next turn is
+refused; the person's month counts from the first of the month (UTC), with what their turns running now reserved.
+A turn its budget refuses (409 `budget_exhausted`) names the cap (`cap`: `conversation`, `person_month` or
+`installation_month`, also on the stream's `error` event), and the discussion says what to do: start a new
+discussion, or wait for next month or ask an administrator to raise the cap. The list of discussions carries no
+`budget` (it would read the ledger for each row).
+
 ### Automations
 
 On *Administration › Automations* (`/admin/automations`), **Automations** says whether the recipes of the organisation's members may call their

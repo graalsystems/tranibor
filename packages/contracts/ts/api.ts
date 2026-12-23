@@ -3037,6 +3037,19 @@ export type Conversation = ConversationSummary & {
   messages?: Array<ConversationMessage>;
   /** S63-54: set while a turn holds the conversation, to when its hold runs out; null otherwise. A client that cannot follow the turn (another replica runs it: `GET .../events` is 409) reads the conversation again until it is null. */
   turn_lease_until?: string | null;
+  /** S102-28: what the discussion spent against the caps its next turn is checked against, and the person's month on its assistant. Set by `GET` and `PATCH` on one conversation; null on an opening and absent from the list. */
+  budget?: ConversationBudget | null;
+};
+
+/** S102-28: read by the code that refuses a turn (409 `budget_exhausted`, whose `cap` names `conversation`, `person_month` or `installation_month`): a figure here is the one that refuses it. */
+export type ConversationBudget = {
+  conversation_spent_usd: number;
+  /** The discussion's `max_usd`, set at the opening, lowered by its installation's current `per_conversation_usd`. Always set: a discussion whose installation names no cap has the platform's default. */
+  conversation_cap_usd: number;
+  /** The person's month on the installation, from the first of the month (UTC), with what their turns running now reserved; null when the installation sets no `per_user_month_usd`. */
+  month_spent_usd?: number | null;
+  /** The installation's `per_user_month_usd`; null when it sets none, or the discussion is no assistant's. */
+  month_cap_usd?: number | null;
 };
 
 export type ConversationPage = {

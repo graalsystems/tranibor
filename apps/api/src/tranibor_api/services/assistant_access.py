@@ -138,6 +138,15 @@ async def open_turn_reservations(
         return float((await platform.execute(query)).scalar_one())
 
 
+async def person_month(session: AsyncSession, installation_id: str, user_id: str) -> float:
+    """What the person's month on the installation counts against `per_user_month_usd`: what the ledger booked
+    since the first of the month, and what the person's turns running now reserved. The turn's key reservation
+    subtracts it from the cap, and the discussion shows it (S102-28): one figure for both."""
+    return await month_spend(session, installation_id, user_id) + await open_turn_reservations(
+        session, installation_id, user_id
+    )
+
+
 async def turn_caps(
     session: AsyncSession, row: AssistantInstallation, user_id: str, conversation_spent: float
 ) -> dict[str, float]:
@@ -149,10 +158,8 @@ async def turn_caps(
     if "per_conversation_usd" in caps:
         left["assistant_conversation"] = caps["per_conversation_usd"] - conversation_spent
     if "per_user_month_usd" in caps:
-        left["assistant_user_month"] = (
-            caps["per_user_month_usd"]
-            - await month_spend(session, row.id, user_id)
-            - await open_turn_reservations(session, row.id, user_id)
+        left["assistant_user_month"] = caps["per_user_month_usd"] - await person_month(
+            session, row.id, user_id
         )
     if "per_installation_month_usd" in caps:
         left["assistant_installation_month"] = (
@@ -161,3 +168,15 @@ async def turn_caps(
             - await open_turn_reservations(session, row.id)
         )
     return left
+
+
+#: The cap a refused turn names (S102-28), from the remainder that bound its reservation: the discussion's
+#: own (`session` is what is left of the conversation's `max_usd`), the person's month, the installation's
+#: month. Any other remainder (an agent's, a project's, the organisation's) is named as `reserve_budget` names
+#: it.
+REFUSED_CAP = {
+    "session": "conversation",
+    "assistant_conversation": "conversation",
+    "assistant_user_month": "person_month",
+    "assistant_installation_month": "installation_month",
+}
