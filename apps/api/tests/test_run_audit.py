@@ -8,9 +8,10 @@ from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select
-from tranibor_api.db.models import Action, Agent, AuditLog, CostLedger, Organization, Run
+from tranibor_api.db.models import Action, Agent, AuditLog, CostLedger, Organization, Run, User, WorkItem
 from tranibor_api.db.session import session_scope
 from tranibor_api.services import run_audit
+from tranibor_api.services.personal_spaces import personal_space
 from tranibor_core import utcnow
 
 from .kits.closed_runs import a_run
@@ -146,3 +147,73 @@ async def test_a_run_longer_than_the_recent_window_is_left_to_the_retention(
     async with session_scope(orgs="*") as session:
         run = await session.get(Run, run_id)
         assert run is not None and run.finish_audited_at is None
+
+
+async def test_a_run_of_a_personal_space_names_nobody_and_nothing_of_theirs(
+    project: dict[str, Any],
+) -> None:
+    async with session_scope(orgs="*") as session:
+        organisation = (await session.execute(select(Organization))).scalar_one()
+        person = User(email="ada.private@acme.test", display_name="Ada Private")
+        session.add(person)
+        await session.flush()
+        space = await personal_space(session, organisation, person)
+        item = WorkItem(
+            project_id=space.id,
+            tracker_key="private-ticket-41",
+            title="my medical leave",
+            state="doing",
+        )
+        session.add(item)
+        session.add(
+            Agent(
+                org_id=organisation.id,
+                slug="ada-helper",
+                display_name="Ada helper",
+                scope="personal",
+                owner_id=person.id,
+            )
+        )
+        await session.flush()
+        end = utcnow() - timedelta(minutes=5)
+        run = Run(
+            id=f"{item.id}-answer-1",
+            project_id=space.id,
+            work_item_id=item.id,
+            agent_slug="ada-helper",
+            stage_role="implement",
+            status="succeeded",
+            on_behalf_of=f"initiator:{person.email}",
+            model="small",
+            cost_usd=0.5,
+            started_at=end - timedelta(seconds=30),
+            ended_at=end,
+            spend_collected=True,
+        )
+        session.add(run)
+        private = (
+            person.id,
+            person.id[:12],
+            person.email,
+            "Ada Private",
+            space.id,
+            space.slug,
+            item.id,
+            item.tracker_key,
+            item.title,
+            "ada-helper",
+        )
+        run_id = run.id
+
+    assert await run_audit.record_finished() == 1
+
+    (entry,) = await entries()
+    row = str({column.name: getattr(entry, column.name) for column in AuditLog.__table__.columns})
+    assert [value for value in private if value in row] == []
+    assert entry.target_id == entry.payload["run_id"] == run_audit.run_reference(run_id)
+    assert entry.actor_kind == "agent" and entry.payload["personal"] is True
+    assert (entry.payload["model"], entry.payload["cost_usd"], entry.payload["duration_s"]) == (
+        "small",
+        0.5,
+        30,
+    )

@@ -8,12 +8,15 @@ The pass claims the run by a conditional update of `runs.finish_audited_at` in t
 the entry: every replica may run it, and a run is written once. `resume_run` clears the mark, so a run that
 waited for a person and went on gets an entry for each time it ended.
 
-The entry holds names, ids and figures. Never a prompt, an argument or a message.
+The entry holds names, ids and figures. Never a prompt, an argument or a message. Personal use is for that
+person alone: the entry of a run in a personal space holds the figures and nothing that names the person,
+their space, their ticket or their own agent, and calls the run by a digest (`run_reference`).
 """
 
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import re
 from collections import Counter
 from collections.abc import Callable
@@ -34,6 +37,7 @@ from ..db.session import ALL_ORGS, session_scope
 from ..logging import get_logger
 from ..metrics import registry
 from ..rbac import Principal
+from .personal_spaces import is_personal
 from .tool_call_cap import IN_FLIGHT
 
 log = get_logger("choregos.run_summary")
@@ -62,6 +66,12 @@ failures_total = PromCounter(
 )
 
 Scope = Callable[..., AbstractAsyncContextManager[AsyncSession]]
+
+
+def run_reference(run_id: str) -> str:
+    """What the log calls a personal run: its id holds the ticket's, so only a digest of it is written.
+    Whoever holds the run computes the same one."""
+    return f"run:{hashlib.sha256(run_id.encode()).hexdigest()[:32]}"
 
 
 def ended_at() -> ColumnElement[datetime]:
@@ -93,17 +103,25 @@ async def summarise(session: AsyncSession, run_id: str, *, backfilled: bool = Fa
     project = await session.get(Project, run.project_id)
     assert project is not None  # the foreign key
     item = await session.get(WorkItem, run.work_item_id)
-    agent_id = None
+    agent_id, agent_scope = None, None
     if run.agent_slug:
-        agent_id = (
+        found = (
             await session.execute(
-                select(Agent.id).where(Agent.org_id == project.org_id, Agent.slug == run.agent_slug)
+                select(Agent.id, Agent.scope).where(
+                    Agent.org_id == project.org_id, Agent.slug == run.agent_slug
+                )
             )
-        ).scalar_one_or_none()
+        ).first()
+        if found is not None:
+            agent_id, agent_scope = found
+    personal = is_personal(project)
+    # In a personal space an agent is named only when it is known to be a shared one.
+    own_agent = personal and agent_scope in (None, "personal")
     # A job or a decision step is no agent's work: the platform is its actor.
     actor = None
     if run.agent_slug:
-        actor = Principal(user_id=agent_id or run.agent_slug, email="", kind="agent")
+        actor_id = "personal" if own_agent else agent_id or run.agent_slug
+        actor = Principal(user_id=actor_id, email="", kind="agent")
     tool_calls = (
         await session.execute(
             select(func.count()).where(
@@ -144,13 +162,21 @@ async def summarise(session: AsyncSession, run_id: str, *, backfilled: bool = Fa
         payload["resumption"] = resumed
     if backfilled:
         payload["backfilled"] = True
+    reference = run.id
+    if personal:
+        reference = run_reference(run.id)
+        for name in ("project", "work_item_id", "work_item_key", "acted_for"):
+            del payload[name]
+        if own_agent and run.agent_slug:
+            del payload["agent"], payload["agent_version"]
+        payload |= {"run_id": reference, "personal": True}
     await record(
         session,
         actor,
         FINISH_ACTION,
         org_id=project.org_id,
         target_type="run",
-        target_id=run.id,
+        target_id=reference,
         **payload,
     )
     return True
