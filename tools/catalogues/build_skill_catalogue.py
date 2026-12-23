@@ -465,8 +465,9 @@ PAGE_LIBRARY_NOTES = {
     ),
 }
 #: The page libraries that are the platform's own code, under the repository's licence: no third party's
-#: notice (the records library, S97-09d, ADR 0314 §4, built from `apps/web/scripts/page-libs/records.js`).
-OWN_PAGE_LIBRARIES = frozenset({"records"})
+#: notice (the records library, S97-09d, ADR 0314 §4, built from `apps/web/scripts/page-libs/records.js`; the
+#: relay of a tool server's interface, S107, ADR 0353, from `apps/web/scripts/page-libs/interface.js`).
+OWN_PAGE_LIBRARIES = frozenset({"records", "interface"})
 
 
 def page_libraries_notice() -> list[str]:
