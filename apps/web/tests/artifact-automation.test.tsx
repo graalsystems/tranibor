@@ -462,4 +462,29 @@ describe("the page of an automation", () => {
     await waitFor(() => expect(mocks.artifactRecipe).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("says who can lift a suspended schedule, since when and why, and disables setting and removing it (S108-03)", async () => {
+    const suspended = { at: "2026-12-20T09:00:00Z", reason: "It reads more than the report needs." };
+    mocks.artifactSchedule.mockResolvedValue({ ...SCHEDULE, next_run_at: null, suspended });
+    draw();
+    const notice = await screen.findByTestId("automation-schedule-suspended");
+    expect(notice).toHaveAttribute("role", "status");
+    expect(notice).toHaveTextContent("An administrator suspended this automation on");
+    expect(notice).toHaveTextContent("It reads more than the report needs.");
+    expect(notice).toHaveTextContent("only an administrator can resume it. You can still run it by hand.");
+    const schedule = screen.getByTestId("automation-schedule");
+    expect(within(schedule).queryByText(/The schedule is off/)).not.toBeInTheDocument();
+    expect(within(schedule).getByRole("button", { name: "Save the schedule" })).toBeDisabled();
+    expect(within(schedule).getByRole("button", { name: "Remove the schedule" })).toBeDisabled();
+    for (const move of screen.getAllByRole("button", { name: "Move the schedule here" })) expect(move).toBeDisabled();
+  });
+
+  it("says a refusal for a suspension in its own words (S108-03)", async () => {
+    const { ApiError } = await import("@/lib/api");
+    mocks.setArtifactSchedule.mockRejectedValue(new ApiError(409, { title: "Conflict", code: "automation_suspended" } as never));
+    draw();
+    const schedule = await screen.findByTestId("automation-schedule");
+    fireEvent.click(within(schedule).getByRole("button", { name: "Set the schedule" }));
+    expect(await within(schedule).findByRole("alert")).toHaveTextContent("only they can resume it");
+  });
 });

@@ -51,6 +51,11 @@ It leaves the schedule as it was: it claims no window, is never the schedule's l
 nothing. Refused before it starts, it answers the refusal (409 `delegation_required`, …) and starts nothing; a
 call of it refused under the delegation is said on the run (`make_jobs.REHEARSAL_REFUSED`), never by stopping
 the schedule.
+
+**Suspended** (S108-03, ADR 0356 §4, `services.org_automations`). An administrator's suspension starts no
+window and refuses the owner's `put_schedule` and `delete_schedule`, and its pause, resume and deletion from
+My space (409 `automation_suspended`); a run by hand stays theirs, and what stops a schedule by itself still
+stops a suspended one.
 """
 
 from __future__ import annotations
@@ -60,7 +65,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Final
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 from tranibor_core.cron import min_gap, next_fire
@@ -125,6 +130,9 @@ AUTOMATIONS_OFF: Final = recipe_tools.AUTOMATIONS_OFF
 #: 0338 §1, S102-11, `tool_offers.copy_refusal`): a revoked approval stops its schedule.
 TAKEN_TOOL: Final = "taken_tool"
 OFFER_REVOKED: Final = "offer_revoked"
+#: An administrator suspended the automation (S108-03, ADR 0356 §4): its owner neither sets nor removes its
+#: schedule. Not a `STOPS`: no window is started while it holds.
+SUSPENDED: Final = "automation_suspended"
 STOPS: Final = frozenset(
     {
         AUTOMATIONS_OFF,
@@ -145,6 +153,19 @@ STOPS: Final = frozenset(
 
 def _refused(code: str, sentence: str, status: int = 409) -> ApiError:
     return ApiError(status, "Forbidden" if status == 403 else "Conflict", sentence, extra={"code": code})
+
+
+def refuse_suspended(found: ArtifactSchedule | None) -> None:
+    """A suspension is the administrator's to lift (ADR 0356 §4): the owner's gestures on the schedule are
+    refused, so that it is not shaken off by making the schedule again."""
+    if found is None or found.suspended_at is None:
+        return
+    reason = (found.suspended_reason or "").rstrip(". ")
+    raise _refused(
+        SUSPENDED,
+        f"an administrator suspended this automation: {reason}. Only an administrator can resume it; you can "
+        "still run it by hand",
+    )
 
 
 def code_of(error: ApiError) -> str:
@@ -301,7 +322,7 @@ async def _is_a_run(session: AsyncSession, principal: Principal, artifact_id: st
     return any(item.id == item_id for item in await automations.runs_of(session, principal, artifact_id))
 
 
-def _stamp(moment: datetime) -> str:
+def stamp(moment: datetime) -> str:
     return moment.strftime("%Y%m%dT%H%MZ")
 
 
@@ -367,7 +388,7 @@ async def make_again(
             version=ready.version,
             after=after,
         ),
-        key_suffix=f"again-{ready.artifact_id[:8]}-{_stamp(now)}-{utcnow().strftime('%S%f')}",
+        key_suffix=f"again-{ready.artifact_id[:8]}-{stamp(now)}-{utcnow().strftime('%S%f')}",
         trigger=ON_DEMAND,
     )
     await audit(
@@ -484,7 +505,7 @@ async def replay(
             replay_of=previous.id,
             action=action,
         ),
-        key_suffix=f"again-{ready.artifact_id[:8]}-replay-{_stamp(now)}-{utcnow().strftime('%S%f')}",
+        key_suffix=f"again-{ready.artifact_id[:8]}-replay-{stamp(now)}-{utcnow().strftime('%S%f')}",
         trigger=ON_DEMAND,
     )
     await audit(
@@ -548,6 +569,7 @@ async def put_schedule(  # noqa: PLR0913 - the schedule's fields, one by one
     cron, timezone = " ".join(cron.split()), timezone.strip() or "UTC"
     head = await person_artifacts.owned_head(session, principal, artifact_id)  # 404 for anyone else
     found = await schedule_of(session, head.id)
+    refuse_suspended(found)
     following = (
         follow_latest
         if follow_latest is not None
@@ -584,7 +606,7 @@ async def put_schedule(  # noqa: PLR0913 - the schedule's fields, one by one
     found.stopped = found.last_refusal = None
     window = latest_window(cron, timezone, now)
     if window is not None:
-        found.last_window = _stamp(window)  # a window that passed before the gesture never runs
+        found.last_window = stamp(window)  # a window that passed before the gesture never runs
     await session.flush()
     await audit(
         session,
@@ -611,10 +633,24 @@ async def get_schedule(session: AsyncSession, principal: Principal, artifact_id:
     return found
 
 
+async def take_off(session: AsyncSession, found: ArtifactSchedule) -> None:
+    """The owner's schedule `found` is removed, wherever they ask it from (its artifact's page, My space); 409
+    `automation_suspended` while an administrator holds it."""
+    refuse_suspended(found)
+    # Judged by the database too: a suspension made since it was read is not deleted with the row.
+    gone = await session.execute(
+        delete(ArtifactSchedule)
+        .where(ArtifactSchedule.id == found.id, ArtifactSchedule.suspended_at.is_(None))
+        .execution_options(synchronize_session=False)
+    )
+    if not gone.rowcount:  # type: ignore[attr-defined]
+        refuse_suspended(await session.get(ArtifactSchedule, found.id, populate_existing=True))
+    session.expunge(found)
+
+
 async def delete_schedule(session: AsyncSession, principal: Principal, artifact_id: str) -> None:
     found = await get_schedule(session, principal, artifact_id)
-    await session.delete(found)
-    await session.flush()
+    await take_off(session, found)
     await audit(
         session,
         principal,
@@ -626,8 +662,8 @@ async def delete_schedule(session: AsyncSession, principal: Principal, artifact_
 
 
 def next_window(found: ArtifactSchedule, now: datetime | None = None) -> datetime | None:
-    """When the schedule fires next, `None` while it is off."""
-    if not found.enabled:
+    """When the schedule fires next, `None` while it is off or suspended."""
+    if not found.enabled or found.suspended_at is not None:
         return None
     try:
         return next_fire(found.cron, now or utcnow(), found.timezone)
@@ -641,6 +677,8 @@ async def _claim(session: AsyncSession, found: ArtifactSchedule, stamp: str) -> 
         update(ArtifactSchedule)
         .where(
             ArtifactSchedule.id == found.id,
+            # Suspended since the pass read it (ADR 0356 §4): no window is started.
+            ArtifactSchedule.suspended_at.is_(None),
             (ArtifactSchedule.last_window.is_(None)) | (ArtifactSchedule.last_window != stamp),
         )
         .values(last_window=stamp)
@@ -724,10 +762,10 @@ async def _held(session: AsyncSession, found: ArtifactSchedule) -> tuple[str, st
 async def _fire(session: AsyncSession, found: ArtifactSchedule, now: datetime) -> str | None:
     """One schedule's pass: what it started (`again:<window>`), or nothing."""
     window = latest_window(found.cron, found.timezone, now)
-    if window is None or found.last_window == _stamp(window):
+    if window is None or found.last_window == stamp(window):
         return None
-    stamp = _stamp(window)
-    if not await _claim(session, found, stamp):
+    taken = stamp(window)
+    if not await _claim(session, found, taken):
         return None
     user = await session.get(User, found.owner_user_id)
     if user is None:
@@ -758,11 +796,11 @@ async def _fire(session: AsyncSession, found: ArtifactSchedule, now: datetime) -
                 artifact=ready.artifact_id,
                 output=ready.recipe.output,
                 by=make_jobs.ON_SCHEDULE,
-                window=stamp,
+                window=taken,
                 version=ready.version,
                 delegation=delegation,
             ),
-            key_suffix=f"again-{ready.artifact_id[:12]}-{stamp}",
+            key_suffix=f"again-{ready.artifact_id[:12]}-{taken}",
             trigger=SCHEDULE,
         )
     except ApiError as refused:
@@ -779,7 +817,7 @@ async def _fire(session: AsyncSession, found: ArtifactSchedule, now: datetime) -
             logger.info("artifact.schedule_refused", artifact=found.artifact_id, reason=reason[:200])
         return None
     found.last_run_at, found.last_work_item_id, found.last_refusal = now, item.id, None
-    return f"again:{stamp}" if created else None
+    return f"again:{taken}" if created else None
 
 
 async def rehearse(
@@ -825,7 +863,7 @@ async def rehearse(
             delegation=delegation,
             rehearsal=True,
         ),
-        key_suffix=f"again-{ready.artifact_id[:8]}-rehearsal-{_stamp(now)}-{utcnow().strftime('%S%f')}",
+        key_suffix=f"again-{ready.artifact_id[:8]}-rehearsal-{stamp(now)}-{utcnow().strftime('%S%f')}",
         trigger=SCHEDULE,
     )
     await audit(
@@ -843,15 +881,15 @@ async def rehearse(
 
 
 async def run_due(session: AsyncSession, now: datetime | None = None) -> dict[str, str]:
-    """One pass over every schedule that is on (the platform scope): `{artifact id: what it started}`. A
-    schedule that fails is logged and left for the next pass, never the others."""
+    """One pass over every schedule that is on and not suspended (the platform scope): `{artifact id: what it
+    started}`. A schedule that fails is logged and left for the next pass, never the others."""
     now = now or utcnow()
     started: dict[str, str] = {}
     schedules = (
         (
             await session.execute(
                 select(ArtifactSchedule)
-                .where(ArtifactSchedule.enabled.is_(True))
+                .where(ArtifactSchedule.enabled.is_(True), ArtifactSchedule.suspended_at.is_(None))
                 .order_by(ArtifactSchedule.id)
             )
         )
@@ -888,9 +926,11 @@ __all__ = [
     "next_window",
     "prepared",
     "put_schedule",
+    "refuse_suspended",
     "rehearse",
     "run_due",
     "schedule_of",
     "stop_for",
     "stop_schedule",
+    "take_off",
 ]

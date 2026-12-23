@@ -332,6 +332,9 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "write_revision",
             }
         ),
+        # S108-03: the recipe each listed schedule runs, through its owner's door; an administrator is
+        # answered its operations only
+        "services/org_automations.py": frozenset({"made_revision", "made_revision_at", "owned_head"}),
         # S97-11: a recipe run again, by its owner or on their schedule, from the head the owner's door hands
         "services/make_again.py": frozenset(
             {"made_revision", "made_revision_at", "owned_head", "recipe_params_of", "taken_offer_of"}

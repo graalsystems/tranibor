@@ -1023,6 +1023,8 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.schedule.rehearsed": "Test lancé ({key}) : s'il réussit, l'exécution planifiée réussira aussi.", // lang: fr-ok
   "shell.automation.schedule.rehearsalRun": "Ouvrir son exécution", // lang: fr-ok
   "shell.automation.schedule.rehearsalLeft": "La planification est restée telle quelle.", // lang: fr-ok
+  "shell.automation.schedule.suspended": "Un administrateur a suspendu cette automatisation le {when} : {why}", // lang: fr-ok
+  "shell.automation.schedule.suspendedHint": "{schedule} : rien ne démarre sur cette planification, et seul un administrateur peut la reprendre. Vous pouvez toujours la lancer à la main.", // lang: fr-ok
   "shell.automation.reach.title": "Ce qu'une exécution planifiée atteint ({revision})", // lang: fr-ok
   "shell.automation.reach.operation": "{operation} de {connector}", // lang: fr-ok
   "shell.automation.reach.reaches": "Lu sur planification", // lang: fr-ok
@@ -1063,6 +1065,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.refusal.assistant_not_ready": "L'assistant n'est pas prêt : rien de ce qu'il fabrique ne tourne avant qu'il le soit.", // lang: fr-ok
   "shell.automation.refusal.owner_gone": "Son propriétaire ne détient plus cet artefact.", // lang: fr-ok
   "shell.automation.refusal.automations_off": "Votre organisation a désactivé les automatisations : une recette qui appelle des connecteurs n'est ni lancée ni planifiée.", // lang: fr-ok
+  "shell.automation.refusal.automation_suspended": "Un administrateur a suspendu cette automatisation : lui seul peut la reprendre. Rechargez la page pour lire pourquoi.", // lang: fr-ok
   "shell.automation.refusal.batch_decided": "Ce lot a déjà été confirmé ou refusé.", // lang: fr-ok
   "shell.automation.refusal.not_scheduled": "Cette automatisation n'est pas planifiée : planifiez-la, puis testez-la.", // lang: fr-ok
   "shell.automation.refusal.connect": "Connecter le compte", // lang: fr-ok

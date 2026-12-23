@@ -85,7 +85,18 @@ AUTOMATION_FAILED: Final = "automation_failed"
 AUTOMATION_STOPPED: Final = "automation_stopped"
 BATCH_PROPOSED: Final = "batch_proposed"
 BATCH_EXPIRING: Final = "batch_expiring"
-AUTOMATION_KINDS: Final = (AUTOMATION_FAILED, AUTOMATION_STOPPED, BATCH_PROPOSED, BATCH_EXPIRING)
+#: An administrator suspended the person's automation, or resumed it (S108-03, ADR 0356 §4). Their reference
+#: is the schedule and the suspension's instant, so each gesture tells once.
+AUTOMATION_SUSPENDED: Final = "automation_suspended"
+AUTOMATION_RESUMED: Final = "automation_resumed"
+AUTOMATION_KINDS: Final = (
+    AUTOMATION_FAILED,
+    AUTOMATION_STOPPED,
+    BATCH_PROPOSED,
+    BATCH_EXPIRING,
+    AUTOMATION_SUSPENDED,
+    AUTOMATION_RESUMED,
+)
 #: A code session ended without its person: it stopped beating or reached its expiry (S104-06, ADR 0344 §6).
 #: Its reference is the session's id.
 CODE_SESSION_EXPIRED: Final = "code_session_expired"
@@ -114,6 +125,8 @@ TITLES: Final = {
     AUTOMATION_STOPPED: "The schedule of your automation stopped",
     BATCH_PROPOSED: "Your automation proposes writes",
     BATCH_EXPIRING: "Your automation's writes expire tomorrow",
+    AUTOMATION_SUSPENDED: "An administrator suspended your automation",
+    AUTOMATION_RESUMED: "An administrator resumed your automation",
     CODE_SESSION_EXPIRED: "Your code session ended",
     RUN_STALE: "A run in your space was stopped",
     SEVERAL: "Several things are waiting for you",
@@ -127,6 +140,8 @@ AUTOMATION_LINES: Final = {
     AUTOMATION_STOPPED: "Open it in the console to read why, and set the schedule again once settled.",
     BATCH_PROPOSED: "Nothing is written until you confirm them in the console.",
     BATCH_EXPIRING: "Confirm them in the console today, or they expire unwritten.",
+    AUTOMATION_SUSPENDED: "Nothing runs on its schedule. Open it in the console to read why.",
+    AUTOMATION_RESUMED: "Its schedule goes on as you set it. Open it in the console to check it.",
 }
 
 #: The installation's own channel; a connector's name holds no underscore, so none can take it.
