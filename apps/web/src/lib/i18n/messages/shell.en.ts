@@ -885,7 +885,6 @@ export const shell = {
   "shell.artifacts.col.version": "Latest version",
   "shell.artifacts.col.written": "Last written",
   "shell.artifacts.col.discussion": "Comes from",
-  "shell.artifacts.open": "Open {name}",
   "shell.artifacts.openDiscussion": "Open the discussion",
   "shell.artifacts.discussionErased": "Erased",
   "shell.artifacts.none": "Nothing kept yet",
