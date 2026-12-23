@@ -321,6 +321,27 @@ def fuse(*rankings: list[str], k: int = RRF_K) -> list[tuple[str, float]]:
     return sorted(scores.items(), key=lambda item: (-item[1], item[0]))
 
 
+def best_of(*rankings: list[str], k: int) -> list[tuple[str, float]]:
+    """The `k` best of the fusion, where the first of each ranking always has a seat (S88-33).
+
+    Two rankings that agree on middling chunks outweigh the one that is sure of its first: a question in one
+    language whose answer is in another shares no word with it, so the chunk its meaning puts first is in one
+    ranking only and fell behind chunks that merely share a word. Such a first takes the last seat of a chunk
+    that is no ranking's first. Below three seats the fusion stands: the seat would be the answer's."""
+    fused = fuse(*rankings)
+    kept, rest = fused[:k], fused[k:]
+    if k < 3:
+        return kept
+    firsts = {ranking[0] for ranking in rankings if ranking}
+    for late in [item for item in rest if item[0] in firsts]:
+        given_up = next((item for item in reversed(kept) if item[0] not in firsts), None)
+        if given_up is None:
+            break
+        kept.remove(given_up)
+        kept.append(late)
+    return kept
+
+
 def bm25(
     query: str,
     documents: dict[str, str],
@@ -604,7 +625,7 @@ async def search(
             # Their chunks were ranked by words alone: the search says so, as when the query is not embedded.
             logger.warning("knowledge.search.embedded_by_another_model", bases=stale, model=model)
             lexical_only = True
-    best = fuse(*rankings)[: max(1, min(k, 20))]
+    best = best_of(*rankings, k=max(1, min(k, 20)))
     if not best:
         return SearchResult(mode=mode, lexical_only=lexical_only)
     chunks = {
