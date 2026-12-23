@@ -946,6 +946,12 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.family.knowledge": "Connaissances et mémoire", // lang: fr-ok
   "admin.audit.family.project": "Projets et workflows", // lang: fr-ok
   "admin.audit.family.door": "Portes (MCP, A2A)", // lang: fr-ok
+  "admin.audit.family.personal": "Usage personnel", // lang: fr-ok
+  "admin.audit.aMember": "Un membre", // lang: fr-ok
+  "admin.audit.verb.model": "Modèle changé", // lang: fr-ok
+  "admin.audit.verb.edit": "Modification", // lang: fr-ok
+  "admin.audit.verb.erase": "Effacement", // lang: fr-ok
+  "admin.audit.verb.export": "Exportation", // lang: fr-ok
   "admin.audit.family.chain": "Audit et plateforme", // lang: fr-ok
   "admin.audit.family.other": "Autre", // lang: fr-ok
   "admin.audit.verb.create": "Créer", // lang: fr-ok

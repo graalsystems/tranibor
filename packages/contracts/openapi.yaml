@@ -3542,6 +3542,18 @@ paths:
         - { name: assistant, in: query, schema: { type: string, minLength: 1, maxLength: 64 }, description: "only the lines of this assistant installation (its id; ADR 0141 §1): its conversations' turns and its tasks" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/CostReport" } } } }
+  /orgs/{org}/assistant-usage:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [costs]
+      operationId: getOrgAssistantUsage
+      description: "Team totals of the discussions with assistants, per month and per group or project (ADR 0359). No person is named or ranked; a figure about fewer than five people is withheld, and so is a month's total that would give it away. `audit:read`."
+      parameters:
+        - { name: by, in: query, schema: { type: string, enum: [group, project], default: group } }
+        - { name: months, in: query, schema: { type: integer, minimum: 1, maximum: 12, default: 3 }, description: "The current month and the ones before it." }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AssistantUsage" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /orgs/{org}/costs.csv:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -9887,7 +9899,7 @@ paths:
       tags: [admin]
       operationId: listAudit
       parameters:
-        - { name: actor, in: query, schema: { type: string } }
+        - { name: actor, in: query, schema: { type: string }, description: "A user's id or e-mail. Somebody else's personal gestures never match (ADR 0359)." }
         - { name: target_type, in: query, schema: { type: string } }
         - { name: action, in: query, schema: { type: string }, description: "An action or a family: `org.connector` matches `org.connector` and `org.connector.*`." }
         - { name: since, in: query, schema: { type: string, format: date-time } }
@@ -21917,6 +21929,26 @@ components:
         org: { type: [string, "null"], description: "The organisation's slug; null for a platform entry." }
         actor_email: { type: [string, "null"] }
         actor_name: { type: [string, "null"] }
+        actor_withheld: { type: boolean, default: false, description: "A personal gesture of somebody else (a discussion, a person's memory): the actor's id, e-mail and name are null (ADR 0359)." }
+    AssistantUsageCell:
+      type: object
+      required: [month, key]
+      properties:
+        month: { type: string, description: "`2026-12`, by the date of the turns (UTC)." }
+        key: { type: string, description: "The group's or the project's slug; `—` for none; empty on a month's total." }
+        withheld: { type: boolean, default: false, description: "About fewer than `minimum_people` people, or would give away a figure that is: every figure is null." }
+        conversations: { type: [integer, "null"], description: "Discussions that had a turn in the month and still exist." }
+        turns: { type: [integer, "null"] }
+        people: { type: [integer, "null"], description: "How many people, never who." }
+        cost_usd: { type: [number, "null"] }
+    AssistantUsage:
+      type: object
+      required: [by, minimum_people, rows, totals]
+      properties:
+        by: { type: string, enum: [group, project] }
+        minimum_people: { type: integer }
+        rows: { type: array, items: { $ref: "#/components/schemas/AssistantUsageCell" } }
+        totals: { type: array, items: { $ref: "#/components/schemas/AssistantUsageCell" } }
     AuditEntryIntegrity:
       type: object
       description: The local check of one entry; the whole chain is verified by `tranibor-admin audit verify`.

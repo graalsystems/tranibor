@@ -172,4 +172,13 @@ describe("the audit log", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "00000002-aaaa" } });
     expect(bodyRows()).toHaveLength(1);
   });
+
+  it("says a member for somebody else's personal gesture, never an id", async () => {
+    vi.mocked(api.audit).mockResolvedValue({
+      items: [entry("1", null as unknown as string, "conversation.create", { actor_withheld: true })],
+      meta: meta(null),
+    });
+    show();
+    expect(await screen.findByText("A member")).toBeInTheDocument();
+  });
 });

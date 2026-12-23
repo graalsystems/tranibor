@@ -96,7 +96,7 @@ export function AuditLog() {
         <>
           <StateBadge state={e.actor_kind} display={e.actor_kind} kind="work" />{" "}
           <span data-verbatim title={e.actor_id ?? undefined}>
-            {e.actor_name || e.actor_email || e.actor_id || "—"}
+            {e.actor_withheld ? t("admin.audit.aMember") : e.actor_name || e.actor_email || e.actor_id || "—"}
           </span>
         </>
       ),
