@@ -3838,6 +3838,7 @@ const MOCK_NOTICE_EVENTS: NoticeOptions["events"] = [
 const MOCK_ORG_NOTICE_EVENTS: NoticeOptions["events"] = [
   { name: "agent.budget", label: "An agent nears or reaches its monthly budget" },
   { name: "memory.report", label: "The weekly report on the memory" },
+  { name: "model.zero_spend", label: "A paid model's calls were counted at no cost" },
 ];
 let mockOrgNoticeRules: Pick<OrgNoticeRules, "destinations" | "rules"> = { destinations: [], rules: [] };
 

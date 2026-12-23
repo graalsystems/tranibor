@@ -309,7 +309,8 @@ async def test_the_organisation_s_events_go_to_its_own_destinations(
         RULES, json={"destinations": [ON_CALL], "rules": [{"events": ["agent.*"], "to": ["on-call"]}]}
     )
     assert written.status_code == 200, written.text
-    assert [event["name"] for event in written.json()["events"]] == ["agent.budget", "memory.report"]
+    organisations = [event["name"] for event in written.json()["events"]]
+    assert organisations == ["agent.budget", "memory.report", "model.zero_spend"]
     assert await tell("a2") is True
     assert await tell("a2") is True
     await _deliver()

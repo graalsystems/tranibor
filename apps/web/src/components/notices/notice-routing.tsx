@@ -37,6 +37,7 @@ const EVENTS: Record<string, MessageKey> = {
   "finding.false_positives": "project.notices.event.falsePositives",
   "agent.budget": "project.notices.event.agentBudget",
   "memory.report": "project.notices.event.memoryReport",
+  "model.zero_spend": "project.notices.event.modelZeroSpend",
 };
 
 /** The choice of a webhook among the connectors, whose names never hold this character. */

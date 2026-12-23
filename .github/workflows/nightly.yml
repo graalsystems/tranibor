@@ -175,6 +175,10 @@ jobs:
       TRANIBOR_LIVE_REQUIRED: ${{ vars.TRANIBOR_LIVE_REQUIRED }}
       TRANIBOR_LIVE_LITELLM_URL: ${{ secrets.TRANIBOR_LIVE_LITELLM_URL }}
       TRANIBOR_LIVE_LITELLM_KEY: ${{ secrets.TRANIBOR_LIVE_LITELLM_KEY }}
+      # What that gateway's provider route counts for a paid and a free model (#3593,
+      # tests/live/test_provider_route_spend_live.py). Unset, both tests skip and say so.
+      TRANIBOR_LIVE_PROVIDER_PAID_MODEL: ${{ secrets.TRANIBOR_LIVE_PROVIDER_PAID_MODEL }}
+      TRANIBOR_LIVE_PROVIDER_FREE_MODEL: ${{ secrets.TRANIBOR_LIVE_PROVIDER_FREE_MODEL }}
       TRANIBOR_LIVE_GITLAB_TOKEN: ${{ secrets.TRANIBOR_LIVE_GITLAB_TOKEN }}
       TRANIBOR_LIVE_GITLAB_PROJECT: ${{ secrets.TRANIBOR_LIVE_GITLAB_PROJECT }}
       TRANIBOR_LIVE_JIRA_URL: ${{ secrets.TRANIBOR_LIVE_JIRA_URL }}

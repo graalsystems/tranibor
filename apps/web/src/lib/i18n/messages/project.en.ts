@@ -693,6 +693,7 @@ export const project = {
   "project.notices.event.falsePositives": "Too many findings are judged irrelevant",
   "project.notices.event.agentBudget": "An agent nears or reaches its monthly budget",
   "project.notices.event.memoryReport": "The weekly report on the memory",
+  "project.notices.event.modelZeroSpend": "A paid model's calls were counted at no cost",
   "project.notices.save": "Save destinations and rules",
   "project.notices.saved": "Destinations and rules saved",
   "project.notices.ownConnector": "While the project declares no destination above, this connector carries every notice.",
