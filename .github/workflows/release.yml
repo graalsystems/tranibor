@@ -1312,9 +1312,12 @@ jobs:
         run: |
           if cat dist/desktop-warnings/*.txt 2>/dev/null | grep -q UNSIGNED; then
             gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+            # One line per platform and what it costs the reader: the names of the missing secrets stay in the
+            # job's warnings, they mean nothing to someone who downloads the app.
             {
-              printf '\n\n### Desktop app: UNSIGNED installers\n\n'
-              sed 's/^::warning:://' dist/desktop-warnings/*.txt | grep UNSIGNED | sed 's/^/- /'
+              printf '\n\n### Desktop app: installers not signed yet\n\n'
+              sed 's/^::warning:://' dist/desktop-warnings/*.txt | grep UNSIGNED \
+                | sed -E 's/^([^ ]+) is published UNSIGNED on purpose \(DESKTOP_ALLOW_UNSIGNED\): missing [^;]*; /- \1: /'
             } >> notes.md
             gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
           fi

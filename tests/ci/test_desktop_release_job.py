@@ -173,3 +173,27 @@ def test_the_manifest_is_made_for_the_repository_that_runs_the_release() -> None
     tool): the workflow must pass the repository it runs in."""
     step = _steps("desktop-release")[_index("desktop-release", "desktop_release.py manifest")]
     assert '--repository "${{ github.server_url }}/${{ github.repository }}"' in step["run"]
+
+
+def test_the_notes_say_what_an_unsigned_installer_costs_without_naming_the_missing_secrets(
+    tmp_path: pathlib.Path,
+) -> None:
+    from tools import desktop_release as dr
+
+    env = dict.fromkeys(dr.UPDATER_SECRETS, "set")
+    warnings = tmp_path / "dist" / "desktop-warnings"
+    warnings.mkdir(parents=True)
+    for platform in ("macos-arm64", "windows-x86_64"):
+        lines = dr.preflight(platform, env, allow_unsigned=True)
+        (warnings / f"{platform}.txt").write_text("".join(f"::warning::{line}\n" for line in lines), "utf-8")
+    run = next(step["run"] for step in _steps("desktop-publish") if "gh release edit" in step.get("run", ""))
+    block = run[run.index("{") : run.index("} >> notes.md") + len("} >> notes.md")]
+    subprocess.run(["bash", "-c", block], cwd=tmp_path, check=True)
+    notes = (tmp_path / "notes.md").read_text("utf-8")
+    assert "### Desktop app: installers not signed yet" in notes
+    for family in ("macos", "windows"):
+        assert dr.UNSIGNED_CONSEQUENCE[family] in notes
+    for names in dr.SYSTEM_SECRETS.values():
+        assert not any(name in notes for name in names), notes
+    assert "DESKTOP_ALLOW_UNSIGNED" not in notes
+    assert notes.count("\n- ") == 2
