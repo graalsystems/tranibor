@@ -74,5 +74,14 @@ def test_the_gate_waits_for_the_job_and_the_filter_covers_the_walls() -> None:
         # A report's page: its renderer, and what computes its figures (S97-06).
         "apps/web/page-report/**",
         "packages/core/src/tranibor_core/report/**",
+        # Where a page sits in the console and what holds the keyboard around it: a change there broke
+        # hostile-page.spec.ts on main while no pull request played it (#3654, #3663, #3686).
+        "apps/web/src/components/side-panel.tsx",
+        "apps/web/src/components/ask/**",
+        "apps/web/src/components/person-artifacts/**",
+        "apps/web/src/components/assistants/conversation-view.tsx",
+        "apps/web/src/app/ask/**",
+        "apps/web/src/app/artifacts/**",
+        "apps/web/src/app/console-shell.tsx",
     }
     assert walls <= set(filters)
