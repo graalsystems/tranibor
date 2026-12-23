@@ -40,7 +40,7 @@ from ..rbac import Principal
 from .personal_spaces import is_personal
 from .tool_call_cap import IN_FLIGHT
 
-log = get_logger("choregos.run_summary")
+log = get_logger("tranibor.run_summary")
 
 FINISH_ACTION = "run.finish"
 #: A closed run is left this long: the outcome activity may still change how it ended.

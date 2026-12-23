@@ -62,15 +62,12 @@ class WebhookDelivery(Base, PkMixin):
     """Webhook deduplication: a delivery is processed only once."""
 
     __tablename__ = "webhook_deliveries"
-    __table_args__ = (
-        UniqueConstraint("source", "delivery_id", name="source_delivery"),
-        Index("ix_webhook_deliveries_ts", "ts"),
-    )
+    __table_args__ = (UniqueConstraint("source", "delivery_id", name="source_delivery"),)
 
     source: Mapped[str] = mapped_column(String(32), index=True)
     delivery_id: Mapped[str] = mapped_column(String(255))
     event_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
-    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ts: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     payload_digest: Mapped[str | None] = mapped_column(String(80), nullable=True)
 
 
@@ -82,10 +79,7 @@ class ReceivedEvent(Base, PkMixin):
     deduplication table (one row per delivery, written before the outcome is known)."""
 
     __tablename__ = "received_events"
-    __table_args__ = (
-        Index("ix_received_events_project_received", "project_id", "received_at"),
-        Index("ix_received_events_received_at", "received_at"),
-    )
+    __table_args__ = (Index("ix_received_events_project_received", "project_id", "received_at"),)
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"), index=True)
@@ -102,7 +96,7 @@ class ReceivedEvent(Base, PkMixin):
     #: `ignored_no_item_key`, `ignored_not_agent_ready`, `already_open` or `refused` (S56-01)
     outcome: Mapped[str] = mapped_column(String(32))
     summary: Mapped[str] = mapped_column(String(300), default="")
-    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class TriggerToken(Base, PkMixin):

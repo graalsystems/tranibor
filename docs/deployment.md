@@ -2730,6 +2730,35 @@ rule once. `/metrics`: `tranibor_audit_retention_pruned_entries_total`, `tranibo
 `tranibor_audit_retention_failures_total` (per process). Logs: `audit.retention.pruned`, `.held_back`,
 `.chain_broken`, `.failed`.
 
+## Data retention
+
+([ADR 0358](adr/0358-what-a-run-did-is-in-the-audit-log-and-its-detail-has-a-retention-rule.md).) What grows with
+use stays **unless you set a rule**: off by default, so an upgrade removes nothing. Each ended run is summarised
+in the audit log (`run.finish`: agent, status, model, figures, writes by operation; no content, and nobody named
+for a personal space). Rules are chart values, in days, `0` keeping for ever:
+
+| Value (`global.dataRetention.`) | Variable (`TRANIBOR_`) | What | Floor |
+|:--|:--|:--|:--|
+| `runDetailDays` | `DATA_RETENTION_RUN_DETAIL_DAYS` | A run's journal and transcript; only for runs whose `run.finish` is written; gate verdicts stay | 30 |
+| `eventsDays` | `DATA_RETENTION_EVENTS_DAYS` | Platform events | 30 |
+| `webhookDays` | `DATA_RETENTION_WEBHOOK_DAYS` | Webhook deliveries | 7 |
+| `receivedEventsDays` | `DATA_RETENTION_RECEIVED_DAYS` | Events received from outside | 30 |
+| `networkDecisionsDays` | `DATA_RETENTION_NETWORK_DAYS` | Network decisions of runs | 30 |
+| `assistantReadsDays` | `DATA_RETENTION_ASSISTANT_READS_DAYS` | Assistants' tool reads | 90 |
+| `intervalSeconds`, `batch` | `DATA_RETENTION_INTERVAL_S`, `DATA_RETENTION_BATCH` | Between two passes (3600), rows per statement (1000) | |
+| `compaction.enabled`, `compaction.afterHours` | `DATA_COMPACTION`, `DATA_COMPACTION_AFTER_HOURS` | Compact an ended run's journal (off; 24 h): text fragments merged, final state of each tool call kept, the transcript reads the same | |
+
+Before setting a rule, count what it would remove, with the variable set for the command:
+`tranibor-admin data prune --dry-run`. Removed rows are gone: a removed run detail leaves no transcript, and the
+context breakdown, access report and recaps computed from it are empty. The audit log has its own rule
+([above](#retention-of-the-audit-log)) and the cost ledger none. PostgreSQL gives a removed row's space back to
+the table, not to the disk, until `VACUUM FULL`.
+
+The console's **Administration → Data retention** page (platform administrators) shows each kind's size,
+estimated rows, oldest entry, rule and last pass. Metrics: `tranibor_data_retention_deleted_rows_total{kind}`,
+`tranibor_data_retention_failures_total{kind}`, `tranibor_data_retention_last_pass_timestamp_seconds`,
+`tranibor_run_summaries_total` and `tranibor_run_summary_failures_total`.
+
 ## Extra volumes for the API
 
 `tranibor-api.extraVolumes` and `tranibor-api.extraVolumeMounts` are appended verbatim to the

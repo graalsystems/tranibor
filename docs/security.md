@@ -228,6 +228,9 @@ or another organisation.
   evidence in the database (the SIEM's copy is). The checkpoint is not signed, and whoever owns the tables
   could still write one and delete behind it; the chain then fails to record it. A stopped SIEM sink holds
   pruning back and the log grows.
+  **What a run did is in this log** ([ADR 0358](adr/0358-what-a-run-did-is-in-the-audit-log-and-its-detail-has-a-retention-rule.md)):
+  one `run.finish` entry per ended run, names and figures only, and nobody named for a run of a personal space.
+  A run's journal may then be removed by the deployment's rule (off by default), never before that entry.
 - **Row-level security needs a non-superuser role.** A PostgreSQL superuser ignores every
   policy. The API refuses to start as one in `staging` and `prod`; the embedded PostgreSQL
   creates `choregos_app` at initdb for that reason.

@@ -400,6 +400,31 @@ global:
       # Rendered even with `enabled: false`: the destinations an installed extension keeps (ADR 0360) leave
       # from the same API, without the sink above.
       always: false
+  # How long the database keeps what grows with use (ADR 0358, docs/deployment.md#data-retention). Days per
+  # kind; 0 keeps for ever and is the default of every kind, so nothing is removed until a rule is set. The
+  # audit log and the cost ledger have no rule here.
+  dataRetention:
+    # A run's detail (its journal), only for runs whose `run.finish` entry is in the audit log. At least 30.
+    runDetailDays: 0
+    # Platform events. At least 30.
+    eventsDays: 0
+    # Webhook deliveries. At least 7.
+    webhookDays: 0
+    # Events received from outside. At least 30.
+    receivedEventsDays: 0
+    # Network decisions of the runs. At least 30.
+    networkDecisionsDays: 0
+    # The tool reads of the assistants. At least 90.
+    assistantReadsDays: 0
+    # Seconds between two passes, and rows removed by one statement.
+    intervalSeconds: 3600
+    batch: 1000
+    # Compaction of the journal of runs that ended: text fragments merged, the final state of each tool call
+    # kept, repeated command lists dropped. The transcript reads the same.
+    compaction:
+      enabled: false
+      # Hours after a run's end; a live run is never touched.
+      afterHours: 24
   # A person's own model subscription, lent to the platform's executors for that person's own runs
   # (ADR 0297). Off by default, and left off by the staging and prod presets: an operator turns it on
   # after reading the vendor's terms for their own case (the token is the person's, from the vendor's own
