@@ -12,40 +12,24 @@ kubectl -n choregos-data exec -it choregos-pg-1 -- psql choregos -c "
 
 ## What we keep, and why
 
+The platform removes what is old itself, by a rule per kind of data that is **off by default**: see
+[Data retention](../deployment.md#data-retention) for the kinds, their floors and the chart values. Do not
+delete rows by hand: a run's journal removed by SQL leaves no summary in the audit log.
+
 | Data | Retention | Reason |
 | :-- | :-- | :-- |
 | `runs` (metadata, result) | indefinite | a ticket's history must stay readable |
-| `run_events` (ACP journal) | 90 days | large; it **is** the run's transcript (`GET /runs/{id}/transcript` serves it), so purging it purges the transcript |
-| `events` (internal bus) | 180 days | audit and statistics |
+| `run_events`, `events`, webhook deliveries, received events, network decisions, assistants' tool reads | the deployment's rule | large; `run_events` **is** the run's transcript |
 | `cost_ledger` | indefinite | accounting |
 | reports, context packs (object store) | 180 days (lifecycle) | evidence of a run |
-| `audit_log` | indefinite | audit requirement |
-| `received_events` | 90 days | what a project's webhooks brought; no payload |
+| `audit_log` | indefinite, unless its own rule is set | audit requirement |
 
 ## Purge
 
-```sql
--- ACP journal older than 90 days (the runs themselves are kept)
-DELETE FROM run_events WHERE ts < now() - interval '90 days';
-
--- Internal bus older than 180 days
-DELETE FROM events WHERE ts < now() - interval '180 days';
-
--- Webhook deliveries (dedup) older than 30 days
-DELETE FROM webhook_deliveries WHERE ts < now() - interval '30 days';
-
--- Received webhook events (a project's "Received events", S42-06f) older than 90 days
-DELETE FROM received_events WHERE received_at < now() - interval '90 days';
-```
-
-Then `VACUUM (ANALYZE)` on the purged tables.
+1. `tranibor-admin data prune --dry-run`, with the rules set for the command, to count what would go.
+2. Set the rules (`global.dataRetention`) and upgrade; the API removes in batches.
+3. To give the space back to the disk, `VACUUM (FULL, ANALYZE)` the table in a maintenance window: it locks it.
 
 ## Do not purge
 
 - `cost_ledger` and `audit_log`: the two tables one always regrets having purged.
-- The runs of a ticket that is still open.
-
-## Automate
-
-A monthly `CronJob` has applied these queries in staging for six months; in production the
-purge is still triggered by hand after reading the volumes.
