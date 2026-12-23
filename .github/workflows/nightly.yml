@@ -561,7 +561,7 @@ jobs:
     # What the README promises a visitor: clone, `docker compose up`, a console within two minutes, with the
     # PUBLISHED images (#3219). `local-install` (ci.yml) builds the images from the commit and so cannot measure
     # this path. Nothing is built here (`--no-build`): an image that main's `compose.yaml` names but the registry
-    # does not serve (the version bumped before its release is published) fails the night, as it fails a visitor.
+    # does not serve (a default moved before its release is published, #3713) fails the night, as it fails a visitor.
     # The time to a console that answers is written to the job's summary; past ten minutes the job fails.
     if: github.repository == 'graalsystems/tranibor' && inputs.job != 'servicenow-live'
     runs-on: ubuntu-latest

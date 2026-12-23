@@ -7,8 +7,11 @@
 What "everywhere" means: the nine `pyproject.toml`, the umbrella's `Chart.yaml` (its
 version, its appVersion, the version of each of its dependencies), each subchart's
 `Chart.yaml`, the outpost chart's and the relay chart's, the image tags (global `imageTag`, the subcharts'
-`image.tag`), the versions the install pages tell a reader to install (`install_docs`), and the
-runner version a local install pulls by default (`local_install`).
+`image.tag`), and the versions the install pages tell a reader to install (`install_docs`).
+
+Not the versions `docker compose up` pulls by default (`compose.yaml`, `.env.example`): their images do not
+exist before the release publishes them, so the release moves them afterwards (`tools/local_install_pin.py`,
+#3713).
 
 Before 2026-09-24 nothing did this: the pyprojects stayed at 0.1.0, the chart at 1.0.0,
 and `release.yml` rewrote `imageTag` with `sed` at build time — so the repository
@@ -109,25 +112,7 @@ def _files() -> list[tuple[pathlib.Path, list[tuple[re.Pattern[str], str]]]]:
     plugin = ROOT / "integrations" / "claude-code" / ".claude-plugin" / "plugin.json"
     targets.append((plugin, [(re.compile(r'^(  "version": ")[^"]+(",)$', re.M), r"\g<1>{v}\g<2>")]))
     targets.extend(install_docs())
-    targets.extend(local_install())
     return targets
-
-
-def local_install() -> list[tuple[pathlib.Path, list[tuple[re.Pattern[str], str]]]]:
-    """The runner version `docker compose up` pulls by default (#2086).
-
-    The release tags the runner and the job images with its own version; the default stayed at
-    0.17.12 for months, then at 0.29.3, while the repository moved on, so a local install ran a runner
-    older than its API. `tests/dev/test_local_install.py` refuses a default that is not the repository's.
-    """
-    in_compose = re.compile(r"(\$\{TRANIBOR_RUNNER_VERSION:-)[^}]+(\})")
-    in_env = re.compile(r"^(TRANIBOR_RUNNER_VERSION=).*$", re.M)
-    # The platform's own images, pulled by default (#3219): the API, `-orchestrator-local`, `-web-local`.
-    in_platform = re.compile(r"(\$\{TRANIBOR_VERSION:-)[^}]+(\})")
-    return [
-        (ROOT / "compose.yaml", [(in_compose, r"\g<1>{v}\g<2>"), (in_platform, r"\g<1>{v}\g<2>")]),
-        (ROOT / ".env.example", [(in_env, r"\g<1>{v}")]),
-    ]
 
 
 #: A chart version after `--version` (semver, a pre-release allowed), and a wheel's (PEP 440, no hyphen).

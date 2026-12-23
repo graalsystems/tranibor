@@ -1321,3 +1321,24 @@ jobs:
             } >> notes.md
             gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
           fi
+
+  # `docker compose up` pulls the latest PUBLISHED release (#3713): `tools/bump_version.py` leaves its defaults
+  # alone, and this job proposes moving them once the images are pushed and signed (`changelog` waits for every
+  # one of them). The only job here that writes a branch and a pull request, on the workflow's own token. Nothing
+  # waits for it: its failure leaves the release as published, and the job red.
+  local-install-pin:
+    name: the local install pulls this release (pull request)
+    needs: changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main }
+      - name: propose the new default to main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/local_install_pin.py "${GITHUB_REF_NAME#v}" --pull-request

@@ -4033,12 +4033,26 @@ migration runs. The workers no longer register the `ReleaseTrain` workflow nor i
 - The `releases` and `deployments` the trains wrote stay, and so do their DORA figures and the journeys that show
   their departures.
 
+## The local install's default release is the latest published one
+
+(#3713.) The defaults of `TRANIBOR_VERSION` (`compose.yaml`) and `TRANIBOR_RUNNER_VERSION` (`compose.yaml`,
+`.env.example`) name the latest **published** release, not the repository's version. `tools/bump_version.py` sets the
+version before the tag and leaves them alone, since the images do not exist yet. When the release has published and
+signed every image, its last job runs `tools/local_install_pin.py`, which opens (or updates) one pull request on the
+branch `release/local-install`. That pull request starts no CI by itself (it is opened with the workflow's own token):
+close and reopen it, then merge it. If the job fails, the release stands; run
+`python3 tools/local_install_pin.py <x.y.z>` and open the pull request by hand.
+
+So a checkout of `main`, or of a release's tag, may pull the release before it. To run a given release exactly, set
+`TRANIBOR_VERSION` and `TRANIBOR_RUNNER_VERSION` to it in `.env`; `docker compose up --build` builds the platform from
+the checkout instead.
+
 ## Upgrading past 0.33.2: `docker compose up` pulls the release's images instead of building them
 
 (#3219.) Each platform service of `compose.yaml` now names the release's image beside its `build:`: the API, the
 migrations and the seed `ghcr.io/graalsystems/tranibor-api-local` (the production API image under another name), the workers `tranibor-orchestrator-local` and the console
-`tranibor-web-local`, all at `TRANIBOR_VERSION` (the repository's version, written by `tools/bump_version.py`; set it in
-`.env` to pin another). Without a `pull_policy`, Compose tries to pull first and builds from source if the registry does
+`tranibor-web-local`, all at `TRANIBOR_VERSION` (the latest published release, see "the local install's default
+release" below; set it in `.env` to pin another). Without a `pull_policy`, Compose tries to pull first and builds from source if the registry does
 not have the image. The three `-local` images are pulled or built together, never mixed (the API's schema and the
 workers stay one version): once a release has published them, the first `up` pulls (no account needed) and is ready in the time
 a download takes; before that, it builds as it always did. `docker compose up --build` forces the build from your working
@@ -4100,8 +4114,8 @@ change.
 
 ## Upgrading past 0.32.10: `docker compose up` pulls the runner of its own release
 
-(#2086.) The default `TRANIBOR_RUNNER_VERSION` of `compose.yaml` and `.env.example` is now the repository's version,
-written by `tools/bump_version.py` with every other version (it stood at `0.29.3`). The first run after the upgrade
+(#2086.) The default `TRANIBOR_RUNNER_VERSION` of `compose.yaml` and `.env.example` now follows the releases (it
+stood at `0.29.3`): the latest published one (#3713). The first run after the upgrade
 pulls that runner image and the `procurement` job image of the same release. A `TRANIBOR_RUNNER_VERSION` pinned in
 your `.env` still wins: remove it to follow the release.
 ## Upgrading past 0.32.10: the run's API has a port of its own

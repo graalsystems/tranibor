@@ -295,29 +295,24 @@ def test_the_default_runner_image_carries_the_launcher() -> None:
     assert _version(defaults.pop()) >= _version(FIRST_ISOLATING_RUNNER)
 
 
-def test_the_default_runner_is_the_repositorys_release() -> None:
-    """#2086: the release tags the runner and the job images with its own version, so the default a local
-    install pulls is the repository's version, written by `tools/bump_version.py` with the rest (its
-    `--check` refuses a stale one). It stood at 0.17.12, then at 0.29.3, behind the API it ran beside."""
+def test_the_local_install_defaults_to_one_released_version() -> None:
+    """#3713: what `docker compose up` pulls by default must exist. `tools/bump_version.py` does not write it
+    (the images of the version it sets are not published yet): `tools/local_install_pin.py` moves it once the
+    release published them, so it may trail the repository's version. The platform's and the runner's images
+    move together: the runner stood at 0.17.12, then at 0.29.3, behind the API it ran beside (#2086). The
+    ledger proves a release was cut, not that it was published: the nightly `quickstart` job pulls."""
+    import json
     import tomllib
 
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    releases = json.loads((ROOT / "tools" / "releases.json").read_text(encoding="utf-8"))["releases"]
     compose = COMPOSE.read_text(encoding="utf-8")
-    defaults = set(re.findall(r"TRANIBOR_RUNNER_VERSION:-([^}]+)\}", compose))
-    defaults |= set(re.findall(r"^TRANIBOR_RUNNER_VERSION=(.*)$", (ROOT / ".env.example").read_text(), re.M))
-    assert defaults == {version}, f"the default runner is {sorted(defaults)}, the repository {version}"
-    assert compose.count("${TRANIBOR_RUNNER_VERSION:-") == 2, "the runner and the procurement job image"
-
-
-def test_the_default_platform_version_is_the_repositorys_release() -> None:
-    """#3219: `docker compose up` pulls the release's api, `-orchestrator-local` and `-web-local` when the
-    registry has them: the default version is written by `tools/bump_version.py` with the rest, like the
-    runner's. The `build:` under each is what the pull falls back on."""
-    import tomllib
-
-    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    compose = COMPOSE.read_text(encoding="utf-8")
-    defaults = set(re.findall(r"\$\{TRANIBOR_VERSION:-([^}]+)\}", compose))
-    assert defaults == {version}, (
-        f"the default platform version is {sorted(defaults)}, the repository {version}"
-    )
+    platform = re.findall(r"\$\{TRANIBOR_VERSION:-([^}]+)\}", compose)
+    runner = re.findall(r"TRANIBOR_RUNNER_VERSION:-([^}]+)\}", compose)
+    example = re.findall(r"^TRANIBOR_RUNNER_VERSION=(.*)$", (ROOT / ".env.example").read_text(), re.M)
+    assert platform and len(runner) == 2 and len(example) == 1, "the runner and the procurement job image"
+    defaults = set(platform + runner + example)
+    assert len(defaults) == 1, f"one release for the whole local install, found {sorted(defaults)}"
+    [default] = defaults
+    assert default in releases, f"{default} is not a release of the ledger"
+    assert _version(default) <= _version(version), f"{default} is ahead of the repository ({version})"
