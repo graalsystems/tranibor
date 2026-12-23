@@ -200,6 +200,13 @@ async def test_an_enrolment_not_signed_with_the_key_it_enrols_is_refused_and_kee
     assert (await daemon.enrol(client, token)).status_code == 201, "a refused enrolment did not use the token"
 
 
+def told_during(server_time: str, asked: datetime) -> bool:
+    """Whether the door told a time between the request and its answer, to the second. Not "within five
+    seconds of now": on a loaded machine the answer itself took longer, and the door was right."""
+    second = timedelta(seconds=1)
+    return asked - second <= datetime.fromisoformat(server_time) <= datetime.now(UTC) + second
+
+
 async def test_an_enrolment_binds_its_url_and_its_time(client: AsyncClient, admin: str) -> None:
     await kit.create(client, SLUG)
     token = await kit.token_for(client, SLUG)
@@ -207,8 +214,9 @@ async def test_an_enrolment_binds_its_url_and_its_time(client: AsyncClient, admi
     elsewhere = "https://outposts.example.org/outposts/v1/enrol"
     refused(await daemon.enrol(client, token, url=elsewhere), "request_mismatch", 401)
     refused(await daemon.enrol(client, token, method="PUT"), "request_mismatch", 401)
+    asked = datetime.now(UTC)
     stale = refused(await daemon.enrol(client, token, iat=int(time.time()) - 65), "stale_iat", 401)
-    assert abs(datetime.fromisoformat(stale["server_time"]) - datetime.now(UTC)) < timedelta(seconds=5)
+    assert told_during(stale["server_time"], asked)
     refused(await daemon.enrol(client, token, iat=int(time.time()) + 65), "stale_iat", 401)
     assert (await daemon.enrol(client, token)).status_code == 201
 
@@ -336,9 +344,10 @@ async def test_a_request_without_a_signature_is_refused_without_an_alert(
     """What the daemon's `doctor` sends to see that the door is there: an unsigned `{}` poll. It reads
     a 401 `invalid_signature` problem that carries the door's time; nothing is raised for it."""
     before = await _door_events()
+    asked = datetime.now(UTC)
     response = await client.post(POLL, content=b"{}")
     problem = refused(response, "invalid_signature", 401)
-    assert abs(datetime.fromisoformat(problem["server_time"]) - datetime.now(UTC)) < timedelta(seconds=5)
+    assert told_during(problem["server_time"], asked)
     assert response.headers[NONCE_HEADER]
     assert await _door_events() == before
 
@@ -425,10 +434,10 @@ async def test_a_stale_iat_is_refused_with_the_doors_time(client: AsyncClient, d
 
     assert IAT_WINDOW_S == 60
     for drift in (-(IAT_WINDOW_S + 5), IAT_WINDOW_S + 5, -1_000_000_000):
+        asked = datetime.now(UTC)
         sent = await daemon.send(client, POLL, daemon.poll_body(), iat=int(time.time()) + drift)
         problem = refused(sent, "stale_iat", 401)
-        told = datetime.fromisoformat(problem["server_time"])
-        assert abs(told - datetime.now(UTC)) < timedelta(seconds=5)
+        assert told_during(problem["server_time"], asked)
     for drift in (-(IAT_WINDOW_S - 10), IAT_WINDOW_S - 10):
         sent = await daemon.send(client, POLL, daemon.poll_body(), iat=int(time.time()) + drift)
         assert sent.status_code == 200, drift
