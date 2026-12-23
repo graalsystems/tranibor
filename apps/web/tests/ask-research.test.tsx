@@ -7,6 +7,7 @@ import { ConversationView } from "@/components/assistants/conversation-view";
 import { AskThread } from "@/components/ask/ask-thread";
 import { api, ApiError } from "@/lib/api";
 import { en } from "@/lib/i18n/en";
+import { handOver } from "@/lib/ask-handoff";
 import { hasReport, reportLinkOf } from "@/lib/research";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/conversations/c1" }));
@@ -129,6 +130,25 @@ describe("the Research switch", () => {
     } finally {
       window.localStorage.removeItem(LOCALE_KEY);
     }
+  });
+});
+
+describe("research asked for on the Ask home (ADR 0361 §1)", () => {
+  it("starts the job with the handed-over text, and runs no turn", async () => {
+    mocks.startConversationJob.mockResolvedValue(job());
+    handOver("c1", { text: "Benchmark salaries", files: [], research: true });
+    wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
+    await waitFor(() => expect(mocks.startConversationJob).toHaveBeenCalledExactlyOnceWith("c1", { task: "research", question: "Benchmark salaries" }));
+    expect(mocks.streamTurn).not.toHaveBeenCalled();
+  });
+
+  it("gives the text back with the switch on when the job could not be started", async () => {
+    mocks.startConversationJob.mockRejectedValue(new Error("Forbidden"));
+    handOver("c1", { text: "Benchmark salaries", files: [], research: true });
+    wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
+    expect(await screen.findByText("Forbidden")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Message")).toHaveValue("Benchmark salaries"));
+    expect(screen.getByRole("switch", { name: "Research" })).toHaveAttribute("aria-checked", "true");
   });
 });
 
@@ -323,6 +343,9 @@ describe("the report in the thread", () => {
       const card = screen.getByTestId("report-summary");
       expect(within(card).getByRole("link", { name: "Ouvrir le rapport complet" })).toBeInTheDocument();
       expect(within(card).getByRole("button", { name: "Enregistrer sur le ticket" })).toBeInTheDocument(); // lang: fr-ok
+      mocks.streamTurn.mockResolvedValue(undefined);
+      fireEvent.click(within(card).getByRole("button", { name: "Enregistrer sur le ticket" })); // lang: fr-ok
+      expect(mocks.streamTurn.mock.calls[0]![1]).toBe("Enregistre le rapport de la recherche w1 sur un ticket : propose-le et je confirmerai."); // lang: fr-ok
     } finally {
       window.localStorage.removeItem(LOCALE_KEY);
     }

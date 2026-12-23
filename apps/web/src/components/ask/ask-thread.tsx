@@ -16,7 +16,6 @@ import { hasReport, isResearchProposal } from "@/lib/research";
 import { sayPhrase } from "./phrase";
 import { carriesFiles, Composer, type ComposerHandle } from "./composer";
 import { EffortChip } from "./effort-chip";
-import { takeFirstQuestion } from "./first-question";
 import { SourcesChip } from "./sources-chip";
 import { isModelRefusal, ModelChip, useConversationModels } from "./model-chip";
 import { SuggestionChips, useDiscussionSuggestions } from "./suggestions";
@@ -262,16 +261,12 @@ function Question({
 export function AskThread({
   id,
   conversation,
-  panel = false,
   after,
   onOpenArtifact,
   openArtifact,
 }: {
   id: string;
   conversation: Conversation | undefined;
-  /** Shown outside the discussion's own page: never sends the question handed over by the home. Every turn survives
-   * the client wherever it is shown (`useTurn`, ADR 0154 §4). */
-  panel?: boolean;
   after?: ReactNode;
   /** Previews an artifact an answer wrote (S95-03, ADR 0295); without it, the card only downloads. */
   onOpenArtifact?: (artifact: MessageArtifact) => void;
@@ -338,18 +333,6 @@ export function AskThread({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lease, idle]);
 
-  // The question asked on the home is this discussion's first message: sent once, by the discussion's own page,
-  // when the discussion is known to be empty. It is handed over in this tab's storage under the id the home just
-  // created, never read from the address (`first-question.ts`): a link cannot send words in the person's name.
-  const first = useRef(false);
-  useEffect(() => {
-    if (panel || first.current || !conversation || (conversation.messages?.length ?? 0) > 0 || !idle) return;
-    first.current = true;
-    const question = takeFirstQuestion(id);
-    if (question) void turn.send(question);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, idle]);
-
   // An empty discussion offers questions about what it is about (its ticket, its project, or everything).
   const empty = !!conversation && messages.length === 0 && idle && !turn.pending;
   const suggestions = useDiscussionSuggestions(conversation, empty);
@@ -367,6 +350,15 @@ export function AskThread({
   // The first message written on the Ask home (S63-90), handed over in memory: sent once, as if typed here.
   useFirstMessage(id, idle && !!conversation, (first) => {
     pin();
+    if (first.research) {
+      // Research was on where it was written: the same job as with the switch here, which stays on if it fails.
+      void startResearch(first.text).then((started) => {
+        if (started) return;
+        setResearch(true);
+        composer.current?.giveBack(first.text);
+      });
+      return;
+    }
     // A message the API refuses before its turn (a model that does not read the images, S63-93) goes back
     // to the box, as a typed one does: the home it was written on is gone.
     const options = first.files.length ? { files: first.files, images: first.images ?? [] } : undefined;
@@ -396,13 +388,15 @@ export function AskThread({
 
   function save(workItem: string) {
     pin();
-    void turn.send(`Save the report of research ${workItem} to a ticket: propose it and I will confirm.`);
+    void turn.send(t("ask.research.saveMessage", { id: workItem }));
   }
 
-  function retry(text: string) {
+  // The question in its own words, without the note the API added about its files; no `files`: the server keeps
+  // those of the message it replaces.
+  function retry(content: string) {
     pin();
     setEditing(false);
-    void turn.send(text, { replaceLast: true });
+    void turn.send(spoken(content), { replaceLast: true });
   }
 
   // Files dropped or pasted anywhere on the thread go to the box; the box handles its own (and says so).
@@ -488,7 +482,7 @@ export function AskThread({
               return (
                 <Composer
                   key={index}
-                  initial={m.content}
+                  initial={spoken(m.content)}
                   focusOnMount
                   hint={false}
                   sendLabel={t("ask.editSend")}
@@ -558,10 +552,7 @@ export function AskThread({
       {empty && (
         <SuggestionChips
           items={suggestions.data?.items ?? []}
-          onChoose={(text) => {
-            pin();
-            void turn.send(text);
-          }}
+          onChoose={(text) => composer.current?.suggest(text)}
         />
       )}
       {/* The thread fills the height it is given (the page under the top bar, the side panel): a short discussion
