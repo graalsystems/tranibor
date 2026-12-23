@@ -16,6 +16,9 @@ For the person who operates the platform. Procedure `connector.memory.ecphoria`,
 - A stage reads the kinds of its role first (`plan`: decisions and conventions; `review`: incidents,
   hotspots and decisions); a memory that holds none of them is read again without that filter, so a
   memory of findings and ticket summaries still feeds every stage.
+- The memory loop (every 15 minutes) sends what changed since its previous pass: closed work items,
+  open findings, ended deployments and failed runs touched since then. Its first pass, and a requested
+  re-import, send everything again.
 
 ## At Ecphoria
 
