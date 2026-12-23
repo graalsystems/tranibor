@@ -49,6 +49,9 @@ JOURNAL = [
     tool("t1", rawInput={"path": "src/a.py"}),
     tool("t1", status="in_progress"),
     tool("t1", status="completed", content=[{"type": "content", "content": {"type": "text", "text": "x"}}]),
+    tool("t2", "tool_call", title="ask_human", status="pending", rawInput={}),
+    tool("t2", rawInput={"question": "Which currency?"}),
+    tool("t2", status="completed"),
     said("Done, "),
     commands("a", "b"),
     said("and more."),
@@ -63,9 +66,7 @@ def the_reading(rows: list[dict[str, Any]]) -> dict[str, Any]:
     updates = [r["payload"]["update"] for r in rows if r["type"] == "session/update"]
     steps = RunSteps.of(rows)
     return {
-        "text": "".join(
-            u["content"]["text"] for u in updates if u["sessionUpdate"].endswith("_chunk")
-        ),
+        "text": "".join(u["content"]["text"] for u in updates if u["sessionUpdate"].endswith("_chunk")),
         "recap": build_recap(rows, stage="implement", task=None).text,
         "steps": [(s.id, s.title, s.kind, s.status, s.started_at, s.ended_at) for s in steps.steps.values()],
         "agents": agent_nodes("claude_code", rows, root_id="run"),
@@ -106,7 +107,7 @@ async def test_the_transcript_reads_the_same_after(client: AsyncClient, project:
     assert {r["seq"] for r in after} <= {r["seq"] for r in before}
     kinds = [r["payload"].get("update", {}).get("sessionUpdate") for r in after]
     assert kinds.count("agent_thought_chunk") == 1
-    assert kinds.count("tool_call") == 1 and kinds.count("tool_call_update") == 1
+    assert kinds.count("tool_call") == 2 and kinds.count("tool_call_update") == 2
 
     async with session_scope(orgs="*") as session:
         run = await session.get(Run, run_id)
@@ -120,9 +121,7 @@ async def test_the_transcript_reads_the_same_after(client: AsyncClient, project:
     assert (await pruner().run_pass()).rows["compaction"] == 0
 
 
-async def test_a_live_or_just_ended_run_is_not_touched(
-    client: AsyncClient, project: dict[str, Any]
-) -> None:
+async def test_a_live_or_just_ended_run_is_not_touched(client: AsyncClient, project: dict[str, Any]) -> None:
     live = await a_journaled_run(project, status="running", ended_at=None)
     fresh = await a_journaled_run(project, ended_at=utcnow() - timedelta(hours=1))
     assert (await pruner().run_pass()).rows["compaction"] == 0

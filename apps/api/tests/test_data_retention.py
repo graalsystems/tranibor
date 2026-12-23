@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import func, select
+from tranibor_api.admin_cli import app as admin_app
 from tranibor_api.config import Settings, get_settings
 from tranibor_api.db.models import (
     AuditLog,
@@ -25,6 +27,7 @@ from tranibor_api.db.session import session_scope
 from tranibor_api.services import data_retention, run_audit
 from tranibor_api.services.data_retention import KINDS, DataPruner, rules_from
 from tranibor_core import utcnow
+from typer.testing import CliRunner
 
 from .conftest import SUITE_ON_POSTGRES, login
 from .kits.closed_runs import a_run, token_of
@@ -236,3 +239,16 @@ async def test_the_platform_administrator_reads_each_kind(
 
     await login(client, "someone@northwind.dev")
     assert (await client.get("/api/v1/platform/data-retention")).status_code == 403
+
+
+async def test_the_dry_run_of_the_command_says_what_would_go_and_deletes_nothing(
+    project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await a_past_run(project)
+    monkeypatch.setattr(get_settings(), "data_retention_run_detail_days", 90)
+    said = await asyncio.to_thread(CliRunner().invoke, admin_app, ["data", "prune", "--dry-run"])
+    assert said.exit_code == 0, said.output
+    assert "run_detail: would delete 3 rows older than 90 days" in said.output
+    assert "events: kept for ever" in said.output
+    assert "would first write 1 missing run summaries" in said.output
+    assert await count(RunEvent) == 4
