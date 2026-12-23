@@ -172,8 +172,11 @@ describe("the board shows every workflow of the project (2026-11-02)", () => {
       meta: { has_more: true, next_cursor: "more" },
     });
     board();
-    expect(await screen.findByTestId("board-truncated")).toHaveTextContent("1,000 most recent tickets");
-  });
+    // A thousand cards: three seconds alone, more than the default five on a loaded runner.
+    expect(await screen.findByTestId("board-truncated", undefined, { timeout: 25_000 })).toHaveTextContent(
+      "1,000 most recent tickets",
+    );
+  }, 30_000);
 });
 
 describe("an imported ticket on the board (ADR 0216)", () => {
