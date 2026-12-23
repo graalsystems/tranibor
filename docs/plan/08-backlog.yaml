@@ -11062,6 +11062,17 @@ stories:
       - "The console has an entry Code right after Ask, shown only while the organisation's code_sessions is on, and a page /code that says what a code session is, gives the three commands to copy (install, login, open a session on a project or a work item) and lists the person's own sessions"
       - "A work item's page offers 'Work on it locally' with the copyable `tranibor code --item KEY` (the key quoted when it has a # or a /), while code sessions are on and the item can still move"
     notes: "The owner asked to open the door Code beside Ask (ADR 0344). The contract is unchanged: GET /me/code-sessions already exists."
+  - id: S104-24
+    title: "feat(cli): a code session says which account it runs on, why, and how to change it"
+    stream: S104
+    sprint: 4
+    priority: 2
+    size: S
+    depends_on: [S104-07]
+    acceptance:
+      - "Before the tool starts, `tranibor code` names the account of the session: the one `claude` is signed in with on the machine (address and plan, read locally and never sent), or the organisation's key and its cap"
+      - "When no --credential was given, it says why the person's own account was picked and how to change it, for one session and for good; the documentation says the same rule"
+    notes: "The rule of ADR 0344 point 3 is unchanged: a person who lent their account did not understand why their session was on it."
   - id: S105-00
     title: "docs(adr, plan): a member's space is a place of its own, shown to its owner, governed by the organisation, never a project"
     stream: S105

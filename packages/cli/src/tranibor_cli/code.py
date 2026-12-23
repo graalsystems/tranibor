@@ -476,6 +476,67 @@ def _version_of(binary: str) -> str | None:
     return first[0][:64] if first else None
 
 
+def _tool_env(launch: CodeLaunch) -> dict[str, str]:
+    """The environment the tool starts in: the person's, without what the launch removes."""
+    return {k: v for k, v in os.environ.items() if k not in set(launch.unset)} | launch.env
+
+
+def _signed_in_account(launch: CodeLaunch, workdir: Path) -> str:
+    """Who `claude` is signed in as on this machine, in the environment the session starts it in. Read from
+    `claude auth status`, only to be shown on this terminal: it is never sent to the platform. The account
+    lent to the platform may be another one, and the platform cannot tell."""
+    unknown = "the account `claude` is signed in with on this machine"
+    try:
+        done = subprocess.run(  # noqa: S603
+            [BINARIES["claude-code"][0], "auth", "status", "--json"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+            cwd=workdir,
+            env=_tool_env(launch),
+        )
+        status = json.loads(done.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return unknown
+    if not isinstance(status, dict):
+        return unknown
+    if status.get("loggedIn") is False:
+        return "`claude` is not signed in on this machine: it will ask you to sign in"
+    if not status.get("email"):
+        return unknown
+    plan = f" ({clean(status['subscriptionType'])} plan)" if status.get("subscriptionType") else ""
+    return f"{clean(status['email'])}{plan}, signed in to `claude` on this machine"
+
+
+def _say_who_pays(plan: Plan, session: dict[str, Any], launch: CodeLaunch, workdir: Path) -> None:
+    """Before the tool takes the terminal: the account the session runs on, why that one when the person did
+    not choose, and how to change it (ADR 0344 §3)."""
+    from . import main
+
+    own = session["credential"] == "subscription"
+    if own:
+        lines = [f"account: {_signed_in_account(launch, workdir)}"]
+        if plan.credential is None:
+            lines.append("why: you lent your AI account and it serves this project, so it comes first")
+        lines.append("the organisation pays nothing and its session budget does not apply")
+        other, what = "organisation", "the organisation's key"
+    else:
+        cap = session.get("budget_usd")
+        lines = [
+            "account: the organisation's key" + (f", capped at {cap:g} USD for this session" if cap else "")
+        ]
+        other, what = "personal", "your own lent AI account"
+    if plan.credential is None and plan.tool == "claude-code":
+        lines.append(
+            f"to change: leave the tool and run the same command with `--credential {other}` ({what})"
+        )
+    if own and plan.credential is None:
+        lines.append("to change it for good: `My AI accounts` in the console says which projects it serves")
+    for line in lines:
+        main.console.print(f"  {line}", markup=False, highlight=False)
+
+
 def _stop(child: subprocess.Popen[bytes]) -> None:
     """SIGTERM, then SIGKILL when it is still there after `KILL_AFTER_S`."""
     if child.poll() is not None:
@@ -531,7 +592,7 @@ def run_tool(
 ) -> int:
     """The tool as a child, in the foreground, its terminal inherited. Ctrl-C reaches it first (same process
     group); a second Ctrl-C ends it and the session is closed with `keep`."""
-    env = {k: v for k, v in os.environ.items() if k not in set(launch.unset)} | launch.env
+    env = _tool_env(launch)
     try:
         child = subprocess.Popen(launch.command, cwd=workdir, env=env)  # noqa: S603
     except OSError as exc:
@@ -614,7 +675,7 @@ def code(  # noqa: PLR0913 - the command's options
         typer.Option(
             "--credential",
             help="organisation (the organisation's key) or personal (your own lent AI account); "
-            "the platform's rule decides when omitted",
+            "when omitted, your lent account if it serves this project, else the organisation's key",
         ),
     ] = None,
     model: Annotated[
@@ -825,6 +886,7 @@ def _session(api: Client, plan: Plan) -> int:
                 )
             )
             write_private(launch.files)
+            _say_who_pays(plan, session, launch, workdir)
             code_rc = run_tool(
                 launch, workdir, api_for_beats(api), sid, float(access["heartbeat_seconds"]), outcome
             )

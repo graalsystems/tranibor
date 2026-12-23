@@ -36,6 +36,7 @@ cd ~/src/billing-api
 tranibor code
 tranibor code --tool opencode
 tranibor code --credential personal
+tranibor code --credential organisation
 ```
 
 The project is the one whose repository your clone's `origin` names; when none or several do, the command
@@ -44,11 +45,10 @@ lists the projects and asks for `--project SLUG`. The tool starts in your termin
 command prints how long it lasted, how many commits and files changed, and what it spent (`—` when the
 platform cannot know, never a false zero).
 
-- **The credential.** By default the organisation decides: its own key, minted for this session alone,
-  capped and short-lived. `--credential personal` asks for **your own AI account**, when you lent one to
-  the platform and your organisation allows it for the project; the session then mints no key, and the
-  tool signs in with the account you already use on this machine. `--credential organisation` asks for the
-  organisation's key explicitly. opencode always uses the organisation's key.
+- **The account.** Without `--credential`, the platform picks it: **your own AI account** when you lent one
+  in **My AI accounts**, it serves this project and your organisation allows it; **the organisation's key**
+  otherwise, minted for this session alone, capped and short-lived. opencode always uses the organisation's
+  key. See [Which account a session uses](#which-account-a-session-uses).
 - **The model.** `--model` names a model the organisation allows; its default for the tool otherwise.
 - **While it runs.** The CLI tells the platform every few minutes that the session is alive. A session
   that stops beating, or passes its expiry, ends and its key stops working. An administrator or a
@@ -60,6 +60,29 @@ platform cannot know, never a false zero).
   tools is in a file of a private directory (readable by you alone) outside the repository, removed when
   the tool exits. Nothing is written in the repository except `.tranibor/code-session.md`, which is
   excluded in `.git/info/exclude`; nothing is printed.
+
+### Which account a session uses
+
+Before the tool starts, the CLI says which account it runs on, why when you did not choose, and how to change:
+
+```text
+✓ code session 01a2… opened on billing-api (claude-code, your own subscription); it ends … at the latest
+  account: you@example.com (max plan), signed in to `claude` on this machine
+  why: you lent your AI account and it serves this project, so it comes first
+  the organisation pays nothing and its session budget does not apply
+  to change: leave the tool and run the same command with `--credential organisation` (the organisation's key)
+  to change it for good: `My AI accounts` in the console says which projects it serves
+```
+
+- **On your own account**, no key is minted. The tool signs in with the account `claude` already uses **on this
+  machine**, which is the one the CLI names; the credential you lent to the platform is not sent to your
+  machine. If you are signed in to `claude` with another account than the one you lent, the one on the machine
+  is used. The name is read on your machine and shown to you alone.
+- **To change for one session**, leave the tool and run the command again with `--credential organisation` or
+  `--credential personal`. The account of an open session does not change. `personal` is refused, with the
+  reason, when your account cannot serve the project.
+- **To change for good**, choose the projects your account serves in **My AI accounts**. The choice also applies
+  to the runs the platform's agents do for you.
 
 ## Take a work item over
 
