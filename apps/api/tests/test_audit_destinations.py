@@ -29,7 +29,14 @@ from tranibor_api.config import Settings, get_settings
 from tranibor_api.db.models import AuditExportCursor, Organization
 from tranibor_api.db.session import session_scope
 
+from .conftest import SUITE_ON_POSTGRES
 from .kits.audit_export import T0, check_stream, write_chain
+
+#: The chain is written by hand here, as in `test_audit_export.py`: on PostgreSQL the trigger numbers it, so
+#: this file is SQLite's; the destinations on the trigger's chain are in `test_audit_export_postgres.py`.
+pytestmark = pytest.mark.skipif(
+    SUITE_ON_POSTGRES, reason="the chain is the trigger's on PostgreSQL: test_audit_export_postgres.py"
+)
 
 
 @pytest.fixture

@@ -23,7 +23,7 @@ from tranibor_api.db.models import (
     RunEvent,
     WebhookDelivery,
 )
-from tranibor_api.db.session import session_scope
+from tranibor_api.db.session import dispose_engine, session_scope
 from tranibor_api.services import data_retention, run_audit
 from tranibor_api.services.data_retention import KINDS, DataPruner, rules_from
 from tranibor_core import utcnow
@@ -246,7 +246,10 @@ async def test_the_dry_run_of_the_command_says_what_would_go_and_deletes_nothing
 ) -> None:
     await a_past_run(project)
     monkeypatch.setattr(get_settings(), "data_retention_run_detail_days", 90)
+    # The command runs its own event loop: a pooled PostgreSQL connection belongs to one.
+    await dispose_engine()
     said = await asyncio.to_thread(CliRunner().invoke, admin_app, ["data", "prune", "--dry-run"])
+    await dispose_engine()
     assert said.exit_code == 0, said.output
     assert "run_detail: would delete 3 rows older than 90 days" in said.output
     assert "events: kept for ever" in said.output
