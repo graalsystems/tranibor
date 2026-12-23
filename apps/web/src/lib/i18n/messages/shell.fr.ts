@@ -1036,6 +1036,20 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.automation.revisions.moveHere": "Déplacer la planification ici", // lang: fr-ok
   "shell.automation.revisions.agreeFirst": "La version {version} lit {reads} en votre nom, et votre accord porte sur une autre révision : acceptez d'abord ses propres lectures. Cet accord remplace celui de la révision planifiée aujourd'hui.", // lang: fr-ok
   "shell.automation.revisions.agreeAndMove": "Accepter les lectures de la version {version} et y déplacer la planification", // lang: fr-ok
+  "shell.automation.refusal.delegation_required": "Cette révision lit en votre nom et vous n'avez pas accepté ses lectures : acceptez-les plus haut, puis planifiez-la de nouveau.", // lang: fr-ok
+  "shell.automation.refusal.agree_to_differs": "Les lectures de cette révision ont changé depuis l'affichage de la page : rechargez-la et acceptez la liste qu'elle montre maintenant.", // lang: fr-ok
+  "shell.automation.refusal.nothing_to_delegate": "Cette révision ne lit rien en votre nom : sa planification ne demande aucun accord.", // lang: fr-ok
+  "shell.automation.refusal.account_not_connected": "Connectez d'abord votre compte du connecteur que cette révision lit en votre nom.", // lang: fr-ok
+  "shell.automation.refusal.no_recipe": "Cet artefact n'a pas été fait par un script : il n'y a rien à relancer.", // lang: fr-ok
+  "shell.automation.refusal.revision_not_a_recipe": "Cette version n'a pas été faite par un script : choisissez une révision de sa recette.", // lang: fr-ok
+  "shell.automation.refusal.discussion_gone": "La discussion où cet artefact a été fait a été effacée, avec ses fichiers : demandez une nouvelle fabrication à Ask.", // lang: fr-ok
+  "shell.automation.refusal.assistant_gone": "L'assistant qui a fait cet artefact n'est plus installé.", // lang: fr-ok
+  "shell.automation.refusal.not_in_audience": "Vous ne faites plus partie des personnes qui utilisent l'assistant qui le fait tourner.", // lang: fr-ok
+  "shell.automation.refusal.assistant_not_ready": "L'assistant n'est pas prêt : rien de ce qu'il fabrique ne tourne avant qu'il le soit.", // lang: fr-ok
+  "shell.automation.refusal.owner_gone": "Son propriétaire ne détient plus cet artefact.", // lang: fr-ok
+  "shell.automation.refusal.automations_off": "Votre organisation a désactivé les automatisations : une recette qui appelle des connecteurs n'est ni lancée ni planifiée.", // lang: fr-ok
+  "shell.automation.refusal.batch_decided": "Ce lot a déjà été confirmé ou refusé.", // lang: fr-ok
+  "shell.automation.refusal.connect": "Connecter le compte", // lang: fr-ok
   "shell.automation.batch.title": "Son dernier lot d'écritures", // lang: fr-ok
   "shell.automation.batch.state.waiting": "Vous attend", // lang: fr-ok
   "shell.automation.batch.state.confirmed": "Confirmé", // lang: fr-ok

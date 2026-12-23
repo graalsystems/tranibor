@@ -19,6 +19,7 @@ import { agreementAsked, assistantsApi, automationConsentOutcome, offlineConsent
 import { SchedulePicker } from "@/components/schedule/schedule-picker";
 import { fullDate, shortDate } from "@/lib/format";
 import { delegationKey, ReadsInYourName } from "./automation-delegation";
+import { Refusal } from "./refusal";
 import { useMessages, type MessageKey } from "@/lib/i18n";
 import { browserTimezone, DEFAULT_CRON, describeSchedule, runDate } from "@/lib/schedule";
 
@@ -32,11 +33,6 @@ const runsKey = (artifact: string) => ["artifact-runs", artifact];
 export function revisionOf(recipe: ArtifactRecipe, version: number | null | undefined): ArtifactRecipeRevision | undefined {
   if (version == null) return undefined;
   return recipe.revisions.find((r) => r.version <= version && version <= r.last_version);
-}
-
-/** What a refusal says, in the server's sentence when it gave one. */
-function said(error: unknown): string {
-  return error instanceof ApiError || error instanceof Error ? error.message : String(error);
 }
 
 /** Whether a refusal asks for a recent sign-in: the console has already sent the person through it (`lib/api`). */
@@ -107,9 +103,7 @@ function RunNow({ artifact }: { artifact: string }) {
       </Button>
       {run.data && <p className="text-xs text-ink-muted">{t("shell.automation.started", { key: run.data.key })}</p>}
       {run.error && (
-        <p role="alert" className="text-xs text-danger-text">
-          {said(run.error)}
-        </p>
+        <Refusal error={run.error} />
       )}
     </div>
   );
@@ -214,9 +208,7 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
       <p className="text-xs text-ink-muted">{t("shell.automation.schedule.hint")}</p>
       {asked && <AgreeFirst asked={asked} pending={agreeThenSave.isPending} onAgree={() => agreeThenSave.mutate({ ...asked, cron, timezone })} />}
       {failed && (
-        <p role="alert" className="text-xs text-danger-text">
-          {said(failed)}
-        </p>
+        <Refusal error={failed} />
       )}
       <div className="flex flex-wrap gap-2">
         <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>
@@ -416,9 +408,7 @@ function Revisions({ artifact, recipe, locked }: { artifact: string; recipe: Art
       </ol>
       {run.data && <p className="text-xs text-ink-muted">{t("shell.automation.startedEarlier", { key: run.data.key })}</p>}
       {failed && (
-        <p role="alert" className="text-xs text-danger-text">
-          {said(failed)}
-        </p>
+        <Refusal error={failed} />
       )}
     </div>
   );
@@ -469,9 +459,7 @@ export function LastBatch({ id }: { id: string }) {
             {t("shell.automation.batch.signInAgain")}
           </p>
         ) : (
-          <p role="alert" className="text-xs text-danger-text">
-            {said(decide.error)}
-          </p>
+          <Refusal error={decide.error} />
         ))}
       {batch.state === "waiting" && (
         <div className="space-y-1">
@@ -679,9 +667,7 @@ function RunOf({ artifact, run, locked }: { artifact: string; run: AutomationRun
         {[again.error, replay.error].map(
           (error, index) =>
             error && (
-              <p key={index} role="alert" className="text-xs text-danger-text">
-                {said(error)}
-              </p>
+              <Refusal key={index} error={error} />
             ),
         )}
       </div>

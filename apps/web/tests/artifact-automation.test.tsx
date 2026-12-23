@@ -292,6 +292,24 @@ describe("the page of an automation", () => {
     await waitFor(() => expect(mocks.artifactDelegation.mock.calls.length).toBeGreaterThan(before));
   });
 
+  it("says a refusal it knows in the person's language, with the page it sends them to, and any other in the server's words (S102-24)", async () => {
+    const { ApiError } = await import("@/lib/api");
+    mocks.makeArtifactAgain.mockRejectedValueOnce(
+      new ApiError(409, { title: "Conflict", detail: "connect your `ledger` account first: open /connectors/ledger", code: "account_not_connected", connect_url: "/connectors/ledger" } as never),
+    );
+    draw();
+    const page = await screen.findByRole("region", { name: "Automation" });
+    fireEvent.click(within(page).getByRole("button", { name: "Run it now" }));
+    const said = await within(page).findByRole("alert");
+    expect(said).toHaveTextContent("Connect your account of the connector this revision reads in your name first.");
+    expect(said).not.toHaveTextContent("open /connectors/ledger");
+    expect(within(said).getByRole("link", { name: "Connect the account" })).toHaveAttribute("href", "/connectors/ledger");
+
+    mocks.makeArtifactAgain.mockRejectedValueOnce(new ApiError(409, { title: "Conflict", detail: "something only the server can say", code: "a_new_refusal" } as never));
+    fireEvent.click(within(page).getByRole("button", { name: "Run it now" }));
+    await waitFor(() => expect(within(page).getByRole("alert")).toHaveTextContent("something only the server can say"));
+  });
+
   it("says a schedule that stopped by itself, in the server's sentence", async () => {
     mocks.artifactSchedule.mockResolvedValue({ ...SCHEDULE, enabled: false, next_run_at: null, stopped: "a scheduled run cannot call `ledger__list_expenses`" });
     draw();

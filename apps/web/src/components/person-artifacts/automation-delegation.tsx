@@ -8,6 +8,7 @@ import { Badge, Button, LEGENDE, type Tone } from "@/components/ui";
 import { automationConsentOutcome, assistantsApi, offlineConsentUrl, withoutDelegationConsentOutcome } from "@/lib/assistants-api";
 import { fullDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { Refusal } from "./refusal";
 
 export const delegationKey = (artifact: string) => ["artifact-delegation", artifact];
 
@@ -77,10 +78,12 @@ export function ReadsInYourName({ artifact }: { artifact: string }) {
           {t("shell.automation.delegation.agreed")}
         </p>
       )}
-      {(refused || failed) && (
+      {refused ? (
         <p role="alert" className="text-xs text-danger-text">
-          {refused ?? (failed instanceof Error ? failed.message : String(failed))}
+          {refused}
         </p>
+      ) : (
+        failed && <Refusal error={failed} />
       )}
       <div className="flex flex-wrap gap-2">
         {shown.state !== "not_needed" && shown.state !== "active" && (shown.agree_to ?? []).length > 0 && (
