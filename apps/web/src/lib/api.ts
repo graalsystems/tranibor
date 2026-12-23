@@ -180,6 +180,7 @@ import type {
   ExecutorInfo,
   PlatformCapacity,
   PlatformIdentity,
+  DataRetention,
   PlatformUser,
   PlatformUserSearch,
   UserMergeReport,
@@ -2227,6 +2228,8 @@ export const api = {
   platformCapacity: () => request<PlatformCapacity>("/platform/capacity"),
   /** How people sign in to this instance: the deployment's sign-in configuration, secret-free (S42-03). */
   platformIdentity: () => request<PlatformIdentity>("/platform/identity"),
+  /** What grows in the database and the rule that keeps it, for a platform administrator (ADR 0358). */
+  dataRetention: () => request<DataRetention>("/platform/data-retention"),
   searchPlatformUsers: (q: string) =>
     request<PlatformUserSearch>(`/platform/users?q=${encodeURIComponent(q)}`),
   changePlatformUserEmail: (id: string, email: string) =>

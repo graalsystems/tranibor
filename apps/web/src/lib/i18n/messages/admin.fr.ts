@@ -949,6 +949,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.family.chain": "Audit et plateforme", // lang: fr-ok
   "admin.audit.family.other": "Autre", // lang: fr-ok
   "admin.audit.verb.create": "Créer", // lang: fr-ok
+  "admin.audit.verb.finish": "Fin", // lang: fr-ok
   "admin.audit.verb.update": "Modifier", // lang: fr-ok
   "admin.audit.verb.delete": "Supprimer", // lang: fr-ok
   "admin.audit.verb.remove": "Retirer", // lang: fr-ok
@@ -1897,6 +1898,7 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.home.about.artifacts": "Partage et pages publiées", // lang: fr-ok
   "admin.home.about.notifications": "Canaux et règles d'envoi", // lang: fr-ok
   "admin.home.about.platform": "Exécuteurs, capacité et clés de passerelle", // lang: fr-ok
+  "admin.home.about.dataRetention": "Ce qui est gardé dans la base, et combien de temps", // lang: fr-ok
   "admin.home.about.githubApp": "L'application au nom de laquelle l'instance agit", // lang: fr-ok
   "admin.home.about.edition": "Licence et fonctions incluses", // lang: fr-ok
   "admin.settings.runRules": "Règles des exécutions", // lang: fr-ok
@@ -1904,4 +1906,26 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.settings.save": "Enregistrer les réglages", // lang: fr-ok
   "admin.settings.saved": "Réglages enregistrés", // lang: fr-ok
   "admin.settings.about": "À propos de {title}", // lang: fr-ok
+  "admin.retention.title": "Conservation des données", // lang: fr-ok
+  "admin.retention.intro": "Ce qui grossit dans la base, et combien de temps chaque sorte est gardée. Les règles sont fixées par le déploiement. Le détail d’un run n’est supprimé qu’une fois son résumé dans le journal d’audit, et ces règles n’élaguent jamais le journal d’audit.", // lang: fr-ok
+  "admin.retention.reading": "la conservation des données", // lang: fr-ok
+  "admin.retention.what": "Quoi", // lang: fr-ok
+  "admin.retention.size": "Taille sur disque", // lang: fr-ok
+  "admin.retention.rows": "Lignes (estimation)", // lang: fr-ok
+  "admin.retention.oldest": "Plus ancienne", // lang: fr-ok
+  "admin.retention.rule": "Gardé", // lang: fr-ok
+  "admin.retention.lastPass": "Dernier passage", // lang: fr-ok
+  "admin.retention.days": "{days} jours", // lang: fr-ok
+  "admin.retention.forEver": "Toujours", // lang: fr-ok
+  "admin.retention.never": "Aucun passage", // lang: fr-ok
+  "admin.retention.deleted": "{at} : {count} lignes supprimées", // lang: fr-ok
+  "admin.retention.failed": "{at} : en échec, {count} lignes supprimées", // lang: fr-ok
+  "admin.retention.kind.runDetail": "Détail des runs", // lang: fr-ok
+  "admin.retention.kind.events": "Événements de la plateforme", // lang: fr-ok
+  "admin.retention.kind.webhookDeliveries": "Livraisons de webhooks", // lang: fr-ok
+  "admin.retention.kind.receivedEvents": "Événements reçus", // lang: fr-ok
+  "admin.retention.kind.networkDecisions": "Décisions réseau", // lang: fr-ok
+  "admin.retention.kind.assistantReads": "Lectures d’outils des assistants", // lang: fr-ok
+  "admin.retention.compactionOn": "Le détail des runs terminés est compacté après {hours} h.", // lang: fr-ok
+  "admin.retention.compactionOff": "La compaction du détail des runs terminés est désactivée.", // lang: fr-ok
 };

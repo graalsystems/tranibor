@@ -152,6 +152,7 @@ export const VERBS: Record<string, MessageKey> = {
   cancel: "admin.audit.verb.cancel",
   reroute: "admin.audit.verb.reroute",
   transfer: "admin.audit.verb.transfer",
+  finish: "admin.audit.verb.finish",
 };
 
 type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -282,6 +283,11 @@ export function targetHref(
     case "group": {
       const group = slug("group");
       return group ? `/admin/groups/${group}` : null;
+    }
+    case "run": {
+      // Only an entry that names its project (`run.finish`) can be linked: a run's route needs the slug.
+      const project = slug("project");
+      return project && id ? `/p/${project}/runs/${id}` : null;
     }
     case "plugin":
       return "/library/plugins/installed";
