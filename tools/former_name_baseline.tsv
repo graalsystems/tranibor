@@ -320,7 +320,7 @@
 2	charts/tranibor/charts/api/values.yaml
 1	charts/tranibor/charts/ecphoria/templates/deployment.yaml
 1	charts/tranibor/charts/ecphoria/values.yaml
-8	charts/tranibor/charts/keycloak/templates/keycloak.yaml
+4	charts/tranibor/charts/keycloak/templates/keycloak.yaml
 1	charts/tranibor/charts/keycloak/values.yaml
 5	charts/tranibor/charts/laya/templates/deployment.yaml
 14	charts/tranibor/charts/litellm/files/choregos_guardrail.py
@@ -356,7 +356,7 @@
 1	charts/tranibor/templates/values/keys/merged/first.yaml
 2	charts/tranibor/tests/renamed_test.yaml
 12	charts/tranibor/tests/tenant_test.yaml
-36	charts/tranibor/values.yaml
+35	charts/tranibor/values.yaml
 7	charts/tranibor/values/all-in-one.yaml
 2	charts/tranibor/values/local.yaml
 1	charts/tranibor/values/prod.yaml
@@ -590,7 +590,7 @@
 18	packages/contracts/tests/test_env_former_variables.py
 4	packages/contracts/tests/test_outpost_contracts.py
 10	packages/contracts/tests/test_run_directory_names.py
-42	packages/contracts/tests/test_wire_names.py
+40	packages/contracts/tests/test_wire_names.py
 3	packages/contracts/ts/api.ts
 11	packages/contracts/ts/schemas.ts
 2	packages/core/src/tranibor_core/__init__.py
@@ -789,7 +789,7 @@
 7	tests/charts/test_adopted_deployments_and_labels.py
 1	tests/charts/test_agent_defaults.py
 8	tests/charts/test_agent_sandbox.py
-71	tests/charts/test_all_in_one.py
+68	tests/charts/test_all_in_one.py
 1	tests/charts/test_announced_edition.py
 1	tests/charts/test_api_extra_volumes.py
 5	tests/charts/test_audit_export_chart.py
