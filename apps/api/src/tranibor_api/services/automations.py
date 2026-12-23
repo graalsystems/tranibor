@@ -766,6 +766,54 @@ async def _owner_of(session: AsyncSession, item: WorkItem) -> tuple[str, str] | 
     return project.org_id, project.owner_user_id
 
 
+async def _failed(session: AsyncSession, item: WorkItem) -> bool:
+    """Whether the run failed, as its owner is told it (`_failure`, its schedule's stop aside)."""
+    made = await _made_document(session, item.id)
+    batch = (await _batches(session, [item.id])).get(item.id)
+    events = (await _calls(session, [item.id])).get(item.id, [])
+    return _failure(item, await _outcome(session, item), made, batch, None, events) is not None
+
+
+async def tell_versions(session: AsyncSession, item: WorkItem, wrote: list[person_artifacts.Checked]) -> None:
+    """A run its schedule started wrote these new versions: its owner is told once of each
+    (`artifact_version_ready`, ADR 0356 §6), readers or not. Called once their render checks have settled.
+    Nothing for a run by hand, a test of the schedule, from a discussion or a
+    replay (the person is there), for a run that failed (it
+    has its own notice, `tell_failed`), nor for a version its readers already read. A batch of writes the run
+    proposed has its own notice too: that one asks for another gesture, and this one is still sent."""
+    again = make_jobs.again_of(item)
+    owner = await _owner_of(session, item)
+    if again is None or again.by != make_jobs.ON_SCHEDULE or again.rehearsal or owner is None or not wrote:
+        return
+    if await _failed(session, item):
+        return
+    from ..tenant_host import org_base_url_of_id
+    from . import personal_notices
+
+    base = (await org_base_url_of_id(session, owner[0])).rstrip("/")
+    for one in wrote:
+        version, published = one.revision.version, one.published_version
+        if published is not None and published >= version:
+            continue
+        await personal_notices.queue(
+            session,
+            org_id=owner[0],
+            user_id=owner[1],
+            kind=personal_notices.ARTIFACT_VERSION_READY,
+            reference=f"{again.artifact}@{version}",
+            payload=personal_notices.version_ready_of(
+                artifact_id=again.artifact,
+                url=f"{base}/artifacts/{again.artifact}",
+                # The file's name, never the artifact's title: a title may say what it is about.
+                name=one.revision.name,
+                version=version,
+                published=published,
+                scheduled=True,
+                check_failed=(one.revision.checks or {}).get("status") == "failed",
+            ),
+        )
+
+
 async def tell_failed(session: AsyncSession, item: WorkItem) -> bool:
     """A run of an automation that failed tells its owner once (`automation_failed`): a run again of an
     artifact (by hand or on its schedule) whose script failed, that wanted more writes than a batch holds, or
@@ -775,10 +823,7 @@ async def tell_failed(session: AsyncSession, item: WorkItem) -> bool:
     if again is None or again.is_replay or owner is None or item.closed_at is None:
         # A replay's end is told in its discussion (ADR 0341 §3): its owner asked for it there.
         return False
-    made = await _made_document(session, item.id)
-    batch = (await _batches(session, [item.id])).get(item.id)
-    events = (await _calls(session, [item.id])).get(item.id, [])
-    if _failure(item, await _outcome(session, item), made, batch, None, events) is None:
+    if not await _failed(session, item):
         return False
     from . import personal_notices
 

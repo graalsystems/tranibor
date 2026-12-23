@@ -6,9 +6,10 @@ import { ownerName, type SharedArtifactDetail } from "@/lib/assistants-api";
 import { shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { MadeFrom } from "./made-from";
+import { madeWhen } from "./shared-with-me";
 
 /**
- * An artifact as a reader reads it (S95-07, ADR 0295 §9): who shared it, the one version they published and when,
+ * An artifact as a reader reads it (S95-07, ADR 0295 §9): who shared it, the one version they published, when it was made and published,
  * what that version was made from, and its content in the viewer its owner uses, read-only. Nothing else is asked
  * of the server and nothing else is drawn: no other version, no keeping, no sharing, no list of who else reads it.
  */
@@ -34,6 +35,12 @@ export function SharedArtifactView({ detail }: { detail: SharedArtifactDetail })
           lead={
             <span data-testid="shared-artifact-version">
               {detail.published_at ? t("shell.artifacts.page.published", { n: version, date: shortDate(detail.published_at) }) : t("ask.artifactVersionN", { n: version })}
+              {detail.revision.created_at && (
+                <span data-testid="shared-artifact-made">
+                  {" · "}
+                  {t("shell.artifacts.page.made", { date: madeWhen(detail.revision.created_at, detail.published_at) })}
+                </span>
+              )}
             </span>
           }
         />

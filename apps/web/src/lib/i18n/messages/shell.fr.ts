@@ -936,6 +936,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.sharedRead": "ce qui est partagé avec vous", // lang: fr-ok
   "shell.artifacts.sharedSearch": "Rechercher dans ce qui est partagé avec vous", // lang: fr-ok
   "shell.artifacts.col.owner": "Partagé par", // lang: fr-ok
+  "shell.artifacts.col.made": "Produite le", // lang: fr-ok
   "shell.artifacts.col.published": "Publié le", // lang: fr-ok
   "shell.artifacts.sharedNone": "Rien n’est partagé avec vous pour l’instant", // lang: fr-ok
   "shell.artifacts.sharedNoneHint": "Un artefact qu’un collègue partage avec vous, avec l’un de vos groupes, avec l’un de vos projets ou avec toute l’organisation apparaît ici.", // lang: fr-ok
@@ -1143,6 +1144,7 @@ export const shell: Record<keyof typeof english, string> = {
   "shell.artifacts.page.sharedBySomeone": "Partagé par un membre de votre organisation", // lang: fr-ok
   "shell.artifacts.someone": "Un membre de votre organisation", // lang: fr-ok
   "shell.artifacts.page.published": "Version {n}, publiée le {date}", // lang: fr-ok
+  "shell.artifacts.page.made": "Produite le {date}", // lang: fr-ok
   "shell.artifacts.page.reader": "Vous lisez la version publiée par son propriétaire. Ses autres versions et la discussion qui l’a écrit ne sont qu’à lui.", // lang: fr-ok
   "shell.artifacts.from.title": "Écrit à partir de", // lang: fr-ok
   "shell.artifacts.from.titleOf": "La version {n} a été écrite à partir de", // lang: fr-ok

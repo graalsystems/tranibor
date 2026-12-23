@@ -126,6 +126,8 @@ class SharedArtifactDto(Dto):
     #: The one version the caller reads, and when it was published.
     published_version: int
     published_at: datetime | None = None
+    #: When that version was made (ADR 0356 §6): how old what it shows is, whenever it was published.
+    made_at: datetime | None = None
     type: str
     media_type: str
     size: int

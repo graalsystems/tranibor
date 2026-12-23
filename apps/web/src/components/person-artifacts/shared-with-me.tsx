@@ -8,7 +8,7 @@ import { DataTable, type DataColumn } from "@/components/data-table";
 import { iconOf } from "@/components/file-viewer";
 import { Badge, ErrorNote, ReadState } from "@/components/ui";
 import { assistantsApi, ownerName, type SharedArtifact } from "@/lib/assistants-api";
-import { shortDate } from "@/lib/format";
+import { relative, shortDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { nextCursor } from "@/lib/paging";
 
@@ -19,8 +19,17 @@ const PAGE = 50;
 export const artifactHref = (id: string) => `/artifacts/${encodeURIComponent(id)}`;
 
 /**
+ * When the version a reader reads was made, which is how old what it shows is, whenever it was published
+ * (S108-05, ADR 0356 §6): the date, with its age when it was made on a day before its publication.
+ */
+export function madeWhen(made: string, published: string | null | undefined): string {
+  const earlier = Boolean(published) && new Date(made).toDateString() !== new Date(published as string).toDateString();
+  return earlier ? `${shortDate(made)} (${relative(made)})` : shortDate(made);
+}
+
+/**
  * What others shared with the person (S95-07, ADR 0295 §7 to §9), the last published first: each with who shared
- * it, its layout, when its version was published and whether that version is restricted. A row opens the
+ * it, its layout, when its version was made and published and whether that version is restricted. A row opens the
  * artifact's own page, where the reader's view is. Nothing is decided here: a reader keeps, shares and erases
  * nothing.
  */
@@ -70,6 +79,13 @@ export function SharedWithMe() {
       header: t("shell.artifacts.col.layout"),
       cell: (artifact) => t(`ask.artifactLayout.${layoutOf(artifact)}`),
       sortValue: (artifact) => t(`ask.artifactLayout.${layoutOf(artifact)}`),
+    },
+    {
+      key: "made",
+      header: t("shell.artifacts.col.made"),
+      className: "text-xs",
+      cell: (artifact) => (artifact.made_at ? madeWhen(artifact.made_at, artifact.published_at) : "—"),
+      sortValue: (artifact) => artifact.made_at ?? "",
     },
     {
       key: "published",
