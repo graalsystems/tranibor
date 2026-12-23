@@ -20,7 +20,8 @@ import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select, update
-from tranibor_api.db.models import Agent, AgentRelease, AgentSuiteCheck, AgentVersion, AuditLog
+from tranibor_api.db.models import Agent, AgentRelease, AgentVersion, AuditLog
+from tranibor_api.db.models.agents import AgentSuiteCheck
 from tranibor_api.db.session import session_scope
 from tranibor_api.services import ask_install, suite_checks
 from tranibor_api.services.conversation_gate import set_conversation_source

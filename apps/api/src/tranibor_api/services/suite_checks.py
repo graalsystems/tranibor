@@ -39,7 +39,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import utcnow
 
 from ..audit import record
-from ..db.models import Agent, AgentSuiteCheck, AgentVersion
+from ..db.models import Agent, AgentVersion
+from ..db.models.agents import AgentSuiteCheck
 from ..db.session import ALL_ORGS, after_commit, allow_release_during_calls, session_scope
 from ..logging import get_logger
 from ..rbac import Principal
