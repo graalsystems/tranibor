@@ -12,6 +12,7 @@ from typing import Any
 from httpx import AsyncClient
 
 from .kits.work_item_migration import make_work_item, signals_of
+from .test_mcp_door import _token, _tool
 
 ERRAND = """apiVersion: tranibor/v1
 kind: Workflow
@@ -102,3 +103,44 @@ async def test_without_a_state_for_a_stop_the_work_item_reads_as_stopped(
     read = (await client.get(f"/api/v1/work-items/{item['id']}")).json()
     assert (read["state"], read["state_display"], read["state_outcome"]) == ("inbox", "Stopped", "cancelled")
     assert read["closed_at"] is not None
+
+
+async def test_the_mcp_door_marks_an_ended_work_item_and_leaves_it_out_of_what_is_open(
+    client: AsyncClient, project: dict[str, Any]
+) -> None:
+    """A state alone does not say a work item ended: a session picked up stopped ones as open work, and
+    every `stop` it then sent was refused."""
+    plain = ERRAND.replace(
+        "  abandoned: {display: Abandoned, terminal: true, outcome: cancelled}\n", ""
+    ).replace("defaults:\n  needs_human: {on_abandon: abandoned}\n", "")
+    ended = await _pinned_to(client, project, plain)
+    assert (await _stop(client, ended)).status_code == 202
+    still_open = await _pinned_to(client, project, plain)
+    token = await _token(client, "mcp:read")
+    client.cookies.clear()
+
+    async def call(tool: str, **arguments: Any) -> Any:
+        answer = await _tool(client, token, tool, **arguments)
+        assert answer["result"].get("isError") is not True, answer
+        return answer["result"]
+
+    async def search(**arguments: Any) -> dict[str, dict[str, Any]]:
+        got = await call("search_work_items", project=project["slug"], state="inbox", **arguments)
+        return {w["work_item"]: w for w in got["structuredContent"]["work_items"]}
+
+    both = await search()
+    assert (both[ended["id"]]["closed"], both[still_open["id"]]["closed"]) == (True, False)
+    assert both[ended["id"]]["closed_at"] and both[still_open["id"]]["closed_at"] is None
+    assert both[ended["id"]]["state_display"] == "Stopped"
+    assert list(await search(open=True)) == [still_open["id"]]
+    assert list(await search(open=False)) == [ended["id"]]
+    text = (await call("search_work_items", project=project["slug"]))["content"][0]["text"]
+    assert f"{ended['tracker_key']} [inbox, closed]" in text
+    assert f"{still_open['tracker_key']} [inbox]" in text
+
+    overview = (await call("project_overview", project=project["slug"]))["structuredContent"]
+    assert overview["work_items_by_state"] == {"inbox": 1}
+    assert (overview["ended"], overview["work_items_counted"]) == (1, 2)
+
+    read = (await call("get_work_item", work_item=ended["id"]))["structuredContent"]
+    assert read["closed"] is True and read["closed_at"]

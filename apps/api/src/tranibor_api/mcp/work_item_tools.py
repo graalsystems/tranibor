@@ -112,7 +112,7 @@ async def _version_id(ctx: Context, project: Project, item: WorkItem, arguments:
 
 async def _control_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[str, Any]:
     from .admin_tools import _routes
-    from .tools import _url, _work_item
+    from .tools import _url, _work_item, ending
 
     item, project, _ = await _work_item(ctx, arguments.get("work_item"))
     action = arguments.get("action")
@@ -138,6 +138,7 @@ async def _control_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[s
     text = (
         f"`{action}` accepted for {item.tracker_key}: state `{item.state}`"
         + (", paused" if item.paused else "")
+        + (", closed" if item.closed_at is not None else "")
         + f". The workflow acts on it at its next step; follow it at {link}"
         + _said(waiting, item.tracker_key)
     )
@@ -147,6 +148,7 @@ async def _control_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[s
         "action": action,
         "status": "accepted",
         "state": item.state,
+        **ending(item),
         "paused": bool(item.paused),
         "waiting_for_decision": waiting,
         "console_url": link,
@@ -210,7 +212,7 @@ async def _get_work_item_handoff(ctx: Context, arguments: dict[str, Any]) -> tup
     from pydantic_core import to_jsonable_python
 
     from .admin_tools import _routes
-    from .tools import _url, _work_item
+    from .tools import _url, _work_item, ending
 
     item, project, _ = await _work_item(ctx, arguments.get("work_item"))
     handoffs = _routes("work_item_handoff")
@@ -218,6 +220,8 @@ async def _get_work_item_handoff(ctx: Context, arguments: dict[str, Any]) -> tup
     dto = await call_route(ctx, lambda: handoffs.get_work_item_handoff(item.id, ctx.session, principal))
     link = _url(ctx, project, f"/items/{item.id}")
     head = f"{item.tracker_key}: state `{dto.state}`" + (", paused" if dto.paused else "")
+    if item.closed_at is not None:
+        head += ", closed: the work item has ended"
     if dto.workspace is not None:
         head += f"; workspace {dto.workspace.url} on `{dto.workspace.work_ref or dto.workspace.base_ref}`"
     if dto.held_by is not None:
@@ -226,7 +230,7 @@ async def _get_work_item_handoff(ctx: Context, arguments: dict[str, Any]) -> tup
         head += f"; waits for a person ({dto.pending_question.kind}): {link}#decision"
     body = _handoff_text(dto)
     text = head + f". Console: {link}" + ("\n" + as_data(body, tag="handoff") if body else "")
-    return text, {**to_jsonable_python(dto), "console_url": link}
+    return text, {**to_jsonable_python(dto), **ending(item), "console_url": link}
 
 
 def work_item_tools() -> list[Tool]:

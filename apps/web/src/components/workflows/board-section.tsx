@@ -28,6 +28,7 @@ import {
   failureLine,
   foldedItems,
   isNotStarted,
+  isPaused,
   isReadyToStart,
   showsCost,
   waitsForAPerson,
@@ -174,6 +175,7 @@ export function BoardSection({
             className="flex flex-wrap gap-x-4 gap-y-1 text-xs"
           >
             {section.columns.map((column) => {
+              const display = column.stopped ? t("workflow.board.stopped") : column.display;
               const waiting = column.items.filter(waitsForAPerson).length;
               return (
                 <a
@@ -181,7 +183,7 @@ export function BoardSection({
                   href={`#${columnId(section.name, column.state)}`}
                   className="text-ink-muted hover:text-ink"
                 >
-                  {column.display}{" "}
+                  {display}{" "}
                   <span className="tabular-nums">{column.items.length}</span>
                   {waiting > 0 && (
                     <span className="font-medium text-waiting-ink">
@@ -258,17 +260,18 @@ function BoardColumn({
   const { t } = useMessages();
   const { items, folded } = foldedItems(column, expanded);
   const empty = column.items.length === 0;
+  const display = column.stopped ? t("workflow.board.stopped") : column.display;
   return (
     <section
       id={columnId(workflow, column.state)}
       aria-label={
         column.items.length > 1
           ? t("workflow.board.columnMany", {
-              column: column.display,
+              column: display,
               count: column.items.length,
             })
           : t("workflow.board.columnOne", {
-              column: column.display,
+              column: display,
               count: column.items.length,
             })
       }
@@ -281,10 +284,10 @@ function BoardColumn({
     >
       <header
         className="flex h-8 items-center gap-2 border-b border-line"
-        title={column.state}
+        title={column.stopped ? undefined : column.state}
       >
         <Dot tone={toneOfState(column.state, column.kind)} />
-        <h3 className={cn(LEGENDE, "truncate")}>{column.display}</h3>
+        <h3 className={cn(LEGENDE, "truncate")}>{display}</h3>
         <span className="ml-auto rounded-pill bg-surface-muted px-1.5 font-mono text-[11px] tabular-nums text-ink-muted">
           {column.items.length}
         </span>
@@ -394,7 +397,7 @@ function BoardCard({
         <p className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs text-ink-muted">
           {item.tracker_key}
           <ImportedBadge imported={item.imported} />
-          {item.paused && (
+          {isPaused(item) && (
             <Badge tone="neutral" title={t("next.paused.detail")}>
               {t("next.paused.title")}
             </Badge>

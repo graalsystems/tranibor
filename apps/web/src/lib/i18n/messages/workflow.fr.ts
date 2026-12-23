@@ -92,6 +92,7 @@ export const workflow: Record<keyof typeof english, string> = {
   "workflow.board.notAState":
     "Pas un état de ce workflow — des dossiers laissés ici par une version antérieure", // lang: fr-ok
   "workflow.board.showAll": "Afficher les {count}", // lang: fr-ok
+  "workflow.board.stopped": "Arrêtés", // lang: fr-ok
   "workflow.board.restrictedTitle": "Lisible par les lecteurs de {bases}", // lang: fr-ok
   "workflow.board.restricted": "Restreint", // lang: fr-ok
   "workflow.board.attempt": "{role} · tentative {attempt}", // lang: fr-ok

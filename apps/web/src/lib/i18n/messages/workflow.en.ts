@@ -88,6 +88,7 @@ export const workflow = {
   "workflow.board.notAState":
     "Not a state of this workflow — tickets left here by an older version",
   "workflow.board.showAll": "Show all {count}",
+  "workflow.board.stopped": "Stopped",
   "workflow.board.restrictedTitle": "Read by the readers of {bases}",
   "workflow.board.restricted": "Restricted",
   "workflow.board.attempt": "{role} · attempt {attempt}",

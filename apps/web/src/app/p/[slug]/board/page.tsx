@@ -33,6 +33,7 @@ import {
   nextToDo,
   visibleColumns,
   waitsForAPerson,
+  isPaused,
 } from "@/components/workflows/board";
 import { NextBand } from "@/components/workflows/next-band";
 import { type BoardSectionModel } from "@/components/workflows/board-section";
@@ -159,7 +160,7 @@ export default function BoardPage({
       hidden,
       total: tickets.length,
       waiting: tickets.filter(waitsForAPerson).length,
-      paused: tickets.filter((item) => item.paused).length,
+      paused: tickets.filter(isPaused).length,
     };
   });
   const hiddenColumns = sections.reduce(
