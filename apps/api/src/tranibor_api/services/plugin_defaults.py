@@ -291,6 +291,13 @@ async def reconcile_in_background(settings: Settings) -> None:
         await ask_install.reconcile_all(settings)
     except Exception:
         log.exception("ask.install.reconcile_failed")
+    # The conversation suites an upgrade deferred and a stopped replica left pending (S63-165, ADR 0355).
+    from . import suite_checks
+
+    try:
+        await suite_checks.resume_pending()
+    except Exception:
+        log.exception("suite_check.resume_failed")
 
 
 __all__ = [

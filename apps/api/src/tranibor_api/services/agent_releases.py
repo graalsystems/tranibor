@@ -45,7 +45,7 @@ from .agent_evals import evaluate, suite_for
 from .agent_governance import PERSONAL, is_admin
 from .agent_live_evals import latest_finished
 from .agent_social import notify
-from .conversation_gate import conversation_check
+from .conversation_gate import conversation_check, suites_would_play
 from .hosted_builds import build_row, ensure_build, names_key, zip_build_key
 
 FINISHED = ("succeeded", "failed", "timed_out", "cancelled")
@@ -995,12 +995,19 @@ async def after_publish(
     author: str | None,
     *,
     hold: bool = False,
+    suites_after_commit: str | None = None,
 ) -> AgentReleaseCheck | None:
     """Called by every site that inserts an `AgentVersion`; returns the check that kept the revision out of
     production when the conversation suites refuse it, `None` otherwise. `hold`: a proposal (ADR 0256 §5)
     is saved and no channel moves until a person releases it. A first revision is production; a later one
     follows the agent's `on_publish`: `stable` moves production (its eval suite has just passed), `candidate`
-    sends it to testing, `none` leaves both pointers alone."""
+    sends it to testing, `none` leaves both pointers alone.
+
+    `suites_after_commit` (the plugin whose upgrade published the revision, S63-165, ADR 0355): when
+    conversation suites wrap the agent, they are not played in this transaction. Production stays where it
+    is, a pending check is saved, and the suites are played once the transaction has committed
+    (`suite_checks`), which then moves production as below or holds the revision; the check returned then
+    has `passed` None."""
     now = utcnow()
     policy = policy_of(agent)
     if version > 1:  # a first revision is the agent's birth (or a fork's copy), not an evolution
@@ -1030,11 +1037,33 @@ async def after_publish(
         # A zip whose image is not built yet: the move waits for its build (`release_built`).
         return None
     if target == "stable" and version > 1:
+        if suites_after_commit is not None and await suites_would_play(session, agent):
+            from . import suite_checks
+
+            return await suite_checks.defer(session, principal, agent, version, author, suites_after_commit)
         suites = await conversation_check(session, agent, version)
         if suites is not None and not suites.passed:
             # The conversation suites of an assistant that wraps the agent refuse it (ADR 0140): the revision
             # is saved, production stays where it is, and an explicit release says why (409).
             return suites
+    await move_on_publish(session, principal, agent, version, author, target=target, now=now)
+    return None
+
+
+async def move_on_publish(
+    session: AsyncSession,
+    principal: Principal | None,
+    agent: Agent,
+    version: int,
+    author: str | None,
+    *,
+    target: str,
+    now: Any,
+) -> None:
+    """The move a publication makes once its checks allow it (`after_publish`, and a deferred suite check
+    whose suites passed, ADR 0355): production, an approval request when the organisation wants people to
+    approve, testing, or nothing."""
+    policy = policy_of(agent)
     if target == "stable" and version > 1 and policy.stable.approvals > 0:
         # The organisation wants people to approve what reaches production, publication included:
         # the revision is saved, production does not move until enough of them approve.
@@ -1052,7 +1081,7 @@ async def after_publish(
             checks=[],
             approvals=policy.stable.approvals,
         )
-        return None
+        return
     if target == "stable":
         previous = agent.stable_version
         agent.stable_version = version
@@ -1065,7 +1094,7 @@ async def after_publish(
         agent.candidate_since = now
         channel, percent = "candidate", agent.candidate_percent or 0
     else:
-        return None
+        return
     session.add(
         AgentRelease(
             org_id=agent.org_id,
@@ -1097,7 +1126,6 @@ async def after_publish(
     )
     if version > 1:
         await _tell_watchers(session, principal, agent, channel, "publish", version, previous, None)
-    return None
 
 
 async def _built(session: AsyncSession, agent: Agent, version: int) -> bool:
@@ -1246,6 +1274,7 @@ __all__ = [
     "kind_for",
     "list_releases",
     "loosens",
+    "move_on_publish",
     "pending_release",
     "policy_of",
     "previously_in_production",

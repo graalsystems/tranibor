@@ -5402,6 +5402,20 @@ stories:
       - "Ask's corpus has C20: the first proposal of a recipe is refused because its form is a list; the case fails when a make is proposed without its tools, form or values"
       - "C20 played on dev: it fails with Ask's instructions and refusal of before S63-149 and passes with them after"
     notes: "Asked on 2026-12-22, after S63-149 (#3508, #3561): nothing showed that a real model corrects its proposal from the refusal."
+  - id: S63-165
+    title: "fix(api): an upgrade plays the conversation suites of its revisions after its transaction"
+    stream: S63
+    sprint: 8
+    priority: 1
+    size: M
+    depends_on: [S63-17, S63-159]
+    acceptance:
+      - "A revision a plugin upgrade publishes, whose move to production depends on conversation suites, does not move production in the upgrade's transaction: it is saved, production stays, and a pending check is recorded"
+      - "After the commit the suites are played holding no transaction and no lock (proved on PostgreSQL from another connection: the organisation's lock and the plugin row can be taken, no session idle in transaction)"
+      - "A short transaction applies the verdict: passing moves production as a publication does; refusing holds the revision with the same detail (`plugin.upgrade_held`); a newer revision or a moved production makes it moot"
+      - "A check a stopped process left pending is resumed at start-up, once; a live claim of another process is not played twice"
+      - "`POST /orgs/{org}/plugins/{name}/upgrade` still answers `held` synchronously; no contract change"
+    notes: "Measured on 2026-12-23 in dev and production: the house assistant's automatic upgrade (S63-159) held each organisation's lock and plugin rows about two minutes, idle in transaction, for about fifty model calls. ADR 0355. Reusing a verdict across organisations was rejected."
   - id: S63-156
     title: "fix(core,api,contracts): a recipe's form keeps the order it was written in"
     stream: S63

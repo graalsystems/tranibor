@@ -29,7 +29,9 @@ organisation that exists, and when an organisation is created. It is idempotent 
   every reconcile to the version the deployment supplies, when that is newer and of the same major. Same gate,
   same upgrade path as an administrator's (`plugin_installer.upgrade`), so its audience, overrides, started or
   stopped state and bindings stay; audited `assistant.house_upgraded`. Never a downgrade, never a held one,
-  never an uninstalled one; a failure is logged and retried at the next start;
+  never an uninstalled one; a failure is logged and retried at the next start. The conversation suites of
+  the agents' new revisions are played once this transaction, and the organisation's lock, are released
+  (ADR 0355);
 - an organisation where the plugin cannot be obtained (no offline directory, a refused signature) is logged
   and retried at the next start: no marker is written.
 """

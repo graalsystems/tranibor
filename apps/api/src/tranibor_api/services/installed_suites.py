@@ -36,6 +36,7 @@ from tranibor_core.prompt_loop import Complete
 
 from ..config import get_settings
 from ..db.models import Agent, AssistantInstallation, ConversationFeedback
+from ..db.session import release_allowed, release_connection
 from . import assistants, plugin_files
 from .conversation_gate import SuiteOutcome
 from .conversation_player import (
@@ -166,13 +167,29 @@ async def wrapping(session: AsyncSession, agent: Agent) -> list[AssistantInstall
     return wrapped
 
 
+async def wrapped_by_suites(session: AsyncSession, agent: Agent) -> bool:
+    """The gate's `SuiteWrapping`: an installation of the agent's organisation wraps it and registers at least
+    one conversation suite. Reads manifests and plugin files only; nothing is played."""
+    for row in await wrapping(session, agent):
+        if await suites_of(session, row):
+            return True
+    return False
+
+
 async def installed_suite_source(session: AsyncSession, agent: Agent, version: int) -> list[SuiteOutcome]:
-    """The gate's source: the suites of every installation that wraps `agent`, and how `version` fared."""
+    """The gate's source: the suites of every installation that wraps `agent`, and how `version` fared.
+
+    When the owner of `session` lets it go during external calls (`allow_release_during_calls`: the checks a
+    plugin upgrade defers, ADR 0355), the reads are committed before each suite is played, so no transaction
+    stays open while a model plays it; otherwise the suites are played in the caller's transaction, as
+    before."""
     player = current_player()
     outcomes: list[SuiteOutcome] = []
     for row in await wrapping(session, agent):
         for ref, suite in await suites_of(session, row):
             label = f"{row.slug}:{ref}"
+            if release_allowed(session) and session.in_transaction():
+                await release_connection(session)
             try:
                 outcomes.append(SuiteOutcome(label, await player(session, row, ref, suite, agent, version)))
             except CannotPlayError as cannot:

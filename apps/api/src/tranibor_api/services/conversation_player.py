@@ -29,6 +29,7 @@ from tranibor_core.prompt_loop import Complete, LoopTool
 
 from ..config import Settings, get_settings
 from ..db.models import Agent, AgentVersion, AssistantInstallation
+from ..db.session import outside_the_transaction
 from ..schemas import AgentSpec
 from . import conversation_documents
 from .gateway import org_brings_its_gateway
@@ -144,11 +145,14 @@ async def default_player(
     transport = _OVERRIDES.get("transport")
     complete = gateway_complete(settings.gateway_url, settings.gateway_master_key, transport=transport)
     model = player_model_of(spec, settings)
-    return await play_suite(
-        suite,
-        instructions=spec.instructions,
-        tools=suite_tools(suite, tasks),
-        complete_for=lambda case: complete,
-        judge=judge_with(complete, judge_model_of(settings)),
-        model=model,
-    )
+    # The reads are done: a session its owner lets go (a check deferred past a plugin upgrade, ADR 0355)
+    # holds no transaction while the model plays the suite.
+    async with outside_the_transaction(session):
+        return await play_suite(
+            suite,
+            instructions=spec.instructions,
+            tools=suite_tools(suite, tasks),
+            complete_for=lambda case: complete,
+            judge=judge_with(complete, judge_model_of(settings)),
+            model=model,
+        )

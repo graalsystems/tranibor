@@ -39,14 +39,29 @@ class SuiteOutcome:
 
 
 ConversationSuiteSource = Callable[[AsyncSession, Agent, int], Awaitable[list[SuiteOutcome]]]
+#: Whether a suite wraps the agent at all, read without playing one (no model is called).
+SuiteWrapping = Callable[[AsyncSession, Agent], Awaitable[bool]]
 
 _SOURCE: list[ConversationSuiteSource] = []
+_WRAPS: list[SuiteWrapping] = []
 
 
-def set_conversation_source(source: ConversationSuiteSource | None) -> None:
+def set_conversation_source(
+    source: ConversationSuiteSource | None, wraps: SuiteWrapping | None = None
+) -> None:
     """Where the gate finds the suites that wrap an agent version (the installation's, S63-02); `None`
-    removes it."""
+    removes it. `wraps` says, without playing anything, whether the source has a suite for an agent; without
+    it, every agent is taken as wrapped (`suites_would_play`)."""
     _SOURCE[:] = [source] if source is not None else []
+    _WRAPS[:] = [wraps] if source is not None and wraps is not None else []
+
+
+async def suites_would_play(session: AsyncSession, agent: Agent) -> bool:
+    """Whether releasing a version of `agent` to production plays conversation suites, so calls a model
+    (S63-165, ADR 0355): a plugin upgrade then plays them after its transaction, not inside it."""
+    if not _SOURCE:
+        return False
+    return await _WRAPS[0](session, agent) if _WRAPS else True
 
 
 def judge(outcomes: list[SuiteOutcome]) -> AgentReleaseCheck | None:

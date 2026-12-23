@@ -163,6 +163,42 @@ class AgentRelease(Base, PkMixin, TimestampMixin):
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+SUITE_CHECK_STATES = ("pending", "moved", "held", "superseded")
+
+
+class AgentSuiteCheck(Base, PkMixin, TimestampMixin):
+    """A revision a plugin upgrade published whose move to production waits for its conversation suites,
+    played after the upgrade's transaction (S63-165, ADR 0355). `state`: `pending` until the suites are
+    played and the verdict applied, then `moved` (production took it, or the approvals it needs were
+    requested), `held` (a suite refused it: `detail` says why) or `superseded` (a newer revision, or a
+    production moved meanwhile, made the verdict moot). Never shown as such: the release history shows the
+    move it led to, the upgrade's answer and its audit the refusal."""
+
+    __tablename__ = "agent_suite_checks"
+    __table_args__ = (
+        UniqueConstraint("agent_id", "version", name="uq_agent_suite_checks_agent_version"),
+        CheckConstraint(
+            "state IN ('pending', 'moved', 'held', 'superseded')", name="ck_agent_suite_checks_state"
+        ),
+    )
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[str] = mapped_column(ForeignKey("agents.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    #: Production when the revision was published: the move is applied only if it is still there.
+    previous_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    #: The revision's author (`plugin:<name>@<version>/<agent>@<version>`), the release's `requested_by`.
+    requested_by: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    #: The plugin whose upgrade published it, the target of the `plugin.upgrade_held` audit.
+    plugin: Mapped[str] = mapped_column(String(200))
+    state: Mapped[str] = mapped_column(String(16), default="pending", server_default="pending", index=True)
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Who plays the suites now, and since when: another process takes over once `LEASE` has passed.
+    claim: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AgentCredential(Base, PkMixin, TimestampMixin):
     """What makes a client of the MCP door an external agent (ADR 0033): an `mcp:*` token or an
     OAuth client (`azp`), attached to an `external` agent. Its rights are then those of the human,

@@ -522,9 +522,11 @@ async def _upgrade_agent(
     slug: str,
     principal: Principal,
     held: list[PluginHeldAgent],
+    pending: list[dict[str, Any]],
 ) -> str:
     """`published`, `unchanged`, `offered` (the organisation changed it) or `foreign` (not the plugin's).
-    `held` gets a published revision that its conversation suites keep out of production."""
+    `held` gets a published revision that its conversation suites keep out of production; `pending` one whose
+    suites are played once the upgrade has committed (ADR 0355)."""
     agent, versions = await _agent_and_versions(session, org_id, slug)
     if agent is None:
         return "absent"
@@ -562,8 +564,12 @@ async def _upgrade_agent(
     await session.flush()
     await record(session, principal, "agent.publish", org_id=org_id, target_type="agent", target_id=agent.id,
                  version=version, via=author, kept_knowledge=kept_by_org or None)  # fmt: skip
-    refused = await after_publish(session, principal, agent, version, author)
-    if refused is not None:
+    refused = await after_publish(
+        session, principal, agent, version, author, suites_after_commit=prepared.name
+    )
+    if refused is not None and refused.passed is None:
+        pending.append({"agent": slug, "version": version})
+    elif refused is not None:
         held.append(PluginHeldAgent(agent=slug, version=version, reason=refused.detail or refused.name))
     return "published"
 
@@ -784,7 +790,12 @@ async def upgrade(
     approval: str | None = None,
 ) -> tuple[str, list[str], list[PluginHeldAgent]]:
     """Moves `row` to `plugin`; returns the previous version, the agents offered the update and those whose
-    new revision is held out of production by its conversation suites."""
+    new revision is held out of production by its conversation suites.
+
+    A new revision that conversation suites wrap is not judged here (S63-165, ADR 0355): playing them calls
+    a model, and this transaction holds the organisation's plugin rows (and, for the house assistant, its
+    lock). Its suites are played once the caller's transaction has committed (`suite_checks`); the caller that
+    must say which revisions are held waits for them then (`suite_checks.verdicts`)."""
     previous, previous_digest = row.version, row.digest
     if plugin.name != row.name:
         raise unprocessable(f"the source served `{plugin.name}` for `{row.name}`")
@@ -802,6 +813,7 @@ async def upgrade(
     prepared = await _prepare(session, org_id, plugin, settings, replacing=row)
     offered: list[str] = []
     held: list[PluginHeldAgent] = []
+    pending: list[dict[str, Any]] = []
     from . import assistants
 
     needs_before = {
@@ -828,7 +840,7 @@ async def upgrade(
     )
     agents = await _upgrade_each(
         sorted(prepared.agents),
-        lambda s: _upgrade_agent(session, org_id, prepared, s, principal, held),
+        lambda s: _upgrade_agent(session, org_id, prepared, s, principal, held, pending),
         lambda s: _install_agent(session, org_id, prepared, s, skipped["agents"]),
         skipped["agents"],
         offered,
@@ -873,7 +885,7 @@ async def upgrade(
     await record(session, principal, "plugin.upgrade", org_id=org_id, target_type="plugin",
                  target_id=row.name, previous_version=previous, version=plugin.version,
                  digest=plugin.digest, offered=offered, kept=kept,
-                 held=[h.model_dump() for h in held],
+                 held=[h.model_dump() for h in held], **({"suites_pending": pending} if pending else {}),
                  servers=contents.servers, knowledge=knowledge,
                  **({"approval": approval} if approval else {}))  # fmt: skip
     return previous, offered, held
