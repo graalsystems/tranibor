@@ -8,7 +8,7 @@ organisation table under forced row-level security like every other (ADR 0026), 
 chunks: the text read from a page of a personal base (ADR 0237) is visible only where its base is.
 
 Revision ID: 3e7b9d1f5a20
-Revises: d5a81f3c9e27
+Revises: a3f7c1e95b42
 Create Date: 2026-12-22 19:00:00+00:00
 """
 
@@ -21,7 +21,7 @@ from alembic import op
 from tranibor_api.db.base import Json
 
 revision: str = "3e7b9d1f5a20"
-down_revision: str | None = "d5a81f3c9e27"
+down_revision: str | None = "a3f7c1e95b42"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
