@@ -10213,6 +10213,31 @@ export type PlatformUser = {
   last_login_at?: string | null;
 };
 
+export type DataRetention = {
+  items: Array<DataRetentionKind>;
+  compaction: DataCompaction;
+};
+
+export type DataRetentionKind = {
+  kind: "run_detail" | "events" | "webhook_deliveries" | "received_events" | "network_decisions" | "assistant_reads";
+  days: number;
+  min_days: number;
+  size_bytes?: number | null;
+  rows?: number | null;
+  oldest?: string | null;
+  last_pass_at?: string | null;
+  last_deleted?: number | null;
+  last_failed?: boolean;
+};
+
+export type DataCompaction = {
+  enabled: boolean;
+  after_hours: number;
+  last_pass_at?: string | null;
+  last_deleted?: number | null;
+  last_failed?: boolean;
+};
+
 export type PlatformUserSearch = {
   items: Array<PlatformUser>;
   truncated?: boolean;
@@ -11617,6 +11642,7 @@ export interface Operations {
   getAuthMethods: { method: "GET"; path: "/auth/methods"; body: never; response: AuthMethods };
   getDataPolicy: { method: "GET"; path: "/orgs/{org}/data-policy"; body: never; response: DataPolicy };
   getDataPolicyReport: { method: "GET"; path: "/orgs/{org}/data-policy/report"; body: never; response: DataPolicyReport };
+  getDataRetention: { method: "GET"; path: "/platform/data-retention"; body: never; response: DataRetention };
   getDeviceRequest: { method: "GET"; path: "/auth/device/requests/{user_code}"; body: never; response: DeviceRequest };
   getGitHubAppStatus: { method: "GET"; path: "/orgs/{org}/github"; body: never; response: GitHubAppStatus };
   getHostedSource: { method: "GET"; path: "/orgs/{org}/hosted-sources/{sha256}"; body: never; response: HostedSource };

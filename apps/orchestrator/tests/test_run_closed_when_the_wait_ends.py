@@ -329,8 +329,9 @@ async def _asleep_on_a_question(setup: Fixture) -> tuple[dict[str, Any], dict[st
 async def test_a_suspended_run_is_closed_while_it_sleeps_and_open_once_resumed(setup: Fixture) -> None:
     """A run has no `suspended` status: it waits for a person holding the result that asked the
     question. `suspend_run` leaves the row alone, and `resume_run` is what opens it again."""
-    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.models import Run, WorkItem
     from tranibor_api.db.session import session_scope
+    from tranibor_core import utcnow
     from tranibor_orchestrator.activities.suspension import resume_run
 
     ids, asked = await _asleep_on_a_question(setup)
@@ -341,11 +342,16 @@ async def test_a_suspended_run_is_closed_while_it_sleeps_and_open_once_resumed(s
         item = await session.get(WorkItem, setup.work_item_id)
         assert item is not None
         item.documents = {**(item.documents or {}), "human_answer": "the order currency"}
+        done = await session.get(Run, ids["run_id"])
+        assert done is not None
+        done.finish_audited_at = done.compacted_at = done.detail_pruned_at = utcnow()
     assert (await resume_run({**ids, "answer_id": "answer-1"}))["resumed"] is True
 
     resumed = await _run(ids["run_id"])
     assert not run_is_closed(resumed), "the same run goes on: it is open again"
     assert (resumed.status, resumed.result, resumed.ended_at) == ("running", None, None)
+    # What the housekeeping did of its first end is undone: it ends again, and is written again (ADR 0358).
+    assert (resumed.finish_audited_at, resumed.compacted_at, resumed.detail_pruned_at) == (None, None, None)
 
 
 async def test_cancelling_a_suspended_run_keeps_the_question_it_asked(setup: Fixture) -> None:

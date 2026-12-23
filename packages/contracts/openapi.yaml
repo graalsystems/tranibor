@@ -3956,6 +3956,18 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/RelinkPlan" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /platform/data-retention:
+    get:
+      tags: [admin]
+      operationId: getDataRetention
+      summary: What the platform keeps and for how long (ADR 0358)
+      description: >-
+        Each kind of data with a retention rule: its size on disk, its number of rows (an estimate on PostgreSQL),
+        its oldest entry, the rule in days (0 keeps for ever) and what the last pass removed; and the compaction of
+        run journals. Read-only: the rules are the deployment's. The platform administrator only.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/DataRetention" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /platform/users:
     get:
       tags: [admin]
@@ -21004,6 +21016,34 @@ components:
         display_name: { type: string }
         bound: { type: boolean, description: Whether the account is bound to an identity provider's subject. }
         last_login_at: { type: [string, "null"], format: date-time }
+    DataRetention:
+      type: object
+      required: [items, compaction]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/DataRetentionKind" } }
+        compaction: { $ref: "#/components/schemas/DataCompaction" }
+    DataRetentionKind:
+      type: object
+      required: [kind, days, min_days]
+      properties:
+        kind: { type: string, enum: [run_detail, events, webhook_deliveries, received_events, network_decisions, assistant_reads] }
+        days: { type: integer, minimum: 0 }
+        min_days: { type: integer, minimum: 1 }
+        size_bytes: { type: [integer, "null"] }
+        rows: { type: [integer, "null"] }
+        oldest: { type: [string, "null"], format: date-time }
+        last_pass_at: { type: [string, "null"], format: date-time }
+        last_deleted: { type: [integer, "null"] }
+        last_failed: { type: boolean }
+    DataCompaction:
+      type: object
+      required: [enabled, after_hours]
+      properties:
+        enabled: { type: boolean }
+        after_hours: { type: number }
+        last_pass_at: { type: [string, "null"], format: date-time }
+        last_deleted: { type: [integer, "null"] }
+        last_failed: { type: boolean }
     PlatformUserSearch:
       type: object
       required: [items]

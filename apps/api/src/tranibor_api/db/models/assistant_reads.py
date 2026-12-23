@@ -21,6 +21,7 @@ class AssistantRead(Base, PkMixin):
     __table_args__ = (
         Index("ix_assistant_reads_installation_at", "installation_id", "at"),
         Index("ix_assistant_reads_subject", "installation_id", "subject_type", "subject_key"),
+        Index("ix_assistant_reads_at", "at"),
     )
 
     org_id: Mapped[str] = mapped_column(ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
