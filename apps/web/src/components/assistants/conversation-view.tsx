@@ -8,8 +8,8 @@ import { MemoryProposals } from "@/components/assistants/assistant-memory";
 import { AskThread } from "@/components/ask/ask-thread";
 import { ArtifactPanel } from "@/components/ask/artifact-panel";
 import { useArtifactPreview } from "@/components/ask/use-artifact-preview";
-import { ProposalCard, ProposalReceipt } from "@/components/ask/proposal-card";
-import { Card, ReadState } from "@/components/ui";
+import { ProposalCard, ProposalReceipts } from "@/components/ask/proposal-card";
+import { ReadState } from "@/components/ui";
 import { assistantsApi } from "@/lib/assistants-api";
 import { useMessages } from "@/lib/i18n";
 import { useHeldActions } from "@/lib/interface-held";
@@ -86,17 +86,7 @@ export function ConversationView({ id, assistant }: { id: string; assistant?: st
                   }}
                 />
               ))}
-              {done.length > 0 && (
-                <Card padding="sm" title={t("proposal.doneHeading")}>
-                  <ul className="space-y-1 text-sm">
-                    {done.map((a) => (
-                      <li key={a.id}>
-                        <ProposalReceipt action={a} />
-                      </li>
-                    ))}
-                  </ul>
-                </Card>
-              )}
+              {done.length > 0 && <ProposalReceipts done={done} />}
               {known && <MemoryProposals org={known.org} slug={known.slug} spaces={(known.memory_spaces ?? []).map((s) => s.name)} />}
             </div>
           ) : undefined

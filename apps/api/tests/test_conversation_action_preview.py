@@ -15,8 +15,14 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from tranibor_api.db.models import ConversationAction
-from tranibor_api.schemas.conversation_actions import ActionPreview, Phrase
-from tranibor_api.services.action_preview import humanise, preview_of, receipt_of, summary_phrase_of
+from tranibor_api.schemas.conversation_actions import ActionPreview, ActionReceipt, Phrase
+from tranibor_api.services.action_preview import (
+    RECEIPT_ASKED,
+    humanise,
+    preview_of,
+    receipt_of,
+    summary_phrase_of,
+)
 
 from .kits.assistant_install import offline  # noqa: F401
 from .kits.conversation_proposals import (
@@ -538,7 +544,9 @@ def test_a_task_proposals_summary_and_receipt_are_phrases_in_the_manifests_langu
     )
     assert asked is not None and not asked.marked
 
-    receipt = receipt_of(task(description="Research a question in the background.", description_i18n=fr))
+    unasked = task(description="Research a question in the background.", description_i18n=fr)
+    unasked.arguments = {"inputs": {}}
+    receipt = receipt_of(unasked)
     assert receipt is not None and receipt.text == "Started: Research a question in the background"
     assert receipt.phrase == Phrase(
         key="receipt.task_started",
@@ -549,6 +557,35 @@ def test_a_task_proposals_summary_and_receipt_are_phrases_in_the_manifests_langu
     assert undescribed is not None and undescribed.phrase == Phrase(
         key="receipt.created", params={"key": "ASK-1"}
     ), "a task with no description keeps the older receipt"
+
+
+def test_two_receipts_of_the_same_task_say_what_each_was_asked() -> None:
+    """A discussion that made the same file seven times listed seven identical lines, each the task's own
+    description: a receipt says what was asked, in the person's words, on one line."""
+
+    def started(question: str) -> ActionReceipt:
+        receipt = receipt_of(
+            _row(
+                need="make",
+                operation="start",
+                kind="launch",
+                status="executed",
+                arguments={"inputs": {"question": question}},
+                result={"work_item_key": "MAKE-1", "work_item_id": "w", "project": "me"},
+                target={"task": "make", "installation": "ask", "description": "Make a file in a sandbox."},
+            )
+        )
+        assert receipt is not None
+        return receipt
+
+    first, second = started("Review, version 4:\n  adds the bench"), started("Review, version 5: fixes")
+    assert first.text == "Started: Review, version 4: adds the bench"
+    assert first.phrase == Phrase(
+        key="receipt.task_asked", params={"question": "Review, version 4: adds the bench"}
+    )
+    assert second.text == "Started: Review, version 5: fixes" and second.href == "/p/me/items/w"
+    long = started("word " * 100).text
+    assert long.endswith("…") and len(long) <= len("Started: ") + RECEIPT_ASKED
 
 
 def test_every_kinds_summary_is_a_plain_phrase_not_the_stored_technical_text() -> None:

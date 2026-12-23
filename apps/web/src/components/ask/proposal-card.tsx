@@ -11,7 +11,7 @@ import { useSourceTitle } from "@/components/source-name";
 import { unsentForAccount } from "@/lib/assistants";
 import { assistantsApi } from "@/lib/assistants-api";
 import { connectHref } from "@/lib/connect-return";
-import { clockOrDate } from "@/lib/format";
+import { clockOrDate, fullDate, shortDate } from "@/lib/format";
 import { CATALOGUES, useMessages, type MessageKey } from "@/lib/i18n";
 import type { ActionFormField, RecipeView, ReplacedProposal, ScriptChange } from "@tranibor/contracts/api";
 import type { ConversationAction } from "@/lib/assistants-api";
@@ -174,6 +174,45 @@ export function ProposalReceipt({ action }: { action: ConversationAction }) {
         </>
       )}
     </span>
+  );
+}
+
+/** The receipts shown before the older ones fold. */
+const RECEIPTS_SHOWN = 3;
+
+/**
+ * What the discussion did, the latest first, each line with when it was done. A long discussion's older
+ * receipts fold, never a single one: the fold would take the place of the line it hides.
+ */
+export function ProposalReceipts({ done }: { done: readonly ConversationAction[] }) {
+  const { t } = useMessages();
+  const when = (a: ConversationAction) => a.executed_at ?? a.created_at;
+  const latest = [...done].sort((a, b) => Date.parse(when(b)) - Date.parse(when(a)));
+  const shown = latest.length > RECEIPTS_SHOWN + 1 ? RECEIPTS_SHOWN : latest.length;
+  const lines = (actions: readonly ConversationAction[]) => (
+    <ul className="space-y-1 text-sm">
+      {actions.map((a) => (
+        <li key={a.id} className="flex flex-wrap gap-x-2">
+          <time dateTime={when(a)} title={fullDate(when(a))} className="shrink-0 text-ink-muted">
+            {shortDate(when(a))}
+          </time>
+          <span className="min-w-0 flex-1 basis-60">
+            <ProposalReceipt action={a} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <Card padding="sm" title={t("proposal.doneHeading")}>
+      {lines(latest.slice(0, shown))}
+      {shown < latest.length && (
+        <details className="mt-1 text-sm" data-testid="receipts-earlier">
+          <summary className="cursor-pointer text-ink-muted">{t("proposal.doneEarlier", { n: latest.length - shown })}</summary>
+          <div className="mt-1">{lines(latest.slice(shown))}</div>
+        </details>
+      )}
+    </Card>
   );
 }
 

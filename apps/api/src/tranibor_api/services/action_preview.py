@@ -65,6 +65,8 @@ SCRIPT_SHOWN = 20_000
 MAKE: Final = "make"
 LINES_MAX = 20
 TEXT_SHOWN = 300
+#: The most characters of what a task was asked that its receipt says: one line of the "done" list.
+RECEIPT_ASKED = 160
 
 #: The verbs a connector's operation name starts with that the console can say in the person's language
 #: (`createIssue` -> "Create issue", S63-113): the verb is translated, the rest is the connector's own word.
@@ -123,6 +125,7 @@ PHRASES: Final = (
     "summary.task_asked",
     "summary.task_start_asked",
     "receipt.task_started",
+    "receipt.task_asked",
     "value.yes",
     "value.no",
     "value.does.pause",
@@ -745,7 +748,16 @@ def receipt_of(action: ConversationAction) -> ActionReceipt | None:
         and not target.get("workflow")
         and target.get("description")
     ):
-        # S63-116: a task's receipt names the task by its description, in the person's language.
+        # What the task was asked tells two of its receipts apart; its description is the same for every
+        # start of the task, so it is said only when nothing was asked, in the person's language (S63-116).
+        inputs = (action.arguments or {}).get("inputs")
+        question = say(inputs.get("question")) if isinstance(inputs, dict) else ""
+        if asked := _clip(" ".join(question.split()), RECEIPT_ASKED):
+            return ActionReceipt(
+                text=f"Started: {asked}",
+                href=_item_path(target, result),
+                phrase=ph("receipt.task_asked", question=asked),
+            )
         what = " ".join(str(target["description"]).split()).rstrip(".")
         translated = target.get("description_i18n")
         return ActionReceipt(
