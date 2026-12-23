@@ -1,8 +1,8 @@
 # 0354 — A PDF page without text is read by OCR on a base that allows it, and a page left unread is said
 
 - **Status**: accepted, 2026-12-22. The product owner chose A and B with the OCR model changeable, Tesseract
-  being one model among those that serve the need (decision 1 below). Decisions 2 to 4 take the recommendation
-  as their default until he says otherwise
+  being one model among those that serve the need (decision 1 below). Decisions 2 to 4 were confirmed, and
+  decision 5 taken on the recommendation, on 2026-12-23
 - **Concerns**: `apps/api/src/tranibor_api/knowledge/convert.py` and `conversion.py` (the converter's child
   process, `NO_TEXT`, `needs_new_file`), a new `knowledge/ocr/` (OCR models, page detection, the page cache), the
   `knowledge_bases` row (an `ocr` setting), a new `knowledge_ocr_pages` table, the document and citation shapes of
@@ -177,9 +177,10 @@ locked (through `pdfplumber`). C (Docling) adds 1.9 GB and about 15 s a page (en
 | # | Question | Decision |
 |:--|:--|:--|
 | 1 | Which option: A, B, C or A+B? | **A and B, the OCR model changeable** (the product owner, 2026-12-22). Tesseract is one OCR model among those the catalogue offers, the default one; a vision model of the gateway is another; the model is chosen per organisation and per base, and a document can be read again with another (rule 3). C stays a later entry of the same use. |
-| 2 | May a base's documents go to an external model, and for which classes? | Default from the recommendation: **yes, opt-in per base, under the data-class rules (rule 6)**. Under the core's defaults that means `public` and `internal` for a model with zero retention, and only a model on the premises for `secret` or restricted. |
-| 3 | A cost cap per base | Default from the recommendation: **$5 a month per base**, editable by an administrator. At the measured $0.0073 a page for the mid model, that is about 680 pages a month; the 13 pages of `brand` cost about $0.10 once. |
-| 4 | What "read" means for a page that holds an image and no text (`38`, `55`, `57`) | Default from the recommendation: **`ready`, with their title and "no text found by OCR"**. Describing images is another feature (ADR 0051 §4, "images are not described"). |
+| 2 | May a base's documents go to an external model, and for which classes? | Confirmed by the product owner (2026-12-23): **yes, opt-in per base, under the data-class rules (rule 6)**. Under the core's defaults that means `public` and `internal` for a model with zero retention, and only a model on the premises for `secret` or restricted. |
+| 3 | A cost cap per base | Confirmed by the product owner (2026-12-23): **$5 a month per base**, editable by an administrator. At the measured $0.0073 a page for the mid model, that is about 680 pages a month; the 13 pages of `brand` cost about $0.10 once. |
+| 4 | What "read" means for a page that holds an image and no text (`38`, `55`, `57`) | Confirmed by the product owner (2026-12-23): **`ready`, with their title and "no text found by OCR"**. Describing images is another feature (ADR 0051 §4, "images are not described"). |
+| 5 | Which gateway vision model is offered for `ocr` | Chosen on the recommendation, at the product owner's request (2026-12-23): **the mid vision model** (`platform/claude-sonnet` in the measurements), enabled for `ocr` in the catalogue. On the damaged fax with an invented text it altered one surname, where the small model changed figures that read like figures (26 h to 24 h, a key 4471 to 1471): a base of knowledge cannot take fluent wrong figures for $0.007 a page less. The local model stays the default; the vision model is chosen per base or per document. |
 
 ## Alternatives rejected
 
@@ -202,8 +203,7 @@ locked (through `pdfplumber`). C (Docling) adds 1.9 GB and about 15 s a page (en
 - The API image grows by about 90 MB (A). A page takes 1 to 3 s of one CPU at the converter's low priority. The
   converter's timeout (120 s) becomes per page for OCR'd pages, so a 60-page scan no longer runs into it.
 - The five documents of `brand` become `ready` once A is on for the base. The two decks are searchable and cited,
-  marked as read by OCR. The three mock-ups hold their title and "no text found", unless decision 4 says
-  otherwise.
+  marked as read by OCR. The three mock-ups hold their title and "no text found" (decision 4).
 - A mixed PDF stops losing pages silently. Its unread pages are a warning, and the health card counts them.
 - Spend appears under a new `ocr` use. A base reads through a model only once its class allows it.
 - Limits, stated:
