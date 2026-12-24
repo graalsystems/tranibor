@@ -92,6 +92,15 @@ export function nextStep(
       detail: item.failure?.activity
         ? t("next.dead.detailIn", { activity: item.failure.activity })
         : t("next.dead.detail"),
+      // A demonstration's row has no interpreter to start (ADR 0216).
+      ...(item.imported ? {} : { action: { kind: "restart" as const } }),
+    };
+  }
+  if (item.platform_wait) {
+    return {
+      tone: "warn",
+      title: t("next.platform.title"),
+      detail: t("next.platform.detail", { service: item.platform_wait.service }),
     };
   }
   if (item.closed_at || journey?.closed) {

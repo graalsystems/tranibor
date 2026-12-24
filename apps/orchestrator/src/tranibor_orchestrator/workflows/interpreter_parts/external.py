@@ -66,14 +66,14 @@ class ExternalMixin(InterpreterBase):
             target = Workflow.model_validate(requested.get("workflow") or {}, context={STORED: True})
             new_state = engine.can_migrate_to(target, self.state, dict(requested.get("state_mapping") or {}))
         except ValueError as refusal:  # a pydantic ValidationError is one
-            await execute_on_its_queue(
+            await self._call(
                 record_migration,
                 {**record, refusal_name: str(refusal)[:2000]},
                 start_to_close_timeout=timedelta(seconds=30),
                 retry_policy=DEFAULT_RETRY,
             )
             return engine
-        await execute_on_its_queue(
+        await self._call(
             record_migration,
             {
                 **record,
@@ -190,7 +190,7 @@ class ExternalMixin(InterpreterBase):
             return
         reason = str(decision.reason or "")
         self.paused = True
-        await execute_on_its_queue(
+        await self._call(
             tracker_activities.note_held_step,
             {
                 "project_id": params.project_id,
@@ -217,7 +217,7 @@ class ExternalMixin(InterpreterBase):
             and workflow.patched(ESCALATION_CONTEXT_STORED)
         ):
             mirrored["parked"] = list(self.resume_point)  # where it resumes, for a restarted interpreter
-        await execute_on_its_queue(
+        await self._call(
             tracker_activities.mirror_state,
             mirrored,
             start_to_close_timeout=timedelta(minutes=1),

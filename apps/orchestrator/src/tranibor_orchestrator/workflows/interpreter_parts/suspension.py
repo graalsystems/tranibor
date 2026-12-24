@@ -10,8 +10,6 @@ from typing import Any
 
 from temporalio import workflow
 
-from ..scheduling import execute_on_its_queue
-
 with workflow.unsafe.imports_passed_through():
     from ...activities import suspension as suspension_activities
 
@@ -24,7 +22,7 @@ class SuspensionMixin(InterpreterBase):
 
     async def _suspend(self, params: InterpreterInput, run_id: str, key: str) -> None:
         """The agent asked a question: its sandbox waits, suspended, for the answer."""
-        done = await execute_on_its_queue(
+        done = await self._call(
             suspension_activities.suspend_run,
             {"project_id": params.project_id, "run_id": run_id},
             start_to_close_timeout=timedelta(minutes=2),
@@ -45,7 +43,7 @@ class SuspensionMixin(InterpreterBase):
         suspended, self.suspension = self.suspension, None
         if suspended is None:
             return
-        await execute_on_its_queue(
+        await self._call(
             suspension_activities.release_suspended_run,
             {"project_id": self.project_id, "run_id": suspended["run_id"]},
             start_to_close_timeout=timedelta(minutes=2),
@@ -64,7 +62,7 @@ class SuspensionMixin(InterpreterBase):
             return None
         self.suspension = None
         self.resumptions += 1
-        resumed = await execute_on_its_queue(
+        resumed = await self._call(
             suspension_activities.resume_run,
             {
                 "project_id": params.project_id,

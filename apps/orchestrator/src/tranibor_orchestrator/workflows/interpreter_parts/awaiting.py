@@ -15,7 +15,6 @@ from typing import Any
 from temporalio import workflow
 
 from ...request_wording import question_payload
-from ..scheduling import execute_on_its_queue
 
 with workflow.unsafe.imports_passed_through():
     from tranibor_contracts import StageResult
@@ -37,7 +36,7 @@ class AwaitingMixin(InterpreterBase):
     """A step parked on the actions its run proposed (S90-11)."""
 
     async def _read_awaited(self, run_id: str, action_ids: list[str]) -> dict[str, Any]:
-        read: dict[str, Any] = await execute_on_its_queue(
+        read: dict[str, Any] = await self._call(
             action_activities.awaited_actions_of_run,
             {"run_id": run_id, "action_ids": action_ids},
             start_to_close_timeout=timedelta(minutes=1),

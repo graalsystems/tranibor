@@ -8,8 +8,6 @@ from typing import Any
 
 from temporalio import workflow
 
-from ..scheduling import execute_on_its_queue
-
 with workflow.unsafe.imports_passed_through():
     from tranibor_core import WorkflowEngine
     from tranibor_core.dsl.when_values import when_values
@@ -30,7 +28,7 @@ class WhenValuesMixin(InterpreterBase):
         needed = engine.item_values_needed(self.state, self.last_stage, self.last_outputs)
         if not needed or not workflow.patched(WHEN_READS_THE_WORK_ITEM):
             return self.last_outputs
-        read = await execute_on_its_queue(
+        read = await self._call(
             work_item_values,
             {"project_id": params.project_id, "work_item_id": params.work_item_id, "names": needed},
             start_to_close_timeout=timedelta(seconds=30),

@@ -15,7 +15,12 @@ from sqlalchemy import func, or_, select, update
 from temporalio import activity
 from temporalio.exceptions import ActivityError, ApplicationError
 from tranibor_api.db.models import ArtifactRecord, Event, Run, WorkflowDef, WorkItem
-from tranibor_api.services import persist_event, work_item_workflow, workflow_model
+from tranibor_api.services import (
+    persist_event,
+    tell_the_work_stopped,
+    work_item_workflow,
+    workflow_model,
+)
 from tranibor_api.services.budgets import ticket_budget, ticket_spent
 from tranibor_contracts import EventType, artifact_digest, inline_bytes
 from tranibor_core import utcnow
@@ -276,6 +281,27 @@ async def attempts_before(session: Any, work_item_id: str, since: Any) -> dict[s
 _TRIAL_TRANSITION = "trial"
 
 
+@activity.defn(name="record_platform_wait")
+async def record_platform_wait(payload: dict[str, Any]) -> None:
+    """Write on the work item that it waits for an unreachable service, or that the wait is over (`wait`:
+    `None`). The interpreter is alive: the record says so (`waiting`), and `load_context` drops it too."""
+    wait = payload.get("wait")
+    async with db() as session:
+        item = await load_work_item(session, payload["work_item_id"])
+        if wait is not None:
+            item.failure = {
+                "waiting": True,
+                "service": str(wait["service"]),
+                "message": f"waiting for {wait['service']}, which does not answer",
+                "activity": wait.get("activity"),
+                "state": payload.get("state") or item.state,
+                "at": wait.get("since"),
+                "until": wait.get("until"),
+            }
+        elif item.failure and item.failure.get("waiting"):
+            item.failure = None
+
+
 @activity.defn(name="record_workflow_failure")
 async def record_workflow_failure(payload: dict[str, Any]) -> dict[str, Any]:
     """Write on the work item that its interpreter died, and publish the event.
@@ -294,6 +320,12 @@ async def record_workflow_failure(payload: dict[str, Any]) -> dict[str, Any]:
             "at": utcnow().isoformat(),
         }
         item.failure = failure
+        await tell_the_work_stopped(
+            session,
+            project=bundle.project,
+            item=item,
+            run=(activity.info().workflow_run_id or "") if activity.in_activity() else "",
+        )
         await persist_event(
             session,
             EventType.WORKITEM_WORKFLOW_FAILED,

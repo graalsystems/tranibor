@@ -76,6 +76,7 @@ from ..schemas.spaces import (
 )
 from . import assistants, person_artifacts, spaces
 from .organisations import organisation_by_slug
+from .work_failure import died
 
 RECIPE: Final = "recipe"
 TASK: Final = "task"
@@ -451,7 +452,7 @@ async def outcome_of(session: AsyncSession, item: WorkItem) -> RunOutcome:
     """How a run ended: `running` while open (`failed` once its interpreter died), else by its terminal
     state's outcome: a success `succeeded`, a refusal `failed`, a stop `stopped`."""
     if item.closed_at is None:
-        return "failed" if item.failure else "running"
+        return "failed" if died(item.failure) else "running"
     from .definitions import work_item_workflow, workflow_model
 
     try:
@@ -461,7 +462,7 @@ async def outcome_of(session: AsyncSession, item: WorkItem) -> RunOutcome:
     outcome = str(state.outcome) if state is not None and state.terminal else "cancelled"
     if outcome == "success":
         return "succeeded"
-    if outcome == "declined" or item.failure:
+    if outcome == "declined" or died(item.failure):
         return "failed"
     return "stopped"
 

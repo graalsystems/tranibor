@@ -16,8 +16,6 @@ from typing import Any
 from temporalio import workflow
 from temporalio.exceptions import ActivityError
 
-from ..scheduling import execute_on_its_queue
-
 with workflow.unsafe.imports_passed_through():
     from tranibor_core import Decision, WorkflowEngine
 
@@ -53,7 +51,7 @@ class TrainsMixin(InterpreterBase):
             "env": env,
         }
         try:
-            await execute_on_its_queue(
+            await self._call(
                 BOARDING,
                 boarding,
                 start_to_close_timeout=timedelta(minutes=1),

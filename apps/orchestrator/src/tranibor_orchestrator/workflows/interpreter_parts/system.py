@@ -13,7 +13,6 @@ from temporalio.exceptions import ActivityError, ApplicationError
 
 from ...wire_names import read_key
 from ..activity_names import named
-from ..scheduling import execute_on_its_queue
 
 with workflow.unsafe.imports_passed_through():
     from tranibor_contracts.workflow import transition_effect
@@ -66,7 +65,7 @@ class SystemMixin(InterpreterBase):
                 # `draft` only when the transition asks for one (S51-11): every other transition
                 # schedules the same input as before, so a recorded history replays unchanged.
                 draft = transition.pull_request is not None and transition.pull_request.draft
-                await execute_on_its_queue(
+                await self._call(
                     EFFECT_ACTIVITY["open_pr"],
                     {
                         "project_id": params.project_id,
@@ -136,7 +135,7 @@ class SystemMixin(InterpreterBase):
 
     async def _merge_pr(self, params: InterpreterInput) -> Any:
         """`enqueue_merge`, scheduled with the input every recorded history carries."""
-        return await execute_on_its_queue(
+        return await self._call(
             EFFECT_ACTIVITY["merge_pr"],
             {"project_id": params.project_id, "work_item_id": params.work_item_id},
             start_to_close_timeout=timedelta(minutes=3),
@@ -187,7 +186,7 @@ class SystemMixin(InterpreterBase):
         self, params: InterpreterInput, transition: Any, effect: str, moment: str, attempt: int
     ) -> dict[str, Any]:
         """An extension's step effect at one moment of its transition (`run_step_effect`)."""
-        answer: dict[str, Any] = await execute_on_its_queue(
+        answer: dict[str, Any] = await self._call(
             step_effect_activities.run_step_effect,
             {
                 "effect": effect,
@@ -212,7 +211,7 @@ class SystemMixin(InterpreterBase):
         spec = transition.action
         if spec.not_before and not await self._wait_for_the_date(spec.not_before):
             return None  # stopped, or a migration to apply: the loop sees to it
-        proposed = await execute_on_its_queue(
+        proposed = await self._call(
             named(
                 action_activities.propose_transition_action, action_activities.proposer_l_action_de_transition
             ),
@@ -241,7 +240,7 @@ class SystemMixin(InterpreterBase):
             if action_id in self.settled_actions:
                 action_status = self.settled_actions.pop(action_id)
             elif not self.stopped:
-                reread = await execute_on_its_queue(
+                reread = await self._call(
                     named(action_activities.action_state, action_activities.etat_de_l_action),
                     action_id,
                     start_to_close_timeout=timedelta(seconds=30),
@@ -265,7 +264,7 @@ class SystemMixin(InterpreterBase):
         is lost —, and judge the join with the transition's other gates. Opening is idempotent (the
         children's keys are the parent's with a rank): a migration or a retry finds them again."""
         spec = transition.spawn.model_dump(mode="json")
-        opened = await execute_on_its_queue(
+        opened = await self._call(
             children_activities.spawn_children,
             {
                 "project_id": params.project_id,
@@ -284,7 +283,7 @@ class SystemMixin(InterpreterBase):
         children = list(opened["children"])
         while not self.stopped and self.workflow_override is None:
             seen = self.children_settled
-            state = await execute_on_its_queue(
+            state = await self._call(
                 children_activities.children_state,
                 {"work_item_id": params.work_item_id, "children": children, "spawn": spec},
                 start_to_close_timeout=timedelta(minutes=1),

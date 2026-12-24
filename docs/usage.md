@@ -5688,6 +5688,21 @@ items elsewhere (Jira, GitHub, GitLab, a plugin's server), nothing is filed ther
 state, status and comments are not written there; the parent's item is. The local mode stops at a
 fan-out.
 
+### When a service does not answer
+
+A step's activity (preparing or starting a run, asking a person, reading the gates, writing the state) is
+tried five times over some thirty seconds. When what failed is an outage (the database, the model gateway,
+the cluster's API or the source control cannot be reached, or answers 429 or 5xx, or nothing within the
+activity's own bound), the work item does not fail: it **waits**. Its answer carries `platform_wait`
+(`service`, `since`, `until`), its page says "Waiting for a platform service", and the same activity is asked
+again after 30 seconds, then with a doubled delay up to five minutes, for six hours. A pause holds the next
+try; a stop ends the wait and closes the work item. A refusal (4xx), a configuration error or a bug is no
+outage and fails as before.
+
+A work item that stops on an error, after that window or at once, says "Stopped by an error" with a
+**Start again** button (`mark_agent_ready`), and the person who holds it (else who started it) receives a
+personal notice `work_stopped`, "Your work stopped on an error".
+
 ## 6. Read what came out
 
 In the UI, a run shows its cost, its duration, its **evidence**, its scope, its full ACP

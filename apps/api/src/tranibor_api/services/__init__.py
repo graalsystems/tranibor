@@ -77,6 +77,7 @@ from .routing import (
     new_work_item,
     record_labels,
 )
+from .stopped_work import tell_the_work_stopped
 from .tickets import (
     SOFTWARE_DOCUMENTS,
     _temporal_status,
@@ -180,6 +181,7 @@ __all__ = [
     "run_summary",
     "store_outputs",
     "task_instruction_values",
+    "tell_the_work_stopped",
     "timeline",
     "timeline_page",
     "tool_connectors_of",

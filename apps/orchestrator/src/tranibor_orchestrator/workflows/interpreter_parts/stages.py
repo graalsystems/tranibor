@@ -129,7 +129,7 @@ class StagesMixin(InterpreterBase):
             stage |= engine.run_request(transition)
             stage |= self._prompt_documents_rule()
             stage |= self._placed_on_the_platform(key)
-            prepare = execute_on_its_queue(
+            prepare = self._call(
                 stage_activities.prepare_stage,
                 stage,
                 start_to_close_timeout=timedelta(minutes=5),
@@ -152,7 +152,7 @@ class StagesMixin(InterpreterBase):
             budget = prepared["stage_input"]["budget"]
 
             try:
-                started = await execute_on_its_queue(
+                started = await self._call(
                     stage_activities.start_run,
                     _start_input(params, engine, transition, prepared),
                     start_to_close_timeout=timedelta(minutes=5),
@@ -175,7 +175,7 @@ class StagesMixin(InterpreterBase):
             if queued_at_start and workflow.patched(AWAIT_RUN_COVERS_ITS_QUEUE)
             else 0
         )
-        awaited = await execute_on_its_queue(
+        awaited = await self._call(
             stage_activities.await_run,
             {
                 "project_id": params.project_id,
@@ -338,7 +338,7 @@ class StagesMixin(InterpreterBase):
     async def _close_the_run(self, params: InterpreterInput, run_id: str, result: dict[str, Any]) -> Any:
         """The run is over: its spend booked (the ticket's spend read back from the ledger) and its
         outcome recorded. The spend as `collect_spend` answered it."""
-        spend = await execute_on_its_queue(
+        spend = await self._call(
             stage_activities.collect_spend,
             {"project_id": params.project_id, "run_id": run_id},
             start_to_close_timeout=timedelta(minutes=2),
@@ -348,7 +348,7 @@ class StagesMixin(InterpreterBase):
             self.cost_usd = float(spend["ticket_cost_usd"])  # the ledger: models AND tools
         else:
             self.cost_usd += float(spend.get("cost_usd", 0.0))
-        recorded = await execute_on_its_queue(
+        recorded = await self._call(
             stage_activities.record_run_outcome,
             {"project_id": params.project_id, "run_id": run_id, "result": result},
             start_to_close_timeout=timedelta(minutes=1),
@@ -552,7 +552,7 @@ class StagesMixin(InterpreterBase):
         # The condition first, `patched` next: a history without a recorded step never asks.
         if run_id is None or transition is None or not workflow.patched(DECISION_LEDGER):
             return
-        await execute_on_its_queue(
+        await self._call(
             decision_activities.note_transition_taken,
             {"project_id": params.project_id, "run_id": run_id, "transition": transition.to},
             start_to_close_timeout=timedelta(seconds=30),
@@ -576,7 +576,7 @@ class StagesMixin(InterpreterBase):
         attempt = self.attempts[key]
         self.attempts[key] = attempt + 1
         try:
-            decided = await execute_on_its_queue(
+            decided = await self._call(
                 decision_activities.decide,
                 decision_activities.decision_request(
                     project_id=params.project_id,

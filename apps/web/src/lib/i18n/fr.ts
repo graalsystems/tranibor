@@ -568,6 +568,9 @@ export const fr: Messages = {
   "next.notStarted.title": "Pas démarré", // lang: fr-ok
   "next.notStarted.detail":
     "Il est dans l'état {state} et rien ne tourne tant qu'une personne ne le démarre pas : rien n'est dépensé avant.", // lang: fr-ok
+  "next.platform.title": "En attente d'un service de la plateforme", // lang: fr-ok
+  "next.platform.detail":
+    "{service} ne répond pas. La reprise est automatique : rien à faire.", // lang: fr-ok
   "next.waiting.title": "En attente de sa prochaine étape", // lang: fr-ok
   "next.waiting.detail":
     "Il est dans l'état {state} ; rien n'est attendu de vous pour l'instant.", // lang: fr-ok

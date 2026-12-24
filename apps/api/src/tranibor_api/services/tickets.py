@@ -57,7 +57,14 @@ from ..schemas import (
     WorkItemCreate,
     WorkItemDto,
 )
-from ..schemas.tickets import ChangeSetMemberDto, LinkDto, PendingMigrationDto, WorkItemBlocker, WorkItemPause
+from ..schemas.tickets import (
+    ChangeSetMemberDto,
+    LinkDto,
+    PendingMigrationDto,
+    PlatformWait,
+    WorkItemBlocker,
+    WorkItemPause,
+)
 from ..schemas.work_item_handoff import HandoffHeldBy
 from ..secret_store import SecretStoreUnavailable, resolved_configuration
 from ..temporal import get_temporal, interpreter_id
@@ -73,6 +80,7 @@ from .pending_requests import by_default
 from .responsibility import Birth, birth_holder, record_birth
 from .routing import WorkItemBirth, new_work_item, verify_birth
 from .run_phases import phases_dto
+from .work_failure import died, waiting
 from .work_item_dependencies import (
     START,
     blockers_of,
@@ -417,6 +425,18 @@ def state_read(item: WorkItem, state: Any) -> tuple[str, str | None]:
     return (state.display if state else item.state), None
 
 
+def _platform_wait(item: WorkItem) -> PlatformWait | None:
+    failure = item.failure
+    if failure is None or not waiting(failure):
+        return None
+    return PlatformWait(
+        service=str(failure.get("service")),
+        activity=failure.get("activity"),
+        since=failure.get("at"),
+        until=failure.get("until"),
+    )
+
+
 def _pending_migration(item: WorkItem) -> PendingMigrationDto | None:
     """The change of workflow a paused work item applies at its resume (ADR 0308 §6); the definition's id
     stays in the database, the answer names the workflow and its version."""
@@ -467,7 +487,8 @@ def _work_item_dto(  # noqa: PLR0913 - the facts of one work item, read for its 
         workflow_version=workflow_row.version if workflow_row else workflow.metadata.version,
         temporal_wf_id=item.temporal_wf_id,
         workflow_status=None,
-        failure=WorkflowFailure(**item.failure) if item.failure else None,
+        failure=WorkflowFailure(**(item.failure or {})) if died(item.failure) else None,
+        platform_wait=_platform_wait(item),
         paused=item.paused,
         pause=pause if item.paused else None,
         pending_migration=_pending_migration(item),
