@@ -2588,6 +2588,10 @@ a member who can manage it, who watches it at level `all` while responsible and 
 `transfer`, `member_removed`, `role_changed`), when it is suspended (`suspended`: `stopped`, `budget`) and when
 its eval gate refuses a publication or a promotion (`eval_refused`; the request answers `409` and keeps
 nothing else, the notice is kept). Whoever did it is not told of their own gesture.
+They are also told when the model behind a profile their published agent uses changes (`model_changed`):
+a project mapping the profile elsewhere (for the agents that project owns, pins, or ran in the last 90
+days), or the organisation changing a tier (every active published agent on that profile). Nothing is
+retested by itself. A model remapped inside the gateway, under the same name, is not seen.
 Agents are under the same
 row-level security as everything else: an agent of another organisation does not exist for you.
 
@@ -3213,7 +3217,9 @@ and its summary holds what it must. `GET` the same path for the score, read from
 (`running`, `passed`, `failed`); a case stays `running` until the trial's spend is booked, so its
 `cost_usd` is the real one. Without a model to call it says `not_run` — never `passed`. Set
 `"stable": {"min_live_score": 0.9}` (and/or `"candidate": {...}`) in the release policy and a release needs
-the newest finished evaluation of that revision to reach it (`live_eval` check; a rollback skips it). In the
+the newest finished evaluation of that revision to reach it (`live_eval` check; a rollback skips it). An
+evaluation that ran on a model the revision's profiles no longer name in that project says `model_changed`
+(*run on another model* in the console); its score and the gate stay as they were, run it again to know. In the
 console, the Revisions and Testing cards offer **Run live evaluation** with a project and the most it may
 cost, and show the score and the failing cases; the builder's eval suite has a *Live* tick per case.
 

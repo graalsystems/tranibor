@@ -25,6 +25,8 @@ from ..schemas import (
     ProjectModelProfile,
     ProjectModels,
 )
+from ..services.agent_reach import access_resolver
+from ..services.profile_changes import ProjectChange, tell_authors
 
 router = APIRouter(tags=["models"])
 
@@ -93,6 +95,7 @@ async def put_models(ctx: ProjectCtx, body: ProjectModels, session: Db) -> Proje
     from tranibor_contracts import ModelProfile
 
     config = ProjectConfig.model_validate(ctx.project.config)
+    before = ProjectConfig.model_validate(ctx.project.config)
     config.models.profiles = {
         name: ModelProfile.model_validate(profile.model_dump()) for name, profile in body.profiles.items()
     }
@@ -128,6 +131,16 @@ async def put_models(ctx: ProjectCtx, body: ProjectModels, session: Db) -> Proje
         org_id=ctx.project.org_id,
         target_type="project",
         target_id=ctx.id,
+    )
+    current = await access_resolver(session, ctx.project.org_id)
+    await tell_authors(
+        session,
+        ctx.principal,
+        ctx.project.org_id,
+        [ProjectChange(ctx.project, before, config)],
+        current,
+        current,
+        organisation_wide=False,
     )
     return await get_models(ctx)
 

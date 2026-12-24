@@ -417,6 +417,11 @@ class ModelResolver:
         resolved.effort = resolve_effort(effort, supports_reasoning=resolved.supports_reasoning)
         return resolved
 
+    def model_behind(self, name: str, project: ProjectConfig | None = None) -> str | None:
+        """The model the profile `name` names for `project`, without judging whether it may be used."""
+        profile = self._lookup(name, project)
+        return profile.litellm_model if profile is not None else None
+
     # ───────────────────────── interne ─────────────────────────
 
     def _profile_name(self, requested: str, size: Size | str | None) -> tuple[str, float]:

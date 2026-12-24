@@ -251,13 +251,14 @@ const KIND: Record<string, MessageKey> = {
   lifecycle_changed: "agents.social.kind.lifecycleChanged",
   suspended: "agents.social.kind.suspended",
   eval_refused: "agents.social.kind.evalRefused",
+  model_changed: "agents.social.kind.modelChanged",
   now_responsible: "agents.social.kind.nowResponsible",
   tool_drifted: "agents.social.kind.toolDrifted",
 };
 
 /** The kinds told to the agent's responsible person, whose one word says why (ADR 0252 §1). A `Set`: read
  * with `has`, since `in` looks at an object's properties and never saw a member (#2994). */
-const WHY = new Set(["suspended", "eval_refused", "now_responsible"]);
+const WHY = new Set(["suspended", "eval_refused", "now_responsible", "model_changed"]);
 
 /** What happened to the agents you watch (ADR 0152): only what you may still read. */
 export function WatchedAgentsCard({ org }: { org: string }) {

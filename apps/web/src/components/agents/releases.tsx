@@ -283,6 +283,9 @@ export function LiveEvaluation({
             : latest.status === "not_run"
               ? t("agents.releases.couldNotRun")
               : t("agents.releases.running")}
+          {latest.model_changed && (
+            <Badge tone="neutral">{t("agents.releases.otherModel")}</Badge>
+          )}
           {(latest.cases ?? [])
             .filter((c) => c.status === "failed")
             .map(
