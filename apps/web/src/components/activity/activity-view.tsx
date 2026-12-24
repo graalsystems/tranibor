@@ -14,14 +14,13 @@ import {
   Input,
   ReadState,
   Select,
-  StateBadge,
+  RunBadge,
 } from "@/components/ui";
 import {
   elapsedMs,
   entryLabel,
   formatElapsed,
   spendSoFar,
-  statusKind,
 } from "@/lib/activity";
 import { api, type ActivityFilter } from "@/lib/api";
 import { installationId } from "@/lib/assistants";
@@ -366,7 +365,7 @@ function EntryRow({
         >
           {spend.cost}
         </span>
-        <StateBadge state={entry.status} kind={statusKind(entry.status)} />
+        <RunBadge status={entry.status} />
         {inFlight && entry.kind === "run" && entry.can_stop && (
           <StopWithReason
             question={

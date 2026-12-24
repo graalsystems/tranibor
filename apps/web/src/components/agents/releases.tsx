@@ -46,6 +46,7 @@ import type {
   AgentVersion,
 } from "@/lib/types";
 import type { Translate } from "./registry";
+import { runStatusWord } from "@/lib/statuses";
 
 /**
  * The lifecycle of an agent's revisions (S40-02, ADR 0071): eval, testing, production. A revision is a
@@ -276,7 +277,7 @@ export function LiveEvaluation({
                   : "neutral"
             }
           >
-            {latest.status.replace("_", " ")}
+            {runStatusWord(latest.status, t)}
           </Badge>{" "}
           {latest.score != null
             ? t("agents.releases.score", { score: percent(latest.score) })

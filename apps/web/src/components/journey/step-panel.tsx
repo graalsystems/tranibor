@@ -24,6 +24,7 @@ import { ModelMark } from "@/components/model-mark";
 import { SidePanel } from "@/components/side-panel";
 import type { JourneyStep, ProcessStep, RunEventDto } from "@/lib/types";
 import { type Step, type StepState, outputsOf } from "./model";
+import { runStatusWord } from "@/lib/statuses";
 
 const KIND_LABEL: Record<Step["kind"], MessageKey> = {
   agent: "workflow.stepPanel.kindAgent",
@@ -155,7 +156,7 @@ export function StepPanel({
                 >
                   {t("workflow.stepPanel.attempt", {
                     attempt: a.attempt,
-                    status: a.status.replace(/_/g, " "),
+                    status: runStatusWord(a.status, t),
                   })}
                 </button>
               ))}
@@ -199,7 +200,7 @@ function Facts({ attempt }: { attempt: JourneyStep }) {
             : "text-ink",
         )}
       >
-        {attempt.status.replace(/_/g, " ")}
+        {runStatusWord(attempt.status, t)}
       </dd>
       <dt className="text-ink-muted">{t("workflow.stepPanel.started")}</dt>
       <dd title={shortDate(attempt.started_at)}>
@@ -623,7 +624,7 @@ function HumanAttempt({
               : "text-succeeded-ink",
           )}
         >
-          {attempt.status.replace(/_/g, " ")}
+          {runStatusWord(attempt.status, t)}
           {attempt.decided_by
             ? t("workflow.stepPanel.by", { who: attempt.decided_by })
             : ""}

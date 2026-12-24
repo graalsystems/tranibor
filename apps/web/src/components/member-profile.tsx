@@ -23,7 +23,7 @@ import {
   ErrorNote,
   Heading,
   ReadState,
-  StateBadge,
+  RunBadge,
   Table,
   TBody,
   TD,
@@ -839,7 +839,7 @@ function WorkSections({ work }: { work: NonNullable<MemberProfile["work"]> }) {
             }
             data-testid="profile-run"
           >
-            <StateBadge state={run.status} />
+            <RunBadge status={run.status} />
             <span title={shortDate(run.started_at)}>
               {relative(run.started_at)}
             </span>

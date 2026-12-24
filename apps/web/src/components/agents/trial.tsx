@@ -31,6 +31,8 @@ import type {
   AgentTrial,
   TrialMessage,
 } from "@/lib/types";
+import { CALL_STATUS } from "@/components/run-activity";
+import { runStatusWord } from "@/lib/statuses";
 
 const TRIAL_CAP_USD = 0.5;
 const ENDED = new Set(["succeeded", "failed", "cancelled", "timed_out"]);
@@ -257,7 +259,7 @@ function TurnView({ turn, index, onAnswer }: { turn: Turn; index: number; onAnsw
           {t("agents.trial.turnRun", { n: turn.trial.turn ?? index + 1 })}{" "}
           <span className="font-mono">{turn.trial.run_id}</span> {t("agents.trial.in")}{" "}
           <span className="font-mono">{turn.trial.project}</span>
-          {t("agents.trial.capped", { budget: usd(turn.trial.budget_usd), status: run.data?.status ?? turn.trial.status })}
+          {t("agents.trial.capped", { budget: usd(turn.trial.budget_usd), status: runStatusWord(run.data?.status ?? turn.trial.status, t) })}
           {run.data?.cost_usd != null && t("agents.trial.spent", { cost: usd(run.data.cost_usd) })}
         </p>
         {answer && <p className="text-sm whitespace-pre-wrap">{answer}</p>}
@@ -266,7 +268,7 @@ function TurnView({ turn, index, onAnswer }: { turn: Turn; index: number; onAnsw
             {calls.map((call) => (
               <li key={call.id} className="flex flex-wrap items-center gap-2" data-status={call.status}>
                 <span className="font-mono">{call.title}</span>
-                <span>{call.status.replace("_", " ")}</span>
+                <span>{t(CALL_STATUS[call.status])}</span>
               </li>
             ))}
           </ul>
