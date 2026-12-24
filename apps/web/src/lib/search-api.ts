@@ -18,10 +18,11 @@ export type { SearchHit, SearchKind, SearchResults };
  * the body, never in the address: the box searches while the person types, a question for the assistant included,
  * and a proxy or an ingress logs the query string of every request.
  */
-export function searchOrganisation(org: string, q: string, limit = 5): Promise<SearchResults> {
+export function searchOrganisation(org: string, q: string, limit = 5, signal?: AbortSignal): Promise<SearchResults> {
   return request<SearchResults>(`/orgs/${encodeURIComponent(org)}/search`, {
     method: "POST",
     body: JSON.stringify({ q, limit }),
+    signal,
   });
 }
 
