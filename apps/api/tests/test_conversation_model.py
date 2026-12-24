@@ -553,6 +553,38 @@ async def test_a_reused_discussion_goes_back_to_the_versions_model_on_null_and_k
     assert (await _record(opened.json()["id"])).model_choice is None
 
 
+async def test_without_a_discussion_the_default_is_the_house_assistants(
+    client: AsyncClient, admin: str, org: str, ask_offline: Path, upstream: Upstream, app: Any
+) -> None:
+    """S63-167: what the assistant Ask opens would call in the person's space."""
+    await reconcile()
+    await add_member(client, MEMBER, "contributor")
+    person = await _as(app, MEMBER)
+    body = (await person.get(MODELS, params={"org": "northwind"})).json()
+    assert body["default"] == "platform/standard"
+    assert [m["name"] for m in body["items"] if m["default"]] == ["platform/standard"]
+    opened = await person.post(ME, json={})
+    assert opened.status_code == 201, opened.text
+    assert opened.json()["resolved_model"] == body["default"], "the same as the discussion it opens"
+    again = (await person.get(MODELS, params={"org": "northwind"})).json()
+    assert again["default"] == "platform/standard", "and the same once the person has a discussion"
+
+
+async def test_the_default_is_never_a_model_the_organisation_does_not_allow(
+    client: AsyncClient, admin: str, org: str, ask_offline: Path, upstream: Upstream
+) -> None:
+    await reconcile()
+    before = (await client.get(MODELS, params={"org": "northwind"})).json()
+    assert before["default"] == "platform/standard"
+    denied = await client.put(
+        f"{ORG}/policy-ceiling", json={"ceiling": {"permissions": {"deny": ["model(platform/standard)"]}}}
+    )
+    assert denied.status_code == 200, denied.text
+    after = (await client.get(MODELS, params={"org": "northwind"})).json()
+    assert after["default"] is None
+    assert not [m for m in after["items"] if m["default"]]
+
+
 @pytest.mark.parametrize(
     ("name", "expected"),
     [

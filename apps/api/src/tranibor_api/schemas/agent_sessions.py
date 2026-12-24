@@ -506,7 +506,8 @@ class ConversationModel(Dto):
 
 class ConversationModelList(Dto):
     items: list[ConversationModel]
-    #: The model the discussion's assistant version calls when nothing is chosen; null without `conversation`.
+    #: The model the discussion's assistant version calls when nothing is chosen; without `conversation`, the
+    #: one the assistant Ask opens would call, null when none can be resolved.
     default: str | None = None
 
 

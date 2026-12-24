@@ -6379,7 +6379,7 @@ paths:
     get:
       tags: [agents]
       operationId: listMyConversationModels
-      description: "S63-92, ADR 0327: the models a discussion may be given, among those the organisation allows an agent (the catalogue and, in `open` mode, what the gateway lists), chat models that call tools only, less what the permission rules refuse; each with a label, one line, a profile (`fast`, `balanced`, `most_capable`) and what it can do (images, a reasoning effort). With `conversation`, that discussion's rules apply and `default` names what its assistant version calls when nothing is chosen. Every member reads it."
+      description: "S63-92, ADR 0327: the models a discussion may be given, among those the organisation allows an agent (the catalogue and, in `open` mode, what the gateway lists), chat models that call tools only, less what the permission rules refuse; each with a label, one line, a profile (`fast`, `balanced`, `most_capable`) and what it can do (images, a reasoning effort). With `conversation`, that discussion's rules apply and `default` names what its assistant version calls when nothing is chosen; without it, `default` is the model of the assistant Ask opens, when it can be resolved. Every member reads it."
       parameters:
         - { name: org, in: query, required: false, schema: { type: string, maxLength: 100 }, description: "The organisation; optional for a person of one." }
         - { name: conversation, in: query, required: false, schema: { type: string, maxLength: 36 }, description: "A discussion of the caller's (404 otherwise)." }
@@ -6515,7 +6515,9 @@ paths:
       description: >-
         Up to four questions worth asking in Ask, computed from the caller's own state with no model call (S63-57,
         ADR 0236), as keys and parameters that the client writes in the person's language. `about` is a work item's
-        key or id, or `org:project`; absent is everything. A subject the caller cannot read is a 404.
+        key or id, or `org:project`; absent is everything. A subject the caller cannot read is a 404. About everything,
+        the work named is the item that changed state in the last seven days (`item_moved`, S63-167); an archived
+        project is never named and has no suggestion of its own.
       parameters:
         - { name: about, in: query, schema: { type: string, maxLength: 255 } }
         - { name: org, in: query, schema: { type: string, maxLength: 64 } }
@@ -18405,7 +18407,7 @@ components:
       required: [items]
       properties:
         items: { type: array, items: { $ref: "#/components/schemas/ConversationModel" } }
-        default: { type: [string, "null"], description: "the model the discussion's assistant version calls when nothing is chosen; null without `conversation`" }
+        default: { type: [string, "null"], description: "the model the discussion's assistant version calls when nothing is chosen; without `conversation`, the one the assistant Ask opens would call, when it is among `items`; null when none can be resolved" }
     ConversationSource:
       type: object
       required: [connector, title, identity, state, tools]
@@ -20835,8 +20837,8 @@ components:
       properties:
         key:
           type: string
-          enum: [waiting, project_changed, summarise_item, find_in_documents, changed_everywhere, stuck, changed_week, decisions_waiting, status_update, why_waiting, what_next, last_step, summarise_this, find_similar]
-        params: { type: object, additionalProperties: { type: [string, integer] }, description: "`count`, `project`, `key`" }
+          enum: [waiting, item_moved, project_changed, summarise_item, find_in_documents, changed_everywhere, stuck, changed_week, decisions_waiting, status_update, why_waiting, what_next, last_step, summarise_this, find_similar]
+        params: { type: object, additionalProperties: { type: [string, integer] }, description: "`count`, `project`, `key`; `item_moved` carries the work item's `key` and its project's name as `project`. `project_changed` and `find_in_documents` are no longer proposed: they stay for older servers" }
     SuggestionList:
       type: object
       required: [about, items]

@@ -769,6 +769,7 @@ export const fr: Messages = {
   "ask.home.source.event_proposal": "Événement à confirmer", // lang: fr-ok
   "ask.home.since": "En attente {when}", // lang: fr-ok
   "ask.suggest.waiting": "Qu'est-ce qui attend mon accord ?", // lang: fr-ok
+  "ask.suggest.item_moved": "Où en est {key} ?", // lang: fr-ok
   "ask.suggest.project_changed": "Qu'est-ce qui a changé dans {project} cette semaine ?", // lang: fr-ok
   "ask.suggest.summarise_item": "Résume {key}", // lang: fr-ok
   "ask.suggest.find_in_documents": "Dans quels documents peux-tu chercher ?", // lang: fr-ok

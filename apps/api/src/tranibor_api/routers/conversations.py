@@ -175,7 +175,8 @@ async def list_my_conversation_models(
 ) -> ConversationModelList:
     """The models a discussion may be given (S63-92, ADR 0327): those the organisation allows an agent,
     chat models that call tools, each with a label, one line, a profile and what it can do (images, an
-    effort). Every member reads it."""
+    effort). `default` is the model of the discussion's assistant version, or without a discussion that of
+    the assistant Ask opens, when it can be resolved. Every member reads it."""
     record = await mine(session, principal, conversation) if conversation else None
     if record is not None:
         organisation = await session.get(Organization, record.org_id)
@@ -188,7 +189,7 @@ async def list_my_conversation_models(
         if org not in principal.org_roles:
             raise not_found("Organisation", org)
         organisation = await organisation_by_slug(session, org)
-    return await choosable(session, organisation, record)
+    return await choosable(session, organisation, record, principal=principal)
 
 
 @router.get(

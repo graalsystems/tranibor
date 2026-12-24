@@ -2,15 +2,15 @@
 """The questions Ask proposes, computed from what the person can see and what waits for them (S63-57).
 
 No model is called here, and nothing is read that the person may not read: a project is listed by the
-console's
-own rule (`PROJECT_READ`, personal spaces never), a work item only once `readable_ids` says its content is
-theirs, a knowledge base only when `visible_to` and not hidden from Ask. Each suggestion is a key and its
-parameters (`schemas.ask_home`); the client writes the sentence in the person's language. At most `SHOWN`.
+console's own rule (`PROJECT_READ`, personal spaces never), a work item only once `readable_ids` says its
+content is theirs. An archived project is never named and offers nothing (S63-167). Each suggestion is a key
+and its parameters (`schemas.ask_home`); the client writes the sentence in the person's language. At most
+`SHOWN`.
 
-About everything: what waits for the person, the project that moved most lately, a ticket that waits for
-them, a base they can search. About a project: what is stuck (a request that waited more than `STUCK_DAYS`),
-what changed, the decisions that wait, a status update. About a ticket: why it waits, what the last step
-produced, a summary, similar tickets.
+About everything: what waits for the person, the work item that changed state most lately, a ticket that
+waits for them, what changed across their projects. About a project: what is stuck (a request that waited
+more than `STUCK_DAYS`), what changed, the decisions that wait, a status update. About a ticket: why it
+waits, what the last step produced, a summary, similar tickets.
 """
 
 from __future__ import annotations
@@ -19,16 +19,16 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from tranibor_contracts import EventType
 
 from ..db.models import (
+    Event,
     HumanRequest,
-    KnowledgeBase,
     Organization,
     Project,
     WorkItem,
 )
 from ..errors import ApiError, not_found
-from ..knowledge.access import is_personal, visible_to
 from ..knowledge.marked import readable_ids
 from ..rbac import Permission, Principal
 from ..schemas.ask_home import Suggestion, SuggestionList
@@ -41,48 +41,71 @@ from .spaces import listed
 SHOWN = 4
 #: A request that has waited longer than this makes "What's stuck?" worth asking.
 STUCK_DAYS = 3
-#: How far back "changed this week" looks, and which project moved lately.
+#: How far back a state change makes a work item one that moved.
 WEEK = timedelta(days=7)
+#: How many of the newest state changes are read to find one the person reads.
+MOVES_READ = 200
+#: The status of a project that was archived: it keeps everything and offers nothing.
+ARCHIVED = "archived"
 
 
 async def _readable_projects(
     session: AsyncSession, principal: Principal, orgs: list[str]
 ) -> list[tuple[Project, str]]:
-    """The projects of `orgs` the person reads, most recently updated first, with the organisation's slug."""
+    """The projects of `orgs` the person reads, archived ones left out, with the organisation's slug."""
     rows = (
         await session.execute(
             select(Project, Organization.slug)
             .join(Organization, Organization.id == Project.org_id)
-            .where(Organization.slug.in_(orgs), listed())
-            .order_by(Project.updated_at.desc(), Project.id)
+            .where(Organization.slug.in_(orgs), listed(), Project.status != ARCHIVED)
+            .order_by(Project.id.desc())
             .limit(200)
         )
     ).all()
     return [(p, o) for p, o in rows if principal.can(Permission.PROJECT_READ, o, p.slug)]
 
 
-async def _readable_base_exists(session: AsyncSession, principal: Principal, orgs: list[str]) -> bool:
-    """Whether the person reads a base Ask may search: the same rule as the assistant's own reach."""
-    from .assistant_knowledge_bindings import _grants
+async def _archived(session: AsyncSession, orgs: list[str]) -> set[tuple[str, str]]:
+    """`(organisation slug, project slug)` of the archived projects of `orgs`."""
+    rows = await session.execute(
+        select(Organization.slug, Project.slug)
+        .join(Organization, Organization.id == Project.org_id)
+        .where(Organization.slug.in_(orgs), Project.status == ARCHIVED)
+    )
+    return {(org, slug) for org, slug in rows.all()}
 
-    rows = (
-        await session.execute(
-            select(KnowledgeBase, Organization.slug)
-            .join(Organization, Organization.id == KnowledgeBase.org_id)
-            .where(
-                Organization.slug.in_(orgs),
-                KnowledgeBase.status == "active",
-                KnowledgeBase.hidden_from_ask.is_(False),
-                KnowledgeBase.serving_mode.in_(("index", "files")),
+
+async def _moved_item(
+    session: AsyncSession, principal: Principal, projects: list[tuple[Project, str]]
+) -> tuple[WorkItem, Project] | None:
+    """The work item of `projects` that changed state most lately, within `WEEK`, among those whose content
+    the person reads. The history of states is the `state_changed` events, read by `ix_events_project_ts`
+    and bounded by the window and `MOVES_READ`."""
+    by_id = {project.id: project for project, _ in projects}
+    if not by_id:
+        return None
+    found = (
+        (
+            await session.execute(
+                select(WorkItem)
+                .join(Event, Event.work_item_id == WorkItem.id)
+                .where(
+                    Event.project_id.in_(sorted(by_id)),
+                    Event.ts >= datetime.now(UTC) - WEEK,
+                    Event.type == EventType.WORKITEM_STATE_CHANGED,
+                )
+                .order_by(Event.ts.desc(), Event.id.desc())
+                .limit(MOVES_READ)
             )
-            .limit(200)
         )
-    ).all()
-    bases = [(b, o) for b, o in rows if not is_personal(b)]
-    if not bases:
-        return False
-    grants = await _grants(session, [b.id for b, _ in bases])
-    return any(visible_to(principal, o, b, grants.get(b.id, [])) for b, o in bases)
+        .scalars()
+        .all()
+    )
+    allowed: set[str] = set()
+    for org_id in {project.org_id for project in by_id.values()}:
+        theirs = [item for item in found if by_id[item.project_id].org_id == org_id]
+        allowed |= await _readable_items(session, principal, theirs, org_id)
+    return next(((item, by_id[item.project_id]) for item in found if item.id in allowed), None)
 
 
 async def _readable_items(
@@ -94,19 +117,25 @@ async def _readable_items(
 async def _about_everything(session: AsyncSession, principal: Principal, orgs: list[str]) -> list[Suggestion]:
     found: list[Suggestion] = []
     waiting = await waiting_for(session, principal, limit=50)
-    mine = [w for w in waiting.items if w.where.org in orgs]
+    archived = await _archived(session, orgs)
+    mine = [
+        w
+        for w in waiting.items
+        if w.where.org in orgs and (w.where.org, w.where.project_slug) not in archived
+    ]
     if mine:
         found.append(Suggestion(key="waiting", params={"count": len(mine)}))
     projects = await _readable_projects(session, principal, orgs)
-    since = datetime.now(UTC) - WEEK
-    moved = next((p for p, _ in projects if _utc(p.updated_at) >= since), None)
+    moved = await _moved_item(session, principal, projects)
     if moved is not None:
-        found.append(Suggestion(key="project_changed", params={"project": moved.name}))
-    keyed = next((w for w in mine if w.kind == "decision" and w.where.work_item_key), None)
+        item, project = moved
+        found.append(Suggestion(key="item_moved", params={"key": item.tracker_key, "project": project.name}))
+    named = moved[0].tracker_key if moved is not None else None
+    keyed = next(
+        (w for w in mine if w.kind == "decision" and w.where.work_item_key not in (None, named)), None
+    )
     if keyed is not None:
         found.append(Suggestion(key="summarise_item", params={"key": str(keyed.where.work_item_key)}))
-    if await _readable_base_exists(session, principal, orgs):
-        found.append(Suggestion(key="find_in_documents"))
     if projects:
         found.append(Suggestion(key="changed_everywhere"))
     return found
@@ -186,10 +215,12 @@ async def suggestions_for(
         if kind == "project":
             project = await session.get(Project, ref)
             assert project is not None
-            return SuggestionList(
-                about="project", items=(await _about_project(session, principal, project))[:SHOWN]
-            )
+            items = [] if project.status == ARCHIVED else await _about_project(session, principal, project)
+            return SuggestionList(about="project", items=items[:SHOWN])
         item = await session.get(WorkItem, ref)
         assert item is not None
-        return SuggestionList(about="work_item", items=(await _about_item(session, principal, item))[:SHOWN])
+        home = await session.get(Project, item.project_id)
+        assert home is not None
+        items = [] if home.status == ARCHIVED else await _about_item(session, principal, item)
+        return SuggestionList(about="work_item", items=items[:SHOWN])
     raise not_found("About", about)

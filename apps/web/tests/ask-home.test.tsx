@@ -247,7 +247,7 @@ describe("an empty discussion", () => {
 describe("the catalogue", () => {
   it("has every suggestion the API can name, in both languages", () => {
     const keys = Object.keys(en).filter((k) => k.startsWith("ask.suggest."));
-    expect(keys).toHaveLength(14);
+    expect(keys).toHaveLength(15);
     for (const k of keys) expect(fr[k as keyof typeof fr], k).toBeTruthy();
   });
 });

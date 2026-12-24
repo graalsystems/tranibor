@@ -31,8 +31,9 @@ from tranibor_core.data_classes import refusal as refusal_of
 from tranibor_core.models import is_decision_model
 from tranibor_core.permissions import model_refusal
 
-from ..db.models import AgentSessionRecord, ModelCatalogueRow, Organization, Project
+from ..db.models import AgentSessionRecord, ModelCatalogueRow, Organization, Project, User
 from ..errors import ApiError, unprocessable
+from ..rbac import Principal
 from ..schemas.agent_sessions import ConversationModel, ConversationModelList
 from . import data_policy
 from .data_reach import Reach, conversation_reach
@@ -248,20 +249,60 @@ async def _levels(session: AsyncSession, record: AgentSessionRecord) -> tuple[Pr
     return project, spec, await levels_for(session, project, permissions)
 
 
+async def _opening_default(
+    session: AsyncSession, principal: Principal, organisation: Organization
+) -> str | None:
+    """The model a new discussion about everything would call with nothing chosen: the version of the
+    assistant Ask opens (`assistant_resolution`), in the person's space. None when it cannot be resolved or
+    the rules refuse it."""
+    from . import assistants
+    from .agents import AgentUnavailable, resolve_agent
+    from .assistant_resolution import resolve_assistant
+    from .permission_rules import levels_for
+    from .spaces import space_of
+
+    user = await session.get(User, principal.user_id)
+    if user is None:
+        return None
+    try:
+        row = await resolve_assistant(session, principal, organisation, "organisation")
+        document = await assistants.manifest(session, row)
+        if document is None:
+            return None
+        project = await space_of(session, organisation, user)
+        spec = (await resolve_agent(session, organisation.id, project.id, str(document["agent"]))).spec
+    except (ApiError, AgentUnavailable):
+        return None
+    name = await _version_model(session, organisation.id, project, spec)
+    permissions = {"permissions": spec.permissions.model_dump(mode="json")} if spec.permissions else None
+    if name is None or model_refusal(await levels_for(session, project, permissions), name) is not None:
+        return None
+    return name
+
+
 async def choosable(
-    session: AsyncSession, organisation: Organization, record: AgentSessionRecord | None = None
+    session: AsyncSession,
+    organisation: Organization,
+    record: AgentSessionRecord | None = None,
+    *,
+    principal: Principal | None = None,
 ) -> ConversationModelList:
     """What a discussion of the organisation may be given; with `record`, what that discussion may be given
-    (its levels' rules too) and which one its assistant version calls when nothing is chosen."""
+    (its levels' rules too) and which one its assistant version calls when nothing is chosen. Without it,
+    `default` is what a discussion `principal` opens would call, when it is among the models listed."""
     candidates = await _candidates(session, organisation)
     policy = data_policy.load_policy(organisation)
     default: str | None = None
     reach: Reach | None = None
+    if record is None and principal is not None:
+        default = await _opening_default(session, principal, organisation)
+        if default not in {c.name for c in candidates}:
+            default = None
     if record is not None:
         project, spec, levels = await _levels(session, record)
         candidates = [c for c in candidates if model_refusal(levels, c.name) is None]
         if project is not None and spec is not None:
-            default = await _version_model(session, record, project, spec)
+            default = await _version_model(session, record.org_id, project, spec)
         # `off` changes nothing a member sees: the reach is not even computed (S106-26).
         if project is not None and spec is not None and policy["mode"] != "off":
             reach = await conversation_reach(
@@ -302,17 +343,15 @@ async def choosable(
     return ConversationModelList(items=items, default=default)
 
 
-async def _version_model(
-    session: AsyncSession, record: AgentSessionRecord, project: Project, spec: Any
-) -> str | None:
+async def _version_model(session: AsyncSession, org_id: str, project: Project, spec: Any) -> str | None:
     """The model the assistant version calls in this discussion when its person chose none."""
     from .agent_sessions import resolve_model, session_gateway
 
     try:
         resolved = await resolve_model(
             session,
-            record.org_id,
-            await session_gateway(session, record.org_id),
+            org_id,
+            await session_gateway(session, org_id),
             spec,
             ProjectConfig.model_validate(project.config or {}),
         )
