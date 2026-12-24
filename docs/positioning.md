@@ -93,6 +93,31 @@ the deployment runs, never proven here against a real attack corpus; its answer 
 is mainly mechanical (scope refused, diff reverted, secrets gated), and `docs/security.md` says the
 walls, not the detector, are the guarantee.
 
+## Against what people would use instead
+
+Most people do not choose between Tranibor and a sandbox runtime. They choose between it and an
+assistant they can open today, or an automation tool they already run. Checked on **2026-12-24**
+against the pages listed under Sources; plans and features move fast, so check again before deciding.
+
+| | What it gives | Where it does better than Tranibor | Where it stops, for this page's question |
+| :-- | :-- | :-- | :-- |
+| Claude (Team, Enterprise) and ChatGPT (Business, Enterprise) | chat, connectors, scheduled tasks, agents; SSO on the business plans, SCIM and audit or compliance logs on Enterprise | the models' own products, usable the day they are bought; native apps; nothing to host; wide connector directories; ChatGPT Enterprise offers data residency in ten regions | hosted by the vendor, around the vendor's models. Both can ask before a connector writes; ChatGPT's agent builder can set that to never ask |
+| Microsoft 365 Copilot with Copilot Studio | agents inside Teams, Outlook and SharePoint; agent flows with staged human and AI approvals (documented as preview) | already where an organisation on Microsoft 365 works, with its identities and documents | a Microsoft cloud service; AI stages stall without Copilot Credits |
+| Glean | search and agents over company applications | breadth of connectors and search that follows each source's permissions; write tools wait for a confirmation by default | vendor's product; confirmations apply to interactive sessions, and scheduled or background agents can be allowed to write without one |
+| Dust, Langdock | workspaces to build and share agents; Dust sets an approval level per tool, Langdock has approval steps in workflows | a polished builder for non-developers, quick to adopt | hosted services first; Dust keeps SCIM and audit logs for its Enterprise plan |
+| Onyx, LibreChat, Open WebUI | self-hosted chat over your own models, with agents, tools and (Onyx) 50+ indexed sources | a much simpler install than Tranibor, and a better chat and search surface to give everyone | built around the conversation, not around a piece of work with states. Read the licences (Onyx: MIT core plus an enterprise edition; LibreChat: MIT; Open WebUI: a branding clause above 50 users) |
+| n8n | visual workflows, 1,500+ integrations, self-hostable | far more integrations, and a workflow drawn in minutes; a person can approve or refuse a given tool call from chat, Slack, Teams or mail | source-available (Sustainable Use License), not an open-source licence |
+
+Reading: **human approval is no longer a difference in itself**: most of these have some form of
+it. For answering questions, drafting, searching company documents or wiring two applications
+together, one of them is the better choice, and usually cheaper to run: Tranibor asks an operator
+to run a cluster or an install, a database and a model gateway, its Android app is not on a store,
+and SCIM provisioning is in its commercial enterprise edition. What Tranibor claims is narrower:
+a piece of work with states, where a gate refuses on evidence the platform measured itself, one
+budget covers the models and the tools of a stage, the agent is whichever one you bring, and the
+whole stack runs inside your perimeter under Apache 2.0. If nobody will ever ask who approved
+what, on which evidence and at what cost, that is more machinery than you need.
+
 ## Frameworks live inside a step
 
 Tranibor orchestrates; it is not an agent framework and does not ship one. A step may run a coding
@@ -150,9 +175,11 @@ only so far, gives no data residency, and has not run on a real network yet.
 Choose Tranibor when the question is *"what did the agent do, under which contract, who
 signed off, what did it cost, and can I prove it?"* — and expect to bring, or wait for, a
 runtime for density, an injection classifier service of your own (Tranibor calls one, it ships none), and
-breadth for tools.
+breadth for tools. If the need is an assistant for everyone, buy or install one of the
+[products people would use instead](#against-what-people-would-use-instead); the two can live side
+by side.
 
-## Sources (checked 2026-11-24)
+## Sources (checked 2026-11-24, unless dated otherwise)
 
 - google/ax: <https://github.com/google/ax>; <https://raw.githubusercontent.com/google/ax/main/README.md>; <https://www.infoq.com/news/2026/09/google-ax-orchestrator/>
 - Agent Substrate and gVisor: <https://opensource.googleblog.com/2026/11/sandboxing-untrusted-ai-agents-at-scale.html>; <https://cloud.google.com/blog/products/containers-kubernetes/agent-substrate-available-on-gke>
@@ -170,3 +197,11 @@ breadth for tools.
 - Gemini Enterprise: <https://docs.cloud.google.com/gemini/enterprise/docs/workflow-builder>; <https://docs.cloud.google.com/agent-builder>; <https://cloud.google.com/blog/products/ai-machine-learning/introducing-gemini-enterprise-agent-platform>
 - Copilot Studio: <https://www.microsoft.com/security/blog/2026/01/23/runtime-risk-realtime-defense-securing-ai-agents/>; <https://microsoft.com/en-us/microsoft-copilot/blog/copilot-studio/strengthen-agent-security-with-near-real-time-protection-in-microsoft-copilot-studio>
 - Dataiku: <https://doc.dataiku.com/dss/14/release_notes/index.html>; <https://doc.dataiku.com/dss/latest/release_notes/agent-hub.html>; <https://www.dataiku.com/product/agent-hub>
+- Claude, checked 2026-12-24: <https://claude.com/pricing>; <https://support.claude.com/en/articles/13854387-schedule-recurring-tasks-in-claude-cowork>
+- ChatGPT, checked 2026-12-24: <https://openai.com/business/pricing>; <https://help.openai.com/en/articles/20001143-chatgpt-workspace-agents-for-enterprise-and-business>
+- Copilot Studio approvals, checked 2026-12-24: <https://learn.microsoft.com/en-us/microsoft-copilot-studio/flows-advanced-approvals>
+- Glean, checked 2026-12-24: <https://www.glean.com>; <https://docs.glean.com/tools/human-in-the-loop-experience-for-tools>; <https://docs.glean.com/administration/tools/managing-tools/run-without-user-confirmation>
+- Dust, checked 2026-12-24: <https://docs.dust.tt/docs/user-documentation/agents/tools>; <https://docs.dust.tt/docs/changelog>; <https://dust.tt/home/pricing>
+- Langdock, checked 2026-12-24: <https://docs.langdock.com/en/using-langdock/workflows/fundamentals/human-in-the-loop>
+- Onyx, LibreChat, Open WebUI, checked 2026-12-24: <https://github.com/onyx-dot-app/onyx>; <https://github.com/danny-avila/LibreChat>; <https://docs.openwebui.com/license/>
+- n8n, checked 2026-12-24: <https://github.com/n8n-io/n8n>; <https://docs.n8n.io/advanced-ai/human-in-the-loop-tools/>
