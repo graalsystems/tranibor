@@ -1266,4 +1266,10 @@ export const shell = {
   "shell.schedule.cron": "Cron (minute hour day month weekday)",
   "shell.schedule.custom": "This cron is not one the days and time above make: changing them replaces it.",
   "shell.schedule.withNext": "{schedule}; next run {when}",
+  "shell.pair.title": "Pairing this phone",
+  "shell.pair.subtitle": "The code your computer showed signs this phone in to your installation. No password.",
+  "shell.pair.checking": "Checking the pairing code…",
+  "shell.pair.missing": "This page needs the link the computer's pairing code carries. On the computer, open My account › Devices and scan the code it shows.",
+  "shell.pair.refused": "This pairing code has expired or was already used. On the computer, show a new one under My account › Devices, and scan it within five minutes.",
+  "shell.pair.elsewhere": "A pairing code is opened on the phone, through the relay: scan it with the phone's camera.",
 } as const;
