@@ -14,14 +14,21 @@ pasted status marker would let the next status rewrite take over the comment).
 
 With nothing outside to post to (the internal tracker, a fan-out's child, an imported work item), the
 work item's timeline holds the comment.
+
+Posted once (S63-83c): a caller that may try again sends a key. A key whose comment is recorded answers the
+first result. Outside, the signing line carries a reference made of the key and of the text, and the ticket
+is read before anything is posted: a comment that arrived while its answer was lost is recorded, not written
+again (ADR 0008).
 """
 
 from __future__ import annotations
 
+import hashlib
 import re
 from typing import Any, Final
 
 import httpx
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_adapters.errors import AdapterError
 from tranibor_contracts import EventType, wire
@@ -30,13 +37,14 @@ from tranibor_core.restricted import is_marked
 from tranibor_core.secrets import SecretNotFound
 
 from ..audit import record
-from ..db.models import Project, WorkItem
+from ..db.models import Event, Project, WorkItem
 from ..errors import conflict, unprocessable, upstream
 from ..rbac import Principal
 from ..schemas.tickets import WorkItemComment
 from ..secret_store import SecretStoreUnavailable
 from ..tenant_host import org_base_url_of_id
 from . import tickets
+from .budgets import lock_budget_scopes
 from .events import persist_event
 
 #: The longest comment taken.
@@ -78,24 +86,93 @@ def restricted_refusal(item: WorkItem) -> str:
     )
 
 
-async def post_comment(
-    session: AsyncSession, principal: Principal, project: Project, item: WorkItem, markdown: str
+def _digest(*parts: str) -> str:
+    return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()[:16]
+
+
+def _key_reused() -> Exception:
+    return conflict("this idempotency key was used for another comment: nothing was posted")
+
+
+async def _recorded(session: AsyncSession, item: WorkItem, once: str) -> Event | None:
+    """The timeline entry of the comment this key already posted."""
+    rows = await session.execute(
+        select(Event).where(Event.work_item_id == item.id, Event.type == EventType.WORKITEM_COMMENTED.value)
+    )
+    return next((row for row in rows.scalars() if row.payload.get("once") == once), None)
+
+
+async def _arrived(adapter: Any, item: WorkItem, once: str, written: str) -> str | None:
+    """The tracker's id of the comment this key already wrote there, when it did: an earlier attempt
+    whose answer was lost. `written` is the reference of this text."""
+    for comment in (await adapter.fetch_item(item.tracker_key)).comments:
+        if f"(ref {once}." in comment.body:
+            if written not in comment.body:
+                raise _key_reused()
+            return str(comment.id or "")
+    return None
+
+
+async def _answer(
+    session: AsyncSession, project: Project, item: WorkItem, kind: str, ref: str
 ) -> WorkItemComment:
-    """Posts the person's comment, whatever the work item's state; audits it and puts it on the timeline."""
+    outside = kind != "internal"
+    base = await org_base_url_of_id(session, project.org_id)
+    page = f"{base.rstrip('/')}/p/{project.slug}/items/{item.id}"
+    return WorkItemComment(
+        ref=ref, tracker=kind, posted_to_tracker=outside, url=(item.url if outside and item.url else page)
+    )
+
+
+async def post_comment(
+    session: AsyncSession,
+    principal: Principal,
+    project: Project,
+    item: WorkItem,
+    markdown: str,
+    *,
+    key: str = "",
+) -> WorkItemComment:
+    """Posts the person's comment, whatever the work item's state; audits it and puts it on the timeline.
+    With a `key`, the same person's same key on this work item posts once."""
     kind, adapter = await outside_tracker(session, project, item)
     if (why := refusal_of_text(markdown, outside=adapter is not None)) is not None:
         raise unprocessable(why)
     text = wire.ANY_MARKER.sub("", markdown).strip()
+    once = _digest(item.id, principal.user_id, key) if key else ""
+    if once:
+        # One attempt at a time: a retry that overtakes the first call waits, then finds its result.
+        await lock_budget_scopes(session, [f"work-item-comment:{once}"])
+        if (earlier := await _recorded(session, item, once)) is not None:
+            if earlier.payload.get("markdown") != text:
+                raise _key_reused()
+            return await _answer(
+                session,
+                project,
+                item,
+                str(earlier.payload.get("tracker")),
+                str(earlier.payload.get("ref") or earlier.id),
+            )
     ref = ""
     if adapter is not None:
         if is_marked(item):
             raise conflict(restricted_refusal(item))
-        signed = f"{wire.marker('comment')}Comment from Tranibor by {principal.email}:\n\n{text}"
+        reference = f"(ref {once}.{_digest(text)})" if once else ""
+        header = f"Comment from Tranibor by {principal.email}{' ' + reference if reference else ''}:"
+        signed = f"{wire.marker('comment')}{header}\n\n{text}"
         try:
-            ref = str(await adapter.comment(item.tracker_key, signed))
+            found = await _arrived(adapter, item, once, reference) if once else None
+            ref = found if found is not None else str(await adapter.comment(item.tracker_key, signed))
         except _FAILURES as error:
+            again = (
+                "send the same request again with the same key: it is looked for first, not posted twice"
+                if once
+                else "read the ticket before posting it again"
+            )
             raise upstream(
-                kind, f"the tracker {kind} did not take the comment: {error}. Nothing was recorded."
+                kind,
+                f"the tracker {kind} did not take the comment: {error}. Nothing was recorded. It may still "
+                f"have arrived: {again}.",
             ) from error
     event = await persist_event(
         session,
@@ -109,7 +186,7 @@ async def post_comment(
         ref=ref,
     )
     # On the row only, after the event left: the bus and its listeners never carry what a person wrote.
-    event.payload = {**event.payload, "markdown": text}
+    event.payload = {**event.payload, "markdown": text, **({"once": once} if once else {})}
     await session.flush()
     ref = ref or event.id
     await record(
@@ -122,11 +199,4 @@ async def post_comment(
         tracker=kind,
         ref=ref,
     )
-    base = await org_base_url_of_id(session, project.org_id)
-    page = f"{base.rstrip('/')}/p/{project.slug}/items/{item.id}"
-    return WorkItemComment(
-        ref=ref,
-        tracker=kind,
-        posted_to_tracker=adapter is not None,
-        url=(item.url if adapter is not None and item.url else page),
-    )
+    return await _answer(session, project, item, kind, ref)

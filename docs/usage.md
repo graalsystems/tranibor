@@ -2832,7 +2832,8 @@ give an agent in this organisation, one row each, searchable and sortable
 ([ADR 0265](adr/0265-a-list-page-is-a-table-with-search-pages-bulk-gestures-and-a-create-page.md)). It changes nothing:
 there is no tick and no Create button; the administrator's choices are made in `/admin/models`.
 
-- **Model, Vendor, Served by**: the model as its maker names it, who makes it, and the provider that serves it
+- **Model, Vendor, Served by**: the model as its maker names it, with the maker's mark and, when the name you give an
+  agent is an alias, that alias (the same naming as `/admin/models`), who makes it, and the provider that serves it
   ([ADR 0350](adr/0350-a-declared-provider-can-be-served-through-the-deployment-s-gateway.md)); a model with no declared
   provider says it runs through the organisation's gateway.
 - **Price (per million tokens)**: what it costs to send and to receive a million tokens, in the currency of the
@@ -2858,24 +2859,30 @@ In **report** and **enforce** the column, the filter and the card are shown. The
 in *Used for*, what each model is enabled for (agents, embeddings, and so on).
 
 **One model** (`/library/models/<name>`; the name keeps its slashes, so a link reads `/library/models/openrouter/google/some-model%3Afree`)
-says in five parts what a member needs before giving the model to an agent. A model the organisation does not offer
-(an administrator may have disabled it) says so, with a link back to the list. Every fact has three states: a value,
-an explicit *No*, and *Not stated by the provider*, which is not a no.
+leads with the model it really is. A model the organisation does not offer (an administrator may have disabled it) says
+so, with a link back to the list. From top to bottom:
 
-- **Price**: the cost of a million tokens sent and received. *Free* says a free model shares a daily quota across the
-  whole organisation and is not guaranteed to be available; *No price* says an administrator must price the model
-  before it can be used.
-- **Provider**: who makes the model, who serves it, and a sentence when they differ (the model is reached through an
-  intermediary, not at its maker).
-- **What it can do**: what it reads and writes, the size of its context window and of its answer, and whether it
-  calls tools, sees images and reasons.
-- **Data and security**: one sentence each for how long prompts are kept, whether the provider may train on them,
-  where the model runs, in which region, and **who says so**: a contract held by the platform's operator, a
-  declaration of the provider that nobody verified, or nobody. The provider's terms are a link when they are a web
-  address. A model with no such facts says that nothing is known about how it handles data.
+- **Header**: the maker and its mark, the model as its maker names it, the name to use in an agent (with a button that
+  copies it) and, when that name is an alias, the fact that it is one. The administrator's tags show under it.
+- **Verdict**: one sentence on the data the model may be given (*Usable for all your data*, *Public data only*, …) and
+  one chip per class saying *Yes* or *No*. With the policy off, the sentence that nothing is restricted stands here.
+- **Figures**: price per million tokens (or *Free*, with the warning that a free model shares a daily quota across the
+  whole organisation and is not guaranteed to be available), context window, maximum output, what it reads and writes.
+  A figure the gateway does not state has no tile.
+- **Data and security**: how long prompts are kept, whether the provider may train on them, where the model runs and
+  in which region, and **who says so**: a contract held by the platform's operator, a declaration of the provider that
+  nobody verified, or nobody. A fact nobody states is marked as a warning. The provider's terms are a link when they
+  are a web address. A model with no such facts says that nothing is known about how it handles data.
 - **Where to use it**: *Yes* or *No* for public, internal and secret data, each with a line of reason and a link to
   the models cleared for that class. *Not assessed yet* for all three means the platform has not assessed the model;
-  it is neither a yes nor a no. The administrator's tags show under the title.
+  it is neither a yes nor a no.
+- **What it can do**: tool calling, vision, reasoning. A missing capability is a dashed chip that says *No*, or
+  *Not stated* when nobody said: an unknown is not a no.
+- **Where it comes from**, beside the above: the name an agent uses, what serves it (the organisation's gateway or a
+  provider) and the model at its maker, or the name it is called by upstream when the gateway names no maker's model;
+  a sentence says when it is reached through an intermediary.
+- **Price in detail**: input, output and cached input; *No price* says an administrator must price the model before it
+  can be used.
 
 ### Data classes
 
@@ -5644,6 +5651,12 @@ evidence on one without reopening it. An MCP client has it as `comment_work_item
 only once you confirm. The comment starts with your address and is public to whoever reads the tracker. With the
 internal tracker it is kept on the work item's timeline. For a tracker outside the platform a line starting
 `/word` is refused, since the tracker may run it as a command, and a work item with restricted content takes none.
+
+A caller that may try again sends `Idempotency-Key`: your same key on the same work item posts once. After an
+answer in doubt (502, a lost connection), send the same request again: the ticket is read first, and a comment
+that had arrived is recorded instead of posted a second time. The signing line then carries a reference,
+`(ref …)`. `comment_work_item` uses the text as the key unless you give `idempotency_key`; Ask uses the
+proposal, so confirming it again after a failure posts once.
 
 ### What is running, and stopping it
 

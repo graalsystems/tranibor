@@ -184,3 +184,33 @@ def test_an_operator_can_turn_the_reservation_back_on_and_the_gateway_rolls() ->
     docs = _render(f"{L}.budgetReservation=true")
     assert "disable_budget_reservation" not in _config(docs)["general_settings"]
     assert docs["Deployment"]["spec"]["template"]["metadata"]["annotations"]["checksum/config"] != off
+
+
+def _checksum(docs: dict[str, dict[str, Any]]) -> str:
+    annotations = docs["Deployment"]["spec"]["template"]["metadata"]["annotations"]
+    return str(annotations["checksum/config"])
+
+
+def test_by_default_the_gateway_keeps_the_detail_of_every_call() -> None:
+    general = _config(_render())["general_settings"]
+    assert not [key for key in general if key.startswith("maximum_spend_logs")]
+
+
+def test_a_retention_of_the_call_detail_is_rendered_on_a_cron_and_rolls_the_gateway() -> None:
+    """LiteLLM deletes the older rows itself. On a cron, never on its interval, which counts from the
+    pod's start: a gateway restarted by each release would never reach it."""
+    docs = _render(f"{L}.spendLogs.retentionDays=30")
+    general = _config(docs)["general_settings"]
+    assert general["maximum_spend_logs_retention_period"] == "30d"
+    assert general["maximum_spend_logs_cleanup_cron"] == "17 3 * * *"
+    assert "maximum_spend_logs_retention_interval" not in general
+    assert _checksum(docs) != _checksum(_render())
+    # Another hour of the night is another config, so the gateway restarts and reads it.
+    later = _render(f"{L}.spendLogs.retentionDays=30", f"{L}.spendLogs.cleanupCron=17 4 * * *")
+    assert _checksum(later) != _checksum(docs)
+
+
+@pytest.mark.parametrize("wrong", ["30d", "-1", "1.5"])
+def test_a_retention_that_is_not_a_number_of_days_stops_the_render(wrong: str) -> None:
+    with pytest.raises(AssertionError, match="whole number of days"):
+        _render(f"{L}.spendLogs.retentionDays={wrong}")

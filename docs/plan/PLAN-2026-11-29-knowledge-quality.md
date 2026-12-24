@@ -105,6 +105,7 @@ fail the whole sync if two rows ever shared a digest; results have no source div
 | S88-23 | 6 | M | A base's health is seen from the list, measured at the top of its page, and leads to what it counts | S88-10, S88-22 |
 | S88-31 | 6 | S | A file a source has and the base does not is still said after the next sync | S88-22 |
 | S88-32 | 6 | S | An eval run on an empty index is not a search quality of 0 % | S88-23 |
+| S88-33 | 6 | S | The first of each ranking always has a seat among a search's answers | S88-32 |
 
 ```
 wave 0  00 plan · 01 ADR
@@ -392,6 +393,19 @@ summary of the pass that met it; a delta lists a change once, so the next pass e
 - A base whose search finds every answer showed 0 % for four days: its eval had run before its first
   document was indexed. Such a run reads as *not measured*, and asks to be run again.
 - **Accepted when**: the list, the page and the report agree, and a full index's 0 % stays a 0 %.
+
+### S88-33 · fix(api): the first of each ranking always has a seat among a search's answers
+
+Measured 2026-12-23 on two production bases with 39 questions, some of them in another language than the
+document that answers. A French question on an English page shares no word with it: the page its meaning puts first
+was in one ranking only, and fell behind pages both rankings held low.
+
+- The fusion keeps its order; the first of each ranking that fell out of the `k` answers takes the last seat.
+  No model is called and nothing is configured. Simulated: 37 of 41 expected documents in the first five, not 35. Under three answers, the fusion stands.
+- **Rejected, measured on the same questions**: asking the question in both languages and fusing the answers.
+  None of four ways to merge the two searches improved both bases, and each costs a second search and a translation.
+- **Accepted when**: a chunk first by meaning that shares no word with the question is among the five answers, and
+  the first two answers are the fusion's.
 
 ## 4. What every story must keep true
 

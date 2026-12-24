@@ -245,6 +245,13 @@ def decision_route_refusal(gateway: Any) -> str | None:
     )
 
 
+#: A key's metadata that lets it open the gateway's realtime socket: a voice session's, whose key the platform
+#: holds. A run's key has it not: the realtime routes also hand out the provider's own short-lived secrets.
+REALTIME_METADATA_KEY = "tranibor_realtime"
+#: A key's metadata that lets it ask a decision model: a decision step's, whose key never leaves the platform.
+DECISION_METADATA_KEY = "tranibor_decision"
+
+
 @runtime_checkable
 class GatewayAdapter(Protocol):
     """The model gateway: one virtual key per run, the cost counted at the source.

@@ -22,6 +22,7 @@ import {
   modelsListHref,
   priceOf,
   priceRank,
+  realModelName,
   searchTextOf,
   usableModelRow,
   vendorLabel,
@@ -98,7 +99,7 @@ function Models() {
           )}
         </span>
       ),
-      sortValue: (m) => m.display_name || m.model_name,
+      sortValue: realModelName,
     },
     {
       key: "vendor",

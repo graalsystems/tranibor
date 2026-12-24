@@ -54,7 +54,7 @@ const withClasses = (allowed_classes?: UsableModel["allowed_classes"]): UsableMo
 describe("the page of one model", () => {
   it("has its five sections, a back link and the model's tags and description", async () => {
     await open(["platform", "strong"]);
-    for (const title of ["Price", "Provider", "What it can do", "Data and security", "Where to use it"])
+    for (const title of ["Price in detail", "Where it comes from", "What it can do", "Data and security", "Where to use it"])
       expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to the models" })).toHaveAttribute("href", "/library/models");
     expect(within(screen.getByTestId("model-tags")).getByText("approved")).toBeInTheDocument();
@@ -96,11 +96,17 @@ describe("price", () => {
     expect(section("price").getByText("Output, per million tokens").nextElementSibling).toHaveTextContent(/75\.00$/);
   });
 
-  it("says a free model is free, with its shared quota", async () => {
+  it("says a free model is free, with its shared quota beside the figure", async () => {
     await open(["aggregator", "free-llama"]);
     expect(section("price").getByText("Free")).toBeInTheDocument();
-    expect(section("price").getByText(/shares a daily quota across the whole organisation/)).toBeInTheDocument();
-    expect(section("price").getByText(/availability is not guaranteed/)).toBeInTheDocument();
+    const stats = within(screen.getByTestId("stats"));
+    expect(stats.getByText(/shares a daily quota across the whole organisation/)).toBeInTheDocument();
+    expect(stats.getByText(/availability is not guaranteed/)).toBeInTheDocument();
+  });
+
+  it("says the cached input price when the API gives it", async () => {
+    await open(["x", "model"], [{ ...base, input_cost_per_1k: 0.003, output_cost_per_1k: 0.015, cached_input_cost_per_1k: 0.0003 }]);
+    expect(section("price").getByText("Cached input, per million tokens").nextElementSibling).toHaveTextContent(/0\.30$/);
   });
 
   it("says an unpriced model must be priced by an administrator before use", async () => {
@@ -130,23 +136,76 @@ describe("provider", () => {
   });
 });
 
-describe("what it can do", () => {
-  it("says modalities, windows and capabilities, yes and no", async () => {
+describe("the figures and what it can do", () => {
+  it("gives a tile to each figure the API states, with the modalities in words", async () => {
     await open(["platform", "strong"]);
-    const can = section("can");
-    expect(can.getByText("Reads").nextElementSibling).toHaveTextContent("TextImages");
-    expect(can.getByText("Writes").nextElementSibling).toHaveTextContent("Text");
-    expect(can.getByText("Context window").nextElementSibling).toHaveTextContent("200k tokens");
-    expect(can.getByText("Maximum output").nextElementSibling).toHaveTextContent("32k tokens");
-    for (const label of ["Tools", "Vision", "Reasoning"]) expect(can.getByText(label).nextElementSibling).toHaveTextContent("Yes");
+    const stats = within(screen.getByTestId("stats"));
+    expect(stats.getByText("Context window").nextElementSibling).toHaveTextContent("200k tokens");
+    expect(stats.getByText("Maximum output").nextElementSibling).toHaveTextContent("32k tokens");
+    expect(stats.getByText("Reads / writes").nextElementSibling).toHaveTextContent("Reads: Text, ImagesWrites: Text");
+    for (const capability of ["tools", "vision", "reasoning"])
+      expect(screen.getByTestId(`can-${capability}`)).toHaveAttribute("data-present", "true");
   });
 
-  it("says an absent capability as not stated and a false one as no", async () => {
+  it("has no tile, and no column of Not stated, for what the API does not give", async () => {
+    await open(["x", "model"], [{ ...base, priced_by: "none" }]);
+    const stats = within(screen.getByTestId("stats"));
+    for (const label of ["Context window", "Maximum output", "Reads / writes", "Price (per million tokens)"])
+      expect(stats.queryByText(label)).toBeNull();
+    expect(stats.queryByText(/Not stated/)).toBeNull();
+  });
+
+  it("keeps an absent capability apart from an unstated one, both dashed", async () => {
     await open(["x", "model"], [{ ...base, supports_vision: false }]);
-    const can = section("can");
-    expect(can.getByText("Vision").nextElementSibling).toHaveTextContent("No");
-    for (const label of ["Reads", "Writes", "Context window", "Maximum output", "Tools", "Reasoning"])
-      expect(can.getByText(label).nextElementSibling).toHaveTextContent("Not stated");
+    const vision = screen.getByTestId("can-vision");
+    expect(vision).toHaveTextContent("Vision: No");
+    expect(vision.className).toContain("border-dashed");
+    expect(screen.getByTestId("can-reasoning")).toHaveTextContent("Reasoning: Not stated");
+    expect(screen.getByTestId("can-reasoning").querySelector("svg")).not.toBeNull();
+  });
+});
+
+describe("the real model behind the name (S106-30)", () => {
+  it("leads with the maker's model, then the name to use in an agent and that it is an alias", async () => {
+    await open(["platform", "strong"]);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Claude Opus 5.5");
+    expect(within(screen.getByTestId("model-maker")).getByText("Anthropic")).toBeInTheDocument();
+    const use = within(screen.getByTestId("model-use-name"));
+    expect(use.getByText("platform/strong")).toBeInTheDocument();
+    expect(use.getByText("Alias of Claude Opus 5.5")).toBeInTheDocument();
+    expect(use.getByRole("button", { name: "Copy the model name platform/strong" })).toBeInTheDocument();
+    expect(section("provider").getByText("Model at its maker").nextElementSibling).toHaveTextContent("anthropic/claude-opus-5-5");
+  });
+
+  it("claims no alias and no maker's model when the gateway said nothing", async () => {
+    await open(["x", "model"], [{ ...base, display_name: "x/model" }]);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("x/model");
+    expect(screen.queryByText(/^Alias of/)).toBeNull();
+    expect(section("provider").queryByText("Model at its maker")).toBeNull();
+  });
+
+  it("does not call an upstream name the maker's model", async () => {
+    await open(["x", "model"], [{ ...base, upstream_model: "openai/other-gateway-name" }]);
+    expect(section("provider").getByText("Called upstream as").nextElementSibling).toHaveTextContent("openai/other-gateway-name");
+    expect(section("provider").queryByText("Model at its maker")).toBeNull();
+  });
+});
+
+describe("the verdict band (S106-30)", () => {
+  it.each<[NonNullable<UsableModel["allowed_classes"]>, string]>([
+    [["public", "internal", "secret"], "Usable for all your data"],
+    [["public"], "Public data only"],
+    [["public", "internal"], "Usable for: Public data, Internal data"],
+    [[], "Not usable for any data class"],
+  ])("says %j in one sentence and a chip per class, in words", async (classes, sentence) => {
+    await open(["x", "model"], [withClasses(classes)]);
+    const verdict = within(await screen.findByTestId("verdict"));
+    expect(verdict.getByText(sentence)).toBeInTheDocument();
+    for (const [name, label] of [["public", "Public data"], ["internal", "Internal data"], ["secret", "Secret data"]] as const) {
+      const chip = screen.getByTestId(`verdict-${name}`);
+      expect(chip).toHaveTextContent(`${label}: ${classes.includes(name) ? "Yes" : "No"}`);
+      expect(chip.querySelector("svg")).not.toBeNull();
+    }
   });
 });
 
@@ -187,6 +246,15 @@ describe("data and security", () => {
     expect(section("data").queryByRole("link")).toBeNull();
   });
 
+  it("marks an unknown fact as a warning, and a stated one not", async () => {
+    await open(["x", "model"], [withHandling({ retention_days: 0, training_use: null, hosting: null, assurance: "contract" })]);
+    const tile = (label: string) => section("data").getByText(label).parentElement;
+    expect(tile("Training")).toHaveAttribute("data-warn");
+    expect(tile("Hosting")).toHaveAttribute("data-warn");
+    expect(tile("Retention")).not.toHaveAttribute("data-warn");
+    expect(tile("Who says so")).not.toHaveAttribute("data-warn");
+  });
+
   it("says in one sentence that nothing is known when the model has no data handling at all", async () => {
     await open(["platform", "cheap"]);
     expect(section("data").getByText("Nothing is known about how this model handles data.")).toBeInTheDocument();
@@ -202,6 +270,7 @@ describe("a policy that is off or reports (S106-26)", () => {
     expect(sentence).toHaveTextContent("This organisation does not restrict models by data class.");
     expect(screen.queryByTestId("section-use")).toBeNull();
     expect(screen.queryByTestId("use-public")).toBeNull();
+    expect(screen.queryByTestId("verdict")).toBeNull();
     expect(screen.queryByText(/Where to use it/)).toBeNull();
     // what the model is stays: those are facts, not a restriction
     expect(screen.getByTestId("section-data")).toBeInTheDocument();
@@ -262,10 +331,7 @@ describe("where it may be used", () => {
 describe("every demo model", () => {
   it.each(demo().map((m) => m.model_name))("%s shows no brace, raw key, null or undefined", async (name) => {
     await open(name.split("/"));
-    // The model label's own screen-reader line names its route, and is the shared component's, not this page's.
-    const page = document.body.cloneNode(true) as HTMLElement;
-    page.querySelectorAll('[data-testid="model-label"]').forEach((label) => label.remove());
-    const text = page.textContent ?? "";
+    const text = document.body.textContent ?? "";
     expect(text).not.toMatch(/[{}]/);
     expect(text).not.toMatch(/\b(null|undefined)\b/);
     expect(text).not.toMatch(/\b[a-z]+_[a-z_]+\b/);
