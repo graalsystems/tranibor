@@ -28,6 +28,7 @@ from tranibor_adapters.registry import default_memory_type
 from tranibor_api.adapter_wiring import attach_dependencies, attach_lexical_memory, attach_outposts
 from tranibor_api.db.models import Connector, Organization, OrgConnector, PolicyDef, Project, WorkItem
 from tranibor_api.db.session import ALL_ORGS, session_scope, wait_for_a_connection_up_to
+from tranibor_api.secret_store import resolve_store_fields
 from tranibor_api.services import (
     default_workflow,
     internal_work_item_key,
@@ -255,7 +256,6 @@ async def org_gateway_spec(session: AsyncSession, org_id: str) -> dict[str, Any]
     the gateway the agent calls. One per organisation (`createOrgConnector` refuses a second); the
     first by name otherwise, as the API's `org_gateway` reads it.
     """
-    from tranibor_api.secret_store import resolve_store_fields
     from tranibor_core.secrets import SecretNotFound
 
     connector = (
@@ -291,7 +291,6 @@ async def _sealed_values(session: AsyncSession, org_id: str, connector: Connecto
     """field -> value for a connector's `store:` references. A value that cannot be read is left
     out: the adapter's build then fails loudly on that reference, for that connector only — the
     other connectors of the project stay usable."""
-    from tranibor_api.secret_store import resolve_store_fields
     from tranibor_core.secrets import SecretNotFound
 
     try:
@@ -450,7 +449,6 @@ async def org_memory(session: AsyncSession, bundle: ProjectBundle) -> Any:
 
 
 async def _sealed_org_values(session: AsyncSession, org_id: str, connector: Any) -> dict[str, str]:
-    from tranibor_api.secret_store import resolve_store_fields
     from tranibor_core.secrets import SecretNotFound
 
     try:

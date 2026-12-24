@@ -11,11 +11,13 @@ in production, `WorkflowInterpreter` is what runs.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import uuid4
 
+from temporalio.exceptions import ApplicationError
 from tranibor_contracts import StageResult, StageStatus, Workflow
 from tranibor_core import GateOutcome, WorkflowEngine
 from tranibor_core.decision_ledger import declares_a_confidence
@@ -29,6 +31,7 @@ from .activities import gates as gate_activities
 from .activities import publications as publication_activities
 from .activities import stage as stage_activities
 from .activities import tracker as tracker_activities
+from .activities.agent_places import NO_PLACE_YET, ask_for_a_place
 from .activities.interpretation import load_context, work_item_values
 from .activities.stand_ins import RUN_ARTIFACTS
 from .request_wording import approval_payload
@@ -270,12 +273,31 @@ async def _note_transition_taken(project_id: str, run_id: str | None, transition
         )
 
 
+async def _prepared_with_a_place(plan: dict[str, Any]) -> dict[str, Any]:
+    """`prepare_stage`, once the run has a place under its organisation's limit (ADR 0379), as
+    `workflows.places` waits for it: here nothing retries the ask but this loop."""
+    prepared = await stage_activities.prepare_stage(plan)
+    while prepared.get("waiting"):
+        asked: dict[str, Any] = {}
+        while not asked:
+            try:
+                asked = await ask_for_a_place({"run_id": prepared["run_id"]})
+            except ApplicationError as no_place:
+                if no_place.type != NO_PLACE_YET:
+                    raise
+                await asyncio.sleep(1)
+        if asked.get("ended"):
+            return {"run_id": prepared["run_id"], "ended": True}
+        prepared = await stage_activities.prepare_stage(plan)
+    return prepared
+
+
 async def _run_stage(
     project_id: str, work_item_id: str, engine: WorkflowEngine, transition: Any, attempt: int
 ) -> tuple[Any, float, str, dict[str, Any] | None, dict[str, int]]:
     request = engine.run_request(transition)
     assert request, "an agent or a job"
-    prepared = await stage_activities.prepare_stage(
+    prepared = await _prepared_with_a_place(
         {
             "project_id": project_id,
             "work_item_id": work_item_id,
@@ -292,9 +314,10 @@ async def _run_stage(
         }
     )
     run_id = prepared["run_id"]
-    await stage_activities.start_run(
-        {"project_id": project_id, "work_item_id": work_item_id, "stage_input": prepared["stage_input"]}
-    )
+    if not prepared.get("ended"):
+        await stage_activities.start_run(
+            {"project_id": project_id, "work_item_id": work_item_id, "stage_input": prepared["stage_input"]}
+        )
     awaited = await stage_activities.await_run(
         {"project_id": project_id, "run_id": run_id, "timeout_minutes": 1, "poll_seconds": 0.05}
     )

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from . import (
     actions,
+    agent_places,
     agent_session,
     children,
     decision,
@@ -71,6 +72,7 @@ ALL_ACTIVITIES = [
     actions.etat_de_l_action,  # lang: fr-ok
     actions.marquer_l_attente,  # lang: fr-ok
     stage.prepare_stage,
+    agent_places.ask_for_a_place,  # a run beyond its organisation's limit waits (ADR 0379)
     execution.start_run,
     execution.await_run,
     execution.cancel_run,

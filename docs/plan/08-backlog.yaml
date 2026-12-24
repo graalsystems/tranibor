@@ -11777,3 +11777,16 @@ stories:
     depends_on: [S108-02, S108-03, S108-04, S108-05, S108-06, S108-07]
     acceptance:
       - "A page of the user documentation, found by searching `automations`, says how to make, schedule, share and renew one, and which of the three locks lets a connector through"
+  - id: S110-10
+    title: "contract(api), feat(core, orchestrator, api, web): a run beyond its organisation's limit of agents waits for a place"
+    stream: S110
+    sprint: 1
+    priority: 1
+    size: L
+    depends_on: []
+    acceptance:
+      - "At its organisation's limit of agents at work, the next run waits as `queued` with its reason and starts when a place frees up: its work item is not marked dead, no attempt is counted, no key is minted and no budget reserved meanwhile"
+      - "Only agents at work count: no waiting run, no `job` or `decision` step, no sandbox suspended for a person's answer"
+      - "The work item further along goes first, then the oldest wait; two runs admitted at the same moment never both take the last place"
+      - "A limit of 0, lowered below the agents at work, raised or removed while runs wait counts at the next look; what an extension refuses is still refused"
+      - "The wait shows in the console, in `GET /platform/capacity` and in the wait series of `/metrics`"

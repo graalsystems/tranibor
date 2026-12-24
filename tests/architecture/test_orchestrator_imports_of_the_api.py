@@ -22,7 +22,10 @@ ORCHESTRATOR_SRC = ROOT / "apps" / "orchestrator" / "src"
 # revision, as the account check's activity does).
 # S106-13: +1 (`mint_run_key` asks the data policy's check, the API's one computation of what a run can reach;
 # a copy in the orchestrator would be a second interpretation of grants).
-CEILING = 155
+# S110-10: +2 -3 (the organisation's limit of agents counts and ranks through two imports of `agent_places`;
+# `base` and `stage_refusals` import the secret store and the agents' spend once, at the top, not in five
+# functions).
+CEILING = 154
 
 HTTP_LAYER = (
     "tranibor_api.routers",

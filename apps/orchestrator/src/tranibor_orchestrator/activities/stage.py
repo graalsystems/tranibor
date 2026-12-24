@@ -9,11 +9,13 @@ this module re-exports them, and the interpreter and the tests keep reading them
 from __future__ import annotations
 
 from collections.abc import Sequence
+from functools import partial
 from hashlib import sha256
 from typing import Any
 
 import structlog
 from temporalio import activity
+from temporalio.exceptions import ApplicationError
 from tranibor_api.db.models import MemoryIngestionRecord, Run
 from tranibor_api.services import (
     persist_event,
@@ -48,7 +50,6 @@ from tranibor_core import (
     ModelResolutionError,
     ModelResolver,
     telemetry,
-    utcnow,
 )
 from tranibor_core.placement import Placement, provider_hosts
 from tranibor_core.redaction import REDACTED
@@ -64,6 +65,16 @@ from ..context_reduction import (
     tool_scripts_on_for,
 )
 from ..org_egress import org_runner_hosts
+from .agent_places import (
+    NoPlaceYet,
+    answered_before,
+    forget_the_refused,
+    named,
+    place_or_wait,
+    queued_since,
+    shown_of,
+    wait_in_line,
+)
 from .answer_recap import recap_of_the_run_that_asked, with_the_answer
 from .base import (
     db,
@@ -109,10 +120,10 @@ from .stage_backend import (
     _require_backend_enabled,
     _reviewer_backend,
 )
-from .stage_context import MemoryReads, _context_pack
+from .stage_context import MemoryReads, _context_pack, held_inputs
 from .stage_findings import offered_finding_types
 from .stage_gates import gate_rules
-from .stage_placement import place_stage
+from .stage_placement import _callback_url, place_stage
 from .stage_playbook import _body_with_its_reporter, _render_playbook_text  # noqa: F401 - re-exported
 from .stage_refusals import (
     _admettre,
@@ -123,6 +134,7 @@ from .stage_refusals import (
     _reservation_floor,  # noqa: F401 - the tests import it from here
     _reserved_budget,
     _run_id,
+    _stage_budget,
     _stage_cap,
 )
 from .stage_scope import _clones, _scope_section, _workspace_and_scope, with_diff_bound
@@ -137,7 +149,6 @@ from .stage_tools import (
     _mcp_servers,
     _memory_bindings,
     _skill_exists,
-    agent_of_run,
     production_indicator_sources,
 )
 from .stage_triage import with_open_items
@@ -177,8 +188,26 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
     One activity for all the preparation: the `run_id` makes it replayable. The gateway key is
     minted by `start_run`, for the run's Secret only (#523). A run placed on its work owner's own
     subscription reserves nothing and gets no key (ADR 0264 §3).
+
+    A run beyond its organisation's limit of agents at work is not prepared: nothing of it stays, its
+    row says it waits, and the answer is `waiting` (ADR 0379; the workflow asks again, `ask_for_a_place`).
     """
     plan = StagePlan(**plan_data)
+    try:
+        prepared = await _prepared(plan)
+    except NoPlaceYet as full:
+        return await wait_in_line(plan, _run_id(plan), full)
+    except ApplicationError as refusal:
+        if refusal.non_retryable:
+            await forget_the_refused(_run_id(plan))
+        raise
+    if prepared.get("refused"):
+        await forget_the_refused(_run_id(plan))
+    return prepared
+
+
+async def _prepared(plan: StagePlan) -> dict[str, Any]:
+    """`prepare_stage`, in one transaction: whatever stops it leaves nothing prepared."""
     settings = get_settings()
     async with db() as session:
         bundle = await project_bundle(session, plan.project_id)
@@ -189,13 +218,8 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         run_id = _run_id(plan)
 
         existing = await session.get(Run, run_id)
-        if existing is not None and existing.stage_input:
-            # No secret in a Temporal payload (#519): `start_run` mints the run token itself.
-            return {
-                "run_id": run_id,
-                "stage_input": without_secrets(existing.stage_input, keep_gateway_key=False),
-                "reused": True,
-            }
+        if (settled := answered_before(existing, run_id)) is not None:
+            return settled
 
         if plan.job is not None:  # a deterministic step (ADR 0056): no model, no key, no prompt
             return await prepare_job(session, bundle, item, plan, run_id, existing, settings, _admettre)
@@ -298,6 +322,16 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                 max_minutes=budget.max_minutes,
             )
             reserved_usd = min(reserved_usd, plan.trial_budget_usd)
+        # What the extensions' admissions refuse (ADR 0027), asked before any key; a subscription's run spends
+        # nothing of the organisation's (ADR 0264 §3).
+        spends = 0.0 if placement.subscription else reserved_usd
+        admit = partial(
+            _admettre, bundle, item, run_id, plan, backend, spends, credential=placement.credential.value
+        )
+        # Beyond its organisation's limit of agents at work, the run waits (ADR 0379): here, where nothing is
+        # reserved yet.
+        shown = shown_of(plan, agent, backend, resolved)
+        place = await place_or_wait(session, bundle, item, run_id, existing, placement, shown, admit)
         # A run on its work owner's own subscription (ADR 0264 §3, §7): the organisation pays nothing for
         # it, so nothing is reserved, no USD cap is asked (the work item's, the project's day, the
         # organisation's month) and `start_run` mints no key. Its budget keeps the stage's figure the
@@ -319,15 +353,7 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
                 return reserved
             budget = reserved
 
-        await _admettre(
-            bundle,
-            item,
-            run_id,
-            plan,
-            backend,
-            0.0 if placement.subscription else reserved_usd,
-            credential=placement.credential.value,
-        )
+        await admit()
 
         # The key itself is minted by `start_run`, which hands it to the run's Secret: no row and
         # no Temporal payload ever holds it (#523). Its cap is reserved here, where the budget
@@ -503,26 +529,22 @@ async def prepare_stage(plan_data: dict[str, Any]) -> dict[str, Any]:
         )
 
         payload = stage_input_payload(stage_input)
+        # Under the organisation's lock, held until this commits: of two runs that saw the last place, the
+        # second waits, and nothing it reserved above stays (ADR 0379).
+        await place.take()
         run = existing or Run(id=run_id, work_item_id=item.id, project_id=bundle.project.id)
-        run.transition_id = plan.transition_id
-        run.stage_role = plan.role
-        run.attempt = plan.attempt
-        run.actor = plan.actor
-        run.backend = backend
-        run.model, run.effort = (
-            (resolved.litellm_model, resolved.effort.applied)
-            if resolved is not None
-            else (f"a2a:{agent.agent.slug}", None)
-        )
+        named(run, plan, shown)
         run.status = "queued"
         run.stage_input = without_secrets(payload, keep_gateway_key=False)  # MCP credentials sealed
         run.context_pack = context_pack.model_dump(mode="json", by_alias=True)
         run.context_pack_url = stage_input.context_pack_url
         run.playbook_checksum = stage_input.playbook.ref
-        run.agent_slug, run.agent_version, run.trial_spec = agent_of_run(agent, plan.trial_spec)
         run.allowed_paths = allowed_paths
-        # Queued now (ADR 0326): its admission, its runner's first call and its settling are this run's own.
-        run.started_at, run.admitted_at, run.ready_at, run.settled_at = utcnow(), None, None, None
+        # Queued now, or since it began to wait for its place (ADR 0326, ADR 0379): its admission, its
+        # runner's first call and its settling are this run's own.
+        run.started_at = queued_since(existing)
+        run.admitted_at, run.ready_at, run.settled_at = None, None, None
+        run.place_asked_at, run.queued_reason = None, None
         if existing is None:
             session.add(run)
         # This run takes the place of the work item's runs that are over: their outcome was applied.
@@ -585,23 +607,6 @@ async def _runtimes(
     if urls and _clones(workspace, remote=remote_runtime is not None, hosted=hosted):
         refuse_unclaimed_owners(await unclaimed_owners(session, bundle.project.org_id, urls))
     return code_runtime, remote_runtime, hosted
-
-
-def _stage_budget(engine: Any, plan: StagePlan, item: Any, resolved: Any) -> Budget:
-    """The stage's budget: the role's, tightened by what the actor says of turns and minutes."""
-    budget: Budget = engine.budget_for(plan.role, item.size, turns_factor=resolved.turns_factor)
-    if plan.max_turns:
-        budget = Budget(usd=budget.usd, max_turns=plan.max_turns, max_minutes=budget.max_minutes)
-    if plan.max_minutes:
-        budget = Budget(usd=budget.usd, max_turns=budget.max_turns, max_minutes=plan.max_minutes)
-    return budget
-
-
-def _callback_url(settings: Any, placement: Placement) -> str:
-    """Where the run calls back, without the internal API suffix: the runner's run door for a run placed on a
-    person's runner (`TRANIBOR_RUNNER_API_URL`), the address the platform's pods call for every other: a run
-    on a lent subscription runs in one of them (ADR 0297)."""
-    return str(settings.runner_callback_url if placement.outpost_id else settings.callback_url)
 
 
 async def _model_resolver(session: Any, bundle: Any, settings: Any, placement: Placement) -> ModelResolver:
@@ -773,15 +778,3 @@ async def _plan_agent(session: Any, bundle: Any, plan: StagePlan) -> Any:
         agent_source=resolved.source,
     )
     return resolved
-
-
-def held_inputs(declared: list[str], documents: dict[str, Any]) -> list[str]:
-    """The step's declared inputs as its runner reads them. `merge_conflict` is listed only while the work
-    item holds one (ADR 0315): the runner merges the base branch into the work branch for a step whose
-    inputs name it, so a step that declares it merges only when a merge was refused on a conflict, not on
-    every pass (a fix of the CI that has nothing to do with the base branch)."""
-    from tranibor_core.dsl.flow import MERGE_CONFLICT_DOCUMENT
-
-    return [
-        name for name in declared if name != MERGE_CONFLICT_DOCUMENT or documents.get(MERGE_CONFLICT_DOCUMENT)
-    ]
