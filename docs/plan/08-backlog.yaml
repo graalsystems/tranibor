@@ -10992,6 +10992,15 @@ stories:
     depends_on: [S88-32]
     acceptance:
       - "A chunk first by meaning that shares no word with the question is among the answers; the first two answers are the fusion's"
+  - id: S88-34
+    title: "fix(api): a document takes one seat among a search's answers while others wait"
+    stream: S88
+    sprint: 6
+    priority: 5
+    size: S
+    depends_on: [S88-33]
+    acceptance:
+      - "The answers name as many documents as there are seats when enough documents rank; a second passage comes back only when there are fewer"
   - id: S104-00
     title: "docs(adr, plan): a code session opens a person's coding CLI on a project, under a key of its own, and hands a work item back"
     stream: S104

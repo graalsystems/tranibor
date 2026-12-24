@@ -106,6 +106,7 @@ fail the whole sync if two rows ever shared a digest; results have no source div
 | S88-31 | 6 | S | A file a source has and the base does not is still said after the next sync | S88-22 |
 | S88-32 | 6 | S | An eval run on an empty index is not a search quality of 0 % | S88-23 |
 | S88-33 | 6 | S | The first of each ranking always has a seat among a search's answers | S88-32 |
+| S88-34 | 6 | S | A document takes one seat among a search's answers while others wait | S88-33 |
 
 ```
 wave 0  00 plan · 01 ADR
@@ -406,6 +407,20 @@ was in one ranking only, and fell behind pages both rankings held low.
   None of four ways to merge the two searches improved both bases, and each costs a second search and a translation.
 - **Accepted when**: a chunk first by meaning that shares no word with the question is among the five answers, and
   the first two answers are the fusion's.
+
+### S88-34 · fix(api): a document takes one seat among a search's answers while others wait
+
+Measured 2026-12-24 on the same 39 questions in production: 40 of the 41 expected documents are among the first
+20 passages, and 34 among the first five. 62 of the 195 seats went to a second passage of a document already
+answered.
+
+- Each document is seated by its best passage; a second passage comes back only when there are fewer documents
+  than seats, so a search in one document is unchanged. Replayed on these answers: 37 of 41, and none lost. Two
+  passages per document gained nothing.
+- **The price**: a reader sees one passage of the best document, not two or three, and reads the document for the
+  rest (`knowledge_read`). An eval that names a section can lose it when another section of the document is
+  its best passage.
+- **Accepted when**: the answers name as many documents as there are seats when enough documents rank.
 
 ## 4. What every story must keep true
 

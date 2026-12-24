@@ -321,25 +321,46 @@ def fuse(*rankings: list[str], k: int = RRF_K) -> list[tuple[str, float]]:
     return sorted(scores.items(), key=lambda item: (-item[1], item[0]))
 
 
-def best_of(*rankings: list[str], k: int) -> list[tuple[str, float]]:
-    """The `k` best of the fusion, where the first of each ranking always has a seat (S88-33).
+def best_of(*rankings: list[str], k: int, documents: dict[str, str] | None = None) -> list[tuple[str, float]]:
+    """The `k` best of the fusion, one per document (S88-34); the first of each ranking has a seat (S88-33).
+
+    `documents` maps a chunk to its document. A document that says a thing three times took three of the five
+    seats, and the one that answers was sixth: each document is given one seat, by its best chunk, and a
+    second passage of one comes back only when there are fewer documents than seats.
 
     Two rankings that agree on middling chunks outweigh the one that is sure of its first: a question in one
     language whose answer is in another shares no word with it, so the chunk its meaning puts first is in one
     ranking only and fell behind chunks that merely share a word. Such a first takes the last seat of a chunk
-    that is no ranking's first. Below three seats the fusion stands: the seat would be the answer's."""
+    that is no ranking's first, unless its document is already seated. Below three seats the fusion stands:
+    the seat would be the answer's."""
+    owner = documents or {}
     fused = fuse(*rankings)
-    kept, rest = fused[:k], fused[k:]
-    if k < 3:
-        return kept
-    firsts = {ranking[0] for ranking in rankings if ranking}
-    for late in [item for item in rest if item[0] in firsts]:
-        given_up = next((item for item in reversed(kept) if item[0] not in firsts), None)
-        if given_up is None:
-            break
-        kept.remove(given_up)
-        kept.append(late)
-    return kept
+    best: dict[str, str] = {}
+    for key, _ in fused:
+        best.setdefault(owner.get(key, key), key)
+    ahead = set(best.values())
+    seats = [item for item in fused if item[0] in ahead] + [item for item in fused if item[0] not in ahead]
+    kept, rest = seats[:k], seats[k:]
+    if k >= 3:
+        firsts = {ranking[0] for ranking in rankings if ranking}
+        for late in [item for item in rest if item[0] in firsts and item[0] in ahead]:
+            given_up = next((item for item in reversed(kept) if item[0] not in firsts), None)
+            if given_up is None:
+                break
+            kept.remove(given_up)
+            kept.append(late)
+    return sorted(kept, key=lambda item: (-item[1], item[0]))
+
+
+async def _documents_of(session: AsyncSession, rankings: list[list[str]]) -> dict[str, str]:
+    """The document of each candidate chunk."""
+    keys = sorted({key for ranking in rankings for key in ranking})
+    if not keys:
+        return {}
+    rows = await session.execute(
+        select(KnowledgeChunk.id, KnowledgeChunk.document_id).where(KnowledgeChunk.id.in_(keys))
+    )
+    return {str(key): str(document) for key, document in rows.tuples()}
 
 
 def bm25(
@@ -591,7 +612,8 @@ async def search(
     documents: list[str] | None = None,
     served_only: bool = True,
 ) -> SearchResult:
-    """The `k` best chunks of these bases for `query`, each with what a citation needs.
+    """The `k` best chunks of these bases for `query`, one per document while there are enough documents
+    (`best_of`), each with what a citation needs.
 
     `served_only` (the default, every door an agent or a person searches through) reads `index` bases only;
     the eval and the audit read any indexed base, a `files` base its curator indexed included (S88-07).
@@ -625,7 +647,7 @@ async def search(
             # Their chunks were ranked by words alone: the search says so, as when the query is not embedded.
             logger.warning("knowledge.search.embedded_by_another_model", bases=stale, model=model)
             lexical_only = True
-    best = best_of(*rankings, k=max(1, min(k, 20)))
+    best = best_of(*rankings, k=max(1, min(k, 20)), documents=await _documents_of(session, rankings))
     if not best:
         return SearchResult(mode=mode, lexical_only=lexical_only)
     chunks = {
