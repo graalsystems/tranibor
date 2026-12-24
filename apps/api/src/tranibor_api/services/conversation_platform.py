@@ -531,7 +531,10 @@ async def confirm(
             "step": _step(workflow, item),
         }
     elif action.operation == COMMENT:
-        posted = await post_comment(session, principal, project, item, str(arguments["markdown"]))
+        # The action's id: confirmed again after an answer in doubt, it posts once (S63-83c).
+        posted = await post_comment(
+            session, principal, project, item, str(arguments["markdown"]), key=action.id
+        )
         result = {"work_item": item.tracker_key, "tracker": posted.tracker, "url": posted.url}
     else:
         result = await _save_now(session, record, principal, project, item, workflow, arguments)

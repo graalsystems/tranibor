@@ -16,6 +16,7 @@ work item takes."""
 
 from __future__ import annotations
 
+import hashlib
 from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import select
@@ -213,7 +214,9 @@ async def _comment_work_item(ctx: Context, arguments: dict[str, Any]) -> tuple[s
     body = body_of(WorkItemCommentCreate, {"markdown": arguments.get("markdown")})
     workitems = _routes("workitems")
     principal = ctx.caller.principal
-    dto = await call_route(ctx, lambda: workitems.create_comment(item.id, body, ctx.session, principal))
+    # Without a key of the client's, the text is the key: a model that tries again sends the same words.
+    key = str(arguments.get("idempotency_key") or "") or hashlib.sha256(body.markdown.encode()).hexdigest()
+    dto = await call_route(ctx, lambda: workitems.create_comment(item.id, body, ctx.session, principal, key))
     where = f"in the {dto.tracker} tracker" if dto.posted_to_tracker else "on its timeline"
     text = f"Comment posted on {item.tracker_key} {where}, signed by you: {dto.url}"
     return text, {
@@ -335,13 +338,16 @@ def work_item_tools() -> list[Tool]:
             "done), comment instead of stopping, restarting or reopening it. The comment is public to "
             "whoever reads the tracker and is signed with the person's address; it cannot be edited or "
             "removed from "
-            "here, and posting twice writes it twice. A line may not start with a `/command`. With the "
-            "internal tracker it is kept on the work item's timeline.",
+            "here. The same text of yours on the same work item is posted once, so a call whose answer was "
+            "lost is safe to send again; to write it a second time on purpose, give a new `idempotency_key`. "
+            "A line may not start with a `/command`. With the internal tracker it is kept on the work item's "
+            "timeline.",
             {
                 "type": "object",
                 "properties": {
                     "work_item": reference,
                     "markdown": {"type": "string", "minLength": 1, "maxLength": 10_000},
+                    "idempotency_key": {"type": "string", "minLength": 1, "maxLength": 200},
                 },
                 "required": ["work_item", "markdown"],
                 "additionalProperties": False,

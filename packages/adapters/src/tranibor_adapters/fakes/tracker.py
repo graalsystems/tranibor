@@ -7,6 +7,7 @@ import json
 from collections.abc import Mapping
 from typing import Any, Literal
 
+import httpx
 from tranibor_contracts import InboundEvent, InboundEventType, ProjectConfig, Risk, Size, wire
 from tranibor_core.domain import Comment, NewItem, TrackerStateMapping, WorkItemData, utcnow
 
@@ -29,6 +30,8 @@ class FakeTracker:
         self.board_fields: list[str] = ["Status"]
         #: An unreachable tracker: `close_item` raises (S22-28).
         self.failure: str | None = None
+        #: How many of the next `comment` calls write the comment and then time out (S63-83c).
+        self.lost_answers = 0
 
     # ───────────────────────── scripting ─────────────────────────
 
@@ -150,6 +153,9 @@ class FakeTracker:
         comment_id = f"c{len(item.comments) + 1}"
         item.comments.append(Comment(id=comment_id, author="choregos-bot", body=markdown))
         self.calls.append(("comment", key))
+        if self.lost_answers:
+            self.lost_answers -= 1
+            raise httpx.ReadTimeout("the tracker did not answer in time")
         return comment_id
 
     async def link(self, a: str, b: str, relation: Literal["origin", "duplicate", "blocks"]) -> None:

@@ -5645,6 +5645,12 @@ only once you confirm. The comment starts with your address and is public to who
 internal tracker it is kept on the work item's timeline. For a tracker outside the platform a line starting
 `/word` is refused, since the tracker may run it as a command, and a work item with restricted content takes none.
 
+A caller that may try again sends `Idempotency-Key`: your same key on the same work item posts once. After an
+answer in doubt (502, a lost connection), send the same request again: the ticket is read first, and a comment
+that had arrived is recorded instead of posted a second time. The signing line then carries a reference,
+`(ref …)`. `comment_work_item` uses the text as the key unless you give `idempotency_key`; Ask uses the
+proposal, so confirming it again after a failure posts once.
+
 ### What is running, and stopping it
 
 **Activity** (in the *Work* group of the navigation, `/activity`) lists what is running in the
