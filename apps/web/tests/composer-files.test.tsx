@@ -64,7 +64,7 @@ describe("refusal at the drop", () => {
     wrap(<Composer onSend={vi.fn()} files={{ conversation: "c1", ticket: null }} />);
     drop(file("photo.heic"), file("huge.pdf", MAX_FILE_BYTES + 1));
     expect(await screen.findByText(/photo\.heic: this kind of file cannot be read here/)).toBeInTheDocument();
-    expect(screen.getByText("huge.pdf: larger than 10 MB.")).toBeInTheDocument();
+    expect(screen.getByText("huge.pdf: larger than 25 MB.")).toBeInTheDocument();
     expect(mocks.uploadConversationFile).not.toHaveBeenCalled();
     expect(screen.queryByTestId("composer-files")).not.toBeInTheDocument();
   });

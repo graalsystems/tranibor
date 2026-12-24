@@ -76,12 +76,13 @@ def read_uploads(paths: list[Path]) -> list[Upload]:
     return uploads
 
 
-#: A discussion's files (ADR 0237 §1, S63-70): 10 MiB each, 20 per discussion, only the types the API reads.
+#: A discussion's files (ADR 0237 §1, S63-70): 25 MiB each (the API's default), 20 at most, API types only.
 #: `tests/web/test_discussion_file_types.py` fails when these and the API's drift apart.
-DISCUSSION_MAX_FILE_BYTES = 10 * 1024 * 1024
+DISCUSSION_MAX_FILE_BYTES = 25 * 1024 * 1024
 DISCUSSION_MAX_FILES = 20
 DISCUSSION_EXTENSIONS = (
     "docx", "pptx", "xlsx", "pdf", "md", "markdown", "txt", "html", "htm", "yaml", "yml", "json", "toml",
+    "csv", "tsv",
 )  # fmt: skip
 
 

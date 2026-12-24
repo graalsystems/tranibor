@@ -372,6 +372,11 @@ class Conversions:
             self._loop = loop
         return self._limit
 
+    def slot(self) -> asyncio.Semaphore:
+        """One of this process's conversion slots, for a converter run inside a request: what bounds the
+        memory the children take together."""
+        return self._semaphore()
+
     def schedule(self, org: str, document_id: str) -> None:
         """Starts the conversion after the caller's transaction is COMMITTED (it claims the row)."""
         task = asyncio.get_running_loop().create_task(self._run(org, document_id))

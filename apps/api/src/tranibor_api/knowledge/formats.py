@@ -35,6 +35,8 @@ STRUCTURED = {
 #: The language a structured file's fence names, for the reader and for syntax highlighting.
 FENCE_LANGUAGE = {".yaml": "yaml", ".yml": "yaml", ".json": "json", ".toml": "toml"}
 FORMATS: dict[str, str] = {**OOXML, ".pdf": "application/pdf", **TEXT, **STRUCTURED}
+#: Delimited figures (`tables.py`): taken where a caller asks (a discussion's files), not by a knowledge base.
+TABLES = {".csv": "text/csv", ".tsv": "text/tab-separated-values"}
 
 #: What an Office archive may inflate to, in all; past it, it is a bomb or not a document.
 MAX_INFLATED = 256 * 1024 * 1024
@@ -58,13 +60,15 @@ def safe_filename(filename: str) -> str:
     return name[:255]
 
 
-def accept(filename: str, data: bytes) -> Accepted:
-    """Checks the name and the bytes agree on a format we convert; raises `DocumentRefusedError`."""
+def accept(filename: str, data: bytes, *, tables: bool = False) -> Accepted:
+    """Checks the name and the bytes agree on a format we convert; raises `DocumentRefusedError`. `tables`:
+    CSV and TSV are taken too."""
     name = safe_filename(filename)
     extension = PurePosixPath(name.lower()).suffix
-    if not name or extension not in FORMATS:
+    formats = {**FORMATS, **TABLES} if tables else FORMATS
+    if not name or extension not in formats:
         raise DocumentRefusedError(
-            f"`{name or filename}`: unsupported format; accepted: {', '.join(sorted(FORMATS))}"
+            f"`{name or filename}`: unsupported format; accepted: {', '.join(sorted(formats))}"
         )
     if not data:
         raise DocumentRefusedError(f"`{name}` is empty")
@@ -73,14 +77,14 @@ def accept(filename: str, data: bytes) -> Accepted:
     elif extension == ".pdf":
         if not data.startswith(b"%PDF-"):
             raise DocumentRefusedError(f"`{name}` does not start like a PDF")
-    elif b"\0" in data[:8192]:
+    elif b"\0" in data[:8192] and not (extension in TABLES and data.startswith((b"\xff\xfe", b"\xfe\xff"))):
         raise DocumentRefusedError(f"`{name}` is binary, not text")
     elif extension in STRUCTURED:
         try:
             data.decode("utf-8")
         except UnicodeDecodeError as exc:
             raise DocumentRefusedError(f"`{name}` is not UTF-8 text") from exc
-    return Accepted(extension=extension, mime=FORMATS[extension], filename=name)
+    return Accepted(extension=extension, mime=formats[extension], filename=name)
 
 
 def _check_office(name: str, data: bytes) -> None:

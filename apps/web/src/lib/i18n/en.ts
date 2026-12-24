@@ -433,7 +433,7 @@ export const en = {
   "ask.plusWarn": "Add, {missing} to connect",
   "ask.plusMention": "Mention an object",
   "ask.research.off": "Remove Research",
-  "ask.attachHint": "Drop, paste or attach documents and images (PNG, JPEG, WebP, GIF): up to 10 MB each, 20 per discussion.",
+  "ask.attachHint": "Drop, paste or attach documents and images (PNG, JPEG, WebP, GIF): up to 25 MB each, 20 per discussion.",
   "ask.dropHere": "Drop files to attach them",
   "ask.fileUploading": "Uploading…",
   "ask.fileReading": "Reading…",

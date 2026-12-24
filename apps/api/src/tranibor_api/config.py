@@ -552,6 +552,9 @@ class Settings(BaseSettings):
     knowledge_originals_sweep_interval_s: float = 60.0
     #: The largest file an upload accepts; a bigger one is refused before it is read in full.
     knowledge_max_upload_mib: int = 20
+    #: The largest file a discussion takes (`TRANIBOR_DISCUSSION_FILE_MAX_MIB`). A file is held in memory
+    #: while it is checked and converted, one conversion at a time per process; the console refuses above 25.
+    discussion_file_max_mib: int = Field(default=25, ge=1, le=50)
     #: How many documents one built-in knowledge base holds (S93-04). Past it an upload or a sync is refused,
     #: and the refusal says so: a corpus larger than a few thousand documents belongs in an external index
     #: (`index_backend: external`, ADR 0291), which has no such ceiling.

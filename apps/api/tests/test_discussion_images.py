@@ -415,7 +415,7 @@ async def test_images_count_in_the_cap_of_files(
     assert (await _upload(client, conversation, "plan.md", PLAN)).status_code == 201
     over = await _upload(client, conversation, "b.png", _image("PNG", colour=(1, 2, 3)))
     assert over.status_code == 409, over.text
-    too_big = b"\x89PNG\r\n\x1a\n" + b"\0" * discussion_files.MAX_FILE_BYTES
+    too_big = b"\x89PNG\r\n\x1a\n" + b"\0" * discussion_files.max_file_bytes()
     assert (await _upload(client, conversation, "huge.png", too_big)).status_code == 413
 
 

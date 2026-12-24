@@ -3276,6 +3276,17 @@ a node drain waits for them. A pod killed without being told (out of memory, a l
 discussions locked until the turn's lease ends, 30 minutes at most. A server started with `uvicorn` instead of
 `python -m tranibor_api.serve` closes its listeners before it waits.
 
+## The files of a discussion
+
+A file given to a discussion is at most `TRANIBOR_DISCUSSION_FILE_MAX_MIB` (25 by default, 50 at most), 20 per
+discussion. The API holds one file at a time in memory and converts one at a time per process; a large PDF
+takes several times its size while it is converted, so raise the pod's memory limit with the setting. An
+ingress in front of the API must let that body through (ingress-nginx refuses past 1 MiB unless
+`proxy-body-size` says more). The console and the terminal refuse a file past 25 MiB before sending it, so a
+higher value serves API clients only; a lower one is refused by the API. A CSV or TSV file is read as a table,
+its first `TRANIBOR_KNOWLEDGE_XLSX_ROWS_PER_SHEET` rows (2 000) and 100 columns. Nothing reads by OCR in a
+discussion: a scanned page is named as not read.
+
 ## Database migrations
 
 Alembic runs as a Helm hook before the API starts, through `python -m tranibor_api.migrate`

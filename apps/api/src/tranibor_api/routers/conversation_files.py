@@ -24,6 +24,8 @@ router = APIRouter(tags=["agents"])
 
 #: What a multipart envelope adds around the files, at most, before the size cap refuses the request.
 ENVELOPE = 64 * 1024
+#: One request in all, whatever the number of its files.
+REQUEST_MAX_BYTES = 200 * 1024 * 1024
 
 
 def _dto(file: files.DiscussionFile) -> ConversationFile:
@@ -51,15 +53,19 @@ async def upload_conversation_files(
     """Files for this discussion, multipart (`file`, repeated). Each is checked, converted and indexed; a
     file the converter cannot read comes back `failed` with the reason."""
     record = await mine(session, principal, conversation_id)
+    largest = files.max_file_bytes()
     declared = request.headers.get("content-length")
-    if declared and declared.isdigit() and int(declared) > files.MAX_FILES * files.MAX_FILE_BYTES + ENVELOPE:
+    ceiling = min(files.MAX_FILES * largest, REQUEST_MAX_BYTES) + ENVELOPE
+    if declared and declared.isdigit() and int(declared) > ceiling:
         raise files.too_large()
+    added = []
     async with request.form(max_files=files.MAX_FILES, max_fields=4) as form:
         uploads = [part for part in form.getlist("file") if isinstance(part, UploadFile)]
         if not uploads:
             raise unprocessable("expected at least one file in the multipart field `file`")
-        received = [(u.filename or "", await u.read(files.MAX_FILE_BYTES + 1)) for u in uploads]
-    added = [await files.add_file(session, principal, record, name, data) for name, data in received]
+        for upload in uploads:  # one at a time in memory: the others wait on disk
+            data = await upload.read(largest + 1)
+            added.append(await files.add_file(session, principal, record, upload.filename or "", data))
     return ConversationFileList(items=[_dto(f) for f in added])
 
 

@@ -40,10 +40,16 @@ def convert(
 ) -> tuple[str, str | None, list[str], dict[str, object] | None]:
     """The markdown of a document, the title its format declares, what it left out (S42-09e), and for a PDF
     with pages without a text layer, those pages (`{"total", "without_text", "positions"}`)."""
-    from .formats import FENCE_LANGUAGE
+    from .formats import FENCE_LANGUAGE, TABLES
 
     if extension in FENCE_LANGUAGE:
         return fenced(data.decode("utf-8", "replace"), FENCE_LANGUAGE[extension]), None, [], None
+    if extension in TABLES:
+        from .tables import table_to_markdown
+        from .xlsx import DEFAULT_ROWS_PER_SHEET
+
+        markdown, warnings = table_to_markdown(data, extension, rows_per_sheet or DEFAULT_ROWS_PER_SHEET)
+        return markdown, None, warnings, None
     if extension == ".xlsx":
         from .xlsx import DEFAULT_ROWS_PER_SHEET, xlsx_to_markdown_with_warnings
 
