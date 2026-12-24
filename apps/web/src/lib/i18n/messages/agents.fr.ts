@@ -416,6 +416,27 @@ export const agents: Record<keyof typeof english, string> = {
   "agents.access.exportDocument": "le document (JSON)", // lang: fr-ok
   "agents.access.noProject":
     "Aucun projet que vous pouvez lire : l'accès se résout dans un projet.", // lang: fr-ok
+  "agents.promotion.title": "Promotion", // lang: fr-ok
+  "agents.promotion.intro": "Un agent personnel appartient à son propriétaire. Pour le partager, celui-ci demande qu'il passe à l'organisation ou à un projet ; un administrateur de l'organisation décide, ou le propriétaire du projet pour son projet. La demande porte sur la dernière version.", // lang: fr-ok
+  "agents.promotion.toOrg": "l'organisation", // lang: fr-ok
+  "agents.promotion.toAProject": "un projet", // lang: fr-ok
+  "agents.promotion.toProject": "le projet {project}", // lang: fr-ok
+  "agents.promotion.where": "Promouvoir vers", // lang: fr-ok
+  "agents.promotion.message": "Message", // lang: fr-ok
+  "agents.promotion.messageHint": "Ce qu'il fait et pourquoi d'autres en ont besoin, pour qui décide.", // lang: fr-ok
+  "agents.promotion.ask": "Demander la promotion", // lang: fr-ok
+  "agents.promotion.youAsked": "Vous avez demandé que la version {version} passe à {target}. La demande attend une décision.", // lang: fr-ok
+  "agents.promotion.asksFor": "{owner} demande que la version {version} passe à {target}.", // lang: fr-ok
+  "agents.promotion.withdraw": "Retirer la demande", // lang: fr-ok
+  "agents.promotion.decideHint": "Lisez sa définition et son contenu avant de décider : vos lectures sont tracées. Accepter déplace l'agent ; une version plus récente que celle demandée est refusée.", // lang: fr-ok
+  "agents.promotion.reason": "Motif (pour refuser)", // lang: fr-ok
+  "agents.promotion.accept": "Accepter", // lang: fr-ok
+  "agents.promotion.refuse": "Refuser", // lang: fr-ok
+  "agents.promotion.refused": "La promotion vers {target} a été refusée par {by} : {reason}", // lang: fr-ok
+  "agents.promotion.withdrawn": "La demande de promotion vers {target} a été retirée.", // lang: fr-ok
+  "agents.promotion.waitingOne": "Une promotion attend votre décision :", // lang: fr-ok
+  "agents.promotion.waitingMany": "{count} promotions attendent votre décision :", // lang: fr-ok
+  "agents.promotion.waitingItem": "— {owner} demande {target}", // lang: fr-ok
   "agents.governance.diverges":
     "Un agent commun : une nouvelle version s'écarte du catalogue pour tous les projets qui ne l'épinglent pas. Préférez une copie.", // lang: fr-ok
   "agents.governance.forkIntro":

@@ -407,6 +407,33 @@ export const agents = {
   "agents.access.exportDocument": "the document (JSON)",
   "agents.access.noProject":
     "No project you can read: access is resolved in a project.",
+  "agents.promotion.title": "Promotion",
+  "agents.promotion.intro":
+    "A personal agent is its owner's. To share it, its owner asks for it to go to the organisation or to a project; an organisation administrator decides, or the project's owner for their project. The latest version is the one asked for.",
+  "agents.promotion.toOrg": "the organisation",
+  "agents.promotion.toAProject": "a project",
+  "agents.promotion.toProject": "the project {project}",
+  "agents.promotion.where": "Promote to",
+  "agents.promotion.message": "Message",
+  "agents.promotion.messageHint":
+    "What it does and why others need it, for whoever decides.",
+  "agents.promotion.ask": "Ask for promotion",
+  "agents.promotion.youAsked":
+    "You asked for version {version} to go to {target}. It waits for a decision.",
+  "agents.promotion.asksFor":
+    "{owner} asks for version {version} to go to {target}.",
+  "agents.promotion.withdraw": "Withdraw the request",
+  "agents.promotion.decideHint":
+    "Read its definition and contents before deciding: your reads are audited. Accepting moves the agent; a newer version than the one asked for is refused.",
+  "agents.promotion.reason": "Reason (to refuse)",
+  "agents.promotion.accept": "Accept",
+  "agents.promotion.refuse": "Refuse",
+  "agents.promotion.refused":
+    "The promotion to {target} was refused by {by}: {reason}",
+  "agents.promotion.withdrawn": "The request to promote it to {target} was withdrawn.",
+  "agents.promotion.waitingOne": "A promotion waits for your decision:",
+  "agents.promotion.waitingMany": "{count} promotions wait for your decision:",
+  "agents.promotion.waitingItem": "— {owner} asks for {target}",
   "agents.governance.diverges":
     "A common agent: a new version diverges from the catalogue for every project that does not pin it. Prefer a fork.",
   "agents.governance.forkIntro":
