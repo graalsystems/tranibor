@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 992 814" width="992" height="814" role="img" aria-labelledby="title desc">
+  <title id="title">The life of a request</title>
+  <desc id="desc">Specify: a person labels an issue, agents triage and specify it, a product owner approves or sends it back. Build: agents plan, code, test and document; the platform runs the gates and a failure goes back to the agents; agents review; a maintainer approves the pull request. Ship: the platform merges once the checks are green, a release captain approves the deployment, the platform deploys, an agent verifies production.</desc>
+  <style>
+    /* One file for both themes: the drawing paints its own ground, so it stays readable whichever applies. */
+    svg {
+      --ground: #ffffff; --line: #d5dbe5; --ink: #111827; --soft: #566074; --flow: #64748b; --card: #ffffff;
+      --people: #b45309; --people-bg: #fff7ea; --agents: #3454d1; --agents-bg: #f0f4ff;
+      --platform: #0f766e; --platform-bg: #ecfaf6; --plain-bg: #f6f8fb;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --ground: #0d1220; --line: #2b3448; --ink: #eef2fa; --soft: #a4afc3; --flow: #8995ab; --card: #161d2e;
+        --people: #f5b04c; --people-bg: #201a14; --agents: #8caeff; --agents-bg: #131b33;
+        --platform: #4fd1b5; --platform-bg: #0f2023; --plain-bg: #121829;
+      }
+    }
+    text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; fill: var(--ink); }
+    .ground { fill: var(--ground); stroke: var(--line); }
+    .title { font-size: 16px; font-weight: 650; }
+    .sub { font-size: 13.5px; fill: var(--soft); }
+    .head { font-size: 16px; font-weight: 700; }
+    .label { font-size: 13px; fill: var(--soft); }
+    .card { fill: var(--card); stroke-width: 1.5; }
+    .flow { fill: none; stroke: var(--flow); stroke-width: 2; stroke-linejoin: round; }
+    .back { stroke-dasharray: 5 5; }
+    .tip { fill: var(--flow); }
+    .rule { stroke: var(--line); stroke-dasharray: 2 5; stroke-linecap: round; stroke-width: 1.5; }
+    .icon { fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .people { stroke: var(--people); } .agents { stroke: var(--agents); } .platform { stroke: var(--platform); } .plain { stroke: var(--line); }
+    .on-people { fill: var(--people); } .on-agents { fill: var(--agents); } .on-platform { fill: var(--platform); }
+    .bg-people { fill: var(--people-bg); } .bg-agents { fill: var(--agents-bg); } .bg-platform { fill: var(--platform-bg); } .bg-plain { fill: var(--plain-bg); }
+  </style>
+  <defs>
+    <marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path class="tip" d="M0 0 10 5 0 10z"/></marker>
+    <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20.5c.8-4 4-6 8-6s7.2 2 8 6"/></symbol>
+    <symbol id="agent" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3.5"/><path d="M12 8V4M9 13v2M15 13v2M1.5 13v3M22.5 13v3"/><circle cx="12" cy="3" r="1"/></symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2.5 20 5.5V11c0 5.2-3.300 8.700-8 10.5C7.300 19.700 4 16.2 4 11V5.5zM8.5 11.800l2.5 2.5 4.600-4.800"/></symbol>
+  </defs>
+  <rect class="ground" x=".5" y=".5" width="991" height="813" rx="16"/>
+  <rect class="bg-people" x="104" y="20" width="272" height="774" rx="14"/>
+  <use class="icon people" href="#person" x="120" y="38" width="24" height="24"/>
+  <text class="head on-people" x="154" y="56">People make the calls</text>
+  <rect class="bg-agents" x="400" y="20" width="272" height="774" rx="14"/>
+  <use class="icon agents" href="#agent" x="416" y="38" width="24" height="24"/>
+  <text class="head on-agents" x="450" y="56">Agents do the steps</text>
+  <rect class="bg-platform" x="696" y="20" width="272" height="774" rx="14"/>
+  <use class="icon platform" href="#shield" x="712" y="38" width="24" height="24"/>
+  <text class="head on-platform" x="746" y="56">The platform checks</text>
+
+  <text class="label" x="24" y="122">1</text>
+  <text class="head" x="24" y="144">Specify</text>
+  <text class="label" x="24" y="332">2</text>
+  <text class="head" x="24" y="354">Build</text>
+  <text class="label" x="24" y="542">3</text>
+  <text class="head" x="24" y="564">Ship</text>
+  <path class="rule" d="M24 282H968"/>
+  <path class="rule" d="M24 492H968"/>
+
+  <rect class="card people" x="116" y="98" width="248" height="66" rx="12"/>
+  <rect class="on-people" x="116" y="112" width="4" height="38" rx="2"/>
+  <text class="title" x="136" y="127">Label an issue</text>
+  <text class="sub" x="136" y="148">agent-ready: work can start</text>
+  <rect class="card agents" x="412" y="98" width="248" height="66" rx="12"/>
+  <rect class="on-agents" x="412" y="112" width="4" height="38" rx="2"/>
+  <text class="title" x="432" y="127">Triage and specify</text>
+  <text class="sub" x="432" y="148">size, scope, checkable criteria</text>
+  <rect class="card people" x="116" y="190" width="248" height="66" rx="12"/>
+  <rect class="on-people" x="116" y="204" width="4" height="38" rx="2"/>
+  <text class="title" x="136" y="219">Approve the spec</text>
+  <text class="sub" x="136" y="240">a product owner</text>
+  <rect class="card agents" x="412" y="308" width="248" height="66" rx="12"/>
+  <rect class="on-agents" x="412" y="322" width="4" height="38" rx="2"/>
+  <text class="title" x="432" y="337">Make the change</text>
+  <text class="sub" x="432" y="358">plan, code, test, document</text>
+  <rect class="card platform" x="708" y="308" width="248" height="66" rx="12"/>
+  <rect class="on-platform" x="708" y="322" width="4" height="38" rx="2"/>
+  <text class="title" x="728" y="337">Run the gates</text>
+  <text class="sub" x="728" y="358">tests ran, scope kept, no secret</text>
+  <rect class="card agents" x="412" y="400" width="248" height="66" rx="12"/>
+  <rect class="on-agents" x="412" y="414" width="4" height="38" rx="2"/>
+  <text class="title" x="432" y="429">Review the change</text>
+  <text class="sub" x="432" y="450">the code, then its security</text>
+  <rect class="card people" x="116" y="400" width="248" height="66" rx="12"/>
+  <rect class="on-people" x="116" y="414" width="4" height="38" rx="2"/>
+  <text class="title" x="136" y="429">Approve the pull request</text>
+  <text class="sub" x="136" y="450">a maintainer</text>
+  <rect class="card platform" x="708" y="518" width="248" height="66" rx="12"/>
+  <rect class="on-platform" x="708" y="532" width="4" height="38" rx="2"/>
+  <text class="title" x="728" y="547">Merge</text>
+  <text class="sub" x="728" y="568">once the checks are green</text>
+  <rect class="card people" x="116" y="610" width="248" height="66" rx="12"/>
+  <rect class="on-people" x="116" y="624" width="4" height="38" rx="2"/>
+  <text class="title" x="136" y="639">Approve the deployment</text>
+  <text class="sub" x="136" y="660">a release captain</text>
+  <rect class="card platform" x="708" y="610" width="248" height="66" rx="12"/>
+  <rect class="on-platform" x="708" y="624" width="4" height="38" rx="2"/>
+  <text class="title" x="728" y="639">Deploy</text>
+  <text class="sub" x="728" y="660">exactly what was approved</text>
+  <rect class="card agents" x="412" y="702" width="248" height="66" rx="12"/>
+  <rect class="on-agents" x="412" y="716" width="4" height="38" rx="2"/>
+  <text class="title" x="432" y="731">Verify production</text>
+  <text class="sub" x="432" y="752">from measured facts</text>
+
+  <path class="flow" d="M364 131H410" marker-end="url(#tip)"/>
+  <path class="flow" d="M566 164V235H366" marker-end="url(#tip)"/>
+  <path class="flow back" d="M364 209H506V166" marker-end="url(#tip)"/>
+  <text class="label" x="414" y="201">sent back</text>
+  <text class="label" x="414" y="254">to approve</text>
+  <path class="flow" d="M240 256V270H536V306" marker-end="url(#tip)"/>
+  <text class="label" x="546" y="298">approved</text>
+  <path class="flow" d="M660 329H706" marker-end="url(#tip)"/>
+  <path class="flow back" d="M708 355H662" marker-end="url(#tip)"/>
+  <text class="label" x="684" y="374" text-anchor="middle">fail</text>
+  <path class="flow" d="M832 374V433H662" marker-end="url(#tip)"/>
+  <text class="label" x="842" y="398">pass</text>
+  <path class="flow" d="M412 433H366" marker-end="url(#tip)"/>
+  <path class="flow" d="M240 466V551H706" marker-end="url(#tip)"/>
+  <text class="label" x="536" y="541" text-anchor="middle">approved</text>
+  <path class="flow" d="M832 584V597H240V608" marker-end="url(#tip)"/>
+  <path class="flow" d="M364 643H706" marker-end="url(#tip)"/>
+  <text class="label" x="536" y="633" text-anchor="middle">approved</text>
+  <path class="flow" d="M832 676V735H662" marker-end="url(#tip)"/>
+  <path class="flow" d="M412 735H306" marker-end="url(#tip)"/>
+  <rect class="card people" x="174" y="717" width="130" height="36" rx="18"/>
+  <text class="title" x="239" y="740" text-anchor="middle">Done</text>
+</svg>

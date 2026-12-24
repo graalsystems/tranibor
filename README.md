@@ -146,29 +146,9 @@ agents on a single-node kind cluster, with a code project and an HR project on t
 
 One issue in a development project created from the software-delivery template:
 
-```mermaid
-flowchart TB
-    subgraph SPEC["1 · Specify"]
-        direction LR
-        A["📝 Issue labelled<br/>agent-ready"] --> B["🤖 Triage<br/>and sizing"]
-        B --> C["🤖 Specification<br/>checkable criteria"]
-        C --> D{"🙋 Product owner<br/>approves"}
-        D -. send back .-> C
-    end
-    subgraph BUILD["2 · Build"]
-        direction LR
-        E["🤖 Plan, implement,<br/>test, document"] --> G{"🚦 Gates<br/>tests · scope · secrets"}
-        G -. fail .-> E
-        G --> H["🤖 Review and<br/>pull request"]
-        H --> I{"🙋 Maintainer<br/>approves"}
-    end
-    subgraph SHIP["3 · Ship"]
-        direction LR
-        J["🔀 Merge when<br/>checks are green"] --> K{"🙋 Deployment<br/>plan approved"}
-        K --> L["🚀 Deploy and<br/>verify production"]
-    end
-    SPEC --> BUILD --> SHIP
-```
+<p align="center">
+  <img src="docs/assets/life-of-a-request.svg" width="100%" alt="The life of a request in three phases. Specify: a person labels an issue, agents triage and specify it, a product owner approves the spec or sends it back. Build: agents make the change, the platform runs the gates and sends a failure back, agents review, a maintainer approves the pull request. Ship: the platform merges, a release captain approves the deployment, the platform deploys, an agent verifies production.">
+</p>
 
 The workflow is yours: change the steps, the gates, who decides and what each step may cost. See
 [Workflows](docs/site/use/workflows.md) and [a trade end to end](docs/site/build/a-trade-end-to-end.md)
@@ -213,19 +193,9 @@ the support matrix; [a personal installation](docs/personal.md) runs it on one c
 
 ## 🏗️ Architecture
 
-```mermaid
-flowchart TB
-    T["Tracker<br/>GitHub · Jira · GitLab"] -- webhooks --> API
-    U["People<br/>console · CLI · MCP · A2A"] --> API
-    API["apps/api<br/>FastAPI"] -- signals --> O["apps/orchestrator<br/>Temporal workflows"]
-    O --> X["Executor<br/>agent-sandbox · K8s Job · Tekton · Docker"]
-    X --> R["packages/runner<br/>disposable sandbox"]
-    R -. internal API .-> API
-    R --> S[("Object store")]
-    R -- ACP --> A["Agent<br/>Claude Code · Codex · …"]
-    A -- MCP --> M["tools-mcp"]
-    A --> L["LiteLLM"] --> LLM["Models"]
-```
+<p align="center">
+  <img src="docs/assets/architecture.svg" width="100%" alt="Architecture. Trackers, people and other systems reach the API, which stores state and evidence and signals the orchestrator. The orchestrator starts one disposable sandbox per step, where the runner drives the agent over ACP. The runner sends model calls to the model gateway, and tool calls, results and evidence to the API.">
+</p>
 
 Five principles hold it together:
 
