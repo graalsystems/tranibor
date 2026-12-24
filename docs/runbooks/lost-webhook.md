@@ -21,6 +21,12 @@ starts (for every active project) and when a project becomes active; archiving t
 and a pass on an archived or suspended project takes nothing on. **Waiting one minute before acting**
 settles most cases.
 
+A member's space (ADR 0348) is the exception (S105-19, #3843): it has no tracker of its own, so the worker
+gives it a loop only while it declares schedules or holds an open work item, and sends `stop` to the
+loops of the others. Its loop ends by itself (`"idle": true` in its result) after two passes in a row with
+nothing to catch up, and a work item born in the space starts it again (or wakes it with `reconcile_now`).
+A space with no loop and no open work item is the expected case, not a fault.
+
 The loop's id carries its project's organisation (`reconcile-<org id>-<slug>`, #3222: one slug may name a
 project in two organisations, for instance a person's personal space in each). A loop started before that
 carries `reconcile-<slug>` alone; the worker retires it at its next start and starts the new one.

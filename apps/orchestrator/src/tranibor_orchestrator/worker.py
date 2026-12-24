@@ -10,7 +10,7 @@ from typing import Any, TypedDict
 
 from tranibor_api.logging import configure_logging, get_logger
 from tranibor_api.services.egress_calls import write_calls_forever
-from tranibor_api.services.projects import active_projects
+from tranibor_api.services.projects import Loop, active_projects
 from tranibor_core import telemetry
 
 from .config import ALL_QUEUES, OrchestratorSettings, get_settings
@@ -42,10 +42,13 @@ def activities_for(queue: str) -> list[Any]:
 
 
 async def start_reconciliation_loops() -> list[str]:
-    """One catch-up loop per active project (S3-06).
+    """One catch-up loop per active project that needs one (S3-06, S105-19).
 
     The start is idempotent: restarting a worker does not create a second loop, and a project added
-    afterwards is picked up at the next restart or by the API.
+    afterwards is picked up at the next restart or by the API. A member's space gets one only when it has
+    something to catch up (schedules, an open work item): the loops of the others are stopped, so that an
+    upgrade cleans up the ones an earlier start gave every space (#3843). A space's loop comes back when a
+    work item is born in it (`ensure_tracker_reconciliation`).
     """
     from tranibor_core.temporal_connection import organisation_scope
 
@@ -55,7 +58,7 @@ async def start_reconciliation_loops() -> list[str]:
     if settings.reconcile_interval_seconds <= 0:
         logger.info("tracker catch-up disabled")
         return []
-    slugs = await active_projects()
+    slugs = await active_projects(loop="reconciliation")
     started: list[str] = []
     for slug, org_id in slugs:
         # The loop's payloads under its organisation's key (ADR 0225).
@@ -65,21 +68,25 @@ async def start_reconciliation_loops() -> list[str]:
             await retire_legacy_reconciliation_loop(slug, org_id)
         if fresh:
             started.append(slug)
-    logger.info("tracker catch-up", projects=len(slugs), started=len(started))
+    stopped = await _stop_idle_loops("reconciliation")
+    logger.info("tracker catch-up", projects=len(slugs), started=len(started), stopped=stopped)
     return started
 
 
 async def start_memory_loops() -> list[str]:
-    """One memory loop per active project whose policy keeps memory (S51-02).
+    """One memory loop per active project whose policy keeps memory (S51-02) and that has something to
+    ingest (S105-19).
 
     Idempotent like the tracker loops: restarting a worker does not create a second loop, and a loop
-    that died in failure starts again. A project whose policy says `memory.enabled: false` gets none.
+    that died in failure starts again. A project whose policy says `memory.enabled: false` gets none, and
+    neither does a member's space with no work item: its loop is stopped (#3843), and comes back when a
+    work item is born in it (`ensure_memory_ingestion`).
     """
     from tranibor_core.temporal_connection import organisation_scope
 
     from .train_client import retire_legacy_memory_loop, start_memory_loop
 
-    slugs = await active_projects(keeping_memory=True)
+    slugs = await active_projects(loop="memory")
     started: list[str] = []
     for slug, org_id in slugs:
         with organisation_scope(org_id):
@@ -88,8 +95,30 @@ async def start_memory_loops() -> list[str]:
             await retire_legacy_memory_loop(slug, org_id)
         if fresh:
             started.append(slug)
-    logger.info("memory loops", projects=len(slugs), started=len(started))
+    stopped = await _stop_idle_loops("memory")
+    logger.info("memory loops", projects=len(slugs), started=len(started), stopped=stopped)
     return started
+
+
+async def _stop_idle_loops(loop: Loop) -> int:
+    """Send `stop` to the `loop` of every active space that needs none; the number of running loops that
+    received it. Best effort: a loop that does not run is the expected case, and a failure is logged."""
+    from tranibor_core.memory_scope import memory_loop_id
+    from tranibor_core.reconciliation_scope import reconciliation_loop_id
+    from tranibor_core.temporal_connection import organisation_scope
+
+    from .train_client import stop_loop
+
+    loop_id = reconciliation_loop_id if loop == "reconciliation" else memory_loop_id
+    stopped = 0
+    for slug, org_id in await active_projects(loop=loop, idle=True):
+        workflow_id = loop_id(slug, org_id)
+        try:
+            with organisation_scope(org_id):
+                stopped += await stop_loop(workflow_id)
+        except Exception as error:  # deliberately broad: a stop that fails must not stop the worker's start
+            logger.warning("idle loop not stopped", project=slug, workflow_id=workflow_id, error=str(error))
+    return stopped
 
 
 async def start_knowledge_sync_loops() -> list[str]:

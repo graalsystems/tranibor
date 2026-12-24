@@ -28,6 +28,12 @@ RETRY = RetryPolicy(maximum_attempts=3, initial_interval=timedelta(seconds=5))
 # Beyond this, the history grows for nothing: we restart clean with `continue_as_new`.
 PASSES_BEFORE_CONTINUE = 200
 
+#: A member's space's loop ends after this many idle passes in a row (S105-19, #3843): two, because the
+#: first pass of a loop started on a work item's birth may run before that birth is committed.
+IDLE_PASSES_BEFORE_END = 2
+#: The patch of that end: a history recorded before it never ended on idle passes.
+IDLE_END_PATCH = "space-loop-ends-when-idle"
+
 
 @dataclass
 class ReconciliationInput:
@@ -47,6 +53,8 @@ class TrackerReconciliation:
         self.fired: dict[str, Any] = {}
         self.stopped = False
         self.wake = False
+        #: Idle passes in a row (`reconcile_tracker` says `idle`), since the last `reconcile_now`.
+        self.idle_passes = 0
 
     @workflow.query
     def status(self) -> dict[str, Any]:
@@ -59,8 +67,10 @@ class TrackerReconciliation:
 
     @workflow.signal
     def reconcile_now(self, payload: dict[str, Any] | None = None) -> None:
-        """Immediate catch-up, without waiting for the interval to end."""
+        """Immediate catch-up, without waiting for the interval to end. Something new may have come (a work
+        item born in a space): the idle passes counted so far no longer say the loop may end."""
         self.wake = True
+        self.idle_passes = 0
 
     @workflow.run
     async def run(self, payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -95,6 +105,13 @@ class TrackerReconciliation:
             done += 1
             self.passes = params.passes + done
             self.wake = False
+            # A member's space with nothing to catch up ends its loop (S105-19): two idle passes in a row,
+            # with no `reconcile_now` between them. A work item born in it starts the loop again. Patched: a
+            # history recorded before it, whose passes never said `idle`, replays without the end.
+            self.idle_passes = self.idle_passes + 1 if self.last.get("idle") is True else 0
+            if self.idle_passes >= IDLE_PASSES_BEFORE_END and workflow.patched(IDLE_END_PATCH):
+                self.stopped = True
+                return {"passes": self.passes, "stopped": True, "idle": True}
             await _wait(lambda: self.stopped or self.wake, timedelta(seconds=max(1, params.interval_seconds)))
         if self.stopped:
             return {"passes": self.passes, "stopped": True}

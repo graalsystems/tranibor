@@ -194,6 +194,26 @@ async def start_memory_loop(project_slug: str, org_id: str = "") -> bool:
     )
 
 
+async def stop_loop(workflow_id: str) -> bool:
+    """Send `stop` to a loop that has nothing to do (S105-19, #3843); `True` if a running loop received it.
+
+    A loop that does not run (never started, already stopped, ended by itself) is the expected case:
+    `False`. Any other failure is raised, for the caller to log. The caller opens the loop's organisation
+    scope."""
+    if get_settings().fakes:
+        _FAKE_SIGNALS[workflow_id].append(("stop", {}))
+        return True
+    from temporalio.service import RPCError, RPCStatusCode
+
+    try:
+        await signal_workflow(workflow_id, "stop", {})
+    except RPCError as error:
+        if error.status is not RPCStatusCode.NOT_FOUND:
+            raise
+        return False
+    return True
+
+
 async def signal_workflow(
     workflow_id: str, name: str, payload: dict[str, Any], *, start: str | None = None
 ) -> None:

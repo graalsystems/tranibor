@@ -5,9 +5,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any
+from typing import Any, Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import (
     utcnow,
@@ -25,6 +25,7 @@ from ..schemas import (
     ProjectStats,
 )
 from .definitions import active_policy, active_workflow, policy_engine
+from .spaces import is_space
 
 
 def config_revision(name: str, config: dict[str, Any] | None) -> str:
@@ -120,14 +121,30 @@ async def active_project_slugs(*, keeping_memory: bool = False) -> list[str]:
     return [slug for slug, _ in await active_projects(keeping_memory=keeping_memory)]
 
 
-async def active_projects(*, keeping_memory: bool = False) -> list[tuple[str, str]]:
+#: The loops the orchestrator's worker starts per project: the tracker catch-up (`TrackerReconciliation`)
+#: and the memory loop (`MemoryIngestion`).
+Loop = Literal["reconciliation", "memory"]
+
+
+async def active_projects(
+    *, keeping_memory: bool = False, loop: Loop | None = None, idle: bool = False
+) -> list[tuple[str, str]]:
     """`(slug, organisation id)` of the active projects, across organisations; with `keeping_memory`, only
     those whose policy keeps memory (S51-02). The orchestrator worker starts one loop per project, inside
     its organisation's scope (ADR 0225): this is its one entry into the API for both loops (ADR 0099
-    counts each import the orchestrator makes of it)."""
+    counts each import the orchestrator makes of it).
+
+    With `loop`, the projects that need that loop (S105-19, #3843): every team project (the memory loop when
+    its policy keeps memory, as `keeping_memory`), but a member's space only when it has something to do: a
+    catch-up loop when it declares schedules or holds an open work item, a memory loop when it holds a work
+    item at all and its policy keeps memory. Two hundred members' spaces with nothing in them had added two
+    hundred loops polling every minute, and starved the `tracker` queue. With `loop` and `idle`, the
+    opposite: the active spaces that need no such loop, whose loop the worker stops."""
     from ..db.session import session_scope
 
     async with session_scope(orgs="*") as session:
+        if loop is not None:
+            return await _needing(session, loop, idle=idle)
         rows = (
             (
                 await session.execute(
@@ -144,3 +161,33 @@ async def active_projects(*, keeping_memory: bool = False) -> list[tuple[str, st
             for project_id, slug, org_id in rows
             if (await policy_engine(session, project_id)).memory_enabled()
         ]
+
+
+async def _needing(session: AsyncSession, loop: Loop, *, idle: bool) -> list[tuple[str, str]]:
+    """The active projects that need `loop`, or with `idle` the active spaces that need none."""
+    open_item = exists().where(WorkItem.project_id == Project.id, WorkItem.closed_at.is_(None))
+    any_item = exists().where(WorkItem.project_id == Project.id)
+    rows = (
+        await session.execute(
+            select(Project, open_item.label("open_item"), any_item.label("any_item"))
+            .where(Project.status == "active")
+            .order_by(Project.org_id, Project.slug)
+        )
+    ).all()
+    chosen: list[tuple[str, str]] = []
+    for project, has_open_item, has_any_item in rows:
+        space = is_space(project)
+        if idle and not space:
+            continue  # a team project's loops are never stopped here
+        if loop == "reconciliation":
+            # A space has no repository and no external tracker (`capabilities`): its schedules and its open
+            # work items are all a pass catches up.
+            needed = not space or bool((project.config or {}).get("schedules")) or bool(has_open_item)
+        else:
+            # A space with no work item has nothing to ingest; the policy is read only when it matters.
+            needed = (not space or bool(has_any_item)) and (
+                await policy_engine(session, project.id)
+            ).memory_enabled()
+        if needed != idle:
+            chosen.append((project.slug, project.org_id))
+    return chosen

@@ -145,6 +145,12 @@ class BridgedTemporal:
     async def start_memory_ingestion(self, workflow_id: str, payload: dict[str, Any]) -> str:
         return await self._start("MemoryIngestion", workflow_id, payload)
 
+    async def ensure_reconciliation(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("TrackerReconciliation", workflow_id, payload)
+
+    async def ensure_memory_ingestion(self, workflow_id: str, payload: dict[str, Any]) -> str:
+        return await self._start("MemoryIngestion", workflow_id, payload)
+
     async def start_hosted_build(self, workflow_id: str, payload: dict[str, Any]) -> str:
         return await self._start("HostedImageBuild", workflow_id, payload)
 
