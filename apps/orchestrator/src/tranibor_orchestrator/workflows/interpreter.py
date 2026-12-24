@@ -302,6 +302,7 @@ def _attempts_ceiling(context: dict[str, Any], actor: Any) -> int | None:
 
 # The helpers and the mixins read the patch ids above: imported once they exist.
 from .interpreter_parts.awaiting import AwaitingMixin  # noqa: E402
+from .interpreter_parts.carried import CarriedMixin  # noqa: E402
 from .interpreter_parts.external import ExternalMixin  # noqa: E402
 from .interpreter_parts.gates import GatesMixin  # noqa: E402
 from .interpreter_parts.helpers import (  # noqa: E402, F401
@@ -359,6 +360,7 @@ def _is_a_trial(exc: BaseException) -> bool:
 class WorkflowInterpreter(
     ParallelMixin,  # first: it wraps the gates, the requests and the suspension of a group's steps
     AwaitingMixin,
+    CarriedMixin,
     ExternalMixin,
     GatesMixin,
     HumansMixin,
@@ -373,7 +375,8 @@ class WorkflowInterpreter(
 ):
     """One workflow per ticket, deterministic ID `wi-<project>-<tracker_key>`."""
 
-    def __init__(self) -> None:
+    @workflow.init
+    def __init__(self, payload: dict[str, Any]) -> None:
         self.inbox: deque[dict[str, Any]] = deque()
         self.decisions: deque[dict[str, Any]] = deque()
         self.attempts: Counter[str] = Counter()
@@ -453,6 +456,8 @@ class WorkflowInterpreter(
         #: The unreachable service the work item waits for, and how many activities wait (`outage`).
         self.waiting_on: str | None = None
         self.outage_waits: int = 0
+        # What the execution before a `continue_as_new` had not played, before any signal of this one.
+        self._restore_carried(payload.get("carried") or {})
 
     # ───────────────────────── signals and queries ─────────────────────────
 
@@ -675,6 +680,8 @@ class WorkflowInterpreter(
                         "prompt_documents_declared": self.prompt_documents_declared,
                         **({"last_stage": self.last_stage} if self.last_stage else {}),
                         **({"awaited": self.awaited} if self.awaited else {}),
+                        # Only when there is something: a worker of the previous release refuses the field.
+                        **({"carried": carried} if (carried := self._carried()) else {}),
                     }
                 )
 

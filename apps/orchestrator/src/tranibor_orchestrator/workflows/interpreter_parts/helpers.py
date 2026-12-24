@@ -104,6 +104,8 @@ class InterpreterInput:
     #: Whether a step's prompt holds the spec and the plan only when it declares them (#909), decided when
     #: the work item's interpreter first started and carried across a `continue_as_new`; `None` at a start.
     prompt_documents_declared: bool | None = None
+    #: What the execution before a `continue_as_new` had not played (`interpreter_parts.carried`).
+    carried: dict[str, Any] | None = None
 
 
 @dataclass
