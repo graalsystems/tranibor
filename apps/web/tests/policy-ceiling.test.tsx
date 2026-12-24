@@ -159,6 +159,25 @@ describe("the organisation's policy ceiling (S27-05)", () => {
     expect(screen.getByText("network.x: odd")).toBeInTheDocument();
   });
 
+  it("offers nothing to edit until the stored ceiling is read", async () => {
+    let answer: (value: { ceiling: typeof STORED }) => void = () => undefined;
+    vi.mocked(api.policyCeiling).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    wrap(<PolicyCeilingCard org="northwind" canEdit />);
+    // Typed now, a value would be lost when the ceiling arrives; saved now, the empty raw text would remove it.
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Ticket budget M")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save the raw JSON" })).toBeNull();
+    answer({ ceiling: STORED });
+    expect(await screen.findByLabelText("Ticket budget M")).toHaveValue("20");
+  });
+
+  it("says why the ceiling cannot be read, and offers nothing to edit", async () => {
+    vi.mocked(api.policyCeiling).mockRejectedValue(new ApiError(503, { title: "Unavailable", detail: "the database is away" }));
+    wrap(<PolicyCeilingCard org="northwind" canEdit />);
+    expect(await screen.findByText(/the database is away/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save the raw JSON" })).toBeNull();
+  });
+
   it("is read-only for a member who is not an administrator", async () => {
     vi.mocked(api.policyCeiling).mockResolvedValue({ ceiling: null });
     wrap(<PolicyCeilingCard org="northwind" canEdit={false} />);

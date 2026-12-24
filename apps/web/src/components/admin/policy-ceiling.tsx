@@ -12,6 +12,8 @@ type Translate = (
   key: MessageKey,
   values?: Record<string, string | number>,
 ) => string;
+const message = (cause: unknown, t: Translate) =>
+  cause instanceof Error ? cause.message : t("admin.policyCeiling.refused");
 const english: Translate = (key, values) => translate("en", key, values);
 
 /** The JSON a person types, or `null` to remove the ceiling; an error message when it is not JSON. */
@@ -74,21 +76,29 @@ export function PolicyCeilingCard({
       setText(null);
       await refresh();
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : t("admin.policyCeiling.refused"),
-      );
+      setError(message(cause, t));
     }
   }
+  // Nothing to edit until the stored ceiling is read: what is typed before would be lost when it arrives,
+  // and the raw text, still empty, would remove the ceiling if it were saved.
+  if (!ceiling.data)
+    return (
+      <Card title={t("admin.policyCeiling.title")} id="policy-ceiling">
+        {ceiling.isError ? (
+          <ErrorNote>{message(ceiling.error, t)}</ErrorNote>
+        ) : (
+          <p className="text-sm text-ink-muted">{t("admin.common.loading")}</p>
+        )}
+      </Card>
+    );
   return (
     <Card title={t("admin.policyCeiling.title")} id="policy-ceiling">
       <div className="space-y-3 text-sm">
         {/* Keyed by the stored ceiling: a save, or another card's, resets the form to what is stored. */}
         <PolicyCeilingForm
-          key={`${ceiling.data?.updated_at ?? ""}|${JSON.stringify(ceiling.data?.ceiling ?? null)}`}
+          key={`${ceiling.data.updated_at ?? ""}|${JSON.stringify(ceiling.data.ceiling ?? null)}`}
           org={org}
-          stored={ceiling.data?.ceiling}
+          stored={ceiling.data.ceiling}
           canEdit={canEdit}
           saved={saved}
           onSaved={async () => {
@@ -97,7 +107,7 @@ export function PolicyCeilingCard({
           }}
           onEdited={() => setSaved(false)}
         />
-        {ceiling.data?.updated_by && (
+        {ceiling.data.updated_by && (
           <p className="text-xs text-ink-muted">
             {ceiling.data.updated_at
               ? t("admin.policyCeiling.setByOn", {
