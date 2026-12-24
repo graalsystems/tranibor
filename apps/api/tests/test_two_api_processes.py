@@ -154,14 +154,23 @@ async def test_two_api_processes_relaying_one_action_run_it_once(
 # ───────────────────────────── events across processes ─────────────────────────────
 
 
+#: What a replica on a loaded machine is given to open a stream and listen: 1.5 s failed one run in two.
+STREAM_OPENS_IN_S = 12
+#: Below `STREAM_POLL` (30 s), or a stream nothing woke would pass.
+STREAM_ENDS_WITHIN_S = 28
+
+
 async def _follow(replica: Any, token: str, task_id: str, then: Callable[[], Any]) -> list[dict[str, Any]]:
     """The frames of a `tasks/resubscribe` served by `replica`, while `then` runs elsewhere.
 
-    `_stream` gives up after 10 s, and the stream's own fallback read comes after 30: a stream that
-    ends in time was woken by the event."""
+    The stream's own fallback read comes 30 s after it opens (`STREAM_POLL`): one that ends within
+    `STREAM_ENDS_WITHIN_S` of its request was woken by the event. `then` comes late on purpose: an event
+    persisted before a slow replica listens is only seen by that fallback, which says nothing of the wake."""
     async with AsyncClient(base_url=replica.url, timeout=30) as http:
-        followed = asyncio.create_task(_stream(http, token, "tasks/resubscribe", {"id": task_id}))
-        await asyncio.sleep(1.5)  # the stream is open and listens to the project
+        followed = asyncio.create_task(
+            _stream(http, token, "tasks/resubscribe", {"id": task_id}, within=STREAM_ENDS_WITHIN_S)
+        )
+        await asyncio.sleep(STREAM_OPENS_IN_S)  # the stream is open and listens to the project
         await then()
         return [f["result"] for f in await followed]
 
