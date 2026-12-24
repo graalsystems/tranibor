@@ -29,6 +29,7 @@ import { InterfaceCards } from "./interface-card";
 import { AnswerDetails } from "./answer-details";
 import { BudgetLine, budgetRefusalKey } from "./budget-line";
 import { MessageActions } from "./message-actions";
+import { NextGestures } from "./next-gestures";
 import { ResearchCards, ReportSummary, SuggestedResearch, jobsKey } from "./research-card";
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
@@ -131,6 +132,7 @@ function Answer({
   onOpenArtifact,
   openArtifact,
   onDraft,
+  next,
 }: {
   message: ConversationMessage;
   index: number;
@@ -146,6 +148,8 @@ function Answer({
   openArtifact?: { id: string; version: number } | null;
   /** Puts a text a service's card suggests in the box (ADR 0353); false when the person is writing. */
   onDraft?: (text: string) => boolean;
+  /** Under the last answer only: what the person may do next with it (S63-176). */
+  next?: ReactNode;
 }) {
   const { t } = useMessages();
   const sources = message.sources ?? [];
@@ -190,6 +194,7 @@ function Answer({
           feedback={{ conversation, response: message.response }}
           always={last}
         />
+        {next}
       </div>
     </article>
   );
@@ -516,6 +521,18 @@ export function AskThread({
               prepare={idle ? prepare : undefined}
               decisions={decisionsShown.get(index) ?? NO_DECISIONS}
               retry={index === lastAnswer && lastUser === lastAnswer - 1 && idle && !reportAfter ? () => retry(messages[lastUser]!.content) : undefined}
+              next={
+                // Not while an answer runs, nor after one that was stopped or failed (a later question, an error).
+                conversation && index === lastAnswer && lastAnswer > lastUser && idle && !reportAfter && !turn.error ? (
+                  <NextGestures
+                    message={m}
+                    conversation={conversation}
+                    actions={actions.data?.items}
+                    since={messages[lastUser]?.at}
+                    onChoose={(text) => composer.current?.suggest(text)}
+                  />
+                ) : undefined
+              }
             />
           );
         })}
