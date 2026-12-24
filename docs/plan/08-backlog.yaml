@@ -10234,6 +10234,16 @@ stories:
       - "describe_project and validate_workflow are among Ask's platform readers, with their step labels"
       - "save_workflow, set_workflow_routing, control_work_item and update_work_item are proposals the person confirms (ADR 0158)"
     notes: "ADR 0311, 'Consequences'."
+  - id: S100-07
+    title: "fix(runner): five edits of one file are not one call made five times"
+    stream: S100
+    sprint: 2
+    priority: 1
+    size: S
+    depends_on: []
+    acceptance:
+      - "Edits announced with their path alone never trip the loop limit; the same edit repeated still does"
+    notes: "Found on 2026-12-24: a writer's first run stopped with reason `loop` while it wrote its only document."
   - id: S100-06
     title: "fix(api): a person sets up a workflow through the door and learns what is wrong before it runs"
     stream: S100
