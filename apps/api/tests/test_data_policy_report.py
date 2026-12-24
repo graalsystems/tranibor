@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import event, func, select
+from tranibor_api.config import get_settings
 from tranibor_api.services import data_policy_report
 
 from .conftest import login
@@ -265,3 +266,16 @@ async def test_a_members_space_and_their_own_base_are_never_in_the_report(
     for row in rows:
         if row["subject_kind"] == "usage":
             assert row["raised_by"] is None, row
+
+
+async def test_a_reranking_model_is_a_row_once_named_and_its_verdict_is_what_a_search_does(
+    client: AsyncClient, three: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await policy(client, "off")
+    assert await _rows(client, subject="rerank") == [], "no model is named: nothing to judge"
+    monkeypatch.setattr(get_settings(), "knowledge_rerank_model", "acme/unknown")
+    (row,) = await _rows(client, subject="rerank")
+    assert (row["subject_kind"], row["model"], row["verdict"]) == ("usage", "acme/unknown", "refused")
+    assert row["message"].endswith(data_policy_report.REFUSED_ALONE)
+    monkeypatch.setattr(get_settings(), "knowledge_rerank_model", "acme/attested")
+    assert [r["verdict"] for r in await _rows(client, subject="rerank")] == ["allowed"]

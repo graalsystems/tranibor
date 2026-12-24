@@ -543,6 +543,8 @@ class KnowledgeSearchResult(Dto):
     #: the hits were ranked by their words alone (#2854): the query could not be embedded, or a base holds
     #: vectors of another embedding model and waits for a reindex
     lexical_only: bool = False
+    #: a reranking model ordered the hits (ADR 0381)
+    reranked: bool = False
 
 
 SourceKind = Literal["sharepoint", "confluence", "web", "git", "mcp"]

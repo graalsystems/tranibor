@@ -934,6 +934,7 @@ async def search_knowledge(
             "hits": [asdict(h) for h in result.hits],
             "unavailable": result.unavailable,
             "lexical_only": result.lexical_only,
+            "reranked": result.reranked,
         }
     )
 

@@ -15,7 +15,14 @@ from tranibor_core import CatalogueEntry, GatewayModel, ModelPolicy, Spend, utcn
 from tranibor_core.cache_pricing import ResolvedMultipliers, input_cost_usd
 from tranibor_core.cache_pricing import resolve as resolve_multipliers
 from tranibor_core.data_classes import ASSURANCES, HOSTINGS, ModelFacts, allowed_classes
-from tranibor_core.models import DECISION_MODE, PLATFORM_PROFILES, TIERS, USAGES, is_decision_model
+from tranibor_core.models import (
+    DECISION_MODE,
+    PLATFORM_PROFILES,
+    RERANK_MODE,
+    TIERS,
+    USAGES,
+    is_decision_model,
+)
 from tranibor_core.provider_routes import is_under_route_prefix
 
 from ..db.models import Agent, AgentVersion, ModelCatalogueRow, Organization, Project
@@ -218,9 +225,10 @@ def allowed_classes_of(row: ModelCatalogueRow, policy: dict[str, Any]) -> list[s
 
 def usages_of(model: GatewayModel) -> tuple[str, ...]:
     """What a model the gateway just listed may serve until an administrator says otherwise: an
-    agent, except a decision model (ADR 0121), which only answers decision steps — given to an agent
-    it would be asked to chat and call tools it does not have."""
-    return ("decide",) if model.mode == DECISION_MODE else ("agent",)
+    agent, except a decision model (ADR 0121), which only answers decision steps, and a reranking model
+    (ADR 0381), which only orders passages — given to an agent, either would be asked to chat and call
+    tools it does not have."""
+    return {DECISION_MODE: ("decide",), RERANK_MODE: ("rerank",)}.get(model.mode or "", ("agent",))
 
 
 async def sync(

@@ -818,6 +818,7 @@ export const partsB: Record<keyof typeof english, string> = {
   "partsB.libraryModels.usage.eval": "Évaluation", // lang: fr-ok
   "partsB.libraryModels.usage.decide": "Décisions", // lang: fr-ok
   "partsB.libraryModels.usage.ocr": "Lecture des pages scannées (OCR)", // lang: fr-ok
+  "partsB.libraryModels.usage.rerank": "Classement des résultats de recherche", // lang: fr-ok
   "partsB.libraryModels.notStated": "Non précisé", // lang: fr-ok
   "partsB.libraryModels.priceIn": "Entrée {price}", // lang: fr-ok
   "partsB.libraryModels.priceOut": "Sortie {price}", // lang: fr-ok
