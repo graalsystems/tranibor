@@ -47,6 +47,13 @@ describe("the audit helpers (ADR 0276)", () => {
     expect(actionLabel(t, "assistant.memory.erase")).toBe("Personal use · Erase");
   });
 
+  it("places a member's space, its automations and its policy", () => {
+    expect(actionFamily("space.erase")).toBe("member");
+    expect(actionFamily("space_policy.update")).toBe("policy");
+    expect(actionLabel(t, "space_automation.pause")).toBe("Personal use · Pause");
+    expect(actionLabel(t, "agent.promotion.withdraw")).toBe("Agents · Withdraw");
+  });
+
   it("shortens an id to eight characters", () => {
     expect(shortId("01a25b4d-a11c-7614")).toBe("01a25b4d");
     expect(shortId(null)).toBe("");

@@ -958,6 +958,10 @@ export const admin: Record<keyof typeof english, string> = {
   "admin.audit.family.other": "Autre", // lang: fr-ok
   "admin.audit.verb.create": "Créer", // lang: fr-ok
   "admin.audit.verb.finish": "Fin", // lang: fr-ok
+  "admin.audit.verb.pause": "Mettre en pause", // lang: fr-ok
+  "admin.audit.verb.ask": "Demander", // lang: fr-ok
+  "admin.audit.verb.withdraw": "Retirer", // lang: fr-ok
+  "admin.audit.verb.read": "Consulter", // lang: fr-ok
   "admin.audit.verb.update": "Modifier", // lang: fr-ok
   "admin.audit.verb.delete": "Supprimer", // lang: fr-ok
   "admin.audit.verb.remove": "Retirer", // lang: fr-ok
