@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 "use client";
 
-import { ArrowUp, Loader2, Paperclip, Square } from "lucide-react";
+import { ArrowUp, Loader2, Square, X } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -24,6 +24,7 @@ import type { Mention } from "@/lib/mentions";
 import { keepUnsent, unsent } from "@/lib/unsent";
 import { useMentions } from "./assist/use-mentions";
 import { FileChips } from "./composer-chips";
+import { PlusMenu, type SourcesOf } from "./plus-menu";
 import { Tip } from "./tip";
 import { useComposerFiles, type FileSource, type TicketTarget } from "./use-composer-files";
 
@@ -57,8 +58,6 @@ export interface ComposerHandle {
    * was, and otherwise goes on a new line under what the person wrote.
    */
   suggest: (text: string) => void;
-  /** Writes `@` at the cursor, which opens the list of what may be named; nothing in a box without `assist`. */
-  mention: () => void;
 }
 
 /** What travels with a message besides its text. */
@@ -102,9 +101,9 @@ export interface ComposerAssistHandle {
 }
 
 /**
- * The box a person writes in (S63-91), the same on the Ask home and in a discussion (ADR 0361 §1): one rounded box with the text, the attached files as chips, a paperclip,
- * the discussion's own controls (`tools`: the effort chip, and a slot for more) and a round Send button. Enter
- * sends, Shift+Enter starts a new line (and Enter while an input method is composing, or on an empty box, does
+ * The box a person writes in (S63-91), the same on the Ask home and in a discussion (ADR 0361 §1): one
+ * rounded box with the text, the attached files as chips, a + menu (files, an object, sources, research; S63-173),
+ * the discussion's own controls (`tools`: the mode, and a slot for more) and a round Send button. Enter sends, Shift+Enter starts a new line (and Enter while an input method is composing, or on an empty box, does
  * nothing); the hint is the Send button's tooltip and the box's description for a screen reader. The box grows
  * with what is written up to about 40 % of the window (`composerMaxPx`), then scrolls inside. `sticky` keeps it
  * at the bottom of the scrolling area, over a fade. While a turn runs the box stays editable but Send becomes
@@ -129,6 +128,7 @@ export function Composer({
   assist: Assist,
   initialMentions,
   research,
+  sources,
   placeholder,
   tools,
   above,
@@ -171,9 +171,11 @@ export function Composer({
   initialMentions?: readonly Mention[];
   /** The Research switch (S63-78): when it is on, Send starts a research job with the text instead of a turn. */
   research?: { on: boolean; onChange: (on: boolean) => void };
+  /** The sources Ask reads, listed in the + menu (S63-119). */
+  sources?: SourcesOf;
   /** Replaces the usual placeholder (the home's box says what Ask can be asked). */
   placeholder?: string;
-  /** Controls set in the box's bottom row, after the paperclip and the Research switch: the page's own choices. */
+  /** Controls set in the box's bottom row, after the + menu: the page's own choices. */
   tools?: ReactNode;
   /** Shown just above the box, inside the sticky area: what waits for the person, the jump to the end. */
   above?: ReactNode;
@@ -225,6 +227,7 @@ export function Composer({
     if (!el || at === null) return;
     caretTo.current = null;
     el.setSelectionRange(at, at);
+    setCaret(at); // a selection event of the focus may have said the former place since `write`
     if (at === el.value.length) el.scrollTop = el.scrollHeight;
   }, [text]);
 
@@ -292,6 +295,11 @@ export function Composer({
     void outcome.then((ok) => (ok === false ? restore() : undefined), restore);
   }
 
+  // The + menu's way to `@`: the list of what may be named opens on it.
+  function mention() {
+    if (Assist) replaceRange(caret, caret, /(^|\s)$/.test(text.slice(0, caret)) ? "@" : " @");
+  }
+
   function dropped(list: FileList | File[] | null) {
     if (files && !locked && list && list.length > 0) source.add(Array.from(list));
   }
@@ -315,9 +323,6 @@ export function Composer({
       suggested.current = replaces ? value : null;
       write(next, next.length);
     },
-    mention: () => {
-      if (Assist) replaceRange(caret, caret, /(^|\s)$/.test(text.slice(0, caret)) ? "@" : " @");
-    },
   }));
 
   const empty = !text.trim();
@@ -327,7 +332,7 @@ export function Composer({
   // The start box is the page's own gesture: its paperclip and Send are 44 px under a finger.
   const target = start ? "pointer-coarse:size-11" : "pointer-coarse:size-10";
   return (
-    // Dropping is a pointer shortcut; the paperclip is the keyboard path.
+    // Dropping is a pointer shortcut; the + menu's "Add files" is the keyboard path.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <form
       className={cn(sticky ? "sticky bottom-0 z-10 space-y-2 bg-gradient-to-t from-surface from-70% to-transparent pt-6 pb-3" : "space-y-2")}
@@ -397,6 +402,24 @@ export function Composer({
         )}
       >
         {files && <FileChips chips={source.chips} onRemove={(chip) => source.remove(chip)} testid={testid} disabled={locked} />}
+        {/* Research changes what Send does: it is said in the box, and taken off there (S63-173). */}
+        {research?.on && (
+          <button
+            type="button"
+            data-testid="research-chip"
+            disabled={locked}
+            aria-label={t("ask.research.off")}
+            title={t("ask.research.switchHint")}
+            onClick={() => {
+              research.onChange(false);
+              field.current?.focus();
+            }}
+            className="mt-3 ml-3 inline-flex h-7 items-center gap-1.5 rounded border border-primary-line bg-primary-subtle px-2 text-xs font-medium text-primary-text disabled:opacity-40 pointer-coarse:h-10"
+          >
+            {t("ask.research.switch")}
+            <X size={13} aria-hidden />
+          </button>
+        )}
         <Textarea
           aria-label={t("ask.composerLabel")}
           // A combobox while a list is open (ADR 0361): a plain message field the rest of the time.
@@ -446,55 +469,33 @@ export function Composer({
             {files ? ` ${t("ask.attachHint")}` : ""}
           </span>
         )}
-        {/* The controls wrap to a second line when the row is full (a 360 px phone, in French, with the Research
-            switch, the effort and the model): the Send button keeps its place and its size at the end (S63-92). */}
+        {/* The controls wrap to a second line when the row is full (a 360 px phone, with a Custom mode and the home's
+            scope): the Send button keeps its place and its size at the end (S63-92). */}
         <div className="flex items-end gap-1 px-2 pb-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1" data-testid="composer-tools">
             {files && (
-              <>
-                <input
-                  ref={picker}
-                  type="file"
-                  multiple
-                  hidden
-                  accept={DISCUSSION_ACCEPT}
-                  data-testid={`${testid}-file-input`}
-                  onChange={(event) => {
-                    const chosen = event.target.files;
-                    dropped(chosen);
-                    event.target.value = "";
-                  }}
-                />
-                <Tip label={t("ask.attachHint")} align="start">
-                  <button
-                    type="button"
-                    aria-label={t("ask.attach")}
-                    disabled={locked}
-                    onClick={() => picker.current?.click()}
-                    className={cn("inline-flex size-8 items-center justify-center rounded text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink disabled:opacity-40", target)}
-                  >
-                    <Paperclip size={17} aria-hidden />
-                  </button>
-                </Tip>
-              </>
+              <input
+                ref={picker}
+                type="file"
+                multiple
+                hidden
+                accept={DISCUSSION_ACCEPT}
+                data-testid={`${testid}-file-input`}
+                onChange={(event) => {
+                  const chosen = event.target.files;
+                  dropped(chosen);
+                  event.target.value = "";
+                }}
+              />
             )}
-            {research && (
-              <button
-                type="button"
-                role="switch"
-                aria-checked={research.on}
-                disabled={locked}
-                title={t("ask.research.switchHint")}
-                onClick={() => research.onChange(!research.on)}
-                data-testid="research-switch"
-                className={cn(
-                  "h-8 rounded border px-3 text-xs font-medium transition-colors disabled:opacity-40 pointer-coarse:h-10",
-                  research.on ? "border-primary-line bg-primary-subtle text-primary-text" : "border-transparent text-ink-muted hover:bg-surface-muted hover:text-ink",
-                )}
-              >
-                {t("ask.research.switch")}
-              </button>
-            )}
+            <PlusMenu
+              onFiles={files ? () => picker.current?.click() : undefined}
+              onMention={Assist ? mention : undefined}
+              sources={sources}
+              research={research}
+              disabled={locked}
+              target={target}
+            />
             {tools}
             {dragging && files && (
               <span className="truncate px-1 text-xs text-primary-text" role="status">

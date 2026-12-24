@@ -387,7 +387,8 @@ describe("asking from the home", () => {
 
   it("has the Research switch: the hand-over then says to start a research job", async () => {
     wrap(<HomePage />);
-    fireEvent.click(screen.getByRole("switch", { name: "Research" }));
+    fireEvent.click(screen.getByTestId("plus-menu"));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Research" }));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "Benchmark" } });
     fireEvent.click(screen.getByRole("button", { name: "Start research" }));
     await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/ask/c1"));

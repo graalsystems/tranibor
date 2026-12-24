@@ -2,12 +2,12 @@
 /** `@` names an object and `/` lists six gestures (S63-175, ADR 0361 §4 and §5). */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createRef, useState } from "react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ComposerAssist } from "@/components/ask/assist/composer-assist";
 import { AskThread } from "@/components/ask/ask-thread";
 import { AskStart } from "@/components/ask/ask-start";
-import { Composer, type ComposerHandle } from "@/components/ask/composer";
+import { Composer } from "@/components/ask/composer";
 import { handOver, takeHandOver } from "@/lib/ask-handoff";
 import { LOCALE_KEY } from "@/lib/i18n";
 import { mentionsIn, tokenOf, type Mention } from "@/lib/mentions";
@@ -205,13 +205,13 @@ describe("@", () => {
     expect(onSend).toHaveBeenCalledWith("see @ACME-12", { files: [], images: [], mentions: [item] });
   });
 
-  it("is written by the handle, with a space before it when needed", () => {
-    const ref = createRef<ComposerHandle>();
-    wrap(<Composer ref={ref} onSend={vi.fn()} assist={ComposerAssist} />);
+  it("is written by the + menu, with a space before it when needed", () => {
+    wrap(<Composer onSend={vi.fn()} assist={ComposerAssist} />);
     type("about");
     fireEvent.blur(field());
     fireEvent.focus(field());
-    ref.current!.mention();
+    fireEvent.click(screen.getByTestId("plus-menu"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mention an object" }));
     return waitFor(() => {
       expect(field()).toHaveValue("about @");
       expect(screen.getByRole("status")).toHaveTextContent("Type a name");
@@ -267,7 +267,7 @@ describe("/", () => {
     type("/res");
     press("Enter");
     expect(field()).toHaveValue("");
-    expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("button", { name: "Remove Research" })).toBeInTheDocument();
   });
 
   it("is said in the person's language, and an accent need not be typed", () => {

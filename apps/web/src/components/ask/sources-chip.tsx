@@ -2,20 +2,17 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Plug } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { startConnection } from "@/components/assistants/connected-accounts";
-import { Popover } from "@/components/popover";
 import { SourceName } from "@/components/source-name";
 import { assistantsApi, type ConversationSource } from "@/lib/assistants-api";
-import { cn } from "@/lib/cn";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 /**
  * The MCP servers a discussion may use as the person (S63-119, ADR 0277): with `conversation`, its own rules apply
  * (empty unless it runs the house assistant); with `org` alone, what the organisation has opened. Read once a minute
- * at most; a failure leaves the chip out rather than showing an error where nothing was asked.
+ * at most; a failure leaves the sources out rather than showing an error where nothing was asked.
  */
 export function useConversationSources(where: {
   conversation?: string | null;
@@ -55,30 +52,22 @@ export const needsConnection = (source: ConversationSource): boolean =>
   source.state !== "ready";
 
 /**
- * The sources of a discussion as a chip in the composer, beside the model's (S63-119): the count of sources Ask can
- * use, a warning dot when one needs the person to connect, and a list with a Connect button per source that brings
- * her back to this discussion (`returnTo`). Hidden when there is none to show or the read failed.
+ * The sources of a discussion, listed in the box's + menu (S63-119, S63-173), with a Connect button per source that
+ * brings the person back to this discussion (`returnTo`).
  */
-export function SourcesChip({
-  conversation,
+export function SourcesList({
+  items,
   returnTo,
-  disabled = false,
 }: {
-  conversation?: string | null;
+  items: ConversationSource[];
   returnTo?: string | null;
-  disabled?: boolean;
 }) {
   const { t } = useMessages();
   const { org } = useSession();
-  const sources = useConversationSources({ conversation, org });
   const [error, setError] = useState<string | null>(null);
-  const items = sources.data?.items ?? [];
-  if (sources.isError || items.length === 0) return null;
-  const missing = items.filter(needsConnection).length;
-  const label =
-    missing > 0
-      ? t("ask.sourcesChipWarn", { n: items.length, missing })
-      : t("ask.sourcesChip", { n: items.length });
+  // It replaces the menu it is opened from: the focus, on an entry now gone, comes here.
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => root.current?.focus(), []);
 
   async function connect(source: ConversationSource) {
     setError(null);
@@ -95,46 +84,10 @@ export function SourcesChip({
   }
 
   return (
-    <Popover
-      label={t("ask.sourcesTitle")}
-      placement="above"
-      className="w-[min(22rem,calc(100vw-2rem))] p-1.5"
-      rootClassName="min-w-0"
-      trigger={
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label={label}
-          title={label}
-          data-testid="sources-chip"
-          className={cn(
-            "relative inline-flex h-8 max-w-full items-center gap-1.5 rounded px-2.5 text-xs font-medium text-ink-muted transition-colors sm:max-w-48",
-            "hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 pointer-coarse:h-10",
-          )}
-        >
-          <Plug size={14} aria-hidden className="shrink-0" />
-          <span className="hidden truncate sm:inline">
-            {t("ask.sourcesChipWord")}
-          </span>
-          {/* The word and the count read "Sources 1", which the accessible name begins with (axe's
-              label-content-name-mismatch); a lone space takes no room between flex items. */}{" "}
-          <span aria-hidden data-testid="sources-count">
-            {items.length}
-          </span>
-          {missing > 0 && (
-            <span
-              aria-hidden
-              data-testid="sources-warning"
-              className="size-2 shrink-0 rounded-pill bg-[var(--tranibor-warn,#d97706)]"
-            />
-          )}
-          <ChevronDown size={12} aria-hidden className="shrink-0" />
-        </button>
-      }
-    >
-      {() => (
         <div
-          className="max-h-96 space-y-1 overflow-y-auto"
+          ref={root}
+          tabIndex={-1}
+          className="space-y-1 focus:outline-none"
           data-testid="sources-list"
         >
           <p className="px-2 pt-1 text-xs font-medium text-ink-muted">
@@ -182,7 +135,5 @@ export function SourcesChip({
             </div>
           ))}
         </div>
-      )}
-    </Popover>
   );
 }

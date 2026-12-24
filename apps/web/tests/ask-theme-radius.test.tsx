@@ -26,29 +26,29 @@ const FIXED = /(?:^|\s)rounded(?:-[a-z]{1,2})?-\[|(?:^|\s)rounded-full(?:\s|$)/;
 const classOf = (el: Element) => el.getAttribute("class") ?? "";
 
 describe("the Ask composers follow the theme's radius", () => {
-  it("the discussion composer's box, Attach and Send use theme utilities", () => {
+  it("the discussion composer's box, the + button and Send use theme utilities", () => {
     wrap(<Composer onSend={vi.fn()} files={{ conversation: "c1", ticket: null }} />);
     const box = screen.getByTestId("composer").querySelector("div[class*='rounded-panel']");
     expect(box).not.toBeNull();
     const send = screen.getByRole("button", { name: "Send" });
-    for (const el of [box!, screen.getByRole("button", { name: "Attach files" }), send]) {
+    for (const el of [box!, screen.getByTestId("plus-menu"), send]) {
       expect(classOf(el)).not.toMatch(FIXED);
     }
     expect(classOf(send)).toMatch(/(?:^|\s)rounded(?:\s|$)/);
   });
 
-  it("the Ask home's box, Attach and Send use theme utilities", () => {
+  it("the Ask home's box, the + button and Send use theme utilities", () => {
     wrap(<AskStart />);
     const box = screen.getByLabelText("Message").closest("[class*='rounded-panel']");
     expect(box).not.toBeNull();
     const send = screen.getByRole("button", { name: "Send" });
-    for (const el of [box!, screen.getByRole("button", { name: "Attach files" }), send]) {
+    for (const el of [box!, screen.getByTestId("plus-menu"), send]) {
       expect(classOf(el)).not.toMatch(FIXED);
     }
     expect(classOf(send)).toMatch(/(?:^|\s)rounded(?:\s|$)/);
   });
 
-  it.each(["sources-chip", "mode-chip", "composer"])("%s draws its buttons as controls, not pills", (file) => {
+  it.each(["plus-menu", "mode-chip", "composer"])("%s draws its buttons as controls, not pills", (file) => {
     // A square theme sets the controls' radius; the pills have their own (ADR 0210), and one left in the box stays round.
     const source = readFileSync(join(process.cwd(), `src/components/ask/${file}.tsx`), "utf8");
     expect(source).not.toMatch(/\bh-8 [^"]*rounded-pill/);

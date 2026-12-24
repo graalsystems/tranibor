@@ -78,19 +78,25 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+/** Research is a switch of the + menu (S63-173); once on, a chip in the box says so. */
+function toggleResearch(name = "Research") {
+  fireEvent.click(screen.getByTestId("plus-menu"));
+  fireEvent.click(screen.getByRole("menuitemcheckbox", { name }));
+}
+const researchOn = () => screen.queryByTestId("research-chip") !== null;
+
 describe("the Research switch", () => {
   it("sends the question as a research job, not as a turn, and switches itself off", async () => {
     mocks.startConversationJob.mockResolvedValue(job());
     wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
-    const toggle = screen.getByRole("switch", { name: "Research" });
-    expect(toggle).toHaveAttribute("aria-checked", "false");
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(researchOn()).toBe(false);
+    toggleResearch();
+    expect(researchOn()).toBe(true);
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Benchmark salaries" } });
     fireEvent.click(screen.getByRole("button", { name: "Start research" }));
     await waitFor(() => expect(mocks.startConversationJob).toHaveBeenCalledExactlyOnceWith("c1", { task: "research", question: "Benchmark salaries" }));
     expect(mocks.streamTurn).not.toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Research" })).toHaveAttribute("aria-checked", "false"));
+    await waitFor(() => expect(researchOn()).toBe(false));
   });
 
   it("sends a normal turn while it is off", async () => {
@@ -105,17 +111,17 @@ describe("the Research switch", () => {
   it("says so when the research could not be started, and keeps the switch on", async () => {
     mocks.startConversationJob.mockRejectedValue(new Error("Forbidden"));
     wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
-    fireEvent.click(screen.getByRole("switch", { name: "Research" }));
+    toggleResearch();
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "q" } });
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
     expect(await screen.findByText("Forbidden")).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "Research" })).toHaveAttribute("aria-checked", "true");
+    expect(researchOn()).toBe(true);
   });
 
   it("gives the question back when the research could not be started", async () => {
     mocks.startConversationJob.mockRejectedValue(new Error("Forbidden"));
     wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
-    fireEvent.click(screen.getByRole("switch", { name: "Research" }));
+    toggleResearch();
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "A long question to keep" } });
     fireEvent.keyDown(screen.getByLabelText("Message"), { key: "Enter" });
     await screen.findByText("Forbidden");
@@ -126,7 +132,8 @@ describe("the Research switch", () => {
     window.localStorage.setItem(LOCALE_KEY, "fr");
     try {
       wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
-      expect(screen.getByRole("switch", { name: "Recherche" })).toBeInTheDocument();
+      toggleResearch("Recherche"); // lang: fr-ok
+      expect(screen.getByRole("button", { name: "Retirer Recherche" })).toHaveTextContent("Recherche"); // lang: fr-ok
     } finally {
       window.localStorage.removeItem(LOCALE_KEY);
     }
@@ -148,7 +155,7 @@ describe("research asked for on the Ask home (ADR 0361 §1)", () => {
     wrap(<AskThread id="c1" conversation={{ ...summary, messages: [] } as never} />);
     expect(await screen.findByText("Forbidden")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText("Message")).toHaveValue("Benchmark salaries"));
-    expect(screen.getByRole("switch", { name: "Research" })).toHaveAttribute("aria-checked", "true");
+    expect(researchOn()).toBe(true);
   });
 });
 

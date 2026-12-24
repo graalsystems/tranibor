@@ -62,11 +62,14 @@ function wrap(ui: ReactNode) {
   return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>);
 }
 
+/** The query client tells its watchers on a timer: the models read, then drawn. */
+const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 10)));
+
 /** The list of exact models and efforts, one step from the modes (ADR 0361 §2). */
 async function openPrecise() {
   // The models are read: the menu has its modes, and the entry under them.
   await waitFor(() => expect(mocks.conversationModels).toHaveBeenCalled());
-  await act(async () => undefined);
+  await settle();
   const chip = await screen.findByTestId("mode-chip");
   fireEvent.click(chip);
   const entry = screen.queryByRole("menuitem", { name: /^(Choose a precise model…|Choisir un modèle précis…)$/ }); // lang: fr-ok
@@ -323,7 +326,7 @@ describe("one mode in place of the effort and the model (S63-172, ADR 0361 §2)"
   async function openModes(conversation: object = thread) {
     wrap(<AskThread id="c1" conversation={conversation as never} />);
     await waitFor(() => expect(mocks.conversationModels).toHaveBeenCalled());
-    await act(async () => undefined);
+    await settle();
     fireEvent.click(screen.getByTestId("mode-chip"));
   }
 
@@ -373,7 +376,7 @@ describe("one mode in place of the effort and the model (S63-172, ADR 0361 §2)"
     mocks.updateConversation.mockResolvedValue({ ...fresh, model: opus.name, effort: "high" });
     wrap(<AskPage />);
     await waitFor(() => expect(mocks.conversationModels).toHaveBeenCalled());
-    await act(async () => undefined);
+    await settle();
     fireEvent.click(screen.getByTestId("mode-chip"));
     fireEvent.click(screen.getByRole("menuitemradio", { name: "Thorough" }));
     fireEvent.change(screen.getByLabelText("Message"), { target: { value: "Weigh it" } });

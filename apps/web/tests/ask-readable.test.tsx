@@ -280,14 +280,15 @@ describe("the requests waiting for the person", () => {
 });
 
 describe("the composer", () => {
-  it("is one box: the hint is a description and a tooltip, not a sentence under it, and the paperclip opens the picker", () => {
+  it("is one box: the hint is a description and a tooltip, not a sentence under it, and the + menu opens the picker", () => {
     wrap(<Composer onSend={vi.fn()} files={{ conversation: "c1", ticket: null }} />);
     const box = screen.getByLabelText("Message");
     expect(box).toHaveAccessibleDescription(/Enter to send, Shift\+Enter for a new line\./);
     expect(screen.getByText(/^Enter to send/)).toHaveClass("sr-only");
     const input = screen.getByTestId<HTMLInputElement>("composer-file-input");
     const click = vi.spyOn(input, "click");
-    fireEvent.click(screen.getByRole("button", { name: "Attach files" }));
+    fireEvent.click(screen.getByTestId("plus-menu"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Add files" }));
     expect(click).toHaveBeenCalledOnce();
   });
 

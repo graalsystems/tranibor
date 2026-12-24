@@ -8,9 +8,9 @@ import {
   within,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { SourcesChip } from "@/components/ask/sources-chip";
+import { PlusMenu, type SourcesOf } from "@/components/ask/plus-menu";
 
-// The sources chip (S63-119, ADR 0277): the MCP servers a discussion may use as the person.
+// The sources of the + menu (S63-119, ADR 0277; S63-173): the MCP servers a discussion may use as the person.
 
 vi.mock("@/lib/session", () => ({ useSession: () => ({ org: "northwind" }) }));
 const connection = vi.hoisted(() => ({ startConnection: vi.fn() }));
@@ -52,16 +52,24 @@ const again = {
   state: "reconnect",
 };
 
-function show(props: Parameters<typeof SourcesChip>[0] = {}) {
+function show(sources: SourcesOf = {}) {
   return render(
     <QueryClientProvider
       client={
         new QueryClient({ defaultOptions: { queries: { retry: false } } })
       }
     >
-      <SourcesChip {...props} />
+      <PlusMenu sources={sources} disabled={false} target="" />
     </QueryClientProvider>,
   );
+}
+
+/** The + button, once the sources are read. */
+const plus = () => screen.findByTestId("plus-menu");
+/** The list of sources, one entry into the menu. */
+async function openSources() {
+  fireEvent.click(await plus());
+  fireEvent.click(screen.getByRole("menuitem", { name: /^Sources/ }));
 }
 
 beforeEach(() => {
@@ -69,23 +77,25 @@ beforeEach(() => {
   connection.startConnection.mockResolvedValue(undefined);
 });
 
-describe("the sources chip", () => {
+describe("the sources in the + menu", () => {
   it("asks for the discussion's sources, counts them and shows no warning when all are ready", async () => {
     mocks.conversationSources.mockResolvedValue({ items: [ready] });
     show({ conversation: "c1" });
-    const chip = await screen.findByTestId("sources-chip");
+    const button = await plus();
     expect(mocks.conversationSources).toHaveBeenCalledWith({
       conversation: "c1",
       org: null,
     });
-    expect(chip).toHaveAccessibleName("Sources 1, usable by Ask");
+    expect(button).toHaveAccessibleName("Add");
     expect(screen.queryByTestId("sources-warning")).toBeNull();
+    fireEvent.click(button);
+    expect(screen.getByRole("menuitem", { name: "Sources 1, usable by Ask" })).toBeInTheDocument();
   });
 
   it("reads the organisation's sources when there is no discussion yet", async () => {
     mocks.conversationSources.mockResolvedValue({ items: [ready] });
     show();
-    await screen.findByTestId("sources-chip");
+    await plus();
     expect(mocks.conversationSources).toHaveBeenCalledWith({
       conversation: null,
       org: "northwind",
@@ -97,10 +107,11 @@ describe("the sources chip", () => {
       items: [ready, jira, signin, again],
     });
     show({ conversation: "c1" });
-    const chip = await screen.findByTestId("sources-chip");
+    const button = await plus();
     expect(screen.getByTestId("sources-warning")).toBeInTheDocument();
-    expect(chip).toHaveAccessibleName("Sources 4, usable by Ask, 3 to connect");
-    fireEvent.click(chip);
+    expect(button).toHaveAccessibleName("Add, 3 to connect");
+    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sources 4, usable by Ask, 3 to connect" }));
     const list = within(screen.getByTestId("sources-list"));
     expect(
       list.getByRole("button", { name: "Connect Jira" }),
@@ -125,7 +136,7 @@ describe("the sources chip", () => {
       ],
     });
     show({ conversation: "c1" });
-    fireEvent.click(await screen.findByTestId("sources-chip"));
+    await openSources();
     const link = within(screen.getByTestId("source-ophelie")).getByRole("link", { name: /Keystone/ });
     expect(link).toHaveAttribute("href", "https://keystone.test");
     expect(link).toHaveAttribute("target", "_blank");
@@ -138,7 +149,7 @@ describe("the sources chip", () => {
   it("connects a source and brings the person back to this discussion", async () => {
     mocks.conversationSources.mockResolvedValue({ items: [jira] });
     show({ conversation: "c1", returnTo: "/ask/c1" });
-    fireEvent.click(await screen.findByTestId("sources-chip"));
+    await openSources();
     fireEvent.click(screen.getByRole("button", { name: "Connect Jira" }));
     await waitFor(() =>
       expect(connection.startConnection).toHaveBeenCalledWith(
@@ -164,7 +175,7 @@ describe("the sources chip", () => {
       ],
     });
     show({ conversation: "c1" });
-    fireEvent.click(await screen.findByTestId("sources-chip"));
+    await openSources();
     fireEvent.click(screen.getByRole("button", { name: "Give your secret Ledger" }));
     expect(assign).toHaveBeenCalledWith("/account?org=northwind#connector-secrets");
     expect(connection.startConnection).not.toHaveBeenCalled();
@@ -175,13 +186,13 @@ describe("the sources chip", () => {
     mocks.conversationSources.mockRejectedValue(new Error("boom"));
     const first = show({ conversation: "c1" });
     await waitFor(() => expect(mocks.conversationSources).toHaveBeenCalled());
-    expect(screen.queryByTestId("sources-chip")).toBeNull();
+    expect(screen.queryByTestId("plus-menu")).toBeNull();
     first.unmount();
     mocks.conversationSources.mockResolvedValue({ items: [] });
     show({ conversation: "c2" });
     await waitFor(() =>
       expect(mocks.conversationSources).toHaveBeenCalledTimes(2),
     );
-    expect(screen.queryByTestId("sources-chip")).toBeNull();
+    expect(screen.queryByTestId("plus-menu")).toBeNull();
   });
 });
