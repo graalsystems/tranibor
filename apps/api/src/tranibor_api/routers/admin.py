@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Query, Response, status
 from sqlalchemy import func, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import contains_eager
 from tranibor_adapters.registry import allowed_executor_kinds
 from tranibor_contracts import Role
@@ -17,6 +18,7 @@ from tranibor_core.images import is_digest_pinned
 from tranibor_core.models import KNOWN_BACKEND_CAPABILITIES
 
 from ..audit import record
+from ..browser_sessions import revoke_user_sessions
 from ..db.models import (
     AuditLog,
     BackendRegistryRow,
@@ -31,6 +33,7 @@ from ..db.session import in_platform_scope
 from ..deps import Config, Db, Me, Pagination, is_instance_admin, require_platform_admin
 from ..errors import conflict, forbidden, not_found, unprocessable
 from ..keyset import keyset_page
+from ..rbac import Principal
 from ..schemas import (
     AgentBackendInfo,
     AgentBackendUpdate,
@@ -48,7 +51,7 @@ from ..schemas import (
     SecretsRewrap,
 )
 from ..schemas.network import NetworkActivity, NetworkActivityRow
-from ..services.audit_reading import entry_detail, entry_of, readable_scope
+from ..services.audit_reading import entry_detail, entry_of, names_the_person, readable_scope
 from ..services.capacity import platform_capacity
 from ..services.memberships import after_membership_ended, after_membership_started, after_role_changed
 
@@ -438,9 +441,15 @@ async def add_member(org: str, body: MembershipUpsert, session: Db, principal: M
     operation_id="removeMember",
 )
 async def remove_member(
-    org: str, user_id: str, session: Db, principal: Me, project: Annotated[str | None, Query()] = None
+    org: str,
+    user_id: str,
+    session: Db,
+    principal: Me,
+    project: Annotated[str | None, Query()] = None,
+    everywhere: Annotated[bool, Query()] = False,
 ) -> Response:
-    """Remove a membership — from the organisation, or from the one named project.
+    """Remove a membership — from the organisation, or from the one named project — or, with `everywhere`,
+    every one the person holds in the organisation and its projects, their open sessions ended with them.
 
     The last `org_admin` cannot be removed: an organisation without an administrator can then
     only be managed through the database. An administrator may remove themselves if another remains.
@@ -454,6 +463,11 @@ async def remove_member(
         raise not_found("Organisation", org)
     if not principal.can(Permission.MEMBER_MANAGE, org, project):
         raise forbidden("managing members needs the project_owner or org_admin role")
+    if everywhere:
+        if project:
+            raise unprocessable("`everywhere` removes the person from every project: name none")
+        await _remove_everywhere(session, principal, organization, user_id)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
     project_id = None
     if project:
         project_row = (
@@ -475,20 +489,8 @@ async def remove_member(
     ).scalar_one_or_none()
     if membership is None:
         raise not_found("Membership", f"{user_id} in {org}" + (f"/{project}" if project else ""))
-    if membership.role == str(Role.ORG_ADMIN) and project_id is None:
-        administrateurs = (
-            await session.execute(
-                select(func.count())
-                .select_from(Membership)
-                .where(
-                    Membership.org_id == organization.id,
-                    Membership.project_id.is_(None),
-                    Membership.role == str(Role.ORG_ADMIN),
-                )
-            )
-        ).scalar_one()
-        if administrateurs <= 1:
-            raise conflict(f"the last administrator of {org} cannot be removed: appoint another one first")
+    if project_id is None:
+        await _not_the_last_administrator(session, organization, membership)
     await session.delete(membership)
     await session.flush()
     await record(
@@ -506,16 +508,97 @@ async def remove_member(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+async def _not_the_last_administrator(
+    session: AsyncSession, organization: Organization, membership: Membership
+) -> None:
+    """409 when this organisation membership is its last `org_admin`."""
+    if membership.role != str(Role.ORG_ADMIN):
+        return
+    administrators = (
+        await session.execute(
+            select(func.count())
+            .select_from(Membership)
+            .where(
+                Membership.org_id == organization.id,
+                Membership.project_id.is_(None),
+                Membership.role == str(Role.ORG_ADMIN),
+            )
+        )
+    ).scalar_one()
+    if administrators <= 1:
+        raise conflict(
+            f"the last administrator of {organization.slug} cannot be removed: appoint another one first"
+        )
+
+
+async def _remove_everywhere(
+    session: AsyncSession, principal: Principal, organization: Organization, user_id: str
+) -> None:
+    """A person leaves: every membership they hold in the organisation goes, then their sessions end, in one
+    transaction. Each membership leaves its own `member.remove`, as when they are removed one by one."""
+    if principal.org_roles.get(organization.slug) != Role.ORG_ADMIN:
+        raise forbidden(f"removing a person from every project of {organization.slug} takes its org_admin")
+    held = (
+        await session.execute(
+            select(Membership, Project.slug)
+            .outerjoin(Project, Project.id == Membership.project_id)
+            .where(Membership.org_id == organization.id, Membership.user_id == user_id)
+            .order_by(Membership.project_id.is_not(None), Project.slug)
+        )
+    ).all()
+    user = await session.get(User, user_id)
+    # A machine account is not a person: its own route removes it, its tokens with it (ADR 0131).
+    if not held or user is None or user.is_service:
+        raise not_found("Membership", f"{user_id} in {organization.slug}")
+    for membership, _ in held:
+        if membership.project_id is None:
+            await _not_the_last_administrator(session, organization, membership)
+    of_organisation = any(membership.project_id is None for membership, _ in held)
+    project_ids = [membership.project_id for membership, _ in held if membership.project_id is not None]
+    for membership, project in held:
+        await session.delete(membership)
+        await record(
+            session,
+            principal,
+            "member.remove",
+            org_id=organization.id,
+            target_type="user",
+            target_id=user_id,
+            project=project,
+            everywhere=True,
+        )
+    # Once every row is gone, so that nothing is handed over or kept by a role about to end. The
+    # organisation's ending covers its projects; without one, each project's says so.
+    for project_id in [None] if of_organisation else project_ids:
+        await after_membership_ended(session, principal, organization, user_id, project_id=project_id)
+    # Another person's rows, which the identity RLS lets the platform scope alone write (ADR 0130, 6). Written
+    # out before the scope closes: with no membership left, the person is out of this organisation's sight.
+    async with in_platform_scope(session):
+        ended = await revoke_user_sessions(session, user)
+        await session.flush()
+    await record(
+        session,
+        principal,
+        "user.sessions.revoke",
+        org_id=organization.id,
+        target_type="user",
+        target_id=user_id,
+        reason="removed from the organisation",
+        ended=ended,
+    )
+
+
 def _like_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 @router.get("/audit", response_model=AuditPage, operation_id="listAudit")
-async def list_audit(
+async def list_audit(  # noqa: PLR0913 - one query parameter per filter
     session: Db,
     principal: Me,
     page: Pagination,
     actor: Annotated[str | None, Query()] = None,
+    person: Annotated[str | None, Query()] = None,
     target_type: Annotated[str | None, Query()] = None,
     action: Annotated[str | None, Query()] = None,
     since: Annotated[datetime | None, Query()] = None,
@@ -533,6 +616,8 @@ async def list_audit(
         # still bounds which people an e-mail can resolve to.
         by_email = select(User.id).where(func.lower(User.email) == actor.lower())
         query = query.where(or_(AuditLog.actor_id == actor, AuditLog.actor_id.in_(by_email)))
+    if person:
+        query = query.where(names_the_person(person))
     if target_type:
         query = query.where(AuditLog.target_type == target_type)
     if action:

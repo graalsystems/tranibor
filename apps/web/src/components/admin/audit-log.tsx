@@ -2,6 +2,7 @@
 "use client";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState } from "react";
 import { OutcomeBadge } from "@/components/admin/audit/outcome-badge";
 import { CopyButton } from "@/components/ask/message-actions";
@@ -31,18 +32,20 @@ const endOfDay = (day: string) => (day ? new Date(`${day}T23:59:59.999`).toISOSt
  * actor (by id or e-mail), the action family, the kind of target and the dates filter on the server; the search
  * box finds words in the entries loaded so far, and Next on the last loaded page asks the server for the
  * following one. It is a log: no tick, no gesture, no Create. The API returns only the organisations where one
- * REALLY may read it (`audit:read`).
+ * REALLY may read it (`audit:read`). `person` narrows it to what one person did or had done to them: the
+ * member's page links here with it, since it shows the last entries only.
  */
-export function AuditLog() {
+export function AuditLog({ person = "" }: { person?: string }) {
   const { t } = useMessages();
   const empty = { actor: "", target_type: "", action: "", since: "", until: "" };
   const [form, setForm] = useState(empty);
   const [filters, setFilters] = useState(empty);
   const pages = useInfiniteQuery({
-    queryKey: ["audit", filters],
+    queryKey: ["audit", filters, person],
     queryFn: ({ pageParam }) =>
       api.audit({
         ...filters,
+        ...(person && { person }),
         since: startOfDay(filters.since),
         until: endOfDay(filters.until),
         cursor: pageParam,
@@ -148,6 +151,13 @@ export function AuditLog() {
   return (
     <Card title={t("admin.audit.title")}>
       <div className="space-y-3">
+        {person && (
+          <p className="flex flex-wrap gap-x-3 text-sm" data-testid="audit-person">
+            <span>{t("admin.audit.onePerson")}</span>
+            <Link href={`/admin/members/${encodeURIComponent(person)}`}>{t("admin.audit.theirPage")}</Link>
+            <Link href="/admin/audit">{t("admin.audit.everyone")}</Link>
+          </p>
+        )}
         <form
           className="flex flex-wrap items-end gap-2 text-sm"
           aria-label={t("admin.audit.filters")}

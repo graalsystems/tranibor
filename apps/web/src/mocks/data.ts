@@ -4633,6 +4633,9 @@ export async function mockApi<T>(path: string, init: RequestInit = {}): Promise<
   if (method === "GET" && profileRoute) {
     return mockMemberProfile(decodeURIComponent(profileRoute[1] ?? ""), decodeURIComponent(profileRoute[2] ?? "")) as T;
   }
+  if (method === "POST" && /^\/orgs\/[^/]+\/members\/[^/]+\/sessions\/revocation$/.test(bare)) {
+    return { revoked: decodeURIComponent(bare.split("/")[4] ?? ""), ended: 1 } as T;
+  }
   if (bare === "/me/avatar") {
     // The demo stores no file: a drawn photo stands in for the one uploaded (a `data:` image, allowed by the CSP).
     me.avatar_url = method === "PUT" ? MOCK_AVATAR : null;

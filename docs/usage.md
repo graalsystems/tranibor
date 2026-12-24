@@ -4906,8 +4906,14 @@ else, as on a profile, ADR 0162).
 organisation role, last sign-in and status (**Active**, or **Invited** for a person who never signed in), with search,
 sortable columns and pages. It reads every page of the API before drawing the table, so a person whose memberships
 straddle two pages is one row. A row opens the member's page, which holds what the list no longer does: the
-organisation role (changed once confirmed), the removal from the organisation, the projects, the groups, the status and
-the linked forge accounts. **Invite a member** opens `/admin/members/new`. A project's **Members** page still reads 50
+organisation role (changed once confirmed), the projects, the groups, the status and the linked forge accounts. Its menu
+holds two gestures, each confirmed: **End all their sessions** (with a reason; the person may sign in again) and **Remove
+from the organisation**, which takes their role in the organisation and in every project and ends their sessions, at once
+(OR-1222-member-leaves). Over the API, `DELETE /orgs/{org}/members/{user_id}` removes the organisation's role only,
+`?project=<slug>` one project's, and `?everywhere=true` does what the page does. A person whose identity provider still
+gives them a role is a member again at their next sign-in: the confirmation says so. The page's audit log shows the last
+events and links to all of them (`/admin/audit?person=<id>`: what the person did, and what was done to them).
+**Invite a member** opens `/admin/members/new`. A project's **Members** page still reads 50
 at a time and shows **More**.
 
 **Naming a project, a group or a person** (OR-1213-01) is the same gesture in every form: type a few letters of the name

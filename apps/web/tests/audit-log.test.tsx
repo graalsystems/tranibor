@@ -28,10 +28,10 @@ const entry = (id: string, actor: string, action: string, extra: Partial<Entry> 
   }) as Entry;
 const meta = (next: string | null) => ({ has_more: next !== null, next_cursor: next });
 
-function show() {
+function show(person?: string) {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <AuditLog />
+      <AuditLog person={person} />
     </QueryClientProvider>,
   );
 }
@@ -43,6 +43,15 @@ describe("the audit log", () => {
   beforeEach(() => {
     vi.mocked(api.audit).mockReset();
     push.mockReset();
+  });
+
+  it("keeps what names one person when a member's page links it, and says how to see the rest", async () => {
+    vi.mocked(api.audit).mockResolvedValue({ items: [entry("1", "u2", "member.invite")], meta: meta(null) });
+    show("u2");
+    const note = await screen.findByTestId("audit-person");
+    expect(within(note).getByRole("link", { name: "Their page" })).toHaveAttribute("href", "/admin/members/u2");
+    expect(within(note).getByRole("link", { name: "Show the whole log" })).toHaveAttribute("href", "/admin/audit");
+    await waitFor(() => expect(api.audit).toHaveBeenCalledWith(expect.objectContaining({ person: "u2" })));
   });
 
   it("searches the loaded entries, pages through the server's, and has no tick nor Create", async () => {

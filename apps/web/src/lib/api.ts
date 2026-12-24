@@ -232,6 +232,7 @@ import type {
   NoticeConnectorTest,
   Avatar,
   MemberProfile,
+  SessionsRevoked,
   Org,
   OrgCreate,
   OrgUpdate,
@@ -1192,6 +1193,18 @@ export const api = {
       {
         method: "DELETE",
       },
+    ),
+  /** A person leaves: every role in the organisation and its projects, and their open sessions, at once. */
+  removeMemberEverywhere: (org: string, userId: string) =>
+    request<void>(
+      `/orgs/${org}/members/${encodeURIComponent(userId)}?everywhere=true`,
+      { method: "DELETE" },
+    ),
+  /** Ends every browser session of a member, who may sign in again (ADR 0170). */
+  revokeMemberSessions: (org: string, email: string, reason: string) =>
+    request<SessionsRevoked>(
+      `/orgs/${org}/members/${encodeURIComponent(email)}/sessions/revocation`,
+      { method: "POST", body: JSON.stringify({ reason }) },
     ),
   /** A member's accounts on code forges (ADR 0161): verified by the member, or declared by an administrator. */
   memberLinkedAccounts: (
@@ -3798,6 +3811,8 @@ export const api = {
     request<ModelMatrix>(`/projects/${qualify(id)}/models/matrix`),
   audit: (params?: {
     actor?: string;
+    /** A person's id: the entries where they are the actor or the target. */
+    person?: string;
     target_type?: string;
     /** An action or a family: `org.connector` is `org.connector` and `org.connector.*`. */
     action?: string;

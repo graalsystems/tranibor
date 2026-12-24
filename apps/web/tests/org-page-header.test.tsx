@@ -86,6 +86,22 @@ describe("the header of an organisation's page (S55-11)", () => {
     expect(screen.getByTestId("page-header-icon")).toHaveClass(configure.soft, configure.ink);
   });
 
+  it.each([
+    ["/admin/members/u2", 0],
+    ["/admin/members/new", 1],
+  ])("the administration titles %s with %i heading: a member's page is titled by the person's name", async (pathname, n) => {
+    path.current = pathname;
+    const { default: AdminLayout } = await import("@/app/admin/layout");
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AdminLayout>
+          <p>Content</p>
+        </AdminLayout>
+      </QueryClientProvider>,
+    );
+    expect(screen.queryAllByRole("heading", { level: 1 })).toHaveLength(n);
+  });
+
   it("the administration's sidebar wears the same hue, its plugins' sections included", () => {
     const [group] = adminGroups([{ id: "scim", title: "SCIM provisioning" }]);
     expect(group!.hue).toBe(GROUP_HUES.configure);
