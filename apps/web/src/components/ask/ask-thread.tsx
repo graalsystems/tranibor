@@ -199,10 +199,13 @@ function Answer({
 /** The first line of the note the API adds to a message that attaches files (`ATTACHMENT_NOTE_OPENING`). */
 const ATTACHMENT_NOTE = "\n\n[Files attached to this message.";
 
-/** What the person wrote, without the note the API added for the model about the files it attaches. */
+/** The same for the objects a message mentions (`MENTION_NOTE_OPENING`, S63-170). */
+const MENTION_NOTE = "\n\n[Objects this message is about.";
+
+/** What the person wrote, without the notes the API added for the model about what it attaches and mentions. */
 export function spoken(content: string): string {
-  const at = content.indexOf(ATTACHMENT_NOTE);
-  return at < 0 ? content : content.slice(0, at);
+  const at = [ATTACHMENT_NOTE, MENTION_NOTE].map((note) => content.indexOf(note)).filter((i) => i >= 0);
+  return at.length ? content.slice(0, Math.min(...at)) : content;
 }
 
 /**

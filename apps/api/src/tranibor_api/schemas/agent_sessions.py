@@ -358,6 +358,26 @@ class MessageInterface(Dto):
     title: str
 
 
+MentionKind = Literal["project", "work_item", "artifact", "knowledge_base"]
+
+
+class ConversationMention(Dto):
+    """An object a message is about (S63-170, ADR 0361 §4)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: MentionKind
+    ref: str = Field(min_length=1, max_length=200)
+
+
+class ConversationMessageMention(Dto):
+    """A mention of a stored message, with the title to draw it with."""
+
+    kind: MentionKind
+    ref: str
+    title: str
+
+
 class ConversationMessage(Dto):
     #: `note`: a line the platform wrote (a work item the discussion started moved, S63-65), shown apart.
     role: Literal["user", "assistant", "note"]
@@ -384,6 +404,8 @@ class ConversationMessage(Dto):
     #: The discussion's images this message of the person attached (S63-93): ids of `GET …/files`, whose
     #: `…/files/{id}/content` serves the image.
     images: list[str] = Field(default_factory=list)
+    #: What this message of the person mentions (S63-170).
+    mentions: list[ConversationMessageMention] = Field(default_factory=list)
     #: What the turn that gave this answer cost (S63-87): model, tokens, tool calls, money, time; from its
     #: `turn.usage` row, on an answer only; null when the turn did not settle or predates it.
     usage: AgentTurnUsage | None = None
@@ -445,6 +467,9 @@ class ConversationMessageCreate(Dto):
     #: Files of this discussion (`POST …/files`) the person attaches to the message: the turn is told each
     #: one's name, title and outline, never its bytes (S63-69, ADR 0237). Additive and optional.
     files: list[str] | None = Field(default=None, max_length=20)
+    #: What the message is about (S63-170, ADR 0361 §4), each read as the person. Absent with `replace_last`:
+    #: those of the replaced message are kept; `[]`: none.
+    mentions: list[ConversationMention] | None = Field(default=None, max_length=10)
     #: Sets the conversation's reasoning effort from this turn on (ADR 0255); absent leaves it as it is.
     effort: Effort | None = None
     #: Sets the conversation's model from this turn on (S63-92, ADR 0327), as `PATCH` does: `null` goes back

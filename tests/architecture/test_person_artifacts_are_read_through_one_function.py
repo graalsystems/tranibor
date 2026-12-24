@@ -252,6 +252,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
                 "shown",
             }
         ),
+        # S63-170: the title of an artifact a message mentions, read without noting a read
+        "services/discussion_mentions.py": frozenset({"published_title", "read_again"}),
         "routers/person_artifacts.py": frozenset(
             {
                 "LAYOUTS",

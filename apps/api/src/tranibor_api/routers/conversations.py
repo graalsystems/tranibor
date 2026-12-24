@@ -65,6 +65,7 @@ from ..services.discussion_files import (
     without_trailing_note,
 )
 from ..services.discussion_images import image_ids, reads_images, refused_without_vision
+from ..services.discussion_mentions import mark_discussion, mention_note, turn_mentions
 from ..services.my_conversations import mine
 from ..services.organisations import organisation_by_slug
 from ..services.runner_turns import by_a_runner
@@ -290,6 +291,8 @@ async def send_my_conversation_message(
     # The audience is read again at every turn (S63-15): leaving the group cuts the next one.
     await require_audience(session, principal, record)
     attached = await own_ready_ids(session, conversation_id, body.files or [])
+    # S63-170: what the message names, read as the person; refused before anything is written.
+    mentions = await turn_mentions(session, principal, record, body)
     said = body.input
     if body.replace_last:  # S63-169: Retry and Edit keep the files of the message they replace
         said = without_trailing_note(said)
@@ -312,6 +315,9 @@ async def send_my_conversation_message(
         await release_connection(session)
     # S63-69: the turn is told the attached files' names, titles and outlines, never their bytes.
     text = with_attachments(said, await attachment_note(session, conversation_id, attached))
+    text = with_attachments(text, mention_note(mentions))
+    named = [one.stored() for one in mentions]
+    mark_discussion(record, mentions)  # a restricted work item named marks the discussion, as read
     if body.replace_last:
         if is_running(conversation_id):
             raise conflict(
@@ -319,9 +325,10 @@ async def send_my_conversation_message(
             )
         refuse_if_nothing_to_replace(record)  # the cut itself is made by the turn, once it is admitted
     if not body.stream and not body.detach:
-        return await with_signals(
-            session, await converse(session, record, text, replace_last=body.replace_last, images=images)
+        answer = await converse(
+            session, record, text, replace_last=body.replace_last, images=images, mentions=named
         )
+        return await with_signals(session, answer)
     # What a turn refuses first is refused before anything starts (409, not an event).
     refuse_if_not_allowed(record)
     if is_running(conversation_id):
@@ -329,7 +336,15 @@ async def send_my_conversation_message(
             f"a turn of conversation {conversation_id} is already running", extra={"code": "turn_running"}
         )
     await release_connection(session)  # the turn reads the conversation from a session of its own
-    run = start_turn(principal, conversation_id, text, body.events, images, replace_last=body.replace_last)
+    run = start_turn(
+        principal,
+        conversation_id,
+        text,
+        body.events,
+        images,
+        replace_last=body.replace_last,
+        mentions=named,
+    )
     if body.stream:
         return EventSourceResponse(_sent(run, detach=body.detach))
     return await _answered(run)

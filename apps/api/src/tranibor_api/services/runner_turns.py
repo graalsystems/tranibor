@@ -75,6 +75,7 @@ from .conversation_follow import is_note
 from .conversation_placement import PROVIDER, on_a_runner
 from .conversation_steps import OPT_IN, Emit, TurnObserver, observing, shown
 from .conversation_turns import clear_cancel_request, is_quoted
+from .discussion_mentions import MENTIONS_KEY
 from .model_stream import OnDelta
 
 log = structlog.get_logger()
@@ -383,6 +384,11 @@ async def _close(
     await release_connection(session)
 
 
+def _named(pending: dict[str, Any]) -> dict[str, Any]:
+    """What the pending message names (S63-170), kept with it as the gateway's turn keeps it."""
+    return {MENTIONS_KEY: pending[MENTIONS_KEY]} if pending.get(MENTIONS_KEY) else {}
+
+
 async def book_result(
     session: AsyncSession, record: AgentSessionRecord, number: int, body: AgentSessionTurnResult
 ) -> None:
@@ -406,7 +412,7 @@ async def book_result(
     if answer.status == "completed":
         row.messages = [
             *(row.messages or []),
-            {"role": "user", "content": message},
+            {"role": "user", "content": message, **_named(pending)},
             {"role": "assistant", "content": answer.output_text},
         ]
         feed(row, message, answer)
