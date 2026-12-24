@@ -86,15 +86,15 @@ def test_a_group_is_emitted_new_only_and_still_read_under_the_former_prefix() ->
     assert not hasattr(wire, "group_names"), "nothing emits the former prefix any more"
 
 
-def test_the_embedded_identity_provider_still_names_its_groups_under_the_former_prefix() -> None:
-    """The reason the former group prefix is still read: when the chart's realm says `tranibor:`, and the
-    realms already imported are migrated, `GROUP_PREFIXES` can lose its former entry."""
+def test_a_new_embedded_realm_names_its_groups_under_the_platforms_prefix() -> None:
+    """The chart's realm says `tranibor:`. The former prefix stays read for the realms an earlier chart
+    imported (once, never again): `GROUP_PREFIXES` loses it when operators have renamed their groups."""
     realm = (
         pathlib.Path(__file__).resolve().parents[3]
         / "charts/tranibor/charts/keycloak/templates/keycloak.yaml"
     )
-    assert 'printf "choregos:%s:%s"' in realm.read_text(encoding="utf-8")
-    assert wire.GROUP_PREFIXES == ("tranibor:", "choregos:")
+    assert f'printf "{wire.GROUP_PREFIX}%s:%s"' in realm.read_text(encoding="utf-8")
+    assert (wire.GROUP_PREFIX, f"{wire.FORMER_NAME}:") == wire.GROUP_PREFIXES
 
 
 def test_a_cookie_has_its_new_name_only() -> None:

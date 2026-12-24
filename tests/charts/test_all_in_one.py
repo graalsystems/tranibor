@@ -17,6 +17,7 @@ from typing import Any
 
 import pytest
 import yaml
+from tranibor_contracts import wire
 
 CHART = pathlib.Path(__file__).resolve().parents[2] / "charts" / "tranibor"
 PROFILE = CHART / "values" / "all-in-one.yaml"
@@ -145,10 +146,11 @@ def test_the_realm_agrees_with_the_api() -> None:
     assert cli["publicClient"] is True
     mapper = console["protocolMappers"][0]
     assert mapper["config"]["claim.name"] == "groups" and mapper["config"]["full.path"] == "false"
-    assert {g["name"] for g in realm["groups"]} >= {"choregos:acme:org-admins", "choregos:acme:viewers"}
+    assert {g["name"] for g in realm["groups"]} >= {"tranibor:acme:org-admins", "tranibor:acme:viewers"}
+    assert all(g["name"].startswith(wire.GROUP_PREFIX) for g in realm["groups"])
     admin = realm["users"][0]
     assert admin["email"] == "root@acme.example" and admin["emailVerified"] is True
-    assert admin["groups"] == ["/choregos:acme:org-admins"]
+    assert admin["groups"] == ["/tranibor:acme:org-admins"]
     assert realm["sslRequired"] == "external"
     # Keycloak receives the secret the API reads, and its hostname is the issuer's host.
     keycloak = _one(documents, "Deployment", "choregos-keycloak")

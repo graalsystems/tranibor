@@ -51,6 +51,7 @@ from ..errors import conflict, unprocessable
 from ..knowledge.conversion import title_of
 from ..rbac import Principal
 from ..schemas.assistant_knowledge import UpdateDecision
+from .human_groups import with_spellings
 
 log = structlog.get_logger("choregos.offered_knowledge")
 PROPOSED, ACCEPTED, MERGED, REFUSED = "proposed", "accepted", "merged", "refused"
@@ -554,7 +555,7 @@ async def tell_owners(
         .join(Membership, Membership.user_id == User.id)
         .where(Membership.org_id == row.org_id, Membership.project_id.is_(None))
     )
-    owners = sorted({u.email for u in found.scalars() if set(u.groups or []) & set(row.owner_groups)})
+    owners = sorted({u.email for u in found.scalars() if with_spellings(u.groups) & set(row.owner_groups)})
     for email in owners:
         try:
             await notifier.send(email, Message(title=title, body=body, context=context))

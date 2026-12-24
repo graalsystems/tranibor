@@ -706,7 +706,7 @@ global:
     clientId: choregos
     secretRef: choregos-oidc
     # Organization to attach the NON-prefixed OIDC groups to (`contributors`,
-    # `org-admins`…). Empty: only `choregos:<org>:<group>` groups give a role.
+    # `org-admins`…). Empty: only `tranibor:<org>:<group>` groups give a role.
     defaultOrg: ""
     # ADR 0208. `true`: the chart deploys one Keycloak with a realm (`tranibor-keycloak.realm`), a client
     # for the console and one for the CLI, and a bootstrap administrator. `issuer` may then stay
