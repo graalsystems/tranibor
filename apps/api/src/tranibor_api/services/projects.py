@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Collection, Mapping
 from typing import Any, Literal
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import and_, case, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from tranibor_core import (
     utcnow,
@@ -35,7 +36,14 @@ def config_revision(name: str, config: dict[str, Any] | None) -> str:
     return hashlib.sha256(document.encode()).hexdigest()[:32]
 
 
-async def project_dto(session: AsyncSession, project: Project, org_slug: str | None = None) -> ProjectDto:
+async def project_dto(
+    session: AsyncSession,
+    project: Project,
+    org_slug: str | None = None,
+    *,
+    first_pass: Mapping[str, float] | None = None,
+) -> ProjectDto:
+    """`first_pass`: `first_pass_merge_rates` of a whole page, read once by a caller that lists projects."""
     if org_slug is None:
         org = await session.get(Organization, project.org_id)
         org_slug = org.slug if org else ""
@@ -52,14 +60,16 @@ async def project_dto(session: AsyncSession, project: Project, org_slug: str | N
         config_revision=config_revision(project.name, project.config),
         workflow_name=workflow.name if workflow else None,
         policy_name=policy.name if policy else None,
-        stats=await project_stats(session, project),
+        stats=await project_stats(session, project, first_pass),
         assistant_notes=project.assistant_notes,
         created_at=project.created_at,
         updated_at=project.updated_at,
     )
 
 
-async def project_stats(session: AsyncSession, project: Project) -> ProjectStats:
+async def project_stats(
+    session: AsyncSession, project: Project, first_pass: Mapping[str, float] | None = None
+) -> ProjectStats:
     since = utcnow().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     active = (
         await session.execute(
@@ -79,40 +89,39 @@ async def project_stats(session: AsyncSession, project: Project) -> ProjectStats
     return ProjectStats(
         active_work_items=int(active),
         cost_month_eur=round(float(cost), 4),
-        first_pass_acceptance_rate=await first_pass_merge_rate(session, project.id),
+        first_pass_acceptance_rate=await first_pass_merge_rate(session, project.id)
+        if first_pass is None
+        else first_pass.get(project.id),
     )
+
+
+async def first_pass_merge_rates(session: AsyncSession, project_ids: Collection[str]) -> dict[str, float]:
+    """Per project, the share of the closed work items whose implementation took a single attempt. An
+    imported work item (ADR 0216) is not one: nothing measured its attempts. A project with no closed work
+    item has no entry. One query, whatever the number of projects and of closed work items."""
+    if not project_ids:
+        return {}
+    closed = (
+        select(WorkItem.project_id, func.max(Run.attempt).label("attempts"))
+        .outerjoin(Run, and_(Run.work_item_id == WorkItem.id, Run.stage_role == "implement"))
+        .where(
+            WorkItem.project_id.in_(project_ids),
+            WorkItem.closed_at.is_not(None),
+            WorkItem.imported.is_(False),
+        )
+        .group_by(WorkItem.project_id, WorkItem.id)
+        .subquery()
+    )
+    first = case((or_(closed.c.attempts.is_(None), closed.c.attempts <= 1), 1), else_=0)
+    rows = await session.execute(
+        select(closed.c.project_id, func.count(), func.sum(first)).group_by(closed.c.project_id)
+    )
+    return {str(pid): round(int(good) / int(total), 4) for pid, total, good in rows.all()}
 
 
 async def first_pass_merge_rate(session: AsyncSession, project_id: str) -> float | None:
-    """Share of the closed work items whose implementation took a single attempt. An imported work item
-    (ADR 0216) is not one: nothing measured its attempts."""
-    items = (
-        (
-            await session.execute(
-                select(WorkItem.id).where(
-                    WorkItem.project_id == project_id,
-                    WorkItem.closed_at.is_not(None),
-                    WorkItem.imported.is_(False),
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    if not items:
-        return None
-    good = 0
-    for item_id in items:
-        attempts = (
-            await session.execute(
-                select(func.max(Run.attempt)).where(
-                    Run.work_item_id == item_id, Run.stage_role == "implement"
-                )
-            )
-        ).scalar_one()
-        if attempts is None or attempts <= 1:
-            good += 1
-    return round(good / len(items), 4)
+    """`first_pass_merge_rates` for one project; `None` with no closed work item."""
+    return (await first_pass_merge_rates(session, [project_id])).get(project_id)
 
 
 async def active_project_slugs(*, keeping_memory: bool = False) -> list[str]:

@@ -10,6 +10,10 @@ HTTP server in the orchestrator. Here, everything that counts (runs, costs, tick
 ALREADY in the database: one truth, the same on every API replica, refreshed every few seconds and
 served on `/metrics`. Only `http_requests_total` is a real process counter.
 
+A scrape reads the last snapshot and no database. The series that add up the whole history (`HISTORY`:
+they cost more as the history grows) are recomputed far less often than the others, and carried over in
+between.
+
 WHAT IT DOES NOT DO
 -------------------
 No traces. This module gives the series that the dashboards read; the inventory `NAMES` is what a
@@ -67,6 +71,10 @@ ask_listing_undiscovered = PromCounter(
 )
 
 
+#: The `Snapshot` fields computed over the whole history.
+HISTORY = ("runs_total", "cost", "prompt_tokens", "first_pass", "denials", "outpost_poll_conflicts")
+
+
 def _buckets(values: Iterable[float], bounds: tuple[float, ...]) -> tuple[list[tuple[str, float]], float]:
     """Cumulative counts per bound, as Prometheus expects them, and the sum."""
     items = list(values)
@@ -109,6 +117,8 @@ class Snapshot:
         #: The runs' capacity and its occupation (ADR 0340, round 3).
         self.capacity = CapacitySeries()
         self.refreshed_at: float | None = None
+        #: When the `HISTORY` fields were computed.
+        self.history_at: float | None = None
 
 
 class _Current:
@@ -259,28 +269,119 @@ def _summed[K](pairs: Iterable[tuple[K, Any]]) -> dict[K, float]:
     return sums
 
 
-async def refresh() -> Snapshot:
-    """Recomputes the snapshot from the database. One pass: about ten bounded queries."""
+async def _history(session: Any, fresh: Snapshot, slug: dict[str, str], projects: dict[str, Any]) -> None:
+    """The `HISTORY` fields: what adds up every run, ledger line, event and audit entry there is."""
+    from .db.models import AssistantInstallation, AuditLog, CostLedger, Organization, Run, RunEvent
+    from .services import first_pass_merge_rates
+    from .services.outposts import POLL_CONFLICT
+
+    # A demonstration history's rows were never measured (ADR 0216): no gauge counts them.
+    measured_run = Run.imported.is_(False)
+    measured_cost = CostLedger.imported.is_(False)
+    by_status = await session.execute(
+        select(Run.status, func.count()).where(measured_run).group_by(Run.status)
+    )
+    fresh.runs_total = {str(st): float(n) for st, n in by_status.all()}
+    costs = await session.execute(
+        select(CostLedger.project_id, CostLedger.stage_role, CostLedger.model, func.sum(CostLedger.cost_usd))
+        # An organisation-level line has no project label.
+        .where(CostLedger.project_id.is_not(None), measured_cost)
+        .group_by(CostLedger.project_id, CostLedger.stage_role, CostLedger.model)
+    )
+    # Summed, not assigned: every space shares the `personal` label, and a comprehension kept only the
+    # last space's row (S105-06, ADR 0348 §7).
+    fresh.cost = _summed(
+        ((slug.get(str(pid), "?"), str(stage or ""), str(model or "")), total)
+        for pid, stage, model, total in costs.all()
+    )
+    # The prompt cache, per assistant (S63-128): `tokens_cached` and `tokens_cache_write` are parts of
+    # `tokens_in` (`cache_pricing`), clamped as the pricing clamps them, so the three kinds add up.
+    # `case`, not `least`/`greatest`: the same query runs on SQLite in the tests.
+    reads = case(
+        (CostLedger.tokens_cached < 0, 0),
+        (CostLedger.tokens_cached > CostLedger.tokens_in, CostLedger.tokens_in),
+        else_=CostLedger.tokens_cached,
+    )
+    writes = case(
+        (CostLedger.tokens_cache_write < 0, 0),
+        (CostLedger.tokens_cache_write > CostLedger.tokens_in - reads, CostLedger.tokens_in - reads),
+        else_=CostLedger.tokens_cache_write,
+    )
+    prompts = await session.execute(
+        select(
+            Organization.slug,
+            AssistantInstallation.slug,
+            func.sum(CostLedger.tokens_in),
+            func.sum(reads),
+            func.sum(writes),
+        )
+        .select_from(CostLedger)
+        .join(AssistantInstallation, AssistantInstallation.id == CostLedger.installation_id)
+        .join(Organization, Organization.id == AssistantInstallation.org_id)
+        .where(CostLedger.kind == "model", measured_cost)
+        .group_by(Organization.slug, AssistantInstallation.slug)
+    )
+    for org_slug, assistant, total_in, total_read, total_written in prompts.all():
+        read, written = int(total_read or 0), int(total_written or 0)
+        for kind, n in (
+            ("fresh", int(total_in or 0) - read - written),
+            ("cache_read", read),
+            ("cache_write", written),
+        ):
+            fresh.prompt_tokens[(str(org_slug), str(assistant), kind)] = float(n)
+    rates = await first_pass_merge_rates(session, list(projects))
+    fresh.first_pass = {projects[pid].slug: rate for pid, rate in rates.items()}
+    denials = await session.execute(
+        select(Run.project_id, func.count())
+        .select_from(RunEvent)
+        .join(Run, Run.id == RunEvent.run_id)
+        .where(
+            RunEvent.type == "session/request_permission",
+            RunEvent.payload["allowed"].as_boolean().is_(False),
+            measured_run,
+        )
+        .group_by(Run.project_id)
+    )
+    fresh.denials = _summed((slug.get(str(pid), "?"), n) for pid, n in denials.all())
+    # What an alert rule reads: the door raises one audit event for a second poll under a key that
+    # already has one waiting, which is what a stolen key looks like (ADR 0148 §7).
+    conflicts = await session.execute(
+        select(Organization.slug, func.count())
+        .select_from(AuditLog)
+        .join(Organization, Organization.id == AuditLog.org_id)
+        .where(AuditLog.action == POLL_CONFLICT)
+        .group_by(Organization.slug)
+    )
+    fresh.outpost_poll_conflicts = {str(org): float(n) for org, n in conflicts.all()}
+
+
+async def refresh(history_every_s: float = 0.0) -> Snapshot:
+    """Recomputes the snapshot from the database. The `HISTORY` fields are recomputed when the last ones are
+    `history_every_s` old, and carried over until then (0: at every pass)."""
     from .db.models import (
-        AssistantInstallation,
         AuditChainHead,
         AuditExportCursor,
-        AuditLog,
         CostLedger,
         MemoryFact,
         Organization,
         OrgConnector,
         Project,
         Run,
-        RunEvent,
         WorkItem,
     )
     from .db.session import session_scope
-    from .services import effective_policy, first_pass_merge_rate
-    from .services.outposts import POLL_CONFLICT
+    from .services import effective_policy
 
     now = utcnow()
     fresh = Snapshot()
+    last = _Current.snapshot
+    history = last.history_at is None or now.timestamp() - last.history_at >= history_every_s
+    if history:
+        fresh.history_at = now.timestamp()
+    else:
+        fresh.history_at = last.history_at
+        for name in HISTORY:
+            setattr(fresh, name, getattr(last, name))
     # A demonstration history's rows were never measured (ADR 0216): no gauge counts them.
     measured_run = Run.imported.is_(False)
     measured_cost = CostLedger.imported.is_(False)
@@ -295,10 +396,6 @@ async def refresh() -> Snapshot:
             select(func.count()).select_from(Run).where(Run.status.in_(["queued", "running"]), measured_run)
         )
         fresh.runs_active = float(active.scalar_one())
-        by_status = await session.execute(
-            select(Run.status, func.count()).where(measured_run).group_by(Run.status)
-        )
-        fresh.runs_total = {str(st): float(n) for st, n in by_status.all()}
 
         since = now - timedelta(days=30)
         started = await session.execute(
@@ -309,55 +406,6 @@ async def refresh() -> Snapshot:
         durations = [max(0.0, (_aware(s) - _aware(c)).total_seconds()) for c, s in started.all() if s and c]
         fresh.run_start = _buckets(durations, START_SECONDS)
 
-        costs = await session.execute(
-            select(
-                CostLedger.project_id, CostLedger.stage_role, CostLedger.model, func.sum(CostLedger.cost_usd)
-            )
-            # An organisation-level line has no project label.
-            .where(CostLedger.project_id.is_not(None), measured_cost)
-            .group_by(CostLedger.project_id, CostLedger.stage_role, CostLedger.model)
-        )
-        # Summed, not assigned: every space shares the `personal` label, and a comprehension kept only the
-        # last space's row (S105-06, ADR 0348 §7).
-        fresh.cost = _summed(
-            ((slug.get(str(pid), "?"), str(stage or ""), str(model or "")), total)
-            for pid, stage, model, total in costs.all()
-        )
-        # The prompt cache, per assistant (S63-128): `tokens_cached` and `tokens_cache_write` are parts of
-        # `tokens_in` (`cache_pricing`), clamped as the pricing clamps them, so the three kinds add up.
-        # `case`, not `least`/`greatest`: the same query runs on SQLite in the tests.
-        reads = case(
-            (CostLedger.tokens_cached < 0, 0),
-            (CostLedger.tokens_cached > CostLedger.tokens_in, CostLedger.tokens_in),
-            else_=CostLedger.tokens_cached,
-        )
-        writes = case(
-            (CostLedger.tokens_cache_write < 0, 0),
-            (CostLedger.tokens_cache_write > CostLedger.tokens_in - reads, CostLedger.tokens_in - reads),
-            else_=CostLedger.tokens_cache_write,
-        )
-        prompts = await session.execute(
-            select(
-                Organization.slug,
-                AssistantInstallation.slug,
-                func.sum(CostLedger.tokens_in),
-                func.sum(reads),
-                func.sum(writes),
-            )
-            .select_from(CostLedger)
-            .join(AssistantInstallation, AssistantInstallation.id == CostLedger.installation_id)
-            .join(Organization, Organization.id == AssistantInstallation.org_id)
-            .where(CostLedger.kind == "model", measured_cost)
-            .group_by(Organization.slug, AssistantInstallation.slug)
-        )
-        for org_slug, assistant, total_in, total_read, total_written in prompts.all():
-            read, written = int(total_read or 0), int(total_written or 0)
-            for kind, n in (
-                ("fresh", int(total_in or 0) - read - written),
-                ("cache_read", read),
-                ("cache_write", written),
-            ):
-                fresh.prompt_tokens[(str(org_slug), str(assistant), kind)] = float(n)
         # What the shared prefix of Ask's tools weighs (ADR 0283), for the organisations that opened a
         # connector to it: an estimate from the discovered definitions, not a measure.
         from .services.ask_sources import shared_definition_tokens
@@ -382,9 +430,6 @@ async def refresh() -> Snapshot:
             budget = policy.budgets.daily_project_usd
             if budget:
                 fresh.daily_budget[project.slug] = float(budget)
-            rate = await first_pass_merge_rate(session, pid)
-            if rate is not None:
-                fresh.first_pass[project.slug] = float(rate)
 
         closed = await session.execute(
             select(WorkItem.created_at, WorkItem.closed_at).where(
@@ -397,19 +442,6 @@ async def refresh() -> Snapshot:
             [max(0.0, (_aware(f) - _aware(c)).total_seconds()) for c, f in closed.all() if f and c],
             DELIVERY_SECONDS,
         )
-
-        denials = await session.execute(
-            select(Run.project_id, func.count())
-            .select_from(RunEvent)
-            .join(Run, Run.id == RunEvent.run_id)
-            .where(
-                RunEvent.type == "session/request_permission",
-                RunEvent.payload["allowed"].as_boolean().is_(False),
-                measured_run,
-            )
-            .group_by(Run.project_id)
-        )
-        fresh.denials = _summed((slug.get(str(pid), "?"), n) for pid, n in denials.all())
 
         pending = await session.execute(
             select(func.count()).select_from(MemoryFact).where(MemoryFact.status == "pending")
@@ -425,16 +457,8 @@ async def refresh() -> Snapshot:
                 empty[slug.get(str(pid), "?")] += 1
         fresh.context_pack_empty = {k: float(v) for k, v in empty.items()}
 
-        # What an alert rule reads: the door raises one audit event for a second poll under a key that
-        # already has one waiting, which is what a stolen key looks like (ADR 0148 §7).
-        conflicts = await session.execute(
-            select(Organization.slug, func.count())
-            .select_from(AuditLog)
-            .join(Organization, Organization.id == AuditLog.org_id)
-            .where(AuditLog.action == POLL_CONFLICT)
-            .group_by(Organization.slug)
-        )
-        fresh.outpost_poll_conflicts = {str(org): float(n) for org, n in conflicts.all()}
+        if history:
+            await _history(session, fresh, slug, projects)
 
         # The runs' capacity (ADR 0340): slots held, waits, the executors' caps, quotas and use.
         personal = {p.slug for p in everything if is_space(p)}
@@ -485,11 +509,11 @@ def _aware(moment: Any) -> Any:
     return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
 
-async def refresh_loop(interval_s: float) -> None:
+async def refresh_loop(interval_s: float, history_every_s: float) -> None:
     """Background task: a failed refresh does not kill the API, it shows in `refreshed_at`."""
     while True:
         try:
-            await refresh()
+            await refresh(history_every_s)
         except asyncio.CancelledError:
             raise
         except Exception as exc:
