@@ -202,6 +202,7 @@ export type {
   WorkflowCatalogueEntry,
   WorkflowShare,
   WorkItem as WorkItemDto,
+  WorkItemComment,
   PendingMigration,
   WorkItemPage,
   Responsible,
