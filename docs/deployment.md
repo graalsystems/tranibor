@@ -2900,6 +2900,26 @@ estimated rows, oldest entry, rule and last pass. Metrics: `tranibor_data_retent
 `tranibor_data_retention_failures_total{kind}`, `tranibor_data_retention_last_pass_timestamp_seconds`,
 `tranibor_run_summaries_total` and `tranibor_run_summary_failures_total`.
 
+## Usage by month
+
+([ADR 0383](adr/0383-an-organisation-s-usage-is-recorded-by-month-and-a-finished-month-is-closed.md), stream S110.)
+Each organisation has figures per UTC month: people active, the peak of agents running at the same instant,
+agent-hours, work ended and model spend. [The usage page](usage.md#usage-by-month) says what each one counts and
+who reads it. A loop in every API replica closes a month two days after its end. Nothing has to be turned on;
+the recording begins when this version starts, and the months before it read as `unknown`. The chart has no
+value for the two settings; set the API's environment with `global.extraEnv`:
+
+| Setting | Default | Meaning |
+|:--|:--|:--|
+| `TRANIBOR_USAGE_ACTIVITY_RETENTION_MONTHS` | `25` | How many finished months the rows that say who was active are kept, at least `1`. A month not yet closed keeps its rows. The closed figures name nobody and are kept whatever this says. |
+| `TRANIBOR_USAGE_INTERVAL_S` | `3600` | Seconds between two passes of the loop, in every API replica. |
+
+`/metrics` gives the open month, read from the database at most every ten minutes, with the organisation's slug as
+`org` and never a person: `tranibor_usage_active_people{org}`, `tranibor_usage_active_people_by_door{org,door}`,
+`tranibor_usage_peak_agents{org}`, `tranibor_usage_agent_hours{org}`. They start again from zero with each month.
+Logs: `usage.pass`, `usage.month_not_closed` (the month stays open and the next pass tries again),
+`usage.pass_failed`.
+
 ## Extra volumes for the API
 
 `tranibor-api.extraVolumes` and `tranibor-api.extraVolumeMounts` are appended verbatim to the
