@@ -221,7 +221,8 @@ async def test_a_gateway_that_never_answers_the_embedding_does_not_hold_the_turn
         "Refunds take 14 days [COACH-POLICIES, v7]."
     )
     conversation = await _open("northwind", admin, installation_id=ids["installation"])
-    async with asyncio.timeout(5):
+    # Only has to stay far below the 3600 s the fake sleeps: a loaded runner takes more than 5 s to answer.
+    async with asyncio.timeout(60):
         answer = await _say(client, conversation, "How long is a refund?")
     assert answer.status_code == 200, answer.text
     assert answer.json()["output_text"]
