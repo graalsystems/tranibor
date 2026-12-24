@@ -594,6 +594,13 @@ do something else. The core keeps the cursors, the order and the retries, and ca
 each delivery. `AUDIT_EXPORT_FEATURES` says whether the core has it.
 `apps/api/tests/test_audit_destinations.py` proves it.
 
+`extensions.declare_notice_kind(NoticeKind(name, title, line))`, once at load, then
+`await administrator_notices.tell_administrators(session, name, reference, org_id=, path=, platform=, also=)`
+tell the administrators of an organisation or of the platform on their own channels, once per reference
+([ADR 0364](adr/0364-an-extension-tells-the-administrators-through-the-personal-notices.md)). The words are the
+declared ones: the act passes no text. `NOTICE_FEATURES` says whether the core has it.
+`apps/api/tests/test_administrator_notices.py` proves it.
+
 ## Testing an extension on the core's scene
 
 A plugin's tests run on the same scene as the core's: an application on a fresh database, a project and a
