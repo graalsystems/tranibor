@@ -82,8 +82,8 @@ export interface ComposerBox {
   caret: number;
   /** Writes `insert` over `[start, end)`, and leaves the cursor after it. */
   replaceRange: (start: number, end: number, insert: string) => void;
-  /** Keeps an object the text is about to name; false when the message already names as many as it may. */
-  addMention: (mention: Mention) => boolean;
+  /** Keeps an object the text is about to name: the token to write; null when the message names as many as it may. */
+  addMention: (mention: Mention) => string | null;
   /** The box's Research switch, when it has one. */
   research?: { on: boolean; onChange: (on: boolean) => void };
   /** The person is in the text. */
@@ -486,9 +486,10 @@ export function Composer({
         )}
         <Textarea
           aria-label={t("ask.composerLabel")}
-          // A combobox while a list is open (ADR 0361): a plain message field the rest of the time.
+          // It names its list and the active row while one is open. It stays a text field: ARIA allows no other role on a
+          // `textarea`, and the list's status line says aloud that it opened.
           {...(Assist && { "aria-autocomplete": "list" as const })}
-          {...(list && { role: "combobox", "aria-expanded": true, "aria-controls": list.id, "aria-activedescendant": list.active })}
+          {...(list && { "aria-haspopup": "listbox" as const, "aria-controls": list.id, "aria-activedescendant": list.active })}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           aria-describedby={hint ? hintId : undefined}
