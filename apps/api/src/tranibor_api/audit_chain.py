@@ -32,9 +32,10 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Text, cast, select, text
+from sqlalchemy import Text, cast, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .audit import record
 from .config import PUBLIC_KEY, ed25519_public_key
 from .db.models import AuditChainHead, AuditCheckpoint, AuditLog, Organization
 
@@ -46,6 +47,9 @@ CHECKPOINT_VERSION = "choregos.audit.checkpoint/1"
 GENESIS = "0" * 64
 #: The chain key of the platform's entries (`org_id IS NULL`); an organisation's is its id.
 PLATFORM = ""
+#: The action of the entry that carries a signed checkpoint into its chain, so that the SIEM export takes a
+#: copy of it out of the database (ADR 0363).
+CHECKPOINT_ACTION = "audit.checkpoint"
 #: The action of the entry that records a retention prune inside the chain (ADR 0221).
 PRUNE_ACTION = "audit.retention.prune"
 #: How many entries a walk reads per query.
@@ -252,6 +256,11 @@ class Report:
     problems: list[str] = field(default_factory=list)
 
     @property
+    def last_signed(self) -> Checkpoint | None:
+        """The most recently signed checkpoint the chain matched, `None` when nobody ever signed it."""
+        return max(self.matched, key=lambda c: c.created_at, default=None)
+
+    @property
     def intact(self) -> bool:
         return self.first_break is None and not self.problems
 
@@ -268,6 +277,8 @@ class Report:
             "pruned_through_seq": self.pruned.seq if self.pruned else None,
             "pruned_at": timestamp(self.pruned.created_at) if self.pruned else None,
             "signed_checkpoints": len(self.matched),
+            "last_signed_seq": self.last_signed.seq if self.last_signed else None,
+            "last_signed_at": timestamp(self.last_signed.created_at) if self.last_signed else None,
             "first_break": (
                 {
                     "seq": self.first_break.seq,
@@ -651,9 +662,12 @@ async def checkpoint(
     trusted: Collection[str] = (),
 ) -> tuple[Report, Checkpoint | None]:
     """Verify the chain, then sign its last entry and keep the checkpoint. Nothing is signed for a broken
-    chain or an empty one. Only the signing key's own public half and `trusted` (the former keys of a
-    rotation) are trusted: a stored checkpoint signed by any other key fails the verification, so that
-    nothing is ever signed on top of a checkpoint someone else made."""
+    chain or an empty one. The signed checkpoint is also written into the chain as an `audit.checkpoint`
+    entry, its payload the anchor line itself, for the SIEM export to carry away (ADR 0363).
+
+    Only the signing key's own public half and `trusted` (the former keys of a rotation) are trusted: a stored
+    checkpoint signed by any other key fails the verification, so that nothing is ever signed on top of a
+    checkpoint someone else made."""
     key_id = ed25519_public_key(private_pem)
     report = await verify(session, chain, label, trusted={*trusted, key_id})
     if not report.intact or report.entries == 0:
@@ -670,5 +684,45 @@ async def checkpoint(
             signature=signed.signature,
         )
     )
+    await record(
+        session,
+        None,
+        CHECKPOINT_ACTION,
+        org_id=chain or None,
+        target_type="audit_chain",
+        **signed.as_anchor(label),
+    )
     await session.flush()
     return report, signed
+
+
+async def signed_since(session: AsyncSession) -> datetime | None:
+    """The moment the LEAST recently signed chain was last signed, `None` when there is no chain (SQLite, or
+    nothing written yet). A chain nobody ever signed counts from its first entry, so that a chain that is
+    broken, and therefore no longer signed, makes this moment old while the others stay fresh."""
+    signed: dict[str, datetime] = {
+        str(org or PLATFORM): at
+        for org, at in (
+            await session.execute(
+                select(AuditCheckpoint.org_id, func.max(AuditCheckpoint.created_at))
+                .where(AuditCheckpoint.kind == "signed")
+                .group_by(AuditCheckpoint.org_id)
+            )
+        ).all()
+    }
+    moments: list[datetime] = []
+    for chain in (await session.execute(select(AuditChainHead.chain))).scalars().all():
+        since = signed.get(chain)
+        if since is None:
+            owner = AuditLog.org_id.is_(None) if chain == PLATFORM else AuditLog.org_id == chain
+            since = (
+                await session.execute(
+                    select(AuditLog.ts)
+                    .where(owner, AuditLog.seq.is_not(None))
+                    .order_by(AuditLog.seq)
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+        if since is not None:
+            moments.append(since if since.tzinfo is not None else since.replace(tzinfo=UTC))
+    return min(moments, default=None)

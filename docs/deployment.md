@@ -2630,6 +2630,105 @@ global:
 What this does not prove: the door on a real ingress, with a real certificate and a real CLI (S104-10);
 `tests/charts/test_model_door.py` renders the chart and reads the routes.
 
+## Signed checkpoints of the audit log
+
+([ADR 0363](adr/0363-the-audit-log-is-signed-on-a-schedule-and-outlives-the-organisation-it-belongs-to.md),
+[ADR 0182](adr/0182-the-audit-log-is-a-hash-chain-the-database-keeps.md).) A rewrite of a whole audit chain, hashes
+recomputed, is seen only against a checkpoint signed with a key the database does not hold, or kept outside it.
+The chart signs on a schedule once you give it a key. It is off by default, and PostgreSQL only.
+
+**Create the key**, on a machine of yours, and keep a copy where the cluster cannot reach:
+
+```bash
+openssl genpkey -algorithm ed25519 -out audit-checkpoint.pem
+# The public key, as `--trust` takes it (base64url). Give it to whoever will verify.
+openssl pkey -in audit-checkpoint.pem -pubout -outform DER | tail -c 32 | basenc --base64url | tr -d '='
+kubectl -n tranibor create secret generic tranibor-audit-checkpoint --from-file=key.pem=audit-checkpoint.pem
+```
+
+```yaml
+global:
+  auditCheckpoint:
+    enabled: true
+    secretName: tranibor-audit-checkpoint
+    schedule: "17 3 * * 0"   # weekly
+    maxAgeSeconds: 691200    # the alert: 8 days
+```
+
+The CronJob `tranibor-audit-checkpoint` runs `tranibor-admin audit checkpoint`; it alone mounts the Secret. For each
+chain it verifies every entry, signs the last one, stores the checkpoint, writes it into the chain as an
+`audit.checkpoint` entry (so the SIEM export carries it away) and prints it as one JSON line. **Keep those lines
+outside the database**: ship the pod's log, or copy it (`kubectl -n tranibor logs job/<name>`). A chain that does
+not verify is not signed and the Job fails. To run it now: `kubectl -n tranibor create job --from=cronjob/tranibor-audit-checkpoint checkpoint-now`.
+
+**Watch it**: `tranibor_audit_checkpoint_timestamp_seconds` is when the least recently signed chain was last signed;
+`TraniborAuditCheckpointOld` fires past `maxAgeSeconds`. `tranibor-admin audit verify` says, per chain, the last
+signed checkpoint and its age (`last_signed_at` with `--json`).
+
+**Rotate the key**: replace the Secret's content, and add the former public key to
+`global.auditCheckpoint.trustedKeys` (without it every chain with a former checkpoint is refused, not signed). Keep
+every former public key as long as its checkpoints matter.
+
+**Verification by a third party.** They need the public key(s), the anchor lines, and either access to
+`tranibor-admin audit verify --anchor anchors.jsonl --trust <public key>`, or the exported entries and no Tranibor at
+all. Each anchor line is Ed25519-signed over the compact JSON of `at`, `chain`, `hash`, `seq` and `v` with sorted keys:
+
+```python
+import base64, json, sys
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+def b64(value):
+    return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+
+public = Ed25519PublicKey.from_public_bytes(b64(sys.argv[1]))  # the key YOU were given
+for line in open(sys.argv[2]):
+    anchor = json.loads(line)
+    signed = {k: anchor[k] for k in ("at", "chain", "hash", "seq", "v")}
+    public.verify(b64(anchor["signature"]), json.dumps(signed, sort_keys=True, separators=(",", ":")).encode())
+    print("signed:", anchor["org"], anchor["seq"], anchor["hash"])
+```
+
+Then the entry at that `seq` of the chain (from the SIEM, or from an export) must have that `hash`, and every entry
+must satisfy `hash = sha256(prev_hash + canonical)` and link to the one before it.
+
+**What it does not protect against**: see the ADR. In short: whoever reads the Secret can sign; `verify` without
+`--trust` accepts any key; entries after the last checkpoint are not yet covered.
+
+## Deleting an organisation keeps its audit log
+
+([ADR 0363](adr/0363-the-audit-log-is-signed-on-a-schedule-and-outlives-the-organisation-it-belongs-to.md).) An
+organisation's audit log is deleted with it. An installation whose extension deletes organisations first writes the
+whole chain to the object store, under `audit-farewell/<organisation id>/<time>/audit-00001.ndjson` (20 000 entries
+per part), in the [SIEM export's format](#siem-export-of-the-audit-log), and records `org.delete` in the platform's
+chain with `audit_sha256`, `audit_entries`, `audit_last_seq`, `audit_last_hash` and `audit_parts`. The deletion is
+refused (409 `audit_export_required`, nothing deleted) when the store cannot keep the file; deleting without it is
+an explicit choice of whoever asks, and `org.delete` then says `audit_exported: false`.
+
+The file holds what the log held, actors and payloads included: give the prefix the retention and the access your
+policy asks for. Nothing in the platform deletes it. Check it with no Tranibor at all: the SHA-256 of the parts
+concatenated is `audit_sha256`, and the chain verifies line by line:
+
+```python
+import hashlib, json, sys
+
+digest, previous = hashlib.sha256(), None
+for path in sorted(sys.argv[1:]):
+    data = open(path, "rb").read()
+    digest.update(data)
+    for line in data.decode().split("\n"):
+        if not line:
+            continue
+        entry = json.loads(line)
+        assert previous is None or entry["prev_hash"] == previous, f"entry {entry['seq']} does not link"
+        computed = hashlib.sha256((entry["prev_hash"] + entry["canonical"]).encode()).hexdigest()
+        assert computed == entry["hash"], f"entry {entry['seq']} was altered"
+        previous = entry["hash"]
+print(digest.hexdigest(), previous)
+```
+
+`canonical` repeats the entry's columns: compare them with it if you read the columns. A log that retention pruned
+starts after the pruned entries. PostgreSQL only: SQLite keeps no chain, and its file has no hashes.
+
 ## SIEM export of the audit log
 
 ([ADR 0207](adr/0207-the-audit-chains-are-shipped-to-a-siem-from-a-durable-cursor.md), S80-05b.) The audit

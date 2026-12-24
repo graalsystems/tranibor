@@ -20,7 +20,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -151,10 +151,19 @@ def _line(report: Any) -> str:
             f"entries 1 to {report.genesis.seq} chained by the migration on "
             f"{report.genesis.created_at:%Y-%m-%d} (evidence from then on, not before)"
         )
-    if report.matched:
-        last = report.matched[-1]
-        said.append(f"{len(report.matched)} signed checkpoint(s), the last at entry {last.seq}")
+    if (last := report.last_signed) is not None:
+        age = (utcnow() - _utc(last.created_at)).days
+        said.append(
+            f"{len(report.matched)} signed checkpoint(s), the last at entry {last.seq}, signed on "
+            f"{last.created_at:%Y-%m-%d} ({age} days ago)"
+        )
+    else:
+        said.append("no signed checkpoint")
     return "; ".join(said)
+
+
+def _utc(moment: datetime) -> datetime:
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
 
 
 async def verify_chains(
@@ -182,18 +191,21 @@ async def verify_chains(
 async def checkpoint_chains(
     orgs: list[str], platform: bool, private_pem: str, trusted: list[str]
 ) -> list[Any]:
-    """Each chain asked for, verified then signed at its last entry, in one transaction."""
+    """Each chain asked for, verified then signed at its last entry, one transaction per chain: the entry a
+    checkpoint writes holds its chain's head until the commit, so it must not wait for the other walks."""
     from tranibor_core import utcnow
 
     from .audit_chain import chains, checkpoint
     from .db.session import session_scope
 
     async with session_scope(orgs="*") as session:
-        moment = utcnow()
-        return [
-            await checkpoint(session, chain, label, private_pem, at=moment, trusted=trusted)
-            for chain, label in await chains(session, orgs, platform)
-        ]
+        wanted = await chains(session, orgs, platform)
+    moment = utcnow()
+    results = []
+    for chain, label in wanted:
+        async with session_scope(orgs="*") as session:
+            results.append(await checkpoint(session, chain, label, private_pem, at=moment, trusted=trusted))
+    return results
 
 
 @audit_app.command("verify")

@@ -47,7 +47,7 @@ def test_the_dashboards_and_the_alerts_only_cite_emitted_metrics() -> None:
         ]
         cited[file.name] = {_base(m) for query in queries for m in SERIES.findall(query)}
     rules = [chunk for chunk in HELPERS.read_text().split("{{- define ") if ALERT_RULES.match(chunk)]
-    assert len(rules) == 3, "the alert rules' templates moved: follow them"
+    assert len(rules) == 4, "the alert rules' templates moved: follow them"
     cited["alert rules"] = {_base(m) for rule in rules for m in SERIES.findall(rule)}
     absent = {f: sorted(names - NAMES) for f, names in cited.items() if names - NAMES}
     assert not absent, f"metrics cited but never emitted: {absent}"
