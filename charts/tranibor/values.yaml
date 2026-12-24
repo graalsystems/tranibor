@@ -1001,6 +1001,8 @@ orchestrator:
   # After losing a node, a worker waits this delay before being evicted (Kubernetes default:
   # 300 s, i.e. ~6 minutes of immobility — see `tests/cluster/test_node_loss.py`).
   unreachableTolerationSeconds: 20
+  # Above the 20 s a worker told to stop gives its running activities (`TRANIBOR_WORKER_GRACEFUL_SHUTDOWN_S`).
+  terminationGracePeriodSeconds: 45
   # What ONE worker pod takes on at once (S80-07a), passed as `TRANIBOR_WORKER_MAX_*`. These are the
   # values the worker had before they were settings: an executor activity holds a run's stage for
   # its whole length, so `activities` x executor replicas bounds the simultaneous runs (20 x 2 = 40).

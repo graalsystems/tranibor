@@ -100,3 +100,8 @@ podDisruptionBudget:
 # losing a node, against 74 s here. A worker is replaceable and Temporal picks up its work.
 # `0` restores Kubernetes' default behavior.
 unreachableTolerationSeconds: 20
+
+# A worker told to stop lets its activities finish for 20 s (`TRANIBOR_WORKER_GRACEFUL_SHUTDOWN_S`), then
+# hands the rest to another worker. Keep this above that delay: a killed worker says nothing, and its
+# activities are retried only at their heartbeat or time limit, minutes later.
+terminationGracePeriodSeconds: 45

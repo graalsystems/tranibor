@@ -257,6 +257,9 @@ class OrchestratorSettings(BaseSettings):
     #: wait (`TRANIBOR_DB_POOL_TIMEOUT_S`, 10 s) failed them there, each to be retried from its start.
     #: The activity's `start_to_close_timeout` still bounds the wait.
     worker_db_pool_timeout_s: int = Field(default=120, ge=1)
+    #: What a worker told to stop gives its running activities before cancelling them, to be retried by
+    #: another worker at once. The pod's `terminationGracePeriodSeconds` must be longer.
+    worker_graceful_shutdown_s: int = Field(default=20, ge=0)
 
 
 @lru_cache(maxsize=1)
