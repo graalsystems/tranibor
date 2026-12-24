@@ -65,6 +65,7 @@ from ..logging import get_logger
 from ..tenant_host import org_base_url
 from .human_assignee import StepAssignee, assignee_of_the_request, sla_passed
 from .human_groups import members_of_group
+from .notice_words import language_of, translated
 
 log = get_logger("tranibor.personal_notices")
 
@@ -220,6 +221,9 @@ def version_ready_of(
     line += "."
     if check_failed:
         line += " Its check found problems: open it before you use it."
+    key = "version_ready" if published is not None else "version_ready_unread"
+    if check_failed:
+        key += "_check_failed"
     refs: dict[str, Any] = {"artifact_id": artifact_id, "version": version}
     if scheduled:
         refs.update(scheduled=True, name=name, check_failed=check_failed)
@@ -228,6 +232,10 @@ def version_ready_of(
         # With no reader there is nothing to publish: the title does not say there is.
         "title": TITLES[ARTIFACT_VERSION_READY] if published is not None else "A new version is ready",
         "line": line,
+        "words": {
+            "key": key,
+            "params": {"version": version, "name": name, "published": published},
+        },
         "url": url,
         "refs": refs,
     }
@@ -251,6 +259,10 @@ def code_session_expired_of(*, url: str, project_slug: str, tracker_key: str | N
         "kind": CODE_SESSION_EXPIRED,
         "title": TITLES[CODE_SESSION_EXPIRED],
         "line": f"{project_slug}{held}: its key and token are revoked.",
+        "words": {
+            "key": "code_session_held" if tracker_key else "code_session",
+            "params": {"project": project_slug, "item": tracker_key},
+        },
         "url": url,
         "refs": {},
     }
@@ -261,7 +273,8 @@ def stale_run_of(*, url: str, tracker_key: str, hours: int, marked: bool) -> dic
     why it was stopped. It takes no content: no title, no step, no output; a marked work item (ADR 0114 §6)
     gets `WITHHELD` as its line, as `payload_of` does."""
     line = WITHHELD if marked else f"{tracker_key}: nothing had moved for {hours} hours."
-    return {"kind": RUN_STALE, "title": TITLES[RUN_STALE], "line": line, "url": url, "refs": {}}
+    words = {} if marked else {"words": {"key": "run_stale", "params": {"item": tracker_key, "hours": hours}}}
+    return {"kind": RUN_STALE, "title": TITLES[RUN_STALE], "line": line, "url": url, "refs": {}, **words}
 
 
 def several_of(count: int, url: str) -> dict[str, Any]:
@@ -270,6 +283,7 @@ def several_of(count: int, url: str) -> dict[str, Any]:
         "kind": SEVERAL,
         "title": TITLES[SEVERAL],
         "line": f"{count} things are waiting for you.",
+        "words": {"key": "several", "params": {"count": count}},
         "url": url,
         "refs": {},
     }
@@ -932,7 +946,9 @@ async def _serve_person(
         else:  # the judgement failed: `_isolated` has already scheduled its retry
             counts[UNDELIVERED if notice.status == UNDELIVERED else "waiting"] += 1
     who = Recipient(organisation, user)
-    for unit, payload in _units(live, holder["base"]):
+    language = language_of(organisation)
+    for unit, stored in _units(live, holder["base"]):
+        payload = translated(stored, language)  # the row keeps the English words
         await _renew(session, unit, now)
 
         async def walk(unit: list[PersonalNotice] = unit, payload: dict[str, Any] = payload) -> str:

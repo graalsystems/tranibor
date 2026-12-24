@@ -40,11 +40,12 @@ from tranibor_core.restricted import WITHHELD
 
 from ..config import Settings, get_settings
 from ..db.base import uuid7
-from ..db.models import PushDelivery, PushSubscription, User, UserSession, WorkItem
+from ..db.models import Organization, PushDelivery, PushSubscription, User, UserSession, WorkItem
 from ..db.session import session_scope
 from ..deps import principal_for_user
 from ..schemas.pending import PendingItem
 from .my_pending import pending_for
+from .notice_words import PUSH_TITLES_FR, language_of, language_of_user, translated
 
 log = structlog.get_logger("tranibor.web_push")
 
@@ -308,6 +309,8 @@ async def take(session: AsyncSession, now: datetime) -> list[Work]:
         if not getattr(claimed, "rowcount", 0):
             continue
         payload = await _payload_of_row(session, subscription, row)
+        if payload is not None:
+            payload = await _in_their_language(session, subscription, payload)
         if payload is None:
             await session.execute(update(PushDelivery).where(PushDelivery.id == row.id).values(status=MOOT))
             continue
@@ -344,6 +347,26 @@ async def _payload_of_row(
                 return await payload_for_item(session, item)
         return None
     return payload_of(row.kind, line="Open the console", url="/")
+
+
+async def _in_their_language(
+    session: AsyncSession, subscription: PushSubscription, payload: dict[str, Any]
+) -> dict[str, Any]:
+    """The message in its organisation's language (ADR 0376); of no one organisation, the person's."""
+    if payload["org"]:
+        found = await session.execute(select(Organization).where(Organization.slug == payload["org"]))
+        language = language_of(found.scalar_one_or_none())
+    else:
+        language = await language_of_user(session, subscription.user_id)
+    line, words = str(payload["line"]), None
+    if line.startswith("in ") and line != "in a conversation":
+        words = {"key": "push_in", "params": {"where": line[3:]}}
+    elif payload["kind"] == "several":
+        count = line.split(" ", 1)[0]
+        words = {"key": "push_one" if count == "1" else "push_several", "params": {"count": count}}
+    said = translated({**payload, "words": words}, language, titles=PUSH_TITLES_FR)
+    # The message's shape is closed (`additionalProperties: false`): `words` never leaves.
+    return {key: value for key, value in said.items() if key != "words"}
 
 
 async def _covered(session: AsyncSession, subscription: PushSubscription) -> int:
