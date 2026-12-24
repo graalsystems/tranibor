@@ -63,7 +63,7 @@ export function knownRefusal({
   /** The organisation's `artifacts.pages`; undefined where the caller does not know it. */
   setting?: "all" | "not_sourced" | "off";
   /** A person's version; absent for a ticket's output, which counts as made from sources. */
-  revision?: { restricted?: boolean | null; provenance?: ArtifactProvenance | null };
+  revision?: { restricted?: boolean | null; provenance?: ArtifactProvenance | null; own?: boolean };
   /** A report's page runs nothing of the model: neither the setting nor what it was made from decides (ADR 0309 §3). */
   type?: PageType;
 }): PageRefusal | null {
@@ -77,6 +77,8 @@ export function knownRefusal({
   const from = revision.provenance;
   const sources = from?.sources ?? [];
   if (revision.restricted || sources.some((source) => source.restricted)) return "restricted";
+  // Its owner's own file and nothing restricted: the server opens a page without its scripts (ADR 0374).
+  if (revision.own && type === "html" && from?.tainted && !from.truncated) return null;
   if (from?.tainted || sources.some((source) => source.kind === "file")) return "tainted";
   if (!from || from.truncated) return "provenance_unknown";
   return sources.length > 0 ? unlessAll : null;

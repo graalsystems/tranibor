@@ -382,6 +382,11 @@ _SEEN = (
 )
 
 
+#: The same, for a page made after a file of theirs was read (ADR 0374).
+_INERT_FILE = (
+    "it was made after a file of theirs was read, so no script of it runs. Its HTML and CSS show: write the "
+    "figures into the page and draw tables and charts with them (inline SVG, CSS), not with a script."
+)
 #: What the model is told of a page that opens inert (ADR 0338 §5): what still shows, to draw with that.
 _INERT = (
     "it was made from sources outside the discussion, and this organisation does not run those, so no "
@@ -398,8 +403,9 @@ async def _seen(session: AsyncSession, record: AgentSessionRecord, row: Artifact
     why = artifact_pages.refusal(row, organisation, get_settings(), None, holds_a_file=False)
     if why is None:
         return _SEEN
-    if artifact_pages.inert(row, why):
-        return f"{_SEEN} It opens for them without its scripts: {_INERT}"
+    if artifact_pages.inert(row, why, own=True):  # the person of the discussion is its owner
+        reason = _INERT_FILE if why == artifact_pages.TAINTED else _INERT
+        return f"{_SEEN} It opens for them without its scripts: {reason}"
     return f"{_SEEN} It does not run for them, only its source is shown: {artifact_pages.REFUSALS[why][1]}."
 
 

@@ -150,9 +150,9 @@ async def test_a_page_that_does_not_run_is_told_nothing_of_its_records(
 ) -> None:
     owner = await people(OWNER)
     head = await a_page(page_store, data=board(STEPS), provenance={**CLEAN, "tainted": True})
-    refused = await ask(owner, head)
-    assert (refused.status_code, refused.json()["code"]) == (403, "tainted")
-    assert "records" not in refused.json()
+    shown = await ask(owner, head)
+    assert (shown.status_code, shown.json()["inert"]) == (200, True), shown.text
+    assert shown.json().get("records") is None
 
 
 async def test_a_runs_output_never_reaches_records(
@@ -252,7 +252,12 @@ async def test_a_revision_that_does_not_run_is_never_opened_even_after_its_owner
     await _shared_with(owner, head, READER)
     assert records_of(await ask(owner, head))["state"] == "open"
     await _of(head, **change)
-    for person in (owner, viewer):
+    # Its owner is shown the page a file of theirs went into, without its scripts (ADR 0374): no channel.
+    if code == "tainted":
+        shown = await ask(owner, head)
+        assert (shown.status_code, shown.json()["inert"]) == (200, True), shown.text
+        assert shown.json().get("records") is None
+    for person in (viewer,) if code == "tainted" else (owner, viewer):
         refused = await ask(person, head)
         assert refused.status_code == 403 and refused.json()["code"] == code, refused.text
         assert "records" not in refused.json()
@@ -262,6 +267,6 @@ async def test_a_tainted_revision_records_no_opening(people: Enter, page_store: 
     await records_run()
     owner = await people(OWNER)
     head = await a_page(page_store, data=board(STEPS), provenance={**CLEAN, "tainted": True})
-    refused = await ask(owner, head)
-    assert (refused.status_code, refused.json()["code"]) == (403, "tainted")
+    shown = await ask(owner, head)
+    assert (shown.status_code, shown.json()["inert"]) == (200, True), shown.text
     assert await openings() == [], "a revision that never ran was never opened"

@@ -407,6 +407,9 @@ describe("a page that does not run", () => {
     expect(page({ provenance: PROVENANCE }, "mermaid")).toBe("sourced");
     expect(page({ restricted: true, provenance: PROVENANCE }, "html")).toBe("restricted");
     expect(page({ provenance: { ...PROVENANCE, tainted: true } }, "html")).toBe("tainted");
+    // Its owner's own file, nothing restricted: the server opens it without its scripts (ADR 0374).
+    expect(page({ provenance: { ...PROVENANCE, tainted: true }, own: true }, "html")).toBeNull();
+    expect(page({ provenance: { ...PROVENANCE, tainted: true }, own: true, restricted: true }, "html")).toBe("restricted");
     expect(page({ provenance: null }, "html")).toBe("provenance_unknown");
     expect(known({ restricted: true, provenance: PROVENANCE }, "not_sourced")).toBe("restricted");
     expect(known({ provenance: null }, "not_sourced")).toBe("provenance_unknown");

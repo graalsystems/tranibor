@@ -833,6 +833,9 @@ async def open_artifact_page(
         console=await console_of(request, settings),
         item=await person_artifacts.copied_from(session, opened),
     )
+    # A page of a file of the owner's runs no script (ADR 0374): it asks for no record, and nothing is noted.
+    if address.inert and (row.provenance or {}).get("tainted"):
+        return PageAddress(url=address.url, expires_at=address.expires_at, inert=True)
     channel = await artifact_records.channel_for(session, object_store(), opened, row)
     records = PageRecords(
         state=_CHANNEL_STATES[channel.state],

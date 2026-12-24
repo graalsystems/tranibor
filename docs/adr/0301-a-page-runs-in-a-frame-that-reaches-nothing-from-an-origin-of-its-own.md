@@ -1,5 +1,7 @@
 # 0301 — A page runs in a frame that reaches nothing, from an origin of its own
 
+> **Amended by [ADR 0374](0374-a-person-s-own-file-does-not-hide-from-them-the-page-made-of-it.md)** (2026-12-24, proposed): §2, a page made after a file of its owner's was read, with nothing restricted, is shown to that owner alone, inert.
+
 > **Amended by [ADR 0338](0338-a-tool-is-offered-to-a-group-reads-under-its-owner-s-delegation-on-its-schedule-and-a-schedule-is-a-sentence.md)** (2026-12-20): §2, a page refused only because it is `sourced` opens inert, under a policy that runs no script and connects nowhere.
 
 - **Status**: proposed, 2026-12-13 (story S95-10, asked for by

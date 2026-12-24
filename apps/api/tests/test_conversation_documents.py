@@ -697,10 +697,10 @@ async def test_a_page_written_after_a_file_was_read_is_not_run(
         assert taint(record, "discussion_file") is True
     page = {"name": "Sales", "layout": "page", "content": HTML}
     await _again(client, upstream, conversation, ("write_artifact", page))
-    assert "a page written after a file was read never runs" in _told(upstream)[-1]
+    assert "It opens for them without its scripts" in _told(upstream)[-1]  # ADR 0374
     (artifact,) = (await _answer(client, conversation))["artifacts"]
-    refused = await client.post(f"{API}/artifacts/{artifact['id']}/versions/1/page")
-    assert (refused.status_code, refused.json()["code"]) == (403, "tainted")
+    shown = await client.post(f"{API}/artifacts/{artifact['id']}/versions/1/page")
+    assert (shown.status_code, shown.json()["inert"]) == (200, True), shown.text
     assert await _text(client, artifact["id"], 1) == HTML
 
 
