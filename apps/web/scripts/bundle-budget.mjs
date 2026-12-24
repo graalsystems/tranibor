@@ -233,7 +233,10 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // view, the tree's change marks, the comparison's model, their messages in both languages): 4821.3 kB measured on a
 // normal build of e44010294, whose main measures 4809.8 kB. No new dependency: the line diff is the console's own
 // (`lib/diff.ts`).
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4825);
+// 2026-12-24 (S106-30, the owner's decision): 4825 -> 4850 kB. The library's model page (the real model and its alias,
+// the verdict by data class, the figures, the four data facts, where it comes from, their messages in both languages)
+// adds about 6 kB: 4829 kB measured on a normal build of 7b46ca8b1. No new dependency.
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4850);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {
