@@ -48,7 +48,7 @@ from .spaces import listed
 SCAN = 200
 
 
-def _readable_projects(principal: Principal, organisation: Organization) -> Any:
+def readable_projects(principal: Principal, organisation: Organization) -> Any:
     """`listProjects`' rule: every listed project to a reader of the organisation, else those a project role
     of the caller's own lets them read."""
     org = organisation.slug
@@ -73,7 +73,7 @@ async def _projects(
     session: AsyncSession, principal: Principal, organisation: Organization, needle: str, limit: int
 ) -> SearchGroup | None:
     rows = await session.execute(
-        _readable_projects(principal, organisation)
+        readable_projects(principal, organisation)
         .where(
             or_(
                 Project.slug.icontains(needle, autoescape=True),
@@ -96,7 +96,7 @@ async def _projects(
 async def _work_items(
     session: AsyncSession, principal: Principal, organisation: Organization, needle: str, limit: int
 ) -> SearchGroup | None:
-    readable = _readable_projects(principal, organisation).with_only_columns(Project.id)
+    readable = readable_projects(principal, organisation).with_only_columns(Project.id)
     rows = await session.execute(
         select(WorkItem, Project.slug)
         .join(Project, Project.id == WorkItem.project_id)
@@ -131,7 +131,7 @@ async def _work_items(
 async def _workflows(
     session: AsyncSession, principal: Principal, organisation: Organization, needle: str, limit: int
 ) -> SearchGroup | None:
-    readable = _readable_projects(principal, organisation).with_only_columns(Project.id)
+    readable = readable_projects(principal, organisation).with_only_columns(Project.id)
     rows = await session.execute(
         select(WorkflowDef.name, Project.slug)
         .join(Project, Project.id == WorkflowDef.project_id)
