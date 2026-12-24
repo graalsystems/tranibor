@@ -55,6 +55,9 @@ class FakePod:
     wire: list[bytes] = field(default_factory=list)
     #: The pod's private key, as the real runner holds it: in memory, dropped once used.
     private: Any = None
+    uid: str = ""
+    #: A `DisruptionTarget` condition's reason, as an eviction writes it. None: nothing takes the pod away.
+    disrupted: str | None = None
     #: Why no node takes the pod: `PodScheduled=False`'s message, as the scheduler writes it. None: scheduled.
     unschedulable: str | None = None
 
@@ -140,6 +143,13 @@ class FakeSandboxCluster:
         pod.ready = False
         pod.exit_code = exit_code
 
+    def lose_node(self, run_id: str) -> None:
+        """The node under the run's pod is gone: the pod is deleted, and `reconcile` makes another one
+        under the same name."""
+        sandbox = self.sandbox_of(run_id)
+        assert sandbox is not None, f"no sandbox serves {run_id}"
+        sandbox.pod = None
+
     def expire(self, run_id: str) -> None:
         """The claim's `shutdownTime` passed: the controller deletes claim and sandbox."""
         name = f"run-{run_id}"
@@ -166,7 +176,8 @@ class FakeSandboxCluster:
         return sandbox
 
     def _new_pod(self, sandbox: FakeSandbox) -> FakePod:
-        pod = FakePod(name=sandbox.name, ip=f"10.0.0.{next(self._ids)}", sandbox=sandbox.name)
+        number = next(self._ids)
+        pod = FakePod(name=sandbox.name, ip=f"10.0.0.{number}", sandbox=sandbox.name, uid=f"pod-{number}")
         if self.unschedulable:
             pod.phase, pod.ready, pod.unschedulable = "Pending", False, self.unschedulable
         if self.publish_keys:  # what `tranibor-runner await-assignment` prints at boot
@@ -362,8 +373,10 @@ class FakeSandboxCluster:
             if pod.unschedulable
             else [{"type": "PodScheduled", "status": "True"}]
         )
+        if pod.disrupted:
+            conditions.append({"type": "DisruptionTarget", "status": "True", "reason": pod.disrupted})
         return {
-            "metadata": {"name": pod.name},
+            "metadata": {"name": pod.name, "uid": pod.uid},
             "status": {
                 "phase": pod.phase,
                 "conditions": conditions,

@@ -459,6 +459,9 @@ QUEUE_TIMEOUT = "queue_timeout"
 #: quota refused the pod or its volume, no node fits it, or its volume is not bound. The message says
 #: which; the run waits, as a queued run does, and nothing of its step budget is spent.
 WAITING_CAPACITY = "waiting_capacity"
+#: An `ExecStatus.reason`: the machine under a run went away (its pod is gone, being evicted or replaced).
+#: A platform failure, not the agent's.
+NODE_LOST = "node_lost"
 
 
 class ExecRef(Model):

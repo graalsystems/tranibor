@@ -34,6 +34,7 @@ from tranibor_core.admission_order import AdmissionClass, Slot, admission_class
 from tranibor_core.agent_isolation import AGENT_ISOLATION_ACCEPT_ENV, NONE_ACCEPTED
 from tranibor_core.domain import (
     LENT_SUBSCRIPTION_ENV,
+    NODE_LOST,
     QUEUE_TIMEOUT,
     RUN_CREDENTIAL_ENV,
     RUN_PLACE_ENV,
@@ -1029,11 +1030,19 @@ async def _lost_run(project_id: str, run_id: str, ref: ExecRef, status: ExecStat
         fetched = await result_from_journal(session, run_id)
         if fetched is not None:
             return await _closed(session, run, "finished", fetched, status_of(fetched))
-    lost = StageResult(
-        status=StageStatus.FAILED,
-        summary=f"the executor no longer knows this run ({status.message or 'not found'})",
-        reason="lost",
-    )
+    if status.reason == NODE_LOST:
+        # The platform's failure, not the agent's: the interpreter gives the attempt back (#3233's path).
+        lost = StageResult(
+            status=StageStatus.FAILED,
+            summary=f"platform error, retried: the machine running the agent was lost ({status.message})",
+            reason=PLATFORM_ERROR,
+        )
+    else:
+        lost = StageResult(
+            status=StageStatus.FAILED,
+            summary=f"the executor no longer knows this run ({status.message or 'not found'})",
+            reason="lost",
+        )
     return await _abandon(project_id, run_id, ref, "lost", lost)
 
 

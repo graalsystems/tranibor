@@ -22,7 +22,7 @@ from tranibor_adapters.errors import ConfigurationError, UpstreamError
 from tranibor_adapters.executor.agent_sandbox import AgentSandboxExecutor
 from tranibor_adapters.fakes.agent_sandbox import FakeSandboxCluster
 from tranibor_contracts import ExecutorKind
-from tranibor_core.domain import WAITING_CAPACITY, ExecRef, StageJobSpec, utcnow
+from tranibor_core.domain import NODE_LOST, WAITING_CAPACITY, ExecRef, StageJobSpec, utcnow
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 
@@ -485,6 +485,52 @@ async def test_a_failed_pod_says_why() -> None:
     status = await executor.status(ref)
     assert status.state == "failed" and status.exit_code == 3
     assert "runner exited with 3" in status.message
+
+
+async def _running(cluster: FakeSandboxCluster) -> tuple[AgentSandboxExecutor, ExecRef]:
+    cluster.warm(1)
+    executor = _executor(cluster)
+    ref = await executor.start(_spec("r-1"))
+    cluster.reconcile()
+    assert (await executor.status(ref)).state == "running"
+    return executor, ref
+
+
+async def test_a_pod_that_vanished_is_not_said_to_be_running() -> None:
+    cluster = FakeSandboxCluster()
+    executor, ref = await _running(cluster)
+    cluster.lose_node("r-1")
+    status = await executor.status(ref)
+    assert status.state == "unknown" and status.reason == NODE_LOST and "gone" in status.message
+
+
+async def test_a_new_pod_under_the_same_name_is_not_the_run_s() -> None:
+    cluster = FakeSandboxCluster()
+    executor, ref = await _running(cluster)
+    cluster.lose_node("r-1")
+    cluster.reconcile()  # the operator's new pod, ready and waiting for an assignment
+    status = await executor.status(ref)
+    assert status.reason == NODE_LOST and "replaced" in status.message
+    pod = cluster.pod_of("r-1")
+    assert pod is not None and pod.assignments == [], "the run is not pushed to it"
+
+
+async def test_an_evicted_pod_is_a_lost_one() -> None:
+    cluster = FakeSandboxCluster()
+    executor, ref = await _running(cluster)
+    pod = cluster.pod_of("r-1")
+    assert pod is not None
+    pod.disrupted = "DeletionByTaintManager"
+    assert (await executor.status(ref)).reason == NODE_LOST
+    pod.disrupted = "TerminationByKubelet"  # may be the agent's own disk use: the pod's end decides
+    assert (await executor.status(ref)).state == "running"
+
+
+async def test_a_pod_the_api_refuses_to_show_concludes_nothing() -> None:
+    cluster = FakeSandboxCluster()
+    executor, ref = await _running(cluster)
+    cluster.refuse[("GET", f"/pods/{cluster.sandbox_of('r-1').name}")] = 503  # type: ignore[union-attr]
+    assert (await executor.status(ref)).state == "running"
 
 
 async def test_deployment_wide_secrets_reach_the_run_not_the_warm_pod() -> None:

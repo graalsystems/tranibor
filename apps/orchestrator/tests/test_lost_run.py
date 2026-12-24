@@ -103,3 +103,25 @@ async def test_a_brief_unknown_does_not_end_a_run_that_comes_back(setup: Fixture
 
     outcome = await _await(setup, run_id)
     assert outcome["status"] == "failed", "unknowns that are not in a row are not a lost run"
+
+
+async def test_a_run_whose_machine_is_lost_is_a_platform_error(setup: Fixture) -> None:
+    """The interpreter gives a platform error's attempt back and runs the step again (#3233); the run is
+    neither a `timeout` nor the agent's failure."""
+    from tranibor_core.domain import NODE_LOST
+    from tranibor_core.exit_codes import PLATFORM_ERROR
+
+    class _NodeLost(_ScriptedExecutor):
+        async def status(self, ref: ExecRef) -> ExecStatus:
+            said = await super().status(ref)
+            if said.state != "unknown":
+                return said
+            return ExecStatus(state="unknown", reason=NODE_LOST, message="the run's pod is gone")
+
+    setup.adapters.executor = _NodeLost("running", "unknown")
+    run_id = await _started_run(setup)
+
+    outcome = await _await(setup, run_id)
+    result = StageResult.model_validate(outcome["result"])
+    assert outcome["status"] == "lost" and result.reason == PLATFORM_ERROR
+    assert "machine running the agent was lost" in result.summary
