@@ -246,6 +246,7 @@ class StagesMixin(InterpreterBase):
             result = result.model_copy(update={"status": StageStatus.NEEDS_HUMAN})
             decision = engine.after_budget_exceeded(transition, result.summary[:200])
         else:
+            outcomes = await self._ci_for_unrun_tests(params, engine, transition, result, run_id, outcomes)
             decision = engine.after_stage(
                 transition,
                 result,

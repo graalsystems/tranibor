@@ -281,3 +281,30 @@ def test_the_gates_read_the_evidence_as_named_facts() -> None:
     assert evaluate("coverage_delta_min", delivery_context(result=facts_only), {"x": 1}).passed
     assert not evaluate("coverage_delta_min", delivery_context(result=facts_only), {"x": 2}).passed
     assert evaluate("evidence_present", delivery_context(result=facts_only)).passed
+
+
+@pytest.mark.parametrize(
+    ("project_ci", "passed", "pending", "marks"),
+    [
+        ("success", True, False, ["unrun_tests"]),
+        ("failure", False, False, ["unrun_tests"]),
+        ("pending", False, True, ["unrun_tests"]),
+        (None, False, True, ["unrun_tests"]),
+        ("no_checks", False, True, ["unrun_tests", "no_checks"]),
+        ("no_pr", False, True, ["unrun_tests", "partial"]),
+        ("merged", False, True, ["unrun_tests", "partial"]),
+    ],
+)
+def test_ci_green_for_a_step_that_could_not_run_every_test(
+    project_ci: str | None, passed: bool, pending: bool, marks: list[str]
+) -> None:
+    """ADR 0312, S99-05: the project's own CI answers, `ci_status` (which counts the platform's verdicts
+    on the pull request) does not, and what will not be read is never green."""
+    facts = DeliveryFacts(ci_status="success", project_ci=project_ci)
+    ctx = delivery_context(facts, result=result(facts={"tests_not_run": 66}))
+    outcome = evaluate("ci_green", ctx, {"unrun_tests": True})
+    assert (outcome.passed, outcome.pending, outcome.annotations) == (passed, pending, marks)
+    assert "66 test(s) not run by this step" in outcome.detail
+    if pending:
+        gave_up = evaluate("ci_green", ctx, {"unrun_tests": True, "give_up": True})
+        assert gave_up.pending and "partial" in gave_up.annotations

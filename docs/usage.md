@@ -920,7 +920,8 @@ on the pod's loopback, and reads where it is from plain variables: `TEST_DATABAS
 repository's integration tests at `TEST_DATABASE_URL`, as its CI does, and the agent and the step's checks run
 them. A service the deployment does not offer is not started: the step runs without it, and its evidence says
 how many tests it could not run ("◐ 43 run, 66 not runnable here" on the map, `tests_not_run` in the evidence).
-The project's CI stays the gate for what the sandbox cannot run.
+The project's CI stays the gate for what the sandbox cannot run. A step run once the change request is open
+waits for that CI before its verdict counts, when the workflow holds `ci_green` ([concepts](concepts.md)).
 
 ### A deployment check that signs in to the application
 
