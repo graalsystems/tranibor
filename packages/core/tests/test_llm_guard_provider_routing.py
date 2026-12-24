@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import pathlib
 from typing import Any
 
@@ -184,6 +185,14 @@ SELECTORS: dict[str, Any] = {
     "trace": {"trace_id": "t"},
     "deferred_tools": {"profile": "universal"},
     "stop_server_tools_when": [{"type": "max_tool_calls"}],
+    "fallbacks": [{"model": "other/model"}],
+    "mcp_servers": [{"type": "url", "url": "https://example.com/mcp", "name": "m"}],
+    "speed": "fast",
+    "session_id": "s",
+    "image_config": {"a": 1},
+    "background": True,
+    "access_programs": {"cyber": "standard"},
+    "safeguards": [],
 }
 
 
@@ -247,7 +256,78 @@ async def test_a_real_variant_suffix_is_not_a_routing_suffix() -> None:
 
 
 async def test_another_model_keeps_every_selector_byte_for_byte() -> None:
-    request = body("platform/standard", tools=[{"type": "openrouter:web_search"}], **SELECTORS)
+    top = {k: v for k, v in SELECTORS.items() if k not in llm_guardrail.FALLBACK_FIELDS}  # every model's
+    request = body("platform/standard", tools=[{"type": "openrouter:web_search"}], **top)
     request["extra_body"] = {**SELECTORS, "anything": 1}
     before = json.dumps(request, sort_keys=True)
     assert json.dumps(await hook(request), sort_keys=True) == before
+
+
+# ───────────── the top level of a provider-route request is an allowlist (#3592) ─────────────
+
+#: The keys of the data LiteLLM 1.108.12 handed to the hook for each engine, recorded on 2026-12-23
+#: (codex-acp 0.16.0, goose 1.9.0, opencode 1.18.31, the runner image's, through the chart's guard).
+RECORDED = {
+    "codex /v1/responses": (
+        "client_metadata drop_params include input instructions litellm_call_id litellm_logging_obj "
+        "litellm_metadata litellm_session_id litellm_trace_id model parallel_tool_calls prompt_cache_key "
+        "proxy_server_request reasoning secret_fields store stream tool_choice tools"
+    ),
+    "goose /v1/chat/completions": (
+        "litellm_call_id litellm_logging_obj messages metadata model proxy_server_request reasoning_effort "
+        "secret_fields stream stream_options tools"
+    ),
+    "opencode /chat/completions": (
+        "litellm_call_id litellm_logging_obj litellm_session_id litellm_trace_id max_tokens messages "
+        "metadata model proxy_server_request reasoning_effort secret_fields stream stream_options "
+        "tool_choice tools"
+    ),
+}
+
+
+@pytest.mark.parametrize("model", ROUTES)
+@pytest.mark.parametrize("engine", sorted(RECORDED))
+async def test_nothing_an_engine_or_the_gateway_puts_in_a_request_is_removed(model: str, engine: str) -> None:
+    keys = RECORDED[engine].split()
+    out = await hook({key: model if key == "model" else f"v-{key}" for key in keys if key != "tools"})
+    assert set(out) - {"extra_body"} == set(keys) - {"tools"}
+
+
+@pytest.mark.parametrize("model", ROUTES)
+async def test_a_field_nobody_listed_is_removed_and_its_name_only_is_logged(
+    model: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level(logging.INFO, logger=llm_guardrail._logger.name):
+        out = await hook(body(model, tomorrows_model_picker={"model": "secret-value"}))
+    assert "tomorrows_model_picker" not in out
+    assert "tomorrows_model_picker" in caplog.text and "secret-value" not in caplog.text
+
+
+async def test_a_removed_name_that_is_not_a_plain_identifier_is_not_written(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    token = "ghs_" + "x1" * 15
+    with caplog.at_level(logging.INFO, logger=llm_guardrail._logger.name):
+        out = await hook(body(PLAIN, **{token: 1, "a line\nforged": 1}))
+    assert set(out) == {"model", "messages"}
+    assert "<unnamed>" in caplog.text and token not in caplog.text and "forged" not in caplog.text
+
+
+@pytest.mark.parametrize("model", ROUTES)
+async def test_the_gateways_own_routing_fields_are_removed(model: str) -> None:
+    lists: dict[str, Any] = {field: ["other/model"] for field in llm_guardrail.FALLBACK_FIELDS}
+    out = await hook(body(model, **lists, router_settings_override={"num_retries": 2, **lists}))
+    assert set(out) - {"extra_body"} == {"model", "messages"}
+
+
+@pytest.mark.parametrize("model", ROUTES)
+async def test_a_text_prompt_stays_and_a_stored_prompt_template_goes(model: str) -> None:
+    assert (await hook({"model": model, "prompt": "say hi"}))["prompt"] == "say hi"
+    assert "prompt" not in await hook({"model": model, "prompt": {"id": "pmpt_1"}})
+
+
+def test_a_field_is_decided_one_way_only() -> None:
+    allowed = llm_guardrail.PROVIDER_REQUEST_FIELDS
+    assert not allowed & set(llm_guardrail.ROUTING_FIELDS)
+    assert not llm_guardrail.GATEWAY_REQUEST_FIELDS & set(llm_guardrail.ROUTING_FIELDS)
+    assert set(SELECTORS) | {"provider"} == set(llm_guardrail.ROUTING_FIELDS)

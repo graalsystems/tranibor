@@ -279,6 +279,7 @@ def _source_dto(archive: SourceArchive) -> HostedSourceDto:
         size_bytes=archive.size_bytes,
         files=list(archive.files),
         dependencies=dependency_file(archive),
+        digests=dict(archive.digests),
     )
 
 

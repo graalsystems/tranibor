@@ -3,8 +3,6 @@
 export const home = {
   "home.hello": "Hello, {name}.",
   "home.helloAnonymous": "Hello.",
-  "home.summary.waitingOne": "1 thing waits for your OK",
-  "home.summary.waitingMany": "{count} things wait for your OK",
   "home.summary.agentsOne": "1 agent working now",
   "home.summary.agentsMany": "{count} agents working now",
   "home.summary.quiet": "All quiet for now. Ask something to get going.",

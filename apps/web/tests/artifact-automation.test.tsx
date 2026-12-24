@@ -4,7 +4,8 @@
  * runs it now, runs an earlier revision (made current again), sets its schedule on a revision and moves it to
  * another, reads what a scheduled run reaches in the server's sentences, and confirms or refuses its last batch line
  * by line; a confirmation refused for an old sign-in says it goes through the sign-in again. Sentences, never raw
- * JSON. An artifact without a recipe draws nothing.
+ * JSON. An artifact without a recipe draws nothing. Beside a schedule, its owner tests the scheduled run now
+ * (S102-27): pending, then the run it started, or the refusal in their language, the schedule left as it was.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -24,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   artifactRuns: vi.fn(),
   artifactDelegation: vi.fn(),
   agreeArtifactDelegation: vi.fn(),
+  rehearseArtifactSchedule: vi.fn(),
 }));
 vi.mock("@/lib/assistants-api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/assistants-api")>();
@@ -413,6 +415,44 @@ describe("the page of an automation", () => {
       expect((refused as InstanceType<typeof ApiError>).status).toBe(409);
       expect((refused as InstanceType<typeof ApiError>).problem).toMatchObject({ code: "no_recipe" });
     }
+  });
+
+  it("tests the scheduled run now beside a schedule, and says the run it started or why it was refused", async () => {
+    const { ApiError } = await import("@/lib/api");
+    mocks.artifactSchedule.mockResolvedValue(SCHEDULE);
+    let started: (value: unknown) => void = () => undefined;
+    mocks.rehearseArtifactSchedule.mockImplementationOnce(() => new Promise((settle) => (started = settle)));
+    mocks.rehearseArtifactSchedule.mockRejectedValueOnce(
+      new ApiError(409, { title: "Conflict", detail: "it reads ledger__list_expenses in your name", code: "delegation_required" } as never),
+    );
+    mocks.artifactRuns.mockResolvedValue({
+      items: [
+        { work_item_id: "w8", key: "TASK-make-8", started: "rehearsal", started_at: "2026-12-18T08:00:00Z", state: "running", script_digest: "sha256:1", reads: 0, proposed: 0, left_out: 0 },
+      ],
+    });
+    draw();
+    const block = await screen.findByTestId("automation-rehearse");
+    fireEvent.click(within(block).getByRole("button", { name: "Test the scheduled run now" }));
+    expect(await within(block).findByRole("button", { name: "Starting the test…" })).toBeDisabled();
+    await waitFor(() => expect(mocks.rehearseArtifactSchedule).toHaveBeenCalledWith("a9"));
+    await act(async () => started({ work_item_id: "w8", key: "TASK-make-8" }));
+    const said = await within(block).findByTestId("automation-rehearsed");
+    expect(said).toHaveTextContent("Test started (TASK-make-8)");
+    expect(within(said).getByRole("link", { name: "Open its run" })).toHaveAttribute("href", "/artifacts/a9/runs/w8");
+    expect(await screen.findByText(/Test of the scheduled run on/)).toBeInTheDocument();
+
+    fireEvent.click(within(block).getByRole("button", { name: "Test the scheduled run now" }));
+    const refused = await within(block).findByTestId("automation-rehearse-refused");
+    expect(refused).toHaveAttribute("data-code", "delegation_required");
+    expect(refused).toHaveTextContent("you have not agreed to its reads");
+    expect(within(block).getByText("The schedule was left as it was.")).toBeInTheDocument();
+    expect(mocks.setArtifactSchedule).not.toHaveBeenCalled();
+  });
+
+  it("offers no test of the schedule while there is none", async () => {
+    draw();
+    expect(await screen.findByTestId("automation-schedule")).toBeInTheDocument();
+    expect(screen.queryByTestId("automation-rehearse")).toBeNull();
   });
 
   it("draws nothing for an artifact no make wrote", async () => {

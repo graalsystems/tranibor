@@ -19,6 +19,20 @@ def is_digest_pinned(reference: str) -> bool:
     return DIGEST_PINNED.search(reference) is not None
 
 
+#: The `waiting.reason` of a container whose image is not on its node yet: while the kubelet pulls it
+#: (`ContainerCreating`, or `PodInitializing` in a pod with init containers: a pod's status does not tell the
+#: pull from the rest of the container's creation), or after a pull that failed.
+IMAGE_PULL_FAILURES = frozenset({"ErrImagePull", "ImagePullBackOff"})
+IMAGE_WAIT_REASONS = IMAGE_PULL_FAILURES | {"ContainerCreating", "PodInitializing"}
+
+
+def image_wait_said(reason: str) -> str:
+    """What is said of a pod whose container had not started when its time ran out, by its waiting reason."""
+    if reason in IMAGE_PULL_FAILURES:
+        return f"its image could not be pulled ({reason})"
+    return f"its image was most likely still being pulled ({reason})"
+
+
 def check_image_map(env_name: str, images: Mapping[str, str], *, require_digest: bool) -> None:
     """Refuses a map whose reference is empty or, when asked, not pinned by digest.
 

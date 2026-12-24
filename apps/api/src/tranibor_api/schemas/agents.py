@@ -387,6 +387,9 @@ class HostedSourceDto(Dto):
     #: The root file the zip declares its dependencies in: `requirements.txt` or `pyproject.toml`,
     #: `package-lock.json` (beside its `package.json`), or its one `*.csproj`.
     dependencies: str | None = None
+    #: Each file's sha256 (hex) once uncompressed, by path (S90-25): the Contents tab marks what changed
+    #: between two versions without reading the files.
+    digests: dict[str, str] = Field(default_factory=dict)
 
 
 class AgentSourceFile(Dto):

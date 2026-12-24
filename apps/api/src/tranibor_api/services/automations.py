@@ -337,6 +337,8 @@ STARTED_ON_SCHEDULE: Final = "schedule"
 STARTED_AGAIN: Final = "again"
 #: A replay of a revision on a previous run's recorded answers (ADR 0341 §3, S102-18): it made no version.
 STARTED_REPLAY: Final = "replay"
+#: Its owner's test of the schedule (S102-27): a scheduled run started now, which left the schedule as it was.
+STARTED_REHEARSAL: Final = "rehearsal"
 #: The runs a page lists, newest first.
 LISTED_RUNS: Final = 50
 #: The lines of a failed script's output a run's page shows, masked.
@@ -442,6 +444,8 @@ def _started(item: WorkItem) -> str:
         return STARTED_IN_DISCUSSION
     if again.is_replay:
         return STARTED_REPLAY
+    if again.rehearsal:
+        return STARTED_REHEARSAL
     if again.by == make_jobs.ON_SCHEDULE:
         return STARTED_ON_SCHEDULE
     return STARTED_AGAIN if again.after else STARTED_BY_HAND
@@ -530,6 +534,13 @@ def _failure(
     said: list[str] = []
     if schedule is not None and schedule.last_work_item_id == item.id and schedule.stopped:
         said.append(f"Its schedule stopped: {schedule.stopped}.")
+    refused = (item.documents or {}).get(make_jobs.REHEARSAL_REFUSED)
+    if refused:
+        # A test of the schedule (S102-27) stops nothing: what would have stopped it is said here.
+        said.append(
+            f"The scheduled run would be refused: {str(refused).rstrip('.')}. "
+            "Its schedule was left as it was."
+        )
     for name in _identity_refusals(events):
         connector, _, operation = name.partition("__")
         said.append(

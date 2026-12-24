@@ -1323,12 +1323,6 @@ export const admin: Record<keyof typeof english, string> = {
     "Aucun outil connu pour l'instant : la découverte interroge le serveur ; chaque nouvel outil naît fermé.", // lang: fr-ok
   "admin.connectors.noOperation":
     "Ce type ne déclare aucune opération qu'un agent puisse appeler.", // lang: fr-ok
-  "admin.connectors.col.operation": "Opération", // lang: fr-ok
-  "admin.connectors.col.access": "Accès", // lang: fr-ok
-  "admin.connectors.col.policy": "Politique", // lang: fr-ok
-  "admin.connectors.col.projectGroups": "Groupes de projets", // lang: fr-ok
-  "admin.connectors.col.approverGroup": "Groupe d'approbation", // lang: fr-ok
-  "admin.connectors.col.resultCap": "Plafond de résultat", // lang: fr-ok
   "admin.connectors.changeSettingsGesture": "Modifier les réglages de {name}", // lang: fr-ok
   "admin.connectors.needed.title": "Configuration requise", // lang: fr-ok
   "admin.connectors.needed.intro":

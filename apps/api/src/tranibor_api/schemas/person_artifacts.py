@@ -339,13 +339,14 @@ class ArtifactRecipe(Dto):
 
 class AutomationRun(Dto):
     """One run of an artifact's recipe, as its owner's page lists it (S102-08, ADR 0334 §9): how it started
-    (`discussion`, `by_hand`, `schedule`, or `again` from an earlier run's page), the revision it ran
+    (`discussion`, `by_hand`, `schedule`, `again` from an earlier run's page, `replay`, or `rehearsal`: its
+    owner's test of the schedule, S102-27), the revision it ran
     (`version`), the version it made, the values its parameters had, its state and duration, how many reads it
     made, how many writes it proposed and left out (already done), its batch's state, and what went wrong."""
 
     work_item_id: str
     key: str
-    started: Literal["discussion", "by_hand", "schedule", "again", "replay"]
+    started: Literal["discussion", "by_hand", "schedule", "again", "replay", "rehearsal"]
     started_at: datetime
     ended_at: datetime | None = None
     duration_s: float | None = None

@@ -229,7 +229,11 @@ const CHUNKS = join(process.cwd(), ".next", "static", "chunks");
 // 2026-12-23 (S107-01, ADR 0353): 4780 -> 4810 kB. A server's own interface in a discussion (its card, the two-way
 // bridge with its page, the keyboard kept out of it, their messages in both languages) adds 18 kB: 4785 kB measured on
 // 0371c508d, whose console is e4f89e602's, and about 4795 kB with the network pages above. No new dependency.
-const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4810);
+// 2026-12-24 (S90-25, the owner's decision): 4810 -> 4825 kB. The Contents tab compares two versions (a side-by-side
+// view, the tree's change marks, the comparison's model, their messages in both languages): 4821.3 kB measured on a
+// normal build of e44010294, whose main measures 4809.8 kB. No new dependency: the line diff is the console's own
+// (`lib/diff.ts`).
+const TOTAL_MAX_KB = Number(process.env.BUNDLE_TOTAL_MAX_KB ?? 4825);
 const CHUNK_MAX_KB = Number(process.env.BUNDLE_CHUNK_MAX_KB ?? 600);
 
 function* files(dir) {

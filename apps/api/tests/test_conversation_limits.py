@@ -69,6 +69,7 @@ async def test_a_turn_streams_one_delta_per_chunk_the_model_sent(
         "decisions": [],
         "artifacts": [],  # S95-03, ADR 0295 §5
         "images": [],
+        "mentions": [],  # S63-170, ADR 0361
         "report": None,
         "phrase": None,  # S63-110
         "interfaces": [],  # S107-01, ADR 0353

@@ -205,12 +205,26 @@ async def settle(session: AsyncSession, check_id: str, answer: RenderCheck) -> b
     row = found.revision
     began = dict(row.checks or {})
     document = answer.model_dump(mode="json", exclude_none=True)
+    # "Said nothing" is what the waiter knows; the workers, who saw the pod, may have noted why (#3531).
+    if answer.reason == SILENT and began.get("reason"):
+        document["reason"] = began["reason"]
     document.update(attempt=began.get("attempt", 0), turn=began.get("turn"), checked_at=_now())
     if document["status"] != "not_checked":
         document.pop("reason", None)
     row.checks = RenderCheck.model_validate(document).model_dump(mode="json", exclude_none=True)
     await session.flush()
     return True
+
+
+async def note_wait(session: AsyncSession, check_id: str, reason: str | None) -> None:
+    """What a running check's pod waits for, or None once it no longer does: the cause `settle` records if the
+    pod says nothing in its time. Nothing is written on a check that ended."""
+    found = await checked_revision(session, check_id, lock=True)
+    if found is None or (found.revision.checks or {}).get("status") != RUNNING:
+        return
+    began = {key: value for key, value in (found.revision.checks or {}).items() if key != "reason"}
+    found.revision.checks = began if reason is None else {**began, "reason": reason[:300]}
+    await session.flush()
 
 
 async def running_or_gone(session: AsyncSession, run_id: str) -> Checked:
@@ -330,6 +344,7 @@ __all__ = [
     "mark",
     "network",
     "not_checked",
+    "note_wait",
     "render_checker",
     "running",
     "running_or_gone",

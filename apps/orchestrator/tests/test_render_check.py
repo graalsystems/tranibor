@@ -219,3 +219,57 @@ if __name__ == "__main__":  # `python -m` from the repository root: records the 
         HISTORY.write_text(history.to_json(), encoding="utf-8")
 
     asyncio.run(_record())
+
+
+@pytest.mark.usefixtures("mapped")
+@pytest.mark.parametrize(
+    ("waits", "said"),
+    [
+        (
+            ["ContainerCreating"],
+            "the check's container had not started: its image was most likely still being",
+        ),
+        (["ContainerCreating", None], None),
+    ],
+    ids=["still pulling", "started since"],
+)
+async def test_a_check_whose_image_was_still_being_pulled_says_so(
+    setup: Fixture, monkeypatch: pytest.MonkeyPatch, waits: list[str | None], said: str | None
+) -> None:
+    """#3531: the pod's container never started when the time ran out; the cause is in the revision."""
+    from tranibor_core.domain import ExecStatus
+    from tranibor_core.render_check import SILENT
+
+    payload = await _asked(setup)
+    executor: Any = setup.adapters.executor
+    seen = list(waits)
+    looks = 0
+
+    async def status(ref: Any) -> ExecStatus:
+        nonlocal looks
+        looks += 1
+        return ExecStatus(state="failed" if looks == len(waits) else "running")
+
+    async def image_wait(ref: Any) -> str | None:
+        return seen.pop(0)
+
+    monkeypatch.setattr(executor, "status", status)
+    monkeypatch.setattr(executor, "image_wait", image_wait, raising=False)
+
+    assert await _in_activity(payload) == {"state": "not_checked"}
+    reason = (await _checks(payload["check_id"]))["reason"]
+    assert reason.startswith(said) if said else reason == SILENT
+
+
+async def test_the_api_that_gives_up_first_reports_what_the_workers_noted(setup: Fixture) -> None:
+    """Ask's wait is shorter than the pod's: the API settles "said nothing", and the noted cause stands."""
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.services import render_checks
+    from tranibor_core.render_check import SILENT
+
+    payload = await _asked(setup)
+    async with session_scope() as session:
+        await render_checks.note_wait(session, payload["check_id"], "pulling")
+    async with session_scope() as session:
+        await render_checks.settle(session, payload["check_id"], render_checks.not_checked(SILENT))
+    assert (await _checks(payload["check_id"]))["reason"] == "pulling"

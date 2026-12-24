@@ -181,6 +181,24 @@ Decided by the spike and built in S106-21:
 - **A twin is usable only where the gateway serves its route.** The provider records which of its prefixes the
   gateway listed; `provider_refusal` refuses an entry under a prefix that is not listed, naming the route.
 
+## The top level of a provider-route request is an allowlist (#3592)
+
+A denylist of routing fields lets through the next one, so on both routes the guard removes every top-level field that
+is not in `PROVIDER_REQUEST_FIELDS` (what a caller may send) or `GATEWAY_REQUEST_FIELDS` (what LiteLLM adds to the
+request it hands to the hook). A field is removed, not refused, as the routing fields were; its name is logged, never
+its value. Requests for other models are not touched.
+
+- **Evidence for the lists** (2026-12-23): codex-acp 0.16.0, goose 1.9.0 and opencode 1.18.31 run through the
+  embedded gateway (1.108.12) with the chart's guard against a stand-in upstream, the hook's keys recorded; the
+  platform's own calls; and the provider's public schema, `https://openrouter.ai/openapi.json`.
+- **The gateway's own fields are decided too.** A field of LiteLLM's that is in neither list is removed on these
+  routes like the provider's. The fallback lists of a request are removed for every model (`FALLBACK_FIELDS`).
+- **The nightly** runs `tools/check_provider_request_schema.py`, which fails when the public schema holds a request
+  field of `/chat/completions`, `/responses`, `/messages` or `/embeddings` that is in neither list, or can no longer
+  be read.
+- **Limits**: a caller's option missing from the list is lost on these routes until it is added. The check
+  reads the schema the provider publishes, not what its servers accept.
+
 ## Checked against a live gateway
 
 To be filled by S106-01 (the spike), with the request and the answer for each:

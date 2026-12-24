@@ -51,6 +51,7 @@ from .conversation_follow import NOTE_PREFIX, is_note
 from .conversation_phrases import stopped_text, stopped_turn
 from .conversation_search import rebuild as rebuild_search
 from .discussion_images import IMAGES_KEY
+from .discussion_mentions import MENTIONS_KEY
 
 log = structlog.get_logger()
 
@@ -187,7 +188,11 @@ def is_stop_note(message: dict[str, Any]) -> bool:
 
 
 def keep_stopped_turn(
-    record: AgentSessionRecord, text: str, number: int, images: list[str] | None = None
+    record: AgentSessionRecord,
+    text: str,
+    number: int,
+    images: list[str] | None = None,
+    mentions: list[dict[str, str]] | None = None,
 ) -> None:
     """A turn cancelled before its answer was booked (a stop, the client gone, a closed tab) keeps the
     person's message, and a note that says the turn stopped there: a cancelled turn used to leave the
@@ -197,6 +202,8 @@ def keep_stopped_turn(
     asked: dict[str, Any] = {"role": "user", "content": text}
     if images:
         asked[IMAGES_KEY] = list(images)  # shown on the bubble, and sent again with the next turn
+    if mentions:
+        asked[MENTIONS_KEY] = list(mentions)
     record.messages = [
         *(record.messages or []),
         asked,

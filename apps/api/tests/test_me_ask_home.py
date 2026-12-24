@@ -216,38 +216,112 @@ async def _base(slug: str, **fields: Any) -> None:
             )
 
 
-async def _everything_but_the_base(client: AsyncClient, project: dict[str, Any]) -> None:
-    """Léa has a decision waiting on a keyed ticket, and reads billing-api, created (so updated) now."""
+async def _moved(project_id: str, item_id: str, *, days_ago: float = 0) -> None:
+    """The `state_changed` event the interpreter writes when a work item takes another state."""
+    from tranibor_api.db.models import Event
+    from tranibor_api.db.session import session_scope
+    from tranibor_contracts import EventType
+    from tranibor_core import utcnow
+
+    async with session_scope(orgs="*") as session:
+        session.add(
+            Event(
+                project_id=project_id,
+                work_item_id=item_id,
+                type=EventType.WORKITEM_STATE_CHANGED,
+                payload={"from": "inbox", "to": "triage"},
+                ts=utcnow() - timedelta(days=days_ago),
+            )
+        )
+
+
+async def _set_project(project_id: str, **fields: Any) -> None:
+    from sqlalchemy import update
+    from tranibor_api.db.models import Project
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope(orgs="*") as session:
+        await session.execute(update(Project).where(Project.id == project_id).values(**fields))
+
+
+async def test_the_work_suggested_is_the_item_that_moved_last(
+    client: AsyncClient, project: dict[str, Any], app: Any
+) -> None:
     await _member(client, LEA, "contributor", [])
-    await _request(client, project["id"], "Ship 1.2", user=LEA)
+    first, _, _ = await _request(client, project["id"], "Ship 1.2", user=LEA)
+    second, second_key, _ = await _request(client, project["id"], "Ship 1.3", user=LEA)
+    await _moved(project["id"], second, days_ago=1)
+    await _moved(project["id"], first, days_ago=2)
+    response = await _get(app, LEA, SUGGESTIONS)
+    assert _keys(response) == ["waiting", "item_moved", "summarise_item", "changed_everywhere"]
+    items = response.json()["items"]
+    assert items[1]["params"] == {"key": second_key, "project": project["name"]}
+    assert items[2]["params"]["key"] != second_key, "the summary is offered for another item"
 
 
-async def test_five_candidates_about_everything_are_cut_to_four(
+async def test_a_project_that_was_only_edited_or_moved_long_ago_is_not_named(
     client: AsyncClient, project: dict[str, Any], app: Any
 ) -> None:
-    await _everything_but_the_base(client, project)
+    """The project's row was written now (creation, then settings); its one item moved eight days ago."""
+    from tranibor_core import utcnow
+
+    await _member(client, LEA, "contributor", [])
+    item_id, _, _ = await _request(client, project["id"], "Ship 1.2", user=LEA)
+    await _set_project(project["id"], name="Billing, renamed", updated_at=utcnow())
+    await _moved(project["id"], item_id, days_ago=8)
+    response = await _get(app, LEA, SUGGESTIONS)
+    assert _keys(response) == ["waiting", "summarise_item", "changed_everywhere"]
+    assert "renamed" not in response.text
+
+
+async def test_an_archived_project_is_never_named(
+    client: AsyncClient, project: dict[str, Any], app: Any
+) -> None:
+    await _member(client, LEA, "contributor", [])
+    item_id, key, _ = await _request(client, project["id"], "Ship 1.2", user=LEA)
+    await _moved(project["id"], item_id)
+    await _set_project(project["id"], status="archived")
+    everything = await _get(app, LEA, SUGGESTIONS)
+    assert _keys(everything) == [], "nothing waits, moved or changed outside the archived project"
+    for about, kind in (("northwind:billing-api", "project"), (key, "work_item")):
+        response = await _get(app, LEA, SUGGESTIONS, about=about)
+        assert _keys(response) == [] and response.json()["about"] == kind
+
+
+async def test_a_moved_item_the_person_cannot_read_is_not_named(
+    client: AsyncClient, project: dict[str, Any], app: Any
+) -> None:
+    from sqlalchemy import update
+    from tranibor_api.db.models import WorkItem
+    from tranibor_api.db.session import session_scope
+
+    other = await make_project(client, "payroll")
+    await _member(client, LEA, "contributor", [])
+    readable, readable_key, _ = await _request(client, project["id"], "Billing step", user=LEA)
+    marked, marked_key, _ = await _request(client, project["id"], "Marked step", user=LEA)
+    hidden, hidden_key, _ = await _request(client, other["id"], "Payroll step", user=LEA)
+    async with session_scope(orgs="*") as session:
+        await session.execute(
+            update(WorkItem).where(WorkItem.id == marked).values(restricted_knowledge=["hr-x"])
+        )
+    await _moved(project["id"], readable, days_ago=3)
+    await _moved(project["id"], marked, days_ago=2)
+    await _moved(other["id"], hidden, days_ago=1)
+    person = await _session(app, LEA)
+    try:
+        await _only(LEA, "contributor", "billing-api")
+        response = await person.get(SUGGESTIONS)
+    finally:
+        await person.aclose()
+    moved = [i for i in response.json()["items"] if i["key"] == "item_moved"]
+    assert [i["params"]["key"] for i in moved] == [readable_key]
+    assert marked_key not in response.text and hidden_key not in response.text
+
+
+async def test_documents_are_no_longer_proposed(
+    client: AsyncClient, project: dict[str, Any], app: Any
+) -> None:
+    await _member(client, LEA, "contributor", [])
     await _base("handbook")
-    keys = _keys(await _get(app, LEA, SUGGESTIONS))
-    assert keys == ["waiting", "project_changed", "summarise_item", "find_in_documents"], (
-        "all five apply; the last one, changed_everywhere, is cut"
-    )
-
-
-async def test_documents_are_not_offered_when_no_base_is_hers_to_search(
-    client: AsyncClient, project: dict[str, Any], app: Any
-) -> None:
-    await _everything_but_the_base(client, project)
-    await _base("rates", hidden_from_ask=True)
-    await _base("salaries", restricted=True, grant_to="someone-else@northwind.dev")
-    await _base("finance-team", scope="groups", groups=["finance"])
-    keys = _keys(await _get(app, LEA, SUGGESTIONS))
-    assert "find_in_documents" not in keys, "a base hidden from Ask, or one she cannot read, is not hers"
-    assert keys == ["waiting", "project_changed", "summarise_item", "changed_everywhere"]
-
-
-async def test_a_base_she_reads_through_a_grant_is_offered(
-    client: AsyncClient, project: dict[str, Any], app: Any
-) -> None:
-    await _everything_but_the_base(client, project)
     await _base("salaries", restricted=True, grant_to=LEA)
-    assert "find_in_documents" in _keys(await _get(app, LEA, SUGGESTIONS))
+    assert _keys(await _get(app, LEA, SUGGESTIONS)) == ["changed_everywhere"]

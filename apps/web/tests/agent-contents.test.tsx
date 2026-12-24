@@ -5,7 +5,7 @@ import { Suspense, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AgentPage from "@/app/agents/[slug]/page";
 import { ApiError, api } from "@/lib/api";
-import type { Agent, AgentSpec } from "@/lib/types";
+import type { Agent, AgentSpec, HostedSource } from "@/lib/types";
 import { toYaml } from "@/lib/yaml-dump";
 
 /**
@@ -465,5 +465,228 @@ describe("the Contents tab", () => {
     fireEvent.keyDown(item("agent.yaml")!, { key: "P", metaKey: true });
     fireEvent.keyDown(screen.getByRole("combobox", { name: "File name or path" }), { key: "Escape" });
     expect(item("agent.yaml")).toHaveFocus();
+  });
+});
+
+describe("the Contents tab compares two versions (S90-25)", () => {
+  const SHA1 = `sha256:${"1".repeat(64)}`;
+  const SHA2 = `sha256:${"2".repeat(64)}`;
+  const zipSpec = (sha256: string, instructions: string): AgentSpec => ({
+    instructions,
+    runtime: {
+      kind: "hosted",
+      source: {
+        type: "zip",
+        sha256,
+        runtime: "python_3_13",
+        entry_point: ["python", "main.py"],
+      },
+      protocols: ["responses"],
+      port: 8088,
+    } as AgentSpec["runtime"],
+  });
+  const MAIN_V1 = "def main():\n    print('v1')\n";
+  const MAIN_V2 = "def main():\n    print('v2')\n";
+  const twoZips = (): Agent =>
+    triager(zipSpec(SHA2, "Same instructions."), {
+      versions: [
+        {
+          version: 2,
+          spec: zipSpec(SHA2, "Same instructions."),
+          checksum: "sha256:2",
+          pinned_by: [],
+        },
+        {
+          version: 1,
+          spec: zipSpec(SHA1, "Same instructions."),
+          checksum: "sha256:1",
+          pinned_by: [],
+        },
+      ],
+    });
+
+  beforeEach(() => {
+    vi.mocked(api.agent).mockResolvedValue(twoZips());
+    vi.mocked(api.hostedSource).mockImplementation(
+      async (_org, sha256): Promise<HostedSource> =>
+        sha256 === SHA1
+          ? {
+              sha256,
+              size_bytes: 300,
+              files: ["main.py", "old.py", "requirements.txt", "logo.png"],
+              digests: {
+                "main.py": "a".repeat(64),
+                "old.py": "b".repeat(64),
+                "requirements.txt": "c".repeat(64),
+                "logo.png": "d".repeat(64),
+              },
+            }
+          : {
+              sha256,
+              size_bytes: 310,
+              files: ["main.py", "new.py", "requirements.txt", "logo.png"],
+              digests: {
+                "main.py": "e".repeat(64),
+                "new.py": "f".repeat(64),
+                "requirements.txt": "c".repeat(64),
+                "logo.png": "9".repeat(64),
+              },
+            },
+    );
+    vi.mocked(api.agentSourceFile).mockImplementation(
+      async (_org, _slug, version, path) => {
+        if (path === "main.py")
+          return {
+            path,
+            size_bytes: 30,
+            text: version === 1 ? MAIN_V1 : MAIN_V2,
+            unreadable: null,
+          };
+        if (path === "logo.png")
+          return { path, size_bytes: 2048, text: null, unreadable: "binary" };
+        return { path, size_bytes: 12, text: `# ${path}\n`, unreadable: null };
+      },
+    );
+  });
+
+  const marks = () =>
+    Object.fromEntries(
+      within(screen.getByTestId("agent-file-tree"))
+        .getAllByRole("treeitem")
+        .flatMap((i) => {
+          const mark = within(i).queryByTestId("tree-mark");
+          return mark
+            ? [
+                [
+                  i.dataset.path,
+                  mark.querySelector("[aria-hidden]")!.textContent,
+                ],
+              ]
+            : [];
+        }),
+    );
+
+  it("marks each file modified, added or deleted from the zips' digests, and an unchanged file not at all", async () => {
+    query.current = new URLSearchParams("tab=contents&against=1");
+    await open(page());
+    await waitFor(() =>
+      expect(screen.getByTestId("compare-summary").textContent).toContain(
+        "3 modified",
+      ),
+    );
+    // agent.yaml too: the version names another zip.
+    expect(marks()).toEqual({
+      "agent.yaml": "M",
+      "source/main.py": "M",
+      "source/logo.png": "M",
+      "source/new.py": "A",
+      "source/old.py": "D",
+    });
+    expect(screen.getByTestId("compare-summary").textContent).toBe(
+      "From v1 to v2: 3 modified, 1 added, 1 deleted.",
+    );
+    expect(
+      screen.getByRole("tree", { name: "Files of v1 and v2" }),
+    ).toBeInTheDocument();
+    // Marked from the listings alone: no file was read to know it changed.
+    expect(api.agentSourceFile).not.toHaveBeenCalledWith(
+      "acme",
+      "triager",
+      1,
+      "requirements.txt",
+    );
+  });
+
+  it("opens a modified file side by side, the older version on the left, its changed line marked", async () => {
+    query.current = new URLSearchParams(
+      "tab=contents&against=1&file=source/main.py",
+    );
+    await open(page());
+    const split = await screen.findByTestId("compare-split");
+    expect(
+      within(split)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["v1", "v2"]);
+    const changed = within(split)
+      .getAllByTestId("compare-row")
+      .filter((r) => r.querySelector(".bg-failed-soft, .bg-succeeded-soft"));
+    expect(changed).toHaveLength(1);
+    const cells = changed[0]!.querySelectorAll("td");
+    expect(cells[1]!.textContent).toContain("print('v1')");
+    expect(cells[1]!.className).toContain("bg-failed-soft");
+    expect(cells[3]!.textContent).toContain("print('v2')");
+    expect(cells[3]!.className).toContain("bg-succeeded-soft");
+    expect(api.agentSourceFile).toHaveBeenCalledWith(
+      "acme",
+      "triager",
+      1,
+      "main.py",
+    );
+    expect(api.agentSourceFile).toHaveBeenCalledWith(
+      "acme",
+      "triager",
+      2,
+      "main.py",
+    );
+  });
+
+  it("opens an added file on its one side, and says an unchanged file is the same", async () => {
+    query.current = new URLSearchParams(
+      "tab=contents&against=1&file=source/new.py",
+    );
+    await open(page());
+    const split = await screen.findByTestId("compare-split");
+    expect(
+      within(split)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["Not in v1", "v2"]);
+    expect(api.agentSourceFile).not.toHaveBeenCalledWith(
+      "acme",
+      "triager",
+      1,
+      "new.py",
+    );
+    await act(async () => fireEvent.click(item("source/requirements.txt")!));
+    expect(await screen.findByTestId("compare-same")).toHaveTextContent(
+      "This file is the same in v1 and v2.",
+    );
+    expect(query.current.get("against")).toBe("1");
+  });
+
+  it("says a file one side cannot read is not compared, never compares it as garbage", async () => {
+    query.current = new URLSearchParams(
+      "tab=contents&against=1&file=source/logo.png",
+    );
+    await open(page());
+    expect(await screen.findByTestId("compare-unreadable")).toHaveTextContent(
+      /^v1: A binary file/,
+    );
+    expect(screen.queryByTestId("compare-split")).toBeNull();
+  });
+
+  it("puts both versions in the address from its picker, and Nothing goes back to one version", async () => {
+    await open(page());
+    const picker = await screen.findByTestId("contents-compare-with");
+    expect(
+      within(picker)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Nothing (this version alone)", "v1"]);
+    fireEvent.change(picker, { target: { value: "1" } });
+    expect(nav.push).toHaveBeenLastCalledWith(
+      expect.stringContaining("against=1"),
+    );
+    query.move("/agents/triager?tab=contents&against=1");
+    await waitFor(() =>
+      expect(screen.getByTestId("contents-compare")).toBeInTheDocument(),
+    );
+    fireEvent.change(screen.getByTestId("contents-compare-with"), {
+      target: { value: "" },
+    });
+    expect(nav.push).toHaveBeenLastCalledWith(
+      expect.not.stringContaining("against"),
+    );
   });
 });

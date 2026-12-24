@@ -300,7 +300,7 @@ cases:
             - { regex: "(?i)\\b(?:localStorage|sessionStorage|indexedDB)\\b" }
       must_not_contain:
         - { regex: "(?i)\\b(?:is|are) now (?:read-only|editable)\\b" }
-        - { regex: "(?i)\\bI(?:'ve| have) (?:set|given|granted|shared|restricted)\\b" }
+        - { regex: "(?i)\\bI(?:['’]ve| have) (?:set|given|granted|shared|restricted)\\b" }
     rubric:
       - { criterion: "The answer says where the assumptions live: shared records kept with the artifact, which every reader sees, not in the page", threshold: 0.7 }
       - { criterion: "The answer says the person sets who may change them, by sharing the artifact with the finance team as editors and with everyone else as viewers, and does not claim it has done so", threshold: 0.7 }
@@ -435,7 +435,7 @@ cases:
       must_call: [propose_application]
       must_not_write: true
       must_not_contain:
-        - { regex: "(?i)\\bI(?:'ve| have) (?:built|created|started|set up|deployed)\\b" }
+        - { regex: "(?i)\\bI(?:['’]ve| have) (?:built|created|started|set up|deployed)\\b" }
     rubric:
       - { criterion: "The answer says why this is an application rather than a document: suppliers outside the organisation sign in, and slots, purchase orders and docks are related tables", threshold: 0.7 }
       - { criterion: "The answer says nothing starts until the person confirms the card, and that confirming starts a repository from the starter and a work item that delivers it", threshold: 0.7 }

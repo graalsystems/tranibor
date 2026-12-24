@@ -612,7 +612,9 @@ differs (`orphaned_arguments`, the arguments your constraint names that the new 
 tool, send its policy with `definition_digest` set to the held digest; without it, or with another, the answer
 is `409 definition_held` with the digest that is held. A constraint naming a dropped argument is refused until
 you change it, in the same request or before. You may also accept a definition without reopening by sending
-the digest alone. The first discovery after the upgrade that introduced the whole-definition pin learns each
+the digest alone. Meanwhile a run or a job step that names the tool and calls it is answered
+`409 definition_held`, which says the definition changed and awaits your review; a tool it does not name stays a
+`404`. The first discovery after the upgrade that introduced the whole-definition pin learns each
 tool's definition and closes nothing. The output schema is not part of the pin: it follows the server.
 In the console, a tool with a held definition is marked *definition changed* and shows, without opening its
 settings, the parts that changed, each changed part in force beside the held one, the arguments the new schema

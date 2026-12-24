@@ -1443,3 +1443,12 @@ and a subscription session still opens). Empty while code sessions are off.
 {{- $url -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Whether the job images are pre-pulled (#3531): `jobImages.prepull` of the orchestrator, with at least one image
+named. Read from the umbrella too, whose network policies must not hand the platform's egress to that pod.
+*/}}
+{{- define "tranibor.jobPrepull" -}}
+{{- $orchestrator := .Values.orchestrator | default .Values -}}
+{{- if and $orchestrator.enabled ($orchestrator.jobImages | default dict).prepull (.Values.global.images | default dict).jobs -}}true{{- end -}}
+{{- end -}}

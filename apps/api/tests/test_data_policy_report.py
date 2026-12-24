@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import event, func, select
+from tranibor_api.services import data_policy_report
 
 from .conftest import login
 from .kits.data_reach import ATTESTED, ORG, agent, attest, checks, connect, floor, policy, vendor  # noqa: F401
@@ -95,6 +96,15 @@ async def test_a_project_with_no_agent_is_one_row_at_its_floor(client: AsyncClie
     assert row["subject_kind"] == "project" and row["subject"] == "bare"
     assert (row["data_class"], row["verdict"]) == ("secret", "allowed")
     assert row["raised_by"] == "the project's minimum data class"
+    assert row["model"] is None, "no model is not a model named by an empty string"
+
+
+async def test_a_cut_report_says_so(client: AsyncClient, three: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    whole = (await client.get(REPORT)).json()
+    assert whole["truncated"] is False
+    monkeypatch.setattr(data_policy_report, "MAX_ROWS", len(whole["rows"]) - 1)
+    cut = (await client.get(REPORT)).json()
+    assert cut["truncated"] is True and len(cut["rows"]) == len(whole["rows"]) - 1
 
 
 @pytest.mark.parametrize("mode", ["off", "report", "enforce"])

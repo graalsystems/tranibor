@@ -42,6 +42,7 @@ export function dataPolicyApi(method: string, route: string, body: unknown): unk
     const mode = policy.mode;
     return structuredClone({
       mode,
+      truncated: false,
       // `off` computes nothing; in `report` a refusal is only a would-be one.
       rows: mode === "off" ? [] : rows.map((r) => (r.verdict === "refused" && mode === "report" ? { ...r, verdict: "would_refuse" as const } : r)),
     });

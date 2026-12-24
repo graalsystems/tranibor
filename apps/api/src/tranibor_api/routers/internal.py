@@ -1389,6 +1389,21 @@ def _refuse_a_denied_tool(reach: Any, name: str) -> None:
             )
 
 
+def _refuse_a_held_definition(reach: Any, name: str) -> None:
+    """An operation the run names and has a right to, closed because its server changed its definition, is
+    refused with that reason (ADR 0254 §3). One it does not name, or that anything else closes, is not in
+    `reach.held`: it stays unknown."""
+    if name not in reach.held:
+        return
+    connector = name.removesuffix(f"__{reach.held[name][1]}")
+    raise conflict(
+        f"tool `{name}`: its server changed the operation's definition, so the operation is closed until an "
+        f"administrator of the organisation reviews the new definition and reopens it, among the operations "
+        f"of the connector `{connector}`",
+        extra={"code": "definition_held"},
+    )
+
+
 async def _permission_of_the_call(
     session: Any, run: Run, project: Project, name: str, brokered: dict[str, Any], arguments: dict[str, Any]
 ) -> Decision:
@@ -1463,6 +1478,7 @@ async def call_tool(
     )
     from_catalogue, from_extensions, brokered = reach.catalogue, reach.extensions, reach.brokered
     _refuse_a_denied_tool(reach, name)
+    _refuse_a_held_definition(reach, name)
     catalogue_tool = next((o for o in from_catalogue if o.name == name), None)
     is_web = name == web_fetch.TOOL_NAME and reach.fetch
     is_search = name == web_search.TOOL_NAME and reach.search

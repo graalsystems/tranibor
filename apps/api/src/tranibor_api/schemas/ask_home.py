@@ -20,6 +20,9 @@ from .pending import PendingKind, PendingWhere
 #: English and in French; an unknown key is ignored by an older client.
 SuggestionKey = Literal[
     "waiting",
+    "item_moved",
+    #: `project_changed` and `find_in_documents` are no longer proposed (S63-167); the clients keep their
+    #: sentences for an older server.
     "project_changed",
     "summarise_item",
     "find_in_documents",

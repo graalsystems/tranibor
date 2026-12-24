@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   conversationActions: vi.fn(),
   myAssistants: vi.fn(),
   memory: vi.fn(),
+  conversationFeedback: vi.fn(),
 }));
 vi.mock("@/lib/assistants-api", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/assistants-api")>();
@@ -92,6 +93,7 @@ describe("banned words on the Ask surfaces", () => {
     });
     const proposal = (kind: string) => ({ id: kind, conversation_id: "c1", kind, need: "orders", operation: "place_order", target: { project: "alpha", workflow: "review" }, arguments: { isin: "FR001", quantity: 10, project_slug: "alpha" }, diff: { status: { from: "open", to: "closed" }, notify: true, labels: ["a", "b"], model_slug: "x" }, summary: `Do ${kind}`, status: "proposed", created_at: "2026-11-10T08:00:00Z" });
     mocks.conversationActions.mockResolvedValue({ items: [proposal("write"), proposal("launch")] });
+    mocks.conversationFeedback.mockResolvedValue({}); // a pressed thumb is stored at once (S63-168)
     const { container } = render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <ConversationView id="c1" />

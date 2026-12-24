@@ -120,6 +120,19 @@ jobs:
       - name: replay of the archived Temporal histories
         run: uv run pytest tests/replay -q
 
+  provider-schema:
+    # The aggregator's public request schema against the gateway guard's two lists (#3592, ADR 0350): a
+    # field in neither is one nobody has decided on. A public document, no secret.
+    if: inputs.job != 'servicenow-live'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --frozen
+      - name: every request field of the provider is decided
+        run: uv run python tools/check_provider_request_schema.py
+
   core-without-plugins:
     # ADR 0181 round D: the core's whole suite with the first-party plugins' extensions uninstalled, less
     # the files that still need them (`tests/core_alone/need_the_plugins.txt`, a ceiling that only falls:
@@ -561,7 +574,7 @@ jobs:
     # What the README promises a visitor: clone, `docker compose up`, a console within two minutes, with the
     # PUBLISHED images (#3219). `local-install` (ci.yml) builds the images from the commit and so cannot measure
     # this path. Nothing is built here (`--no-build`): an image that main's `compose.yaml` names but the registry
-    # does not serve (the version bumped before its release is published) fails the night, as it fails a visitor.
+    # does not serve (a default moved before its release is published, #3713) fails the night, as it fails a visitor.
     # The time to a console that answers is written to the job's summary; past ten minutes the job fails.
     if: github.repository == 'graalsystems/tranibor' && inputs.job != 'servicenow-live'
     runs-on: ubuntu-latest
@@ -590,7 +603,7 @@ jobs:
         run: docker compose down -v --remove-orphans
 
   alerte:
-    needs: [e2e, cluster, conformance, evals, replay, core-without-plugins, dependencies, secrets-all-branches, live, purchasing-live, servicenow-live, personal-install, quickstart]
+    needs: [e2e, cluster, conformance, evals, replay, provider-schema, core-without-plugins, dependencies, secrets-all-branches, live, purchasing-live, servicenow-live, personal-install, quickstart]
     if: failure()
     runs-on: ubuntu-latest
     steps:

@@ -24,7 +24,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/name
         operator: NotIn
-        values: [tranibor-runner, tranibor-egress, tranibor-buildkitd{{ if $outpostsDoor }}, tranibor-outposts-door{{ end }}]
+        values: [tranibor-runner, tranibor-egress, tranibor-buildkitd{{ if $outpostsDoor }}, tranibor-outposts-door{{ end }}{{ if include "tranibor.jobPrepull" . }}, tranibor-job-prepull{{ end }}]
       # Every run pod, whatever its name: one started by 0.33.x carries the former one (ADR 0226, R9b).
       - { key: tranibor/sandbox, operator: DoesNotExist }
   policyTypes: ["Egress"]

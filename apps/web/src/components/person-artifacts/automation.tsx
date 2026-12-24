@@ -12,6 +12,7 @@ import type {
   WriteBatchLine,
 } from "@tranibor/contracts/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Badge, Button, LEGENDE, Select, type Tone } from "@/components/ui";
 import { ApiError } from "@/lib/api";
@@ -199,6 +200,7 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
         </p>
       )}
       {schedule?.last_refusal && <p className="text-xs text-ink-muted">{t("shell.automation.schedule.skipped", { why: schedule.last_refusal })}</p>}
+      {schedule && <Rehearse artifact={artifact} />}
       <SchedulePicker value={when} onChange={setWhen} />
       <div className="grid gap-2 sm:grid-cols-3">
         <label className="space-y-1 text-xs text-ink-muted">
@@ -228,6 +230,42 @@ function ScheduleForm({ artifact, recipe, schedule, onDone }: { artifact: string
           </Button>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Tests the schedule now (S102-27, ADR 0338 §2): the run its next window would start, by the same path, under the
+ * owner's agreement to its reads rather than their session, so that its success proves the window's. The schedule is
+ * left as it was, whatever the answer; its run is listed below as a test of the scheduled run.
+ */
+function Rehearse({ artifact }: { artifact: string }) {
+  const { t } = useMessages();
+  const client = useQueryClient();
+  const rehearse = useMutation({
+    mutationFn: () => assistantsApi.rehearseArtifactSchedule(artifact),
+    onSuccess: () => void client.invalidateQueries({ queryKey: runsKey(artifact) }),
+  });
+  return (
+    <div className="space-y-1" data-testid="automation-rehearse">
+      <Button size="sm" disabled={rehearse.isPending} onClick={() => rehearse.mutate()}>
+        {rehearse.isPending ? t("shell.automation.schedule.rehearsing") : t("shell.automation.schedule.rehearse")}
+      </Button>
+      <p className="text-xs text-ink-muted">{t("shell.automation.schedule.rehearseHint")}</p>
+      {rehearse.data && (
+        <p role="status" className="text-xs text-ink-muted" data-testid="automation-rehearsed">
+          {t("shell.automation.schedule.rehearsed", { key: rehearse.data.key })}{" "}
+          <Link className="underline" href={`/artifacts/${encodeURIComponent(artifact)}/runs/${encodeURIComponent(rehearse.data.work_item_id)}`}>
+            {t("shell.automation.schedule.rehearsalRun")}
+          </Link>
+        </p>
+      )}
+      {rehearse.error && (
+        <>
+          <Refusal error={rehearse.error} testId="automation-rehearse-refused" />
+          <p className="text-xs text-ink-muted">{t("shell.automation.schedule.rehearsalLeft")}</p>
+        </>
+      )}
     </div>
   );
 }

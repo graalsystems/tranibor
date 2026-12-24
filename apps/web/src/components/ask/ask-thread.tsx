@@ -16,7 +16,6 @@ import { hasReport, isResearchProposal } from "@/lib/research";
 import { sayPhrase } from "./phrase";
 import { carriesFiles, Composer, type ComposerHandle } from "./composer";
 import { EffortChip } from "./effort-chip";
-import { takeFirstQuestion } from "./first-question";
 import { SourcesChip } from "./sources-chip";
 import { isModelRefusal, ModelChip, useConversationModels } from "./model-chip";
 import { SuggestionChips, useDiscussionSuggestions } from "./suggestions";
@@ -30,6 +29,7 @@ import { InterfaceCards } from "./interface-card";
 import { AnswerDetails } from "./answer-details";
 import { BudgetLine, budgetRefusalKey } from "./budget-line";
 import { MessageActions } from "./message-actions";
+import { NextGestures } from "./next-gestures";
 import { ResearchCards, ReportSummary, SuggestedResearch, jobsKey } from "./research-card";
 import { ReachLine, SourceList } from "./source-list";
 import { StepList } from "./step-list";
@@ -132,6 +132,7 @@ function Answer({
   onOpenArtifact,
   openArtifact,
   onDraft,
+  next,
 }: {
   message: ConversationMessage;
   index: number;
@@ -147,6 +148,8 @@ function Answer({
   openArtifact?: { id: string; version: number } | null;
   /** Puts a text a service's card suggests in the box (ADR 0353); false when the person is writing. */
   onDraft?: (text: string) => boolean;
+  /** Under the last answer only: what the person may do next with it (S63-176). */
+  next?: ReactNode;
 }) {
   const { t } = useMessages();
   const sources = message.sources ?? [];
@@ -191,6 +194,7 @@ function Answer({
           feedback={{ conversation, response: message.response }}
           always={last}
         />
+        {next}
       </div>
     </article>
   );
@@ -199,10 +203,13 @@ function Answer({
 /** The first line of the note the API adds to a message that attaches files (`ATTACHMENT_NOTE_OPENING`). */
 const ATTACHMENT_NOTE = "\n\n[Files attached to this message.";
 
-/** What the person wrote, without the note the API added for the model about the files it attaches. */
+/** The same for the objects a message mentions (`MENTION_NOTE_OPENING`, S63-170). */
+const MENTION_NOTE = "\n\n[Objects this message is about.";
+
+/** What the person wrote, without the notes the API added for the model about what it attaches and mentions. */
 export function spoken(content: string): string {
-  const at = content.indexOf(ATTACHMENT_NOTE);
-  return at < 0 ? content : content.slice(0, at);
+  const at = [ATTACHMENT_NOTE, MENTION_NOTE].map((note) => content.indexOf(note)).filter((i) => i >= 0);
+  return at.length ? content.slice(0, Math.min(...at)) : content;
 }
 
 /**
@@ -259,16 +266,12 @@ function Question({
 export function AskThread({
   id,
   conversation,
-  panel = false,
   after,
   onOpenArtifact,
   openArtifact,
 }: {
   id: string;
   conversation: Conversation | undefined;
-  /** Shown outside the discussion's own page: never sends the question handed over by the home. Every turn survives
-   * the client wherever it is shown (`useTurn`, ADR 0154 §4). */
-  panel?: boolean;
   after?: ReactNode;
   /** Previews an artifact an answer wrote (S95-03, ADR 0295); without it, the card only downloads. */
   onOpenArtifact?: (artifact: MessageArtifact) => void;
@@ -335,18 +338,6 @@ export function AskThread({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lease, idle]);
 
-  // The question asked on the home is this discussion's first message: sent once, by the discussion's own page,
-  // when the discussion is known to be empty. It is handed over in this tab's storage under the id the home just
-  // created, never read from the address (`first-question.ts`): a link cannot send words in the person's name.
-  const first = useRef(false);
-  useEffect(() => {
-    if (panel || first.current || !conversation || (conversation.messages?.length ?? 0) > 0 || !idle) return;
-    first.current = true;
-    const question = takeFirstQuestion(id);
-    if (question) void turn.send(question);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conversation, idle]);
-
   // An empty discussion offers questions about what it is about (its ticket, its project, or everything).
   const empty = !!conversation && messages.length === 0 && idle && !turn.pending;
   const suggestions = useDiscussionSuggestions(conversation, empty);
@@ -364,6 +355,15 @@ export function AskThread({
   // The first message written on the Ask home (S63-90), handed over in memory: sent once, as if typed here.
   useFirstMessage(id, idle && !!conversation, (first) => {
     pin();
+    if (first.research) {
+      // Research was on where it was written: the same job as with the switch here, which stays on if it fails.
+      void startResearch(first.text).then((started) => {
+        if (started) return;
+        setResearch(true);
+        composer.current?.giveBack(first.text);
+      });
+      return;
+    }
     // A message the API refuses before its turn (a model that does not read the images, S63-93) goes back
     // to the box, as a typed one does: the home it was written on is gone.
     const options = first.files.length ? { files: first.files, images: first.images ?? [] } : undefined;
@@ -393,13 +393,15 @@ export function AskThread({
 
   function save(workItem: string) {
     pin();
-    void turn.send(`Save the report of research ${workItem} to a ticket: propose it and I will confirm.`);
+    void turn.send(t("ask.research.saveMessage", { id: workItem }));
   }
 
-  function retry(text: string) {
+  // The question in its own words, without the note the API added about its files; no `files`: the server keeps
+  // those of the message it replaces.
+  function retry(content: string) {
     pin();
     setEditing(false);
-    void turn.send(text, { replaceLast: true });
+    void turn.send(spoken(content), { replaceLast: true });
   }
 
   // Files dropped or pasted anywhere on the thread go to the box; the box handles its own (and says so).
@@ -485,7 +487,7 @@ export function AskThread({
               return (
                 <Composer
                   key={index}
-                  initial={m.content}
+                  initial={spoken(m.content)}
                   focusOnMount
                   hint={false}
                   sendLabel={t("ask.editSend")}
@@ -519,6 +521,18 @@ export function AskThread({
               prepare={idle ? prepare : undefined}
               decisions={decisionsShown.get(index) ?? NO_DECISIONS}
               retry={index === lastAnswer && lastUser === lastAnswer - 1 && idle && !reportAfter ? () => retry(messages[lastUser]!.content) : undefined}
+              next={
+                // Not while an answer runs, nor after one that was stopped or failed (a later question, an error).
+                conversation && index === lastAnswer && lastAnswer > lastUser && idle && !reportAfter && !turn.error ? (
+                  <NextGestures
+                    message={m}
+                    conversation={conversation}
+                    actions={actions.data?.items}
+                    since={messages[lastUser]?.at}
+                    onChoose={(text) => composer.current?.suggest(text)}
+                  />
+                ) : undefined
+              }
             />
           );
         })}
@@ -555,10 +569,7 @@ export function AskThread({
       {empty && (
         <SuggestionChips
           items={suggestions.data?.items ?? []}
-          onChoose={(text) => {
-            pin();
-            void turn.send(text);
-          }}
+          onChoose={(text) => composer.current?.suggest(text)}
         />
       )}
       {/* The thread fills the height it is given (the page under the top bar, the side panel): a short discussion

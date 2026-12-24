@@ -135,16 +135,17 @@ async def run_pod(
     over: Callable[[], Awaitable[bool]] | None = None,
     *,
     quick: bool = False,
+    seen: Callable[[ExecRef], Awaitable[None]] | None = None,
 ) -> bool:
     """The pod, from its start to its removal; False when the executor refused it, and nothing was waited for.
-    The render check's pod is run the same way (`activities/render_check.py`)."""
+    The render check's pod is run the same way (`activities/render_check.py`), and `seen` looks at it too."""
     try:
         ref = await executor.start(spec)
     except Exception as refused:
         activity.logger.warning("lent_account.pod_not_started: %s", str(refused)[:300])
         return False
     try:
-        await _wait(executor, ref, wait, over, quick=quick)
+        await _wait(executor, ref, wait, over, quick=quick, seen=seen)
     finally:
         with contextlib.suppress(Exception):  # gone already
             await executor.cancel(ref)
@@ -158,13 +159,18 @@ async def _wait(
     over: Callable[[], Awaitable[bool]] | None,
     *,
     quick: bool,
+    seen: Callable[[ExecRef], Awaitable[None]] | None,
 ) -> None:
     """Until the pod ends, what it is for is `over`, or `wait`: a warm sandbox is given its work by these
     looks too."""
     began = time.monotonic()
     while (waited := time.monotonic() - began) < wait.total_seconds():
         with contextlib.suppress(Exception):  # one look missed is not an end
-            if (await executor.status(ref)).finished or (over is not None and await over()):
+            finished = (await executor.status(ref)).finished
+            if seen is not None:
+                with contextlib.suppress(Exception):  # what it looks for is a note, never the pod's end
+                    await seen(ref)
+            if finished or (over is not None and await over()):
                 return
         activity.heartbeat()
         await asyncio.sleep(FIRST_POLL_SECONDS if quick and waited < FIRST_LOOKS else POLL_SECONDS)

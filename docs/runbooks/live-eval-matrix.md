@@ -223,6 +223,9 @@ temporal workflow start --task-queue orchestrator --type EvalMatrix \
 `with_memory: [false]` is required: a live cell with memory is skipped. `publish: true` writes the
 cells to `GET /models/matrix` and the settings page.
 
+A project slug that exists in two organisations is refused as `ambiguous project`. Then add
+`"project_org_id": "<the eval organisation's id>"` to the input (#3422).
+
 To compare the doors, add `"tools": ["mcp", "scripts"]` and `"repetitions": 10`, once the eval
 organisation has tool scripts enabled — its administrator does it through the API, the deployment's flag
 stays as it is (S57-05b):

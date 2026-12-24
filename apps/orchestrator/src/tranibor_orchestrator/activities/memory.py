@@ -500,7 +500,8 @@ async def memory_ab_report(payload: dict[str, Any]) -> dict[str, Any]:
     if payload.get("notify") and projects:
         async with db() as session:
             # The organisation's, whole: it goes to its own destinations, not to the first project's.
-            bundle = await project_bundle(session, projects[0])
+            first = {"project_slug": projects[0], "org": payload["org"]}
+            bundle = await project_bundle(session, await project_key(session, first))
             report["notified"] = await tell_organisation(
                 session,
                 bundle.project.org_id,
