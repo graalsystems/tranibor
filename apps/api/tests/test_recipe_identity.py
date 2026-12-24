@@ -21,6 +21,7 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from .kits.recipe_identity import CALL, _recipe, _schedule, seeded  # noqa: F401
+from .kits.spaces import make_space
 from .test_broker import _prepare, supplier  # noqa: F401 - a fixture imported for its use here
 from .test_member_secrets import (  # noqa: F401 - fixtures imported for their use here
     ADMIN,
@@ -72,7 +73,7 @@ async def test_a_recipe_run_its_owner_started_reads_as_them_from_a_connector_wit
         (run,) = (await session.execute(select(Run))).scalars().all()
         project = await session.get(Project, run.project_id)
         assert project is not None
-        project.kind, project.owner_user_id = "personal", found["owner"]  # a make runs in a personal space
+        await make_space(session, project, found["owner"])  # a make runs in a personal space
         tool = BrokerTool(CALL, connector, SimpleNamespace(name="stock"))  # type: ignore[arg-type]
         acting, task_run, _ = await acting_for_read(session, run, tool)
     assert task_run is not None
@@ -141,7 +142,7 @@ async def test_a_scheduled_run_never_reads_as_its_owner_without_a_delegation(
         (run,) = (await session.execute(select(Run))).scalars().all()
         project = await session.get(Project, run.project_id)
         assert project is not None
-        project.kind, project.owner_user_id = "personal", found["owner"]
+        await make_space(session, project, found["owner"])
         tool = BrokerTool(CALL, connector, SimpleNamespace(name="stock"))  # type: ignore[arg-type]
         with pytest.raises(NobodyBehind) as refused:
             await acting_for_read(session, run, tool)
@@ -238,7 +239,7 @@ async def _task_not_a_recipe(client: AsyncClient, *, initiated_by: str) -> dict[
         run = (await session.execute(select(Run))).scalars().one()
         project = await session.get(Project, run.project_id)
         assert project is not None
-        project.kind, project.owner_user_id = "personal", found["owner"]
+        await make_space(session, project, found["owner"])
         found["subscription"] = sub.id
     return found
 

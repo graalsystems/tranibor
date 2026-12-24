@@ -542,7 +542,9 @@ async def test_the_person_of_a_run_is_resolved_for_an_unrestricted_external_base
         org = (
             await session.execute(select(Organization).where(Organization.slug == "northwind"))
         ).scalar_one()
-        project_id = (await session.execute(select(Project.id))).scalar_one()
+        # The team's project, beside the administrator's space (every member has one, ADR 0348 §3).
+        team = select(Project.id).where(Project.kind != "personal")
+        project_id = (await session.execute(team)).scalar_one()
         wiki, plain = [
             (await session.execute(select(KnowledgeBase).where(KnowledgeBase.slug == slug))).scalar_one()
             for slug in ("wiki", "plain")

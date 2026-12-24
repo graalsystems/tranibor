@@ -119,7 +119,7 @@ async def files_base(session: AsyncSession, org_id: str, user_id: str) -> Knowle
     user = await session.get(User, user_id)
     if organisation is None or user is None:
         raise not_found("Conversation", "")
-    space = await spaces.personal_space(session, organisation, user)
+    space = await spaces.space_of(session, organisation, user)
     base = KnowledgeBase(
         org_id=org_id,
         slug=base_slug(user_id),

@@ -253,14 +253,14 @@ async def _an_earlier_space(*, default_backend: str | None = None) -> tuple[str,
     from tranibor_api.db.models import Organization, User
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.definitions import ensure_defaults
-    from tranibor_api.services.spaces import personal_space
+    from tranibor_api.services.spaces import space_of
 
     async with session_scope(orgs="*") as session:
         org = (
             await session.execute(select(Organization).where(Organization.slug == ORGANISATION))
         ).scalar_one()
         owner = (await session.execute(select(User).where(User.email == OWNER))).scalar_one()
-        space = await personal_space(session, org, owner)
+        space = await space_of(session, org, owner)
         if default_backend is not None:
             space.config = {**(space.config or {}), "agent": {"default_backend": default_backend}}
         await ensure_defaults(session, space)
@@ -301,12 +301,18 @@ async def _pre_install(*archives: Path) -> None:
                 await installer.install(session, org_id, plugin, "offline", get_settings(), None)
 
 
+def _starter_of(state: dict[str, Any]) -> str | None:
+    """The template the seed gave the owner's space, if any: the space exists in every posture, since it
+    comes with the membership (ADR 0348 §3)."""
+    space = state["space"]
+    return None if space is None else space.template_ref
+
+
 async def _state() -> dict[str, Any]:
     """What the seed may have written, read without the module under test."""
-    from tranibor_api.db.models import AuditLog, Organization, OrgPlugin, User, WorkflowDef
+    from tranibor_api.db.models import AuditLog, Organization, OrgPlugin, Project, User, WorkflowDef
     from tranibor_api.db.session import session_scope
     from tranibor_api.services.definitions import active_policy, policy_model
-    from tranibor_api.services.spaces import find_personal_space
 
     async with session_scope(orgs="*") as session:
         org = (
@@ -314,7 +320,13 @@ async def _state() -> dict[str, Any]:
         ).scalar_one()
         owner = (await session.execute(select(User).where(User.email == OWNER))).scalar_one()
         rows = (await session.execute(select(OrgPlugin).where(OrgPlugin.org_id == org.id))).scalars()
-        space = await find_personal_space(session, org, owner)
+        space = (
+            await session.execute(
+                select(Project).where(
+                    Project.org_id == org.id, Project.kind == "personal", Project.owner_user_id == owner.id
+                )
+            )
+        ).scalar_one_or_none()
         state: dict[str, Any] = {
             "org": org,
             "owner": owner,
@@ -421,7 +433,7 @@ async def test_the_starter_is_seeded_into_the_owner_s_personal_space(database: A
     # What the starter requires, and the starter, at the lock's versions, each recorded as the platform's.
     assert state["plugins"] == {"requests": (REQUESTS_VERSION, True), STARTER: ("0.1.0", True)}
     space = state["space"]
-    assert space is not None, "the owner's personal space is created by the seed"
+    assert space is not None, "the owner has their space (created with their membership, ADR 0348 §3)"
     assert (space.kind, space.owner_user_id) == ("personal", state["owner"].id)
     assert space.template_ref == TEMPLATE
     assert space.default_workflow == "personal-request"
@@ -962,7 +974,7 @@ async def test_nothing_is_seeded_outside_the_personal_posture(
         outcome = await _seed(environment)
     assert outcome.outcome == "not_personal", outcome
     state = await _state()
-    assert (state["plugins"], state["space"], state["record"]) == ({}, None, None)
+    assert (state["plugins"], _starter_of(state), state["record"]) == ({}, None, None)
     assert _seed_events(logs) == [], "outside the posture the seed says nothing either"
 
 
@@ -980,7 +992,7 @@ async def test_the_start_up_of_another_environment_seeds_nothing(
     async with main.lifespan(app):
         pass
     state = await _state()
-    assert (state["plugins"], state["space"], state["record"]) == ({}, None, None)
+    assert (state["plugins"], _starter_of(state), state["record"]) == ({}, None, None)
 
 
 async def test_without_the_starter_in_the_lock_it_logs_once_and_does_nothing(
@@ -997,7 +1009,7 @@ async def test_without_the_starter_in_the_lock_it_logs_once_and_does_nothing(
         assert outcome.outcome == "starter_unavailable", outcome
         assert _seed_events(logs) == ["personal_seed.starter_unavailable"], logs
         state = await _state()
-        assert (state["plugins"], state["space"], state["record"]) == ({}, None, None)
+        assert (state["plugins"], _starter_of(state), state["record"]) == ({}, None, None)
 
     offline(build_offline(tmp_path / "offline"))
     assert (await _seed()).outcome == "seeded"
