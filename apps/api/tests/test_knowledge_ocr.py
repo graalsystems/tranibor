@@ -610,3 +610,55 @@ def test_a_new_prompt_reads_the_pages_again_and_a_model_without_one_keeps_its_di
     assert settings_digest(["eng"]) == hashlib.sha256(b"languages=eng").hexdigest()
     assert settings_digest(["eng"], PROMPT) != settings_digest(["eng"])
     assert settings_digest(["eng"], PROMPT) != settings_digest(["eng"], PROMPT + " Keep the page numbers.")
+
+
+async def _readings(digest: str | None = None) -> int:
+    from sqlalchemy import func, select
+    from tranibor_api.db.models import KnowledgeOcrPage
+    from tranibor_api.db.session import session_scope
+
+    async with session_scope() as session:
+        query = select(func.count()).select_from(KnowledgeOcrPage)
+        if digest is not None:
+            query = query.where(KnowledgeOcrPage.digest == digest)
+        return int((await session.execute(query)).scalar_one())
+
+
+async def test_deleting_a_document_deletes_its_pages_read_by_ocr(client: AsyncClient, admin: str) -> None:
+    """The text read by OCR of a deleted document does not stay behind in the page cache (ADR 0354 §7)."""
+    await create_base(client)
+    await _turn_on(client)
+    kept = await converted(client, "kept.pdf", fx.pdf_pages(["image"]))
+    gone = await converted(client, "gone.pdf", fx.pdf_pages(["image", "image"]))
+    assert (await _readings(kept["digest"]), await _readings(gone["digest"])) == (1, 2)
+    deleted = await client.delete(f"{KB}/documents/{gone['id']}")
+    assert deleted.status_code == 204, deleted.text
+    assert (await _readings(kept["digest"]), await _readings(gone["digest"])) == (1, 0)
+
+
+async def test_the_sweep_keeps_the_readings_a_document_still_holds(client: AsyncClient, admin: str) -> None:
+    """Readings whose file no document of the base holds any more go (a document replaced or deleted by a
+    path that did not sweep); the others stay."""
+    from sqlalchemy import select
+    from tranibor_api.db.models import KnowledgeBase, KnowledgeOcrPage
+    from tranibor_api.db.session import session_scope
+    from tranibor_api.knowledge.ocr.pages import forget_orphans
+
+    await create_base(client)
+    await _turn_on(client)
+    held = await converted(client, "held.pdf", fx.pdf_pages(["image"]))
+    async with session_scope() as session:
+        row = (await session.execute(select(KnowledgeOcrPage))).scalars().one()
+        base = (
+            await session.execute(select(KnowledgeBase).where(KnowledgeBase.id == row.knowledge_base_id))
+        ).scalar_one()
+        session.add(
+            KnowledgeOcrPage(
+                org_id=base.org_id, knowledge_base_id=base.id, digest="sha256:" + "0" * 64, page=1,
+                model=row.model, model_version=row.model_version, settings_digest=row.settings_digest,
+                text="left behind", confidence=None, error=None, cost_usd=0.0,
+            )
+        )  # fmt: skip
+    async with session_scope() as session:
+        assert await forget_orphans(session, base.id) == 1
+    assert (await _readings(held["digest"]), await _readings()) == (1, 1)

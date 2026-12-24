@@ -16,7 +16,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -207,6 +207,20 @@ async def read_missing(
 
 def _results(readings: list[PageReading]) -> list[PageReading]:
     return [reading for reading in readings if not reading.transient]
+
+
+async def forget_orphans(session: AsyncSession, base_id: str) -> int:
+    """Deletes the base's readings of a file no document of the base holds any more: a document deleted, or
+    its content replaced, takes its text read by OCR with it (ADR 0354 §7). Two documents of a base never
+    hold the same bytes, so a reading another document still holds stays. Returns how many went."""
+    held = select(KnowledgeDocument.id).where(
+        KnowledgeDocument.knowledge_base_id == KnowledgeOcrPage.knowledge_base_id,
+        KnowledgeDocument.digest == KnowledgeOcrPage.digest,
+    )
+    gone = await session.execute(
+        delete(KnowledgeOcrPage).where(KnowledgeOcrPage.knowledge_base_id == base_id, ~held.exists())
+    )
+    return int(getattr(gone, "rowcount", 0) or 0)
 
 
 async def spent_this_month(session: AsyncSession, base_id: str) -> float:

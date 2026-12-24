@@ -197,8 +197,10 @@ async def _signature(markdown: str, document_id: str) -> list[int] | None:
 
 
 async def _resolve_conflicts(org: str, document_id: str) -> None:
-    """A document converted again may no longer hold a sentence an open conflict quotes (S88-08)."""
+    """A document converted again may no longer hold a sentence an open conflict quotes (S88-08), nor the
+    bytes its earlier pages were read by OCR from (an edit replaced them, ADR 0354 §7)."""
     from .conflicts import resolve_gone
+    from .ocr.pages import forget_orphans
 
     async with session_scope(orgs=[org]) as session:
         base_id = (
@@ -208,6 +210,7 @@ async def _resolve_conflicts(org: str, document_id: str) -> None:
         ).scalar_one_or_none()
         if base_id is not None:
             await resolve_gone(session, base_id, utcnow())
+            await forget_orphans(session, base_id)
 
 
 async def fill_signatures(org: str, base_id: str) -> int:

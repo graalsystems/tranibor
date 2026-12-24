@@ -123,8 +123,6 @@ NO_CLIENT_YET: dict[str, str] = {
     "the console's JavaScript budget left no room for a card",
     "/orgs/{org}/security": "the organisation's re-authentication setting (ADR 0170, D5) is "
     "API-only in the core; the enterprise edition's console section writes it today",
-    "/orgs/{org}/members/{email}/sessions/revocation": "ending a member's sessions (ADR 0170, D5) "
-    "is API-only in the core; the enterprise edition's platform route has no console screen either",
     "/orgs/{org}/saml": "the organisation's SAML provider (ADR 0170, D5) is API-only in the core; the "
     "enterprise edition's console section writes it today",
     # S89-08: a person's own runner (ADR 0262 §2), served by S89-15; `tranibor local` (S89-29) calls the

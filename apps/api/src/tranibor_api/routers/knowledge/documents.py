@@ -31,6 +31,7 @@ from ...knowledge.ceilings import too_large, too_many_documents
 from ...knowledge.conflicts import resolve_gone
 from ...knowledge.conversion import PENDING, conversions
 from ...knowledge.formats import DocumentRefusedError, accept
+from ...knowledge.ocr import pages as ocr_pages
 from ...schemas.knowledge import (
     DocumentStatus,
     KnowledgeDocumentConvert,
@@ -249,6 +250,8 @@ async def delete_knowledge_document(
     await session.flush()
     # An open conflict quoting it is resolved: its sentence left the base (S88-08).
     await resolve_gone(session, base.id, utcnow())
+    # Its pages read by OCR leave with it (ADR 0354 §7).
+    await ocr_pages.forget_orphans(session, base.id)
     await record(
         session,
         principal,
