@@ -5922,8 +5922,8 @@ Without it, a key the platform marked `choregos_llm_guard: redact` reaches the p
 and nothing fails to say so. `GET /guardrails/list` with the master key shows `choregos-secrets`
 when the guard is loaded. LiteLLM reads its config only at start: restart it after the change.
 
-The keys the platform mints carry LiteLLM's `allowed_routes`: the inference routes, and the realtime ones
-for a voice session. LiteLLM takes that field only from a proxy admin, so `TRANIBOR_GATEWAY_MASTER_KEY` must
+The keys the platform mints carry LiteLLM's `allowed_routes`: the inference routes, the realtime ones
+for a voice session and `/v1/systemone` for a decision step. LiteLLM takes that field only from a proxy admin, so `TRANIBOR_GATEWAY_MASTER_KEY` must
 be the gateway's master key or a proxy admin's; with another key, minting answers 403 and says so.
 
 Turn LiteLLM's budget reservation off in the same config, as the embedded gateway does

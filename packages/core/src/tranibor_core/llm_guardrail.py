@@ -176,6 +176,14 @@ PROVIDER_REQUEST_FIELDS: frozenset[str] = frozenset(
         "extra_body",
     }
 )
+#: What a decision step asks (`/v1/systemone`, ADR 0121): fields of that call alone, kept on a provider route.
+DECISION_REQUEST_FIELDS: frozenset[str] = frozenset({"state", "questions"})
+CALL_REQUEST_FIELDS: dict[str, frozenset[str]] = {"asystemone": DECISION_REQUEST_FIELDS}
+#: The calls whose provider request carries the zero-retention demand (checked in LiteLLM 1.108.12). It builds
+#: the others' without `extra_body`, where the demand is written: on `openrouter-zdr/…` they are refused.
+ZERO_RETENTION_CALL_TYPES: frozenset[str] = frozenset(
+    {"acompletion", "aresponses", "anthropic_messages", "atext_completion", "aembedding"}
+)
 #: What LiteLLM itself puts in the request it hands to the hook (1.108.12, `add_litellm_data_to_request`):
 #: its logging object, the caller's headers, the key's metadata, timeouts and retries read from headers.
 #: Removing one breaks the call or its record, so they stay.
@@ -401,7 +409,7 @@ def mask_pii(text: str, types: Iterable[str]) -> tuple[str, dict[str, int]]:
 
 
 #: The request fields a provider reads as text, across the OpenAI and Anthropic shapes.
-_TEXT_FIELDS = ("messages", "system", "input", "prompt", "instructions")
+_TEXT_FIELDS = ("messages", "system", "input", "prompt", "instructions", "state")
 
 #: Content blocks that carry media, not text: base64 is left alone, by block type, never by key
 #: name — a tool call's `data` argument is text the model wrote.
@@ -734,14 +742,9 @@ class StreamGuard:
         for choice in getattr(chunk, "choices", None) or []:
             index = getattr(choice, "index", 0)
             delta = getattr(choice, "delta", None)
-            for field in ("content", "reasoning_content", "refusal"):
-                text = getattr(delta, field, None)
-                if isinstance(text, str) and text:
-
-                    def write(new: str, delta: Any = delta, field: str = field) -> None:
-                        setattr(delta, field, new)
-
-                    self._add(("chat", index, field), _Slot(owner, text, write))
+            self._feed_fields(owner, ("chat", index), delta, ("content", "reasoning_content", "refusal"))
+            # `/completions`: on the choice itself.
+            self._feed_fields(owner, ("chat", index, "choice"), choice, ("text", "reasoning_content"))
             for number, block in enumerate(getattr(delta, "thinking_blocks", None) or []):
                 self._feed_thinking(owner, ("chat", index, "thinking", number), block)
             # An Anthropic model's delta also carries the provider's own thinking blocks, as Anthropic
@@ -769,6 +772,16 @@ class StreamGuard:
                     self._add(key, _Slot(owner, arguments, write_arguments))
             if getattr(choice, "finish_reason", None):
                 self._close(("chat", index))
+
+    def _feed_fields(self, owner: int, key: tuple[Any, ...], holder: Any, fields: tuple[str, ...]) -> None:
+        for field in fields:
+            text = getattr(holder, field, None)
+            if isinstance(text, str) and text:
+
+                def write(new: str, field: str = field) -> None:
+                    setattr(holder, field, new)
+
+                self._add((*key, field), _Slot(owner, text, write))
 
     def _feed_thinking(self, owner: int, key: tuple[Any, ...], block: Any) -> None:
         """A chat delta's thinking block: its text is a channel, its signature waits on it."""
@@ -950,16 +963,17 @@ def _kept_headers(entry: Any) -> dict[str, Any] | None:
     return {"custom_llm_provider": entry.get("custom_llm_provider"), "extra_headers": kept} if kept else None
 
 
-def pin_provider_routing(data: dict[str, Any]) -> str | None:
+def pin_provider_routing(data: dict[str, Any], call_type: str | None = "acompletion") -> str | None:
     """Decide how the aggregator is reached, in place (S106-21): the caller names the model, nothing else.
 
     For a model under a provider-route prefix (`openrouter/…`, `openrouter-zdr/…`): every top-level field
-    outside `PROVIDER_REQUEST_FIELDS` and `GATEWAY_REQUEST_FIELDS` is removed, its name logged (so is a
-    server tool such as `openrouter:web_search`), and the client's `extra_body` is cut down to
-    `EXTRA_BODY_ALLOWED`. On `openrouter-zdr/…` the demand
+    outside `PROVIDER_REQUEST_FIELDS`, `GATEWAY_REQUEST_FIELDS` and the call's own `CALL_REQUEST_FIELDS` is
+    removed, its name logged (so is a server tool such as `openrouter:web_search`), and the client's
+    `extra_body` is cut down to `EXTRA_BODY_ALLOWED`. On `openrouter-zdr/…` the demand
     `ZERO_RETENTION_ROUTING` is then written into `extra_body["provider"]` (the spike showed that is where it
-    wins). A model name with a routing suffix (`:online`, `:nitro`, `:floor`) is refused. Any other model is
-    untouched. Returns `"forced"`, `"removed"` or `None`."""
+    wins); a call that would not carry it there is refused. A model name with a routing suffix (`:online`,
+    `:nitro`, `:floor`) is refused. Any other model is untouched. Returns `"forced"`, `"removed"` or
+    `None`."""
     model = data.get("model")
     if not isinstance(model, str) or "/" not in model:
         return None
@@ -972,7 +986,14 @@ def pin_provider_routing(data: dict[str, Any]) -> str | None:
             f"request stopped: the model name `{model.strip()}` carries a routing suffix the platform "
             "does not serve (web search, speed or price routing); ask for the model by its plain name"
         )
-    dropped = [f for f in data if f not in PROVIDER_REQUEST_FIELDS and f not in GATEWAY_REQUEST_FIELDS]
+    if head == ROUTE_ZERO_RETENTION and call_type not in ZERO_RETENTION_CALL_TYPES:
+        raise _forbidden(
+            f"request stopped: the gateway cannot ask for zero retention on this kind of call "
+            f"(`{call_type}`), so `{ROUTE_ZERO_RETENTION}/…` models do not serve it"
+        )
+    kept_fields = PROVIDER_REQUEST_FIELDS | GATEWAY_REQUEST_FIELDS
+    kept_fields |= CALL_REQUEST_FIELDS.get(call_type or "", frozenset())
+    dropped = [f for f in data if f not in kept_fields]
     if isinstance(data.get("prompt"), dict):
         dropped.append("prompt")  # a stored template at the provider, which may name a model
     for field in dropped:
@@ -1077,7 +1098,8 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
     async def async_pre_call_hook(
         self, user_api_key_dict: Any, cache: Any, data: dict[str, Any], call_type: Any
     ) -> Any:
-        if _kind(call_type) in DIRECT_CALL_TYPES:
+        call = _kind(call_type)
+        if call in DIRECT_CALL_TYPES:
             raise _forbidden(
                 "request stopped: the gateway's direct routes to a provider are not served; ask for a "
                 "model by its name on /v1/chat/completions, /v1/responses or /v1/messages"
@@ -1087,7 +1109,7 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
             _logger.info("llm guard removed the fallback lists of a request")
         if drop_upstream_fields(data):
             _logger.info("llm guard removed the provider, key or headers a request chose")
-        if (routed := pin_provider_routing(data)) is not None:
+        if (routed := pin_provider_routing(data, call)) is not None:
             _logger.info("llm guard %s the provider routing of a request", routed)
         metadata = getattr(user_api_key_dict, "metadata", None)
         if web_tools_denied(metadata) and (asked := server_web_tool(data)) is not None:
@@ -1154,6 +1176,8 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
 
 
 __all__ = [
+    "CALL_REQUEST_FIELDS",
+    "DECISION_REQUEST_FIELDS",
     "DEPLOYMENT_FIELDS_KEPT",
     "DIRECT_CALL_TYPES",
     "EXTRA_BODY_ALLOWED",
@@ -1175,6 +1199,7 @@ __all__ = [
     "UPSTREAM_FIELDS",
     "WEB_TOOLS_DENY",
     "WEB_TOOLS_METADATA_KEY",
+    "ZERO_RETENTION_CALL_TYPES",
     "ZERO_RETENTION_ROUTING",
     "ChoregosGuardrail",
     "StreamGuard",

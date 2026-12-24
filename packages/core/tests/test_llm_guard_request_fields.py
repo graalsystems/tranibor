@@ -44,7 +44,7 @@ class _Key:
 
 async def hook(data: dict[str, Any], metadata: dict[str, Any] | None = None) -> dict[str, Any]:
     guard = Guard(guardrail_name="secrets", event_hook="pre_call", default_on=True)
-    result: dict[str, Any] = await guard.async_pre_call_hook(_Key(metadata), None, data, "completion")
+    result: dict[str, Any] = await guard.async_pre_call_hook(_Key(metadata), None, data, "acompletion")
     return result
 
 

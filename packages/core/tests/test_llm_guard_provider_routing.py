@@ -21,6 +21,7 @@ from tranibor_core.llm_guardrail import (
     PII_METADATA_KEY,
     ROUTE_PLAIN,
     ROUTE_ZERO_RETENTION,
+    ZERO_RETENTION_CALL_TYPES,
     ZERO_RETENTION_ROUTING,
     pin_provider_routing,
 )
@@ -43,9 +44,11 @@ class _Key:
         self.metadata = metadata
 
 
-async def hook(data: dict[str, Any], metadata: dict[str, Any] | None = None) -> dict[str, Any]:
+async def hook(
+    data: dict[str, Any], metadata: dict[str, Any] | None = None, call_type: str = "acompletion"
+) -> dict[str, Any]:
     guard = Guard(guardrail_name="secrets", event_hook="pre_call", default_on=True)
-    result: dict[str, Any] = await guard.async_pre_call_hook(_Key(metadata), None, data, "completion")
+    result: dict[str, Any] = await guard.async_pre_call_hook(_Key(metadata), None, data, call_type)
     return result
 
 
@@ -168,7 +171,7 @@ def test_the_chart_copy_is_the_guard_that_pins_routing() -> None:
     root = pathlib.Path(__file__).resolve().parents[3]
     (copy_,) = (root / "charts/tranibor/charts/litellm/files").glob("*_guardrail.py")
     assert copy_.read_bytes() == pathlib.Path(llm_guardrail.__file__).read_bytes()
-    assert "pin_provider_routing(data)" in copy_.read_text(encoding="utf-8")
+    assert "pin_provider_routing(data, call)" in copy_.read_text(encoding="utf-8")
 
 
 # ───────────── the caller chooses the model by its name only (S106-21) ─────────────
@@ -331,3 +334,37 @@ def test_a_field_is_decided_one_way_only() -> None:
     assert not allowed & set(llm_guardrail.ROUTING_FIELDS)
     assert not llm_guardrail.GATEWAY_REQUEST_FIELDS & set(llm_guardrail.ROUTING_FIELDS)
     assert set(SELECTORS) | {"provider"} == set(llm_guardrail.ROUTING_FIELDS)
+
+
+DECISION = {"state": {"title": "hello"}, "questions": {"urgent": {"type": "noul", "instructions": "Today?"}}}
+
+
+@pytest.mark.parametrize("model", [PLAIN, "platform/decide"])
+async def test_a_decision_keeps_what_it_asks(model: str) -> None:
+    asked = {"model": model, **DECISION}
+    assert (
+        await hook({**asked, **({"provider": WIDER} if model == PLAIN else {})}, None, "asystemone") == asked
+    )
+
+
+async def test_a_decision_s_fields_are_no_other_call_s() -> None:
+    assert await hook(body(PLAIN, **DECISION)) == body(PLAIN)
+
+
+async def test_a_decision_s_state_is_read_for_what_the_key_masks() -> None:
+    asked = {"model": PLAIN, "state": {"title": "write to a@b.fr"}, "questions": DECISION["questions"]}
+    out = await hook(asked, {PII_METADATA_KEY: "mask:email"}, "asystemone")
+    assert "a@b.fr" not in json.dumps(out) and out["questions"] == DECISION["questions"]
+
+
+@pytest.mark.parametrize("call_type", ["asystemone", "adecisions", "acreate_batch", "tomorrows_call", None])
+async def test_a_call_that_cannot_carry_the_demand_is_refused_on_the_zero_retention_route(
+    call_type: Any,
+) -> None:
+    with pytest.raises(ValueError, match="zero retention"):
+        await hook({"model": ZDR, **DECISION}, None, call_type)
+
+
+@pytest.mark.parametrize("call_type", sorted(ZERO_RETENTION_CALL_TYPES))
+async def test_a_call_that_carries_the_demand_is_served(call_type: str) -> None:
+    assert (await hook(body(ZDR), None, call_type))["extra_body"] == {"provider": FORCED}

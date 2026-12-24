@@ -6,7 +6,8 @@ with secrets: in the text, in the model's reasoning, and in a tool call's argume
 client used), and on Anthropic's own `/v1/messages` (S40-21d: what LiteLLM calls for an
 `anthropic/` model), streamed or not, a signed thinking block included. Streams are cut every few
 characters, so that every secret straddles chunks. It also keeps one file and one batch, answered at
-once (`/files`, `/batches`).
+once (`/files`, `/batches`), and answers a decision (`/systemone`, `/decisions`)
+and Gemini's own API (`…:generateContent`, `…:streamGenerateContent`).
 """
 
 from __future__ import annotations
@@ -113,6 +114,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.endswith("/batches"):
             self._json(BATCH)
             return
+        if self.path.endswith(("/systemone", "/decisions")):
+            answers = {name: {"type": "noul", "noul": 0.9} for name in body.get("questions", {})}
+            self._json({"model": "decider", "answers": answers, "usage": {"input_tokens": 5}})
+            return
+        if "enerateContent" in self.path:
+            self._gemini("stream" in self.path)
+            return
         model = body.get("model", "gpt-5.5")
         if self.path.endswith("/v1/messages"):
             self._anthropic(model, bool(body.get("stream")))
@@ -145,6 +153,25 @@ class Handler(BaseHTTPRequestHandler):
                 "usage": {"prompt_tokens": 5, "completion_tokens": 5, "total_tokens": 10},
             }
         )
+
+    def _gemini(self, stream: bool) -> None:
+        """Gemini's own API: a thought, a text and a function call, whose arguments come whole."""
+
+        def answer(parts: list[dict[str, Any]], finish: str | None = None) -> dict[str, Any]:
+            candidate: dict[str, Any] = {"index": 0, "content": {"role": "model", "parts": parts}}
+            if finish:
+                candidate["finishReason"] = finish
+            usage = {"promptTokenCount": 5, "candidatesTokenCount": 5, "totalTokenCount": 10}
+            return {"candidates": [candidate], "usageMetadata": usage, "modelVersion": "gemini"}
+
+        call = {"functionCall": {"name": "write_file", "args": json.loads(ARGUMENTS)}}
+        if not stream:
+            self._json(answer([{"text": REASONING, "thought": True}, {"text": ANSWER}, call], "STOP"))
+            return
+        chunks = [answer([{"text": piece, "thought": True}]) for piece in _pieces(REASONING, 6)]
+        chunks += [answer([{"text": piece}]) for piece in _pieces(ANSWER, 7)]
+        chunks.append(answer([call], "STOP"))
+        self._events([f"data: {json.dumps(chunk)}\r\n\r\n" for chunk in chunks])
 
     def _chat_stream(self, model: str) -> None:
         def chunk(delta: dict[str, Any], finish: str | None = None) -> str:

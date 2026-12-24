@@ -13,7 +13,7 @@ import json
 import pytest
 import respx
 from httpx import Response
-from tranibor_adapters.base import REALTIME_METADATA_KEY
+from tranibor_adapters.base import DECISION_METADATA_KEY, REALTIME_METADATA_KEY
 from tranibor_adapters.errors import UpstreamError
 from tranibor_adapters.gateway.litellm import KEY_ROUTES, LiteLlmGateway
 from tranibor_adapters.notify.slack import SlackNotifier
@@ -41,14 +41,17 @@ async def test_litellm_mint_key_sends_the_cap_and_the_run_alias() -> None:
 
 
 @respx.mock
-async def test_litellm_only_a_voice_session_s_key_opens_the_realtime_routes() -> None:
+async def test_litellm_the_realtime_and_decision_routes_are_for_the_keys_marked_so() -> None:
     route = respx.post(f"{LITELLM}/key/generate").mock(return_value=Response(200, json={"key": "sk-1"}))
     gateway = LiteLlmGateway(LITELLM, "sk")
     await gateway.mint_key({"run_id": "r-1"}, 1.0, 60, ["m"])
     await gateway.mint_key({"session_id": "s-1", REALTIME_METADATA_KEY: "allow"}, 1.0, 60, ["m"])
-    run, voice = (json.loads(call.request.content)["allowed_routes"] for call in route.calls)
+    await gateway.mint_key({"run_id": "r-2", DECISION_METADATA_KEY: "allow"}, 1.0, 60, ["m"])
+    run, voice, decision = (json.loads(call.request.content)["allowed_routes"] for call in route.calls)
     assert not [path for path in run if "realtime" in path or path in ("/", "/v1", "/v1/files")]
+    assert not [path for path in run if "systemone" in path]
     assert set(voice) - set(run) == {"/v1/realtime", "/realtime"}
+    assert set(decision) - set(run) == {"/v1/systemone", "/systemone"}
 
 
 @respx.mock

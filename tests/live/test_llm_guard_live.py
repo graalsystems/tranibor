@@ -33,10 +33,18 @@ from uuid import uuid4
 import httpx
 import pytest
 import yaml
-from tranibor_adapters.base import REALTIME_METADATA_KEY
+from tranibor_adapters.base import DECISION_METADATA_KEY, REALTIME_METADATA_KEY
 from tranibor_adapters.batch import BatchRequest, GatewayBatches
+from tranibor_adapters.decisions import DecisionCall, DecisionUnreachableError
 from tranibor_adapters.gateway.litellm import LiteLlmGateway
-from tranibor_core.llm_guardrail import GUARD_METADATA_KEY, GUARD_REDACT, REDACTED
+from tranibor_adapters.gateway.systemone import SystemOneClient
+from tranibor_contracts.workflow import YesNoQuestion
+from tranibor_core.llm_guardrail import (
+    GUARD_METADATA_KEY,
+    GUARD_REDACT,
+    REDACTED,
+    ZERO_RETENTION_ROUTING,
+)
 
 from .conftest import require
 from .llm_guard_upstream import ARGUMENTS, PASSWORD, SECRET, SIGNATURE
@@ -49,6 +57,11 @@ MASTER = "sk-master-" + uuid4().hex
 MODEL = "platform/standard"
 #: A native Anthropic model added to the chart's config (S40-21d): LiteLLM calls `/v1/messages`.
 ANTHROPIC = "platform/anthropic"
+#: A decision model (ADR 0121), and one model on each provider route (ADR 0350).
+DECIDER = "platform/decide"
+ROUTED = "openrouter/acme/fast"
+ZERO_RETENTION = "openrouter-zdr/acme/fast"
+MODELS = [MODEL, ANTHROPIC, DECIDER, ROUTED, ZERO_RETENTION]
 
 
 @dataclass
@@ -60,7 +73,7 @@ class Gateway:
         minted = httpx.post(
             f"{self.url}/key/generate",
             headers={"Authorization": f"Bearer {MASTER}"},
-            json={"metadata": metadata, "models": [MODEL, ANTHROPIC]},
+            json={"metadata": metadata, "models": MODELS},
             timeout=30,
         )
         minted.raise_for_status()
@@ -142,6 +155,13 @@ def _chart_gateway(into: pathlib.Path) -> str:
             },
         }
     )
+    for name, model, base in (
+        (DECIDER, "typesafe/decider", "http://upstream:8080"),
+        ("openrouter/*", "openrouter/*", "http://upstream:8080/v1"),
+        ("openrouter-zdr/*", "openrouter/*", "http://upstream:8080/v1"),
+    ):
+        params = {"model": model, "api_base": base, "api_key": "os.environ/UPSTREAM_API_KEY"}
+        litellm["model_list"].append({"model_name": name, "litellm_params": params})
     (into / "config.yaml").write_text(yaml.safe_dump(litellm, sort_keys=False), encoding="utf-8")
     (container,) = deployment["spec"]["template"]["spec"]["containers"]
     return str(container["image"])
@@ -503,7 +523,7 @@ async def _platform_key(gateway: Gateway, **metadata: str) -> str:
     """A key as the platform mints it for a run, with the routes it may call."""
     adapter = LiteLlmGateway(gateway.url, MASTER)
     try:
-        minted = await adapter.mint_key({"run_id": uuid4().hex, **metadata}, 1.0, 600, [MODEL, ANTHROPIC])
+        minted = await adapter.mint_key({"run_id": uuid4().hex, **metadata}, 1.0, 600, MODELS)
     finally:
         await adapter.aclose()
     return str(minted.key)
@@ -555,6 +575,8 @@ async def test_a_run_s_key_calls_every_route_an_engine_infers_on(gateway: Gatewa
         ("/chat/completions", chat),
         ("/v1/responses", {"model": MODEL, "input": "hi"}),
         ("/responses", {"model": MODEL, "input": "hi"}),
+        ("/v1/completions", {"model": MODEL, "prompt": "hi"}),
+        ("/completions", {"model": MODEL, "prompt": "hi"}),
         ("/v1/messages?beta=true", {**chat, "max_tokens": 5}),
         ("/v1/messages/count_tokens?beta=true", chat),
         (f"/v1beta/models/{MODEL}:generateContent", contents),
@@ -589,3 +611,71 @@ async def test_the_platform_s_own_batches_still_go_through(gateway: Gateway) -> 
     assert (await batches.poll(batch)).state == "ended"
     (result,) = await batches.results(batch)
     assert (result.custom_id, result.status, result.text) == ("r1", "succeeded", "from the batch")
+
+
+def _decision(gateway: Gateway, key: str, model: str, base: str = "") -> DecisionCall:
+    question = YesNoQuestion(instructions="Today?")
+    state = {"title": f"the key is {SECRET}"}
+    return DecisionCall(gateway.url + base, key, model, state, {"urgent": question}, timeout_s=60)
+
+
+@pytest.mark.parametrize("base", ["", "/v1"])
+@pytest.mark.parametrize("model", [DECIDER, ROUTED])
+async def test_a_decision_step_s_key_asks_a_decision_model(gateway: Gateway, model: str, base: str) -> None:
+    """As the step does: its key minted by the adapter and marked, its call by the platform's client."""
+    marks = {GUARD_METADATA_KEY: GUARD_REDACT, DECISION_METADATA_KEY: "allow"}
+    key = await _platform_key(gateway, **marks)
+    httpx.delete(f"{gateway.upstream}/_seen", timeout=10)
+    reply = await SystemOneClient().decide(_decision(gateway, key, model, base))
+    assert (reply.answers["urgent"].value, reply.answers["urgent"].probability) == (True, 0.9)
+    (seen,) = gateway.seen()
+    assert set(seen["body"]) == {"model", "state", "questions"}
+    assert "Today?" in json.dumps(seen["body"]["questions"])
+    assert REDACTED in json.dumps(seen["body"]["state"]) and SECRET not in json.dumps(seen["body"])
+
+
+@pytest.mark.parametrize(
+    ("model", "marks"), [(DECIDER, {}), (ZERO_RETENTION, {DECISION_METADATA_KEY: "allow"})]
+)
+async def test_a_decision_is_refused_to_a_run_s_key_and_where_zero_retention_cannot_be_asked(
+    gateway: Gateway, model: str, marks: dict[str, str]
+) -> None:
+    key = await _platform_key(gateway, **marks)
+    httpx.delete(f"{gateway.upstream}/_seen", timeout=10)
+    with pytest.raises(DecisionUnreachableError) as refused:
+        await SystemOneClient().decide(_decision(gateway, key, model))
+    assert refused.value.status_code == 403 and gateway.seen() == []
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    "route", ["/v1/chat/completions", "/v1/completions", "/v1/responses", "/v1/messages", "/v1/embeddings"]
+)
+def test_every_call_served_on_the_zero_retention_route_carries_the_demand(
+    gateway: Gateway, route: str, stream: bool
+) -> None:
+    body: dict[str, Any] = {"model": ZERO_RETENTION, "stream": stream}
+    if route.endswith(("/chat/completions", "/messages")):
+        body |= {"messages": [{"role": "user", "content": "hi"}], "max_tokens": 50}
+    else:
+        body["prompt" if route.endswith("/completions") else "input"] = "hi"
+    if route == "/v1/embeddings":
+        del body["stream"]
+    _, asked = _asked(gateway, gateway.key({}), route, body)
+    assert asked and all(sent["provider"] == ZERO_RETENTION_ROUTING for _, _, sent in asked)
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_a_legacy_completion_is_masked_for_a_marked_key(gateway: Gateway, stream: bool) -> None:
+    body = {"model": MODEL, "prompt": f"the key is {SECRET}", "stream": stream}
+    httpx.delete(f"{gateway.upstream}/_seen", timeout=10)
+    texts = []
+    for metadata in ({GUARD_METADATA_KEY: GUARD_REDACT}, {}):
+        headers = {"Authorization": f"Bearer {gateway.key(metadata)}"}
+        answer = httpx.post(f"{gateway.url}/v1/completions", headers=headers, json=body, timeout=60)
+        assert answer.status_code == 200, answer.text
+        texts.append(answer.text)
+    masked, plain = texts
+    assert not _leaks(masked) and REDACTED in masked and _leaks(plain)
+    sent = [json.dumps(seen["body"]) for seen in gateway.seen()]
+    assert [SECRET in body for body in sent] == [False, True]

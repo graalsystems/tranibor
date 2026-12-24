@@ -16,7 +16,8 @@ import structlog
 from tranibor_core.domain import GatewayModel, ModelDataHandling, Spend, VirtualKey, utcnow
 from tranibor_core.models import DECISION_MODE
 
-from ..base import GATEWAY_CAPABILITIES, REALTIME_METADATA_KEY
+from ..base import DECISION_METADATA_KEY, GATEWAY_CAPABILITIES, REALTIME_METADATA_KEY
+from ..decisions import SYSTEMONE_PATH
 from ..errors import UpstreamError
 
 logger = structlog.get_logger("choregos.gateway.litellm")
@@ -29,12 +30,14 @@ KEY_ROUTES: tuple[str, ...] = (
     *(
         f"{prefix}/{route}"
         for prefix in ("/v1", "")
-        for route in ("chat/completions", "responses", "messages", "embeddings", "models")
+        for route in ("chat/completions", "completions", "responses", "messages", "embeddings", "models")
     ),
     "/v1beta/models",  # gemini-cli
 )
 #: What a voice session's key has besides (`REALTIME_METADATA_KEY`).
 REALTIME_ROUTES: tuple[str, ...] = ("/v1/realtime", "/realtime")
+#: What a decision step's key has besides (`DECISION_METADATA_KEY`).
+DECISION_ROUTES: tuple[str, ...] = (SYSTEMONE_PATH, SYSTEMONE_PATH.removeprefix("/v1"))
 
 
 class LiteLlmGateway:
@@ -98,6 +101,7 @@ class LiteLlmGateway:
             "allowed_routes": [
                 *KEY_ROUTES,
                 *(REALTIME_ROUTES if metadata.get(REALTIME_METADATA_KEY) else ()),
+                *(DECISION_ROUTES if metadata.get(DECISION_METADATA_KEY) else ()),
             ],
             "key_alias": f"run-{metadata.get('run_id', '')}"[:64],
         }
