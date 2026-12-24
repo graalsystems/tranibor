@@ -8728,6 +8728,8 @@ export type WorkItem = {
   blocked?: boolean;
   /** A start or a resume was asked while it was blocked (ADR 0308 §2): the platform makes it, as the person who asked, once the last of `blocked_by` closes as done; one ending otherwise drops it. */
   start_when_unblocked?: boolean;
+  /** The platform keeps this work item's comments on its timeline whatever the project's tracker: a fan-out's child (ADR 0199) or an imported work item has no issue outside (#3818). */
+  comments_stay_here?: boolean;
 };
 
 /** Why, by whom and when a work item was paused (ADR 0308 §3). */

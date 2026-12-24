@@ -325,6 +325,9 @@ class WorkItemDto(Dto):
     closed_at: datetime | None = None
     #: True for a work item a demonstration history import wrote (ADR 0216): no workflow ran it.
     imported: bool = False
+    #: The platform keeps this work item's comments on its timeline whatever the project's tracker: a
+    #: fan-out's child (ADR 0199) or an imported work item has no issue outside (#3818).
+    comments_stay_here: bool = False
     #: The work items it waits for (ADR 0308 §1), in the project's order (by key number).
     blocked_by: list[WorkItemBlocker] = Field(default_factory=list)
     #: One of them is still open.

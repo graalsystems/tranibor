@@ -686,9 +686,11 @@ export default function WorkItemPage({
           <ItemComment
             slug={slug}
             itemId={id}
-            // An imported work item has no issue outside (ADR 0216). Unread connectors: warn.
+            // A fan-out's child or an imported work item has no issue outside: the API says so (#3818).
+            // Unread connectors: warn.
             external={
               !data.imported &&
+              !data.comments_stay_here &&
               (tracker ? tracker.type !== "internal" : connectors.isError)
             }
           />

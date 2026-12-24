@@ -121,6 +121,8 @@ describe("a comment on a work item's page (S63-83b)", () => {
   it.each([
     ["the internal tracker", { tracker: "internal" }],
     ["an imported work item", { over: { imported: true } as Partial<WorkItemDto> }],
+    // A fan-out's child: the API keeps its comments on the timeline although the tracker is outside (#3818).
+    ["a work item whose comments stay here", { over: { comments_stay_here: true } as Partial<WorkItemDto> }],
   ])("says nothing of a public comment for %s", async (_, options) => {
     page(options);
     const { form } = await write("x");

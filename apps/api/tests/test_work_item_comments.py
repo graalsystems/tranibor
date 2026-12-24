@@ -155,6 +155,18 @@ async def test_a_work_item_the_tracker_does_not_hold_posts_nothing_there(
     answer = await _comment(client, item)
     assert answer.status_code == 201 and not answer.json()["posted_to_tracker"], answer.text
     assert ("comment", item["tracker_key"]) not in fake.calls
+    # The work item says so, so the console does not warn that the comment is public (#3818).
+    read = await client.get(f"/api/v1/work-items/{item['id']}")
+    assert read.json()["comments_stay_here"] is True
+
+
+async def test_a_work_item_the_tracker_holds_says_its_comments_go_there(
+    client: AsyncClient, project: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await _tracker(client, project, monkeypatch, external=True)
+    item = await _item(client, project)
+    read = await client.get(f"/api/v1/work-items/{item['id']}")
+    assert read.json()["comments_stay_here"] is False
 
 
 async def test_a_viewer_is_refused_and_an_unreadable_item_does_not_exist(
