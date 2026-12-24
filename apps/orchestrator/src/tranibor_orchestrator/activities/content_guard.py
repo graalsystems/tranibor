@@ -19,6 +19,7 @@ from tranibor_api.services import persist_event
 from tranibor_contracts import EventType
 from tranibor_contracts.permissions import ContentPolicy
 from tranibor_core.content_guard import (
+    JUDGE_VARIABLE,
     ContentJudge,
     JudgeUnavailable,
     Outcome,
@@ -32,7 +33,6 @@ from .base import db
 
 log = structlog.get_logger()
 
-JUDGE_VARIABLE = "TRANIBOR_CONTENT_JUDGE"
 #: The type of the row `remember_passages` writes: what a run's `knowledge_search` returned, for grounding.
 PASSAGES_EVENT = "tranibor.run.knowledge_passages"
 _override: list[ContentJudge | None] = [None]

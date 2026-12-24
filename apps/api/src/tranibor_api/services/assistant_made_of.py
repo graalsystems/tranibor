@@ -18,7 +18,7 @@ from .agent_reach import model_of
 from .agents import AgentUnavailable, resolve_agent
 from .assistant_access import caps_of, conversation_policy
 from .assistants import manifest
-from .guardrails import guardrails_of
+from .guardrails import guardrails_of, of_a_discussion
 from .spaces import space_of
 
 
@@ -53,5 +53,7 @@ async def made_of(
         model=await model_of(session, resolved.spec, space),
         run_budget_usd=resolved.spec.budget.run_usd,
     )
-    found.guardrails = await guardrails_of(session, space, resolved.spec.model_dump(mode="json"))
+    found.guardrails = of_a_discussion(
+        await guardrails_of(session, space, resolved.spec.model_dump(mode="json"))
+    )
     return found
