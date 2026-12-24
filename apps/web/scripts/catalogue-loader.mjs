@@ -8,7 +8,8 @@
  * French: `lib/i18n/fr.ts` and `messages/<area>.fr.ts` repeat every key of their English module. The
  * English module ships with every page anyway, and its keys are in source order, so a French module can be
  * the list of its messages in that order: `["…", "…"]` where the source says `"agents.x": "…"`, the keyed
- * record rebuilt from `Object.keys(english)` when the module loads.
+ * record rebuilt from `Object.keys(english)` when the module loads. A message written the same in both
+ * languages is left out of the list and read from the English module.
  *
  * This loader is run by the bundler only (`next.config.mjs`, `turbopack.rules`): the source, the types, the
  * tests and the catalogue checks still read the keyed module. It refuses a module it does not recognise
@@ -62,23 +63,25 @@ export function indexCatalogue(source, englishSource, path = "a French message m
   const french = catalogue(source, path);
   const english = catalogue(englishSource, `${path} (English)`);
   const values = new Map(french.entries.map((entry) => [entry.key, entry.value]));
-  const list = english.entries.map(({ key }) => {
+  const list = english.entries.map(({ key, value: original }) => {
     const value = values.get(key);
     if (!value) throw new Error(`${path}: the key "${key}" has no French message`);
     values.delete(key);
-    return value.getText(french.file);
+    // A message written like its English one is a hole in the list, read from `english`.
+    const same = ts.isStringLiteralLike(value) && ts.isStringLiteralLike(original) && value.text === original.text;
+    return same ? "" : value.getText(french.file);
   });
   const [extra] = values.keys();
   if (extra !== undefined) throw new Error(`${path}: the key "${extra}" is not in the English module`);
   // `lib/i18n/fr.ts` imports the type `Messages`; the value it needs is `en`.
   const name = imported[1] ?? "en";
   const spreads = french.spreads.map((name) => `...${name}`);
-  const code = replaced(source, french, ["...named([\n" + list.join(",\n") + "\n])", ...spreads]).replace(
+  const code = replaced(source, french, ["...named([\n" + list.join(",\n") + ",\n])", ...spreads]).replace(
     imported[0],
     `import { ${name} as english } from "${imported[2]}";${imported[1] ? "" : `\n${imported[0]}`}`,
   );
   // The module's own keys are the English ones that none of its spreads bring, in the English order.
-  return `${code}\nfunction named(values) {\n  const spreads = [${french.spreads.join(", ")}];\n  const keys = Object.keys(english).filter((key) => !spreads.some((spread) => key in spread));\n  if (keys.length !== values.length) throw new Error("a message catalogue does not match its English one");\n  return Object.fromEntries(values.map((value, index) => [keys[index], value]));\n}\n`;
+  return `${code}\nfunction named(values) {\n  const spreads = [${french.spreads.join(", ")}];\n  const keys = Object.keys(english).filter((key) => !spreads.some((spread) => key in spread));\n  if (keys.length !== values.length) throw new Error("a message catalogue does not match its English one");\n  return Object.fromEntries(keys.map((key, index) => [key, values[index] ?? english[key]]));\n}\n`;
 }
 
 /** A key is `<prefix><name>`: the prefix up to its last dot, which its neighbours share. */
