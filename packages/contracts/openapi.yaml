@@ -3791,6 +3791,15 @@ paths:
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/AssistantUsage" } } } }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /orgs/{org}/adoption:
+    parameters: [{ $ref: "#/components/parameters/Org" }]
+    get:
+      tags: [costs]
+      operationId: getOrgAdoption
+      description: "How many people use the platform and come back, what they rated, made and decided: totals per day, week and month. No person is named or ranked; a figure about fewer than five people is null, withheld. `audit:read`."
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Adoption" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /orgs/{org}/costs.csv:
     parameters: [{ $ref: "#/components/parameters/Org" }]
     get:
@@ -21178,6 +21187,43 @@ components:
               call: { type: integer }
               at: { type: string, format: date-time }
               prompt_tokens: { type: integer }
+    AdoptionPeriod:
+      type: object
+      required: [start]
+      properties:
+        start: { type: string, format: date, description: "A day, or the Monday of a week (UTC)." }
+        active: { type: [integer, "null"], description: "How many people, never who; null is withheld." }
+    AdoptionMonth:
+      type: object
+      required: [month]
+      properties:
+        month: { type: string, description: "`2026-12` (UTC)." }
+        active: { type: [integer, "null"] }
+        rated_up: { type: [integer, "null"] }
+        rated_down: { type: [integer, "null"] }
+        artifacts_made: { type: [integer, "null"] }
+        artifacts_revised: { type: [integer, "null"] }
+        artifacts_read_by_others: { type: [integer, "null"] }
+        agents_used_by_others: { type: [integer, "null"] }
+        decisions: { type: [integer, "null"] }
+    AdoptionCohort:
+      type: object
+      required: [week]
+      properties:
+        week: { type: string, format: date, description: "The Monday of the week the people joined." }
+        arrived: { type: [integer, "null"] }
+        returned: { type: array, items: { type: [integer, "null"] }, description: "How many came back 1 to 4 weeks later; the weeks that have begun only." }
+    Adoption:
+      type: object
+      required: [minimum_people, members]
+      properties:
+        minimum_people: { type: integer, description: "A figure about fewer people than this, and more than none, is null." }
+        members: { type: integer }
+        activated: { type: [integer, "null"], description: "Members active at least once in the months shown." }
+        days: { type: array, items: { $ref: "#/components/schemas/AdoptionPeriod" } }
+        weeks: { type: array, items: { $ref: "#/components/schemas/AdoptionPeriod" } }
+        months: { type: array, items: { $ref: "#/components/schemas/AdoptionMonth" } }
+        cohorts: { type: array, items: { $ref: "#/components/schemas/AdoptionCohort" } }
     CostReport:
       type: object
       required: [group_by, rows, total]
