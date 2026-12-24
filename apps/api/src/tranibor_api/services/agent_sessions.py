@@ -351,6 +351,7 @@ async def open_session(
         budget_usd=reservation.usd,
         ttl_s=ttl_s,
         run_id=f"{KEY_PREFIX}{record.id}",
+        realtime=runtime == "voice",
     )
     record.gateway_key_id = key.key_id
     await get_secret_store().put(
@@ -432,9 +433,11 @@ async def mint_key(
     budget_usd: float,
     ttl_s: int,
     run_id: str,
+    realtime: bool = False,
 ) -> Any:
     """A gateway key for the session's model at `budget_usd`, with its `gateway_keys` row named `run_id`
-    (`session:<id>`, or `turn:<id>:<n>` for a conversation's turn): the project's team, the guard's mark."""
+    (`session:<id>`, or `turn:<id>:<n>` for a conversation's turn): the project's team, the guard's mark,
+    and the gateway's realtime routes for a voice session only."""
     from tranibor_core.policy import PolicyEngine
 
     from .definitions import effective_policy
@@ -450,8 +453,10 @@ async def mint_key(
         "session_id": record.id,
         "user": record.user_id,
     }
-    from tranibor_adapters.base import llm_guard_plan
+    from tranibor_adapters.base import REALTIME_METADATA_KEY, llm_guard_plan
 
+    if realtime:
+        key_metadata[REALTIME_METADATA_KEY] = "allow"
     mask, unguarded = llm_guard_plan(policy.sandbox, gateway)
     if mask:
         # The gateway's guard masks secrets for this key, as for a run's (ADR 0084).

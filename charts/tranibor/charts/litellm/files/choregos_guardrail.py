@@ -28,11 +28,13 @@ text, and a changed one is refused when the agent sends it back. A thinking bloc
 masked is no longer the block the provider signed: it goes out **without its signature**, streamed
 or not, rather than with one that no longer matches (ADR 0084 §6). Sent back as it is, the provider
 refuses it for the missing signature, which is visible, where the secret would not have been.
+For an Anthropic model on `/v1/responses`, LiteLLM writes those blocks as plain JSON in
+`encrypted_content`: that field is read, and removed when it shows a secret.
 
 A streamed answer is held line by line where a secret can straddle chunks: a choice's content,
 reasoning and refusal, a tool call's arguments (a legacy `function_call`'s too), an Anthropic
-block's text, JSON or thinking, a Responses event's `delta`. Each chunk is then masked whole on its
-way out, for the fields no channel holds.
+block's text, JSON or thinking, a Responses event's `delta`, a Gemini candidate's text. Each chunk is
+then masked whole on its way out, for the fields no channel holds.
 
 Routing is not the caller's (ADR 0350, S106-21). Whatever the key's metadata says, a request whose model sits
 under the aggregator's route prefixes has its `provider` routing object decided here: on `openrouter-zdr/…` it
@@ -41,6 +43,12 @@ nothing, or refuses), on `openrouter/…` it is removed. On both, the caller cho
 fallback models, presets, plugins and routing preferences are removed, and both the top level of the request
 and `extra_body` are cut to an allowlist. The prefix alone guarantees nothing: the route is only as good as
 this guard, which the chart refuses to render without for the zero-retention route.
+
+Nor is the provider itself, for any model: the fields that would choose it, its key, its account or its
+headers are removed from every request, and LiteLLM's direct routes to a provider are refused.
+
+LiteLLM's token counts send the text to the model's provider without calling any guard: they are refused to a
+key whose requests this one masks (`refuse_unguarded_counts`).
 
 Stdlib only: LiteLLM's image has no Tranibor package. When LiteLLM is importable the class is a
 `CustomGuardrail`; otherwise a plain class the tests drive the same way.
@@ -171,6 +179,31 @@ PROVIDER_REQUEST_FIELDS: frozenset[str] = frozenset(
         "extra_body",
     }
 )
+#: What a decision step asks (`/v1/systemone`, ADR 0121): fields of that call alone, kept on a provider route.
+DECISION_REQUEST_FIELDS: frozenset[str] = frozenset({"state", "questions"})
+#: What Gemini's own API asks (`…:generateContent`, which gemini-cli speaks), and LiteLLM's two marks on it.
+GEMINI_REQUEST_FIELDS: frozenset[str] = frozenset(
+    {
+        "contents",
+        "generationConfig",
+        "safetySettings",
+        "systemInstruction",
+        "system_instruction",
+        "toolConfig",
+        "_litellm_raw_sse_stream",
+        "_litellm_skip_openai_stream_done",
+    }
+)
+CALL_REQUEST_FIELDS: dict[str, frozenset[str]] = {
+    "asystemone": DECISION_REQUEST_FIELDS,
+    "agenerate_content": GEMINI_REQUEST_FIELDS,
+    "agenerate_content_stream": GEMINI_REQUEST_FIELDS,
+}
+#: The calls whose provider request carries the zero-retention demand (checked in LiteLLM 1.108.12). It builds
+#: the others' without `extra_body`, where the demand is written: on `openrouter-zdr/…` they are refused.
+ZERO_RETENTION_CALL_TYPES: frozenset[str] = frozenset(
+    {"acompletion", "aresponses", "anthropic_messages", "atext_completion", "aembedding"}
+)
 #: What LiteLLM itself puts in the request it hands to the hook (1.108.12, `add_litellm_data_to_request`):
 #: its logging object, the caller's headers, the key's metadata, timeouts and retries read from headers.
 #: Removing one breaks the call or its record, so they stay.
@@ -203,6 +236,29 @@ GATEWAY_REQUEST_FIELDS: frozenset[str] = frozenset(
 #: `router_settings` still apply; those saved on one key or team arrive in the request and are removed too.
 #: No platform code sends or saves them.
 FALLBACK_FIELDS: tuple[str, ...] = ("fallbacks", "context_window_fallbacks", "content_policy_fallbacks")
+#: Which provider is called, with which key, account and headers, is the gateway's configuration too: these
+#: fields are removed from every request, whatever the model and the key's metadata. LiteLLM merges a request
+#: over the deployment's own parameters, so inside the gateway its whole list of them is added
+#: (`_deployment_fields`). No engine and no platform code sends them.
+UPSTREAM_FIELDS: tuple[str, ...] = (
+    "api_key",
+    "custom_llm_provider",
+    "extra_headers",
+    "headers",
+    "organization",
+    "use_litellm_proxy",
+)
+#: A deployment parameter that is also a field of the request: what a vector store search names.
+DEPLOYMENT_FIELDS_KEPT: frozenset[str] = frozenset({"vector_store_id"})
+#: LiteLLM's direct routes to a provider (`/anthropic/…`, `/openai/…`): they use the gateway's own key, check
+#: the model only when the request names one, and their answers skip the guard. The platform uses none.
+DIRECT_CALL_TYPES: frozenset[str] = frozenset({"pass_through_endpoint", "allm_passthrough_route"})
+#: The ends of LiteLLM's token-count routes, in Anthropic's, Gemini's and OpenAI's form.
+TOKEN_COUNT_ENDINGS: tuple[str, ...] = ("/count_tokens", ":countTokens", "/input_tokens")
+#: LiteLLM's own field for the headers it scopes to a provider. It carries the version and the betas an engine
+#: asks of Anthropic, which stay; any other header in it is removed.
+SCOPED_HEADER_FIELD = "provider_specific_header"
+SCOPED_HEADERS_KEPT: frozenset[str] = frozenset({"anthropic-version", "anthropic-beta"})
 #: Suffixes of a model name that make the aggregator route differently (`:online` adds web search,
 #: `:nitro` and
 #: `:floor` sort providers by speed or price). `:free`, `:thinking` and `:extended` are real models and stay.
@@ -375,7 +431,17 @@ def mask_pii(text: str, types: Iterable[str]) -> tuple[str, dict[str, int]]:
 
 
 #: The request fields a provider reads as text, across the OpenAI and Anthropic shapes.
-_TEXT_FIELDS = ("messages", "system", "input", "prompt", "instructions")
+_TEXT_FIELDS = (
+    "messages",
+    "system",
+    "input",
+    "prompt",
+    "instructions",
+    "state",
+    "contents",
+    "systemInstruction",
+    "system_instruction",
+)
 
 #: Content blocks that carry media, not text: base64 is left alone, by block type, never by key
 #: name — a tool call's `data` argument is text the model wrote.
@@ -397,6 +463,9 @@ _OPAQUE_FIELDS: dict[str, frozenset[str]] = {
     "thinking": frozenset({"signature"}),
     "reasoning": frozenset({"encrypted_content"}),
 }
+
+#: In a part of a Gemini content (`{"role": …, "parts": […]}`), which has no `type`: media, a signature.
+_OPAQUE_PART_FIELDS = frozenset({"inlineData", "inline_data", "thoughtSignature", "thought_signature"})
 
 
 #: The personal-data types the current request is guarded for, and a tally of what was found: set by
@@ -511,16 +580,32 @@ def _walk_dict(value: dict[Any, Any]) -> tuple[Any, int]:
     if kind in _OPAQUE_TYPES:
         return value, 0
     opaque = _OPAQUE_FIELDS.get(kind or "", frozenset())
+    parts = value.keys() <= {"role", "parts"} and isinstance(value.get("parts"), list)
     total = 0
     out: dict[Any, Any] = {}
     for key, item in value.items():
         if key in opaque:
             out[key] = item
             continue
-        out[key], count = _walk(item)
+        out[key], count = _walk_parts(item) if parts and key == "parts" else _walk(item)
         total += count
     if kind == "thinking" and total:
         out.pop("signature", None)  # masked: no longer the block the provider signed
+    if kind == "reasoning" and (count := _secrets_in_the_clear(out.get("encrypted_content"))):
+        del out["encrypted_content"]
+        total += count
+    return out, total
+
+
+def _walk_parts(parts: list[Any]) -> tuple[list[Any], int]:
+    """The parts of a Gemini content, masked but for their media and their signature."""
+    total = 0
+    out = []
+    for part in parts:
+        opaque = {k: v for k, v in part.items() if k in _OPAQUE_PART_FIELDS} if isinstance(part, dict) else {}
+        masked, count = _walk({k: v for k, v in part.items() if k not in opaque} if opaque else part)
+        out.append({**masked, **opaque} if opaque else masked)
+        total += count
     return out, total
 
 
@@ -543,7 +628,23 @@ def _walk_object(value: Any) -> tuple[Any, int]:
             total += count
     if kind == "thinking" and total and getattr(value, "signature", None) is not None:
         value.signature = None  # masked: no longer the block the provider signed
+    if kind == "reasoning" and (count := _secrets_in_the_clear(fields.get("encrypted_content"))):
+        value.encrypted_content = None
+        total += count
     return value, total
+
+
+def _secrets_in_the_clear(content: Any) -> int:
+    """How many secrets a reasoning item's `encrypted_content` shows. A provider's own is opaque; the one
+    LiteLLM writes for an Anthropic model on `/v1/responses` is the thinking blocks as plain JSON, whose
+    signature no longer holds once masked: the caller removes the field."""
+    if not isinstance(content, str) or not content.lstrip().startswith(("[", "{")):
+        return 0
+    try:
+        blocks = json.loads(content)
+    except ValueError:
+        return mask(content)[1]
+    return int(_walk(blocks)[1])
 
 
 def guard_request(data: dict[str, Any]) -> int:
@@ -641,7 +742,8 @@ class StreamGuard:
     Each chunk is fed in; `ready()` returns, in order, the chunks no open channel still holds. A
     chunk is LiteLLM's `ModelResponseStream` (`/chat/completions`: a choice's `delta.content`, its
     `reasoning_content` and thinking blocks, its tool calls' `arguments`), SSE bytes
-    (`/v1/messages`: a block's `text_delta`, `input_json_delta` or `thinking_delta`) or a Responses
+    (`/v1/messages`: a block's `text_delta`, `input_json_delta` or `thinking_delta`; Gemini's own route: a
+    candidate's text parts) or a Responses
     event (`/v1/responses`: any `response.*.delta`, closed by its `.done`). Once no channel holds
     it, a chunk is masked whole: the `.done` events and the final response repeat the text whole.
     """
@@ -689,14 +791,9 @@ class StreamGuard:
         for choice in getattr(chunk, "choices", None) or []:
             index = getattr(choice, "index", 0)
             delta = getattr(choice, "delta", None)
-            for field in ("content", "reasoning_content", "refusal"):
-                text = getattr(delta, field, None)
-                if isinstance(text, str) and text:
-
-                    def write(new: str, delta: Any = delta, field: str = field) -> None:
-                        setattr(delta, field, new)
-
-                    self._add(("chat", index, field), _Slot(owner, text, write))
+            self._feed_fields(owner, ("chat", index), delta, ("content", "reasoning_content", "refusal"))
+            # `/completions`: on the choice itself.
+            self._feed_fields(owner, ("chat", index, "choice"), choice, ("text", "reasoning_content"))
             for number, block in enumerate(getattr(delta, "thinking_blocks", None) or []):
                 self._feed_thinking(owner, ("chat", index, "thinking", number), block)
             # An Anthropic model's delta also carries the provider's own thinking blocks, as Anthropic
@@ -724,6 +821,16 @@ class StreamGuard:
                     self._add(key, _Slot(owner, arguments, write_arguments))
             if getattr(choice, "finish_reason", None):
                 self._close(("chat", index))
+
+    def _feed_fields(self, owner: int, key: tuple[Any, ...], holder: Any, fields: tuple[str, ...]) -> None:
+        for field in fields:
+            text = getattr(holder, field, None)
+            if isinstance(text, str) and text:
+
+                def write(new: str, field: str = field) -> None:
+                    setattr(holder, field, new)
+
+                self._add((*key, field), _Slot(owner, text, write))
 
     def _feed_thinking(self, owner: int, key: tuple[Any, ...], block: Any) -> None:
         """A chat delta's thinking block: its text is a channel, its signature waits on it."""
@@ -778,6 +885,7 @@ class StreamGuard:
             if not isinstance(data, dict):
                 continue
             event["data"] = data
+            self._feed_gemini(owner, event, data)
             kind, index, delta = data.get("type"), data.get("index"), data.get("delta")
             if kind == "content_block_delta" and isinstance(delta, dict):
                 field = _SSE_DELTA_FIELDS.get(str(delta.get("type")))
@@ -805,6 +913,31 @@ class StreamGuard:
             elif kind == "message_stop":
                 self._close(("sse",))
         self._events[owner] = events
+
+    def _feed_gemini(self, owner: int, event: dict[str, Any], data: dict[str, Any]) -> None:
+        """A chunk of Gemini's stream: each candidate's text and thought, in turn; a function call's
+        arguments come whole."""
+        candidates = data.get("candidates")
+        for number, candidate in enumerate(candidates if isinstance(candidates, list) else []):
+            if not isinstance(candidate, dict):
+                continue
+            key = ("gemini", candidate.get("index", number))
+            content = candidate.get("content")
+            parts = content.get("parts") if isinstance(content, dict) else None
+            for part in parts if isinstance(parts, list) else []:
+                text = part.get("text") if isinstance(part, dict) else None
+                if not isinstance(text, str) or not text:
+                    continue
+                thought = bool(part.get("thought"))
+                self._close((*key, not thought))
+
+                def write(new: str, part: dict[str, Any] = part) -> None:
+                    part["text"] = new
+                    event["written"] = True
+
+                self._add((*key, thought), _Slot(owner, text, write))
+            if candidate.get("finishReason"):
+                self._close(key)
 
     def _render(self, owner: int, chunk: Any) -> Any:
         """The chunk on its way out, masked whole: what no channel held is masked here."""
@@ -881,16 +1014,41 @@ def drop_fallbacks(data: dict[str, Any]) -> bool:
     return bool(found)
 
 
-def pin_provider_routing(data: dict[str, Any]) -> str | None:
+def drop_upstream_fields(data: dict[str, Any]) -> bool:
+    """Remove from the request, in place, the fields that choose the provider, its key, its account or the
+    headers it receives, but for `SCOPED_HEADERS_KEPT`; returns whether there were any."""
+    found = [data.pop(field) for field in (*UPSTREAM_FIELDS, *_DEPLOYMENT_FIELDS) if field in data]
+    if SCOPED_HEADER_FIELD in data:
+        given = data.pop(SCOPED_HEADER_FIELD)
+        entries = given if isinstance(given, list) else [given]
+        kept = [entry for entry in map(_kept_headers, entries) if entry is not None]
+        if kept:
+            data[SCOPED_HEADER_FIELD] = kept if isinstance(given, list) else kept[0]
+        if kept != entries:
+            found.append(given)
+    return bool(found)
+
+
+def _kept_headers(entry: Any) -> dict[str, Any] | None:
+    """One provider's scoped headers cut down to those that stay; `None` when nothing does."""
+    headers = entry.get("extra_headers") if isinstance(entry, dict) else None
+    if not isinstance(headers, dict):
+        return None
+    kept = {n: v for n, v in headers.items() if isinstance(n, str) and n.lower() in SCOPED_HEADERS_KEPT}
+    return {"custom_llm_provider": entry.get("custom_llm_provider"), "extra_headers": kept} if kept else None
+
+
+def pin_provider_routing(data: dict[str, Any], call_type: str | None = "acompletion") -> str | None:
     """Decide how the aggregator is reached, in place (S106-21): the caller names the model, nothing else.
 
     For a model under a provider-route prefix (`openrouter/…`, `openrouter-zdr/…`): every top-level field
-    outside `PROVIDER_REQUEST_FIELDS` and `GATEWAY_REQUEST_FIELDS` is removed, its name logged (so is a
-    server tool such as `openrouter:web_search`), and the client's `extra_body` is cut down to
-    `EXTRA_BODY_ALLOWED`. On `openrouter-zdr/…` the demand
+    outside `PROVIDER_REQUEST_FIELDS`, `GATEWAY_REQUEST_FIELDS` and the call's own `CALL_REQUEST_FIELDS` is
+    removed, its name logged (so is a server tool such as `openrouter:web_search`), and the client's
+    `extra_body` is cut down to `EXTRA_BODY_ALLOWED`. On `openrouter-zdr/…` the demand
     `ZERO_RETENTION_ROUTING` is then written into `extra_body["provider"]` (the spike showed that is where it
-    wins). A model name with a routing suffix (`:online`, `:nitro`, `:floor`) is refused. Any other model is
-    untouched. Returns `"forced"`, `"removed"` or `None`."""
+    wins); a call that would not carry it there is refused. A model name with a routing suffix (`:online`,
+    `:nitro`, `:floor`) is refused. Any other model is untouched. Returns `"forced"`, `"removed"` or
+    `None`."""
     model = data.get("model")
     if not isinstance(model, str) or "/" not in model:
         return None
@@ -903,7 +1061,14 @@ def pin_provider_routing(data: dict[str, Any]) -> str | None:
             f"request stopped: the model name `{model.strip()}` carries a routing suffix the platform "
             "does not serve (web search, speed or price routing); ask for the model by its plain name"
         )
-    dropped = [f for f in data if f not in PROVIDER_REQUEST_FIELDS and f not in GATEWAY_REQUEST_FIELDS]
+    if head == ROUTE_ZERO_RETENTION and call_type not in ZERO_RETENTION_CALL_TYPES:
+        raise _forbidden(
+            f"request stopped: the gateway cannot ask for zero retention on this kind of call "
+            f"(`{call_type}`), so `{ROUTE_ZERO_RETENTION}/…` models do not serve it"
+        )
+    kept_fields = PROVIDER_REQUEST_FIELDS | GATEWAY_REQUEST_FIELDS
+    kept_fields |= CALL_REQUEST_FIELDS.get(call_type or "", frozenset())
+    dropped = [f for f in data if f not in kept_fields]
     if isinstance(data.get("prompt"), dict):
         dropped.append("prompt")  # a stored template at the provider, which may name a model
     for field in dropped:
@@ -967,6 +1132,63 @@ def _base() -> type:
 _Base: Any = _base()
 
 
+def _deployment_fields() -> frozenset[str]:
+    """The parameters LiteLLM reads from a deployment, but for those a request carries of right. Read from the
+    version that runs, so a parameter added by an upgrade is closed with it; an upgrade that moves the class
+    stops the gateway at its start."""
+    if _Base is object:
+        return frozenset()
+    params = importlib.import_module("litellm.types.router").LiteLLM_Params
+    return (
+        frozenset(params.model_fields)
+        - PROVIDER_REQUEST_FIELDS
+        - GATEWAY_REQUEST_FIELDS
+        - DEPLOYMENT_FIELDS_KEPT
+    )
+
+
+_DEPLOYMENT_FIELDS: frozenset[str] = _deployment_fields()
+
+
+def _forbidden(reason: str) -> Exception:
+    """A refusal the caller reads as one: inside the gateway a 403, which no client retries, where any other
+    exception is answered with a 500."""
+    if _Base is object:
+        return ValueError(reason)
+    refusal: Exception = importlib.import_module("fastapi").HTTPException(status_code=403, detail=reason)
+    return refusal
+
+
+def refuse_unguarded_counts() -> None:
+    """Refuse a token count to a key this guard masks for: LiteLLM (1.108.12) calls no hook on those routes.
+
+    Its setting for this, `admin_only_routes`, needs a licence, and a key's `allowed_routes` cannot leave
+    out a path under one it allows. So the check every key's route goes through is wrapped, once, when the
+    gateway loads this file; an upgrade that moves it stops the gateway at its start."""
+    if _Base is object:
+        return
+    checks: Any = importlib.import_module("litellm.proxy.auth.route_checks").RouteChecks
+    allowed = checks.should_call_route
+    if getattr(allowed, "refuses_counts", False):
+        return
+
+    def should_call_route(route: str, valid_token: Any, request: Any = None) -> Any:
+        if route.rstrip("/").endswith(TOKEN_COUNT_ENDINGS):
+            metadata = getattr(valid_token, "metadata", None)
+            if is_on(metadata) or pii_setting(metadata) is not None:
+                raise _forbidden(
+                    "request stopped: a token count would leave for the provider unmasked, and this key's "
+                    "requests are masked; estimate the count"
+                )
+        return allowed(route=route, valid_token=valid_token, request=request)
+
+    should_call_route.refuses_counts = True  # type: ignore[attr-defined]
+    checks.should_call_route = staticmethod(should_call_route)
+
+
+refuse_unguarded_counts()
+
+
 class ChoregosGuardrail(_Base):  # type: ignore[misc]
     """LiteLLM's guardrail (`mode: [pre_call, post_call]`), `choregos_guardrail.ChoregosGuardrail`.
 
@@ -981,10 +1203,18 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
     async def async_pre_call_hook(
         self, user_api_key_dict: Any, cache: Any, data: dict[str, Any], call_type: Any
     ) -> Any:
+        call = _kind(call_type)
+        if call in DIRECT_CALL_TYPES:
+            raise _forbidden(
+                "request stopped: the gateway's direct routes to a provider are not served; ask for a "
+                "model by its name on /v1/chat/completions, /v1/responses or /v1/messages"
+            )
         # Routing is the platform's, whatever the key's metadata says: before every other decision.
         if drop_fallbacks(data):
             _logger.info("llm guard removed the fallback lists of a request")
-        if (routed := pin_provider_routing(data)) is not None:
+        if drop_upstream_fields(data):
+            _logger.info("llm guard removed the provider, key or headers a request chose")
+        if (routed := pin_provider_routing(data, call)) is not None:
             _logger.info("llm guard %s the provider routing of a request", routed)
         metadata = getattr(user_api_key_dict, "metadata", None)
         if web_tools_denied(metadata) and (asked := server_web_tool(data)) is not None:
@@ -1051,9 +1281,14 @@ class ChoregosGuardrail(_Base):  # type: ignore[misc]
 
 
 __all__ = [
+    "CALL_REQUEST_FIELDS",
+    "DECISION_REQUEST_FIELDS",
+    "DEPLOYMENT_FIELDS_KEPT",
+    "DIRECT_CALL_TYPES",
     "EXTRA_BODY_ALLOWED",
     "FALLBACK_FIELDS",
     "GATEWAY_REQUEST_FIELDS",
+    "GEMINI_REQUEST_FIELDS",
     "GUARD_METADATA_KEY",
     "GUARD_REDACT",
     "HOLD_MAX",
@@ -1067,8 +1302,11 @@ __all__ = [
     "ROUTING_SUFFIXES",
     "SERVER_WEB_TOOL_KEYS",
     "SERVER_WEB_TOOL_TYPES",
+    "TOKEN_COUNT_ENDINGS",
+    "UPSTREAM_FIELDS",
     "WEB_TOOLS_DENY",
     "WEB_TOOLS_METADATA_KEY",
+    "ZERO_RETENTION_CALL_TYPES",
     "ZERO_RETENTION_ROUTING",
     "ChoregosGuardrail",
     "StreamGuard",
@@ -1080,6 +1318,7 @@ __all__ = [
     "mask_pii",
     "pii_setting",
     "pin_provider_routing",
+    "refuse_unguarded_counts",
     "server_web_tool",
     "web_tools_denied",
     "web_tools_metadata",
