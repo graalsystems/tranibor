@@ -185,6 +185,8 @@ INTERNAL: dict[str, dict[str, str]] = {
         # S105-09: a frozen space erased past its organisation's window, or its owner's account deleted
         "erase_of_space": "every head of a former member in the organisation, at the platform scope; counts",
         "count_of_subject": "how many revisions that erasure would take: a count",
+        "gestures_since": "who made, revised or first read which head, and on what day, at the platform "
+        "scope, for the organisation's totals alone: ids and dates, no title, no content",
         "purge_orphans": "the retention's: heads nobody kept whose discussion is gone; a count",
         "purge_left_copies": "the retention's: copies whose owner left the organisation; a count",
         "purge_kept": "the retention's: what people kept, past the time an extension says; a count",
@@ -278,6 +280,8 @@ USES: dict[str, dict[str, frozenset[str]]] = {
             }
         ),
         "services/user_admin.py": frozenset({"hand_over_artifacts"}),
+        # the organisation's usage as totals: counts of ids by month, figures about few people withheld
+        "services/adoption.py": frozenset({"gestures_since"}),
         "services/artifact_grants.py": frozenset(
             {
                 "copies_held_for_their_owner",
