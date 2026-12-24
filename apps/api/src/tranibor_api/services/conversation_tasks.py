@@ -41,7 +41,7 @@ from ..db.models import (
 from ..errors import ApiError
 from ..rbac import Principal
 from ..schemas.conversation_actions import Phrase
-from . import assistant_tasks, assistants, make_jobs, recipe_proposals
+from . import assistant_tasks, assistants, confidential, make_jobs, recipe_proposals
 from .agent_sessions import journal
 from .conversation_web import MARKED_SUMMARY, carry_mark
 from .org_groups import groups_of
@@ -224,6 +224,7 @@ async def _principal(session: AsyncSession, record: AgentSessionRecord) -> Princ
         email=user.email,
         display_name=user.display_name or "",
         org_roles={organisation.slug: Role(membership.role)},
+        confidential=await confidential.marked(session, {organisation.id: organisation.slug}),
         groups=await groups_of(session, user),
     )
 

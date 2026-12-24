@@ -66,7 +66,9 @@ async def test_a_role_on_a_project_opens_that_project(
     assert [p["slug"] for p in (await newcomer.get(f"{ORG}/projects")).json()["items"]] == [slug]
 
 
-async def test_member_is_not_a_role_of_a_project(client: AsyncClient, admin: str, project: dict[str, Any]) -> None:
+async def test_member_is_not_a_role_of_a_project(
+    client: AsyncClient, admin: str, project: dict[str, Any]
+) -> None:
     slug = project["slug"]
     body = {"email": MEMBER, "role": "member", "project_slug": slug}
     assert (await client.post(f"{ORG}/members", json=body)).status_code == 422

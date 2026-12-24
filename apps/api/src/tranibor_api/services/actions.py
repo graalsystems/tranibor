@@ -61,7 +61,10 @@ def rank(principal: Any, org: str, project: str) -> int:
         return rank_of(Role.PROJECT_OWNER)
     if role is None:
         return -1
-    return max(rank_of(role), rank_of(principal.org_roles.get(org)))
+    org_role = principal.org_roles.get(org)
+    if f"{org}/{project}" in principal.confidential and org_role is not Role.ORG_ADMIN:
+        org_role = None  # a confidential project: the project's role alone (ADR 0372 §2)
+    return max(rank_of(role), rank_of(org_role))
 
 
 #: The most an approval may exclude (`ApprovalSpec.excluded`, the schema's `maxItems`).

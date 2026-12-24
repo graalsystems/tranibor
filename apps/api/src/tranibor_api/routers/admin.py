@@ -51,7 +51,7 @@ from ..schemas import (
     SecretsRewrap,
 )
 from ..schemas.network import NetworkActivity, NetworkActivityRow
-from ..services import audit_download
+from ..services import audit_download, confidential
 from ..services.audit_reading import AuditFilters, audit_access, entry_detail, entry_of, page_of
 from ..services.capacity import platform_capacity
 from ..services.memberships import after_membership_ended, after_membership_started, after_role_changed
@@ -302,9 +302,14 @@ async def list_members(
         .outerjoin(Project, Membership.project_id == Project.id)
         # A machine account is not a member one invites or removes (ADR 0131): its own page lists it.
         .where(Membership.org_id == organization.id, User.is_service.is_(False))
+        .execution_options(**confidential.ALL_PROJECTS)
     )
     if project:
         query = query.where(Project.slug == project)
+    # Who is on a confidential project is its members' and the administrator's to read (ADR 0372 §3).
+    if hidden := confidential.unnamed_to(principal, org):
+        theirs = Membership.project_id.not_in(sorted(hidden))
+        query = query.where(or_(Membership.project_id.is_(None), theirs))
     if not org_wide:
         # A role on some projects only reads those projects' memberships: decided in SQL, so the page is full.
         query = query.where(Project.slug.in_(readable_projects))
@@ -324,7 +329,12 @@ async def list_members(
     slugs: dict[str, str] = {}
     if project_ids:
         slug_rows = (
-            await session.execute(select(Project.id, Project.slug).where(Project.id.in_(project_ids)))
+            await session.execute(
+                select(Project.id, Project.slug)
+                .where(Project.id.in_(project_ids))
+                # Unnamed, a membership's project would read as a role on the whole organisation.
+                .execution_options(**confidential.ALL_PROJECTS)
+            )
         ).all()
         slugs = {str(row[0]): str(row[1]) for row in slug_rows}
     # The last sign-in is shown to whoever manages the members, as on a member's profile (ADR 0162).

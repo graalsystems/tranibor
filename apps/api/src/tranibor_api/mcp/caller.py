@@ -24,6 +24,7 @@ from ..idp_recheck import IDP_SIGN_IN_REQUIRED, token_too_old
 from ..rbac import Principal
 from ..schemas.agents import grant_name
 from ..security import hash_api_token
+from ..services import confidential
 from .oauth import TokenRefused, issuer_of, validate
 
 MCP_SCOPES = frozenset({"mcp:read", "mcp:write", "mcp:admin"})
@@ -163,6 +164,7 @@ async def caller_of_token(
     if stale is not None:  # its owner's word from the IdP is too old (ADR 0321)
         raise Refusal(401, f"{IDP_SIGN_IN_REQUIRED}: {stale}", error="invalid_token")
     principal = await _principal_from_user(session, user)
+    confidential.arm(session, principal)
     caller = Caller(principal=principal, token=token, scopes=token_scopes, key=f"jeton:{token.id}")
     if user.is_service:
         caller.writes_per_day = await _machine_budget(session, user)
@@ -214,6 +216,7 @@ async def _by_oauth(
             error="insufficient_scope",
         )
     principal = await _principal_from_user(session, user)
+    confidential.arm(session, principal)
     client = str(claims.get("azp") or claims.get("client_id") or "?")
     caller = Caller(
         principal=principal,

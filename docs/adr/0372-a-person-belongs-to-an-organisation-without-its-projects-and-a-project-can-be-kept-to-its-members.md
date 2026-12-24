@@ -1,0 +1,49 @@
+# 0372 — A person can belong to an organisation and to none of its projects, and a project can be kept to its members
+
+- **Status**: proposed, 2026-12-24
+- **Concerns**: `rbac.Principal`, the role `member` (`tranibor_contracts.Role`), `projects.confidential`,
+  `services/confidential.py`, `deps._principal_from_user`; completes
+  [ADR 0348](0348-a-member-s-space-is-a-place-of-its-own-shown-to-its-owner-governed-by-the-organisation-never-a-project.md)
+
+## Context
+
+A role on the organisation opens every team project, and a project role only adds to it. Every role that made
+someone a member of the organisation carried `project:read`, so there was no way to give a person Ask and their
+space without giving them every project, nor to keep one project to the people who work on it.
+
+## Decision
+
+1. **`member`** is a role of the organisation alone, without `project:read`. Its holder has what ADR 0348 gives
+   every member (their space, their discussions), what an assistant's audience opens, and the knowledge bases
+   open to the whole organisation. A team project is opened to them by a role on that project.
+2. **A project can be `confidential`.** In it, only the project's own role counts: an organisation role adds
+   nothing and opens nothing. The organisation administrator who is also a member of it keeps the
+   administrator's rights there.
+3. **What an administrator keeps without a role on it** is what the product already guarantees for audit and
+   for spend: the audit journal, the amounts of the cost report, and the list of members with their roles. They
+   read none of its content. They can give themselves a role on it, which the audit journal records: the mark is
+   a rule of the product, not a secret kept from whoever runs the instance. The journal is whole for whoever
+   holds `audit:read` on the organisation, an owner of all its projects included: it carries names and figures
+   of the project, and a journal with holes would prove nothing.
+4. **Enforced in two places.** `Principal.role_for` gives no role on a confidential project without a project
+   role: every check of one project goes through it. And the session of a principal that reads filters, in one
+   ORM criterion, every row keyed on a confidential project it has no role on: a listing, a search or a total
+   computed for the whole organisation leaves it out without each query having to remember. The filter is armed
+   for reads (`GET`, the MCP and A2A doors, a discussion's tools), not for the writes that maintain the
+   organisation (ending a membership, stopping a suspended agent's runs), which must reach every project.
+5. **Who may start a workflow in it** is who holds `item:control` from a role on the project: its
+   contributors, approvers, owners. No separate list.
+6. **Who marks it**: whoever holds `project:write` **and** a role of their own on the project, so nobody marks
+   a project they would then not open. The same to take the mark off.
+
+## Consequences
+
+- Existing people keep their roles and existing projects are not confidential: nothing changes until someone
+  decides it.
+- Row-level security is unchanged: it separates organisations and spaces. This filter is the application's, so
+  it holds on SQLite too, and a query written outside the ORM would not be filtered.
+- A process acting for the platform (a run, the orchestrator, a webhook) is not filtered: a run of a
+  confidential project works as before, and what it publishes outside (a tracker, a message, a shared artifact)
+  is where its authors send it.
+- Giving a project role from an identity provider's group is not part of this: project roles are given on the
+  project's Members page.

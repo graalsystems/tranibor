@@ -20,6 +20,7 @@ from ..extensions import GestureRequest, check_gesture
 from ..rbac import Permission, Principal
 from ..schemas import ProjectCreate, ProjectDto
 from . import notice_routes
+from .confidential import ALL_PROJECTS
 from .definitions import ensure_defaults, require_active_workflows
 from .organisations import organisation_by_slug
 from .project_connectors import connect_repositories
@@ -64,7 +65,10 @@ async def create_project_as(
         raise unprocessable(f"`{body.slug}` is reserved: a project slug may not start with `personal-`")
     existing = (
         await session.execute(
-            select(Project).where(Project.org_id == organization.id, Project.slug == body.slug)
+            select(Project)
+            .where(Project.org_id == organization.id, Project.slug == body.slug)
+            # A slug is taken whether or not the caller may open the project that holds it.
+            .execution_options(**ALL_PROJECTS)
         )
     ).scalar_one_or_none()
     if existing is not None:

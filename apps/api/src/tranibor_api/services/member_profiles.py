@@ -63,6 +63,7 @@ from ..schemas.member_profiles import (
     MemberWork,
 )
 from ..schemas.platform import AuditEntry
+from . import confidential
 from .audit_personal import attributable_to
 from .audit_reading import names_the_person
 from .avatars import avatar_url
@@ -113,6 +114,8 @@ async def member_profile(
             select(Membership, Project)
             .outerjoin(Project, Membership.project_id == Project.id)
             .where(Membership.org_id == organisation.id, Membership.user_id == user_id)
+            # Without its project, a membership would read as a role on the whole organisation.
+            .execution_options(**confidential.ALL_PROJECTS)
         )
     ).all()
     status = "active"
@@ -130,6 +133,7 @@ async def member_profile(
         raise not_found("Member", user_id)
 
     org_role = next((Role(m.role) for m, project in memberships if project is None), None)
+    unnamed = confidential.unnamed_to(principal, org)
     profile = MemberProfileDto(
         user_id=user.id,
         org=organisation.slug,
@@ -147,7 +151,7 @@ async def member_profile(
             (
                 MemberProjectRole(project_slug=project.slug, project_name=project.name, role=Role(m.role))
                 for m, project in memberships
-                if project is not None and capabilities(project).members
+                if project is not None and project.id not in unnamed and capabilities(project).members
             ),
             key=lambda row: row.project_slug,
         ),

@@ -17633,6 +17633,13 @@
     "type": "Json()"
    },
    {
+    "default": "False",
+    "name": "confidential",
+    "nullable": false,
+    "server_default": "<sqlalchemy.sql.elements.False_ object>",
+    "type": "Boolean()"
+   },
+   {
     "default": null,
     "name": "default_workflow",
     "nullable": true,

@@ -192,5 +192,5 @@ async def test_an_approval_rule_ranks_only_the_neutral_roles() -> None:
 
     assert _rank_asked({"role": "contributor"}) < _rank_asked({"role": "approver"})
     assert _rank_asked({"role": "nonsense"}) == _rank_asked({}) == _rank_asked({"role": "project_owner"})
-    principal = SimpleNamespace(role_for=lambda org, project: Role.APPROVER, org_roles={"acme": Role.VIEWER})
+    principal = SimpleNamespace(role_for=lambda org, project: Role.APPROVER, org_roles={"acme": Role.VIEWER}, confidential={})
     assert rank(principal, "acme", "p") == _rank_asked({"role": "approver"})

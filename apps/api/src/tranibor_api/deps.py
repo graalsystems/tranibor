@@ -46,6 +46,7 @@ from .security import (
     verify_egress_token,
     verify_run_token,
 )
+from .services import confidential
 from .services.org_groups import groups_of
 from .services.spaces import is_space
 from .services.spaces import owned_by as spaces_owned_by
@@ -155,10 +156,12 @@ async def _principal_from_user(session: AsyncSession, user: User, *, narrow: boo
     # The person's own space in each organisation they are a member of, where they hold `space_owner` (ADR
     # 0348 §4): from the spaces module, never from a membership row. A machine account has none.
     owned = {} if user.is_service else await spaces_owned_by(session, user.id, member_of)
+    confidential_projects = await confidential.marked(session, member_of)
     principal = Principal(
         user_id=user.id,
         email=user.email,
         display_name=user.display_name,
+        confidential=confidential_projects,
         # A machine account (ADR 0131) is never a person: every gate that asks for one refuses it.
         kind="machine" if user.is_service else "user",
         org_roles=org_roles,
@@ -232,7 +235,7 @@ async def current_principal(
     if authorization and authorization.lower().startswith("bearer "):
         raw = authorization.split(" ", 1)[1].strip()
         if raw.startswith(SURFACE_PREFIX):
-            return await _surface_principal(request, session, settings, raw)
+            return _reading(request, session, await _surface_principal(request, session, settings, raw))
         token = (
             await session.execute(select(ApiToken).where(ApiToken.hash == hash_api_token(raw)))
         ).scalar_one_or_none()
@@ -260,11 +263,11 @@ async def current_principal(
         principal = await _principal_from_user(session, user)
         principal.kind = "user"
         principal.credential = "api_token"
-        return principal
+        return _reading(request, session, principal)
 
     frame = read_header(request.headers, embed_frame.HEADER_NAME)
     if frame:
-        return await _frame_principal(request, session, settings, frame)
+        return _reading(request, session, await _frame_principal(request, session, settings, frame))
 
     # On a personal installation, the cookie of the request's door, issued for that door (ADR 0242 §5).
     payload = read_session_cookie(request, settings)
@@ -286,6 +289,15 @@ async def current_principal(
     principal.authenticated_at = int(when) if isinstance(when, int | float) else None
     door = payload.get("door")
     principal.door = door if isinstance(door, str) else None
+    return _reading(request, session, principal)
+
+
+def _reading(request: HTTPConnection, session: AsyncSession, principal: Principal) -> Principal:
+    """A request that reads (a `GET`, a socket) leaves out the confidential projects its principal has no role
+    on, whatever it lists (ADR 0372 §4). A write is checked project by project (`Principal.role_for`), and
+    some maintain the whole organisation."""
+    if request.scope["type"] == "websocket" or request.scope.get("method") in ("GET", "HEAD"):
+        confidential.arm(session, principal)
     return principal
 
 
@@ -396,6 +408,7 @@ async def principal_of_session(session: AsyncSession, user_id: str, sid: str) ->
     await _validate_session(session, user, {"sub": user.id, "iat": issued, "sid": sid})
     principal = await _principal_from_user(session, user)
     principal.session_id = sid
+    confidential.arm(session, principal)
     return principal
 
 

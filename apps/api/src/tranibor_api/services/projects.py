@@ -61,6 +61,7 @@ async def project_dto(
         workflow_name=workflow.name if workflow else None,
         policy_name=policy.name if policy else None,
         stats=await project_stats(session, project, first_pass),
+        confidential=project.confidential,
         assistant_notes=project.assistant_notes,
         created_at=project.created_at,
         updated_at=project.updated_at,

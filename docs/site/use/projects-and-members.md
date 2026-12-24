@@ -147,6 +147,28 @@ and their discussions, read the knowledge bases open to the whole organisation, 
 Then give them a role on each project they work on. Roles on a project are given one by one: an identity
 provider's groups do not give them.
 
+### A confidential project
+
+A project can be kept to its own members, for payroll, people or a client's file. In it, only the project's
+role counts: an organisation role adds nothing and opens nothing, and the project, its work items, runs and
+knowledge bases are absent from every list, search and assistant of someone without a role on it. Only its
+members with a role that controls work items (**Developer** and above) start work in it.
+
+An organisation administrator without a role on it keeps the audit journal, the amounts of the cost report
+(with the project's name) and the list of members. They can give themselves a role on it, which the audit
+journal records. An owner of all the organisation's projects reads the audit journal too, and nothing else of it.
+
+To mark a project, be a member of it with the right to change its settings, and send:
+
+```bash
+curl -X PATCH "$TRANIBOR_URL/api/v1/projects/acme:payroll" \
+  -H "Authorization: Bearer $TRANIBOR_TOKEN" -H "Content-Type: application/json" \
+  -d '{"confidential": true}'
+```
+
+Mind what was published before the mark, and what the project sends outside: a tracker, a message, an
+artifact shared with the organisation.
+
 ### Groups
 
 People also carry groups from your identity provider, read at each sign-in. Workflows address their
